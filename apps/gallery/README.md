@@ -139,11 +139,11 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Menus, windows & feedback › Floating windows | `windows` | Drag Out-1 and resize its frame. Open Code below the workspace to see how the panels share a layer. |
 | Menus, windows & feedback › Tool windows | `tool-windows` | Open Search from the left stripe and pick a result. Then untick Toggle and try the stripe again. |
 | Menus, windows & feedback › Progress | `progress` | Choose a status and change the steps done. Then start the task below and cancel it halfway. |
-| Lists, tables & files › Collections | `collections` | Select a tree and click the Tree header. The table changes order and the list keeps the same selection. Try filtering the grid below. |
+| Lists, tables & files › Collections | `collections` | Click Sample to sort the table. The highlighted file stays selected in both views. |
 | Lists, tables & files › File browser | `files` | Open a folder in the sample library. Slow listing lets you see late results being discarded. |
-| Lists, tables & files › File dialog | `file-dialog` | Choose a file and reopen the same request. It remembers the last accepted folder. |
+| Lists, tables & files › File dialog | `file-dialog` | Try Open files to select several samples. Reopen the same request to see the last accepted folder. |
 | Lists, tables & files › Drag & drop | `dragdrop` | Drag a track from one list to the other. Use the copy modifier to keep the original. |
-| Lists, tables & files › Virtual list | `virtual` | Choose Follow / resume and Append 10. Jump to the first row to pause, append again, then resume. Only nearby rows are mounted. |
+| Lists, tables & files › Virtual list | `virtual` | Jump to entry 50,000 and watch the mounted count. Pick a row, then try Follow / resume and Append 10. |
 | Text, graphics & appearance › Typography & drawing | `text` | Choose a style and a color, then compare how a long text is cut. |
 | Text, graphics & appearance › Fonts & icons | `fonts` | Change the default font, inspect a truncated label and compare icons inside rich text. |
 | Text, graphics & appearance › Themes | `theme` | Compare semantic colors, panel edges and resize boundaries. |

@@ -108,6 +108,10 @@ fn virtual_list_tab_mounts_a_bounded_slice_and_reveals_by_key() {
     open(&mut ui, &root, "virtual");
     let catalog = find(&ui, &root, "catalog");
     let mounted = ui.children(&catalog).unwrap().len();
+    assert_eq!(
+        text(&ui, "mounted-rows"),
+        [format!("Mounted {mounted} of 100,000 rows")]
+    );
     assert!(mounted > 0 && mounted < 40, "{mounted} rows mounted");
     let entry = ui
         .inspect()
@@ -118,6 +122,27 @@ fn virtual_list_tab_mounts_a_bounded_slice_and_reveals_by_key() {
     assert_eq!(
         entry.details.properties["rows"],
         InspectValue::Number(100_000.0)
+    );
+    let first = find(&ui, &catalog, "entry-0");
+    let pick = find(&ui, &first, "pick");
+    click(&mut ui, &pick);
+    assert_eq!(text(&ui, "picked"), ["Picked entry 1"]);
+    // The focused row stays mounted outside the scrolling range.
+    let center = ui.bounds(&catalog).unwrap().unwrap().center();
+    ui.pointer_input(PointerEvent::new(
+        center,
+        PointerKind::Scroll(Point::new(0., 1200.).unwrap()),
+    ))
+    .unwrap();
+    settle(&mut ui);
+    assert_eq!(ui.focused(), Some(pick));
+    let scrolled = ui.children(&catalog).unwrap();
+    assert!(scrolled.contains(&first));
+    assert!(ui.find_descendant(&catalog, "entry-1").unwrap().is_none());
+    assert!(scrolled.len() > mounted);
+    assert_eq!(
+        text(&ui, "mounted-rows"),
+        [format!("Mounted {} of 100,000 rows", scrolled.len())]
     );
     let jump = find(&ui, &root, "jump-last");
     click(&mut ui, &jump);
@@ -147,6 +172,7 @@ fn small_collection_views_share_identity_across_sorting() {
     ui.set_viewport(Viewport::new(960., 1200., 1.).unwrap())
         .unwrap();
     open(&mut ui, &root, "collections");
+    assert_eq!(text(&ui, "simple-choice"), ["Active item: bass"]);
     let list = find(&ui, &root, "short-list");
     let table = find(&ui, &root, "short-table");
     let keys = |ui: &mut Runtime, view: &WidgetId| {
@@ -159,24 +185,24 @@ fn small_collection_views_share_identity_across_sorting() {
     };
     ui.focus(&list).unwrap();
     Driver::new(&mut ui).key(KeyCode::ArrowDown).unwrap();
-    let oak = ui.children(&list).unwrap()[0].clone();
-    Driver::new(&mut ui).click(&oak).unwrap();
-    Driver::new(&mut ui).click(&oak).unwrap();
+    let loop_row = ui.children(&list).unwrap()[0].clone();
+    Driver::new(&mut ui).click(&loop_row).unwrap();
+    Driver::new(&mut ui).click(&loop_row).unwrap();
     assert_eq!(
         text(&ui, "simple-presses"),
-        ["Row presses 2 · Last key oak"]
+        ["Row presses 2 · Last key loop"]
     );
-    assert!(text(&ui, "simple-choice").contains(&"Active item: oak".into()));
+    assert!(text(&ui, "simple-choice").contains(&"Active item: loop".into()));
     Driver::new(&mut ui).click_item(&table, 0).unwrap();
-    assert_eq!(keys(&mut ui, &table), ["ash", "elm", "oak"]);
-    assert_eq!(keys(&mut ui, &list), ["oak", "ash", "elm"]);
-    assert!(text(&ui, "simple-choice").contains(&"Active item: oak".into()));
+    assert_eq!(keys(&mut ui, &table), ["bass", "lead", "loop"]);
+    assert_eq!(keys(&mut ui, &list), ["loop", "bass", "lead"]);
+    assert!(text(&ui, "simple-choice").contains(&"Active item: loop".into()));
     Driver::new(&mut ui).click_item(&table, 0).unwrap();
-    assert_eq!(keys(&mut ui, &table), ["oak", "elm", "ash"]);
+    assert_eq!(keys(&mut ui, &table), ["loop", "lead", "bass"]);
     let body = ui.children(&table).unwrap()[0].clone();
     ui.focus(&body).unwrap();
     Driver::new(&mut ui).key(KeyCode::ArrowDown).unwrap();
-    assert!(text(&ui, "simple-choice").contains(&"Active item: elm".into()));
+    assert!(text(&ui, "simple-choice").contains(&"Active item: lead".into()));
 }
 
 #[test]
@@ -875,6 +901,9 @@ fn the_file_page_saves_through_its_dialog_and_reports_the_outcome() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "file-dialog");
     settle(&mut ui);
+    let preview = find(&ui, &root, "picker-preview");
+    assert!(ui.bounds(&preview).unwrap().is_some());
+    assert_eq!(text(&ui, "summary"), ["2 files selected"]);
     let save = find(&ui, &root, "save");
     ui.focus(&save).unwrap();
     press(&mut ui, KeyCode::Enter);
@@ -1296,6 +1325,7 @@ fn virtual_list_follows_appends_and_pauses_on_a_jump() {
     ui.set_viewport(Viewport::new(960., 1200., 1.).unwrap())
         .unwrap();
     open(&mut ui, &root, "virtual");
+    let mut total = 100_000;
     for (action, state, row) in [
         ("follow-end", "Following", "entry-99999"),
         ("append", "Following", "entry-100009"),
@@ -1312,7 +1342,18 @@ fn virtual_list_follows_appends_and_pauses_on_a_jump() {
             text(&ui, "catalog-position")
         );
         let _ = find(&ui, &root, row);
-        assert!(ui.children(&find(&ui, &root, "catalog")).unwrap().len() < 40);
+        let mounted = ui.children(&find(&ui, &root, "catalog")).unwrap().len();
+        assert!(mounted < 40);
+        if action == "append" {
+            total += 10;
+        }
+        assert_eq!(
+            text(&ui, "mounted-rows"),
+            [format!(
+                "Mounted {mounted} of 100,{:03} rows",
+                total - 100_000
+            )]
+        );
     }
 }
 

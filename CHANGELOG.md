@@ -43,6 +43,9 @@ history (this file at commit f5fde76).
   effective values on a common scale. The View menu changes a landscape,
   compass tiles reposition help as you move between them and a document shows which
   controls a view dialog blocks. Floating windows includes a source listing.
+  Collections shares a selected sample across views. Virtual list shows
+  the mounted row count. The browser uses the available width and the
+  file dialog example previews a multi-file selection.
 
 - The diagram editor example adds `--properties` to demonstrate editing
   mixed selections while preserving locked shapes.

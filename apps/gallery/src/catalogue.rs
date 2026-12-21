@@ -407,7 +407,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Collections",
                 purpose: "Show many items as a list, grid, tree or table.",
                 components: "Table Tree CollectionFilter DataSource TableSort",
-                help: "Select a tree and click the Tree header. The table changes order and the list keeps the same selection. Try filtering the grid below.",
+                help: "Click Sample to sort the table. The highlighted file stays selected in both views.",
             },
             Entry {
                 page: Page::Files,
@@ -423,7 +423,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "File dialog",
                 purpose: "Ask for a file, a folder or a name to save under.",
                 components: "FileDialog FileDialogMemory",
-                help: "Choose a file and reopen the same request. It remembers the last accepted folder.",
+                help: "Try Open files to select several samples. Reopen the same request to see the last accepted folder.",
             },
             Entry {
                 page: Page::Dragdrop,
@@ -439,7 +439,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Virtual list",
                 purpose: "Show a very long list by building only the rows in view.",
                 components: "VirtualList",
-                help: "Choose Follow / resume and Append 10. Jump to the first row to pause, append again, then resume. Only nearby rows are mounted.",
+                help: "Jump to entry 50,000 and watch the mounted count. Pick a row, then try Follow / resume and Append 10.",
             },
         ],
     },

@@ -1,17 +1,77 @@
 //! Collection, file, drag and drop, image and vector drawing examples.
 mod drag_and_drop;
 pub(crate) mod files;
+use crate::card::Beside;
 use crate::gallery::{intro, label, page, section, stage};
 use crate::samples::{BoxShadows, PathShadows, ReceiptReadout, VectorShapes};
 pub(crate) use drag_and_drop::drag_and_drop;
 pub(crate) use files::file_browser;
 use pert_ui::Density;
+use pert_ui::component::*;
 use pert_ui::images;
 use pert_ui::prelude::*;
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
+/// Count actual row lifetimes, including overscan and retained focus.
+/// Building a new description for an existing row is not a mount.
+#[derive(Default)]
+struct MountCount {
+    rows: Cell<usize>,
+    ready: RefCell<Option<Notifier>>,
+}
+
+impl MountCount {
+    fn changed(&self, rows: usize) {
+        self.rows.set(rows);
+        // One notification covers every change until layout settles.
+        if let Some(notifier) = self.ready.take() {
+            notifier.request();
+        }
+    }
+}
+
+struct CountedRow(Rc<MountCount>);
+impl Component for CountedRow {
+    fn mounted(&mut self) {
+        self.0.changed(self.0.rows.get() + 1);
+    }
+    fn unmounted(&mut self) {
+        self.0.changed(self.0.rows.get() - 1);
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+}
+
+struct MountReport {
+    tally: Rc<MountCount>,
+    published: Signal<usize>,
+}
+impl Component for MountReport {
+    fn unmounted(&mut self) {
+        self.tally.ready.take();
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if self.tally.ready.borrow().is_none() {
+            cx.notifier().request();
+        }
+        Ok(())
+    }
+    fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        if self.published.get()? != self.tally.rows.get() {
+            self.published.set(self.tally.rows.get())?;
+        }
+        self.tally.ready.replace(Some(cx.notifier()));
+        Ok(())
+    }
+}
 
 /// A growing catalog, of which only the ones near the viewport exist.
 struct Catalog {
+    tally: Rc<MountCount>,
     count: usize,
     status: Signal<String>,
 }
@@ -29,7 +89,9 @@ impl ListItems for Catalog {
         let status = self.status.clone();
         Some(
             Row::new([
-                label("name", format!("Entry {}", index + 1)),
+                Element::new("counted", CountedRow(self.tally.clone()))
+                    .structural()
+                    .children([label("name", format!("Entry {}", index + 1))]),
                 Element::new(
                     "pick",
                     Button::new("Pick", move |_| {
@@ -64,9 +126,20 @@ pub(crate) fn virtual_list(ui: &Runtime) -> Result<Element, RuntimeError> {
     // Pick reports beside the list rather than in the window's status bar.
     let picked = ui.signal("No entry picked yet.".to_owned());
     let count = ui.signal(ROWS);
+    let tally = Rc::new(MountCount::default());
+    let rows = tally.clone();
+    let published = ui.signal(0_usize);
+    let summary = ReadSignal::combine((&published, &count), |(mounted, total)| {
+        format!(
+            "Mounted {mounted} of {},{:03} rows",
+            total / 1000,
+            total % 1000
+        )
+    })?;
     let status = picked.clone();
     let catalog = count.read_only().map(move |count| {
         ListSource::new(Catalog {
+            tally: rows.clone(),
             count: *count,
             status: status.clone(),
         })
@@ -96,11 +169,11 @@ pub(crate) fn virtual_list(ui: &Runtime) -> Result<Element, RuntimeError> {
     let entry = |number: usize| format!("entry-{}", number - 1);
     Ok(page([section(
         "virtual",
-        "VirtualList starting with 100,000 rows",
+        "How many rows does a virtual list need?",
         [
             intro(
                 "help",
-                "Only the rows near the viewport are mounted, plus a few of overscan; scroll by wheel, keyboard or the bar, Tab through the mounted buttons, or jump to a row by key. A focused row stays mounted while scrolled away. The line below the buttons reports each jump's outcome: found and mounted, or no row with that key. Choose Follow / resume and append rows. Scroll back to pause, then return to the end to resume.",
+                "Scroll or jump to a row. The count includes extra rows just beyond the viewport and any focused row kept alive off screen.",
             ),
             Element::new(
                 "jumps",
@@ -124,18 +197,33 @@ pub(crate) fn virtual_list(ui: &Runtime) -> Result<Element, RuntimeError> {
                     "No row revealed yet.",
                 ),
             ),
-            stage(
-                "virtual-stage",
-                240,
-                Element::new(
-                    "catalog",
-                    // A row holds a button, 40 px with the row's spacing;
-                    // a shorter fixed row height would cut it off.
-                    VirtualList::new(catalog, 40.0)?.controller(controller.clone()),
-                )
-                .with_label("Catalog"),
-            ),
-            label("picked", picked.read_only()),
+            Beside::new(
+                stage(
+                    "virtual-stage",
+                    240,
+                    Element::new(
+                        "catalog",
+                        // A row holds a button, 40 px with the row's spacing;
+                        // a shorter fixed row height would cut it off.
+                        VirtualList::new(catalog, 40.0)?.controller(controller.clone()),
+                    )
+                    .with_label("Catalog"),
+                ),
+                310.,
+                Column::new([
+                    Element::new("report", MountReport { tally, published }).children([
+                        Label::new(summary)
+                            .style(TextStyle::Heading)
+                            .key("mounted-rows"),
+                    ]),
+                    label("picked", picked.read_only()),
+                    label("catalog-position", position),
+                ])
+                .key("catalog-details"),
+                260.,
+            )
+            .key("catalog-preview")
+            .structural(),
             Element::new(
                 "tail-controls",
                 Wrap::new([
@@ -155,7 +243,6 @@ pub(crate) fn virtual_list(ui: &Runtime) -> Result<Element, RuntimeError> {
                     ),
                 ]),
             ),
-            label("catalog-position", position),
         ],
     )]))
 }
@@ -467,14 +554,19 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
     let opened = cell.clone();
     let notes = VirtualList::estimated(ui.signal(ListSource::new(Notes(5_000))).read_only(), 40.0)?;
     // Two views of the same records share keys, even when their orders differ.
-    let trees = DataSource::new([("oak", "Oak"), ("ash", "Ash"), ("elm", "Elm")])
-        .search_text(|tree| tree.1.to_owned())
-        .cell_text(|tree, _| Some(tree.1.to_owned()));
-    let key = |tree: &(&str, &str)| tree.0.to_owned();
-    let choices = trees.list_rows(key, |tree| {
-        Label::new(tree.1).overflow(TextOverflow::Ellipsis)
+    let samples = DataSource::new([
+        ("loop", "loop-120.wav"),
+        ("bass", "bass.wav"),
+        ("lead", "lead.wav"),
+    ])
+    .search_text(|sample| sample.1.to_owned())
+    .cell_text(|sample, _| Some(sample.1.to_owned()));
+    let key = |sample: &(&str, &str)| sample.0.to_owned();
+    let choices = samples.list_rows(key, |sample| {
+        Label::new(sample.1).overflow(TextOverflow::Ellipsis)
     });
     let simple = ListSelection::new(ui, SelectionMode::Single);
+    simple.set_active(Some("bass".into()))?;
     let presses = ui.signal((0_u64, String::new()));
     let feedback = presses.map(|(count, key)| match count {
         0 => "Press the same row twice in either view.".to_owned(),
@@ -486,12 +578,12 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
             key.clone_into(last);
         })
     };
-    let list = VirtualList::new(ui.signal(choices), 36.)?
+    let list = VirtualList::new(ui.signal(choices), 32.)?
         .selection(simple.clone())
         .on_row_press(press.clone());
-    let tree_cell = |tree: &(&'static str, &'static str), _: &str| {
+    let sample_cell = |sample: &(&'static str, &'static str), _: &str| {
         Some(
-            Label::new(tree.1)
+            Label::new(sample.1)
                 .overflow(TextOverflow::Ellipsis)
                 .key("text"),
         )
@@ -499,95 +591,47 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
     let shared = TableController::new(
         ui,
         simple.clone(),
-        [TableColumn::new("tree", "Tree").sortable(true)],
-        trees.table_rows(key, tree_cell),
+        [TableColumn::new("sample", "Sample").sortable(true)],
+        samples.table_rows(key, sample_cell),
     )?;
-    let table = Table::new(&shared, 28.)?
+    let table = Table::new(&shared, 32.)?
         .on_row_press(press)
         .on_sort(move |_, sort| {
-            let ordered = trees.sorted_by(sort.direction, |a, b| a.1.cmp(b.1));
-            shared.set_source(ordered.table_rows(key, tree_cell))
+            let ordered = samples.sorted_by(sort.direction, |a, b| a.1.cmp(b.1));
+            shared.set_source(ordered.table_rows(key, sample_cell))
         });
     Ok(page([
         section(
             "simple-list",
-            "Select a tree, then click Tree to sort",
+            "One selection across two sample views",
             [
                 stage(
                     "simple-stage",
                     144,
                     Row::new([
-                        list.key("short-list")
-                            .with_label("Trees in original order")
-                            .with_grow(1),
                         table
                             .key("short-table")
-                            .with_label("Trees in sorted order")
+                            .with_label("Samples in sorted order")
                             .with_grow(1),
+                        Column::new([
+                            Container::new(label("caption", "Original order"))
+                                .preferred_size(Size::from([120, 32]))
+                                .key("heading"),
+                            list.key("short-list")
+                                .with_label("Samples in original order")
+                                .with_grow(1),
+                        ])
+                        .gap(0)
+                        .align(Align::Stretch)
+                        .key("original")
+                        .structural()
+                        .with_grow(1),
                     ])
                     .gap(MetricRole::ItemGap)
                     .key("shared-selection"),
                 ),
                 picked("simple-choice", &simple)?,
                 Label::new(feedback).key("simple-presses"),
-            ],
-        ),
-        section(
-            "grid-section",
-            "Grid: a list with five lanes, 10,000 items, multiple selection",
-            [
-                crate::gallery::help(
-                    "grid-help",
-                    "Grid selection and filtering",
-                    "Click an item, then use the arrows: Left and Right move by item, Up and Down by line, Page and Home/End further. Shift extends a range, Control moves without selecting and Space toggles. The filter hides items whose name does not match; selected items stay selected while hidden, and Down in the filter moves into the grid.",
-                ),
-                stage(
-                    "grid-stage",
-                    240,
-                    Element::new(
-                        "grid-filter",
-                        CollectionFilter::new(
-                            ui,
-                            grid_filter,
-                            Element::new("collections-grid", grid).with_label("Grid"),
-                        )
-                        .name("Filter items")
-                        .debounce(pause),
-                    ),
-                ),
-                picked("grid-active", &grid_selection)?,
-                grid_changes,
-            ],
-        ),
-        section(
-            "tree-section",
-            "Tree: folders asked for their children only when expanded",
-            [
-                crate::gallery::help(
-                    "tree-help",
-                    "Tree navigation and filtering",
-                    "Click an arrow to expand, or use the keyboard: Right expands and then enters a folder, Left collapses and then leaves it. The hierarchy has over two million nodes and none of them exists until its parent opens. Type in the filter to show the matching folders and files of the first three levels with the folders above them; your own expansion returns when the filter clears.",
-                ),
-                stage(
-                    "tree-stage",
-                    260,
-                    Element::new(
-                        "tree-filter",
-                        CollectionFilter::new(
-                            ui,
-                            tree_state.clone(),
-                            Element::new(
-                                "collections-tree",
-                                Tree::new(&tree_state, 26.0)?.on_selection_change(report_tree),
-                            )
-                            .with_label("Tree"),
-                        )
-                        .name("Filter folders and files")
-                        .debounce(pause),
-                    ),
-                ),
-                picked("tree-active", &tree_state.selection())?,
-                tree_changes,
             ],
         ),
         section(
@@ -685,6 +729,64 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                 ),
                 Element::new("table-cell", Label::new(cell.read_only())),
                 table_changes,
+            ],
+        ),
+        section(
+            "grid-section",
+            "Grid: a list with five lanes, 10,000 items, multiple selection",
+            [
+                crate::gallery::help(
+                    "grid-help",
+                    "Grid selection and filtering",
+                    "Click an item, then use the arrows: Left and Right move by item, Up and Down by line, Page and Home/End further. Shift extends a range, Control moves without selecting and Space toggles. The filter hides items whose name does not match; selected items stay selected while hidden, and Down in the filter moves into the grid.",
+                ),
+                stage(
+                    "grid-stage",
+                    240,
+                    Element::new(
+                        "grid-filter",
+                        CollectionFilter::new(
+                            ui,
+                            grid_filter,
+                            Element::new("collections-grid", grid).with_label("Grid"),
+                        )
+                        .name("Filter items")
+                        .debounce(pause),
+                    ),
+                ),
+                picked("grid-active", &grid_selection)?,
+                grid_changes,
+            ],
+        ),
+        section(
+            "tree-section",
+            "Tree: folders asked for their children only when expanded",
+            [
+                crate::gallery::help(
+                    "tree-help",
+                    "Tree navigation and filtering",
+                    "Click an arrow to expand, or use the keyboard: Right expands and then enters a folder, Left collapses and then leaves it. The hierarchy has over two million nodes and none of them exists until its parent opens. Type in the filter to show the matching folders and files of the first three levels with the folders above them; your own expansion returns when the filter clears.",
+                ),
+                stage(
+                    "tree-stage",
+                    260,
+                    Element::new(
+                        "tree-filter",
+                        CollectionFilter::new(
+                            ui,
+                            tree_state.clone(),
+                            Element::new(
+                                "collections-tree",
+                                Tree::new(&tree_state, 26.0)?.on_selection_change(report_tree),
+                            )
+                            .with_label("Tree"),
+                        )
+                        .name("Filter folders and files")
+                        .debounce(pause),
+                    ),
+                ),
+                picked("tree-active", &tree_state.selection())?,
+                tree_changes,
             ],
         ),
         section(

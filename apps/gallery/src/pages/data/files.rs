@@ -1,6 +1,7 @@
 //! The file browser over a synthetic sample library, answered through a
 //! mailbox as a host answers from a worker thread.
-use crate::gallery::{page, section, stage, toggle};
+use crate::card::{Beside, Sheet, wide_page};
+use crate::gallery::{help, label, section, stage, toggle};
 use pert_ui::live::*;
 use pert_ui::prelude::*;
 use std::{
@@ -280,20 +281,16 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
         format!("Listings applied: {applied}; stale results dropped: {stale}")
     })?;
     let refresh = controller.clone();
-    Ok(page([section(
+    Ok(wide_page([section(
         "browser-section",
-        "A file browser over a host-supplied source",
+        "Browse the sample library",
         [
-            crate::gallery::help(
-                "browser-help",
-                "Filtering and late listings",
-                "The browser asks the host for each folder and shows what arrives; it never reads the disk. Expand folders in the tree or click one to open it, double-click or press Enter on an entry, filter the entries by name, sort them by pressing the Name, Size or Modified title (again for the other direction; folders stay first, times show in UTC), filter the folder tree from the field above it (it searches only folders already listed, so it never asks for a listing), and press Backspace in a list for the parent folder. Locked fails with an error row, Latest project is a link to a folder, and Kicks has enough samples to scroll. Turn on slow listing to see loading rows, then open another folder before one arrives: its late result is dropped as stale.",
-            ),
-            toggle("slow", "Slow listing (600 ms on a thread)", &slow),
-            Element::new(
-                "refresh",
-                Button::new("Refresh", move |_| refresh.refresh()),
-            ),
+            Wrap::new([
+                toggle("slow", "Slow listing (600 ms)", &slow),
+                Button::new("Refresh", move |_| refresh.refresh()).key("refresh"),
+            ])
+            .key("browser-controls")
+            .structural(),
             stage(
                 "browser-stage",
                 360,
@@ -305,8 +302,79 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
             Element::new("opened", Label::new(opened.read_only())),
             Element::new("selected", Label::new(selected)),
             Element::new("deliveries", Label::new(counted)),
+            help(
+                "browser-help",
+                "Navigation and filters",
+                "Double-click an entry or press Enter to open it. Backspace goes up one level. Filter entries searches the current folder. Filter folders searches only folders already listed. Drag the divider left for longer names.",
+            ),
+            help(
+                "browser-sort",
+                "Sorting and links",
+                "Click Name, Size or Modified to sort. Click again to reverse the order. Folders stay first and times use UTC. Latest project links to Projects. Locked demonstrates a listing error.",
+            ),
+            help(
+                "browser-delay",
+                "Late listings",
+                "The host supplies the entries without reading the disk. Turn on Slow listing, refresh and open another folder within 600 ms. The browser discards the late reply. Open Drums and then Kicks to try scrolling.",
+            ),
         ],
     )]))
+}
+
+/// A still of the first multi-file request, with no second modal session.
+fn picker_preview() -> Element {
+    let line = |key: &str, icon: Icon, text: &str| {
+        Label::new(RichText::new().icon(icon).gap().text(text.to_owned())).key(key)
+    };
+    let places = Column::new([
+        Label::new("Places").style(TextStyle::Caption).key("title"),
+        line("drums", Icon::Folder, "Drums"),
+        line("projects", Icon::Folder, "Projects"),
+    ])
+    .key("places");
+    let sample = |key: &str, name: &str, selected: bool| {
+        let (icon, background, ink) = if selected {
+            (
+                Icon::Check,
+                ColorRole::PrimaryContainer,
+                ColorRole::OnPrimaryContainer,
+            )
+        } else {
+            (Icon::File, ColorRole::Surface, ColorRole::OnSurface)
+        };
+        Container::new(
+            Label::new(RichText::new().icon(icon).gap().text(name.to_owned()))
+                .color_role(ink)
+                .key("name"),
+        )
+        .background_role(background)
+        .padding(MetricRole::ItemGap)
+        .key(key)
+    };
+    let files = Sheet::new([
+        line("path", Icon::Folder, "Library  /  Drums  /  Kicks"),
+        sample("first", "kick-01.wav", true),
+        sample("second", "kick-02.wav", false),
+        sample("third", "kick-03.wav", true),
+    ])
+    .gap(MetricRole::ItemGap)
+    .key("samples");
+    Container::new(
+        Sheet::new([
+            label("title", "Open files · Preview"),
+            Beside::new(places, 156., files, 240.).key("panes"),
+            Label::new("2 files selected")
+                .style(TextStyle::Caption)
+                .key("summary"),
+        ])
+        .gap(MetricRole::ItemGap)
+        .key("content"),
+    )
+    .padding(MetricRole::GroupPadding)
+    .background_role(ColorRole::SurfaceContainer)
+    .border_role(ColorRole::PanelBorder)
+    .shadow_role(pert_ui::Shadow::POPUP, ColorRole::Shadow)
+    .key("picker-preview")
 }
 
 /// What the page says about an ended file dialog session.
@@ -440,7 +508,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
             .map_err(ApplicationError::new)
     };
     let filters = audio().map_err(ApplicationError::new)?;
-    let buttons = Row::new([
+    let buttons = Wrap::new([
         opener(
             "open-file",
             "Open file…",
@@ -472,8 +540,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
                 .map_err(ApplicationError::new)?,
             Some(&["Projects"]),
         ),
-    ])
-    .gap(MetricRole::ItemGap);
+    ]);
     let anchor = Element::new(
         "dialog-anchor",
         Column::new([
@@ -492,12 +559,13 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
     );
     Ok(section(
         "dialog-section",
-        "A file dialog",
+        "Choose files, a folder or a save location",
         [
-            crate::gallery::help(
+            picker_preview(),
+            help(
                 "dialog-help",
                 "Places, new folders and save confirmation",
-                "Each button opens the same dialog with another request: one file of a chosen type, several files, a folder, or a name to save under. The dialog is modal to the window and hands each outcome to the page when the session ends. Each button is a purpose of its own: the dialog remembers the folder and the file type per purpose and one entry sort for all of them, lists the folders of accepted sessions as recent ones beside the two places the page supplies, and the document under the result is what a host would store. New folder asks the page, as the host, to create a folder; the page keeps what was created for as long as it runs and refuses a name that is taken. Save as suggests notes, which completes to the existing notes.txt, so confirming asks before replacing it; choose another type to save under another extension. damaged.bin and Old link cannot be opened and are refused in place.",
+                "Each request remembers its last accepted folder and file type. Sorting is shared. New folders live in the sample library until you quit. Save as suggests notes.txt in Projects. Confirm to replace it or choose another type to change the extension.",
             ),
             Element::new(
                 "file-dialog-panel",
