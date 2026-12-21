@@ -1,10 +1,10 @@
 # Plan: optional fonts, icon packs and typography
 
-Status: Active (2026-12-21; Phase 1 slices F1, F2a, F2b, F3 and Phase 2 slices
-T1, T2, T3, I1, I2, F4 and F5 implemented and verified on Fedora 45 Linux;
-Windows 11 25H2 and macOS Tahoe 26 native system-font evaluation from F4 step 4
-remains deferred and tracked in `TODO.md` (`NATIVE-06`) and
-`docs/verification.md`; optional T4 remains demand-driven).
+Status: Done (2026-12-22; F1–F5, T1–T3 and I1–I2 implemented and verified on
+Fedora 45 Linux; deferred Windows 11 25H2 and macOS Tahoe 26 native system-font
+evaluation is tracked in `TODO.md` (`NATIVE-06`) and `docs/verification.md`;
+optional demand-driven T4 extended typography is deferred and recorded in
+[`plans/follow-ups.md`](../follow-ups.md)).
 
 ## Goal
 
@@ -27,7 +27,7 @@ remains deferred and tracked in `TODO.md` (`NATIVE-06`) and
 A fixed font source gives the same font files, family selection and fallback
 everywhere. It does not promise byte-identical pixels: device scale, renderer
 tolerances and platform differences still apply under
-[docs/rendering-platform.md](../docs/rendering-platform.md).
+[docs/rendering-platform.md](../../docs/rendering-platform.md).
 
 ## Why combine these plans and start by breaking out Noto
 
@@ -113,7 +113,7 @@ they are inputs to F4's design and must be re-measured on all target platforms:
 
 | Finding | Consequence |
 |---|---|
-| `pert-ui-runtime` must build/test without OS-service dependencies ([AGENTS.md](../AGENTS.md)) | **Architecture decision required before F4:** either place OS font discovery behind a platform adapter feeding `pert-ui-runtime`, or document an explicit narrow exception (see C1 below) |
+| `pert-ui-runtime` must build/test without OS-service dependencies ([AGENTS.md](../../AGENTS.md)) | **Architecture decision required before F4:** either place OS font discovery behind a platform adapter feeding `pert-ui-runtime`, or document an explicit narrow exception (see C1 below) |
 | With no fonts, Parley gives zero width and no error | Needs a typed `TextError::NoFont`, decided by font availability, not width |
 | Color-only emoji fonts on macOS/Windows lack outlines; current rasterizer fails the whole layout | F4 requires a cluster-level drawable-font fallback algorithm before system fonts can ship |
 | Parley adds emoji/fallback families automatically and prunes its `SourceCache`, allowing `fontique` to reload path-backed files | Fixed sources must disable system scanning via `fontique::CollectionOptions`; system sources must pin loaded blobs or track fallback generations so mid-session file removal/replacement cannot corrupt caches |
@@ -128,14 +128,14 @@ they are inputs to F4's design and must be re-measured on all target platforms:
 
 ### 1. Architecture boundary for system font discovery (decision gate before F4)
 
-[AGENTS.md](../AGENTS.md) and [docs/architecture.md](../docs/architecture.md)
+[AGENTS.md](../../AGENTS.md) and [docs/architecture.md](../../docs/architecture.md)
 specify that `pert-ui-runtime` builds and tests without window, GPU or
 OS-service dependencies. Enabling `parley/system` pulls in `fontique`'s OS
 backends (DirectWrite on Windows, Core Text on macOS, Fontconfig via dlopen on
 Linux).
 
 Before starting F4, settle one of two boundaries and update
-[docs/architecture.md](../docs/architecture.md) accordingly:
+[docs/architecture.md](../../docs/architecture.md) accordingly:
 
 1. **Adapter boundary (keeps `pert-ui-runtime` OS-service-free):** `pert-ui-runtime`
    stays `FontSource`-driven without `parley/system`; a small platform/facade
@@ -284,7 +284,7 @@ let icon = symbols.icon("match_word")?; // IconGlyph
 ### 4. Typography and text decorations
 
 All public typography types are pert-ui-owned and follow
-[api-policies.md](../docs/contracts/api-policies.md): no `parley`/`fontique`
+[api-policies.md](../../docs/contracts/api-policies.md): no `parley`/`fontique`
 leakage, fallible constructors + `TryFrom` + `get()` + raw `From` for validated
 numeric quantities, unit error variants for invalid floats, associated constants
 of type `Self`, and no excessive `bool` parameters.
@@ -427,9 +427,9 @@ identity cleanly:
 ## Execution order and slices
 
 Each slice lands on its own branch with rustdoc, manual updates, `CHANGELOG.md`,
-`api/` updates, the required checks from [AGENTS.md](../AGENTS.md) and an
+`api/` updates, the required checks from [AGENTS.md](../../AGENTS.md) and an
 independent review. New crates are also added to the workspace, CI,
-`api/generate.sh`, [docs/architecture.md](../docs/architecture.md) (with its
+`api/generate.sh`, [docs/architecture.md](../../docs/architecture.md) (with its
 package diagram) and packaging checks.
 
 ### Sequence
@@ -457,7 +457,7 @@ Phase 2 (Typography & system fonts can advance in parallel after F2b/F3)
 2. Depend on `pert-ui-noto` from `pert-ui-runtime` temporarily so public
    behavior and captures stay byte-for-byte identical.
 3. Add `pert-ui-noto` to workspace `Cargo.toml`, CI, `api/generate.sh`,
-   packaging checks and [docs/architecture.md](../docs/architecture.md).
+   packaging checks and [docs/architecture.md](../../docs/architecture.md).
 
 #### F2a. `FontSource::fixed`, role availability and lifecycle
 
@@ -544,13 +544,13 @@ Phase 2 (Typography & system fonts can advance in parallel after F2b/F3)
    `Default for FontSource` and `FontData::bundled` (leaving explicit
    `Runtime::with_fonts(...)` so `pert-ui-runtime` stays OS-service-free under
    C1), and move `pert-ui-noto` to `dev-dependencies` of `pert-ui-runtime`.
-2. Update [docs/architecture.md](../docs/architecture.md),
-   [docs/rendering-platform.md](../docs/rendering-platform.md), the guide and
+2. Update [docs/architecture.md](../../docs/architecture.md),
+   [docs/rendering-platform.md](../../docs/rendering-platform.md), the guide and
    package READMEs.
 3. Verify an external minimal release binary directly for **absence of Noto**
    (and full Material Icons after I2), record stripped release binary size and
    dependency graphs, and update "Script coverage beyond the bundled fonts" in
-   [follow-ups.md](follow-ups.md) (also correcting its stale claim that
+   [follow-ups.md](../follow-ups.md) (also correcting its stale claim that
    registered fonts have no fallback).
 
 ---
@@ -607,7 +607,7 @@ Phase 2 (Typography & system fonts can advance in parallel after F2b/F3)
    both raster modes (`NotoSans-Italic.ttf` and variable `ital`/`slnt` axis
    fixtures remain optional for later asset additions).
 
-#### T4. Extended typography (optional, demand-driven)
+#### T4. Extended typography (Deferred, 2026-12-22 — tracked in [follow-ups.md](../follow-ups.md))
 
 Take up only for demonstrated consumer needs:
 - `LetterSpacing`, `WordSpacing`, OpenType `FontFeatures` (`tnum`, `smcp`,

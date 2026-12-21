@@ -135,6 +135,17 @@ until then if one is being written.
   configured `FontSource` families after an explicit role replacement). The
   remaining open check from that item is the **Linux IME composition hand
   check** (`NATIVE-05`), still tracked separately.
+- **Extended typography (T4).** Deferred on 2026-12-22 when archiving the
+  [fonts and typography plan](archive/fonts-and-typography.md); pick up only
+  for a demonstrated consumer need:
+  - `LetterSpacing`, `WordSpacing`, OpenType `FontFeatures` (`tnum`, `smcp`,
+    `liga`), line-height overrides and multi-line text alignment.
+  - Wavy/dashed diagnostic underlines via `Painter::stroke_path`.
+  - Span-styled `ParagraphLayout` for bold/italic syntax highlighting in
+    `pert-ui-extras`'s `Document` control (revisiting `NumberKey`, retained
+    view geometry and font identity comparisons in
+    `crates/pert-ui-extras/src/document/control.rs`).
+  - Named installed system fonts (`system_font("Inter")`).
 
 ## Collections
 

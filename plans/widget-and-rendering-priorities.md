@@ -2,7 +2,7 @@
 
 Status: Active. The evaluation below records the original proposals at
 `35ab073a` on 2026-12-21. Typography stays with the
-[font plan](fonts-and-typography.md).
+[font plan](archive/fonts-and-typography.md).
 
 ## Implementation status
 
