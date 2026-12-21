@@ -646,7 +646,15 @@ fn decorations_validate_the_entire_batch() -> Result {
         batch(vec![Foreground(2..5, role), Foreground(0..5, role)]),
         Err(DecorationError::Overlap(2..5))
     );
+    for row in [1, 2] {
+        let mut marks = vec![LineBackground(row, role)];
+        if row == 1 {
+            marks.push(LineBackground(row, ColorRole::Primary));
+        }
+        assert_eq!(batch(marks), Err(DecorationError::InvalidParagraph(row)));
+    }
     let marks = batch(vec![
+        LineBackground(1, role),
         Foreground(2..5, role),
         Foreground(0..2, role),
         Underline(0..6, role),
@@ -685,6 +693,7 @@ fn diagnostics_follow_exact_revisions_and_reveal_after_revalidation() -> Result 
             [
                 Underline(start..start + 1, ColorRole::Error),
                 Gutter(line, ColorRole::Error),
+                LineBackground(line, ColorRole::Error),
             ],
         )
     };
@@ -702,9 +711,11 @@ fn diagnostics_follow_exact_revisions_and_reveal_after_revalidation() -> Result 
     let caret = ui.text_input_state().unwrap().1.caret;
     marks.set(Some(diagnostics(&original, 7, 0)?))?;
     let boxes = diagnostic_rects(&mut ui);
-    assert_eq!(boxes.len(), 2);
+    assert_eq!(boxes.len(), 3);
     assert_eq!(boxes[0].x(), 0.);
-    assert!(boxes[1].x() > caret.x());
+    assert!(boxes[0].width() > caret.x());
+    assert_eq!(boxes[1].x(), 0.);
+    assert!(boxes[2].x() > caret.x());
     assert_eq!(ui.text_input_state().unwrap().1.caret, caret);
     ui.text_preedit(&TextPreedit::new("x", Some(1..1))?)?;
     assert!(diagnostic_rects(&mut ui).is_empty());
@@ -723,9 +734,41 @@ fn diagnostics_follow_exact_revisions_and_reveal_after_revalidation() -> Result 
     assert!(diagnostic_rects(&mut ui).is_empty());
     assert!(!controller.select(&original.revision(), 7, 8)?);
     assert!(controller.select(&current.revision(), 87, 88)?);
-    assert_eq!(diagnostic_rects(&mut ui).len(), 2);
+    assert_eq!(diagnostic_rects(&mut ui).len(), 3);
     marks.set(None)?;
     assert!(diagnostic_rects(&mut ui).is_empty());
+    Ok(())
+}
+
+#[test]
+fn backgrounds_span_wrapped_and_empty_paragraphs_and_clip_to_the_viewport() -> Result {
+    use DocumentDecoration::LineBackground;
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(145., 250., 1.25)?)?;
+    let doc = TextDocument::new("alpha beta gamma delta epsilon zeta\n\nlast")?;
+    let marks = ui.signal(Some(DocumentDecorations::new(
+        &doc,
+        [
+            LineBackground(0, ColorRole::Error),
+            LineBackground(1, ColorRole::Error),
+        ],
+    )?));
+    ui.mount_tree(Element::new(
+        "view",
+        Document::view(doc).decorations(marks.read_only()),
+    ))?;
+    let boxes = diagnostic_rects(&mut ui);
+    assert_eq!(boxes.len(), 2);
+    let (wrapped, empty) = (boxes[0], boxes[1]);
+    assert!(wrapped.height() >= 2. * empty.height());
+    assert_eq!(wrapped.y() + wrapped.height(), empty.y());
+    assert_eq!(wrapped.x(), 0.);
+    assert_eq!(wrapped.width(), empty.width());
+    assert!(wrapped.width() > 100. && wrapped.width() < 145.);
+    ui.set_viewport(Viewport::new(145., 24., 1.25)?)?;
+    let clipped = diagnostic_rects(&mut ui);
+    assert_eq!(clipped.len(), 1);
+    assert_eq!(clipped[0].height(), 24.);
     Ok(())
 }
 

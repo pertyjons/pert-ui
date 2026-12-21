@@ -44,10 +44,11 @@ Compare them with the peak meter above it.
 ## Finding your way
 
 **Start here** is for a first visit. *Welcome* asks what you want to build and
-leads to the pages that show it. *Compose a view* marks new statements in the
-margin as you switch steps. *Give it state* compares APIs by use case under
-**Which one do I use?** In *Build your own*, change the star rating and step
-through the methods to see how each one contributes to the same control.
+leads to the pages that show it. *Compose a view* shades changed lines and
+marks them in the margin as you switch steps. *Give it state* compares APIs
+by use case under **Which one do I use?** In *Build your own*, change the
+star rating and step through the methods to see how each one contributes
+to the same control.
 
 Type in the field above the page list (Ctrl+K, Cmd+K on macOS) to find a page by its
 title or by a component's name, such as `MultiSelect` or `FileDialog`; Down moves into

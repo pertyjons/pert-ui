@@ -23,6 +23,10 @@ history (this file at commit f5fde76).
   with their SIL OFL 1.1 notices). `pert-ui-runtime` now depends on
   `pert-ui-noto` for its default text fonts without changing runtime behavior.
 
+- Added `DocumentDecoration::LineBackground` to shade a logical line across
+  wrapped rows. **Breaking** for exhaustive matches on `DocumentDecoration`.
+  Add a `LineBackground(index, role)` arm.
+
 - The gallery opens with illustrated cards. Vector graphics starts with an
   interactive waveform. Keys 1 and 2 still select the wireframe and rubber
   mesh, and 3 returns to the waveform. In narrow windows the gallery points

@@ -302,10 +302,11 @@ synthetic demonstration.
 The next change concerns layout and keyboard feedback.
 
 [Source listings](../apps/gallery/src/code.rs) now use read-only `Document`
-views with line numbers, syntax colors and selectable text. Compose marks
-new statements in the gutter. Copy takes the current source, including lines
-outside the viewport. The Tool windows sample also uses Document for its
-files and keeps its nested editor writable.
+views with line numbers, syntax colors and selectable text. Compose shades
+new statements and marks them in the gutter. Copy takes the current source,
+including lines outside the viewport. The Tool windows sample also uses
+Document for its files and keeps its nested editor writable.
+
 Page keys work with `--page`.
 
 | Order | Pages | Current evidence and proposed check |

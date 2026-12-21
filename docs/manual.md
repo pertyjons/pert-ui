@@ -139,7 +139,9 @@ popup height in rows. Both take a `std::num::NonZeroU8`. Up and Down reach
 all retained suggestions even when only one row fits.
 
 Use `Document::decorations` to color ranges, underline diagnostics and mark
-numbered paragraphs. Build `DocumentDecorations` from the snapshot you
+numbered paragraphs. Add `DocumentDecoration::LineBackground(0, ColorRole::PrimaryContainer)`
+to shade the first paragraph across all its wrapped rows, even with line
+numbers off. Build `DocumentDecorations` from the snapshot you
 analyzed. Check its revision against the current text before publishing a
 result. A stale batch hides all marks until batch and text match again.
 

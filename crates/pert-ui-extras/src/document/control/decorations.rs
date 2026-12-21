@@ -17,6 +17,12 @@ pub enum DocumentDecoration {
     /// Mark the first visual line of a zero-based paragraph in the leading
     /// gap beside its number. Hidden when numbering is off or space runs out.
     Gutter(usize, ColorRole),
+    /// Fill a zero-based logical line (paragraph), including empty lines and
+    /// every wrapped row. Spans the viewport and number margin up to the
+    /// scrollbar lane, independent of horizontal scroll. The caret line,
+    /// gutter marks, selection and text paint above it. Choose a role with
+    /// sufficient contrast against the text and line numbers.
+    LineBackground(usize, ColorRole),
 }
 
 /// Why a whole decoration batch was refused.
@@ -29,8 +35,8 @@ pub enum DecorationError {
     /// A foreground overlaps another foreground or two underlines overlap.
     #[error("overlapping decoration byte range {0:?}")]
     Overlap(Range<usize>),
-    /// The zero-based paragraph is absent or already marked.
-    #[error("missing or duplicate gutter paragraph {0}")]
+    /// The zero-based paragraph is absent or already marked in this layer.
+    #[error("missing or duplicate decoration paragraph {0}")]
     InvalidParagraph(usize),
 }
 
@@ -41,6 +47,7 @@ struct Layers {
     foreground: Vec<Span>,
     underline: Vec<Span>,
     gutter: BTreeMap<usize, ColorRole>,
+    backgrounds: BTreeMap<usize, ColorRole>,
 }
 
 /// Immutable paint layers for one exact document revision. Cloning shares
@@ -60,7 +67,8 @@ impl DocumentDecorations {
     ///
     /// # Errors
     /// Returns [DecorationError] for an invalid range, overlap within
-    /// a layer or a duplicate or missing paragraph.
+    /// a layer or a duplicate or missing paragraph. A paragraph accepts
+    /// one background and one gutter mark independently.
     pub fn new(
         doc: &TextDocument,
         marks: impl IntoIterator<Item = DocumentDecoration>,
@@ -72,8 +80,14 @@ impl DocumentDecorations {
                     layers.foreground.push((range, role))
                 }
                 DocumentDecoration::Underline(range, role) => layers.underline.push((range, role)),
-                DocumentDecoration::Gutter(i, role) => {
-                    if i >= doc.paragraph_count() || layers.gutter.insert(i, role).is_some() {
+                DocumentDecoration::Gutter(i, role)
+                | DocumentDecoration::LineBackground(i, role) => {
+                    let layer = if matches!(mark, DocumentDecoration::Gutter(..)) {
+                        &mut layers.gutter
+                    } else {
+                        &mut layers.backgrounds
+                    };
+                    if i >= doc.paragraph_count() || layer.insert(i, role).is_some() {
                         return Err(DecorationError::InvalidParagraph(i));
                     }
                 }
@@ -130,6 +144,7 @@ impl Document {
     /// marks.set(Some(DocumentDecorations::new(&doc, [
     ///     Foreground(1..5, ColorRole::Primary),
     ///     Underline(7..8, ColorRole::Error),
+    ///     LineBackground(0, ColorRole::SurfaceContainer),
     ///     Gutter(0, ColorRole::Error),
     /// ])?))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -145,6 +160,10 @@ impl Document {
 impl DocumentDecorations {
     pub(super) fn matches(&self, doc: &TextDocument) -> bool {
         self.revision == doc.revision
+    }
+
+    pub(super) fn line_background(&self, index: usize) -> Option<ColorRole> {
+        self.layers.backgrounds.get(&index).copied()
     }
 
     pub(super) fn gutter(&self, index: usize) -> Option<ColorRole> {

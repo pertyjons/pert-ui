@@ -91,6 +91,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::Decorati
 pub enum pert_ui_extras::document::DocumentDecoration
 pub pert_ui_extras::document::DocumentDecoration::Foreground(core::ops::range::Range<usize>, pert_ui_runtime::runtime::theme::ColorRole)
 pub pert_ui_extras::document::DocumentDecoration::Gutter(usize, pert_ui_runtime::runtime::theme::ColorRole)
+pub pert_ui_extras::document::DocumentDecoration::LineBackground(usize, pert_ui_runtime::runtime::theme::ColorRole)
 pub pert_ui_extras::document::DocumentDecoration::Underline(core::ops::range::Range<usize>, pert_ui_runtime::runtime::theme::ColorRole)
 impl core::clone::Clone for pert_ui_extras::document::DocumentDecoration
 pub fn pert_ui_extras::document::DocumentDecoration::clone(&self) -> Self

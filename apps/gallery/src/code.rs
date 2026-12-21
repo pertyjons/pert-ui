@@ -814,6 +814,10 @@ fn marks(code: &str, previous: Option<&str>) -> Vec<DocumentDecoration> {
                 && line.chars().any(char::is_alphanumeric)
                 && !previous.lines().any(|old| old.trim() == line)
             {
+                marks.push(DocumentDecoration::LineBackground(
+                    row,
+                    ColorRole::SurfaceContainer,
+                ));
                 marks.push(Gutter(row, ColorRole::Primary));
             }
         }
@@ -1127,12 +1131,14 @@ impl Other { }";
         use pert_ui::{OpaqueColor, Palette};
         let sample = "let A = call(1, \"hello\"); // comment";
         for palette in [Palette::dark(), Palette::light()] {
-            let fill = OpaqueColor::try_from(palette.color(ColorRole::Surface)).unwrap();
-            for mark in marks(sample, None) {
-                if let DocumentDecoration::Foreground(_, role) = mark {
-                    let color = OpaqueColor::try_from(palette.color(role)).unwrap();
-                    let ratio = color.contrast_ratio(fill);
-                    assert!(ratio >= 4.5, "{role:?} has {ratio}");
+            for background in [ColorRole::Surface, ColorRole::SurfaceContainer] {
+                let fill = OpaqueColor::try_from(palette.color(background)).unwrap();
+                for mark in marks(sample, None) {
+                    if let DocumentDecoration::Foreground(_, role) = mark {
+                        let color = OpaqueColor::try_from(palette.color(role)).unwrap();
+                        let ratio = color.contrast_ratio(fill);
+                        assert!(ratio >= 4.5, "{role:?} on {background:?} has {ratio}");
+                    }
                 }
             }
         }
@@ -1157,6 +1163,10 @@ impl Other { }";
             })
             .collect();
         assert_eq!(rows, [2]);
+        assert!(marks.contains(&DocumentDecoration::LineBackground(
+            2,
+            ColorRole::SurfaceContainer
+        )));
         assert_eq!(
             DocumentDecorations::new(&doc, marks).unwrap().revision(),
             doc.revision()

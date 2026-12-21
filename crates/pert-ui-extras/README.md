@@ -70,6 +70,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 Add `.line_numbers(true)` and `.highlight_caret_line(true)` for orientation.
+To highlight specific lines independently of the caret, pass
+`DocumentDecoration::LineBackground(index, role)` in a `DocumentDecorations`
+batch for the current snapshot. The zero-based paragraph index covers all
+wrapped rows and remains independent of line numbering.
 A `DocumentController` selects and reveals a range from application code, for
 example the next match of a search.
 

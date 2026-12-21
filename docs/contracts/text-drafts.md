@@ -391,5 +391,9 @@ boundaries. Each layer accepts adjacent, disjoint ranges. Resolve competing
 diagnostics in the host. A range crossing paragraphs decorates their text,
 skipping LF and empty lines. Visual rectangles determine tint even where
 glyphs overhang. Selected ink takes priority and underlines retain their
-theme role. Paragraph marks occupy the leading gap beside the number, when
-available. Neither validation nor painting changes selection or layout.
+theme role. A zero-based paragraph can have one gutter mark and one line
+background. The gutter mark occupies the leading gap beside the number when
+available. The background covers every wrapped row, including empty lines,
+from the left edge through the text area up to the scrollbar lane. The
+caret line, gutter marks, selection and text paint over it. Neither validation
+nor painting changes selection or layout.

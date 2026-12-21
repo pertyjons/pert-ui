@@ -515,11 +515,19 @@ fn the_caret_line_is_filled_behind_selection_and_preedit_in_both_modes() -> Resu
             pixel.iter().zip(color).all(|(a, b)| a.abs_diff(b) < 4)
         };
         let text = ui.signal(TextDocument::new("one\nt  o\nthree")?);
+        let marks = ui.signal(Some(DocumentDecorations::new(
+            &text.get()?,
+            [
+                DocumentDecoration::LineBackground(0, ColorRole::PrimaryContainer),
+                DocumentDecoration::LineBackground(1, ColorRole::PrimaryContainer),
+            ],
+        )?));
         let controller = DocumentController::new(&ui);
         let id = ui.mount_tree(Element::new(
             "editor",
             Document::edit(text.clone())
                 .highlight_caret_line(true)
+                .decorations(marks.read_only())
                 .controller(&controller),
         ))?;
         ui.focus(&id)?;
@@ -528,7 +536,7 @@ fn the_caret_line_is_filled_behind_selection_and_preedit_in_both_modes() -> Resu
         let line = |n: f32| (height * (n + 0.5)) as usize;
         let shot = Shot::new(&mut ui)?;
         assert!(close(shot.at(200, line(0.)), ColorRole::SurfaceHover));
-        assert!(!close(shot.at(200, line(1.)), ColorRole::SurfaceHover));
+        assert!(close(shot.at(200, line(1.)), ColorRole::PrimaryContainer));
         // The two selected spaces show the selection fill, not the line's.
         assert!(controller.select(&text.get()?.revision(), 5, 7)?);
         frame(&mut ui);
@@ -536,7 +544,7 @@ fn the_caret_line_is_filled_behind_selection_and_preedit_in_both_modes() -> Resu
         let shot = Shot::new(&mut ui)?;
         assert!(close(shot.at(end - 4, line(1.)), ColorRole::TextSelection));
         assert!(close(shot.at(200, line(1.)), ColorRole::SurfaceHover));
-        assert!(!close(shot.at(200, line(0.)), ColorRole::SurfaceHover));
+        assert!(close(shot.at(200, line(0.)), ColorRole::PrimaryContainer));
         // The underline of a composition stays visible on the fill.
         ui.text_preedit(&TextPreedit::new("   ", Some(0..0))?)?;
         let shot = Shot::new(&mut ui)?;

@@ -806,15 +806,22 @@ impl Control {
                 p.color(ColorRole::SurfaceContainer),
             );
         }
+        let line_area = Rect::new(0., 0., right, v.size.height())?;
+        if let Some(marks) = marks {
+            for row in &v.rows {
+                if let Some(role) = marks.line_background(row.index) {
+                    let band = Rect::new(0., row.y, right, row.layout.size().height())?
+                        .intersection(line_area);
+                    if !band.is_empty() {
+                        p.fill_rect(band, p.color(role));
+                    }
+                }
+            }
+        }
         if self.caret_line
             && let Some(c) = v.caret
         {
-            let line = Rect::new(0., c.y(), right, c.height())?.intersection(Rect::new(
-                0.,
-                0.,
-                right,
-                v.size.height(),
-            )?);
+            let line = Rect::new(0., c.y(), right, c.height())?.intersection(line_area);
             p.fill_rect(line, p.color(ColorRole::SurfaceHover));
         }
         if v.margin > 0. {
