@@ -299,7 +299,7 @@ synthetic demonstration.
 
 ### Recommended order for slice 8
 
-Next are typography, images and the shadow editor.
+Next are images and the shadow editor.
 
 [Source listings](../apps/gallery/src/code.rs) now use read-only `Document`
 views with line numbers, syntax colors and selectable text. Compose shades
@@ -318,7 +318,7 @@ Page keys work with `--page`.
 | 5 | `chips`, `editing`, `input`, `buttons`, `controls` | Done. The [choosers](../apps/gallery/src/pages/chips.rs) compare commit modes and stack at narrow widths. [Text input](../apps/gallery/src/pages/text.rs) separates submission, normalization, multiline editing, selection and refused writes. The tall-field check moved to Control matrix. Larger knobs and a [live diagram](../apps/gallery/src/pages/controls.rs) show the three parameter readings. Button examples share a counter and the remaining switch and choice examples demonstrate shared bindings on one card. |
 | 6 | `menus`, `popups`, `surfaces`, `windows` | Done. The View menu changes the grid and zoom on a [landscape](../apps/gallery/src/pages/surfaces.rs). A [compass](../apps/gallery/src/pages/controls.rs) marks nine tooltip zones above labelled actions. The view dialog blocks the document title while the paper tint remains available. Floating windows share a card with a source listing and retain their saved layout paths. |
 | 7 | `collections`, `virtual`, `files`, `file-dialog` | Done for the gallery. The [sample table and list](../apps/gallery/src/pages/data.rs) start with bass.wav selected. The virtual list counts actual mounts, including retained focus, and shows picks beside the list or below it. The [browser](../apps/gallery/src/pages/data/files.rs) uses the available width and separates help by topic. The picker has a static multi-file preview. FileBrowser owns the entry filter above both panes and the initial equal split. Aligning that filter with the list and changing the initial split remain library work. |
-| 8 | `theme-metrics`, `theme-type`, `images`, `shadow-editor` | Shape & measurements is done. Each group has a [live diagram](../apps/gallery/src/pages/tools/appearance/diagrams.rs) driven by the active density. The [glyph editor](../apps/gallery/src/pages/tools/appearance.rs) previews a typed Material name but offers no name browser. The SVG dial is 48 px. Enlarge it and shorten the worker example. Mark the current shadow preset when settings match. |
+| 8 | `theme-metrics`, `theme-type`, `images`, `shadow-editor` | Shape & measurements is done. Each group has a [live diagram](../apps/gallery/src/pages/tools/appearance/diagrams.rs) driven by the active density. The [glyph editor](../apps/gallery/src/pages/tools/appearance.rs) now pairs selectable role tiles with a searchable virtual list of bundled Material icons. The SVG dial is 48 px. Enlarge it and shorten the worker example. Mark the current shadow preset when settings match. |
 | 9 | `workspace`, `profiling`, `live` | Workspace opens with a blank document field. Show a first capture. Profiler already reads a snapshot on entry but formats it as text. Consider a table. Make the static controls' repaint behavior visible next to the live workload. |
 
 **Lower priority.** Revisit reveal feedback on `navigation`, the narrow

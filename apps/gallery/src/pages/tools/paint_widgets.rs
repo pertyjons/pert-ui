@@ -40,6 +40,8 @@ fn paint_color(p: &mut Painter, rect: Rect, color: Color) -> Result<(), DrawErro
 
 /// What a tile shows.
 pub(super) enum Face {
+    /// A semantic icon, following any live glyph override.
+    Icon(pert_ui::Icon),
     /// The fill a surface has now, drawn over another surface's where it overlays it.
     Surface(PaintRole, Option<PaintRole>),
     /// A recipe as the selected target would show it.
@@ -125,6 +127,21 @@ impl Tile {
     }
     fn paint_face(&self, p: &mut Painter, face: Rect) -> Result<(), DrawError> {
         match &self.face {
+            Face::Icon(role) => {
+                let (fill, ink) = if self.is_chosen {
+                    (ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer)
+                } else {
+                    (ColorRole::Surface, ColorRole::OnSurface)
+                };
+                p.fill_shape(face, round(TILE_RADIUS)?, p.color(fill))?;
+                let side = face.height().min(face.width()).min(32.);
+                let origin = face.center().offset(-side / 2., -side / 2.)?;
+                p.icon(
+                    *role,
+                    Rect::new(origin.x(), origin.y(), side, side)?,
+                    p.color(ink),
+                )?;
+            }
             Face::Surface(role, under) => {
                 for role in under.iter().chain([role]) {
                     if let Some(paint) = p.resolve_paint(*role, face) {

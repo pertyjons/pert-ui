@@ -568,6 +568,66 @@ impl Component for FollowFonts {
     }
 }
 
+/// Use only names from the bundled upstream catalog. FontManager resolves
+/// each visible row against the bundled font, independently of role overrides.
+fn material_names() -> impl Iterator<Item = &'static str> {
+    include_str!(
+        "../../../../../crates/pert-ui-runtime/assets/MaterialIconsOutlined-Regular.codepoints"
+    )
+    .lines()
+    .filter_map(|line| line.split_once(' ').map(|(name, _)| name))
+}
+
+fn material_browser(ui: &Runtime, draft: &Signal<String>) -> Result<Element, RuntimeError> {
+    let fonts = ui.fonts();
+    let source = DataSource::new(material_names().collect::<Vec<_>>())
+        .search_text(|name| name.to_string())
+        .list_rows(
+            |name| name.to_string(),
+            move |name| {
+                let text = match fonts.material_icon(name) {
+                    Ok(glyph) => RichText::new().icon(glyph).gap().text(*name),
+                    Err(error) => RichText::from(format!("{name} · {error}")),
+                };
+                Label::new(text).overflow(TextOverflow::Ellipsis)
+            },
+        );
+    let selection = ListSelection::new(ui, SelectionMode::Single);
+    let filter = ListFilter::new(ui, ui.signal(source))?.selection(selection.clone());
+    let counts = filter.counts().map(|counts| match counts.shown {
+        0 => "No matches. Try a shorter name.".to_owned(),
+        n => format!("{n} of {} Material icons", counts.total),
+    })?;
+    let choose = {
+        let draft = draft.clone();
+        move |_: &mut EventContext, key: &str| draft.set_changed(key.to_owned()).map(|_| ())
+    };
+    let pick = choose.clone();
+    let list = VirtualList::new(filter.items(), 32.)?
+        .selection(selection)
+        .on_selection_change(move |cx, change| {
+            if let Some(key) = &change.active {
+                pick(cx, key)?;
+            }
+            Ok(())
+        })
+        .on_row_press(choose.clone())
+        .on_activate(choose);
+    let browser = CollectionFilter::new(
+        ui,
+        filter,
+        list.key("material-list").with_label("Material icons"),
+    )
+    .name("Search Material icons")
+    .placeholder("Search icons, e.g. folder");
+    Ok(Column::new([
+        crate::gallery::stage("material-stage", 194, browser.key("material-filter")),
+        detail("material-count", counts),
+    ])
+    .align(Align::Stretch)
+    .key("material-browser"))
+}
+
 pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Element, AppError> {
     let fonts = ui.fonts();
     let sans = fonts.default_font(FontRole::Body)?;
@@ -623,47 +683,24 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
     }
     let icon = ui.signal(Icon::Settings);
     let name = ui.signal("settings".to_owned());
+    let palette = ui.theme().palette_binding()?;
     let mut glyphs = Vec::new();
-    // A tile per icon: its glyph above its name, the chosen one highlighted.
-    // A fixed width, so the tiles line up and reflow in a narrow window.
-    let width = SizeLimits::new(Size::new(112., 0.)?, Constraints::new(Some(112.), None)?)?;
     for &role in Icon::ALL {
-        let icon = icon.clone();
-        let title = words(&format!("{role:?}"));
-        // Only the tiles whose selection changes describe themselves again.
-        let picked = icon.map(move |chosen| *chosen == role)?;
+        let set = icon.clone();
         glyphs.push(
-            Dynamic::new(picked, move |_, picked| {
-                let set = icon.clone();
-                let picked = *picked;
-                let tile = Column::new([
-                    Button::icon(role, title.as_str(), move |_| set.set(role))
-                        .frameless()
-                        .key(format!("choose-{role:?}")),
-                    Label::new(title.as_str())
-                        .style(TextStyle::Caption)
-                        .overflow(TextOverflow::Ellipsis)
-                        .color_role(if picked {
-                            ColorRole::OnPrimaryContainer
-                        } else {
-                            ColorRole::Muted
-                        })
-                        .key("name"),
-                ])
-                .align(Align::Center);
-                let tile = Container::new(tile.key("glyph-tile"))
-                    .padding(MetricRole::ItemGap)
-                    .size_limits(width);
-                if picked {
-                    tile.background_role(ColorRole::PrimaryContainer)
-                } else {
-                    tile
-                }
-                .key("glyph-frame")
-            })
-            .key(format!("glyph-{role:?}")),
+            Tile::new(
+                Face::Icon(role),
+                words(&format!("{role:?}")),
+                Size::from([102, 52]),
+                palette.clone(),
+                move |_| set.set(role),
+            )
+            .captioned()
+            .chosen(icon.map(move |chosen| *chosen == role)?)
+            .key(format!("choose-{role:?}")),
         );
     }
+    let browser = material_browser(ui, &name)?;
     let apply = {
         let (icon, name, status, icons, fonts) = (
             icon.clone(),
@@ -707,6 +744,44 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
     })?;
     Ok(wide_page([
         panel(
+            "icon-role-editor",
+            "Icon glyphs",
+            [
+                detail(
+                    "icon-help",
+                    "Choose a role. Select a search result or type an exact name, then press Use this glyph.",
+                ),
+                Beside::new(
+                    crate::gallery::stage(
+                        "roles-stage",
+                        396,
+                        ScrollArea::new(Wrap::new(glyphs).key("icon-roles"))
+                            .key("role-scroll")
+                            .with_label("Icon roles"),
+                    ),
+                    472.,
+                    Column::new([
+                        Label::new(chosen)
+                            .style(TextStyle::Heading)
+                            .key("icon-sample"),
+                        browser,
+                        Field::new(TextField::new(name).key("name"))
+                            .label("Material icon name")
+                            .key("glyph-name"),
+                        Label::new(preview)
+                            .style(TextStyle::Heading)
+                            .key("glyph-preview"),
+                        Wrap::new([apply.key("apply-glyph"), reset.key("reset-glyph")])
+                            .key("glyph-actions"),
+                    ])
+                    .align(Align::Stretch)
+                    .key("glyph-editor"),
+                    330.,
+                )
+                .key("glyph-columns"),
+            ],
+        ),
+        panel(
             "typefaces",
             "Typefaces",
             [FollowFonts {
@@ -718,24 +793,6 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
                 content: Some(Column::new(rows).key("rows").structural()),
             }
             .key("font-rows")],
-        ),
-        panel(
-            "icon-role-editor",
-            "Icon glyphs",
-            [
-                detail(
-                    "icon-help",
-                    "Choose an icon, then name the Material glyph to show in its place.",
-                ),
-                Element::new("icon-roles", Wrap::new(glyphs)),
-                Label::new(chosen).key("icon-sample"),
-                Field::new(TextField::new(name).key("name"))
-                    .label("Material icon name")
-                    .key("glyph-name"),
-                Label::new(preview).key("glyph-preview"),
-                Wrap::new([apply.key("apply-glyph"), reset.key("reset-glyph")])
-                    .key("glyph-actions"),
-            ],
         ),
     ]))
 }
@@ -799,6 +856,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn material_names_are_unique_and_resolve_in_the_bundled_font() {
+        let ui = Runtime::new();
+        let fonts = ui.fonts();
+        let mut keys = std::collections::BTreeSet::new();
+        for name in material_names() {
+            assert!(keys.insert(name), "{name}");
+            assert!(fonts.material_icon(name).is_ok(), "{name}");
+        }
+        assert!(keys.contains("folder_open"));
     }
 
     #[test]

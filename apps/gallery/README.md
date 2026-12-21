@@ -165,7 +165,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Theme editor › Palette | `theme-palette` | Choose a color on the left and change it on the right. The gallery changes as you edit. |
 | Theme editor › Surfaces & gradients | `theme-editor` | Choose a surface, then pick a look or drag the handles. The gallery changes as you edit. |
 | Theme editor › Shape & measurements | `theme-metrics` | Change a value and watch the diagram above it. Switch density to compare your settings. |
-| Theme editor › Typeface & glyphs | `theme-type` | Assign a typeface or change the glyph for an icon role. |
+| Theme editor › Typeface & glyphs | `theme-type` | Select Settings and search for folder. Preview a match, apply it and try Restore glyph. |
 
 For a custom in-place editor, see the public
 [DraftEditor example](../../crates/pert-ui-widgets/src/text_fields/draft.rs).
@@ -352,7 +352,11 @@ two groups follows Section gap and the space between lines follows Item gap.
 The picker is drawn at one third of its size. Large values can extend past
 the preview edges without changing the saved measurement.
 **Typeface & glyphs** assigns bundled fonts to text roles and Material glyphs to
-icon roles; these two have their own restore actions and are not part of undo.
+icon roles. Choose a tile to target a role. Search the Material Icons Outlined
+catalog, then select a result to preview it. You can also type a name such as
+`folder_open` directly into Material icon name. **Use this glyph** updates the
+role throughout the gallery. **Restore glyph** returns it to its bundled default.
+Font and icon changes have their own restore actions outside the undo history.
 
 The Themes page also compares nested/untitled/frameless groups, a content Divider,
 and fixed versus draggable boundaries. Page margins and section gaps follow the

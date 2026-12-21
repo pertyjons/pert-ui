@@ -1640,3 +1640,64 @@ fn the_drawn_editors_leave_modified_keys_to_commands() {
         }
     }
 }
+
+#[test]
+fn material_browser_filters_and_previews_before_applying_a_glyph() {
+    let (mut ui, root) = mounted();
+    ui.set_viewport(pert_ui::Viewport::new(1280., 1050., 1.).unwrap())
+        .unwrap();
+    open(&mut ui, &root, "theme-type");
+    let view = page(&ui, &root, "theme-type");
+    let list = find(&ui, &view, "material-list");
+    let browser = find(&ui, &view, "material-filter");
+    let filter = find(&ui, &browser, "filter");
+    let tile = find(&ui, &view, "choose-Close");
+    let draft = find(&ui, &find(&ui, &view, "glyph-name"), "name");
+    assert!(ui.children(&list).unwrap().len() < 30);
+    click(&mut ui, &tile);
+    let sample = |ui: &mut Runtime| {
+        let bounds = ui.bounds(&tile).unwrap().unwrap();
+        let center = bounds.center();
+        let frame = pert_ui::cpu::CpuRenderer::new()
+            .render(&ui.paint().unwrap())
+            .unwrap();
+        let mut pixels = Vec::new();
+        for y in bounds.y() as usize + 8..bounds.y() as usize + 42 {
+            let at = 4 * (y * frame.width() as usize + center.x() as usize - 16);
+            pixels.extend_from_slice(&frame.pixels()[at..at + 128]);
+        }
+        pixels
+    };
+    let original = sample(&mut ui);
+    Driver::new(&mut ui)
+        .replace_text(&filter, "folder_open")
+        .unwrap();
+    settle(&mut ui);
+    let rows = ui.children(&list).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(ui.key(&rows[0]).unwrap(), "folder_open");
+    Driver::new(&mut ui).click(&rows[0]).unwrap();
+    settle(&mut ui);
+    assert!(sample(&mut ui) == original);
+    click_in(&mut ui, &view, "apply-glyph");
+    assert_eq!(text(&ui, "status"), ["Updated Close."]);
+    assert!(sample(&mut ui) != original);
+    click_in(&mut ui, &view, "reset-glyph");
+    assert!(sample(&mut ui) == original);
+    Driver::new(&mut ui)
+        .replace_text(&filter, "no_such_glyph")
+        .unwrap();
+    settle(&mut ui);
+    assert!(ui.children(&list).unwrap().is_empty());
+    assert!(text(&ui, "material-count")[0].contains("No matches"));
+    Driver::new(&mut ui)
+        .replace_text(&draft, "no_such_glyph")
+        .unwrap();
+    settle(&mut ui);
+    assert_eq!(
+        text(&ui, "glyph-preview"),
+        ["No Material icon has this name."]
+    );
+    click_in(&mut ui, &view, "apply-glyph");
+    assert!(sample(&mut ui) == original);
+}
