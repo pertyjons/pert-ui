@@ -7,9 +7,12 @@ duplicating row layout, hit testing and drag handling. It was declined as
 library API, because domain-specific editors belong in the host. This shows
 how a host can build one from the public facade, and Studio can copy from it. Nothing here becomes library API.
 
-Status: Active (reviewed by Codex 2026-12-15, whose seven findings are worked
-in; slice 1 built as 0.3.178, with native evidence missing; slices 2 and 3 are
-open).
+Status: Done (2026-12-21, accepted by the maintainer after a manual test).
+
+The maintainer confirmed that the [example](../../examples/interval-editor/README.md)
+meets its teaching purpose as it stands. No further features are planned.
+The slice outcomes below distinguish completed work from proposals dropped
+at closure.
 
 ## What it demonstrates
 
@@ -40,7 +43,7 @@ positions, and has no musical terms.
 | `demo.rs` | The piece it opens with |
 | `session.rs` | Headless session, run with `--headless` |
 
-## Decisions
+## Original design decisions
 
 1. **Positions are bounded integers.** The document stores `i64` ticks in
    `0..=LENGTH`, far below 2^53, so every tick has its own `f64` and snapping,
@@ -139,7 +142,7 @@ positions, and has no musical terms.
     with the selection changed by the same amount. It ends without a proposal
     in the same cases as a drag in the grid.
 
-## Slices
+## Slice outcomes
 
 1. **Core.** The two views, ruler and shared axis; click and Shift-click
    selection; move, including across rows; resize from either edge; snapping
@@ -149,18 +152,24 @@ positions, and has no musical terms.
    with the middle button, and playback with a playhead, a tempo, steps and
    smooth following. Later the same day: depth and light, and patterns with
    their own notes.
-2. **Editing.** Drag to create, selection band, delete, keyboard selection and
-   nudging, and scrolling when a drag reaches an edge. Starts after Studio has
-   looked at slice 1.
-3. **If needed.** Interactive row headers. They show
-   whether the library needs a scroll position that the application can set:
-   `ScrollArea` reports its offset but has no live setter.
+2. **Editing.** Dragging from an empty cell selects across rows. Shift
+   extends the selection and Escape cancels the preview. The maintainer
+   dropped drag-to-create, deletion, keyboard selection, nudging and
+   automatic edge scrolling during drags from the scope of this example.
+3. **Interactive row headers.** Lane buttons select the patterns on a lane.
+   A shared vertical position keeps the buttons and grid aligned during
+   scrolling. The piano keys remain custom painted for playback lighting.
 
 Out of scope: audio, MIDI, files, automation lanes and any new library API. A
 library gap found on the way is recorded in `WISHLIST.md`, which Git ignores,
 and not worked around with private access.
 
-## Verification of slice 1
+## Verification
+
+On 2026-12-21 the example's unit tests and headless session passed. The
+maintainer also tried the native window and accepted the example.
+
+### Original slice 1 checks
 
 Unit tests cover geometry (round trips, handle zones, overlap, narrow
 intervals, rows partly in view, an empty sheet, space below the last row, a
@@ -187,9 +196,4 @@ at positions it computes itself rather than through `Geometry`:
 - undo and redo through their shortcuts;
 - nothing updates while nothing happens, and validation reports no issues.
 
-The workspace gate applies. The example joins the root manifest and lockfile,
-inherits the workspace lints, and joins the headless runs in `AGENTS.md` and
-`ci.yml`, the packaging exclusions in `README.md` and `ci.yml`, and the table
-in `examples/README.md`. It is `publish = false` and uses the `desktop`
-feature, so the GPU draws it, like the text editor. A native look at the window is separate evidence
-and is recorded as missing until someone does it.
+The example runs in the workspace [headless examples gate](../../scripts/gate.sh).
