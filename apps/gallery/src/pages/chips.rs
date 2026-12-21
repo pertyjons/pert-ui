@@ -4,7 +4,7 @@ use crate::card::Beside;
 use crate::gallery::{intro, label, page, section};
 use pert_ui::prelude::*;
 
-const TAGS: [&str; 5] = ["Draft", "Review", "Urgent", "Shared", "Archived"];
+const TAGS: [&str; 5] = ["Amiga", "C64", "SID", "MOD", "Demoscene"];
 
 /// The application side of the removable chips: one chip per tag keyed by the
 /// tag, described again by a `Dynamic` whenever the data changes. A chip only
@@ -76,9 +76,9 @@ const FOLDERS: [(&str, &str); 6] = [
     ("/", "Computer"),
     ("/home", "home"),
     ("/home/user", "user"),
-    ("/home/user/projects", "projects"),
-    ("/home/user/projects/album", "album"),
-    ("/home/user/projects/album/mixes", "mixes"),
+    ("/home/user/Amiga", "Amiga"),
+    ("/home/user/Amiga/MOD", "MOD"),
+    ("/home/user/Amiga/MOD/4mat", "4mat"),
 ];
 
 /// The application side of a breadcrumb: it keeps the current folder, and a
@@ -149,7 +149,7 @@ pub(crate) fn breadcrumb_section(
             ),
             Element::new(
                 "open-deepest",
-                Button::new("Open mixes", move |_| reset.set(deepest())),
+                Button::new("Open 4mat", move |_| reset.set(deepest())),
             ),
         ],
     ))

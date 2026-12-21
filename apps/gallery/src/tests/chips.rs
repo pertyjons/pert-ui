@@ -8,16 +8,16 @@ fn removable_chips_report_removal_and_focus_moves_along_the_row() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "chips");
     let editor = find(&ui, &root, "tag-editor");
-    ui.focus(&find(&ui, &editor, "Review")).unwrap();
+    ui.focus(&find(&ui, &editor, "C64")).unwrap();
     settle(&mut ui);
     press(&mut ui, KeyCode::Delete);
-    assert_eq!(text(&ui, "status"), ["Removed tag Review"]);
+    assert_eq!(text(&ui, "status"), ["Removed tag C64"]);
     let focused = ui.focused().unwrap();
-    assert_eq!(ui.key(&focused).unwrap(), "Urgent");
-    assert!(ui.find_descendant(&editor, "Review").unwrap().is_none());
+    assert_eq!(ui.key(&focused).unwrap(), "SID");
+    assert!(ui.find_descendant(&editor, "C64").unwrap().is_none());
     let reset = find(&ui, &root, "reset-tags");
     click(&mut ui, &reset);
-    assert!(ui.find_descendant(&editor, "Review").unwrap().is_some());
+    assert!(ui.find_descendant(&editor, "C64").unwrap().is_some());
 }
 
 #[test]
@@ -81,17 +81,17 @@ fn breadcrumbs_navigate_and_the_narrow_one_collapses_its_middle() {
     assert_eq!(text(&ui, "status"), ["Navigated to /home/user"]);
     assert_eq!(text(&ui, "current-folder"), ["Current folder: /home/user"]);
     for location in [&wide, &narrow] {
-        let gone = ui.find_descendant(location, "/home/user/projects").unwrap();
+        let gone = ui.find_descendant(location, "/home/user/Amiga").unwrap();
         assert!(gone.is_none());
     }
     let reset = find(&ui, &root, "open-deepest");
     click(&mut ui, &reset);
-    let mixes = "/home/user/projects/album/mixes";
+    let modules = "/home/user/Amiga/MOD/4mat";
     assert_eq!(
         text(&ui, "current-folder"),
-        [format!("Current folder: {mixes}")]
+        [format!("Current folder: {modules}")]
     );
-    assert!(ui.find_descendant(&narrow, mixes).unwrap().is_some());
+    assert!(ui.find_descendant(&narrow, modules).unwrap().is_some());
     assert!(collapsed(&ui, "narrow-crumbs") > 0.0);
 }
 
@@ -104,7 +104,7 @@ fn the_tag_list_follows_the_tags_and_shows_its_note_when_none_is_left() {
     assert_eq!(rows(&ui), 5);
     assert!(text(&ui, "note").is_empty(), "no note while tags remain");
     let editor = find(&ui, &root, "tag-editor");
-    for tag in ["Draft", "Review", "Urgent", "Shared", "Archived"] {
+    for tag in ["Amiga", "C64", "SID", "MOD", "Demoscene"] {
         let chip = find(&ui, &editor, tag);
         ui.focus(&chip).unwrap();
         press(&mut ui, KeyCode::Delete);

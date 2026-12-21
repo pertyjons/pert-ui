@@ -172,7 +172,7 @@ fn small_collection_views_share_identity_across_sorting() {
     ui.set_viewport(Viewport::new(960., 1200., 1.).unwrap())
         .unwrap();
     open(&mut ui, &root, "collections");
-    assert_eq!(text(&ui, "simple-choice"), ["Active item: bass"]);
+    assert_eq!(text(&ui, "simple-choice"), ["Active item: karate"]);
     let list = find(&ui, &root, "short-list");
     let table = find(&ui, &root, "short-table");
     let keys = |ui: &mut Runtime, view: &WidgetId| {
@@ -185,24 +185,39 @@ fn small_collection_views_share_identity_across_sorting() {
     };
     ui.focus(&list).unwrap();
     Driver::new(&mut ui).key(KeyCode::ArrowDown).unwrap();
-    let loop_row = ui.children(&list).unwrap()[0].clone();
-    Driver::new(&mut ui).click(&loop_row).unwrap();
-    Driver::new(&mut ui).click(&loop_row).unwrap();
+    let first_row = ui.children(&list).unwrap()[0].clone();
+    Driver::new(&mut ui).click(&first_row).unwrap();
+    Driver::new(&mut ui).click(&first_row).unwrap();
     assert_eq!(
         text(&ui, "simple-presses"),
-        ["Row presses 2 · Last key loop"]
+        ["Row presses 2 · Last key turrican-ii"]
     );
-    assert!(text(&ui, "simple-choice").contains(&"Active item: loop".into()));
+    assert!(text(&ui, "simple-choice").contains(&"Active item: turrican-ii".into()));
     Driver::new(&mut ui).click_item(&table, 0).unwrap();
-    assert_eq!(keys(&mut ui, &table), ["bass", "lead", "loop"]);
-    assert_eq!(keys(&mut ui, &list), ["loop", "bass", "lead"]);
-    assert!(text(&ui, "simple-choice").contains(&"Active item: loop".into()));
+    assert_eq!(
+        keys(&mut ui, &table),
+        ["karate", "beast", "last-ninja", "turrican-ii"]
+    );
+    assert_eq!(
+        keys(&mut ui, &list),
+        ["turrican-ii", "karate", "last-ninja", "beast"]
+    );
+    assert!(text(&ui, "simple-choice").contains(&"Active item: turrican-ii".into()));
     Driver::new(&mut ui).click_item(&table, 0).unwrap();
-    assert_eq!(keys(&mut ui, &table), ["loop", "lead", "bass"]);
+    assert_eq!(
+        keys(&mut ui, &table),
+        ["turrican-ii", "last-ninja", "beast", "karate"]
+    );
     let body = ui.children(&table).unwrap()[0].clone();
     ui.focus(&body).unwrap();
     Driver::new(&mut ui).key(KeyCode::ArrowDown).unwrap();
-    assert!(text(&ui, "simple-choice").contains(&"Active item: lead".into()));
+    assert!(text(&ui, "simple-choice").contains(&"Active item: last-ninja".into()));
+    Driver::new(&mut ui).click_item(&table, 1).unwrap();
+    assert_eq!(
+        keys(&mut ui, &table),
+        ["last-ninja", "turrican-ii", "beast", "karate"]
+    );
+    assert!(text(&ui, "simple-choice").contains(&"Active item: last-ninja".into()));
 }
 
 #[test]
@@ -914,7 +929,7 @@ fn the_file_browser_page_lists_through_a_mailbox_and_shows_failures() {
     press(&mut ui, KeyCode::End);
     press(&mut ui, KeyCode::Enter);
     let opened = text(&ui, "opened");
-    assert!(opened[0].starts_with("Opened ") && opened[0].ends_with("README.txt"));
+    assert!(opened[0].starts_with("Opened ") && opened[0].ends_with("SID-collection.txt"));
     // Directories come first: Drums, Latest project, Locked.
     press(&mut ui, KeyCode::Home);
     press(&mut ui, KeyCode::ArrowDown);
@@ -1485,4 +1500,25 @@ fn enter_opens_the_next_sample_note_in_the_gallery() {
     let _ = find(&ui, &find(&ui, &row, "note"), "note-editor");
     press(&mut ui, KeyCode::Escape);
     assert_eq!(ui.focused(), Some(body));
+}
+
+#[test]
+fn tracker_keeps_four_channels_from_the_first_row_to_the_last() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "tracker");
+    let table = find(&ui, &root, "pattern-table");
+    let body = ui.children(&table).unwrap()[0].clone();
+    let check = |ui: &Runtime, key: &str| {
+        let row = find(ui, &body, key);
+        for col in ["row", "ch1", "ch2", "ch3", "ch4"] {
+            assert!(ui.bounds(&find(ui, &row, col)).unwrap().is_some());
+        }
+        assert!(ui.find_descendant(&row, "ch5").unwrap().is_none());
+    };
+    check(&ui, "00");
+    ui.focus(&body).unwrap();
+    press(&mut ui, KeyCode::End);
+    check(&ui, "63");
+    press(&mut ui, KeyCode::Home);
+    check(&ui, "00");
 }

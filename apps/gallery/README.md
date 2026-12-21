@@ -16,6 +16,10 @@ For examples of `DataSource`, compare [Collections](src/pages/data.rs)
 (filtered and sorted options) and [Tool windows](src/pages/layout/tool_windows.rs)
 (a tree built from parent keys).
 
+In **Large documents**, edit [VBlank.ReadMe](assets/VBlank.ReadMe), a guide
+to vertical blank interrupts on the Amiga. Undo the edit to restore the
+margin warnings. The gallery appends a simulated counter trace for scrolling.
+
 In **Property grid**, change the channel settings and watch the synthetic
 waveforms. Press Enter or leave the field to apply Voices and Offset. Drag
 the divider between a label and its editor to resize both grids.
@@ -139,7 +143,8 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Menus, windows & feedback › Floating windows | `windows` | Drag Out-1 and resize its frame. Open Code below the workspace to see how the panels share a layer. |
 | Menus, windows & feedback › Tool windows | `tool-windows` | Open Search from the left stripe and pick a result. Then untick Toggle and try the stripe again. |
 | Menus, windows & feedback › Progress | `progress` | Choose a status and change the steps done. Then start the task below and cancel it halfway. |
-| Lists, tables & files › Collections | `collections` | Click Sample to sort the table. The highlighted file stays selected in both views. |
+| Lists, tables & files › Collections | `collections` | Click Game or Composer to sort the table. The same soundtrack stays selected in both views. |
+| Lists, tables & files › Tracker pattern | `tracker` | Click a note and move with the arrow keys. Hold Shift to extend the selection across channels. |
 | Lists, tables & files › File browser | `files` | Open a folder in the sample library. Slow listing lets you see late results being discarded. |
 | Lists, tables & files › File dialog | `file-dialog` | Try Open files to select several samples. Reopen the same request to see the last accepted folder. |
 | Lists, tables & files › Drag & drop | `dragdrop` | Drag a track from one list to the other. Use the copy modifier to keep the original. |

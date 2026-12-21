@@ -142,7 +142,7 @@ pub(crate) fn toolbar_page(
     let snap = ui.signal("1/16");
     let tool = ui.signal("select");
     let erasing = ui.signal(false);
-    let name = ui.signal(String::from("Lead synth"));
+    let name = ui.signal(String::from("SID lead"));
     let position = ui.signal(String::from("001:01:000"));
     let load = ui.signal(0.18_f64);
     let status = ui.signal(String::from(
@@ -1354,9 +1354,9 @@ pub(crate) fn controls(ui: &Runtime) -> Result<Element, RuntimeError> {
     let enabled = ui.signal(true);
     let mode = ui.signal("first");
     let options = [
-        Choice::new("first", "First option"),
-        Choice::new("unavailable", "Unavailable option").disabled(),
-        Choice::new("second", "Second option"),
+        Choice::new("first", "Amiga 500"),
+        Choice::new("unavailable", "Amiga 600").disabled(),
+        Choice::new("second", "Amiga 1200"),
     ];
     Ok(page([
         crate::pages::bench::on_off(ui)?,
@@ -1367,7 +1367,7 @@ pub(crate) fn controls(ui: &Runtime) -> Result<Element, RuntimeError> {
             [
                 intro(
                     "shared-help",
-                    "Change either switch or choose a mode. The other control follows the same binding, even when disabled.",
+                    "Change either switch or choose a computer. The other control follows the same binding, even when disabled.",
                 ),
                 Wrap::new([
                     Checkbox::new(enabled.clone(), "Enabled").key("checkbox"),
@@ -1380,10 +1380,10 @@ pub(crate) fn controls(ui: &Runtime) -> Result<Element, RuntimeError> {
                 Wrap::new([
                     RadioGroup::new(mode.clone(), options.clone())?
                         .key("radio")
-                        .with_label("Mode"),
+                        .with_label("Computer"),
                     Select::new(ui, mode, options)?
                         .key("dropdown")
-                        .with_label("Mode"),
+                        .with_label("Computer"),
                 ])
                 .key("shared-mode"),
             ],
@@ -2058,7 +2058,9 @@ pub(crate) fn adaptive_form(ui: &Runtime) -> Result<Element, RuntimeError> {
             "notes-field",
             Field::new(Element::new(
                 "notes",
-                TextArea::new(ui.signal("Optional notes".to_owned())),
+                TextArea::new(
+                    ui.signal("Bring the Amiga 500 and a box of blank disks.".to_owned()),
+                ),
             ))
             .label("Notes"),
         ),
@@ -2100,7 +2102,7 @@ pub(crate) fn adaptive_form(ui: &Runtime) -> Result<Element, RuntimeError> {
 pub(crate) fn field_status(ui: &Runtime) -> Result<Element, RuntimeError> {
     let form = FormFields::new(ui);
     let name = ui.signal(String::new());
-    let notes = ui.signal("Notes are optional.".to_owned());
+    let notes = ui.signal("Test the fast loader on a stock 1541.".to_owned());
     let name_status = form.field("name")?;
     let notes_status = form.field("notes")?;
     let outcome = ui.signal("Press Check to apply the application's rules.".to_owned());

@@ -15,4 +15,5 @@ pub(crate) mod start;
 pub(crate) mod surfaces;
 pub(crate) mod text;
 pub(crate) mod tools;
+pub(crate) mod tracker;
 mod wave;

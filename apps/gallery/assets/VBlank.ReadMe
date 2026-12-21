@@ -1,0 +1,159 @@
+VBlank.ReadMe
+Amiga / MC68000 / exec.library
+
+1. Counting vertical blanks
+
+Suppose the scroll routine takes three fields to draw a line of text.
+A flag will tell you that a vertical blank occurred. A counter will
+tell you how far to advance the scroll position.
+
+WARNING  A count of three means three calls to our server. It says
+nothing about how many pictures actually reached the screen.
+
+This example runs under AmigaOS. Exec owns the interrupt vectors.
+We add a small routine to the vertical blank server chain and leave
+the display, the Copper list and the system clock alone.
+
+2. Which interrupt?
+
+At the start of vertical blank the custom chips set VERTB, bit 5 of
+the interrupt request register. With the source and master enable
+set, this raises a level 3 interrupt, subject to the CPU priority mask.
+
+Three sources share level 3 on the Amiga.
+
+    Bit    Mask     Name     Request
+      4    $0010    COPER    Copper interrupt
+      5    $0020    VERTB    Start of vertical blank
+      6    $0040    BLIT     Blitter finished
+
+Exec sorts out which source needs attention. Our routine is on the
+VERTB chain, so it has no business servicing the blitter.
+
+    INTB_VERTB = 5       bit number for AddIntServer
+    INTF_VERTB = $0020   bit mask for the hardware registers
+
+Confusing these two constants is an easy way to spoil an afternoon.
+
+3. The server
+
+Reserve an even-aligned word in writable memory and clear it before
+installing the server. Point is_Data at that word. Exec passes the
+pointer in A1 on each call.
+
+    VBlankServer:
+            addq.w  #1,(a1)     ; one more field
+            moveq   #0,d0       ; set Z for the next server
+            rts
+
+The ADDQ changes the condition codes. Without the MOVEQ, Z would be
+clear on every increment except the one that wraps the counter to
+zero. Exec would skip the remaining servers on almost every field.
+
+WARNING  Keep MOVEQ immediately before RTS. A vertical blank server
+must leave Z set, even when it has finished all its own work.
+
+RTS returns to the dispatcher that called us. Exec takes care of the
+exception frame and the hardware acknowledgement. An RTE here would
+try to read an exception frame from the wrong place on the stack.
+
+4. Installation and removal
+
+Use a separate, zero-initialized struct Interrupt for this server.
+The following is C-style pseudocode for the task side. The assembler
+entry point above follows the Exec register convention.
+
+    static volatile UWORD ticks;
+    static struct Interrupt server;
+
+    server.is_Node.ln_Type = NT_INTERRUPT;
+    server.is_Node.ln_Pri  = -10;
+    server.is_Node.ln_Name = "VBlank counter";
+    server.is_Data         = &ticks;
+    server.is_Code         = VBlankServer;
+
+    AddIntServer(INTB_VERTB, &server);
+    /* Run the display loop here. */
+    RemIntServer(INTB_VERTB, &server);
+
+A low priority lets higher priority display servers run first. Keep
+the node, its name, the counter and the code resident for the whole
+interval between these two calls. Remove the same node on every exit
+path, including a break from the Shell.
+
+WARNING  Never unload the program while the server is linked. The
+next vertical blank would call into memory that may have a new owner.
+
+5. Reading the counter
+
+Take one word-sized snapshot per pass through the display loop. Save
+the previous snapshot in a private variable. Only the server writes
+the shared word. Clearing it from the task could lose an increment
+between the read and the clear.
+
+    previous = ticks;
+    /* On each subsequent pass */
+    current  = ticks;
+    elapsed  = (UWORD)(current - previous);
+    previous = current;
+
+Use a single MOVE.W to read the aligned counter on a 68000. The server
+can run before or after that instruction. Volatile tells the compiler
+to fetch the shared word again on the next pass. Check the generated code.
+
+    Previous   Current   Elapsed
+       $FFFE     $FFFF         1
+       $FFFF     $0000         1
+       $0000     $0003         3
+
+The unsigned word subtraction also works across zero. Read often
+enough that fewer than 65536 increments separate two snapshots.
+After one complete turn, zero elapsed and 65536 look exactly alike.
+
+The field rate depends on the display mode. At the usual PAL rate,
+three fields take about 60 ms. At the usual NTSC rate they take about
+50 ms. For a clock, use timer.device.
+
+6. Register notes
+
+The following custom chip addresses are useful in a monitor.
+
+    $DFF01C   INTENAR   Read interrupt enables
+    $DFF01E   INTREQR   Read pending requests
+    $DFF09A   INTENA    Set or clear interrupt enables
+    $DFF09C   INTREQ    Set or clear interrupt requests
+
+On a write, bit 15 selects the operation. Set it to set the selected
+bits or leave it clear to clear them. A zero in a source position
+leaves that source alone. Bit 14 of INTENA is the master enable.
+
+WARNING  Leave INTREQ alone in this server. Exec acknowledges VERTB.
+A pending request is a single bit. Several blanks while interrupts
+are masked can leave exactly the same bit set as a single blank.
+
+7. Fault finding
+
+    The counter stays at zero
+        Check is_Data and the bit number passed to AddIntServer.
+        Check that the task is reading the same word the server uses.
+
+    Other vertical blank routines stop working
+        Check Z at the RTS. Look for an instruction after the MOVEQ.
+
+    The machine crashes on exit
+        Check every return path for a matching RemIntServer call.
+
+    The scroller jumps occasionally
+        Log the two snapshots in the task and compare their difference.
+        Keep printing, disk access and memory allocation out of the
+        interrupt routine.
+
+8. Further reading
+
+    Amiga ROM Kernel Reference Manual, Libraries
+        Chapter 26, Exec Interrupts
+    Amiga Hardware Reference Manual
+        Chapter 7, System Control Hardware
+        Appendix A, Register Summary
+    exec.library autodocs
+        AddIntServer, RemIntServer

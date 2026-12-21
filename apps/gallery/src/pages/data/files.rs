@@ -70,14 +70,14 @@ pub(crate) fn listing(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
             DirectoryEntry::new(at("Old link"), EntryKind::Symlink(LinkTarget::Broken))
                 .with_size(24)
                 .with_modified(modified("Old link")),
-            file("README.txt"),
+            file("SID-collection.txt"),
             DirectoryEntry::unreadable(
                 at("damaged.bin"),
                 ListingError::new(ListingErrorKind::Other, "the entry could not be read"),
             ),
         ],
         ["Drums"] => vec![folder("Kicks"), folder("Snares"), file("loop-120.wav")],
-        ["Drums", "Kicks"] => numbered("kick", 40),
+        ["Drums", "Kicks"] => numbered("sid-kick", 40),
         ["Drums", "Snares"] => numbered("snare", 12),
         ["Synths"] => vec![folder("Pads"), file("bass.wav"), file("lead.wav")],
         ["Synths", "Pads"] => numbered("pad", 6),
@@ -355,9 +355,9 @@ fn picker_preview() -> Element {
     };
     let files = Sheet::new([
         line("path", Icon::Folder, "Library  /  Drums  /  Kicks"),
-        sample("first", "kick-01.wav", true),
-        sample("second", "kick-02.wav", false),
-        sample("third", "kick-03.wav", true),
+        sample("first", "sid-kick-01.wav", true),
+        sample("second", "sid-kick-02.wav", false),
+        sample("third", "sid-kick-03.wav", true),
     ])
     .gap(MetricRole::ItemGap)
     .key("samples");

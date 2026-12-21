@@ -51,6 +51,7 @@ const FILES: &[(&str, &str)] = &[
     ("pages/properties.rs", include_str!("pages/properties.rs")),
     ("pages/start.rs", include_str!("pages/start.rs")),
     ("pages/surfaces.rs", include_str!("pages/surfaces.rs")),
+    ("pages/tracker.rs", include_str!("pages/tracker.rs")),
     ("pages/text.rs", include_str!("pages/text.rs")),
     ("pages/tools.rs", include_str!("pages/tools.rs")),
 ];

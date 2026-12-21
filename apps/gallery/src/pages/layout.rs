@@ -54,9 +54,24 @@ pub(crate) fn layout(ui: &Runtime, status: &Signal<String>) -> Result<Element, R
                 ),
                 Element::new(
                     "flow",
-                    Wrap::new((0..12).map(|i| {
-                        action(&format!("item-{i}"), format!("Action {}", i + 1), status)
-                    })),
+                    Wrap::new(
+                        [
+                            ("wizball", "Wizball"),
+                            ("lemmings", "Lemmings"),
+                            ("paradroid", "Paradroid"),
+                            ("pinball-dreams", "Pinball Dreams"),
+                            ("impossible-mission", "Impossible Mission"),
+                            ("lotus", "Lotus Turbo Challenge 2"),
+                            ("giana", "The Great Giana Sisters"),
+                            ("speedball", "Speedball 2"),
+                            ("summer-games", "Summer Games"),
+                            ("another-world", "Another World"),
+                            ("elite", "Elite"),
+                            ("bubble-bobble", "Bubble Bobble"),
+                        ]
+                        .into_iter()
+                        .map(|(key, game)| action(key, game, status)),
+                    ),
                 ),
             ],
         ),
@@ -80,12 +95,12 @@ pub(crate) fn layout(ui: &Runtime, status: &Signal<String>) -> Result<Element, R
                             tile("a", "Name"),
                             tile("b", "Fixed"),
                             tile("c", "Flexible"),
-                            tile("d", "Alpha"),
+                            tile("d", "Paula"),
                             tile("e", "120 px"),
-                            tile("f", "A longer description wraps within its column."),
-                            tile("g", "Beta"),
+                            tile("f", "Four audio channels play the soundtrack."),
+                            tile("g", "Denise"),
                             tile("h", "120 px"),
-                            tile("i", "Shared column alignment"),
+                            tile("i", "Sprites and bitplanes draw the scene."),
                         ],
                     )?,
                 ),

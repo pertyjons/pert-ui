@@ -182,13 +182,25 @@ const HISTORY_HELP: &str = "Open the strip's places one after another, then go b
 /// the controls that move through it.
 fn history_demo(ui: &Runtime, targets: &NavigationTargets) -> Result<Element, RuntimeError> {
     let history = NavigationHistory::new(ui)?;
-    history.visit("alpha", "Alpha")?;
-    let shown = ui.signal(String::from("Showing Alpha"));
+    history.visit("alpha", "Turrican")?;
+    let shown = ui.signal(String::from("Showing Turrican"));
     let (recording, record_shown) = (history.clone(), shown.clone());
     let strip = Tabs::new([
-        Tab::new("alpha", "Alpha", label("alpha-text", "The first place.")),
-        Tab::new("beta", "Beta", label("beta-text", "The second place.")),
-        Tab::new("gamma", "Gamma", label("gamma-text", "The third place.")),
+        Tab::new(
+            "alpha",
+            "Turrican",
+            label("alpha-text", "Amiga · Turrican II is next on the shelf."),
+        ),
+        Tab::new(
+            "beta",
+            "Wizball",
+            label("beta-text", "C64 · Bring color back to Wizworld."),
+        ),
+        Tab::new(
+            "gamma",
+            "Paradroid",
+            label("gamma-text", "C64 · Transfer to another droid."),
+        ),
     ])
     .detachable(true)
     .on_select(move |_, change| {
@@ -196,9 +208,9 @@ fn history_demo(ui: &Runtime, targets: &NavigationTargets) -> Result<Element, Ru
             return Ok(());
         };
         let place = match key {
-            "beta" => ("beta", "Beta"),
-            "gamma" => ("gamma", "Gamma"),
-            _ => ("alpha", "Alpha"),
+            "beta" => ("beta", "Wizball"),
+            "gamma" => ("gamma", "Paradroid"),
+            _ => ("alpha", "Turrican"),
         };
         record_shown.set(format!("Showing {}", place.1))?;
         // Only the user's own selections are visits; a restoration reports

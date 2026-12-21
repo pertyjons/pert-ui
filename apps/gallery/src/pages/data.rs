@@ -388,6 +388,23 @@ impl TableItems for Measurements {
     }
 }
 
+struct Soundtrack {
+    key: &'static str,
+    game: &'static str,
+    composer: &'static str,
+    platform: &'static str,
+}
+
+impl Soundtrack {
+    fn column(&self, column: &str) -> &'static str {
+        match column {
+            "game" => self.game,
+            "composer" => self.composer,
+            _ => "",
+        }
+    }
+}
+
 pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
     // The gallery switches density on this mounted page, and a mounted table
     // keeps its row height, so its rows hold the Note editor at the largest
@@ -495,19 +512,44 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
     let opened = cell.clone();
     let notes = VirtualList::estimated(ui.signal(ListSource::new(Notes(5_000))).read_only(), 40.0)?;
     // Two views of the same records share keys, even when their orders differ.
-    let samples = DataSource::new([
-        ("loop", "loop-120.wav"),
-        ("bass", "bass.wav"),
-        ("lead", "lead.wav"),
+    let soundtracks = DataSource::new([
+        Soundtrack {
+            key: "turrican-ii",
+            game: "Turrican II",
+            composer: "Chris Hülsbeck",
+            platform: "Amiga",
+        },
+        Soundtrack {
+            key: "karate",
+            game: "International Karate",
+            composer: "Rob Hubbard",
+            platform: "C64",
+        },
+        Soundtrack {
+            key: "last-ninja",
+            game: "The Last Ninja",
+            composer: "Ben Daglish & Anthony Lees",
+            platform: "C64",
+        },
+        Soundtrack {
+            key: "beast",
+            game: "Shadow of the Beast",
+            composer: "David Whittaker",
+            platform: "Amiga",
+        },
     ])
-    .search_text(|sample| sample.1.to_owned())
-    .cell_text(|sample, _| Some(sample.1.to_owned()));
-    let key = |sample: &(&str, &str)| sample.0.to_owned();
-    let choices = samples.list_rows(key, |sample| {
-        Label::new(sample.1).overflow(TextOverflow::Ellipsis)
+    .search_text(|track| track.game.to_owned())
+    .cell_text(|track, column| Some(track.column(column).to_owned()));
+    let key = |track: &Soundtrack| track.key.to_owned();
+    let choices = soundtracks.list_rows(key, |track| {
+        Row::new([Label::new(format!("{} · {}", track.game, track.platform))
+            .overflow(TextOverflow::Ellipsis)
+            .key("title")
+            .with_grow(1)])
+        .align(Align::Center)
     });
     let simple = ListSelection::new(ui, SelectionMode::Single);
-    simple.set_active(Some("bass".into()))?;
+    simple.set_active(Some("karate".into()))?;
     let presses = ui.signal((0_u64, String::new()));
     let feedback = presses.map(|(count, key)| match count {
         0 => "Press the same row twice in either view.".to_owned(),
@@ -522,9 +564,9 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
     let list = VirtualList::new(ui.signal(choices), 32.)?
         .selection(simple.clone())
         .on_row_press(press.clone());
-    let sample_cell = |sample: &(&'static str, &'static str), _: &str| {
+    let track_cell = |track: &Soundtrack, column: &str| {
         Some(
-            Label::new(sample.1)
+            Label::new(track.column(column))
                 .overflow(TextOverflow::Ellipsis)
                 .key("text"),
         )
@@ -532,34 +574,45 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
     let shared = TableController::new(
         ui,
         simple.clone(),
-        [TableColumn::new("sample", "Sample").sortable(true)],
-        samples.table_rows(key, sample_cell),
+        [
+            TableColumn::new("game", "Game").sortable(true).flex(2.)?,
+            TableColumn::new("composer", "Composer")
+                .sortable(true)
+                .flex(3.)?,
+        ],
+        soundtracks.table_rows(key, track_cell),
     )?;
     let table = Table::new(&shared, 32.)?
         .on_row_press(press)
         .on_sort(move |_, sort| {
-            let ordered = samples.sorted_by(sort.direction, |a, b| a.1.cmp(b.1));
-            shared.set_source(ordered.table_rows(key, sample_cell))
+            let ordered = soundtracks.sorted_by(sort.direction, |a, b| {
+                a.column(&sort.column).cmp(b.column(&sort.column))
+            });
+            shared.set_source(ordered.table_rows(key, track_cell))
         });
     Ok(page([
         section(
             "simple-list",
-            "One selection across two sample views",
+            "Game soundtracks · One selection across two views",
             [
                 stage(
                     "simple-stage",
-                    144,
+                    176,
                     Row::new([
                         table
                             .key("short-table")
-                            .with_label("Samples in sorted order")
-                            .with_grow(1),
+                            .with_label("Soundtracks in sorted order")
+                            .with_grow(2),
                         Column::new([
-                            Container::new(label("caption", "Original order"))
-                                .preferred_size(Size::from([120, 32]))
-                                .key("heading"),
+                            Container::new(
+                                Row::new([label("caption", "Original order")])
+                                    .align(Align::Center)
+                                    .key("order"),
+                            )
+                            .preferred_size(Size::from([120, 32]))
+                            .key("heading"),
                             list.key("short-list")
-                                .with_label("Samples in original order")
+                                .with_label("Soundtracks in original order")
                                 .with_grow(1),
                         ])
                         .gap(0)

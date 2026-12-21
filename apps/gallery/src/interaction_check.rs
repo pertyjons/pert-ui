@@ -542,16 +542,16 @@ pub(crate) fn steps() -> Vec<Step> {
             name: "chip: Delete removes the focused tag and focus moves on",
             act: |ui, scene| {
                 let editor = find(ui, &scene.root, "tag-editor")?;
-                let chip = find(ui, &editor, "Review")?;
+                let chip = find(ui, &editor, "C64")?;
                 ui.focus(&chip).map_err(failed)?;
                 key(ui, KeyCode::Delete)
             },
             check: |ui, scene| {
-                expect_texts(ui, "status", "Removed tag Review")?;
-                expect_focus(ui, "Urgent")?;
+                expect_texts(ui, "status", "Removed tag C64")?;
+                expect_focus(ui, "SID")?;
                 let editor = find(ui, &scene.root, "tag-editor")?;
                 ensure(
-                    ui.find_descendant(&editor, "Review")
+                    ui.find_descendant(&editor, "C64")
                         .map_err(failed)?
                         .is_none(),
                     || "the removed tag is still mounted".into(),

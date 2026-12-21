@@ -259,8 +259,8 @@ pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, AppError> {
                         "recent",
                         "Open recent",
                         vec![
-                            recent("first", "first.sketch"),
-                            recent("second", "second.sketch"),
+                            recent("first", "boing-ball.sketch"),
+                            recent("second", "copper-bars.sketch"),
                         ],
                     ),
                     MenuItem::separator(),
@@ -441,7 +441,7 @@ pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> 
                     AlertDialog::new(
                         alert.clone(),
                         opener("open-alert", "Open confirmation", &alert),
-                        "Delete example item?",
+                        "Delete starfield.s?",
                         "Cancel has initial focus. This demo does not delete application data.",
                         "Delete",
                     ),
@@ -474,7 +474,7 @@ pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> 
                             Column::new([
                                 opener("open-local", "Open view dialog", &local),
                                 Field::new(
-                                    TextField::new(ui.signal("A walk by the lake".to_owned()))
+                                    TextField::new(ui.signal("Midnight Copper".to_owned()))
                                         .key("note-title"),
                                 )
                                 .label("Title")
@@ -819,7 +819,7 @@ pub(crate) fn floating_windows(ui: &Runtime, desk: &ThemeDesk) -> Result<Element
                                     Column::new([
                                         Element::new(
                                             "properties-name",
-                                            TextField::new(ui.signal("Untitled view".to_owned())),
+                                            TextField::new(ui.signal("Workbench 1.3".to_owned())),
                                         )
                                         .with_label("View name"),
                                         Element::new(

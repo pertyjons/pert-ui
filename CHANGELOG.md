@@ -7,6 +7,11 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- The gallery now shares a soundtrack selection between a list and a table
+  sortable by game or composer. Other examples feature Amiga and C64 games,
+  music and programming. Tracker pattern shows four channels of note data
+  with keyboard navigation and range selection.
+
 - Added standalone optional icon packs `pert-ui-material-symbols`
   (`MaterialSymbols::{register, icon, font, names, codepoint}`, static
   subsetted Material Symbols Outlined at `opsz=24`, `wght=400`, `GRAD=0`,

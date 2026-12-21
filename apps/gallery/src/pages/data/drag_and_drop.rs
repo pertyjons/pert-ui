@@ -54,7 +54,7 @@ fn track_lists(ui: &Runtime, status: &Signal<String>) -> Result<Element, Runtime
     let names = |prefix: &str, count: usize| -> Vec<String> {
         (1..=count).map(|n| format!("{prefix} {n}")).collect()
     };
-    let model = Rc::new(RefCell::new(vec![names("Drums", 12), names("Synth", 4)]));
+    let model = Rc::new(RefCell::new(vec![names("Drums", 12), names("Paula", 4)]));
     let sources: Vec<_> = model
         .borrow()
         .iter()

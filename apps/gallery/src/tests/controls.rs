@@ -134,8 +134,7 @@ fn standard_controls_and_owned_surfaces_work_in_the_actual_gallery() {
     press(&mut ui, KeyCode::Enter);
     ui.flush(Duration::ZERO).unwrap();
     assert!(ui.inspect().components.iter().any(|c| c.key == "radio"
-        && c.details.properties.get("selected")
-            == Some(&InspectValue::Text("Second option".into()))));
+        && c.details.properties.get("selected") == Some(&InspectValue::Text("Amiga 1200".into()))));
     open(&mut ui, &root, "popups");
     let menu = find(&ui, &root, "action-menu");
     let trigger = find(&ui, &menu, "trigger");
@@ -520,13 +519,13 @@ fn the_property_grid_page_aligns_sections_and_checks_its_name() {
     click(&mut ui, &reset);
     assert_eq!(width(&ui, "general-grid"), InspectValue::Number(140.0));
 
-    assert_eq!(text(&ui, "preview-name"), ["Channel 1"]);
+    assert_eq!(text(&ui, "preview-name"), ["Paula 01"]);
     // An empty name fails the gallery's rule; focus moves to its editor.
     let name = find(&ui, &root, "name-input");
     ui.focus(&name).unwrap();
     settle(&mut ui);
     press(&mut ui, KeyCode::End);
-    for _ in 0.."Channel 1".len() {
+    for _ in 0.."Paula 01".len() {
         press(&mut ui, KeyCode::Backspace);
     }
     let check = find(&ui, &root, "property-check");

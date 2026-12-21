@@ -59,8 +59,11 @@ pub(crate) fn sections(ui: &Runtime) -> Result<Element, RuntimeError> {
                             "remembered-body",
                             Column::new([
                                 label("remembered-text", "Type a note, then collapse and expand."),
-                                Element::new("section-note", TextField::new(note))
-                                    .with_label("Note"),
+                                Element::new(
+                                    "section-note",
+                                    TextField::new(note).placeholder("Try SYS 49152"),
+                                )
+                                .with_label("Note"),
                             ]),
                         ),
                     )

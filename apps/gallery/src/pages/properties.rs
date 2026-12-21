@@ -142,7 +142,7 @@ impl Component for ChannelPreview {
 pub(crate) fn property_grid(ui: &mut Runtime, level: ParameterId) -> Result<Element, AppError> {
     let form = FormFields::new(ui);
     let name_status = form.field("name")?;
-    let name = ui.signal(String::from("Channel 1"));
+    let name = ui.signal(String::from("Paula 01"));
     let enabled = ui.signal(true);
     let mode = ui.signal(Mode::Linear);
     let voices = ui.signal(4_i64);
@@ -205,7 +205,7 @@ pub(crate) fn property_grid(ui: &mut Runtime, level: ParameterId) -> Result<Elem
     .key("overview");
 
     let missing = name.map(|value| value.trim().is_empty())?;
-    let changed = name.map(|value| value != "Channel 1")?;
+    let changed = name.map(|value| value != "Paula 01")?;
     let general = PropertyGrid::new([
         Property::new(
             "name",

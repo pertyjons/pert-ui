@@ -106,7 +106,10 @@ fn player(ui: &Runtime, first: Effect, second: Effect) -> Result<Vec<Element>, R
         reset: 0,
     });
     let motion = ui.ui_settings().motion_binding()?;
-    let greeting = ui.signal("AMIGA FOREVER!   *   GREETINGS FROM PERT-UI   *   ".to_owned());
+    let greeting = ui.signal(
+        "AMIGA FOREVER!   *   GREETINGS TO 4MAT, JOGEIR LILJEDAHL AND THE C64 SCENE   *   "
+            .to_owned(),
+    );
     let action = |key: &'static str, caption: TextSource, change: fn(&mut Playback)| {
         let target = playback.clone();
         Button::new(caption, move |_| target.update(change)).key(key)

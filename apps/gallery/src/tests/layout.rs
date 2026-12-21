@@ -737,25 +737,25 @@ fn the_navigation_page_moves_back_and_forward_through_its_history() {
             .and_then(|component| component.details.semantics)
             .map(|semantics| semantics.disabled)
     };
-    assert_eq!(text(&ui, "history-shown"), ["Showing Alpha".to_owned()]);
+    assert_eq!(text(&ui, "history-shown"), ["Showing Turrican".to_owned()]);
     assert_eq!(disabled(&ui, "back"), Some(true));
-    // The user opens Beta, then Gamma: two visits.
+    // The user opens Wizball, then Paradroid: two visits.
     ui.focus(&strip).unwrap();
     press(&mut ui, KeyCode::ArrowRight);
     press(&mut ui, KeyCode::ArrowRight);
-    assert_eq!(text(&ui, "history-shown"), ["Showing Gamma".to_owned()]);
+    assert_eq!(text(&ui, "history-shown"), ["Showing Paradroid".to_owned()]);
     let back = find(&ui, &demo, "back");
     click(&mut ui, &back);
-    assert_eq!(text(&ui, "history-shown"), ["Showing Beta".to_owned()]);
+    assert_eq!(text(&ui, "history-shown"), ["Showing Wizball".to_owned()]);
     // Restoring is a reveal and records nothing, so forward still leads on.
     assert_eq!(disabled(&ui, "forward"), Some(false));
     click(&mut ui, &back);
-    assert_eq!(text(&ui, "history-shown"), ["Showing Alpha".to_owned()]);
+    assert_eq!(text(&ui, "history-shown"), ["Showing Turrican".to_owned()]);
     assert_eq!(disabled(&ui, "back"), Some(true));
-    // The list goes straight to Gamma.
+    // The list goes straight to Paradroid.
     let list = find(&ui, &demo, "history");
     click(&mut ui, &list);
-    ui.text_input("gam").unwrap();
+    ui.text_input("para").unwrap();
     settle(&mut ui);
     // Native check drivers may deliver Enter during a flush. Closing the
     // choosing row must not cancel the demo's queued restoration.
@@ -767,7 +767,7 @@ fn the_navigation_page_moves_back_and_forward_through_its_history() {
     .unwrap();
     settle(&mut ui);
     settle(&mut ui);
-    assert_eq!(text(&ui, "history-shown"), ["Showing Gamma".to_owned()]);
+    assert_eq!(text(&ui, "history-shown"), ["Showing Paradroid".to_owned()]);
     assert_eq!(disabled(&ui, "forward"), Some(true));
     assert!(ui.validation_report().issues.is_empty());
 }

@@ -34,7 +34,7 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
         ),
     ];
 
-    let choices = || [Choice::new(0_u8, "Alpha"), Choice::new(1, "Beta")];
+    let choices = || [Choice::new(0_u8, "PAL"), Choice::new(1, "NTSC")];
     let one_row = section(
         "matrix-row",
         "One row",
@@ -63,7 +63,7 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
                 Checkbox::new(ui.signal(true), "Check").key("row-check"),
                 Toggle::new(ui.signal(true), "Switch").key("row-toggle"),
                 InlineSelect::new(ui, ui.signal(0_u8), choices())?
-                    .label("Snap")
+                    .label("Video")
                     .key("row-inline-select"),
                 InlineInteger::new(ui.signal(8_i64))
                     .label("Vol")

@@ -34,7 +34,7 @@ fn narrow_status_bar_keeps_the_zoom_controls_visible() {
     let folder = find(
         &ui,
         &find(&ui, &root, "wide-location"),
-        "/home/user/projects/album",
+        "/home/user/Amiga/MOD",
     );
     click(&mut ui, &folder);
     check(&ui);

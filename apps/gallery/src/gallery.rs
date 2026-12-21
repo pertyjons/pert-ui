@@ -321,6 +321,7 @@ impl Gallery {
                     Page::ToolWindows => tool_windows(ui)?,
                     Page::Progress => progress(ui)?,
                     Page::Collections => collections(ui)?,
+                    Page::Tracker => crate::pages::tracker::pattern(ui)?,
                     Page::Files => file_browser(ui)?,
                     Page::FileDialog => page([crate::pages::data::files::file_dialog(ui)?]),
                     Page::Dragdrop => drag_and_drop(ui)?,

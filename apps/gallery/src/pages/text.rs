@@ -37,7 +37,7 @@ pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, AppError> {
             ),
             Element::new(
                 "live-input",
-                TextField::new(ui.signal("Type here and watch the caret".to_owned())),
+                TextField::new(ui.signal("LOAD\"*\",8,1".to_owned())),
             )
             .with_label("Text rendering comparison"),
             stage(
@@ -203,13 +203,16 @@ fn number_input_fields(ui: &Runtime) -> Result<Element, RuntimeError> {
         )],
     ))
 }
-const NOTES_TEXT: &str = "Multiline text uses monospace by default.
-Double-click a word; triple-click to select everything.
-Try selection, copy/paste, undo and line wrapping.
-Text taller than the field shows the standard scrollbar.
-Drag its thumb or click its track to scroll this text.
-The wheel scrolls it as well, leaving the caret alone.
-The next edit or caret movement reveals the caret again.";
+const NOTES_TEXT: &str = "C64 BASIC
+10 PRINT 21 * 2
+
+Amiga 68000
+    moveq   #21,d0
+    add.w   d0,d0
+    rts
+
+Both give 42. Try changing 21 in each example.
+Double-click a word, then try copy, paste and undo.";
 /// A single-line field the application writes a value it refuses, such as a
 /// line break, with `on_binding_refusal` reporting the refusal and its end.
 fn refused_binding(ui: &Runtime) -> Element {
@@ -250,7 +253,7 @@ fn refused_binding(ui: &Runtime) -> Element {
 }
 
 pub(crate) fn text_editing(ui: &Runtime) -> Result<Element, RuntimeError> {
-    let name = ui.signal("Editable name".to_owned());
+    let name = ui.signal("Jeroen Tel".to_owned());
     let notes = ui.signal(NOTES_TEXT.to_owned());
     let submitted = ui.signal("Press Enter in the name field to submit.".to_owned());
     let tag = ui.signal("drums".to_owned());
@@ -333,7 +336,7 @@ pub(crate) fn text_editing(ui: &Runtime) -> Result<Element, RuntimeError> {
             [
                 intro(
                     "notes-help",
-                    "Edit the notes and watch the read-only copy follow. Both support selection and copying.",
+                    "Edit the notes and watch the read-only copy follow. Double-click a word or triple-click to select everything. Both fields support copying.",
                 ),
                 Beside::new(
                     Field::new(TextArea::new(notes.clone()).key("notes-field"))
@@ -351,7 +354,7 @@ pub(crate) fn text_editing(ui: &Runtime) -> Result<Element, RuntimeError> {
                     "body-area",
                     TextArea::new(
                         ui.signal(
-                            "Multiline can also use proportional body typography.".to_owned(),
+                            "The Amiga version leaves the result in D0. The C64 version prints it on screen.".to_owned(),
                         ),
                     )
                     .style(TextStyle::Body),
@@ -368,7 +371,7 @@ pub(crate) fn text_editing(ui: &Runtime) -> Result<Element, RuntimeError> {
                     "Drag, double-click or use Shift and the arrows to select. Copy with Ctrl/Cmd+C or the context menu.",
                 ),
                 SelectableText::new(
-                    "12:00:03.412 WARN http request timeout after 30 s (retry 2 of 3), id=48211",
+                    "12:00:03.412 INFO Assembled DH0:Projects/MidnightCopper/main.s (68000), 0 errors",
                 )
                 .key("selectable-text"),
             ],
@@ -804,7 +807,7 @@ fn field_examples(ui: &Runtime) -> Element {
 
 /// Labels that keep one line with an ellipsis, in columns of three widths.
 fn truncation_example() -> Result<Element, GeometryError> {
-    const PATH: &str = "/home/user/projects/mix/stems/final-master.wav";
+    const PATH: &str = "/home/user/Amiga/MOD/Jogeir-Liljedahl/Sad-But-True.mod";
     const TITLE: &str = "Automation lane for the reverb send on the drum bus";
     let column = |key: &str, width: f32| -> Result<Element, GeometryError> {
         Ok(Element::new(
@@ -918,11 +921,11 @@ pub(crate) fn fonts_and_icons(
             "rich-labels",
             "Mixed fonts and colors",
             [
-                label("body-sample", "Body    ·    Mix 01   12:48   −6.0 dB"),
+                label("body-sample", "Body    ·    SID 6581   $D400   −6.0 dB"),
                 Label::new(
                     RichText::new()
                         .text("Fixed    ·    ")
-                        .span(TextSpan::new("Mix 01   12:48   −6.0 dB").font(alternate.clone())),
+                        .span(TextSpan::new("SID 6581   $D400   −6.0 dB").font(alternate.clone())),
                 )
                 .key("mono-sample"),
                 Element::new("mixed", Label::new(rich.clone())),
@@ -1227,29 +1230,71 @@ pub(crate) fn button_adornments(status: &Signal<String>) -> Element {
     )
 }
 
+/// Keep the large scrolling example reproducible without repeating the guide.
+fn interrupt_document() -> String {
+    let mut text = String::from(include_str!("../../assets/VBlank.ReadMe"));
+    text.push_str("\n9. Simulated display loop trace\n\nEvery 128th pass takes three fields. The counter starts at $FFFE.\n\n    Pass     Previous   Current   Elapsed\n");
+    let mut previous = 0xfffe_u16;
+    for pass in 1..=36_000 {
+        let elapsed = if pass % 128 == 0 { 3 } else { 1 };
+        let current = previous.wrapping_add(elapsed);
+        text.push_str(&format!(
+            "    {pass:05}       ${previous:04X}     ${current:04X}         {elapsed}\n"
+        ));
+        previous = current;
+    }
+    text
+}
+
+#[test]
+fn simulated_interrupt_trace_wraps_and_accounts_for_slow_passes() {
+    let text = interrupt_document();
+    let mut trace = text
+        .lines()
+        .skip_while(|line| !line.starts_with("    00001"));
+    assert_eq!(
+        trace.next(),
+        Some("    00001       $FFFE     $FFFF         1")
+    );
+    assert_eq!(
+        trace.next(),
+        Some("    00002       $FFFF     $0000         1")
+    );
+    assert_eq!(
+        trace.nth(125),
+        Some("    00128       $007D     $0080         3")
+    );
+    assert_eq!(
+        trace.last(),
+        Some("    36000       $8ECF     $8ED0         1")
+    );
+}
+
 pub(crate) fn documents(ui: &Runtime) -> Result<Element, AppError> {
     use pert_ui_extras::document::{
         Document, DocumentDecoration::*, DocumentDecorations, TextDocument,
     };
-    let text = (1..=6_000)
-        .map(|n| format!(
-            "Field journal  /  Survey {n:04}\n\n06:15    A low bank of fog drifted over the north shore.\n07:40    Two herons landed beside the old wooden pier.\n09:05    The wind shifted west. We moved the recorder to the shelter.\n\n"
-        ))
-        .collect::<String>();
+    let text = interrupt_document();
     // Review the original snapshot once. Editing hides this review until undo
     // restores the exact text revision. The preview stays undecorated.
     let doc = TextDocument::new(&text).map_err(pert_ui::ApplicationError::new)?;
     let mut marks = Vec::new();
     let mut start = 0;
     for (line, paragraph) in text.split_inclusive('\n').enumerate() {
-        if paragraph.starts_with("Field journal") {
-            let end = start + "Field journal".len();
-            marks.push(Foreground(start..end, ColorRole::Primary));
+        let content = paragraph.trim_end();
+        if content == "VBlank.ReadMe"
+            || content
+                .split_once(". ")
+                .is_some_and(|(number, _)| number.parse::<u8>().is_ok())
+        {
+            marks.push(Foreground(start..start + content.len(), ColorRole::Primary));
         }
-        if let Some(i) = paragraph.find("fog") {
-            let at = start + i;
-            marks.push(Underline(at..at + "fog".len(), ColorRole::Error));
-            marks.push(Gutter(line, ColorRole::Error));
+        if content.starts_with("WARNING") {
+            marks.push(Underline(
+                start..start + "WARNING".len(),
+                ColorRole::Warning,
+            ));
+            marks.push(Gutter(line, ColorRole::Warning));
         }
         start += paragraph.len();
     }
@@ -1262,7 +1307,7 @@ pub(crate) fn documents(ui: &Runtime) -> Result<Element, AppError> {
         [
             intro(
                 "document-help",
-                "The editor colors journal headings and flags fog reports in the margin. Edit the text to hide the original review, then undo to restore it. The preview shares the text and keeps its own selection.",
+                "The editor highlights headings and marks warnings in the margin of an Amiga interrupt guide. Edit the text to hide the original review, then undo to restore it. The preview shares the text and keeps its own selection.",
             ),
             stage(
                 "document-edit-stage",

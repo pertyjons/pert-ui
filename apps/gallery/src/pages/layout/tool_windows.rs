@@ -34,7 +34,7 @@ const FILES: [(&str, &str, &str, &str); 4] = [
         "README.md",
         "Markdown",
         "2",
-        "# Sample\nA workspace to try.",
+        "# Midnight Copper\nAmiga 500 demo • 512 KB • PAL",
     ),
 ];
 fn file(path: &str) -> (&'static str, &'static str, &'static str, &'static str) {
