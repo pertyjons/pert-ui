@@ -41,7 +41,7 @@ history (this file at commit f5fde76).
   multi-select commit modes, button styles and shared choices. Text input
   groups examples by task. Knobs & sliders shows base, preview and
   effective values on a common scale. The View menu changes a landscape,
-  compass tiles demonstrate tooltip placement and a document shows which
+  compass tiles reposition help as you move between them and a document shows which
   controls a view dialog blocks. Floating windows includes a source listing.
 
 - The diagram editor example adds `--properties` to demonstrate editing

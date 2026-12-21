@@ -1620,13 +1620,82 @@ pub(crate) fn popups(ui: &Runtime) -> Result<Element, RuntimeError> {
     ]))
 }
 
-/// The preferred sides of a single tooltip anchor. The runtime still
-/// chooses the side, including any fallback at the window edge.
-struct HelpCompass;
+/// Each tile starts its own delay. The whole grid remains the placement
+/// anchor so help always clears the other tiles.
+struct HelpCompass {
+    help: PartTooltip<usize>,
+    anchor: Option<Rect>,
+}
 
 impl Component for HelpCompass {
-    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if matches!(event.kind(), PointerKind::Move | PointerKind::Press(_)) {
+            self.anchor = cx.size().map(Rect::from_size);
+            let tile = cx
+                .to_local(event.position())
+                .zip(self.anchor)
+                .filter(|(point, rect)| rect.contains(*point) && cx.pointer_inside())
+                .map(|(point, rect)| {
+                    let third = |at: f32, extent: f32| {
+                        if at < extent / 3. {
+                            0
+                        } else if at > extent * 2. / 3. {
+                            2
+                        } else {
+                            1
+                        }
+                    };
+                    third(point.y(), rect.height()) * 3 + third(point.x(), rect.width())
+                });
+            // A visible tooltip keeps its side. End the previous hover before
+            // starting another so placement uses the new pointer position.
+            if self.help.hovered().copied() != tile {
+                self.help.point(cx, None);
+                self.help.point(cx, tile);
+            }
+            if matches!(event.kind(), PointerKind::Press(_)) {
+                self.help.dismiss(cx);
+            }
+        }
+        Ok(InputOutcome::Ignored)
+    }
+
+    fn hover_changed(&mut self, cx: &mut EventContext, inside: bool) {
+        if !inside {
+            self.help.point(cx, None);
+        }
+    }
+
+    fn dismiss_surface(
+        &mut self,
+        cx: &mut EventContext,
+        _: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        self.help.dismiss(cx);
         Ok(())
+    }
+
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "help").then_some(SurfaceKind::Tooltip)
+    }
+
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let part = self.help.hovered().copied().zip(self.anchor);
+        if self
+            .help
+            .update(cx, part, false, |_| "Help on the side you chose".into())?
+        {
+            cx.request_children(self.help.panel().into_iter().collect());
+        }
+        Ok(())
+    }
+
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+        self.help.arrange(cx, 0)
     }
 
     fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
@@ -1649,7 +1718,7 @@ impl Component for HelpCompass {
                 w - 2.,
                 h - 2.,
             )?;
-            let (fill, ink) = if index == 4 {
+            let (fill, ink) = if self.help.hovered() == Some(&index) {
                 (ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer)
             } else {
                 (ColorRole::SurfaceContainer, ColorRole::OnSurface)
@@ -1678,15 +1747,14 @@ fn tooltip_sides() -> Result<Element, RuntimeError> {
         [
             intro(
                 "sides-help",
-                "Rest the pointer on a tile for half a second. The letters show the preferred side. The center prefers north. If space is tight, help opens on another side. Leave the grid before trying again.",
+                "Rest the pointer on a tile for half a second. The letters show the preferred side. The center prefers north. If space is tight, help opens on another side. Move to another tile to try a different side.",
             ),
             Element::new(
-                "sides-tooltip",
-                Tooltip::new(
-                    Element::new("sides-target", HelpCompass),
-                    "Help on the side you chose",
-                )
-                .shadow_role(pert_ui::Shadow::POPUP, ColorRole::Shadow),
+                "sides-target",
+                HelpCompass {
+                    help: PartTooltip::new().shadow_role(pert_ui::Shadow::POPUP, ColorRole::Shadow),
+                    anchor: None,
+                },
             ),
         ],
     ))

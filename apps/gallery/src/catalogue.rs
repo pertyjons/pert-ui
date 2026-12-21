@@ -360,8 +360,8 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 key: "popups",
                 title: "Popups & help",
                 purpose: "Show a menu, a small panel or help next to a control.",
-                components: "Popover Tooltip Menu",
-                help: "Rest the pointer on a compass tile to see where help opens. Try Escape in the popover.",
+                components: "Popover Tooltip PartTooltip Menu",
+                help: "Move between compass tiles and pause on each to reposition the help. Try Escape in the popover.",
             },
             Entry {
                 page: Page::Surfaces,

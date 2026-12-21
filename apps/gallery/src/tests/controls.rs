@@ -801,17 +801,22 @@ fn help_follows_the_side_where_the_pointer_rests() {
     ui.reveal(&target).unwrap();
     settle(&mut ui);
     let [x, y, w, h] = ui.bounds(&target).unwrap().unwrap().values();
-    // The lower-right corner puts help south-east, clear of the area.
-    pointer_at(&mut ui, x + w - 4.0, y + h - 4.0, PointerKind::Move);
-    let now = ui.now();
-    ui.flush(now + Duration::from_millis(500)).unwrap();
-    let tooltip = find(&ui, &root, "sides-tooltip");
-    let [hx, hy, _, _] = ui
-        .bounds(&find(&ui, &tooltip, "popup"))
-        .unwrap()
-        .unwrap()
-        .values();
-    assert!(hx > x + w && hy > y + h, "help at {hx},{hy}");
+    // Cross directly from NE to SE without leaving the same anchor.
+    let wait = |ui: &mut Runtime| {
+        ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
+    };
+    pointer_at(&mut ui, x + w - 4., y + 4., PointerKind::Move);
+    wait(&mut ui);
+    let popup = |ui: &Runtime| ui.bounds(&find(ui, &target, "help")).unwrap().unwrap();
+    let ne = popup(&ui);
+    assert!(ne.x() > x + w && ne.y() + ne.height() < y);
+    pointer_at(&mut ui, x + w - 8., y + 8., PointerKind::Move);
+    assert_eq!(popup(&ui), ne);
+    pointer_at(&mut ui, x + w - 4., y + h - 4., PointerKind::Move);
+    assert!(ui.children(&target).unwrap().is_empty());
+    wait(&mut ui);
+    let se = popup(&ui);
+    assert!(se.x() > x + w && se.y() > y + h);
     // A click hides it.
     pointer_at(
         &mut ui,
@@ -825,12 +830,8 @@ fn help_follows_the_side_where_the_pointer_rests() {
         y + h - 4.0,
         PointerKind::Release(PointerButton::Primary),
     );
-    assert!(
-        !ui.inspect()
-            .components
-            .iter()
-            .any(|c| c.key == "popup" && c.visible)
-    );
+    wait(&mut ui);
+    assert!(ui.children(&target).unwrap().is_empty());
 }
 
 #[test]

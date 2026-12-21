@@ -134,7 +134,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Controls & forms › Toolbar | `toolbar` | Turn on Narrow preview and open More. Change the session name, then restore the full width. |
 | Controls & forms › Control matrix | `matrix` | Edit the Default column in State matrix and compare the same values across all three states. |
 | Menus, windows & feedback › Menu bar | `menus` | Use View to hide the grid and zoom in on the mountains. F10 focuses the menu bar. |
-| Menus, windows & feedback › Popups & help | `popups` | Rest the pointer on a compass tile to see where help opens. Try Escape in the popover. |
+| Menus, windows & feedback › Popups & help | `popups` | Move between compass tiles and pause on each to reposition the help. Try Escape in the popover. |
 | Menus, windows & feedback › Dialogs & notifications | `surfaces` | Open the view dialog. Try editing the title, then tint the paper. |
 | Menus, windows & feedback › Floating windows | `windows` | Drag Out-1 and resize its frame. Open Code below the workspace to see how the panels share a layer. |
 | Menus, windows & feedback › Tool windows | `tool-windows` | Open Search from the left stripe and pick a result. Then untick Toggle and try the stripe again. |
