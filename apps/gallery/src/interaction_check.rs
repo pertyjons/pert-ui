@@ -1432,7 +1432,7 @@ fn serve_presentation(ui: &mut Runtime) -> Outcome {
 /// action and its check. Returns the steps that passed.
 #[cfg(test)]
 pub(crate) fn run_headless() -> Result<Vec<&'static str>, String> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let root = crate::gallery::Gallery::new()
         .map_err(failed)?
         .mount(&mut ui)
@@ -1686,6 +1686,7 @@ pub(super) fn run(software: bool) -> Result<(), Box<dyn std::error::Error>> {
         *id.borrow_mut() = Some(probe);
         Ok(())
     })
+    .fonts(crate::noto_fonts())
     .on_error(|_, _, _| ErrorAction::Exit);
     let app = if software {
         app.software_rendering()
@@ -1746,7 +1747,7 @@ mod probe_tests {
             started: false,
             waiting_until: None,
         };
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 240.0, 1.0).unwrap())
             .unwrap();
         *id.borrow_mut() = Some(ui.mount_tree(Element::new(PROBE, probe)).unwrap());

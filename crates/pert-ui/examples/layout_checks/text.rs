@@ -34,7 +34,7 @@ impl Text<'_> {
     /// Lays the label out alone at `width` and returns the height it asks for,
     /// and whether it shortened its text.
     fn natural(&self, width: f32) -> Checked<(f32, bool)> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::fixture::noto_runtime();
         ui.set_viewport(Viewport::new(width, 100.0, 1.0)?)?;
         let rows = Column::new([Element::new("label", self.label())]);
         ui.mount_tree(Element::new(
@@ -100,7 +100,7 @@ pub fn check() -> Checked {
         let text = Container::new(text).preferred_size(Size::new(*width, *height)?);
         boxes.push(Element::new(*key, text));
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
     ui.mount_tree(Element::new("texts", Column::new(boxes)))?;
     Driver::new(&mut ui).settle()?;

@@ -37,7 +37,7 @@ fn mount(ui: &mut Runtime, label: Label) -> WidgetId {
 
 #[test]
 fn a_truncated_label_keeps_its_full_name_and_fits_its_allocation() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(140.0, 80.0, 1.0).unwrap())
         .unwrap();
     mount(&mut ui, Label::new(PATH).overflow(TextOverflow::Ellipsis));
@@ -56,7 +56,7 @@ fn a_truncated_label_keeps_its_full_name_and_fits_its_allocation() {
     assert!(width(&ui, "label") <= 140.0);
 
     // The middle variant keeps both ends.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(140.0, 80.0, 1.0).unwrap())
         .unwrap();
     mount(
@@ -68,7 +68,7 @@ fn a_truncated_label_keeps_its_full_name_and_fits_its_allocation() {
     assert!(PATH.starts_with(head) && PATH.ends_with(tail) && !tail.is_empty());
 
     // Text that fits is untouched and reports nothing shown.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 80.0, 1.0).unwrap())
         .unwrap();
     mount(
@@ -86,7 +86,7 @@ fn a_truncated_label_keeps_its_full_name_and_fits_its_allocation() {
 fn icon_slots_surround_the_fitted_text_in_both_modes() {
     for mode in [TextOverflow::Ellipsis, TextOverflow::MiddleEllipsis] {
         let render = |text: &str| {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(140.0, 60.0, 1.25).unwrap())
                 .unwrap();
             mount(
@@ -110,7 +110,7 @@ fn icon_slots_surround_the_fitted_text_in_both_modes() {
         // A second layout at intrinsic width must not shorten the text again.
         assert_eq!(shown(&render(&cut), "label"), None);
         // Compare with explicit inline icons, independently of slot handling.
-        let mut reference = Runtime::new();
+        let mut reference = crate::support::noto_runtime();
         reference
             .set_viewport(Viewport::new(140.0, 60.0, 1.25).unwrap())
             .unwrap();
@@ -131,7 +131,7 @@ fn icon_slots_surround_the_fitted_text_in_both_modes() {
 
 #[test]
 fn truncation_follows_width_scale_zoom_and_text_but_not_the_theme() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(160.0, 80.0, 1.0).unwrap())
         .unwrap();
     let text = ui.signal(PATH.to_owned());
@@ -180,7 +180,7 @@ fn truncation_follows_width_scale_zoom_and_text_but_not_the_theme() {
 
 #[test]
 fn truncation_never_splits_a_grapheme_cluster() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(90.0, 80.0, 1.0).unwrap())
         .unwrap();
     // Each "e" carries a combining accent; a cut between them would show a
@@ -195,7 +195,7 @@ fn truncation_never_splits_a_grapheme_cluster() {
 
 #[test]
 fn help_shows_the_full_text_only_for_a_truncated_label() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(140.0, 80.0, 1.0).unwrap())
         .unwrap();
     let root = mount(&mut ui, Label::new(PATH).overflow(TextOverflow::Ellipsis));
@@ -229,7 +229,7 @@ fn help_shows_the_full_text_only_for_a_truncated_label() {
     );
 
     // A label that fits offers no help and schedules nothing.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 80.0, 1.0).unwrap())
         .unwrap();
     mount(
@@ -247,7 +247,7 @@ fn help_shows_the_full_text_only_for_a_truncated_label() {
 
 #[test]
 fn help_follows_a_bound_label_starting_or_stopping_to_be_cut_while_hovered() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(140.0, 80.0, 1.0).unwrap())
         .unwrap();
     let text = ui.signal(PATH.to_owned());
@@ -280,7 +280,7 @@ fn help_follows_a_bound_label_starting_or_stopping_to_be_cut_while_hovered() {
 
 #[test]
 fn overflow_applies_on_re_description_and_rich_content_is_clipped() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(140.0, 80.0, 1.0).unwrap())
         .unwrap();
     let before = Element::new("label", Label::new(PATH));
@@ -288,7 +288,7 @@ fn overflow_applies_on_re_description_and_rich_content_is_clipped() {
     let fresh = Element::new("label", Label::new(PATH).overflow(TextOverflow::Ellipsis));
     check_redescription(&mut ui, before, after, fresh).unwrap();
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(140.0, 80.0, 1.0).unwrap())
         .unwrap();
     mount(
@@ -305,7 +305,7 @@ fn overflow_applies_on_re_description_and_rich_content_is_clipped() {
 
 #[test]
 fn a_property_grid_can_truncate_its_labels() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(260.0, 200.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(String::new());
@@ -342,7 +342,7 @@ fn a_property_grid_can_truncate_its_labels() {
 
 #[test]
 fn highlighted_text_paints_through_the_highlight_role() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 80.0, 1.0).unwrap())
         .unwrap();
     let content = RichText::highlighted("Reverb send", std::iter::once(0..3)).unwrap();

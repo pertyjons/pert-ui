@@ -783,8 +783,8 @@ mod tests {
     use super::*;
     use crate::retained::RetainedGeometry;
     use pert_ui_runtime::{
-        Color, Component, DrawError, Element, Length, Opacity, Painter, Rect, Runtime,
-        RuntimeError, Shape, ShapeStyle, UpdateContext, Viewport,
+        Color, Component, DrawError, Element, Length, Opacity, Painter, Rect, RuntimeError, Shape,
+        ShapeStyle, UpdateContext, Viewport,
     };
     use std::time::Duration;
 
@@ -804,7 +804,7 @@ mod tests {
                 (self.0)(painter)
             }
         }
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(width, height, 1.0)?)?;
         ui.mount_tree(Element::new("f", F(Box::new(paint))))?;
         ui.flush(Duration::ZERO)?;
@@ -999,7 +999,7 @@ mod tests {
                     Ok(())
                 }
             }
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(Viewport::new(64.0, 64.0, 1.0)?)?;
             ui.mount_tree(Element::new(
                 "box",

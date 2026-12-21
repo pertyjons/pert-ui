@@ -1187,6 +1187,7 @@ fn window_resize_and_idle(software: bool) -> Result<(), AppError> {
         seen: seen.clone(),
     };
     let mut app = App::new("pert-ui native verification", move |_| Ok(failures))
+        .fonts(super::noto_fonts())
         .size(crate::Size::from([1000, 660]))?
         .min_size(crate::Size::from([480, 320]))?
         .on_error(|_, failures, _| {

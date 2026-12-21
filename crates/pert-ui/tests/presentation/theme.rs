@@ -61,7 +61,7 @@ fn draw(ui: &mut Runtime) -> DisplayList {
 
 #[test]
 fn overrides_survive_mode_switches_and_inactive_edits_do_no_work() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let theme = ui.theme();
     let (_, _, paints, _) = mount(&mut ui, "primary", ColorRole::Primary, false);
@@ -91,7 +91,7 @@ fn overrides_survive_mode_switches_and_inactive_edits_do_no_work() -> Result {
 
 #[test]
 fn only_read_roles_invalidate_and_dependencies_are_recollected() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let theme = ui.theme();
     let (_, role, first, _) = mount(&mut ui, "first", ColorRole::Primary, false);
@@ -115,7 +115,7 @@ fn only_read_roles_invalidate_and_dependencies_are_recollected() -> Result {
 
 #[test]
 fn hidden_and_removed_painters_do_not_schedule_theme_work() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (id, _, paints, _) = mount(&mut ui, "swatch", ColorRole::Primary, false);
     let theme = ui.theme();
@@ -151,7 +151,7 @@ fn hidden_and_removed_painters_do_not_schedule_theme_work() -> Result {
 
 #[test]
 fn failed_paint_keeps_damage_and_retries_with_the_latest_palette() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (_, role, _, fail) = mount(&mut ui, "swatch", ColorRole::Primary, false);
     draw(&mut ui);
@@ -176,7 +176,7 @@ fn failed_paint_keeps_damage_and_retries_with_the_latest_palette() -> Result {
 
 #[test]
 fn background_is_owned_scene_data_and_changes_without_components() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let old = ui.paint()?;
     assert_eq!(old.background(), Color::BACKGROUND);
     ui.theme().set_mode(ThemeMode::Light)?;
@@ -261,7 +261,7 @@ impl Component for Lifecycle {
 }
 #[test]
 fn theme_mutations_respect_lifecycle_phases() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     ui.mount_tree(Element::new("lifecycle", Lifecycle(ui.theme())))?;
     draw(&mut ui);
@@ -272,7 +272,7 @@ fn theme_mutations_respect_lifecycle_phases() -> Result {
 
 #[test]
 fn standard_widgets_recolor_without_new_layout_or_text_masks() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_profiling(true)?;
     ui.set_viewport(Viewport::new(640.0, 400.0, 1.0)?)?;
     ui.mount_tree(Element::new(
@@ -319,7 +319,7 @@ fn standard_widgets_recolor_without_new_layout_or_text_masks() -> Result {
 
 #[test]
 fn scrollbars_follow_role_overrides_without_remeasuring_content() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_profiling(true)?;
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     ui.mount_tree(Element::new(
@@ -528,7 +528,7 @@ fn assert_readable(mode: &str, palette: &Palette) -> Result {
 #[test]
 fn components_paint_paired_readable_foregrounds_in_both_modes() -> Result {
     for mode in [ThemeMode::Dark, ThemeMode::Light] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
         ui.theme().set_mode(mode)?;
         let choices = || [Choice::new(0_u8, "Alpha"), Choice::new(1, "Beta")];
@@ -789,7 +789,7 @@ fn followers_track_source_overrides_until_overridden_themselves() -> Result {
 #[test]
 fn a_source_override_repaints_only_the_readers_of_changed_followers() -> Result {
     use ColorRole::*;
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let theme = ui.theme();
     let (_, _, pressed, _) = mount(&mut ui, "pressed", ButtonPressed, false);
@@ -825,7 +825,7 @@ fn a_source_override_repaints_only_the_readers_of_changed_followers() -> Result 
 
 #[test]
 fn ordinary_text_follows_an_on_surface_override() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 400.0, 1.0)?)?;
     ui.mount_tree(Element::new("button", Button::new("Action", |_| Ok(()))))?;
     draw(&mut ui);
@@ -941,7 +941,7 @@ fn overrides_and_followers_work_on_a_seeded_palette() -> Result {
 #[test]
 fn seeded_palettes_in_both_modes_survive_switches_and_reset_repaints() -> Result {
     use ColorRole::*;
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let theme = ui.theme();
     let (_, _, paints, _) = mount(&mut ui, "primary", Primary, false);
@@ -994,7 +994,7 @@ fn veils(scene: &DisplayList, color: Color) -> usize {
 
 #[test]
 fn modal_surfaces_draw_the_scrim_role_and_follow_its_override() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let dialog = DialogController::new(&ui);
     let picker = QuickPickController::new(&ui);
@@ -1054,7 +1054,7 @@ fn interior_samples(frame: &FrameImage, [x, y, w, h]: [f32; 4]) -> [[u8; 4]; 2] 
 
 #[test]
 fn one_control_recipe_and_one_flat_pressed_exception() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300., 240., 1.)?)?;
     let choices = || [Choice::new(0, "Low"), Choice::new(1, "High")];
     let root = ui.mount_tree(
@@ -1188,7 +1188,7 @@ fn foreground_paint_role_reads_commit_on_success_and_follow_visibility() -> Resu
             }
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(80., 40., 1.)?)?;
     let role = Rc::new(Cell::new(PaintRole::FloatingTitle));
     let fail = Rc::new(Cell::new(false));
@@ -1239,7 +1239,7 @@ fn foreground_paint_role_reads_commit_on_success_and_follow_visibility() -> Resu
 
 #[test]
 fn container_paint_sources_replace_one_another_and_panel_group_is_opt_in() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320., 180., 1.)?)?;
     let theme = ui.theme();
     let role = PaintRole::PanelBackground;
@@ -1350,7 +1350,7 @@ fn palette_editor_observes_active_values_across_mode_changes() -> Result {
 
 #[test]
 fn a_framed_group_reports_the_border_it_paints() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320., 180., 1.)?)?;
     let root = ui.mount_tree(
         Column::new([
@@ -1430,7 +1430,7 @@ fn the_cpu_draws_an_out_of_range_theme_gradient_as_its_last_stop() -> Result {
         ))
     };
     for (dx, dy, extent, scale) in [(1. / 32768., 0., 64., 0.25), (20., 20., 1024., 1.)] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(extent, extent, scale)?)?;
         let theme = ui.theme();
         let stops = [(0., first), (0.02, first), (1., last)];

@@ -46,7 +46,7 @@ fn shadow_extends_past_own_bounds_but_respects_ancestor_and_local_clips()
         }
     }
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(240.0, 160.0, 1.0)?)?;
     // Placed inside a padded Container (clips children to the outer container,
     // which leaves 24 px of room around the card for its outer shadow).
@@ -101,7 +101,7 @@ fn shadow_extends_past_own_bounds_but_respects_ancestor_and_local_clips()
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(240.0, 160.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "frame",
@@ -136,7 +136,7 @@ fn hidden_and_culled_shadows_are_omitted_and_zoom_view_scales_geometry()
     let color = Color::from_srgb8(0, 0, 0, 128);
 
     // Hidden View emits no shadow.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(240.0, 160.0, 1.0)?)?;
     let visible = ui.signal(false);
     ui.mount_tree(Element::new(
@@ -154,7 +154,7 @@ fn hidden_and_culled_shadows_are_omitted_and_zoom_view_scales_geometry()
 
     // ZoomView scales rect, blur_radius, offset and spread, and culls when
     // scrolled far outside the viewport.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let zoom = ZoomController::new(&ui);
     ui.mount_tree(Element::new(
@@ -220,7 +220,7 @@ fn container_reconcile_repaints_on_shadow_change_without_layout()
         }
     }
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 140.0, 1.0)?)?;
     let measures = Rc::new(Cell::new(0));
     let mode = ui.signal(0u8);
@@ -271,7 +271,7 @@ fn container_reconcile_repaints_on_shadow_change_without_layout()
 
 #[test]
 fn toast_shadows_draw_before_toast_cards() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
     let queue = ToastController::new(&ui);
     ui.mount_tree(Element::new(
@@ -307,7 +307,7 @@ fn toast_shadows_draw_before_toast_cards() -> Result<(), Box<dyn std::error::Err
 fn floating_window_tool_window_and_toolbar_overflow_cast_shadows()
 -> Result<(), Box<dyn std::error::Error>> {
     // Decorated FloatingWindow casts one shadow.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
     let win = FloatingWindow::new(&ui, "win", "Inspector", Element::new("b", Label::new("Hi")))
         .position(Point::new(40.0, 40.0)?)?
@@ -318,7 +318,7 @@ fn floating_window_tool_window_and_toolbar_overflow_cast_shadows()
 
     // Floating ToolWindow casts one shadow even when float permission is
     // revoked; docked ToolWindow casts none.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     ui.mount_tree(Element::new(
@@ -346,7 +346,7 @@ fn floating_window_tool_window_and_toolbar_overflow_cast_shadows()
     assert_eq!(shadow_count(&ui.paint()?), 1);
 
     // Toolbar overflow panel casts one shadow when opened.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(140.0, 240.0, 1.0)?)?;
     let bar = Toolbar::new(
         &ui,
@@ -392,7 +392,7 @@ fn floating_window_tool_window_and_toolbar_overflow_cast_shadows()
 #[test]
 fn container_shadow_role_follows_theme_mode_and_transparent_disables_it()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 140.0, 1.0)?)?;
     let shadow = Shadow::new(Length::new(10.0)?).with_offset(Point::new(0.0, 3.0)?);
     ui.mount_tree(Element::new(
@@ -447,7 +447,7 @@ fn container_shadow_role_follows_theme_mode_and_transparent_disables_it()
 fn built_in_elevated_surfaces_cast_shadows_while_tooltips_do_not()
 -> Result<(), Box<dyn std::error::Error>> {
     // Popover emits a shadow whose clip is the window (wider than the popup).
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let open = ui.signal(true);
     ui.mount_tree(Element::new(
@@ -468,7 +468,7 @@ fn built_in_elevated_surfaces_cast_shadows_while_tooltips_do_not()
 
     // Non-modal QuickPick emits a shadow whose clip is the window (not clipped
     // to its own frame!).
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 400.0, 1.0)?)?;
     let pick = QuickPickController::new(&ui);
     ui.mount_tree(Element::new(
@@ -506,7 +506,7 @@ fn built_in_elevated_surfaces_cast_shadows_while_tooltips_do_not()
     );
 
     // Dialog emits a shadow.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 400.0, 1.0)?)?;
     let dialog = DialogController::new(&ui);
     ui.mount_tree(Element::new(
@@ -523,7 +523,7 @@ fn built_in_elevated_surfaces_cast_shadows_while_tooltips_do_not()
     assert_eq!(shadow_count(&ui.paint()?), 1);
 
     // Tooltip does not emit a shadow in phase 3.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "root",
@@ -547,7 +547,7 @@ fn built_in_elevated_surfaces_cast_shadows_while_tooltips_do_not()
 #[test]
 fn nonmodal_popover_shadow_darkens_pixels_outside_its_panel_in_cpu_render()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 240.0, 1.0)?)?;
     ui.theme().set_mode(ThemeMode::Light)?;
     let open = ui.signal(true);
@@ -618,7 +618,7 @@ fn an_inner_shadow_uses_the_receiving_clip_even_if_the_hole_is_absent()
             })
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(240., 160., 1.)?)?;
     ui.mount_tree(Element::new(
         "frame",

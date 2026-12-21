@@ -36,7 +36,7 @@ fn effective_mark_is_optional_and_clears_with_the_overlay() {
 }
 
 fn setup() -> (Runtime, Parameter<f32>, ParameterHost<f32>) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(240., 200., 1.).unwrap())
         .unwrap();
     let (param, host) = ui
@@ -239,7 +239,7 @@ fn nonlinear_drag_and_reset_match_the_dial() {
 #[test]
 fn stepped_remote_edit_waits_for_authority() {
     for dial in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(100., 140., 1.).unwrap())
             .unwrap();
         let (p, host) = ui

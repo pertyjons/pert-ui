@@ -105,7 +105,7 @@ fn hits_match(ui: &mut Runtime, pressed: &Signal<Option<usize>>) -> Checked {
 }
 
 pub fn check() -> Checked {
-    let mut ui = Runtime::new();
+    let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 120.0, 1.0)?)?;
     let pressed = ui.signal(None);
     let view = ZoomController::new(&ui);

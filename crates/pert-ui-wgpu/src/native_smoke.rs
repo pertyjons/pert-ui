@@ -77,7 +77,7 @@ impl Renderer {
             (1, Color::TEXT, false),
         ] {
             let before = self.vertices.clone();
-            let mut ui = pert_ui_runtime::Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(
                 pert_ui_runtime::Viewport::new(64.0, 64.0, 1.0)
                     .map_err(|e| RenderError::Graphics(e.to_string()))?,
@@ -164,7 +164,7 @@ impl Renderer {
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             self.resize(PhysicalExtent::new(64, 64))?;
             for alpha in [0.0, 0.5, 1.0] {
-                let mut ui = Runtime::new();
+                let mut ui = crate::noto_runtime();
                 ui.set_viewport(Viewport::new(64.0, 64.0, 1.0)?)?;
                 ui.theme().set_color(
                     ThemeMode::Dark,
@@ -202,7 +202,7 @@ impl Renderer {
 
     fn verify_mixed_scene(&mut self) -> Result<(), RenderError> {
         use pert_ui_runtime::{
-            Component, DrawError, Painter, ReadSignal, Runtime, RuntimeError, UpdateContext,
+            Component, DrawError, Painter, ReadSignal, RuntimeError, UpdateContext,
         };
         use std::{
             cell::Cell,
@@ -243,7 +243,7 @@ impl Renderer {
             }
         }
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(pert_ui_runtime::Viewport::new(64.0, 64.0, 1.0)?)?;
             let paints = Rc::new(Cell::new(0));
             let updates = Rc::new(Cell::new(0));
@@ -398,7 +398,7 @@ impl Renderer {
         }
 
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(Viewport::new(WIDTH as f32, HEIGHT as f32, 1.0)?)?;
             let signal = ui.signal(0_u8);
             let grid_paints = Rc::new(Cell::new(0));
@@ -611,7 +611,7 @@ impl Renderer {
                 Color::BACKGROUND,
                 Color::from_linear(0.25, 0.35, 0.45, 0.5)?,
             ] {
-                let mut bare = Runtime::new();
+                let mut bare = crate::noto_runtime();
                 bare.set_viewport(Viewport::new(WIDTH as f32, HEIGHT as f32, 1.0)?)?;
                 let bare_signal = bare.signal(0_u8);
                 bare.mount_tree(Element::new(
@@ -927,12 +927,10 @@ impl Renderer {
     }
 
     fn verify_split_grip_symmetry(&mut self) -> Result<(), RenderError> {
-        use pert_ui_widgets::{
-            Container, Element, Palette, Runtime, SplitAxis, SplitPane, Viewport,
-        };
+        use pert_ui_widgets::{Container, Element, Palette, SplitAxis, SplitPane, Viewport};
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             for axis in [SplitAxis::LeftRight, SplitAxis::TopBottom] {
-                let mut ui = Runtime::new();
+                let mut ui = crate::noto_runtime();
                 let vertical = axis == SplitAxis::LeftRight;
                 ui.set_viewport(Viewport::new(
                     if vertical { 8.0 } else { 64.0 },
@@ -991,12 +989,10 @@ impl Renderer {
     }
 
     fn verify_segmented_control(&mut self) -> Result<(), RenderError> {
-        use pert_ui_widgets::{
-            Choice, ColorRole, Element, Runtime, SegmentedControl, ThemeMode, Viewport,
-        };
+        use pert_ui_widgets::{Choice, ColorRole, Element, SegmentedControl, ThemeMode, Viewport};
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             for mode in [ThemeMode::Dark, ThemeMode::Light] {
-                let mut ui = Runtime::new();
+                let mut ui = crate::noto_runtime();
                 ui.set_viewport(Viewport::new(8.0, 8.0, 1.0)?)?;
                 ui.theme().set_mode(mode)?;
                 let selected = ui.signal(0);
@@ -1048,7 +1044,7 @@ impl Renderer {
     // blend in linear light when translucent, and upload once per content.
     fn verify_images(&mut self) -> Result<(), RenderError> {
         use pert_ui_runtime::{
-            Component, DrawError, ImageSampling, Painter, RasterImage, Rect, Runtime, RuntimeError,
+            Component, DrawError, ImageSampling, Painter, RasterImage, Rect, RuntimeError,
             UpdateContext, Viewport,
         };
         struct Images(Vec<(RasterImage, [f32; 4], Color)>);
@@ -1075,7 +1071,7 @@ impl Renderer {
             let image = RasterImage::from_srgba8(2, 1, pixels.clone())?;
             let copy = RasterImage::from_srgba8(2, 1, pixels)?;
             let faded = Color::from_linear(1.0, 1.0, 1.0, 0.5)?;
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(Viewport::new(8.0, 8.0, 1.0)?)?;
             ui.mount_tree(Element::new(
                 "images",
@@ -1125,7 +1121,7 @@ impl Renderer {
     // polyline must cover their pixels fully and leave the outside untouched.
     fn verify_geometry(&mut self) -> Result<(), RenderError> {
         use pert_ui_runtime::{
-            Component, DrawError, FillRule, Length, Painter, Path, Point, Runtime, RuntimeError,
+            Component, DrawError, FillRule, Length, Painter, Path, Point, RuntimeError,
             StrokeStyle, UpdateContext, Viewport,
         };
         struct Geometry(Color, Color);
@@ -1148,7 +1144,7 @@ impl Renderer {
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let fill = Color::from_linear(0.9, 0.3, 0.1, 1.0)?;
             let stroke = Color::from_linear(0.1, 0.7, 0.3, 1.0)?;
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(Viewport::new(8.0, 8.0, 1.0)?)?;
             ui.mount_tree(Element::new("geometry", Geometry(fill, stroke)))?;
             ui.flush(std::time::Duration::ZERO)?;
@@ -1169,8 +1165,7 @@ impl Renderer {
     // turned right and at the bottom when turned left.
     fn verify_quarter_turns(&mut self) -> Result<(), RenderError> {
         use pert_ui_runtime::{
-            Component, DrawError, Painter, QuarterTurn, Rect, Runtime, RuntimeError, UpdateContext,
-            Viewport,
+            Component, DrawError, Painter, QuarterTurn, Rect, RuntimeError, UpdateContext, Viewport,
         };
         struct Turned(Color);
         impl Component for Turned {
@@ -1197,7 +1192,7 @@ impl Renderer {
         }
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let ink = Color::from_linear(0.9, 0.3, 0.1, 1.0)?;
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(Viewport::new(8.0, 8.0, 1.0)?)?;
             ui.mount_tree(Element::new("turned", Turned(ink)))?;
             ui.flush(std::time::Duration::ZERO)?;
@@ -1219,8 +1214,8 @@ impl Renderer {
     // `offset + scale * p`, times the viewport scale, says they cover.
     fn verify_view_transform(&mut self) -> Result<(), RenderError> {
         use pert_ui_runtime::{
-            Component, DrawError, Element, FillRule, Painter, Path, Point, Rect, Runtime,
-            RuntimeError, UpdateContext, ViewScale, ViewTransform, Viewport,
+            Component, DrawError, Element, FillRule, Painter, Path, Point, Rect, RuntimeError,
+            UpdateContext, ViewScale, ViewTransform, Viewport,
         };
         struct Magnified(ViewTransform, Vec<Element>);
         impl Component for Magnified {
@@ -1254,7 +1249,7 @@ impl Renderer {
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let fill = Color::from_linear(0.9, 0.3, 0.1, 1.0)?;
             let vector = Color::from_linear(0.1, 0.7, 0.3, 1.0)?;
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             // Eight physical pixels at a native scale of 1.25.
             ui.set_viewport(Viewport::new(6.4, 6.4, 1.25)?)?;
             // Content at 200% from a logical offset of 0.8, one physical pixel:
@@ -1486,7 +1481,7 @@ impl ApplicationHandler<Notice> for Harness {
                         renderer.verify_quarter_turns()?;
                         renderer.verify_view_transform()?;
                         // Verify the clear color without geometry covering the sample pixel.
-                        let mut background = Runtime::new();
+                        let mut background = crate::noto_runtime();
                         background
                             .theme()
                             .set_mode(pert_ui_runtime::ThemeMode::Light)
@@ -1515,7 +1510,7 @@ impl ApplicationHandler<Notice> for Harness {
                                 )
                             }
                         }
-                        let mut shapes = Runtime::new();
+                        let mut shapes = crate::noto_runtime();
                         shapes
                             .set_viewport(
                                 // The readback attachment's own extent: a
@@ -1560,7 +1555,7 @@ impl ApplicationHandler<Notice> for Harness {
                                 Ok(())
                             }
                         }
-                        let mut ui = Runtime::new();
+                        let mut ui = crate::noto_runtime();
                         ui.set_viewport(
                             Viewport::new(64.0, 64.0, 1.0)
                                 .map_err(|e| RenderError::Graphics(e.to_string()))?,
@@ -1649,7 +1644,7 @@ pub(crate) fn native_test_event_loop() -> Result<EventLoop<Notice>, Box<dyn std:
 }
 /// Presents a scene on a real surface and verifies read-back pixels.
 pub(super) fn pixel_readback() -> Result<(), Box<dyn std::error::Error>> {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(64.0, 64.0, 1.0)?)?;
     runtime.mount_tree(Element::new("rectangle", Rectangle))?;
     runtime.flush(std::time::Duration::ZERO)?;
@@ -1676,7 +1671,7 @@ pub(super) fn damage_area_probe() -> Result<(), Box<dyn std::error::Error>> {
     let mut harness = Harness {
         window: None,
         renderer: None,
-        scene: Runtime::new().paint()?,
+        scene: crate::noto_runtime().paint()?,
         error: None,
         attempts: 0,
         damage_probe: true,
@@ -1715,7 +1710,7 @@ impl ApplicationHandler<Notice> for ZeroSize {
             }
             let scene =
                 |width: f32, height: f32| -> Result<DisplayList, Box<dyn std::error::Error>> {
-                    let mut ui = Runtime::new();
+                    let mut ui = crate::noto_runtime();
                     ui.set_viewport(Viewport::new(width, height, 1.0)?)?;
                     Ok(ui.paint()?)
                 };

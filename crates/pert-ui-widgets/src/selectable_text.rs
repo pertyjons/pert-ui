@@ -113,7 +113,7 @@ const MENU: [(TextCommand, &str, StringRole); 2] = [
 #[must_use]
 pub struct SelectableText {
     caption: Caption,
-    style: TextStyle,
+    format: TextFormat,
     wrap: bool,
     /// The selection, in the offsets of the shown text.
     selection: Cell<TextSelection>,
@@ -146,7 +146,7 @@ impl SelectableText {
     pub fn new(text: impl Into<TextSource>) -> Self {
         Self {
             caption: Caption::new(text),
-            style: TextStyle::Body,
+            format: TextFormat::default(),
             wrap: true,
             selection: Cell::new(TextSelection::default()),
             shown: RefCell::new(None),
@@ -161,9 +161,21 @@ impl SelectableText {
             menu: None,
         }
     }
-    /// Selects a semantic typography preset. Default is [`TextStyle::Body`].
+    /// Replaces the whole-component typography format (style and explicit
+    /// overrides such as weight).
+    pub fn format(mut self, format: impl Into<TextFormat>) -> Self {
+        self.format = format.into();
+        self
+    }
+    /// Selects a semantic typography preset, preserving explicit overrides such
+    /// as [`Self::weight`]. Default is [`TextStyle::Body`].
     pub fn style(mut self, style: TextStyle) -> Self {
-        self.style = style;
+        self.format = self.format.with_style(style);
+        self
+    }
+    /// Sets the text's font weight, preserving its [`TextStyle`].
+    pub fn weight(mut self, weight: FontWeight) -> Self {
+        self.format = self.format.with_weight(weight);
         self
     }
     /// Whether long lines wrap at the allocated width. Default is true; when
@@ -183,7 +195,7 @@ impl SelectableText {
         if text.len() > TextEditError::MAX_TEXT_BYTES {
             return Err(TextEditError::TooLarge.into());
         }
-        cx.text(text, if self.wrap { width } else { None }, self.style)
+        cx.text(text, if self.wrap { width } else { None }, self.format)
     }
     fn has_shown_text(&self) -> bool {
         self.shown
@@ -317,9 +329,9 @@ fn boundary(text: &str, index: usize) -> usize {
 impl Component for SelectableText {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         self.rebound |= !self.caption.source().same_as(next.caption.source());
-        let layout = self.style != next.style || self.wrap != next.wrap;
+        let layout = self.format != next.format || self.wrap != next.wrap;
         let layout = self.caption.reconcile(next.caption) | layout;
-        self.style = next.style;
+        self.format = next.format;
         self.wrap = next.wrap;
         layout.then_some(Invalidation::Layout)
     }

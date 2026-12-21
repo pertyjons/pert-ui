@@ -236,7 +236,7 @@ fn mount(ui: &mut Runtime) -> Result<(WidgetId, Signal<Window>), RuntimeError> {
 pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().any(|arg| arg == "--headless") {
         use pert_ui::testing::*;
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(920., 460., 1.25)?)?;
         let (_, view) = mount(&mut ui)?;
         Driver::new(&mut ui).settle()?;

@@ -23,7 +23,7 @@ fn chord(ui: &mut Runtime, k: KeyCode) {
 
 #[test]
 fn edit_undo_and_external_conflict() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     ui.set_clipboard(Memory("stale".into()))?;
     let original = TextDocument::new("one\ntwo")?;
@@ -67,7 +67,7 @@ fn edit_undo_and_external_conflict() -> Result {
 
 #[test]
 fn preedit_crosses_paragraphs_and_revocation_cancels() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let doc = ui.signal(TextDocument::new("a\nb")?);
     let allowed = ui.signal(true);
@@ -109,7 +109,7 @@ impl Clipboard for Memory {
 }
 #[test]
 fn viewer_copies_large_text_without_exposing_it_in_inspection() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_clipboard(Memory::default())?;
     ui.set_viewport(Viewport::new(300., 140., 2.)?)?;
     let text = "private אבג\na\u{301}\t🦀\n".repeat(5000);
@@ -139,7 +139,7 @@ fn viewer_copies_large_text_without_exposing_it_in_inspection() -> Result {
 
 #[test]
 fn horizontal_navigation_crosses_empty_paragraphs_and_graphemes() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let doc = ui.signal(TextDocument::new("a\n\ne\u{301}b")?);
     let id = ui.mount_tree(Element::new("editor", Document::edit(doc.clone())))?;
@@ -161,7 +161,7 @@ fn horizontal_navigation_crosses_empty_paragraphs_and_graphemes() -> Result {
 
 #[test]
 fn page_extends_selection_and_stale_cut_preserves_clipboard() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     ui.set_clipboard(Memory("initial".into()))?;
     let text = "word\n".repeat(100);
@@ -192,7 +192,7 @@ fn page_extends_selection_and_stale_cut_preserves_clipboard() -> Result {
 
 #[test]
 fn at_capacity_refuses_without_history_or_notification() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(320., 160., 2.)?)?;
     let original = TextDocument::new(&"word ".repeat(3276))?;
     let doc = ui.signal(original.clone());
@@ -223,7 +223,7 @@ fn at_capacity_refuses_without_history_or_notification() -> Result {
 
 #[test]
 fn wrapped_jump_and_reflow_keep_the_caret_in_view() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let doc = ui.signal(TextDocument::new(&format!(
         "{}end",
         ("abcd ".repeat(60) + "\n").repeat(500)
@@ -256,7 +256,7 @@ fn wrapped_jump_and_reflow_keep_the_caret_in_view() -> Result {
 
 #[test]
 fn same_key_mode_switch_revokes_ime_and_forgets_undo() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let doc = ui.signal(TextDocument::new("start")?);
     let edit = || Element::new("document", Document::edit(doc.clone()));
@@ -290,7 +290,7 @@ fn same_key_mode_switch_revokes_ime_and_forgets_undo() -> Result {
 
 #[test]
 fn replacing_many_packed_lines_preserves_undo_within_budget() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let original = TextDocument::new(&"log line\n".repeat(60_000))?;
     let doc = ui.signal(original.clone());
@@ -319,7 +319,7 @@ fn prop(ui: &Runtime, name: &str) -> InspectValue {
 
 #[test]
 fn refused_lf_cut_preserves_clipboard_and_normalizes_commits() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     ui.set_clipboard(Memory("keep".into()))?;
     let original = TextDocument::new(&format!("{}\n{}", "a".repeat(10_000), "b".repeat(10_000)))?;
@@ -353,7 +353,7 @@ fn refused_lf_cut_preserves_clipboard_and_normalizes_commits() -> Result {
 
 #[test]
 fn revoked_paste_cannot_collapse_a_matching_selection() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     ui.set_clipboard(Memory("word".into()))?;
     let allowed = ui.signal(true);
@@ -378,7 +378,7 @@ fn revoked_paste_cannot_collapse_a_matching_selection() -> Result {
 
 #[test]
 fn cancel_preedit_restores_wrapped_scroll_and_navigation_preserves_column() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let doc = ui.signal(TextDocument::new(&format!(
         "abc\n\ndef\n{}",
@@ -407,7 +407,7 @@ fn cancel_preedit_restores_wrapped_scroll_and_navigation_preserves_column() -> R
 
 #[test]
 fn rtl_collapse_follows_visual_edges_and_modified_enter_is_not_an_edit() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let doc = ui.signal(TextDocument::new("אבג")?);
     let id = ui.mount_tree(Element::new("editor", Document::edit(doc.clone())))?;
@@ -443,7 +443,7 @@ fn layout_edits_validate_graphemes_and_retain_the_selection_on_error() -> Result
 
 #[test]
 fn revoking_writes_dismisses_the_open_clipboard_menu() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400., 280., 1.)?)?;
     ui.set_clipboard(Memory("example".into()))?;
     let allowed = ui.signal(true);
@@ -472,7 +472,7 @@ fn revoking_writes_dismisses_the_open_clipboard_menu() -> Result {
 
 #[test]
 fn composition_ends_on_focus_loss_hiding_replacement_and_unmount() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let doc = ui.signal(TextDocument::new("one\ntwo")?);
     let id = ui.mount_tree(Element::new("editor", Document::edit(doc.clone())))?;
@@ -514,7 +514,7 @@ fn composition_ends_on_focus_loss_hiding_replacement_and_unmount() -> Result {
 
 #[test]
 fn replacing_a_scrolled_source_during_preedit_resets_even_for_the_same_revision() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let snapshot = TextDocument::new(&"old row\n".repeat(300))?;
     let old = ui.signal(snapshot.clone());
@@ -545,7 +545,7 @@ fn replacing_a_scrolled_source_during_preedit_resets_even_for_the_same_revision(
 
 #[test]
 fn switching_to_a_view_cancels_drag_autoscroll() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let doc = ui.signal(TextDocument::new(&"old row\n".repeat(300))?);
     let edit = Element::new("editor", Document::edit(doc.clone()));
@@ -579,7 +579,7 @@ fn switching_to_a_view_cancels_drag_autoscroll() -> Result {
 
 #[test]
 fn settled_selection_reports_navigation_edits_and_replacements_once() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let doc = ui.signal(TextDocument::new("abc")?);
     let events = Rc::new(RefCell::new(Vec::new()));
@@ -681,7 +681,7 @@ fn diagnostic_rects(ui: &mut Runtime) -> Vec<Rect> {
 #[test]
 fn diagnostics_follow_exact_revisions_and_reveal_after_revalidation() -> Result {
     use DocumentDecoration::*;
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let json = r#"{"å": ?}"#;
     let original = TextDocument::new(json)?;
@@ -743,7 +743,7 @@ fn diagnostics_follow_exact_revisions_and_reveal_after_revalidation() -> Result 
 #[test]
 fn backgrounds_span_wrapped_and_empty_paragraphs_and_clip_to_the_viewport() -> Result {
     use DocumentDecoration::LineBackground;
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(145., 250., 1.25)?)?;
     let doc = TextDocument::new("alpha beta gamma delta epsilon zeta\n\nlast")?;
     let marks = ui.signal(Some(DocumentDecorations::new(
@@ -775,7 +775,7 @@ fn backgrounds_span_wrapped_and_empty_paragraphs_and_clip_to_the_viewport() -> R
 #[test]
 fn decorated_view_wraps_and_skips_empty_lines_and_separators() -> Result {
     use DocumentDecoration::*;
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(135., 250., 1.25)?)?;
     let doc = TextDocument::new("alpha beta gamma delta epsilon\n\nשלום")?;
     let lf = doc.paragraph(0).unwrap().len();
@@ -828,7 +828,7 @@ fn decorated_view_wraps_and_skips_empty_lines_and_separators() -> Result {
 
 #[test]
 fn offscreen_tokens_do_not_add_paint_commands() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(240., 100., 1.)?)?;
     let doc = TextDocument::new(&"a ".repeat(4000))?;
     let marks = ui.signal(None);
@@ -867,7 +867,7 @@ fn completion_index(ui: &Runtime) -> Option<InspectValue> {
 
 #[test]
 fn completions_keep_focus_filter_and_undo_only_the_suffix() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 160., 1.25)?)?;
     let doc = ui.signal(TextDocument::new("")?);
     let id = ui.mount_tree(Element::new(
@@ -912,7 +912,7 @@ fn completions_keep_focus_filter_and_undo_only_the_suffix() -> Result {
 
 #[test]
 fn completions_cancel_and_recheck_authority() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 160., 1.)?)?;
     let doc = ui.signal(TextDocument::new("")?);
     let allowed = ui.signal(true);
@@ -969,7 +969,7 @@ fn completions_cancel_and_recheck_authority() -> Result {
 
 #[test]
 fn completions_use_the_visible_row_above_the_caret_and_yield_in_tiny_views() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(185., 117., 1.)?)?;
     let doc = ui.signal(TextDocument::new("")?);
     let id = ui.mount_tree(Element::new(
@@ -1000,7 +1000,7 @@ fn completions_use_the_visible_row_above_the_caret_and_yield_in_tiny_views() -> 
 
 #[test]
 fn completions_fit_large_previews_without_truncating_the_edit() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(220., 120., 1.25)?)?;
     let doc = ui.signal(TextDocument::new("")?);
     let id = ui.mount_tree(Element::new(
@@ -1021,7 +1021,7 @@ fn completions_fit_large_previews_without_truncating_the_edit() -> Result {
 
 #[test]
 fn completions_follow_the_visible_window_and_drop_on_redescription() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(280., 85., 1.)?)?;
     let doc = ui.signal(TextDocument::new("")?);
     let editor = || {
@@ -1064,7 +1064,7 @@ fn completions_follow_the_visible_window_and_drop_on_redescription() -> Result {
 #[test]
 fn completions_refresh_exposed_triggers_only_while_open() -> Result {
     for (ch, dismiss) in [('.', false), ('.', true), ('\n', false)] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(340., 160., 1.)?)?;
         let doc = ui.signal(TextDocument::new("")?);
         let id = ui.mount_tree(Element::new(
@@ -1123,7 +1123,7 @@ fn completions_navigate_beyond_eight_independently_of_visible_rows() -> Result {
         (400., Some(2), 8, Some(1), "slew"),
         (400., None, 8, Some(0), "sr"),
     ] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(340., height, 1.)?)?;
         let doc = ui.signal(TextDocument::new("")?);
         let mut editor = Document::edit(doc.clone())
@@ -1165,7 +1165,7 @@ fn completions_navigate_beyond_eight_independently_of_visible_rows() -> Result {
 
 #[test]
 fn completions_request_members_immediately_on_an_opted_in_character() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(340., 160., 1.)?)?;
     let doc = ui.signal(TextDocument::new("src v = lfo-1")?);
     let id = ui.mount_tree(Element::new(
@@ -1195,7 +1195,7 @@ fn completions_request_members_immediately_on_an_opted_in_character() -> Result 
 
 #[test]
 fn completions_replace_whole_token_and_restore_both_carets() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(340., 160., 1.25)?)?;
     let head = "π 🦀\n";
     let doc = ui.signal(TextDocument::new(&format!("{head}phax"))?);
@@ -1290,7 +1290,7 @@ fn completions_reject_invalid_positions_and_check_joined_graphemes() -> Result {
 
 #[test]
 fn completions_skip_foreign_revisions_and_recheck_permission_before_acceptance() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(340., 160., 1.)?)?;
     let doc = ui.signal(TextDocument::new("x")?);
     let allowed = ui.signal(true);
@@ -1325,7 +1325,7 @@ fn completions_skip_foreign_revisions_and_recheck_permission_before_acceptance()
 
 #[test]
 fn completions_invalid_range_leaves_the_focused_editor_untouched() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(340., 160., 1.)?)?;
     let doc = ui.signal(TextDocument::new("🦀")?);
     let revision = doc.get()?.revision();
@@ -1354,7 +1354,7 @@ fn completions_invalid_range_leaves_the_focused_editor_untouched() -> Result {
 #[test]
 fn completions_word_adapter_rejects_blanks_and_carets_inside_joined_graphemes() -> Result {
     for (initial, word) in [("", "   "), ("\n\u{301}", "a")] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(340., 160., 1.)?)?;
         let doc = ui.signal(TextDocument::new(initial)?);
         let id = ui.mount_tree(Element::new(
@@ -1385,7 +1385,7 @@ fn completions_word_adapter_rejects_blanks_and_carets_inside_joined_graphemes() 
 
 #[test]
 fn completions_no_room_dismisses_instead_of_refreshing_or_reopening() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let large = Viewport::new(340., 160., 1.)?;
     let small = Viewport::new(340., 26., 1.)?;
     ui.set_viewport(small)?;
@@ -1429,7 +1429,7 @@ fn completions_no_room_dismisses_instead_of_refreshing_or_reopening() -> Result 
 fn completions_page_navigation_scroll_and_selection_dismiss() -> Result {
     for shift in [false, true] {
         for code in [KeyCode::PageUp, KeyCode::PageDown] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(Viewport::new(300., 120., 1.)?)?;
             let doc = ui.signal(TextDocument::new(&"\n".repeat(80))?);
             let revision = doc.get()?.revision();
@@ -1479,7 +1479,7 @@ fn completions_page_navigation_scroll_and_selection_dismiss() -> Result {
 
 #[test]
 fn completions_same_text_moves_only_caret_and_multiline_edit_undo_restores_it() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(320., 180., 1.)?)?;
     let doc = ui.signal(TextDocument::new("ab")?);
     let changes = Rc::new(RefCell::new(Vec::new()));
@@ -1522,7 +1522,7 @@ fn completions_same_text_moves_only_caret_and_multiline_edit_undo_restores_it() 
 
 #[test]
 fn completions_trigger_precedence_ime_and_read_only_requests() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 160., 1.)?)?;
     let doc = ui.signal(TextDocument::new("")?);
     let allowed = ui.signal(true);

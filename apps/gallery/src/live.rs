@@ -884,7 +884,7 @@ fn settle(ui: &mut Runtime, now: Duration) -> Result<usize, Box<dyn std::error::
 }
 
 pub(super) fn benchmark() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (workload, mut producer) = Workload::new(&ui, false)?;
     ui.set_viewport(Viewport::new(960.0, 640.0, 1.0)?)?;
     let root = ui.mount_tree(workload.element()?)?;
@@ -1058,7 +1058,7 @@ mod tests {
 
     #[test]
     fn measurement_card_lays_out_interactive_plots() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(920., 1400., 1.25)?)?;
         let root = ui.mount_tree(linked_plots(&ui)?)?;
         ui.flush(ui.now())?;
@@ -1072,7 +1072,7 @@ mod tests {
     }
 
     fn mounted() -> (Runtime, Workload, Producer, WidgetId) {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         let (workload, producer) = Workload::new(&ui, false).unwrap();
         ui.set_viewport(Viewport::new(960.0, 640.0, 1.0).unwrap())
             .unwrap();
@@ -1447,7 +1447,7 @@ mod tests {
     }
     #[test]
     fn a_producer_that_stops_leaves_no_deadline_behind() {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         let (workload, mut producer) = Workload::new(&ui, true).unwrap();
         ui.set_viewport(Viewport::new(960.0, 640.0, 1.0).unwrap())
             .unwrap();
@@ -1478,7 +1478,7 @@ mod tests {
 
     #[test]
     fn the_producer_thread_publishes_only_while_a_run_toggle_is_on() {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         let thread = ProducerHandle::default();
         let (workload, producer) = Workload::with_thread(&ui, false, thread.clone()).unwrap();
         ui.set_viewport(Viewport::new(960.0, 640.0, 1.0).unwrap())

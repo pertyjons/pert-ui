@@ -13,7 +13,7 @@ struct Setup {
 }
 
 fn setup(spec: ParameterSpec<i64>) -> Setup {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
         .unwrap();
     let (parameter, host) = ui

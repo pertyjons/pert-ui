@@ -1039,7 +1039,7 @@ fn the_file_page_saves_through_its_dialog_and_reports_the_outcome() {
 fn the_file_browser_page_keeps_a_response_its_full_mailbox_refuses() {
     use crate::pages::data::files::{ROOT, listing, send_or_keep};
     use std::{cell::RefCell, rc::Rc};
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let requests = Rc::new(RefCell::new(Vec::new()));
     let queue = requests.clone();
     let controller = FileBrowserController::new(

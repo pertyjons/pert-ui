@@ -269,7 +269,7 @@ fn mount(ui: &mut Runtime) -> Result<(WidgetId, Inspector), RuntimeError> {
 }
 
 fn session() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(crate::noto_fonts());
     ui.set_viewport(Viewport::new(680., 480., 1.)?)?;
     let (root, model) = mount(&mut ui)?;
     Driver::new(&mut ui).settle()?;

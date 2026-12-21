@@ -669,7 +669,7 @@ impl ApplicationHandler<UserEvent> for Driver {
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn injected_pointer_drives_a_drag_session_through_the_native_adapter() -> Result<(), AppError> {
-    let app = App::new("pert-ui drag smoke", |_| Ok(()));
+    let app = App::new("pert-ui drag smoke", |_| Ok(())).fonts(super::noto_fonts());
     let mut running = Running::from(app.start()?);
     let outcomes = Rc::new(RefCell::new(Vec::new()));
     let tab = |key: &str| {

@@ -94,6 +94,14 @@ fn window() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+pub(crate) fn noto_fonts() -> pert_ui::FontSource {
+    pert_ui::FontSource::fixed(
+        pert_ui::FontData::from_static(pert_ui_noto::SANS),
+        pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    )
+    .expect("bundled Noto fonts are valid")
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().any(|arg| arg == "--properties") {
         return properties::run();

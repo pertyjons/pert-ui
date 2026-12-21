@@ -261,7 +261,13 @@ fn mount(ui: &mut Runtime) -> Result<Signal<Curve>, RuntimeError> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().any(|arg| arg == "--headless") {
-        let mut ui = Runtime::new();
+        let mut ui = Runtime::with_fonts(
+            pert_ui::FontSource::fixed(
+                pert_ui::FontData::from_static(pert_ui_noto::SANS),
+                pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+            )
+            .expect("bundled Noto fonts are valid"),
+        );
         ui.set_viewport(Viewport::new(496., 496., 1.)?)?;
         let model = mount(&mut ui)?;
         ui.flush(Duration::ZERO)?;

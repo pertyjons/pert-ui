@@ -22,6 +22,15 @@ mod window_smoke;
 #[cfg(test)]
 use smoke::{Smoke, native_test_event_loop};
 
+#[cfg(test)]
+pub(super) fn noto_fonts() -> crate::FontSource {
+    crate::FontSource::fixed(
+        crate::FontData::from_static(pert_ui_noto::SANS),
+        crate::FontData::from_static(pert_ui_noto::SANS_MONO),
+    )
+    .expect("bundled Noto fonts are valid")
+}
+
 use crate::app::Running;
 use crate::host::HostIntegration;
 use crate::{App, AppError, KeyAction, PhysicalExtent, RuntimeError, Viewport, WidgetId};

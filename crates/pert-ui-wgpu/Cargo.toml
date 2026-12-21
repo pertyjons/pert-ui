@@ -26,8 +26,9 @@ wgpu = { workspace = true, features = ["dx12"] }
 wgpu = { workspace = true, features = ["metal"] }
 
 [dev-dependencies]
-# The CPU renderer and runtime, for unit tests and the CPU/GPU parity check.
+# The CPU renderer, Noto reference fonts and runtime, for unit tests and the CPU/GPU parity check.
 pert-ui-cpu.workspace = true
+pert-ui-noto.workspace = true
 pert-ui-runtime.workspace = true
 pert-ui-widgets.workspace = true
 

@@ -1082,7 +1082,7 @@ fn a_stack_reports_each_change_in_order_and_after_a_failed_report() {
         }
         Ok(())
     });
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     let root = ui
@@ -1119,7 +1119,7 @@ fn a_page_asked_for_before_its_stack_was_shown_is_reported() {
         seen.borrow_mut().push(change.selected.clone());
         Ok(())
     });
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     let root = ui
@@ -1147,7 +1147,7 @@ fn a_restore_and_a_reveal_before_a_stack_was_shown_are_both_reported() {
             seen.borrow_mut().push(change.selected.clone());
             Ok(())
         });
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
             .unwrap();
         let root = ui

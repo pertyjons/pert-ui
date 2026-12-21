@@ -25,6 +25,7 @@ serde = { workspace = true, optional = true }
 pert-ui.workspace = true
 
 [dev-dependencies]
+pert-ui-noto.workspace = true
 serde_json.workspace = true
 # Pixel assertions in headless tests only.
 pert-ui = { workspace = true, features = ["cpu"] }

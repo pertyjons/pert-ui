@@ -1210,17 +1210,17 @@ impl MeasureContext<'_> {
         self.runtime.metric(self.node, role)
     }
 
-    /// Returns the font `style` currently resolves to and subscribes this layout
-    /// callback to changes of its [`FontRole`](crate::FontRole), as preparing
-    /// text in that style does.
+    /// Returns the font family `style` currently resolves to and subscribes
+    /// this layout callback to changes of its [`FontRole`](crate::FontRole), as
+    /// preparing text in that style does.
     ///
     /// Text prepared through [`Self::text`] and [`Self::paragraph`] is cached
     /// and needs no such check. Compare the identity when a component retains
     /// measurements of its own across layout passes, such as the heights of rows
     /// outside the view: two fonts can agree in every size sampled and still
-    /// break lines differently. The identity covers the font alone, so compare
-    /// the style's [`metric`](crate::TextStyle::metric), [`Self::raster_scale`]
-    /// and the wrapping width beside it.
+    /// break lines differently. The identity covers the font family alone, so
+    /// compare the style's [`metric`](crate::TextStyle::metric),
+    /// [`Self::raster_scale`] and the wrapping width beside it.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
@@ -1231,7 +1231,7 @@ impl MeasureContext<'_> {
     /// #[derive(Debug, Default)]
     /// struct Rows {
     ///     rows: Vec<String>,
-    ///     measured: RefCell<Option<((FontId, f32, f64), Size)>>,
+    ///     measured: RefCell<Option<((FontFamilyId, f32, f64), Size)>>,
     /// }
     /// impl Component for Rows {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
@@ -1268,11 +1268,11 @@ impl MeasureContext<'_> {
     /// when no font is available for `style`'s role (or [`TextError::Font`](crate::TextError::Font)
     /// when initial fonts cannot be read), and `BorrowConflict` when called
     /// while text is being prepared.
-    pub fn font(&self, style: crate::TextStyle) -> Result<crate::FontId, RuntimeError> {
+    pub fn font(&self, style: crate::TextStyle) -> Result<crate::FontFamilyId, RuntimeError> {
         let role = style.font_role();
         self.runtime.track_fonts(self.node);
         self.font_reads.set(self.font_reads.get() | role.mask());
-        self.runtime.default_font_id(role)
+        self.runtime.default_font_family_id(role)
     }
 
     /// Prepares shared default typography at this component's effective scale:
@@ -1293,23 +1293,27 @@ impl MeasureContext<'_> {
     ///
     /// # Errors
     /// Returns [`RuntimeError::Text`] with [`TextError::NoFont`](crate::TextError::NoFont)
-    /// when no font is available for `style`'s role, for invalid geometry (a
-    /// non-finite or negative width, a zero font size), an unreadable font or a
-    /// result beyond a [`TextLimit`](crate::TextLimit); [`RuntimeError::TextEdit`] with
+    /// when no font is available for `format`'s role,
+    /// [`TextError::Geometry`](crate::TextError::Geometry) for invalid geometry (a
+    /// non-finite or negative width or a zero font size),
+    /// [`TextError::Font`](crate::TextError::Font) for an unreadable font, or
+    /// [`TextError::TooLarge`](crate::TextError::TooLarge) for a result beyond a
+    /// [`TextLimit`](crate::TextLimit); [`RuntimeError::TextEdit`] with
     /// [`TextEditError::TooLarge`](crate::TextEditError::TooLarge) for text longer than
     /// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES); and
-    /// `BorrowConflict` when text is prepared reentrantly.
+    /// [`RuntimeError::BorrowConflict`] when text is prepared reentrantly.
     pub fn text(
         &self,
         text: &str,
         width: Option<f32>,
-        style: crate::TextStyle,
+        format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, RuntimeError> {
+        let format = format.into();
         self.runtime.track_fonts(self.node);
         self.runtime.prepare_text(
             self.node,
             text,
-            crate::text::TextRequest::new(style, self.metric(style.metric()), self.font_reads)
+            crate::text::TextRequest::new(format, self.metric(format.metric()), self.font_reads)
                 .width(width),
         )
     }
@@ -1318,21 +1322,29 @@ impl MeasureContext<'_> {
     /// Coverage is generated only for the region requested during painting.
     ///
     /// # Errors
-    /// Returns text editing errors for invalid controls or text above
-    /// [`crate::TextEditError::MAX_TEXT_BYTES`], text errors for invalid
-    /// geometry or fonts and a borrow conflict on reentrant preparation.
+    /// Returns [`RuntimeError::TextEdit`] for invalid control characters or text
+    /// longer than [`crate::TextEditError::MAX_TEXT_BYTES`]; [`RuntimeError::Text`]
+    /// with [`TextError::NoFont`](crate::TextError::NoFont) when no font is
+    /// available for `format`'s role,
+    /// [`TextError::Geometry`](crate::TextError::Geometry) for invalid geometry (a
+    /// non-finite or negative width or a zero font size),
+    /// [`TextError::Font`](crate::TextError::Font) for an unreadable font, or
+    /// [`TextError::TooLarge`](crate::TextError::TooLarge) for a result beyond a
+    /// [`TextLimit`](crate::TextLimit); and [`RuntimeError::BorrowConflict`] on
+    /// reentrant preparation.
     pub fn paragraph(
         &self,
         text: &str,
         width: Option<f32>,
-        style: crate::TextStyle,
+        format: impl Into<crate::TextFormat>,
         direction: crate::ParagraphDirection,
     ) -> Result<crate::ParagraphLayout, RuntimeError> {
+        let format = format.into();
         self.runtime.track_fonts(self.node);
         self.runtime.prepare_paragraph(
             self.node,
             text,
-            crate::text::TextRequest::new(style, self.metric(style.metric()), self.font_reads)
+            crate::text::TextRequest::new(format, self.metric(format.metric()), self.font_reads)
                 .width(width),
             direction,
         )
@@ -1364,8 +1376,8 @@ impl MeasureContext<'_> {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{
-    ///     Component, Constraints, Element, MeasureContext, Runtime, RuntimeError, Size,
-    ///     TextOverflow, TextStyle, UpdateContext, Viewport,
+    ///     Component, Constraints, Element, FontData, FontSource, MeasureContext, Runtime,
+    ///     RuntimeError, Size, TextOverflow, TextStyle, UpdateContext, Viewport,
     /// };
     /// use std::{cell::Cell, rc::Rc, time::Duration};
     ///
@@ -1386,7 +1398,11 @@ impl MeasureContext<'_> {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let fonts = FontSource::fixed(
+    ///     FontData::from_static(pert_ui_noto::SANS),
+    ///     FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// )?;
+    /// let mut ui = Runtime::with_fonts(fonts);
     /// ui.set_viewport(Viewport::new(320.0, 80.0, 1.0)?)?;
     /// let truncated = Rc::new(Cell::new(false));
     /// ui.mount_tree(Element::new("name", Name(truncated.clone())))?;
@@ -1398,14 +1414,15 @@ impl MeasureContext<'_> {
         &self,
         text: &str,
         width: f32,
-        style: crate::TextStyle,
+        format: impl Into<crate::TextFormat>,
         overflow: crate::TextOverflow,
     ) -> Result<crate::FittedText, RuntimeError> {
+        let format = format.into();
         self.runtime.track_fonts(self.node);
         self.runtime.prepare_fitted_text(
             self.node,
             text,
-            crate::text::TextRequest::new(style, self.metric(style.metric()), self.font_reads),
+            crate::text::TextRequest::new(format, self.metric(format.metric()), self.font_reads),
             width,
             overflow,
         )
@@ -1420,25 +1437,27 @@ impl MeasureContext<'_> {
     ///
     /// # Errors
     /// The errors of [`Self::text`] (note that icon-only rich text and spans
-    /// carrying an explicit [`FontId`](crate::FontId) do not require default text
-    /// roles, whereas empty rich text still checks `style`'s role), plus
+    /// carrying an explicit [`FontId`](crate::FontId) or
+    /// [`FontFamilyId`](crate::FontFamilyId) do not require default text
+    /// roles, whereas empty rich text still checks `format`'s role), plus
     /// [`RuntimeError::Font`] with [`FontError::ForeignFont`](crate::FontError::ForeignFont)
-    /// for an exact font or custom icon glyph of another runtime, and
+    /// for an exact font, family or custom icon glyph of another runtime, and
     /// [`RuntimeError::Text`] with [`TextLimit::Segments`](crate::TextLimit::Segments)
     /// for more than [`RichText::MAX_SEGMENTS`](crate::RichText::MAX_SEGMENTS) inline segments.
     pub fn rich_text(
         &self,
         text: &crate::RichText,
         width: Option<f32>,
-        style: crate::TextStyle,
+        format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, RuntimeError> {
+        let format = format.into();
         self.runtime.track_fonts(self.node);
-        let size = self.metric(style.metric());
+        let size = self.metric(format.metric());
         let (icon_size, gap, sizes) = text.metrics(|role| self.metric(role));
         self.runtime.prepare_rich_text(
             self.node,
             text,
-            crate::text::TextRequest::new(style, size, self.font_reads)
+            crate::text::TextRequest::new(format, size, self.font_reads)
                 .width(width)
                 .inline(icon_size, gap)
                 .span_sizes(&sizes),

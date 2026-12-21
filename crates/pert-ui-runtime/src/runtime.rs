@@ -3536,28 +3536,33 @@ impl EventContext {
     /// not register layout dependencies or schedule rendering.
     ///
     /// # Errors
-    /// Returns [`RuntimeError::Text`] for invalid geometry (a non-finite or negative width,
-    /// a zero font size), an unreadable font or a result beyond a
+    /// Returns [`RuntimeError::Text`] with [`TextError::NoFont`](crate::TextError::NoFont)
+    /// when no font is available for `format`'s role,
+    /// [`TextError::Geometry`](crate::TextError::Geometry) for invalid geometry (a
+    /// non-finite or negative width or a zero font size),
+    /// [`TextError::Font`](crate::TextError::Font) for an unreadable font, or
+    /// [`TextError::TooLarge`](crate::TextError::TooLarge) for a result beyond a
     /// [`TextLimit`](crate::TextLimit); [`RuntimeError::TextEdit`] with
     /// [`TextEditError::TooLarge`](crate::TextEditError::TooLarge) for text longer than
     /// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES); and
-    /// `BorrowConflict` when text is prepared reentrantly.
+    /// [`RuntimeError::BorrowConflict`] when text is prepared reentrantly.
     pub fn text(
         &self,
         text: &str,
         width: Option<f32>,
-        style: crate::TextStyle,
+        format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, RuntimeError> {
+        let format = format.into();
         let size = self
             .node
             .shared
             .theme
             .borrow()
             .active_metrics()
-            .metric(style.metric());
+            .metric(format.metric());
         self.node.shared.text.prepare(
             text,
-            crate::text::TextRequest::new(style, size, &Cell::new(0))
+            crate::text::TextRequest::new(format, size, &Cell::new(0))
                 .width(width)
                 .scale(self.node.raster_scale()),
         )
@@ -3572,20 +3577,21 @@ impl EventContext {
         &self,
         text: &str,
         width: Option<f32>,
-        style: crate::TextStyle,
+        format: impl Into<crate::TextFormat>,
         direction: crate::ParagraphDirection,
     ) -> Result<crate::ParagraphLayout, RuntimeError> {
+        let format = format.into();
         let size = self
             .node
             .shared
             .theme
             .borrow()
             .active_metrics()
-            .metric(style.metric());
+            .metric(format.metric());
         self.node.shared.text.with_service(|s| {
             s.paragraph(
                 text,
-                crate::text::TextRequest::new(style, size, &Cell::new(0))
+                crate::text::TextRequest::new(format, size, &Cell::new(0))
                     .width(width)
                     .scale(self.node.raster_scale()),
                 direction,

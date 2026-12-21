@@ -100,7 +100,13 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     if model::parse(LineId(0), "2024-02-29T23:59:59.999 INFO db leap day").is_none() {
         return Err("a valid timestamp was refused".into());
     }
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(
+        pert_ui::FontSource::fixed(
+            pert_ui::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    );
     ui.set_viewport(Viewport::new(1400.0, 900.0, 1.0)?)?;
     let clipboard = Memory::default();
     ui.set_clipboard(clipboard.clone())?;

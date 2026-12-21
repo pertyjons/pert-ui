@@ -140,7 +140,7 @@ pub fn check() -> Checked {
     assert!(middle(&gain).is_err());
 
     // Hidden comes before unmeasured, and no size is no visible area.
-    let mut ui = Runtime::new();
+    let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let empty = Container::default().preferred_size(Size::ZERO);
     let root = ui.mount_tree(Element::new(

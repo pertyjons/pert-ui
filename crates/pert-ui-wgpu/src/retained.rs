@@ -401,7 +401,7 @@ mod tests {
     #[test]
     fn mixed_scene_reencodes_and_uploads_only_the_changing_quad()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(500.0, 100.0, 1.0)?)?;
         let dynamic = ui.signal(0.0);
         ui.mount_tree(Element::new(
@@ -449,7 +449,7 @@ mod tests {
                 Ok(())
             }
         }
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(width, 10.0, 1.0)?)?;
         ui.mount_tree(Element::new("squares", Squares(xs.to_vec())))?;
         ui.flush(Duration::ZERO)?;
@@ -552,7 +552,7 @@ mod tests {
             }
         }
         let viewport = Viewport::new(40.0, 40.0, 1.0)?;
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(viewport)?;
         ui.mount_tree(Element::new("box", GradientBox))?;
         ui.flush(Duration::ZERO)?;
@@ -564,7 +564,7 @@ mod tests {
         let kept = cached.prepare(&scene)?;
         assert_eq!(kept.encoded_commands, 0);
 
-        let mut empty = Runtime::new();
+        let mut empty = crate::noto_runtime();
         empty.set_viewport(viewport)?;
         let empty_scene = empty.paint()?;
         assert!(empty_scene.gradients().is_empty());

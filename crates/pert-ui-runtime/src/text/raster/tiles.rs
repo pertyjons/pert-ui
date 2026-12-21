@@ -142,15 +142,19 @@ impl Outline {
         Some(result)
     }
 
-    // One-row bands, signed area differences. Coordinates stay relative
-    // to the paragraph, so clipping does not change interpolation or phase.
+    // One-row bands, signed area differences in exact fixed-point units so
+    // prefix sums are associative and cropped tiles match full renders
+    // bit-for-bit with no 1/255 tile seams. Coordinates stay relative to the
+    // paragraph, so clipping does not change interpolation or phase.
     fn render(&self, [l, t, r, b]: Bounds, offset: Vector) -> Vec<u8> {
+        // 2^32 sub-units per unit winding: 65,536 max edges * 2^32 = 2^48 << i64::MAX.
+        const SCALE: f64 = (1i64 << 32) as f64;
         let width = (r - l) as usize;
         assert!(width <= SIDE as usize && (1..=SIDE).contains(&(b - t)));
         let mut pixels = Vec::with_capacity(width * (b - t) as usize);
-        let mut row = [0.0f64; SIDE as usize + 1];
+        let mut row = [0i64; SIDE as usize + 1];
         for y in t..b {
-            row[..=width].fill(0.);
+            row[..=width].fill(0);
             for &[a, b] in &self.edges {
                 let (a, b, sign) = if a.y < b.y { (a, b, 1.) } else { (b, a, -1.) };
                 let top = f64::from(a.y) + f64::from(offset.y);
@@ -168,10 +172,11 @@ impl Outline {
                 let (x0, x1) = (at(y0), at(y1));
                 let (lo, hi) = (x0.min(x1), x0.max(x1));
                 let dy = sign * (y1 - y0);
+                let total = (dy * SCALE).round() as i64;
                 let first = (lo.floor() as i32).clamp(l, r);
                 let end = (hi.ceil() as i32).clamp(l, r);
                 // Entirely left edges still contribute their full winding.
-                let mut prev = 0.;
+                let mut prev = 0i64;
                 for x in first..end {
                     let right = f64::from(x) + 1.;
                     let area = if hi == lo {
@@ -181,15 +186,16 @@ impl Outline {
                         let v = hi.min(right);
                         ((u - lo) + (v - u) * (right - (u + v) * 0.5)) / (hi - lo)
                     };
-                    row[(x - l) as usize] += dy * (area - prev);
-                    prev = area;
+                    let cum = (dy * area * SCALE).round() as i64;
+                    row[(x - l) as usize] += cum - prev;
+                    prev = cum;
                 }
-                row[(end - l) as usize] += dy * (1. - prev);
+                row[(end - l) as usize] += total - prev;
             }
-            let mut winding = 0.;
-            for delta in &row[..width] {
+            let mut winding = 0i64;
+            for &delta in &row[..width] {
                 winding += delta;
-                pixels.push((winding.abs() * 255.).round() as u8);
+                pixels.push(((winding.unsigned_abs() as f64 / SCALE) * 255.).round() as u8);
             }
         }
         pixels
@@ -346,29 +352,72 @@ fn cropped_counter_keeps_winding_across_all_phases() {
 
 #[test]
 fn hinted_curves_have_no_tile_seams() {
-    let bytes = pert_ui_noto::SANS;
-    let data = super::Blob::new(std::sync::Arc::new(bytes));
     let mut raster = super::GlyphRasterizer::new();
     use skrifa::MetadataProvider;
-    let font = skrifa::FontRef::from_index(bytes, 0).unwrap();
-    for size in [14., 17.5, 28.] {
-        let mut run = raster.run(&data, 0, size, &[]).unwrap();
-        for c in ['S', 'g', 'é', 'O'] {
-            let id = font.charmap().map(c).unwrap().to_u32() as u16;
-            assert!(run.extract_outline(id));
-            let outline = Outline::flatten(&run.pen.commands).unwrap();
-            for phase in [0., 0.25, 0.5, 0.75, 0.37] {
-                let offset = Vector::new(phase, 0.17);
-                let full = outline.render([-4, -12, 28, 36], offset);
-                assert!(full.iter().any(|&v| v > 100));
-                for y in [-12, 0, 12, 24] {
-                    for x in [-4, 4, 12, 20] {
-                        let crop = outline.render([x, y, x + 8, y + 12], offset);
-                        for (i, row) in crop.chunks(8).enumerate() {
-                            let start = ((y + 12) as usize + i) * 32 + (x + 4) as usize;
-                            assert_eq!(row, &full[start..start + 8]);
-                        }
+    let check_outline = |outline: &Outline| {
+        for phase in [0., 0.25, 0.5, 0.75, 0.37] {
+            let offset = Vector::new(phase, 0.17);
+            let full = outline.render([-4, -12, 28, 36], offset);
+            assert!(full.iter().any(|&v| v > 100));
+            for y in [-12, 0, 12, 24] {
+                for x in [-4, 4, 12, 20] {
+                    let crop = outline.render([x, y, x + 8, y + 12], offset);
+                    for (i, row) in crop.chunks(8).enumerate() {
+                        let start = ((y + 12) as usize + i) * 32 + (x + 4) as usize;
+                        assert_eq!(row, &full[start..start + 8]);
                     }
+                }
+            }
+        }
+    };
+    // Test Noto Sans, Noto Sans Mono (TrueType outlines) and Material Icons (CFF outlines).
+    for (bytes, chars) in [
+        (pert_ui_noto::SANS, &['S', 'g', 'é', 'O'][..]),
+        (pert_ui_noto::SANS_MONO, &['S', 'g', 'é', 'O'][..]),
+        (
+            crate::text::fonts::MATERIAL_ICONS,
+            &['\u{e8b8}', '\u{e5cd}', '\u{e161}'][..],
+        ),
+    ] {
+        let data = super::Blob::new(std::sync::Arc::new(bytes));
+        let font = skrifa::FontRef::from_index(bytes, 0).unwrap();
+        for size in [14., 17.5, 28.] {
+            let mut run = raster.run(&data, 0, size, &[]).unwrap();
+            for &c in chars {
+                let id = font.charmap().map(c).unwrap().to_u32() as u16;
+                assert!(run.extract_outline(id));
+                let outline = Outline::flatten(&run.pen.commands).unwrap();
+                check_outline(&outline);
+            }
+        }
+    }
+    // Synthetic outline with slanted edges to the left of tile boundary x=4 and a
+    // vertical stem landing on exact half-pixel coverage (127.5 / 255) at x=4:
+    // non-associative f64 prefix sums flipped this pixel by 1/255 across the seam.
+    use Command::*;
+    let p = Vector::new;
+    let half_boundary = Outline::flatten(&[
+        MoveTo(p(0.1, 0.0)),
+        LineTo(p(3.7, 0.3)),
+        LineTo(p(4.5, 10.0)),
+        LineTo(p(0.3, 9.7)),
+        Close,
+        MoveTo(p(4.5, 0.0)),
+        LineTo(p(12.0, 0.0)),
+        LineTo(p(12.0, 10.0)),
+        LineTo(p(4.5, 10.0)),
+        Close,
+    ])
+    .unwrap();
+    for phase in [0.0, 0.25, 0.5, 0.75] {
+        let offset = Vector::new(phase, 0.0);
+        let full = half_boundary.render([-4, -12, 28, 36], offset);
+        for y in [-12, 0, 12, 24] {
+            for x in [-4, 4, 12, 20] {
+                let crop = half_boundary.render([x, y, x + 8, y + 12], offset);
+                for (i, row) in crop.chunks(8).enumerate() {
+                    let start = ((y + 12) as usize + i) * 32 + (x + 4) as usize;
+                    assert_eq!(row, &full[start..start + 8]);
                 }
             }
         }

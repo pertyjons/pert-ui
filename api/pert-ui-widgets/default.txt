@@ -3477,6 +3477,7 @@ pub struct pert_ui_widgets::prelude::Label
 impl pert_ui_widgets::Label
 pub fn pert_ui_widgets::Label::color(self, pert_ui_scene::display_list::Color) -> Self
 pub fn pert_ui_widgets::Label::color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
+pub fn pert_ui_widgets::Label::format(self, impl core::convert::Into<pert_ui_runtime::text::format::TextFormat>) -> Self
 pub fn pert_ui_widgets::Label::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Label::new(impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
 pub fn pert_ui_widgets::Label::overflow(self, pert_ui_runtime::text::fit::TextOverflow) -> Self
@@ -3485,6 +3486,7 @@ pub fn pert_ui_widgets::Label::shadow_role(self, pert_ui_scene::shapes::shadow::
 pub fn pert_ui_widgets::Label::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_widgets::Label::trailing_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Label::turned(self, pert_ui_scene::transform::QuarterTurn) -> Self
+pub fn pert_ui_widgets::Label::weight(self, pert_ui_runtime::text::format::FontWeight) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Label
 pub fn pert_ui_widgets::Label::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_widgets::Label
@@ -4388,8 +4390,10 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Select<T>
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Select<T>
 pub struct pert_ui_widgets::prelude::SelectableText
 impl pert_ui_widgets::SelectableText
+pub fn pert_ui_widgets::SelectableText::format(self, impl core::convert::Into<pert_ui_runtime::text::format::TextFormat>) -> Self
 pub fn pert_ui_widgets::SelectableText::new(impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
 pub fn pert_ui_widgets::SelectableText::style(self, pert_ui_runtime::text::TextStyle) -> Self
+pub fn pert_ui_widgets::SelectableText::weight(self, pert_ui_runtime::text::format::FontWeight) -> Self
 pub fn pert_ui_widgets::SelectableText::wrap(self, bool) -> Self
 impl core::fmt::Debug for pert_ui_widgets::SelectableText
 pub fn pert_ui_widgets::SelectableText::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -9618,6 +9622,7 @@ pub struct pert_ui_widgets::Label
 impl pert_ui_widgets::Label
 pub fn pert_ui_widgets::Label::color(self, pert_ui_scene::display_list::Color) -> Self
 pub fn pert_ui_widgets::Label::color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
+pub fn pert_ui_widgets::Label::format(self, impl core::convert::Into<pert_ui_runtime::text::format::TextFormat>) -> Self
 pub fn pert_ui_widgets::Label::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Label::new(impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
 pub fn pert_ui_widgets::Label::overflow(self, pert_ui_runtime::text::fit::TextOverflow) -> Self
@@ -9626,6 +9631,7 @@ pub fn pert_ui_widgets::Label::shadow_role(self, pert_ui_scene::shapes::shadow::
 pub fn pert_ui_widgets::Label::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_widgets::Label::trailing_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Label::turned(self, pert_ui_scene::transform::QuarterTurn) -> Self
+pub fn pert_ui_widgets::Label::weight(self, pert_ui_runtime::text::format::FontWeight) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Label
 pub fn pert_ui_widgets::Label::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_widgets::Label
@@ -10715,8 +10721,10 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Select<T>
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Select<T>
 pub struct pert_ui_widgets::SelectableText
 impl pert_ui_widgets::SelectableText
+pub fn pert_ui_widgets::SelectableText::format(self, impl core::convert::Into<pert_ui_runtime::text::format::TextFormat>) -> Self
 pub fn pert_ui_widgets::SelectableText::new(impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
 pub fn pert_ui_widgets::SelectableText::style(self, pert_ui_runtime::text::TextStyle) -> Self
+pub fn pert_ui_widgets::SelectableText::weight(self, pert_ui_runtime::text::format::FontWeight) -> Self
 pub fn pert_ui_widgets::SelectableText::wrap(self, bool) -> Self
 impl core::fmt::Debug for pert_ui_widgets::SelectableText
 pub fn pert_ui_widgets::SelectableText::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

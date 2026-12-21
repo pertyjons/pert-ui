@@ -4,11 +4,21 @@ use pert_ui_cpu::{CpuRenderError, CpuRenderer};
 use pert_ui_runtime::testing::HostIntegration;
 use pert_ui_runtime::{
     CaptureRequest, CaptureTarget, Color, Component, DisplayList, DrawError, Element, FillRule,
-    FrameImage, ImageSampling, Length, LimitError, MaskImage, Painter, Path, Point, QuarterTurn,
-    RasterImage, Rect, Runtime, RuntimeError, SceneError, Shape, ShapePrepareError, ShapeStyle,
-    StrokePrepareError, StrokeStyle, UpdateContext, Viewport,
+    FontData, FontSource, FrameImage, ImageSampling, Length, LimitError, MaskImage, Painter, Path,
+    Point, QuarterTurn, RasterImage, Rect, Runtime, RuntimeError, SceneError, Shape,
+    ShapePrepareError, ShapeStyle, StrokePrepareError, StrokeStyle, UpdateContext, Viewport,
 };
 use std::time::Duration;
+
+fn noto_runtime() -> Runtime {
+    Runtime::with_fonts(
+        FontSource::fixed(
+            FontData::from_static(pert_ui_noto::SANS),
+            FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    )
+}
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -42,7 +52,7 @@ fn scene(
     scale: f64,
     paint: impl Fn(&mut Painter) -> Result<(), DrawError> + 'static,
 ) -> Result<DisplayList, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = noto_runtime();
     ui.set_viewport(Viewport::new(width, height, scale)?)?;
     ui.mount_tree(Element::new("scene", Scene(Box::new(paint))))?;
     ui.flush(Duration::ZERO)?;
@@ -412,7 +422,7 @@ fn refusals_happen_before_any_work() -> TestResult {
 
 /// A mounted label in a runtime the CPU renderer serves captures for.
 fn captured_ui() -> Result<(Runtime, CpuRenderer), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = noto_runtime();
     ui.set_viewport(Viewport::new(120.0, 60.0, 2.0)?)?;
     ui.mount_tree(Element::new(
         "scene",
@@ -556,7 +566,7 @@ fn a_capture_shows_the_flush_it_reports() -> TestResult {
 fn crops_follow_the_frame_scale_of_a_native_extent() -> TestResult {
     // At 1000 physical pixels and scale 1.5 the logical width is just above
     // 666.67, so a logical x of 500 lands just before physical column 750.
-    let mut ui = Runtime::new();
+    let mut ui = noto_runtime();
     ui.set_viewport(Viewport::from_physical(
         pert_ui_runtime::PhysicalExtent::new(1000, 100),
         1.5,
@@ -610,7 +620,7 @@ fn a_malformed_region_is_invalid_even_in_a_hidden_window() -> TestResult {
 fn an_opaque_frame_clears_with_the_background_at_full_alpha() -> TestResult {
     // A translucent theme background: a capture keeps it premultiplied, a
     // presented frame shows its RGB opaque, as an opaque GPU surface does.
-    let mut ui = Runtime::new();
+    let mut ui = noto_runtime();
     ui.set_viewport(Viewport::new(4.0, 2.0, 1.0)?)?;
     let translucent = Color::from_linear(1.0, 1.0, 1.0, 0.5)?;
     ui.theme().set_color(
@@ -649,7 +659,7 @@ fn shapes(
     scale: f64,
     paint: impl Fn(&mut Painter) -> Result<(), DrawError> + 'static,
 ) -> Result<DisplayList, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = noto_runtime();
     ui.set_viewport(Viewport::new(width, height, scale)?)?;
     ui.theme().set_color(
         pert_ui_runtime::ThemeMode::Dark,
@@ -1220,7 +1230,7 @@ fn gradient_masks_vectors_arcs_and_triangles_render_and_agree_with_rasterized_fa
         }
     }
 
-    let mut ui = Runtime::new();
+    let mut ui = noto_runtime();
     ui.set_viewport(Viewport::new(64.0, 64.0, 1.0)?)?;
     ui.mount_tree(Element::new("scene", Scene))?;
     ui.flush(std::time::Duration::ZERO)?;
@@ -1356,7 +1366,7 @@ fn isolated_layers_opacity_clips_banding_and_depth_limits() -> TestResult {
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = noto_runtime();
     ui.set_viewport(Viewport::new(16.0, 16.0, 1.0)?)?;
     ui.mount_tree(Element::new("deep", Deep(DisplayList::MAX_LAYER_DEPTH + 1)))?;
     ui.flush(std::time::Duration::ZERO)?;
@@ -1372,7 +1382,7 @@ fn isolated_layers_opacity_clips_banding_and_depth_limits() -> TestResult {
 fn cropped_capture_preserves_rounded_clip_and_opacity() -> TestResult {
     use pert_ui_runtime::{Opacity, Size};
     use pert_ui_widgets::Container;
-    let mut ui = Runtime::new();
+    let mut ui = noto_runtime();
     ui.set_viewport(Viewport::new(80.0, 80.0, 1.0)?)?;
     ui.set_capture_support(true);
     let red = Color::from_srgb8(230, 50, 40, 255);
@@ -1440,7 +1450,7 @@ fn collapsed_inset_clip_draws_nothing_and_budget_limit_applies() -> TestResult {
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = noto_runtime();
     ui.set_viewport(Viewport::new(32.0, 32.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "p",
@@ -1486,7 +1496,7 @@ fn collapsed_inset_clip_draws_nothing_and_budget_limit_applies() -> TestResult {
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = noto_runtime();
     ui.set_viewport(Viewport::new(20_000.0, 64.0, 1.0)?)?;
     ui.mount_tree(Element::new("wide", WideNested))?;
     ui.flush(Duration::ZERO)?;

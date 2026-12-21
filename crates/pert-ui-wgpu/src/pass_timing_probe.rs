@@ -272,7 +272,7 @@ impl Renderer {
         });
         let view = target.create_view(&Default::default());
 
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(WIDTH as f32, HEIGHT as f32, 1.0)?)?;
         let status = ui.signal(String::new());
         let mut cards = Vec::new();

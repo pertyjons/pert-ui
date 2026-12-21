@@ -590,7 +590,13 @@ fn level(ui: &Runtime, channel: usize) -> f64 {
 fn headless() -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::testing::*;
     let start = Instant::now();
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(
+        pert_ui::FontSource::fixed(
+            pert_ui::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    );
     ui.set_viewport(Viewport::new(900.0, 520.0, 1.0)?)?;
     let (mixer, root) = build(&mut ui)?;
     settle(&mut ui, start, |_| true)?;

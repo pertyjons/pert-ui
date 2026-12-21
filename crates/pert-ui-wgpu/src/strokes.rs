@@ -692,7 +692,7 @@ impl Atlas {
 mod tests {
     use super::*;
     use pert_ui_runtime::{
-        Component, DrawError, Element, Length, LineCap, LineJoin, Painter, Runtime, RuntimeError,
+        Component, DrawError, Element, Length, LineCap, LineJoin, Painter, RuntimeError,
         StrokeStyle, UpdateContext, Viewport,
     };
 
@@ -739,7 +739,7 @@ mod tests {
         side: f32,
         lines: &[&[(f32, f32)]],
     ) -> Result<DisplayList, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(side, side, 1.0)?)?;
         let lines = lines.iter().map(|line| line.to_vec()).collect();
         ui.mount_tree(Element::new("lines", Polylines(lines)))?;
@@ -936,7 +936,7 @@ mod tests {
         join: LineJoin,
     ) -> Result<(DisplayList, FrameMapping), Box<dyn std::error::Error>> {
         let viewport = Viewport::new(64.0, 64.0, 1.0)?;
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(viewport)?;
         ui.mount_tree(Element::new("lines", Lines(cap, join)))?;
         ui.flush(std::time::Duration::ZERO)?;

@@ -7,6 +7,46 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `FontWeight`, `TextFormat` and `TextError::InvalidWeight` for validated
+  font weights (`1.0..=1000.0`, variable `wght` axes and multi-face static
+  families; no synthetic faux bold) and whole-text typography formatting across
+  `TextSpan::weight`, `Label::{format, weight}`,
+  `SelectableText::{format, weight}`,
+  `MeasureContext::{text, rich_text, fitted_text, paragraph}`,
+  `Painter::{text, rich_text}` and `EventContext::{text, paragraph}` (all
+  preparation entry points accept `impl Into<TextFormat>`, preserving explicitly
+  typed `TextStyle` callers; calls relying on parameter-type inference such as
+  `Default::default()` should pass `TextStyle::default()` or
+  `TextFormat::default()`; `TextFormat::with_style`, `Label::style` and
+  `SelectableText::style` replace the base `TextStyle` while keeping explicit
+  overrides).
+
+- Fixed a 1/255 tile-boundary seam in `ParagraphLayout` outline rasterization
+  (`Outline::render`) by accumulating scanline winding in exact fixed-point
+  integers, making cropped tiles bit-for-bit identical to full renders across
+  all fonts and phases. Pinned `pert-ui-noto` explicitly in reference tests,
+  pixel captures, screenshots, native checks, headless example sessions and
+  font-dependent doctests, and added a non-Noto verification pass.
+
+- Added `FontFamilyId`, `FontManager::register_family`,
+  `FontSource::fixed_families`, `TextSpan::font_family`,
+  `FontManager::MAX_CUSTOM_FAMILIES`, `FontManager::MAX_CUSTOM_FACES`,
+  `FontError::EmptyFamily` and `FontError::DuplicateFace` for atomic multi-face
+  font families and separate family, face and unique-byte resource accounting
+  (counting shared `FontData` backing buffers once). `FontId` retains exact-face
+  semantics for `FontManager::icon_glyph` and `TextSpan::font` and converts into
+  a single-face `FontFamilyId` via `From`; `FontManager::set_default` accepts
+  `impl Into<FontFamilyId>`.
+  **Breaking:** `FontManager::default_font` and `MeasureContext::font` now
+  return `FontFamilyId` instead of `FontId` (use `TextSpan::font_family` for
+  family identities and `FontFamilyId::from` when comparing against a
+  single-face `FontId`), `FontManager::default_font_binding` now returns
+  `Result<ReadSignal<Option<FontFamilyId>>, RuntimeError>` (`None` represents an
+  unavailable role; e.g.
+  `assert_eq!(binding.get()?, Some(FontFamilyId::from(font)))`), and
+  `FontManager::MAX_CUSTOM_FONTS` was replaced by
+  `FontManager::MAX_CUSTOM_FAMILIES` and `FontManager::MAX_CUSTOM_FACES`.
+
 - Added `FontSource` (`FontSource::fixed`, `FontSource::none`, `Default`),
   `Runtime::with_fonts`, `App::fonts` and `TextError::NoFont` for configuring a
   runtime's font source before initialization and handling unavailable text
@@ -14,9 +54,8 @@ history (this file at commit f5fde76).
   and `FontRole::Monospace` after the initializer returns, shutting down the
   runtime before dropping state on failure. Icon-only `RichText`,
   `Painter::icon` and explicit-font spans work without default text roles.
-  **Breaking:** `FontManager::default_font_binding` now returns
-  `Result<ReadSignal<Option<FontId>>, RuntimeError>` (replace `binding.get()?`
-  comparisons against `FontId` with `Option<FontId>`).
+  (See the `FontManager::default_font_binding` breaking change above for the
+  final `Option<FontFamilyId>` binding type.)
 
 - Added the standalone `pert-ui-noto` asset crate exporting `SANS` and
   `SANS_MONO` (unmodified Noto Sans and Noto Sans Mono variable font bytes

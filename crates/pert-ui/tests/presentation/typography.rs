@@ -23,7 +23,7 @@ impl Component for TypographyProbe {
 
 #[test]
 fn mono_letters_digits_and_spaces_align_at_multiple_scales() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let sizes = Rc::new(RefCell::new(Vec::new()));
     ui.mount_tree(Element::new("probe", TypographyProbe(sizes.clone())))
         .unwrap();
@@ -43,7 +43,7 @@ fn mono_letters_digits_and_spaces_align_at_multiple_scales() {
 
 #[test]
 fn body_and_mono_masks_remain_distinct_and_reused() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal("Åäö 0123".to_owned());
@@ -86,7 +86,7 @@ fn body_and_mono_masks_remain_distinct_and_reused() {
 #[test]
 fn row_centers_label_and_button_text_at_each_scale() {
     for scale in [1.0, 1.25, 2.0] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(500.0, 160.0, scale).unwrap())
             .unwrap();
         let root = ui
@@ -131,7 +131,7 @@ fn row_centers_label_and_button_text_at_each_scale() {
 
 #[test]
 fn buttons_are_filled_and_tabs_share_the_surface_behind_them() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -186,7 +186,7 @@ impl Component for PaintedReadout {
 }
 #[test]
 fn public_paint_text_reuses_coverage_across_colors_and_recovers_from_text_errors() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0).unwrap())
         .unwrap();
     let source = ui.signal("12.00".to_owned());
@@ -228,7 +228,7 @@ fn public_paint_text_reuses_coverage_across_colors_and_recovers_from_text_errors
 
 #[test]
 fn text_above_the_raster_limit_is_stretched_under_scale_and_zoom() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1600.0, 800.0, 2.0).unwrap())
         .unwrap();
     let metrics = ThemeMetrics::default()
@@ -282,7 +282,7 @@ fn styled_spans_follow_live_micro_metrics_and_literal_size_precedence() {
                 .is_err()
         );
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 200.0, 1.25).unwrap())
         .unwrap();
     let span = TextSpan::new("Level")

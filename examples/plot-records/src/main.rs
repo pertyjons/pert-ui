@@ -275,6 +275,16 @@ fn mount(ui: &mut Runtime) -> Result<(WidgetId, Rc<Model>), RuntimeError> {
     Ok((root, model))
 }
 
+pub(crate) fn noto_runtime() -> Runtime {
+    Runtime::with_fonts(
+        pert_ui::FontSource::fixed(
+            pert_ui::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    )
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let modes = std::env::args()
         .filter(|a| matches!(a.as_str(), "--dense" | "--frequency" | "--linked"))

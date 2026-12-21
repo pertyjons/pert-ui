@@ -8,7 +8,7 @@ use std::{
 };
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 480.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -107,12 +107,12 @@ fn registration_is_local_atomic_and_does_not_schedule_unused_fonts() -> Result {
     let two = fonts.register(FontData::bundled(FontRole::Monospace))?;
     assert_ne!(one, two);
     assert!(!ui.needs_paint());
-    let other = Runtime::new().fonts();
+    let other = crate::support::noto_runtime().fonts();
     assert_eq!(
         other.default_font(FontRole::Body),
         Err(RuntimeError::Closed)
     );
-    let other_ui = Runtime::new();
+    let other_ui = crate::support::noto_runtime();
     let foreign = other_ui.fonts().default_font(FontRole::Body)?;
     assert_eq!(
         fonts.set_default(FontRole::Body, foreign),
@@ -144,9 +144,10 @@ fn defaults_invalidate_only_role_readers_and_heading_inherits_body() -> Result {
     let fonts = ui.fonts();
     let original = fonts.default_font(FontRole::Body)?;
     let mono = fonts.register(FontData::bundled(FontRole::Monospace))?;
+    let mono_family = FontFamilyId::from(mono.clone());
     let (body, bp, bm) = probe("iiii WWWW".into(), false);
     let (explicit, ep, em) = probe(
-        RichText::new().span(TextSpan::new("iiii WWWW").font(original.clone())),
+        RichText::new().span(TextSpan::new("iiii WWWW").font_family(original.clone())),
         false,
     );
     let (fixed, fp, fm) = probe("iiii WWWW".into(), true);
@@ -160,8 +161,8 @@ fn defaults_invalidate_only_role_readers_and_heading_inherits_body() -> Result {
     ))?;
     draw(&mut ui);
     let before = (bm.get(), em.get(), fm.get());
-    fonts.set_default(FontRole::Body, mono.clone())?;
-    assert_eq!(fonts.default_font(FontRole::Heading)?, mono);
+    fonts.set_default(FontRole::Body, mono)?;
+    assert_eq!(fonts.default_font(FontRole::Heading)?, mono_family);
     draw(&mut ui);
     assert!(bm.get() > before.0);
     assert_eq!(em.get(), before.1);
@@ -213,7 +214,7 @@ fn colored_mixed_fonts_share_geometry_and_palette_changes_reuse_coverage() -> Re
         .text("Settings ")
         .span(
             TextSpan::new("123")
-                .font(mono)
+                .font_family(mono)
                 .color_role(ColorRole::Warning),
         )
         .text(" e\u{301} אבג");
@@ -260,7 +261,7 @@ fn icon_sets_are_atomic_and_selects_follow_shared_overrides() -> Result {
         Err(RuntimeError::Font(FontError::DuplicateIcon))
     );
     assert!(!ui.needs_paint());
-    let other = Runtime::new();
+    let other = crate::support::noto_runtime();
     let foreign = other.fonts().material_icon("add")?;
     assert_eq!(
         icons.set_overrides([(Icon::ChevronDown, glyph), (Icon::Close, foreign)]),
@@ -380,12 +381,12 @@ fn invalid_rich_text_is_rejected_without_panics() -> Result {
         Label::new((0..RichText::MAX_SEGMENTS).fold(RichText::new(), |t, _| t.text(""))),
     ))?;
     most.flush(Duration::ZERO)?;
-    let foreign_ui = Runtime::new();
+    let foreign_ui = crate::support::noto_runtime();
     let foreign = foreign_ui.fonts().default_font(FontRole::Body)?;
     let mut ui = ui();
     ui.mount_tree(Element::new(
         "bad",
-        Label::new(RichText::new().span(TextSpan::new("x").font(foreign))),
+        Label::new(RichText::new().span(TextSpan::new("x").font_family(foreign))),
     ))?;
     assert_eq!(
         ui.flush(Duration::ZERO),
@@ -629,8 +630,8 @@ fn default_button_and_tab_heights_do_not_depend_on_icons_across_densities() -> R
     Ok(())
 }
 
-/// Records the font its style resolves to in each layout pass, and shapes no text.
-struct FontReader(Rc<RefCell<Vec<FontId>>>);
+/// Records the font family its style resolves to in each layout pass, and shapes no text.
+struct FontReader(Rc<RefCell<Vec<FontFamilyId>>>);
 impl Component for FontReader {
     fn update(&mut self, _: &mut UpdateContext) -> std::result::Result<(), RuntimeError> {
         Ok(())
@@ -695,32 +696,34 @@ fn role_changes_and_resets_with_live_default_font_bindings_under_none_source() -
 
     let sans = fonts.register(FontData::bundled(FontRole::Body))?;
     let mono = fonts.register(FontData::bundled(FontRole::Monospace))?;
+    let sans_family = FontFamilyId::from(sans.clone());
+    let mono_family = FontFamilyId::from(mono.clone());
 
     // Setting Body updates both Body and inherited Heading bindings atomically.
-    fonts.set_default(FontRole::Body, sans.clone())?;
-    assert_eq!(fonts.default_font(FontRole::Body)?, sans);
-    assert_eq!(fonts.default_font(FontRole::Heading)?, sans);
-    assert_eq!(body_binding.get()?, Some(sans.clone()));
-    assert_eq!(heading_binding.get()?, Some(sans.clone()));
+    fonts.set_default(FontRole::Body, sans)?;
+    assert_eq!(fonts.default_font(FontRole::Body)?, sans_family);
+    assert_eq!(fonts.default_font(FontRole::Heading)?, sans_family);
+    assert_eq!(body_binding.get()?, Some(sans_family.clone()));
+    assert_eq!(heading_binding.get()?, Some(sans_family.clone()));
     assert_eq!(mono_binding.get()?, None);
 
     // Overriding Heading leaves Body unchanged; resetting Heading restores inheritance.
-    fonts.set_default(FontRole::Heading, mono.clone())?;
-    assert_eq!(heading_binding.get()?, Some(mono.clone()));
-    assert_eq!(body_binding.get()?, Some(sans.clone()));
+    fonts.set_default(FontRole::Heading, mono)?;
+    assert_eq!(heading_binding.get()?, Some(mono_family));
+    assert_eq!(body_binding.get()?, Some(sans_family.clone()));
     fonts.reset_default(FontRole::Heading)?;
-    assert_eq!(heading_binding.get()?, Some(sans.clone()));
+    assert_eq!(heading_binding.get()?, Some(sans_family.clone()));
 
     // A foreign font error leaves both registry and live bindings untouched.
-    let foreign_ui = Runtime::new();
+    let foreign_ui = crate::support::noto_runtime();
     let foreign = foreign_ui.fonts().default_font(FontRole::Body)?;
     assert_eq!(
         fonts.set_default(FontRole::Body, foreign),
         Err(RuntimeError::Font(FontError::ForeignFont))
     );
-    assert_eq!(fonts.default_font(FontRole::Body)?, sans);
-    assert_eq!(body_binding.get()?, Some(sans.clone()));
-    assert_eq!(heading_binding.get()?, Some(sans));
+    assert_eq!(fonts.default_font(FontRole::Body)?, sans_family);
+    assert_eq!(body_binding.get()?, Some(sans_family.clone()));
+    assert_eq!(heading_binding.get()?, Some(sans_family));
 
     // Resetting Body under an empty source returns both Body and Heading to None.
     fonts.reset_default(FontRole::Body)?;
@@ -860,5 +863,750 @@ fn two_runtimes_with_different_font_sources_and_multiple_windows() -> Result {
     let detached_after = width_of(&swapped, "detached_sample");
     assert_eq!(primary_after, normal_width);
     assert_eq!(detached_after, normal_width);
+    Ok(())
+}
+
+#[test]
+fn multi_face_family_registration_is_atomic_isolated_and_preserves_exact_icons() -> Result {
+    use crate::support::font::boxes_styled;
+
+    let mut runtime = ui();
+    let fonts = runtime.fonts();
+    runtime.mount_tree(Element::new("label", Label::new("Sample")))?;
+    let before_scene = draw(&mut runtime);
+    let body_before = fonts.default_font(FontRole::Body)?;
+    let heading_before = fonts.default_font(FontRole::Heading)?;
+    let mono_before = fonts.default_font(FontRole::Monospace)?;
+
+    let regular = boxes_styled(|_| 500, |_| 0, 400, 5, false);
+    let bold = boxes_styled(|_| 700, |_| 0, 700, 5, false);
+    let italic = boxes_styled(|_| 550, |_| 0, 400, 5, true);
+    let duplicate = boxes_styled(|_| 600, |_| 0, 400, 5, false);
+
+    assert_eq!(
+        fonts.register_family([]),
+        Err(RuntimeError::Font(FontError::EmptyFamily))
+    );
+    assert_eq!(
+        fonts.register_family([regular.clone(), bold.clone(), duplicate]),
+        Err(RuntimeError::Font(FontError::DuplicateFace {
+            first: 0,
+            second: 2
+        }))
+    );
+    assert_eq!(
+        fonts.register_family([
+            regular.clone(),
+            bold.clone(),
+            FontData::from_owned(b"not a font".to_vec())
+        ]),
+        Err(RuntimeError::Font(FontError::InvalidData))
+    );
+
+    // Valid registration changes neither defaults, fallback nor schedules paint.
+    let family = fonts.register_family([regular.clone(), bold.clone(), italic])?;
+    assert_eq!(fonts.default_font(FontRole::Body)?, body_before);
+    assert_eq!(fonts.default_font(FontRole::Heading)?, heading_before);
+    assert_eq!(fonts.default_font(FontRole::Monospace)?, mono_before);
+    assert!(!runtime.needs_paint());
+    assert_eq!(ink(&before_scene), ink(&draw(&mut runtime)));
+
+    // Exact-face `FontId` converts to single-face `FontFamilyId`, works in
+    // `icon_glyph` with no fallback, and stays distinct from multi-face families.
+    let exact = fonts.register(regular)?;
+    assert_ne!(FontFamilyId::from(exact.clone()), family);
+    assert!(fonts.icon_glyph(exact.clone(), 'A').is_ok());
+    assert_eq!(
+        fonts.icon_glyph(exact.clone(), 'Ω'),
+        Err(RuntimeError::Font(FontError::MissingGlyph('Ω')))
+    );
+
+    // Foreign FontFamilyId and FontId are rejected in both set_default and spans.
+    let other_ui = crate::support::noto_runtime();
+    let foreign_family = other_ui.fonts().register_family([bold.clone()])?;
+    let foreign_face = other_ui.fonts().register(bold)?;
+    assert_eq!(
+        fonts.set_default(FontRole::Body, foreign_family.clone()),
+        Err(RuntimeError::Font(FontError::ForeignFont))
+    );
+    assert_eq!(
+        fonts.set_default(FontRole::Body, foreign_face.clone()),
+        Err(RuntimeError::Font(FontError::ForeignFont))
+    );
+    for bad in [
+        RichText::new().span(TextSpan::new("x").font_family(foreign_family)),
+        RichText::new().span(TextSpan::new("x").font(foreign_face)),
+    ] {
+        let mut check = ui();
+        check.mount_tree(Element::new("bad", Label::new(bad)))?;
+        assert_eq!(
+            check.flush(Duration::ZERO),
+            Err(RuntimeError::Font(FontError::ForeignFont))
+        );
+    }
+
+    // Explicit FontFamilyId works under FontSource::none() without default roles.
+    let mut empty = Runtime::with_fonts(FontSource::none());
+    empty.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
+    let empty_family =
+        empty
+            .fonts()
+            .register_family([boxes_styled(|_| 500, |_| 0, 400, 5, false)])?;
+    empty.mount_tree(Element::new(
+        "explicit",
+        Label::new(RichText::new().span(TextSpan::new("Hello").font_family(empty_family))),
+    ))?;
+    assert!(!draw(&mut empty).masks().is_empty());
+
+    // Iterators passed to register_family may call font APIs or drop the runtime.
+    let mut live = Some(ui());
+    let live_fonts = live.as_ref().unwrap().fonts();
+    let _ = live_fonts.register_family(std::iter::once_with(|| {
+        let _ = live_fonts.default_font(FontRole::Body).unwrap();
+        boxes_styled(|_| 500, |_| 0, 400, 5, false)
+    }))?;
+    assert_eq!(
+        live_fonts.register_family(std::iter::once_with(|| {
+            drop(live.take());
+            boxes_styled(|_| 500, |_| 0, 400, 5, false)
+        })),
+        Err(RuntimeError::Closed)
+    );
+    Ok(())
+}
+
+#[test]
+fn multi_face_family_works_with_ellipsized_labels_text_fields_and_fixed_families() -> Result {
+    use crate::support::font::boxes_styled;
+
+    let narrow_regular = boxes_styled(|_| 350, |_| 0, 400, 5, false);
+    let narrow_bold = boxes_styled(|_| 400, |_| 0, 700, 5, false);
+    let wide_regular = boxes_styled(|_| 950, |_| 0, 400, 5, false);
+    let wide_bold = boxes_styled(|_| 1000, |_| 0, 700, 5, false);
+    let mono = FontData::bundled(FontRole::Monospace);
+
+    let source = FontSource::fixed_families([narrow_regular, narrow_bold], [mono])?;
+    let mut runtime = Runtime::with_fonts(source);
+    runtime.set_viewport(Viewport::new(120.0, 200.0, 1.0)?)?;
+    let field_value = runtime.signal("aaaa".to_owned());
+    let text = "aaaaaaaaaaaaaaaaaaaa";
+    let root = runtime.mount_tree(Element::new(
+        "root",
+        Column::new([
+            Element::new("label", Label::new(text).overflow(TextOverflow::Ellipsis)),
+            Element::new("field", TextField::new(field_value.clone())),
+        ]),
+    ))?;
+    let first_scene = draw(&mut runtime);
+    let label_id = runtime.find(&root, &["label"])?.ok_or("label")?;
+    let field_id = runtime.find(&root, &["field"])?.ok_or("field")?;
+    let shown_text = |runtime: &Runtime| -> Option<String> {
+        runtime
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == "label")
+            .and_then(|c| match c.details.properties.get("shown") {
+                Some(InspectValue::Text(t)) => Some(t.clone()),
+                _ => None,
+            })
+    };
+    let narrow_shown = shown_text(&runtime);
+    assert!(runtime.bounds(&label_id)?.ok_or("label bounds")?.width() <= 120.0);
+    assert!(runtime.validation_report().issues.is_empty());
+
+    // Switch Body default to a wider multi-face family: both ellipsized label
+    // and text field update cleanly, and the label truncates earlier.
+    let wide_family = runtime.fonts().register_family([wide_regular, wide_bold])?;
+    runtime.fonts().set_default(FontRole::Body, wide_family)?;
+    let second_scene = draw(&mut runtime);
+    assert_ne!(ink(&first_scene), ink(&second_scene));
+    let wide_shown = shown_text(&runtime).ok_or("wide family truncates label")?;
+    if let Some(narrow_shown) = narrow_shown {
+        assert!(wide_shown.len() < narrow_shown.len());
+    }
+    assert!(runtime.bounds(&label_id)?.ok_or("label bounds")?.width() <= 120.0);
+    assert!(runtime.validation_report().issues.is_empty());
+
+    // Typing into the TextField with the multi-face family active commits cleanly.
+    let mut driver = pert_ui::testing::Driver::new(&mut runtime);
+    driver.click(&field_id)?;
+    driver.type_text("b")?;
+    assert_eq!(field_value.get()?, "aaaab");
+    assert!(runtime.validation_report().issues.is_empty());
+    Ok(())
+}
+
+#[test]
+fn non_noto_font_source_supports_plain_rich_ellipsis_paragraph_editing_and_rendering() -> Result {
+    use crate::support::font::{boxes_styled, curved};
+
+    let body = curved(|c| match c {
+        'i' | 'l' => 320,
+        'W' | 'M' => 840,
+        _ => 560,
+    });
+    let mono = boxes_styled(|_| 600, |_| 0, 400, 5, false);
+    let source = FontSource::fixed(body, mono)?;
+
+    let mut runtime = Runtime::with_fonts(source);
+    runtime.set_viewport(Viewport::new(360.0, 260.0, 1.25)?)?;
+    let mono_family = runtime.fonts().default_font(FontRole::Monospace)?;
+    let field_value = runtime.signal("Hello world".to_owned());
+    let root = runtime.mount_tree(Element::new(
+        "root",
+        Column::new([
+            Element::new("plain", Label::new("Non-Noto plain label")),
+            Element::new(
+                "rich",
+                Label::new(
+                    RichText::new()
+                        .icon(Icon::Settings)
+                        .gap()
+                        .text("Status ")
+                        .span(
+                            TextSpan::new("42.00")
+                                .font_family(mono_family)
+                                .color_role(ColorRole::Primary),
+                        ),
+                ),
+            ),
+            Element::new(
+                "ellipsis",
+                Label::new("MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM")
+                    .overflow(TextOverflow::Ellipsis),
+            ),
+            Element::new("turned", Label::new("Axis").turned(QuarterTurn::Left)),
+            Element::new("field", TextField::new(field_value.clone())),
+        ]),
+    ))?;
+
+    for mode in [TextRenderingMode::PhaseLine, TextRenderingMode::LineMask] {
+        runtime.ui_settings().set_text_rendering(mode)?;
+        let scene = draw(&mut runtime);
+        assert!(!scene.masks().is_empty());
+        assert!(runtime.validation_report().issues.is_empty());
+        #[cfg(feature = "cpu")]
+        {
+            let frame = pert_ui::cpu::CpuRenderer::new().render(&scene)?;
+            let pixels = frame.pixels().as_chunks::<4>().0;
+            assert!(
+                pixels
+                    .iter()
+                    .any(|&px| px != [0, 0, 0, 0] && px != pixels[0])
+            );
+        }
+    }
+
+    // Ellipsized label truncated cleanly under the non-Noto font.
+    let truncated = runtime
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "ellipsis")
+        .and_then(|c| c.details.properties.get("truncated").cloned());
+    assert_eq!(truncated, Some(InspectValue::Bool(true)));
+
+    // Paragraph shaping, selection and hit-testing work with the non-Noto font.
+    let field_id = runtime.find(&root, &["field"])?.ok_or("field")?;
+    let paragraph = runtime.event(&field_id, |cx| {
+        cx.paragraph(
+            "Non-Noto paragraph wrapping test",
+            Some(90.0),
+            TextStyle::Body,
+            ParagraphDirection::Auto,
+        )
+    })??;
+    assert!(paragraph.size().width() > 0.0 && paragraph.size().height() > 0.0);
+    let sel = paragraph.selection(0, 8)?;
+    assert!(!paragraph.rectangles(sel)?.is_empty());
+
+    // Interactive editing works under the non-Noto font.
+    let mut driver = pert_ui::testing::Driver::new(&mut runtime);
+    driver.click(&field_id)?;
+    driver.type_text("!")?;
+    assert_eq!(field_value.get()?, "Hello world!");
+    assert!(runtime.validation_report().issues.is_empty());
+    Ok(())
+}
+
+#[test]
+fn label_weight_and_format_ellipsis_icons_and_reconciliation() -> Result {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(360.0, 320.0, 1.0)?)?;
+    let weight = ui.signal(FontWeight::NORMAL);
+    let weight_read = weight.read_only();
+    let adorned_weight = ui.signal(FontWeight::NORMAL);
+    let adorned_read = adorned_weight.read_only();
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Column::new([
+            Element::new(
+                "dynamic",
+                Dynamic::new(weight_read, |_, w| {
+                    Label::new("MMMMMMMM")
+                        .weight(*w)
+                        .style(TextStyle::Heading)
+                        .key("label")
+                }),
+            ),
+            Element::new(
+                "formatted",
+                Label::new("MMMMMMMM")
+                    .format(TextFormat::new(TextStyle::Heading).with_weight(FontWeight::BOLD)),
+            ),
+            Element::new(
+                "ellipsis-plain-end",
+                Container::new(Element::new(
+                    "ellipsis-plain-end-label",
+                    Label::new("A bold label that must truncate cleanly")
+                        .weight(FontWeight::BOLD)
+                        .overflow(TextOverflow::Ellipsis),
+                ))
+                .preferred_size(Size::new(110.0, 28.0)?),
+            ),
+            Element::new(
+                "ellipsis-plain-mid",
+                Container::new(Element::new(
+                    "ellipsis-plain-mid-label",
+                    Label::new("A bold label that must truncate cleanly")
+                        .weight(FontWeight::BOLD)
+                        .overflow(TextOverflow::MiddleEllipsis),
+                ))
+                .preferred_size(Size::new(110.0, 28.0)?),
+            ),
+            Element::new(
+                "ellipsis-icons-end",
+                Container::new(Element::new(
+                    "ellipsis-icons-end-label",
+                    Dynamic::new(adorned_read, |_, w| {
+                        Label::new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+                            .weight(*w)
+                            .leading_icon(Icon::Info)
+                            .trailing_icon(Icon::Check)
+                            .overflow(TextOverflow::Ellipsis)
+                            .key("inner")
+                    }),
+                ))
+                .preferred_size(Size::new(200.0, 28.0)?),
+            ),
+            Element::new(
+                "ellipsis-icons-mid",
+                Container::new(Element::new(
+                    "ellipsis-icons-mid-label",
+                    Label::new("A bold label with both icon slots")
+                        .weight(FontWeight::BOLD)
+                        .leading_icon(Icon::Info)
+                        .trailing_icon(Icon::Check)
+                        .overflow(TextOverflow::MiddleEllipsis),
+                ))
+                .preferred_size(Size::new(140.0, 28.0)?),
+            ),
+            Element::new(
+                "rich-weight",
+                Label::new(
+                    RichText::new()
+                        .text("Normal ")
+                        .span(TextSpan::new("Bold").weight(FontWeight::BOLD)),
+                ),
+            ),
+            Element::new(
+                "rich-ellipsis",
+                Container::new(Element::new(
+                    "rich-ellipsis-label",
+                    Label::new(RichText::new().span(
+                        TextSpan::new("Single span bold text that clips").weight(FontWeight::BOLD),
+                    ))
+                    .overflow(TextOverflow::Ellipsis),
+                ))
+                .preferred_size(Size::new(70.0, 28.0)?),
+            ),
+        ]),
+    ))?;
+
+    let normal_scene = draw(&mut ui);
+    let dynamic_id = ui.find(&root, &["dynamic"])?.ok_or("dynamic")?;
+    let formatted_id = ui.find(&root, &["formatted"])?.ok_or("formatted")?;
+    let normal_bounds = ui.bounds(&dynamic_id)?.ok_or("dynamic bounds")?;
+    let formatted_bounds = ui.bounds(&formatted_id)?.ok_or("formatted bounds")?;
+    assert!(
+        formatted_bounds.width() > normal_bounds.width(),
+        "bold heading should measure wider than normal heading"
+    );
+
+    // Reconciling weight from NORMAL to BOLD re-layouts and matches `format(...)`.
+    weight.set(FontWeight::BOLD)?;
+    let bold_scene = draw(&mut ui);
+    let bold_bounds = ui.bounds(&dynamic_id)?.ok_or("bold dynamic bounds")?;
+    assert!((bold_bounds.width() - formatted_bounds.width()).abs() < 0.01);
+    #[cfg(feature = "cpu")]
+    {
+        let normal_img = pert_ui::cpu::CpuRenderer::new().render(&normal_scene)?;
+        let bold_img = pert_ui::cpu::CpuRenderer::new().render(&bold_scene)?;
+        assert_ne!(normal_img.pixels(), bold_img.pixels());
+    }
+    let _ = (&normal_scene, &bold_scene);
+
+    // Switching the icon-adorned ellipsized label from NORMAL to BOLD changes
+    // both its fitted truncation and its final rendered pixels (confirming bold
+    // weight survives fitting AND rebuilding the adorned RichText).
+    let adorned_normal_shown = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "inner")
+        .and_then(|c| c.details.properties.get("shown").cloned());
+    let adorned_normal_scene = draw(&mut ui);
+    adorned_weight.set(FontWeight::BOLD)?;
+    let adorned_bold_scene = draw(&mut ui);
+    let adorned_bold_shown = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "inner")
+        .and_then(|c| c.details.properties.get("shown").cloned());
+    assert_ne!(
+        adorned_normal_shown, adorned_bold_shown,
+        "bold adorned label should fit differently than normal"
+    );
+    #[cfg(feature = "cpu")]
+    {
+        let before = pert_ui::cpu::CpuRenderer::new().render(&adorned_normal_scene)?;
+        let after = pert_ui::cpu::CpuRenderer::new().render(&adorned_bold_scene)?;
+        assert_ne!(before.pixels(), after.pixels());
+    }
+    let _ = (&adorned_normal_scene, &adorned_bold_scene);
+
+    // All four plain/adorned End/Middle ellipsis combinations truncate within bounds.
+    for (path, key, max_width) in [
+        (
+            &["ellipsis-plain-end", "ellipsis-plain-end-label"][..],
+            "ellipsis-plain-end-label",
+            110.0,
+        ),
+        (
+            &["ellipsis-plain-mid", "ellipsis-plain-mid-label"][..],
+            "ellipsis-plain-mid-label",
+            110.0,
+        ),
+        (
+            &["ellipsis-icons-end", "ellipsis-icons-end-label", "inner"][..],
+            "inner",
+            200.0,
+        ),
+        (
+            &["ellipsis-icons-mid", "ellipsis-icons-mid-label"][..],
+            "ellipsis-icons-mid-label",
+            140.0,
+        ),
+    ] {
+        let id = ui.find(&root, path)?.ok_or("ellipsis label")?;
+        let bounds = ui.bounds(&id)?.ok_or("ellipsis bounds")?;
+        assert!(bounds.width() <= max_width);
+        let props = &ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == key)
+            .ok_or("inspect")?
+            .details
+            .properties;
+        assert_eq!(props.get("truncated"), Some(&InspectValue::Bool(true)));
+        let Some(InspectValue::Text(shown)) = props.get("shown") else {
+            return Err("expected shown truncation text".into());
+        };
+        assert!(shown.contains('…'));
+    }
+
+    // Weighted single-span RichText keeps the rich clipping contract (no inserted '…').
+    let rich_props = &ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "rich-ellipsis-label")
+        .ok_or("rich-ellipsis-label")?
+        .details
+        .properties;
+    assert_eq!(rich_props.get("truncated"), Some(&InspectValue::Bool(true)));
+    assert_eq!(
+        rich_props.get("shown"),
+        Some(&InspectValue::Text(
+            "Single span bold text that clips".into()
+        ))
+    );
+
+    assert!(ui.validation_report().issues.is_empty());
+    Ok(())
+}
+
+#[test]
+fn selectable_text_weight_reconciles_selection_and_copy() -> Result {
+    use pert_ui::testing::HostIntegration;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    #[derive(Clone, Default)]
+    struct Memory(Rc<RefCell<String>>);
+    impl Clipboard for Memory {
+        fn read_text(&mut self) -> std::result::Result<String, ClipboardError> {
+            Ok(self.0.borrow().clone())
+        }
+        fn write_text(&mut self, text: &str) -> std::result::Result<(), ClipboardError> {
+            *self.0.borrow_mut() = text.to_owned();
+            Ok(())
+        }
+    }
+
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 120.0, 1.0)?)?;
+    let clipboard = Memory::default();
+    ui.set_clipboard(clipboard.clone())?;
+    let bold = ui.signal(false);
+    let bold_read = bold.read_only();
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Wrap::new([Element::new(
+            "dynamic",
+            Dynamic::new(bold_read, |_, is_bold| {
+                let weight = if *is_bold {
+                    FontWeight::BOLD
+                } else {
+                    FontWeight::NORMAL
+                };
+                SelectableText::new("Selectable weight check")
+                    .weight(weight)
+                    .wrap(false)
+                    .key("text")
+            }),
+        )]),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    let text_id = ui.find(&root, &["dynamic", "text"])?.ok_or("text")?;
+    let normal_width = ui.bounds(&text_id)?.ok_or("normal bounds")?.width();
+
+    assert_eq!(
+        ui.text_command(&text_id, TextCommand::SelectAll)?,
+        TextCommandOutcome::Handled
+    );
+    assert_eq!(
+        ui.text_command(&text_id, TextCommand::Copy)?,
+        TextCommandOutcome::Handled
+    );
+    assert_eq!(*clipboard.0.borrow(), "Selectable weight check");
+
+    // Switching to BOLD triggers layout, widens the text, and preserves copyable selection.
+    bold.set(true)?;
+    ui.flush(Duration::ZERO)?;
+    let bold_width = ui.bounds(&text_id)?.ok_or("bold bounds")?.width();
+    assert!(bold_width > normal_width);
+    clipboard.0.borrow_mut().clear();
+    assert_eq!(
+        ui.text_command(&text_id, TextCommand::Copy)?,
+        TextCommandOutcome::Handled
+    );
+    assert_eq!(*clipboard.0.borrow(), "Selectable weight check");
+    Ok(())
+}
+
+#[test]
+fn custom_component_contexts_accept_text_format_and_reserved_columns_stay_stable() -> Result {
+    struct CustomText;
+    impl Component for CustomText {
+        fn update(&mut self, _: &mut UpdateContext) -> std::result::Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(
+            &self,
+            cx: &MeasureContext<'_>,
+            _: Constraints,
+        ) -> std::result::Result<Size, RuntimeError> {
+            let bold = TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD);
+            let plain = cx.text("Custom", None, bold)?;
+            let rich = cx.rich_text(&RichText::from("Custom"), None, bold)?;
+            let fitted = cx.fitted_text("Custom", 200.0, bold, TextOverflow::Ellipsis)?;
+            let para = cx.paragraph("Custom", None, bold, ParagraphDirection::Auto)?;
+            assert!((plain.size().width() - rich.size().width()).abs() < 0.01);
+            assert!((plain.size().width() - fitted.layout().size().width()).abs() < 0.01);
+            assert!(para.size().width() > 0.0);
+            Ok(plain.size())
+        }
+        fn paint(&self, painter: &mut Painter) -> std::result::Result<(), DrawError> {
+            let bold = TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD);
+            let t = painter.text("Custom", None, bold)?;
+            let r = painter.rich_text(&RichText::from("Custom"), None, bold)?;
+            t.paint(painter, Point::ZERO, painter.color(ColorRole::OnSurface))?;
+            let _ = r;
+            Ok(())
+        }
+    }
+
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 120.0, 1.0)?)?;
+    let selected = ui.signal(false);
+    let selected_read = selected.read_only();
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Column::new([
+            Element::new("custom", CustomText),
+            Element::new(
+                "row",
+                Row::new([
+                    Element::new(
+                        "col-a",
+                        Container::new(Element::new(
+                            "name",
+                            Dynamic::new(selected_read, |_, is_selected| {
+                                Label::new("Track 01")
+                                    .weight(if *is_selected {
+                                        FontWeight::BOLD
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .overflow(TextOverflow::Ellipsis)
+                                    .key("label")
+                            }),
+                        ))
+                        .preferred_size(Size::new(140.0, 28.0)?),
+                    ),
+                    Element::new("col-b", Label::new("Value")),
+                ]),
+            ),
+        ]),
+    ))?;
+
+    let custom_id = ui.find(&root, &["custom"])?.ok_or("custom")?;
+    let col_b_id = ui.find(&root, &["row", "col-b"])?.ok_or("col-b")?;
+    let row_id = ui.find(&root, &["row"])?.ok_or("row")?;
+
+    // Verify EventContext::{text, paragraph} accept TextFormat and widen under BOLD.
+    let (ev_normal, ev_bold, ev_para_bold) = ui.event(&custom_id, |cx| {
+        let n = cx.text("MMMM", None, TextStyle::Body)?;
+        let bold = TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD);
+        let b = cx.text("MMMM", None, bold)?;
+        let p = cx.paragraph("MMMM", None, bold, ParagraphDirection::Auto)?;
+        Ok::<_, RuntimeError>((n.size().width(), b.size().width(), p.size().width()))
+    })??;
+    assert!(ev_bold > ev_normal);
+    assert!(ev_para_bold > ev_normal);
+
+    // Reserved column widths and row heights stay identical at 100% and 125% UI zoom
+    // when toggling BOLD on the row label.
+    for zoom in [1.0, 1.25] {
+        ui.ui_settings().set_zoom(UiZoom::new(zoom)?)?;
+        selected.set(false)?;
+        let _ = draw(&mut ui);
+        let col_b_normal = ui.bounds(&col_b_id)?.ok_or("col-b normal")?;
+        let row_normal = ui.bounds(&row_id)?.ok_or("row normal")?;
+
+        selected.set(true)?;
+        let _ = draw(&mut ui);
+        let col_b_bold = ui.bounds(&col_b_id)?.ok_or("col-b bold")?;
+        let row_bold = ui.bounds(&row_id)?.ok_or("row bold")?;
+
+        assert_eq!(
+            col_b_normal, col_b_bold,
+            "zoom {zoom}: adjacent column moved"
+        );
+        assert_eq!(row_normal, row_bold, "zoom {zoom}: row height changed");
+    }
+
+    // Verify ParagraphLayout paints heavier tile coverage under BOLD than NORMAL.
+    struct ParaView {
+        weight: FontWeight,
+        layout: std::cell::RefCell<Option<ParagraphLayout>>,
+    }
+    impl Component for ParaView {
+        fn update(&mut self, _: &mut UpdateContext) -> std::result::Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(
+            &self,
+            cx: &MeasureContext<'_>,
+            _: Constraints,
+        ) -> std::result::Result<Size, RuntimeError> {
+            let para = cx.paragraph(
+                "Hello",
+                None,
+                TextFormat::new(TextStyle::Body).with_weight(self.weight),
+                ParagraphDirection::Auto,
+            )?;
+            let size = para.size();
+            *self.layout.borrow_mut() = Some(para);
+            Ok(size)
+        }
+        fn paint(&self, painter: &mut Painter) -> std::result::Result<(), DrawError> {
+            if let Some(para) = self.layout.borrow().as_ref() {
+                para.paint(
+                    painter,
+                    Point::ZERO,
+                    Rect::from_size(painter.size()),
+                    Color::WHITE,
+                )?;
+            }
+            Ok(())
+        }
+    }
+    let mask_sum = |scene: &DisplayList| -> u64 {
+        scene
+            .masks()
+            .iter()
+            .flat_map(|mask| mask.pixels().iter().map(|&p| u64::from(p)))
+            .sum()
+    };
+    let mut para_ui = crate::support::noto_runtime();
+    para_ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
+    para_ui.mount_tree(Element::new(
+        "para",
+        ParaView {
+            weight: FontWeight::NORMAL,
+            layout: Default::default(),
+        },
+    ))?;
+    let para_normal_ink = mask_sum(&draw(&mut para_ui));
+    let mut para_bold_ui = crate::support::noto_runtime();
+    para_bold_ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
+    para_bold_ui.mount_tree(Element::new(
+        "para",
+        ParaView {
+            weight: FontWeight::BOLD,
+            layout: Default::default(),
+        },
+    ))?;
+    let para_bold_ink = mask_sum(&draw(&mut para_bold_ui));
+    assert!(
+        para_bold_ink > para_normal_ink,
+        "bold paragraph tile coverage ({para_bold_ink}) should exceed normal ({para_normal_ink})"
+    );
+
+    // An icon-adorned bold ellipsized label whose text fits renders identical
+    // masks to an independently built bold RichText reference with normal icons.
+    let render_label =
+        |label: Label| -> std::result::Result<Vec<Vec<u8>>, Box<dyn std::error::Error>> {
+            let mut ui = crate::support::noto_runtime();
+            ui.set_viewport(Viewport::new(200.0, 40.0, 1.0)?)?;
+            ui.mount_tree(Element::new("label", label))?;
+            let scene = draw(&mut ui);
+            Ok(scene
+                .masks()
+                .iter()
+                .map(|mask| mask.pixels().to_vec())
+                .collect())
+        };
+    let adorned_ellipsis = render_label(
+        Label::new("OK")
+            .weight(FontWeight::BOLD)
+            .leading_icon(Icon::Info)
+            .trailing_icon(Icon::Check)
+            .overflow(TextOverflow::Ellipsis),
+    )?;
+    let explicit_rich = render_label(Label::new(
+        RichText::new()
+            .icon(Icon::Info)
+            .gap()
+            .span(TextSpan::new("OK").weight(FontWeight::BOLD))
+            .gap()
+            .icon(Icon::Check),
+    ))?;
+    assert_eq!(adorned_ellipsis, explicit_rich);
     Ok(())
 }

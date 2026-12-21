@@ -620,12 +620,14 @@ mod scheduling_tests {
             calls: 0,
             seen: seen.clone(),
         };
-        let app = App::new("recovery", move |_| Ok(failures)).on_error(|ui, failures, _| {
-            failures.calls += 1;
-            failures.seen.set(failures.calls);
-            assert!(ui.keyboard().pressed().next().is_none());
-            crate::ErrorAction::Retry
-        });
+        let app = App::new("recovery", move |_| Ok(failures))
+            .fonts(super::noto_fonts())
+            .on_error(|ui, failures, _| {
+                failures.calls += 1;
+                failures.seen.set(failures.calls);
+                assert!(ui.keyboard().pressed().next().is_none());
+                crate::ErrorAction::Retry
+            });
         let mut app = Running::from(app.start()?);
         let mut recovery = ComponentRecovery::default();
         let mut now = Duration::ZERO;
@@ -684,6 +686,7 @@ mod scheduling_tests {
             *fill.borrow_mut() = Some(signal.clone());
             Ok(signal)
         })
+        .fonts(super::noto_fonts())
         .on_error(move |_, _, error| {
             assert!(matches!(
                 error,

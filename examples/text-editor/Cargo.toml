@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 pert-ui = { workspace = true, features = ["desktop"] }
 pert-ui-extras = { workspace = true, features = ["document"] }
+pert-ui-noto.workspace = true
 unicode-segmentation.workspace = true
 
 [lints]

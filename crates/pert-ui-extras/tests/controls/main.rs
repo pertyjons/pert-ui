@@ -1,4 +1,14 @@
 //! Interaction and rendering contracts for optional components.
+pub(crate) fn noto_runtime() -> pert_ui::Runtime {
+    pert_ui::Runtime::with_fonts(
+        pert_ui::FontSource::fixed(
+            pert_ui::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    )
+}
+
 #[cfg(feature = "document")]
 mod document;
 #[cfg(feature = "document")]

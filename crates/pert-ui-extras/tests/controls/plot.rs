@@ -99,7 +99,7 @@ fn errors_identify_the_series_and_flat_sample_position() {
 fn shared_navigation_rejects_bad_writes_and_preserves_offscreen_cursor()
 -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui_extras::plot::{PlotAxis, PlotLink};
-    let ui = pert_ui::Runtime::new();
+    let ui = crate::noto_runtime();
     let link = PlotLink::new(&ui, PlotAxis::log(1., 100.)?);
     let sibling = link.clone();
     let check = |error, expected| {

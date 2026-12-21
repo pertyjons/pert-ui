@@ -10,7 +10,7 @@ struct Setup {
 }
 
 fn setup(start: &str, picker: impl FnOnce(Signal<Color>) -> ColorPicker) -> Setup {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 600.0, 1.0).unwrap())
         .unwrap();
     let color = ui.signal(Color::from_hex(start).unwrap());
@@ -441,7 +441,7 @@ fn a_disabled_picker_offers_no_tab_stops_and_ignores_input() {
 
 #[test]
 fn the_popover_opens_from_its_swatch_and_escape_closes_it_mid_drag() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 700.0, 1.0).unwrap())
         .unwrap();
     let color = ui.signal(Color::from_hex("#2090a0").unwrap());
@@ -517,7 +517,7 @@ fn inspection_reports_the_picker_and_its_parts() {
 
 #[test]
 fn on_save_reports_saved_values_of_fields() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let text = ui.signal(String::new());
@@ -574,7 +574,7 @@ fn on_save_reports_saved_values_of_fields() {
 
 #[test]
 fn on_save_skips_a_save_that_normalizes_to_the_bound_text() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let text = ui.signal(String::from("name"));
@@ -603,7 +603,7 @@ fn on_save_skips_a_save_that_normalizes_to_the_bound_text() {
 
 #[test]
 fn a_failing_rejection_report_does_not_suppress_on_save() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let text = ui.signal(String::new());
@@ -651,7 +651,7 @@ fn a_failing_rejection_report_does_not_suppress_on_save() {
 
 #[test]
 fn a_failing_rejection_report_does_not_suppress_a_number_save() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let number = ui.signal(1_i64);
@@ -732,7 +732,7 @@ fn rgb_channel_saves_preserve_exact_alpha_when_alpha_editing_is_disabled() {
 }
 
 fn owned_popover_setup() -> Setup {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 700.0, 1.0).unwrap())
         .unwrap();
     let color = ui.signal(Color::from_hex("#2090a0").unwrap());
@@ -957,7 +957,7 @@ fn owned_popover_keeps_anchor_and_editor_binding_options_until_a_new_key() {
 
 #[test]
 fn ordinary_popover_replaces_external_open_binding_and_child_content() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 700.0, 1.0).unwrap())
         .unwrap();
     let first = ui.signal(false);
@@ -1633,7 +1633,7 @@ fn drafts_dropped_by_hiding_or_removal_write_and_report_nothing() {
 fn a_handler_replaced_while_the_popover_is_open_receives_the_commit() {
     let first = Calls::default();
     let second = Calls::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 700.0, 1.0).unwrap())
         .unwrap();
     let color = ui.signal(Color::from_hex("#2090a0").unwrap());
@@ -1688,7 +1688,7 @@ fn shown_text(ui: &Runtime, id: &WidgetId) -> String {
 /// before) shows the channel's value again.
 #[test]
 fn revoking_the_picker_keeps_its_fields_drafts() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 600.0, 1.0).unwrap())
         .unwrap();
     let color = ui.signal(Color::from_hex("#ff0000").unwrap());
@@ -1739,7 +1739,7 @@ fn revoking_the_picker_keeps_its_fields_drafts() {
 /// The bounds of the channel fields in order, for a picker laid out by a
 /// column that stretches it across `width`.
 fn channel_bounds(width: f32, alpha: bool) -> (Setup, Vec<Rect>) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 1200.0, 1.0).unwrap())
         .unwrap();
     let color = ui.signal(Color::from_hex("#2090a0").unwrap());
@@ -1884,7 +1884,7 @@ fn wrapping_channel_labels_stay_inside_a_start_aligned_picker() {
 
 #[test]
 fn extreme_metrics_keep_a_representable_picker() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 600.0, 1.0).unwrap())
         .unwrap();
     let color = ui.signal(Color::from_hex("#2090a0").unwrap());
@@ -1999,7 +1999,7 @@ fn alpha_strip_renders_as_linear_gradient_without_image_across_scales() {
     use pert_ui::cpu::CpuRenderer;
 
     for scale in [1.0, 1.25, 2.0] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(360.0, 420.0, scale).unwrap())
             .unwrap();
         let color = ui.signal(Color::from_srgb8(255, 0, 0, 0));
@@ -2066,7 +2066,7 @@ fn alpha_strip_stays_representable_when_narrow_or_far_origin() {
     use pert_ui::cpu::CpuRenderer;
 
     // Very narrow container forces a sub-pixel alpha strip without failing paint/render.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
         .unwrap();
     let color = ui.signal(Color::from_srgb8(40, 180, 220, 128));

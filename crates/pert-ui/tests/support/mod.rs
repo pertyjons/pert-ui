@@ -13,10 +13,25 @@
 pub mod font;
 
 use pert_ui::{
-    Color, DisplayList, DrawCommand, InputOutcome, KeyAction, KeyCode, Paint, Point, PointerKind,
-    Rect, Runtime, Semantics, ShapeGeometry, ShownTaskReceipt, TaskReceipt, TaskStatus, WidgetId,
-    testing::Driver,
+    Color, DisplayList, DrawCommand, FontData, FontSource, InputOutcome, KeyAction, KeyCode, Paint,
+    Point, PointerKind, Rect, Runtime, Semantics, ShapeGeometry, ShownTaskReceipt, TaskReceipt,
+    TaskStatus, WidgetId, testing::Driver,
 };
+
+/// Explicit bundled Noto Sans / Noto Sans Mono source for deterministic
+/// reference tests and pixel captures.
+pub fn noto_fonts() -> FontSource {
+    FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )
+    .expect("bundled Noto fonts are valid")
+}
+
+/// A fresh runtime explicitly pinned to [`noto_fonts`].
+pub fn noto_runtime() -> Runtime {
+    Runtime::with_fonts(noto_fonts())
+}
 
 /// The middle of a laid-out component, in window coordinates.
 #[track_caller]

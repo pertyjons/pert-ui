@@ -24,7 +24,7 @@ fn color(rgb: [u8; 3]) -> Color {
 /// A runtime at `scale` whose `roles` are the given primaries in both modes,
 /// so a pixel names the command that painted it.
 fn runtime(scale: f64, roles: &[(ColorRole, [u8; 3])]) -> TestResult<Runtime> {
-    let ui = Runtime::new();
+    let ui = support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, scale)?)?;
     for mode in [ThemeMode::Dark, ThemeMode::Light] {
         for (role, rgb) in roles {

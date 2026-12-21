@@ -728,7 +728,13 @@ pub fn build(ui: &mut Runtime, items: usize) -> Result<(Rc<Inventory>, Commands,
 
 #[test]
 fn sorting_equal_quantities_keeps_store_order_in_both_directions() {
-    let ui = Runtime::new();
+    let ui = Runtime::with_fonts(
+        pert_ui::FontSource::fixed(
+            pert_ui::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    );
     let mut store = Store::generated(3);
     store.items.reverse();
     for (item, quantity) in store.items.iter_mut().zip([2, 1, 2]) {

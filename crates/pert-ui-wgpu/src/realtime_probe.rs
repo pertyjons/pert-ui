@@ -5,7 +5,7 @@ use super::*;
 use pert_ui_runtime::Element;
 use pert_ui_runtime::{
     ColorRole, Component, DrawError, ImageSampling, Length, LineJoin, Painter, Point, ReadSignal,
-    Rect, Runtime, RuntimeError, StrokeStyle, UpdateContext, Viewport,
+    Rect, RuntimeError, StrokeStyle, UpdateContext, Viewport,
 };
 use std::time::{Duration, Instant};
 use winit::{
@@ -205,8 +205,8 @@ impl Renderer {
         view: &wgpu::TextureView,
     ) -> Result<(), Box<dyn std::error::Error>> {
         // Start every workload from an empty renderer state.
-        self.prepare_scene(Runtime::new().paint()?)?;
-        let mut ui = Runtime::new();
+        self.prepare_scene(crate::noto_runtime().paint()?)?;
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(WIDTH as f32, HEIGHT as f32, 1.0)?)?;
         let signal = ui.signal(0_u64);
         ui.mount_tree(Element::new(

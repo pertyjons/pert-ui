@@ -4,14 +4,25 @@ use pert_ui::component::*;
 use pert_ui::prelude::*;
 use std::time::Duration;
 
-/// The scene of `root` in a `width` × `height` light-theme window at `scale`.
+/// The scene of `root` in a `width` × `height` light-theme window at `scale`,
+/// explicitly pinned to Noto reference fonts.
 fn scene_of(
     root: Element,
     width: f32,
     height: f32,
     scale: f32,
 ) -> Result<(Runtime, DisplayList), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    scene_with_fonts(root, width, height, scale, crate::support::noto_fonts())
+}
+
+fn scene_with_fonts(
+    root: Element,
+    width: f32,
+    height: f32,
+    scale: f32,
+    fonts: pert_ui::FontSource,
+) -> Result<(Runtime, DisplayList), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::with_fonts(fonts);
     ui.set_viewport(Viewport::new(width, height, f64::from(scale))?)?;
     ui.theme().set_mode(ThemeMode::Light)?;
     ui.mount_tree(root)?;
@@ -83,7 +94,7 @@ fn label_shadow_is_one_mask_caster_recorded_before_the_text()
 
 #[test]
 fn a_changed_label_shadow_repaints_without_layout() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let mode = ui.signal(0u8);
     let soft = Shadow::new(Length::new(4.0)?);
@@ -686,7 +697,7 @@ mod rendered {
         let black = black()?;
         for spread in [-1.0_f32, -0.95, -0.9, -0.8] {
             for shift in [0.0_f32, 1.3, 2.6, 3.9] {
-                let mut ui = Runtime::new();
+                let mut ui = crate::support::noto_runtime();
                 ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
                 let zoom = ZoomController::new(&ui);
                 let canvas = Canvas(
@@ -902,51 +913,83 @@ mod rendered {
     #[test]
     fn turned_label_shadow_follows_the_turned_text() -> Result<(), Box<dyn std::error::Error>> {
         // A hard shadow 8 pixels to the right, in window directions whatever
-        // the turn: off the glyphs, it inks exactly the pixels the text inks
+        // the turn: off the glyphs, it renders identically to the turned text
         // 8 pixels to its left.
+        //
+        // Use a mid-luminance ink (sRGB 0.5 -> linear 0.21404114) where
+        // `MaskBlend::Text`'s contrast adjustment is zero so the text's
+        // `MaskBlend::Text` and the lowered hard shadow's `MaskBlend::Linear`
+        // share identical alpha quantization (avoiding 1/255 edge-pixel
+        // threshold divergence on dark-on-light contrast boost across fonts).
         let hard = Shadow::new(Length::new(0.0)?).with_offset(Point::new(8.0, 0.0)?);
-        let black = black()?;
+        let neutral = Color::from_linear(0.214_041_14, 0.214_041_14, 0.214_041_14, 1.0)?;
+        assert!(
+            MaskBlend::Text.contrast_factor(neutral).abs() < 1e-5,
+            "neutral mid-luminance ink has zero text contrast boost"
+        );
         let (w, h) = (120usize, 120usize);
-        for turn in [
-            QuarterTurn::None,
-            QuarterTurn::Left,
-            QuarterTurn::Half,
-            QuarterTurn::Right,
+        let curved_body = crate::support::font::curved(|c| if c == 'T' { 620 } else { 540 });
+        let curved_mono = crate::support::font::curved(|_| 600);
+        let non_noto = pert_ui::FontSource::fixed(curved_body, curved_mono)?;
+        for (label_name, source) in [
+            ("noto", crate::support::noto_fonts()),
+            ("non-noto", non_noto),
         ] {
-            let label = |shadowed: bool| {
-                let label = Label::new("Turned").turned(turn);
-                Element::new(
-                    "frame",
-                    Container::new(Element::new(
-                        "col",
-                        Column::new([Element::new(
-                            "title",
-                            if shadowed {
-                                label.shadow(hard, black)
-                            } else {
-                                label
-                            },
-                        )]),
-                    ))
-                    .padding(20)
-                    .background(Color::WHITE),
-                )
-            };
-            let shadowed = render(&scene_of(label(true), w as f32, h as f32, 1.0)?.1)?;
-            let plain = render(&scene_of(label(false), w as f32, h as f32, 1.0)?.1)?;
-            let inked = |frame: &[u8], x: usize, y: usize| frame[(y * w + x) * 4] < 255;
-            let mut cast = 0;
-            for y in 0..h {
-                for x in 8..w {
-                    if inked(&plain, x, y) {
-                        continue;
+            for turn in [
+                QuarterTurn::None,
+                QuarterTurn::Left,
+                QuarterTurn::Half,
+                QuarterTurn::Right,
+            ] {
+                let label = |shadowed: bool| {
+                    let label = Label::new("Turned").turned(turn).color(neutral);
+                    Element::new(
+                        "frame",
+                        Container::new(Element::new(
+                            "col",
+                            Column::new([Element::new(
+                                "title",
+                                if shadowed {
+                                    label.shadow(hard, neutral)
+                                } else {
+                                    label
+                                },
+                            )]),
+                        ))
+                        .padding(20)
+                        .background(Color::WHITE),
+                    )
+                };
+                let shadowed = render(
+                    &scene_with_fonts(label(true), w as f32, h as f32, 1.0, source.clone())?.1,
+                )?;
+                let plain = render(
+                    &scene_with_fonts(label(false), w as f32, h as f32, 1.0, source.clone())?.1,
+                )?;
+                let pixel = |frame: &[u8], x: usize, y: usize| {
+                    let i = (y * w + x) * 4;
+                    [frame[i], frame[i + 1], frame[i + 2], frame[i + 3]]
+                };
+                let mut cast = 0;
+                for y in 0..h {
+                    for x in 8..w {
+                        if pixel(&plain, x, y) != [255, 255, 255, 255] {
+                            continue;
+                        }
+                        let expected = pixel(&plain, x - 8, y);
+                        assert_eq!(
+                            pixel(&shadowed, x, y),
+                            expected,
+                            "{label_name} {turn:?} at ({x}, {y})"
+                        );
+                        cast += usize::from(expected != [255, 255, 255, 255]);
                     }
-                    let expected = inked(&plain, x - 8, y);
-                    assert_eq!(inked(&shadowed, x, y), expected, "{turn:?} at ({x}, {y})");
-                    cast += usize::from(expected);
                 }
+                assert!(
+                    cast > 20,
+                    "{label_name} {turn:?}: the shadow shows beside the text"
+                );
             }
-            assert!(cast > 20, "{turn:?}: the shadow shows beside the text");
         }
         Ok(())
     }

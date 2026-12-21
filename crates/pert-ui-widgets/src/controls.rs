@@ -65,13 +65,13 @@ pub(crate) fn adorned_content<'a>(
 /// heading, behave the same way.
 ///
 /// Re-describing the label under the same key applies its text or binding,
-/// adornments, style, rotation, overflow, color, role and shadow; a changed
-/// color, role or shadow repaints without layout. Changing the overflow mode
-/// resets the truncated-text help.
+/// adornments, format (style and weight), rotation, overflow, color, role and
+/// shadow; a changed color, role or shadow repaints without layout. Changing
+/// the overflow mode resets the truncated-text help.
 #[must_use]
 pub struct Label {
     caption: Caption,
-    style: TextStyle,
+    format: TextFormat,
     prepared: RefCell<Option<TextLayout>>,
     color: Option<Color>,
     role: ColorRole,
@@ -111,7 +111,7 @@ impl Label {
     pub fn new(text: impl Into<TextSource>) -> Self {
         Self {
             caption: Caption::new(text),
-            style: TextStyle::Body,
+            format: TextFormat::default(),
             color: None,
             role: ColorRole::OnSurface,
             turn: QuarterTurn::None,
@@ -244,7 +244,7 @@ impl Label {
     ) -> Result<(TextLayout, Option<String>), RuntimeError> {
         if self.overflow == TextOverflow::Wrap {
             return Ok((
-                cx.rich_text(&self.caption.display(), line, self.style)?,
+                cx.rich_text(&self.caption.display(), line, self.format)?,
                 None,
             ));
         }
@@ -253,7 +253,7 @@ impl Label {
             let trailing = self.caption.trailing.as_ref();
             let width = line.unwrap_or(f32::MAX);
             if leading.is_none() && trailing.is_none() {
-                let fitted = cx.fitted_text(plain, width, self.style, self.overflow)?;
+                let fitted = cx.fitted_text(plain, width, self.format, self.overflow)?;
                 let shown = fitted.shown().map(str::to_owned);
                 return Ok((fitted.into_layout(), shown));
             }
@@ -265,7 +265,7 @@ impl Label {
             if let Some(icon) = trailing {
                 slots = slots.gap().icon(icon.clone());
             }
-            let reserved = cx.rich_text(&slots, None, self.style)?.advance_width();
+            let reserved = cx.rich_text(&slots, None, self.format)?.advance_width();
             // The plain layout rounds its own width up to physical pixels.
             // Allow that rounding before checking the combined line, whose
             // width rounds only once across the icons and text.
@@ -274,10 +274,10 @@ impl Label {
             let mut available =
                 ((remaining * scale).ceil() / scale).min(f64::from(f32::MAX)) as f32;
             loop {
-                let fitted = cx.fitted_text(plain, available, self.style, self.overflow)?;
+                let fitted = cx.fitted_text(plain, available, self.format, self.overflow)?;
                 let text = RichText::new().text(fitted.shown().unwrap_or(plain));
                 let content = adorned_content(&text, leading, trailing);
-                let layout = cx.rich_text(&content, None, self.style)?;
+                let layout = cx.rich_text(&content, None, self.format)?;
                 let excess = layout.size().width() - width;
                 if excess <= 0.0 || available == 0.0 || fitted.shown() == Some("…") {
                     return Ok((layout, fitted.shown().map(str::to_owned)));
@@ -290,7 +290,7 @@ impl Label {
         }
         // Rich content stays on one line and is clipped rather than cut.
         let content = self.caption.display();
-        let layout = cx.rich_text(&content, None, self.style)?;
+        let layout = cx.rich_text(&content, None, self.format)?;
         let clipped = line.is_some_and(|line| layout.size().width() > line);
         Ok((layout, clipped.then(|| content.plain_text())))
     }
@@ -326,9 +326,23 @@ impl Label {
         self.color = None;
         self
     }
-    /// Selects a semantic typography preset, keeping framework spacing and fonts.
+    /// Replaces the whole-label typography format (style and explicit overrides
+    /// such as weight).
+    pub fn format(mut self, format: impl Into<TextFormat>) -> Self {
+        self.format = format.into();
+        self
+    }
+    /// Selects a semantic typography preset, preserving explicit overrides such
+    /// as [`Self::weight`].
     pub fn style(mut self, style: TextStyle) -> Self {
-        self.style = style;
+        self.format = self.format.with_style(style);
+        self
+    }
+    /// Sets the label's font weight, preserving its [`TextStyle`]. Inline
+    /// [`TextSpan::weight`] overrides take precedence; leading, trailing and
+    /// inline icons are unaffected.
+    pub fn weight(mut self, weight: FontWeight) -> Self {
+        self.format = self.format.with_weight(weight);
         self
     }
 }
@@ -361,12 +375,12 @@ impl Component for Label {
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let layout =
-            self.turn != next.turn || self.style != next.style || self.overflow != next.overflow;
+            self.turn != next.turn || self.format != next.format || self.overflow != next.overflow;
         let layout = self.caption.reconcile(next.caption) | layout;
         let paint =
             self.color != next.color || self.role != next.role || self.shadow != next.shadow;
         self.shadow = next.shadow;
-        self.style = next.style;
+        self.format = next.format;
         self.turn = next.turn;
         self.color = next.color;
         self.role = next.role;

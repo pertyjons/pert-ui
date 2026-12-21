@@ -151,7 +151,13 @@ impl Session {
 }
 
 pub fn run(items: usize) -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(
+        pert_ui::FontSource::fixed(
+            pert_ui::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    );
     ui.set_viewport(Viewport::new(1200.0, 800.0, 1.0)?)?;
     let clipboard = Memory::default();
     ui.set_clipboard(clipboard.clone())?;

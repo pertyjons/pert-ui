@@ -148,7 +148,7 @@ pub(crate) fn run(
     scale: f64,
     theme: ScreenshotTheme,
 ) -> Result<String, Box<dyn Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(WINDOW.0, WINDOW.1, scale)?)?;
     theme.install(&ui.theme())?;
     let root = crate::gallery::Gallery::new()?.mount(&mut ui)?;
@@ -199,7 +199,7 @@ mod tests {
     #[test]
     fn every_screenshot_theme_installs_in_its_mode() {
         for (name, choice) in ScreenshotTheme::NAMES {
-            let ui = Runtime::new();
+            let ui = crate::noto_runtime();
             let theme = ui.theme();
             choice.install(&theme).unwrap();
             let light = matches!(

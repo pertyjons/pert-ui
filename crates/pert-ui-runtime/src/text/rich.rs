@@ -1,5 +1,5 @@
 //! Owned inline label content with inherited typography.
-use crate::{Color, ColorRole, FontId, FontRole, IconSource, Length};
+use crate::{Color, ColorRole, FontFamilyId, FontId, FontRole, FontWeight, IconSource, Length};
 
 /// Text or icon tint. Inherited tint is supplied when painting the complete layout.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -15,6 +15,7 @@ pub enum TextColor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum FontChoice {
     Exact(FontId),
+    Family(FontFamilyId),
     Role(FontRole),
 }
 
@@ -22,28 +23,30 @@ pub(crate) enum FontChoice {
 /// Adjacent segments form one Unicode paragraph; segment boundaries are not line breaks.
 ///
 /// A span is a UI-thread value, neither `Send` nor `Sync`, because it can
-/// name a registered font ([`FontId`]), which belongs to its runtime's font
-/// registry. A worker returns plain text or its own data, and the UI thread
-/// builds the span.
+/// name a registered font ([`FontId`]) or font family ([`FontFamilyId`]), which
+/// belongs to its runtime's font registry. A worker returns plain text or its
+/// own data, and the UI thread builds the span.
 #[derive(Clone, Debug, PartialEq)]
 #[must_use]
 pub struct TextSpan {
     pub(crate) text: String,
     pub(crate) font: Option<FontChoice>,
     pub(crate) size: Option<crate::Spacing>,
+    pub(crate) weight: Option<FontWeight>,
     pub(crate) color: TextColor,
 }
 impl TextSpan {
-    /// Creates text with inherited font, size and color.
+    /// Creates text with inherited font, size, weight and color.
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             font: None,
             size: None,
+            weight: None,
             color: TextColor::Inherit,
         }
     }
-    /// Selects both the font role and live theme size, preserving tint.
+    /// Selects both the font role and live theme size, preserving tint and weight.
     /// Later font and size setters replace their respective properties.
     /// The first text span also supplies paragraph defaults, even when empty.
     pub fn style(mut self, style: crate::TextStyle) -> Self {
@@ -51,9 +54,19 @@ impl TextSpan {
         self.size = Some(crate::Spacing::Theme(style.metric()));
         self
     }
-    /// Selects one immutable registered font, followed by bundled text fallback.
+    /// Selects one exact registered face, followed by the runtime's text fallback.
+    ///
+    /// Exact-face semantics apply: only this face's own variation axes are used
+    /// and shaping never switches to a sibling face. Use [`Self::font_family`]
+    /// to select across all faces of a registered or default family.
     pub fn font(mut self, font: FontId) -> Self {
         self.font = Some(FontChoice::Exact(font));
+        self
+    }
+    /// Selects an immutable font family (single variable font or multi-face
+    /// static family), followed by the runtime's text fallback.
+    pub fn font_family(mut self, family: FontFamilyId) -> Self {
+        self.font = Some(FontChoice::Family(family));
         self
     }
     /// Follows a runtime font role, including later overrides.
@@ -64,6 +77,12 @@ impl TextSpan {
     /// Sets logical font size before DPI/zoom. Zero is rejected during preparation.
     pub fn size(mut self, size: Length) -> Self {
         self.size = Some(size.into());
+        self
+    }
+    /// Sets an explicit font weight for this span, overriding the surrounding
+    /// [`TextFormat`](crate::TextFormat)'s weight.
+    pub fn weight(mut self, weight: FontWeight) -> Self {
+        self.weight = Some(weight);
         self
     }
     /// Preserves a literal tint across theme changes.
@@ -97,9 +116,9 @@ pub(crate) enum Inline {
 /// Rich labels are display content; editable text fields continue to edit plain strings.
 ///
 /// Rich text is a UI-thread value, neither `Send` nor `Sync`, because a span
-/// can name a registered font ([`FontId`]). A worker, for example the job of
-/// [`Runtime::spawn`](crate::Runtime::spawn), returns plain text or its own
-/// data, and the UI thread builds the `RichText`.
+/// can name a registered font ([`FontId`]) or family ([`FontFamilyId`]). A
+/// worker, for example the job of [`Runtime::spawn`](crate::Runtime::spawn),
+/// returns plain text or its own data, and the UI thread builds the `RichText`.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[must_use]
 pub struct RichText {
@@ -198,6 +217,7 @@ impl RichText {
             [Inline::Text(span)]
                 if span.font.is_none()
                     && span.size.is_none()
+                    && span.weight.is_none()
                     && span.color == TextColor::Inherit =>
             {
                 Some(&span.text)

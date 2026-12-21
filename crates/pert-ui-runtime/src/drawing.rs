@@ -180,32 +180,39 @@ impl Painter {
     /// reads bindings. Read binding content in `Component::update` with `read_paint`.
     ///
     /// Width is optional logical wrapping space. Preparation uses the same UI-local
-    /// cache, bundled fonts, effective scale, 4096-entry/16 MiB budget and typed
-    /// text errors as `MeasureContext::text`. Repainting identical text reuses its
-    /// coverage. Returned owned layouts can outlive cache eviction.
+    /// cache, configured font source (falling back only to that source's initial
+    /// families, not to custom registrations or mutable role defaults), effective
+    /// scale, 4096-entry/16 MiB budget and typed text errors as
+    /// `MeasureContext::text`. Repainting identical text reuses its coverage.
+    /// Returned owned layouts can outlive cache eviction.
     ///
     /// # Errors
     /// Returns [`DrawError::Runtime`] holding the errors of
     /// [`MeasureContext::text`](crate::MeasureContext::text):
-    /// [`RuntimeError::Text`](crate::RuntimeError::Text) for invalid geometry (a
-    /// non-finite or negative width, a zero font size), an unreadable font or a result
-    /// beyond a [`TextLimit`](crate::TextLimit);
+    /// [`RuntimeError::Text`](crate::RuntimeError::Text) with
+    /// [`TextError::NoFont`](crate::TextError::NoFont) when no font is available for
+    /// `format`'s role, [`TextError::Geometry`](crate::TextError::Geometry) for
+    /// invalid geometry (a non-finite or negative width or a zero font size),
+    /// [`TextError::Font`](crate::TextError::Font) for an unreadable font, or
+    /// [`TextError::TooLarge`](crate::TextError::TooLarge) for a result beyond a
+    /// [`TextLimit`](crate::TextLimit);
     /// [`RuntimeError::TextEdit`](crate::RuntimeError::TextEdit) with
     /// [`TextEditError::TooLarge`](crate::TextEditError::TooLarge) for text longer than
     /// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES); and
-    /// `BorrowConflict` when text is prepared reentrantly. The failed paint stays pending
-    /// for retry.
+    /// [`RuntimeError::BorrowConflict`](crate::RuntimeError::BorrowConflict) when
+    /// text is prepared reentrantly. The failed paint stays pending for retry.
     pub fn text(
         &self,
         text: &str,
         width: Option<f32>,
-        style: crate::TextStyle,
+        format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, DrawError> {
+        let format = format.into();
         let _timing = self.profiler.span(crate::ProfileOperation::Text, None, "");
-        let size = self.metric(style.metric());
+        let size = self.metric(format.metric());
         Ok(self.text.prepare(
             text,
-            crate::text::TextRequest::new(style, size, &self.font_reads)
+            crate::text::TextRequest::new(format, size, &self.font_reads)
                 .width(width)
                 .scale(crate::runtime::raster_scale(
                     self.window_scale,
@@ -225,14 +232,15 @@ impl Painter {
         &self,
         text: &crate::RichText,
         width: Option<f32>,
-        style: crate::TextStyle,
+        format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, DrawError> {
+        let format = format.into();
         let _timing = self.profiler.span(crate::ProfileOperation::Text, None, "");
         let (icon_size, gap, sizes) = text.metrics(|role| self.metric(role));
-        let size = self.metric(style.metric());
+        let size = self.metric(format.metric());
         Ok(self.text.prepare_rich(
             text,
-            crate::text::TextRequest::new(style, size, &self.font_reads)
+            crate::text::TextRequest::new(format, size, &self.font_reads)
                 .width(width)
                 .scale(crate::runtime::raster_scale(
                     self.window_scale,

@@ -113,8 +113,18 @@ fn navigate(ui: &mut Runtime, app: &Editor, editor: &WidgetId) -> Outcome {
     Ok(())
 }
 
+fn noto_fonts() -> pert_ui::FontSource {
+    pert_ui::FontSource::fixed(
+        pert_ui::FontData::from_static(pert_ui_noto::SANS),
+        pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    )
+    .expect("bundled Noto fonts are valid")
+}
+
 fn exercise(dir: &Path) -> Outcome {
-    let mut host = application(dir.to_owned())?.headless()?;
+    let mut host = application(dir.to_owned())?
+        .fonts(noto_fonts())
+        .headless()?;
     let app = host.state().clone();
     let ui = host.runtime_mut();
     ui.set_clipboard(MemoryClipboard::default())?;

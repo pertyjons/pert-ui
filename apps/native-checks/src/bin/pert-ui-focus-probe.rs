@@ -284,7 +284,13 @@ fn main() -> ProbeResult {
     }
     let log = BufWriter::new(File::create_new(path)?);
     let event_loop = EventLoop::<(usize, Notice)>::with_user_event().build()?;
-    let mut content = Runtime::new();
+    let mut content = Runtime::with_fonts(
+        pert_ui::FontSource::fixed(
+            pert_ui::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    );
     content.mount_tree(Element::new(
         "instructions",
         Column::new([

@@ -135,7 +135,7 @@ impl ApplicationHandler<UserEvent> for Driver {
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn animation_follows_the_monitor_presentation_rate() -> Result<(), AppError> {
-    let app = App::new("pert-ui pacing smoke", |_| Ok(()));
+    let app = App::new("pert-ui pacing smoke", |_| Ok(())).fonts(super::noto_fonts());
     let updates = Rc::new(RefCell::new(Vec::new()));
     let mut running = Running::from(app.start()?);
     running.host.runtime.mount_tree(Element::new(

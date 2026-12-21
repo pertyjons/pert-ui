@@ -233,7 +233,7 @@ fn mount(ui: &mut Runtime, mixed: bool) -> Result<(WidgetId, PlotLink), RuntimeE
 pub(super) fn run(mixed: bool) -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().any(|arg| arg == "--headless") {
         use pert_ui::testing::*;
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(960., 820., 1.25)?)?;
         let (root, link) = mount(&mut ui, mixed)?;
         Driver::new(&mut ui).settle()?;

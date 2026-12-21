@@ -14,10 +14,17 @@
 //!
 //! ```
 //! use pert_ui::cpu::CpuRenderer;
-//! use pert_ui::{CaptureRequest, CaptureTarget, Element, Label, Runtime, Viewport, WaitError};
+//! use pert_ui::{
+//!     CaptureRequest, CaptureTarget, Element, FontData, FontSource, Label, Runtime, Viewport,
+//!     WaitError,
+//! };
 //! use std::time::Duration;
 //!
-//! let mut ui = Runtime::new();
+//! let fonts = FontSource::fixed(
+//!     FontData::from_static(pert_ui_noto::SANS),
+//!     FontData::from_static(pert_ui_noto::SANS_MONO),
+//! )?;
+//! let mut ui = Runtime::with_fonts(fonts);
 //! ui.set_viewport(Viewport::new(240.0, 80.0, 1.0)?)?;
 //! ui.mount_tree(Element::new("greeting", Label::new("Hello")))?;
 //! ui.flush(Duration::ZERO)?;

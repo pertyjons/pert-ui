@@ -28,7 +28,7 @@ mod workspace_check;
 use pert_ui::host::HostIntegration;
 use pert_ui::{
     ComponentDetails, DebugMode, EditOutcome, InspectValue, ParameterSnapshot, RuntimeError,
-    component::*, parameter::*, prelude::*,
+    component::*, parameter::*,
 };
 use std::{
     collections::BTreeMap, error::Error, ffi::OsString, io::Write, path::PathBuf,
@@ -233,12 +233,27 @@ fn require(holds: bool, message: impl Into<String>) -> Result<(), Box<dyn Error>
     }
 }
 
+/// Explicit bundled Noto Sans / Noto Sans Mono source for deterministic
+/// gallery sessions, screenshots, checks and tests.
+pub(crate) fn noto_fonts() -> pert_ui::FontSource {
+    pert_ui::FontSource::fixed(
+        pert_ui::FontData::from_static(pert_ui_noto::SANS),
+        pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    )
+    .expect("bundled Noto fonts are valid")
+}
+
+/// A fresh runtime explicitly pinned to [`noto_fonts`].
+pub(crate) fn noto_runtime() -> pert_ui::Runtime {
+    pert_ui::Runtime::with_fonts(noto_fonts())
+}
+
 /// Two readouts share one parameter; a preview refreshes both, a commit is
 /// authoritative, simultaneous keys are tracked and cleared on focus loss, the
 /// inspection records the events and nothing stays scheduled. Returns the
 /// summary line, or an error naming the first contract that did not hold.
 fn headless() -> Result<String, Box<dyn Error>> {
-    let mut runtime = Runtime::new();
+    let mut runtime = noto_runtime();
     runtime.set_debug_mode(DebugMode::Inspect);
     let (amount, _host) = runtime.parameter(
         ParameterId::new(1, 1, "amount")?,
@@ -348,6 +363,7 @@ fn live_smoke() -> Result<(), Box<dyn Error>> {
             Ok(())
         },
     )
+    .fonts(noto_fonts())
     .run();
     joined(result.map_err(Into::into), &producer)
 }

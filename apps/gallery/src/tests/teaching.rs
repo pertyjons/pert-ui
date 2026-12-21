@@ -228,7 +228,7 @@ fn built(ui: &Runtime, root: &WidgetId) -> Vec<String> {
 #[test]
 fn a_recipe_builds_what_its_preview_shows() {
     let shown = |build: &dyn Fn(&mut Runtime) -> Result<Element, pert_ui::AppError>| {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(500.0, 300.0, 1.0).unwrap())
             .unwrap();
         let element = build(&mut ui).unwrap();

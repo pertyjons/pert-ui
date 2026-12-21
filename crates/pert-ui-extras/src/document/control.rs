@@ -213,7 +213,7 @@ struct ViewportState {
     number_gap: f32,
     width: Option<f32>,
     style: Option<TextStyle>,
-    font: Option<FontId>,
+    font: Option<FontFamilyId>,
     total: f64,
     lane: f32,
     bar: f32,
@@ -233,7 +233,7 @@ struct Entry {
 /// What the width reserved for line numbers depends on.
 #[derive(PartialEq)]
 struct NumberKey {
-    font: FontId,
+    font: FontFamilyId,
     size: f32,
     scale: f64,
     places: usize,

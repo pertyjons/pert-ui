@@ -207,8 +207,8 @@ impl Pipeline {
 mod tests {
     use super::*;
     use pert_ui_runtime::{
-        Component, DrawError, Element, Length, Painter, ReadSignal, Runtime, RuntimeError,
-        UpdateContext, Viewport,
+        Component, DrawError, Element, Length, Painter, ReadSignal, RuntimeError, UpdateContext,
+        Viewport,
     };
 
     #[test]
@@ -242,7 +242,7 @@ mod tests {
                 Ok(())
             }
         }
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(200.0, 140.0, 1.0)?)?;
         let x = ui.signal(130.0f32);
         ui.mount_tree(Element::new(

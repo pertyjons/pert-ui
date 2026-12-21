@@ -9,7 +9,7 @@ use pert_ui::*;
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
 fn runtime(scale: f64) -> std::result::Result<Runtime, Box<dyn std::error::Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(240.0, 120.0, scale)?)?;
     Ok(ui)
 }

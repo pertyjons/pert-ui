@@ -2,6 +2,7 @@
 
 mod fit;
 mod fonts;
+mod format;
 mod icons;
 mod prepared;
 mod raster;
@@ -12,7 +13,8 @@ mod tabs;
 use crate::{Color, DrawError, MaskImage, Painter, Rect, RuntimeError, Size};
 pub use fit::{FittedText, HighlightError, TextOverflow};
 pub(crate) use fonts::FONT_ROLES;
-pub use fonts::{FontData, FontError, FontId, FontRole, FontSource, IconGlyph};
+pub use fonts::{FontData, FontError, FontFamilyId, FontId, FontRole, FontSource, IconGlyph};
+pub use format::{FontWeight, TextFormat};
 pub use icons::{Icon, IconSource};
 pub use rich::{RichText, TextColor, TextSpan};
 use std::{
@@ -79,6 +81,9 @@ pub enum TextError {
     /// Width/scale is invalid, font size is zero, or geometry is not finite.
     #[error("invalid text geometry")]
     Geometry,
+    /// Font weight is non-finite or outside [`FontWeight::MIN`]`..=`[`FontWeight::MAX`].
+    #[error("font weight must be finite and in 1..=1000")]
+    InvalidWeight,
 }
 impl TextError {
     /// The largest font size, in physical pixels, that text and icons are
@@ -212,8 +217,11 @@ impl TextStyle {
 /// painted, so text that is only measured costs no rasterizing. Clones share
 /// masks and shaped geometry, and can outlive cache eviction. Reprepare after content, width, scale,
 /// font defaults or style changes; component measurement tracks these dependencies.
-/// Rich span colors are resolved at paint time. Text fallback uses bundled fonts;
-/// missing characters use the missing-glyph mark. Icons have an exact font mapping.
+/// Rich span colors are resolved at paint time. Text fallback uses the runtime's
+/// initial source families (body and monospace, or none under [`FontSource::none`]);
+/// registering custom fonts or assigning role defaults does not change the fallback
+/// list. Missing characters use the missing-glyph mark. Icons have an exact font
+/// mapping.
 ///
 /// A literal tab (U+0009) is non-printing. It is shaped and measured with the
 /// text, keeping its caret stops, word and bidi boundaries and line breaking,
@@ -330,8 +338,8 @@ impl TextLayout {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{
-    ///     Component, Constraints, DrawError, Element, MeasureContext, Painter, Point,
-    ///     Runtime, RuntimeError, Size, TextStyle, UpdateContext, Viewport,
+    ///     Component, Constraints, DrawError, Element, FontData, FontSource, MeasureContext,
+    ///     Painter, Point, Runtime, RuntimeError, Size, TextStyle, UpdateContext, Viewport,
     /// };
     /// #[derive(Debug)]
     /// struct BaselinePair;
@@ -352,7 +360,11 @@ impl TextLayout {
     ///         note.paint(p, Point::new(title.size().width(), base - note.first_baseline().unwrap_or(0.0))?, fg)
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let fonts = FontSource::fixed(
+    ///     FontData::from_static(pert_ui_noto::SANS),
+    ///     FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// )?;
+    /// let mut ui = Runtime::with_fonts(fonts);
     /// ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("pair", BaselinePair))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -727,6 +739,7 @@ struct ResolvedSpan {
     range: std::ops::Range<usize>,
     font: usize,
     size: f32,
+    weight: FontWeight,
     brush: usize,
     icon: bool,
 }
@@ -741,6 +754,7 @@ struct Resolved {
     icon_brushes: Vec<bool>,
     default_font: usize,
     default_size: f32,
+    default_weight: FontWeight,
 }
 impl Resolved {
     fn bytes(&self) -> usize {
@@ -883,10 +897,15 @@ struct CachedText {
     layout: TextLayout,
     bytes: usize,
 }
+enum TextCacheState {
+    Pending(FontSource),
+    Ready(Box<TextService>),
+    Closed,
+}
+
 /// One UI-local cache shared by all preparation contexts.
 pub(crate) struct TextCache {
-    source: FontSource,
-    service: RefCell<Option<TextService>>,
+    state: RefCell<TextCacheState>,
     owner: Rc<()>,
 }
 impl Default for TextCache {
@@ -897,8 +916,7 @@ impl Default for TextCache {
 impl TextCache {
     pub(crate) fn new(source: FontSource) -> Self {
         Self {
-            source,
-            service: RefCell::new(None),
+            state: RefCell::new(TextCacheState::Pending(source)),
             owner: Rc::new(()),
         }
     }
@@ -906,17 +924,22 @@ impl TextCache {
         &self,
         f: impl FnOnce(&mut TextService) -> Result<T, RuntimeError>,
     ) -> Result<T, RuntimeError> {
-        let mut service = self
-            .service
+        let mut state = self
+            .state
             .try_borrow_mut()
             .map_err(|_| RuntimeError::BorrowConflict)?;
-        if service.is_none() {
-            *service = Some(TextService::with_source(self.owner.clone(), &self.source)?);
+        if let TextCacheState::Pending(source) = &*state {
+            let service = TextService::with_source(self.owner.clone(), source)?;
+            *state = TextCacheState::Ready(Box::new(service));
         }
-        f(service.as_mut().ok_or(TextError::Font)?)
+        match &mut *state {
+            TextCacheState::Ready(service) => f(service),
+            TextCacheState::Closed => Err(RuntimeError::Closed),
+            TextCacheState::Pending(_) => Err(TextError::Font.into()),
+        }
     }
     pub(crate) fn clear(&self) {
-        self.service.borrow_mut().take();
+        *self.state.borrow_mut() = TextCacheState::Closed;
     }
     pub(crate) fn prepare(
         &self,
@@ -951,8 +974,8 @@ pub(crate) struct TextRequest<'a> {
     /// Physical pixels per logical pixel wanted. Preparation lowers it for text
     /// above [`MAX_FONT_PIXELS`]; the layout records the scale it used.
     pub(crate) scale: f64,
-    /// Selects the default font role.
-    pub(crate) style: TextStyle,
+    /// Selects the default font role and whole-text typography overrides.
+    pub(crate) format: TextFormat,
     /// Logical size of text without an explicit span size.
     pub(crate) font_size: f32,
     span_sizes: &'a [(crate::MetricRole, f32)],
@@ -965,11 +988,11 @@ pub(crate) struct TextRequest<'a> {
 }
 impl<'a> TextRequest<'a> {
     /// Unwrapped text at scale 1 without inline icons or gaps.
-    pub(crate) const fn new(style: TextStyle, font_size: f32, reads: &'a Cell<u64>) -> Self {
+    pub(crate) fn new(format: impl Into<TextFormat>, font_size: f32, reads: &'a Cell<u64>) -> Self {
         Self {
             width: None,
             scale: 1.0,
-            style,
+            format: format.into(),
             font_size,
             span_sizes: &[],
             icon_size: 0.0,
@@ -1042,6 +1065,7 @@ struct FitKey {
     cut: bool,
     font: usize,
     size: u32,
+    weight: FontWeight,
     scale: u64,
     width: u32,
     overflow: TextOverflow,
@@ -1050,8 +1074,16 @@ struct FitKey {
 const FIT_MEMORY: usize = 64;
 impl TextService {
     #[cfg(test)]
+    pub(crate) fn noto_source() -> FontSource {
+        FontSource::fixed(
+            FontData::from_static(pert_ui_noto::SANS),
+            FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid")
+    }
+    #[cfg(test)]
     pub(crate) fn new() -> Result<Self, TextError> {
-        Self::with_source(Rc::new(()), &FontSource::default())
+        Self::with_source(Rc::new(()), &Self::noto_source())
     }
     #[cfg(test)]
     pub(crate) fn with_test_source(source: &FontSource) -> Result<Self, TextError> {
@@ -1114,20 +1146,24 @@ impl TextService {
     ) -> Result<TextLayout, RuntimeError> {
         let TextRequest {
             width,
-            style,
+            format,
             font_size,
             reads,
             ..
         } = request;
         let scale = effective_scale(request.scale, [font_size]);
-        let role = style.font_role();
+        let role = format.style().font_role();
         reads.set(reads.get() | role.mask());
-        let font = self.registry.default_index(role).ok_or(TextError::NoFont)?;
+        let font = self
+            .registry
+            .default_family_index(role)
+            .ok_or(TextError::NoFont)?;
         // Borrow the request until a miss. Ordinary rich controls use this path too.
-        if let Some(entry) = self.cached_plain(text, width, scale, font, font_size) {
+        if let Some(entry) = self.cached_plain(text, width, scale, font, font_size, format.weight())
+        {
             return Ok(entry.layout.clone());
         }
-        let request = TextRequest::new(style, font_size, reads);
+        let request = TextRequest::new(format, font_size, reads);
         let resolved = self.resolve(&RichText::from(text), request)?;
         self.prepare_resolved(resolved, request.width(width).scale(scale), None)
     }
@@ -1140,8 +1176,10 @@ impl TextService {
         scale: f64,
         font: usize,
         font_size: f32,
+        weight: FontWeight,
     ) -> Option<&CachedText> {
-        self.cache.find_plain(text, width, scale, font, font_size)
+        self.cache
+            .find_plain(text, width, scale, font, font_size, weight)
     }
     fn resolve(
         &self,
@@ -1149,7 +1187,7 @@ impl TextService {
         request: TextRequest<'_>,
     ) -> Result<Resolved, RuntimeError> {
         let TextRequest {
-            style,
+            format,
             font_size,
             icon_size,
             gap,
@@ -1161,7 +1199,8 @@ impl TextService {
         if content.parts.len() > RichText::MAX_SEGMENTS {
             return Err(TextError::TooLarge(TextLimit::Segments).into());
         }
-        let role = style.font_role();
+        let role = format.style().font_role();
+        let default_weight = format.weight();
         let mut resolved = Resolved {
             text: String::new(),
             spans: Vec::new(),
@@ -1170,6 +1209,7 @@ impl TextService {
             icon_brushes: vec![false],
             default_font: 0,
             default_size: font_size,
+            default_weight,
         };
         // The paragraph's empty-line metrics use the default font even when every
         // visible run overrides it. The first text span sets that default; an icon
@@ -1178,10 +1218,13 @@ impl TextService {
         let mut first = true;
         let mut first_icon_font = None;
         for part in &content.parts {
-            let (text, font, size, color, icon) = match part {
+            let (text, font, size, weight, color, icon) = match part {
                 rich::Inline::Text(span) => {
                     let font = match &span.font {
-                        Some(rich::FontChoice::Exact(id)) => self.registry.validate(id)?,
+                        Some(rich::FontChoice::Exact(id)) => {
+                            self.registry.validate_face_family(id)?
+                        }
+                        Some(rich::FontChoice::Family(id)) => self.registry.validate_family(id)?,
                         choice => {
                             let r = if let Some(rich::FontChoice::Role(r)) = choice {
                                 *r
@@ -1189,7 +1232,9 @@ impl TextService {
                                 role
                             };
                             reads.set(reads.get() | r.mask());
-                            self.registry.default_index(r).ok_or(TextError::NoFont)?
+                            self.registry
+                                .default_family_index(r)
+                                .ok_or(TextError::NoFont)?
                         }
                     };
                     (
@@ -1207,6 +1252,7 @@ impl TextService {
                                     .1
                             }
                         },
+                        span.weight.unwrap_or(default_weight),
                         span.color,
                         false,
                     )
@@ -1221,6 +1267,7 @@ impl TextService {
                         std::borrow::Cow::Owned(ch.to_string()),
                         font,
                         icon_size,
+                        FontWeight::NORMAL,
                         *color,
                         true,
                     )
@@ -1250,6 +1297,7 @@ impl TextService {
             if first && !icon {
                 resolved.default_font = font;
                 resolved.default_size = size;
+                resolved.default_weight = weight;
                 first = false;
             }
             // Keep validation and paragraph defaults above, but never pass an
@@ -1281,6 +1329,7 @@ impl TextService {
                 range: start..resolved.text.len(),
                 font,
                 size,
+                weight,
                 brush,
                 icon,
             });
@@ -1288,10 +1337,13 @@ impl TextService {
         if first {
             if let Some(icon_font) = first_icon_font {
                 resolved.default_font = icon_font;
+                resolved.default_weight = FontWeight::NORMAL;
             } else {
                 reads.set(reads.get() | role.mask());
-                resolved.default_font =
-                    self.registry.default_index(role).ok_or(TextError::NoFont)?;
+                resolved.default_font = self
+                    .registry
+                    .default_family_index(role)
+                    .ok_or(TextError::NoFont)?;
             }
         }
         Ok(resolved)
@@ -1323,7 +1375,7 @@ impl TextService {
         request: TextRequest<'_>,
     ) -> Result<(f32, Key, parley::Layout<TextBrush>), RuntimeError> {
         let scale = effective_scale(request.scale, [request.font_size]);
-        let plain = TextRequest::new(request.style, request.font_size, request.reads);
+        let plain = TextRequest::new(request.format, request.font_size, request.reads);
         let resolved = self.resolve(&RichText::from(text), plain)?;
         let key = Key {
             resolved,
@@ -1361,14 +1413,18 @@ impl TextService {
             Some((cut, bounds)) => (cut.as_str(), bounds.clone(), true),
             None => fit::clusters(text),
         };
-        let role = request.style.font_role();
+        let role = request.format.style().font_role();
         request.reads.set(request.reads.get() | role.mask());
         let key = FitKey {
             line: line.to_owned(),
             more: broken,
             cut: bounded.is_some(),
-            font: self.registry.default_index(role).ok_or(TextError::NoFont)?,
+            font: self
+                .registry
+                .default_family_index(role)
+                .ok_or(TextError::NoFont)?,
             size: request.font_size.to_bits(),
+            weight: request.format.weight(),
             scale: effective_scale(request.scale, [request.font_size]).to_bits(),
             width: width.to_bits(),
             overflow,
@@ -1459,16 +1515,21 @@ impl TextService {
         width: f32,
     ) -> Result<Option<TextLayout>, RuntimeError> {
         let TextRequest {
-            style,
+            format,
             font_size,
             reads,
             ..
         } = request;
         let scale = effective_scale(request.scale, [font_size]);
-        let role = style.font_role();
+        let role = format.style().font_role();
         reads.set(reads.get() | role.mask());
-        let font = self.registry.default_index(role).ok_or(TextError::NoFont)?;
-        let full = if let Some(entry) = self.cached_plain(text, None, scale, font, font_size) {
+        let font = self
+            .registry
+            .default_family_index(role)
+            .ok_or(TextError::NoFont)?;
+        let full = if let Some(entry) =
+            self.cached_plain(text, None, scale, font, font_size, format.weight())
+        {
             reads.set(reads.get() | role.mask());
             if entry.layout.shaped.width() / scale as f32 > width {
                 return Ok(None);
@@ -1479,7 +1540,7 @@ impl TextService {
             if advance > width {
                 return Ok(None);
             }
-            let plain = TextRequest::new(style, font_size, reads);
+            let plain = TextRequest::new(format, font_size, reads);
             self.prepare_resolved(key.resolved, plain.width(None).scale(scale), Some(shaped))?
         };
         Ok((full.size().width() <= width).then_some(full))
@@ -1627,7 +1688,7 @@ impl TextService {
             .spans
             .iter()
             .map(|s| {
-                let name = &self.registry.fonts[s.font].family;
+                let name = &self.registry.families[s.font].name;
                 if s.icon || fallback.is_empty() {
                     name.clone()
                 } else {
@@ -1678,12 +1739,15 @@ impl TextService {
             .ranged_builder(&mut self.fonts, text, scale, true);
         builder.set_base_direction(direction);
         builder.push_default(parley::FontFamily::from(
-            self.registry.fonts[resolved.default_font].family.as_str(),
+            self.registry.families[resolved.default_font].name.as_str(),
         ));
         // Round text line height to whole physical pixels so multi-line text
         // keeps an even baseline rhythm instead of alternating 19/20 px rows.
         let line_height = |size: f32| (size * 1.4 * scale).round().max(1.0) / scale;
         builder.push_default(parley::StyleProperty::FontSize(resolved.default_size));
+        builder.push_default(parley::StyleProperty::FontWeight(parley::FontWeight::new(
+            resolved.default_weight.get(),
+        )));
         builder.push_default(parley::LineHeight::Absolute(line_height(
             resolved.default_size,
         )));
@@ -1694,6 +1758,10 @@ impl TextService {
             );
             builder.push(
                 parley::StyleProperty::FontSize(span.size),
+                span.range.clone(),
+            );
+            builder.push(
+                parley::StyleProperty::FontWeight(parley::FontWeight::new(span.weight.get())),
                 span.range.clone(),
             );
             // Icons reserve their nominal height at the top of Parley's line
@@ -2636,7 +2704,10 @@ mod rich_tests {
                 .unwrap();
             assert!(Arc::ptr_eq(&first.parts, &plain.parts));
             assert_eq!(service.resolutions.get(), resolutions);
-            let mono = service.registry.default_id(FontRole::Monospace).unwrap();
+            let mono = service
+                .registry
+                .default_family_id(FontRole::Monospace)
+                .unwrap();
             service
                 .registry
                 .set_default(FontRole::Body, Some(&mono))
@@ -2655,12 +2726,12 @@ mod rich_tests {
         let foreign = TextService::new()
             .unwrap()
             .registry
-            .default_id(FontRole::Body)
+            .default_family_id(FontRole::Body)
             .unwrap();
         let content = RichText::new()
             .span(
                 TextSpan::new("")
-                    .font(foreign)
+                    .font_family(foreign)
                     .size(crate::Length::from(0))
                     .style(TextStyle::MonospaceMicro),
             )
@@ -2687,12 +2758,18 @@ mod rich_tests {
                     .span_sizes(&sizes),
             )
             .unwrap();
-        let mono = service.registry.default_index(FontRole::Monospace).unwrap();
+        let mono = service
+            .registry
+            .default_family_index(FontRole::Monospace)
+            .unwrap();
         assert_eq!((runs.default_font, runs.default_size), (mono, 10.0));
         assert_eq!(
             (runs.spans[0].font, runs.spans[0].size),
             (
-                service.registry.default_index(FontRole::Heading).unwrap(),
+                service
+                    .registry
+                    .default_family_index(FontRole::Heading)
+                    .unwrap(),
                 10.0
             )
         );
@@ -2726,11 +2803,11 @@ mod rich_tests {
         let foreign = TextService::new()
             .unwrap()
             .registry
-            .default_id(FontRole::Body)
+            .default_family_id(FontRole::Body)
             .unwrap();
         let invalid = RichText::new()
             .icon(Icon::Add)
-            .span(TextSpan::new("").font(foreign));
+            .span(TextSpan::new("").font_family(foreign));
         assert!(matches!(
             service.prepare_rich(
                 &invalid,
@@ -2744,11 +2821,9 @@ mod rich_tests {
     fn bundled_fonts_are_embedded_once_and_registered_by_role() {
         let service = TextService::new().unwrap();
         assert_eq!(
-            service.registry.fonts[service.registry.icon_index()]
+            service.registry.faces[service.registry.icon_face_id().index]
                 .data
-                .0
-                .as_ref()
-                .as_ref()
+                .bytes()
                 .as_ptr(),
             fonts::MATERIAL_ICONS.as_ptr()
         );
@@ -2758,15 +2833,11 @@ mod rich_tests {
             (FontRole::Monospace, pert_ui_noto::SANS_MONO),
         ] {
             let data = FontData::bundled(role);
-            assert_eq!(data.0.as_ref().as_ref().as_ptr(), expected.as_ptr());
-            let index = service.registry.default_index(role).unwrap();
+            assert_eq!(data.bytes().as_ptr(), expected.as_ptr());
+            let family = service.registry.default_family_index(role).unwrap();
+            let face = service.registry.families[family].faces[0];
             assert_eq!(
-                service.registry.fonts[index]
-                    .data
-                    .0
-                    .as_ref()
-                    .as_ref()
-                    .as_ptr(),
+                service.registry.faces[face].data.bytes().as_ptr(),
                 expected.as_ptr()
             );
         }
@@ -2785,14 +2856,16 @@ mod rich_tests {
         }
         assert!(swash::FontRef::from_index(&bytes, 1).is_some());
         let mut service = TextService::new().unwrap();
-        let before = service.registry.fonts.len();
+        let before_faces = service.registry.faces.len();
+        let before_families = service.registry.families.len();
         assert_eq!(
             service
                 .registry
                 .register(&mut service.fonts, FontData::from_owned(bytes)),
             Err(FontError::InvalidData)
         );
-        assert_eq!(service.registry.fonts.len(), before);
+        assert_eq!(service.registry.faces.len(), before_faces);
+        assert_eq!(service.registry.families.len(), before_families);
         assert!(
             service
                 .prepare("Still usable", None, 1.0, TextStyle::Body)
@@ -2835,8 +2908,12 @@ mod rich_tests {
         for scale in [1.0, 1.25, 2.0] {
             let mut service = TextService::new().unwrap();
             for role in [FontRole::Body, FontRole::Monospace] {
-                let font = service.registry.default_id(role).unwrap();
-                let custom = service.registry.glyph(&font, 'A').unwrap();
+                let family = service.registry.default_family_id(role).unwrap();
+                let face = service
+                    .registry
+                    .register(&mut service.fonts, FontData::bundled(role))
+                    .unwrap();
+                let custom = service.registry.glyph(&face, 'A').unwrap();
                 for icon in [
                     Icon::Settings.into(),
                     Icon::Power.into(),
@@ -2847,7 +2924,7 @@ mod rich_tests {
                         for size in [14.0, 22.0] {
                             let content = RichText::new().span(
                                 TextSpan::new("HI")
-                                    .font(font.clone())
+                                    .font_family(family.clone())
                                     .size(crate::Length::new(size).unwrap()),
                             );
                             let content = if trailing {
@@ -2877,10 +2954,7 @@ mod rich_tests {
                 None,
                 scale,
             );
-            let material = FontId {
-                owner: service.registry.owner.clone(),
-                index: service.registry.icon_index(),
-            };
+            let material = service.registry.icon_face_id();
             let baseline = rich(
                 &mut service,
                 &RichText::new().span(
@@ -2988,10 +3062,7 @@ mod rich_tests {
     #[test]
     fn text_fallback_uses_bundled_text_and_icon_sources_stay_exact() {
         let mut service = TextService::new().unwrap();
-        let icon_font = FontId {
-            owner: service.registry.owner.clone(),
-            index: service.registry.icon_index(),
-        };
+        let icon_font = service.registry.icon_face_id();
         let normal = service.prepare("ΩЖ", None, 1.0, TextStyle::Body).unwrap();
         let fallback = rich(
             &mut service,
@@ -3020,10 +3091,11 @@ mod rich_tests {
             ink_rows(&normal.parts[0].image),
             ink_rows(&fallback.parts[0].image)
         );
-        let custom = service
+        let body_face = service
             .registry
-            .glyph(&service.registry.default_id(FontRole::Body).unwrap(), 'A')
+            .register(&mut service.fonts, FontData::bundled(FontRole::Body))
             .unwrap();
+        let custom = service.registry.glyph(&body_face, 'A').unwrap();
         service
             .registry
             .set_icon(Icon::Close, Some(custom))
@@ -3428,7 +3500,10 @@ mod rich_tests {
         assert_eq!(service.shapings.get(), before, "a hit");
         assert_ne!(reads.get() & FontRole::Body.mask(), 0);
         // The body role now resolves to the monospace font.
-        let monospace = service.registry.default_id(FontRole::Monospace).unwrap();
+        let monospace = service
+            .registry
+            .default_family_id(FontRole::Monospace)
+            .unwrap();
         service
             .registry
             .set_default(FontRole::Body, Some(&monospace))
@@ -3747,8 +3822,8 @@ mod rich_tests {
     fn empty_font_source_decouples_icons_and_explicit_fonts_from_text_roles() {
         let mut service = TextService::with_test_source(&FontSource::none()).unwrap();
         for role in FONT_ROLES {
-            assert_eq!(service.registry.default_index(role), None);
-            assert_eq!(service.registry.default_id(role), None);
+            assert_eq!(service.registry.default_family_index(role), None);
+            assert_eq!(service.registry.default_family_id(role), None);
         }
         // Plain text (non-empty and empty), fitting and paragraphs require the role.
         for text in ["Hello", ""] {
@@ -3824,5 +3899,977 @@ mod rich_tests {
             .unwrap();
         assert!(explicit_layout.size().width() > 0.0);
         assert_eq!(explicit_reads.get(), 0);
+    }
+
+    /// Minimal valid TrueType outline font with explicit `OS/2` weight, width
+    /// class and italic bit, optionally padded to an exact byte size.
+    fn synthetic_face(
+        weight: u16,
+        width_class: u16,
+        italic: bool,
+        advance_a: u16,
+        exact_bytes: Option<usize>,
+    ) -> FontData {
+        let be = |values: &[i32]| -> Vec<u8> {
+            values
+                .iter()
+                .flat_map(|v| (*v as u16).to_be_bytes())
+                .collect()
+        };
+        let characters: Vec<char> = (' '..='~').collect();
+        let count = characters.len() as i32 + 1;
+        let (mut low, mut high, mut widest) = (0, 0, 500);
+        let (mut metrics, mut glyphs, mut offsets) = (be(&[500, 0]), Vec::new(), be(&[0, 0, 0, 0]));
+        for &c in &characters {
+            let width = i32::from(if c == 'a' || c == 'A' { advance_a } else { 500 });
+            widest = widest.max(width);
+            metrics.extend(be(&[width, 0]));
+            if c != ' ' {
+                (low, high) = (low.min(0), high.max(width));
+                glyphs.extend(be(&[1, 0, 0, width, 700, 3, 0]));
+                glyphs.extend([1; 4]);
+                glyphs.extend(be(&[0, 0, width, 0, 0, 700, 0, -700]));
+            }
+            offsets.extend((glyphs.len() as u32).to_be_bytes());
+        }
+        let mut cmap = be(&[0, 1, 3, 1, 0, 12, 4, 32, 0, 4, 4, 1, 0]);
+        cmap.extend(be(&[0x7e, 0xffff, 0, 0x20, 0xffff, 1 - 0x20, 1, 0, 0]));
+        let mut os2 = vec![0u8; 78];
+        os2[4..6].copy_from_slice(&weight.to_be_bytes());
+        os2[6..8].copy_from_slice(&width_class.to_be_bytes());
+        let fs_selection: u16 = if italic { 0x0001 } else { 0x0040 };
+        os2[62..64].copy_from_slice(&fs_selection.to_be_bytes());
+        let mac_style = if italic { 2 } else { 0 } | if weight >= 700 { 1 } else { 0 };
+        let mut tables: Vec<(&[u8; 4], Vec<u8>)> = vec![
+            (b"OS/2", os2),
+            (b"cmap", cmap),
+            (b"glyf", glyphs),
+            (
+                b"head",
+                be(&[
+                    1, 0, 1, 0, 0, 0, 0x5f0f, 0x3cf5, 0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, low, 0,
+                    high, 700, mac_style, 8, 2, 1, 0,
+                ]),
+            ),
+            (
+                b"hhea",
+                be(&[
+                    1, 0, 800, -200, 0, widest, low, low, high, 1, 0, 0, 0, 0, 0, 0, 0, count,
+                ]),
+            ),
+            (b"hmtx", metrics),
+            (b"loca", offsets),
+            (
+                b"maxp",
+                be(&[1, 0, count, 4, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]),
+            ),
+            (b"name", be(&[0, 0, 6])),
+        ];
+        if let Some(target) = exact_bytes {
+            // Add an extra non-essential table at the end (sorted after `name`)
+            // sized so the final buffer hits `target` bytes exactly.
+            let num_tables = tables.len() + 1;
+            let header = 12 + 16 * num_tables;
+            let base_body: usize = tables
+                .iter()
+                .map(|(_, data)| data.len().next_multiple_of(4))
+                .sum();
+            let base_total = header + base_body;
+            assert!(target >= base_total, "target {target} < base {base_total}");
+            tables.push((b"zzzz", vec![0u8; target - base_total]));
+        }
+        let num_tables = tables.len() as u16;
+        let max_pow2 = 1u16 << num_tables.ilog2();
+        let search_range = max_pow2 * 16;
+        let entry_selector = num_tables.ilog2() as u16;
+        let range_shift = num_tables * 16 - search_range;
+        let mut font = be(&[
+            1,
+            0,
+            i32::from(num_tables),
+            i32::from(search_range),
+            i32::from(entry_selector),
+            i32::from(range_shift),
+        ]);
+        let mut body = Vec::new();
+        let start = 12 + 16 * tables.len();
+        let last = tables.len() - 1;
+        for (idx, (tag, data)) in tables.into_iter().enumerate() {
+            font.extend(tag);
+            font.extend([0; 4]);
+            font.extend(((start + body.len()) as u32).to_be_bytes());
+            font.extend((data.len() as u32).to_be_bytes());
+            body.extend(data);
+            if idx != last || exact_bytes.is_none() {
+                body.resize(body.len().next_multiple_of(4), 0);
+            }
+        }
+        font.extend(body);
+        if let Some(target) = exact_bytes {
+            assert_eq!(font.len(), target);
+        }
+        FontData::from_owned(font)
+    }
+
+    #[test]
+    fn register_family_is_atomic_on_invalid_final_face_and_duplicate_attributes() {
+        let mut service = TextService::new().unwrap();
+        let snapshot = |service: &mut TextService| {
+            let names: Vec<String> = service
+                .fonts
+                .collection
+                .family_names()
+                .map(str::to_owned)
+                .collect();
+            (
+                service.registry.faces.len(),
+                service.registry.families.len(),
+                service.registry.retained_bytes(),
+                names,
+            )
+        };
+        let before = snapshot(&mut service);
+        let fallback_before: Vec<String> = service
+            .registry
+            .fallback_families()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let defaults_before = FONT_ROLES.map(|r| service.registry.default_family_id(r));
+
+        let regular = synthetic_face(400, 5, false, 500, None);
+        let bold = synthetic_face(700, 5, false, 650, None);
+        let italic = synthetic_face(400, 5, true, 520, None);
+        let duplicate_regular = synthetic_face(400, 5, false, 600, None);
+
+        // Empty family is rejected without mutating anything.
+        assert_eq!(
+            service.registry.register_family(&mut service.fonts, vec![]),
+            Err(FontError::EmptyFamily)
+        );
+        assert_eq!(snapshot(&mut service), before);
+
+        // Invalid final face leaves both Registry and fontique::Collection untouched.
+        assert_eq!(
+            service.registry.register_family(
+                &mut service.fonts,
+                vec![
+                    regular.clone(),
+                    bold.clone(),
+                    FontData::from_owned(b"corrupt".to_vec())
+                ],
+            ),
+            Err(FontError::InvalidData)
+        );
+        assert_eq!(snapshot(&mut service), before);
+
+        // Duplicate (weight, width, style) attributes are rejected atomically.
+        assert_eq!(
+            service.registry.register_family(
+                &mut service.fonts,
+                vec![regular.clone(), bold.clone(), duplicate_regular],
+            ),
+            Err(FontError::DuplicateFace {
+                first: 0,
+                second: 2
+            })
+        );
+        assert_eq!(snapshot(&mut service), before);
+
+        // Valid multi-face family commits all faces under one fontique family name
+        // without changing defaults or fallback.
+        let family = service
+            .registry
+            .register_family(&mut service.fonts, vec![regular, bold, italic])
+            .unwrap();
+        assert_eq!(service.registry.faces.len(), before.0 + 3);
+        assert_eq!(service.registry.families.len(), before.1 + 1);
+        assert_eq!(service.registry.families[family.index].faces.len(), 3);
+        let name = service.registry.families[family.index].name.clone();
+        let info = service.fonts.collection.family_by_name(&name).unwrap();
+        assert_eq!(info.fonts().len(), 3);
+        // Caller order is preserved and fontique matches each attribute cleanly.
+        let reg_match = info
+            .match_index(
+                parley::fontique::FontWidth::NORMAL,
+                parley::fontique::FontStyle::Normal,
+                parley::fontique::FontWeight::NORMAL,
+                false,
+            )
+            .unwrap();
+        let bold_match = info
+            .match_index(
+                parley::fontique::FontWidth::NORMAL,
+                parley::fontique::FontStyle::Normal,
+                parley::fontique::FontWeight::BOLD,
+                false,
+            )
+            .unwrap();
+        let italic_match = info
+            .match_index(
+                parley::fontique::FontWidth::NORMAL,
+                parley::fontique::FontStyle::Italic,
+                parley::fontique::FontWeight::NORMAL,
+                false,
+            )
+            .unwrap();
+        assert_eq!((reg_match, bold_match, italic_match), (0, 1, 2));
+        assert_eq!(
+            service
+                .registry
+                .fallback_families()
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+            fallback_before
+        );
+        assert_eq!(
+            FONT_ROLES.map(|r| service.registry.default_family_id(r)),
+            defaults_before
+        );
+    }
+
+    #[test]
+    fn register_family_enforces_family_face_and_shared_byte_budgets() {
+        // 1. Shared FontData accounting in Registry and FontSource.
+        let mut service = TextService::with_test_source(&FontSource::none()).unwrap();
+        let base_bytes = service.registry.retained_bytes();
+        assert_eq!(base_bytes, fonts::MATERIAL_ICONS.len());
+        let shared = synthetic_face(400, 5, false, 500, None);
+        let shared_len = shared.bytes().len();
+        let _ = service
+            .registry
+            .register(&mut service.fonts, shared.clone())
+            .unwrap();
+        assert_eq!(service.registry.retained_bytes(), base_bytes + shared_len);
+        // Cloning the same FontData adds 0 retained bytes.
+        let _ = service
+            .registry
+            .register(&mut service.fonts, shared.clone())
+            .unwrap();
+        assert_eq!(service.registry.retained_bytes(), base_bytes + shared_len);
+        // A separate heap allocation with identical content is accounted separately.
+        let distinct_copy = FontData::from_owned(shared.bytes().to_vec());
+        let _ = service
+            .registry
+            .register(&mut service.fonts, distinct_copy)
+            .unwrap();
+        assert_eq!(
+            service.registry.retained_bytes(),
+            base_bytes + shared_len * 2
+        );
+        // Repeated FontData::from_static over the same static slice is counted once.
+        let _ = service
+            .registry
+            .register(
+                &mut service.fonts,
+                FontData::from_static(pert_ui_noto::SANS),
+            )
+            .unwrap();
+        let after_noto = service.registry.retained_bytes();
+        assert_eq!(
+            after_noto,
+            base_bytes + shared_len * 2 + pert_ui_noto::SANS.len()
+        );
+        let _ = service
+            .registry
+            .register(
+                &mut service.fonts,
+                FontData::from_static(pert_ui_noto::SANS),
+            )
+            .unwrap();
+        assert_eq!(service.registry.retained_bytes(), after_noto);
+
+        // FontSource::fixed deduplicates shared FontData across body and monospace.
+        let source = FontSource::fixed(shared.clone(), shared.clone()).unwrap();
+        let fixed_service = TextService::with_test_source(&source).unwrap();
+        assert_eq!(
+            fixed_service.registry.retained_bytes(),
+            fonts::MATERIAL_ICONS.len() + shared_len
+        );
+
+        // FontSource::fixed_families validation (empty, duplicate, invalid final face).
+        let bold = synthetic_face(700, 5, false, 600, None);
+        assert_eq!(
+            FontSource::fixed_families([], [shared.clone()]).unwrap_err(),
+            FontError::EmptyFamily
+        );
+        assert_eq!(
+            FontSource::fixed_families([shared.clone()], []).unwrap_err(),
+            FontError::EmptyFamily
+        );
+        assert_eq!(
+            FontSource::fixed_families(
+                [shared.clone(), bold.clone(), shared.clone()],
+                [shared.clone()]
+            )
+            .unwrap_err(),
+            FontError::DuplicateFace {
+                first: 0,
+                second: 2
+            }
+        );
+        assert_eq!(
+            FontSource::fixed_families(
+                [shared.clone(), FontData::from_owned(b"bad".to_vec())],
+                [shared.clone()]
+            )
+            .unwrap_err(),
+            FontError::InvalidData
+        );
+        let multi_source =
+            FontSource::fixed_families([shared.clone(), bold.clone()], [shared.clone()]).unwrap();
+        let multi_service = TextService::with_test_source(&multi_source).unwrap();
+        assert_eq!(
+            multi_service.registry.retained_bytes(),
+            fonts::MATERIAL_ICONS.len() + shared_len + bold.bytes().len()
+        );
+
+        // 2. MAX_CUSTOM_FAMILIES boundary (256).
+        let mut fam_service = TextService::with_test_source(&FontSource::none()).unwrap();
+        for _ in 0..crate::FontManager::MAX_CUSTOM_FAMILIES {
+            let _ = fam_service
+                .registry
+                .register(&mut fam_service.fonts, shared.clone())
+                .unwrap();
+        }
+        let fam_faces_before = fam_service.registry.faces.len();
+        let fam_families_before = fam_service.registry.families.len();
+        let fam_names_before = fam_service.fonts.collection.family_names().count();
+        assert_eq!(
+            fam_service
+                .registry
+                .register(&mut fam_service.fonts, shared.clone()),
+            Err(FontError::TooLarge)
+        );
+        assert_eq!(
+            fam_service
+                .registry
+                .register_family(&mut fam_service.fonts, vec![shared.clone()]),
+            Err(FontError::TooLarge)
+        );
+        assert_eq!(fam_service.registry.faces.len(), fam_faces_before);
+        assert_eq!(fam_service.registry.families.len(), fam_families_before);
+        assert_eq!(
+            fam_service.fonts.collection.family_names().count(),
+            fam_names_before
+        );
+
+        // 3. MAX_CUSTOM_FACES boundary (1024), reached before MAX_CUSTOM_FAMILIES (256).
+        let mut face_service = TextService::with_test_source(&FontSource::none()).unwrap();
+        let eight_weights: Vec<FontData> = (1..=8)
+            .map(|i| synthetic_face(i * 100, 5, false, 500, None))
+            .collect();
+        for _ in 0..127 {
+            let _ = face_service
+                .registry
+                .register_family(&mut face_service.fonts, eight_weights.clone())
+                .unwrap();
+        }
+        // 127 * 8 = 1016 custom faces; add 4 more to reach 1020.
+        let _ = face_service
+            .registry
+            .register_family(&mut face_service.fonts, eight_weights[..4].to_vec())
+            .unwrap();
+        let before_limit = (
+            face_service.registry.faces.len(),
+            face_service.registry.families.len(),
+            face_service.fonts.collection.family_names().count(),
+        );
+        // 1020 + 5 = 1025 > MAX_CUSTOM_FACES: rejected atomically.
+        assert_eq!(
+            face_service
+                .registry
+                .register_family(&mut face_service.fonts, eight_weights[..5].to_vec()),
+            Err(FontError::TooLarge)
+        );
+        assert_eq!(
+            (
+                face_service.registry.faces.len(),
+                face_service.registry.families.len(),
+                face_service.fonts.collection.family_names().count(),
+            ),
+            before_limit
+        );
+        // 1020 + 4 = 1024: succeeds at exact boundary.
+        let _ = face_service
+            .registry
+            .register_family(&mut face_service.fonts, eight_weights[..4].to_vec())
+            .unwrap();
+        // 1024 + 1 = 1025: rejected.
+        assert_eq!(
+            face_service
+                .registry
+                .register(&mut face_service.fonts, shared.clone()),
+            Err(FontError::TooLarge)
+        );
+
+        // 4. MAX_TOTAL_BYTES boundary (64 MiB) with exact-fit and shared-clone check.
+        let mut byte_service = TextService::with_test_source(&FontSource::none()).unwrap();
+        let chunk_size = 15 * 1024 * 1024;
+        let mut chunks = Vec::new();
+        for i in 0..4 {
+            let chunk = synthetic_face(400 + i * 10, 5, false, 500, Some(chunk_size));
+            let _ = byte_service
+                .registry
+                .register(&mut byte_service.fonts, chunk.clone())
+                .unwrap();
+            chunks.push(chunk);
+        }
+        let remaining =
+            crate::FontManager::MAX_TOTAL_BYTES - byte_service.registry.retained_bytes();
+        // One byte past MAX_TOTAL_BYTES is rejected atomically.
+        let too_big = synthetic_face(500, 5, false, 500, Some(remaining + 1));
+        let bytes_before = (
+            byte_service.registry.faces.len(),
+            byte_service.registry.families.len(),
+            byte_service.registry.retained_bytes(),
+            byte_service.fonts.collection.family_names().count(),
+        );
+        assert_eq!(
+            byte_service
+                .registry
+                .register(&mut byte_service.fonts, too_big),
+            Err(FontError::TooLarge)
+        );
+        assert_eq!(
+            (
+                byte_service.registry.faces.len(),
+                byte_service.registry.families.len(),
+                byte_service.registry.retained_bytes(),
+                byte_service.fonts.collection.family_names().count(),
+            ),
+            bytes_before
+        );
+        // Exact remaining bytes succeeds.
+        let exact_fit = synthetic_face(510, 5, false, 500, Some(remaining));
+        let _ = byte_service
+            .registry
+            .register(&mut byte_service.fonts, exact_fit)
+            .unwrap();
+        assert_eq!(
+            byte_service.registry.retained_bytes(),
+            crate::FontManager::MAX_TOTAL_BYTES
+        );
+        // A shared clone of an already-retained chunk still succeeds at the byte limit.
+        let _ = byte_service
+            .registry
+            .register(&mut byte_service.fonts, chunks[0].clone())
+            .unwrap();
+        // Any brand-new allocation fails with TooLarge.
+        assert_eq!(
+            byte_service.registry.register(
+                &mut byte_service.fonts,
+                synthetic_face(520, 5, false, 500, None)
+            ),
+            Err(FontError::TooLarge)
+        );
+    }
+
+    #[test]
+    fn registration_rejects_unreadable_outlines_atomically() {
+        fn find_table_entry(bytes: &[u8], tag: [u8; 4]) -> usize {
+            let count = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
+            (0..count)
+                .map(|i| 12 + i * 16)
+                .find(|&pos| bytes[pos..pos + 4] == tag)
+                .expect("expected SFNT table")
+        }
+
+        // 1. TrueType font with `loca` renamed to `locb`: table directory stays
+        // sorted and `glyf`/`cmap`/`name` remain readable to swash/fontique,
+        // while skrifa cannot open its outline collection.
+        let regular = synthetic_face(400, 5, false, 500, None);
+        let bold = synthetic_face(700, 5, false, 650, None);
+        let mut missing_loca_bytes = regular.bytes().to_vec();
+        let loca_entry = find_table_entry(&missing_loca_bytes, *b"loca");
+        missing_loca_bytes[loca_entry..loca_entry + 4].copy_from_slice(b"locb");
+        let missing_loca = FontData::from_owned(missing_loca_bytes);
+        assert!(
+            swash::FontRef::from_index(missing_loca.bytes(), 0)
+                .and_then(|f| f.table(swash::Tag::from_be_bytes(*b"glyf")))
+                .is_some(),
+            "test fixture should keep a readable glyf table"
+        );
+        assert!(
+            skrifa::Font::new(missing_loca.0.clone(), 0)
+                .expect("skrifa parses outer table directory")
+                .outline_glyphs()
+                .source()
+                .is_none(),
+            "test fixture should lack a skrifa outline source"
+        );
+
+        // 2. OpenType CFF font with a truncated/corrupt `CFF ` table: swash still
+        // sees the `CFF ` table tag, while skrifa cannot open its CFF outlines.
+        let mut corrupt_cff_bytes = fonts::MATERIAL_ICONS.to_vec();
+        let cff_entry = find_table_entry(&corrupt_cff_bytes, *b"CFF ");
+        let cff_offset = u32::from_be_bytes(
+            corrupt_cff_bytes[cff_entry + 8..cff_entry + 12]
+                .try_into()
+                .unwrap(),
+        ) as usize;
+        corrupt_cff_bytes[cff_entry + 12..cff_entry + 16].copy_from_slice(&2u32.to_be_bytes());
+        corrupt_cff_bytes[cff_offset..cff_offset + 2].copy_from_slice(&[0xFF, 0xFF]);
+        let corrupt_cff = FontData::from_owned(corrupt_cff_bytes);
+        assert!(
+            swash::FontRef::from_index(corrupt_cff.bytes(), 0)
+                .and_then(|f| f.table(swash::Tag::from_be_bytes(*b"CFF ")))
+                .is_some(),
+            "test fixture should keep a readable CFF table entry"
+        );
+        assert!(
+            skrifa::Font::new(corrupt_cff.0.clone(), 0)
+                .expect("skrifa parses outer table directory")
+                .outline_glyphs()
+                .source()
+                .is_none(),
+            "test fixture should lack a skrifa CFF outline source"
+        );
+
+        let mut service = TextService::new().unwrap();
+        let snapshot = |service: &mut TextService| {
+            let names: Vec<String> = service
+                .fonts
+                .collection
+                .family_names()
+                .map(str::to_owned)
+                .collect();
+            (
+                service.registry.faces.len(),
+                service.registry.families.len(),
+                service.registry.retained_bytes(),
+                names,
+                FONT_ROLES.map(|r| service.registry.default_family_id(r)),
+            )
+        };
+        let before = snapshot(&mut service);
+
+        for bad in [missing_loca, corrupt_cff] {
+            assert_eq!(
+                FontSource::fixed(bad.clone(), regular.clone()).unwrap_err(),
+                FontError::InvalidData
+            );
+            assert_eq!(
+                FontSource::fixed(regular.clone(), bad.clone()).unwrap_err(),
+                FontError::InvalidData
+            );
+            assert_eq!(
+                FontSource::fixed_families(
+                    [regular.clone(), bold.clone(), bad.clone()],
+                    [regular.clone()]
+                )
+                .unwrap_err(),
+                FontError::InvalidData
+            );
+            assert_eq!(
+                service.registry.register(&mut service.fonts, bad.clone()),
+                Err(FontError::InvalidData)
+            );
+            assert_eq!(snapshot(&mut service), before);
+            assert_eq!(
+                service
+                    .registry
+                    .register_family(&mut service.fonts, vec![regular.clone(), bold.clone(), bad]),
+                Err(FontError::InvalidData)
+            );
+            assert_eq!(snapshot(&mut service), before);
+        }
+    }
+
+    #[test]
+    fn shutdown_releases_fixed_source_font_data_even_with_surviving_signal() {
+        for initialize_service in [false, true] {
+            let body = synthetic_face(400, 5, false, 500, None);
+            let mono = synthetic_face(400, 5, false, 600, None);
+            let body_weak = Arc::downgrade(&body.0);
+            let mono_weak = Arc::downgrade(&mono.0);
+            let source = FontSource::fixed(body, mono).unwrap();
+
+            let mut ui = crate::Runtime::with_fonts(source);
+            let keep = ui.signal(42_u32);
+            if initialize_service {
+                let _ = ui.fonts().default_font(FontRole::Body).unwrap();
+            }
+            assert!(
+                body_weak.upgrade().is_some() && mono_weak.upgrade().is_some(),
+                "source bytes stay alive while runtime is active (initialized={initialize_service})"
+            );
+
+            ui.shutdown();
+            assert!(
+                body_weak.upgrade().is_none() && mono_weak.upgrade().is_none(),
+                "shutdown must release fixed-source FontData even while a Signal keeps Shared alive (initialized={initialize_service})"
+            );
+            assert_eq!(keep.get(), Err(RuntimeError::Closed));
+        }
+    }
+
+    #[test]
+    fn unbounded_family_iterators_fail_fast_with_too_large() {
+        let face = synthetic_face(400, 5, false, 500, None);
+        assert_eq!(
+            FontSource::fixed_families(std::iter::repeat(face.clone()), [face.clone()])
+                .unwrap_err(),
+            FontError::TooLarge
+        );
+        assert_eq!(
+            FontSource::fixed_families([face.clone()], std::iter::repeat(face.clone()))
+                .unwrap_err(),
+            FontError::TooLarge
+        );
+
+        let mut ui = crate::Runtime::with_fonts(FontSource::none());
+        let fonts = ui.fonts();
+        assert_eq!(
+            fonts.register_family(std::iter::repeat(face.clone())),
+            Err(RuntimeError::Font(FontError::TooLarge))
+        );
+        ui.shutdown();
+        assert_eq!(
+            fonts.register_family(std::iter::repeat(face)),
+            Err(RuntimeError::Closed)
+        );
+    }
+
+    #[test]
+    fn font_weight_validation_ordering_and_text_format() {
+        assert_eq!(FontWeight::default(), FontWeight::NORMAL);
+        assert_eq!(FontWeight::MIN.get(), 1.0);
+        assert_eq!(FontWeight::MAX.get(), 1000.0);
+        assert_eq!(FontWeight::THIN.get(), 100.0);
+        assert_eq!(FontWeight::EXTRA_LIGHT.get(), 200.0);
+        assert_eq!(FontWeight::LIGHT.get(), 300.0);
+        assert_eq!(FontWeight::NORMAL.get(), 400.0);
+        assert_eq!(FontWeight::MEDIUM.get(), 500.0);
+        assert_eq!(FontWeight::SEMIBOLD.get(), 600.0);
+        assert_eq!(FontWeight::BOLD.get(), 700.0);
+        assert_eq!(FontWeight::EXTRA_BOLD.get(), 800.0);
+        assert_eq!(FontWeight::BLACK.get(), 900.0);
+
+        let custom = FontWeight::try_from(550.0).unwrap();
+        assert_eq!(f32::from(custom), 550.0);
+        assert!(FontWeight::MEDIUM < custom && custom < FontWeight::SEMIBOLD);
+
+        for invalid in [
+            0.0,
+            -400.0,
+            0.999,
+            1000.001,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ] {
+            assert_eq!(FontWeight::new(invalid), Err(TextError::InvalidWeight));
+            assert_eq!(FontWeight::try_from(invalid), Err(TextError::InvalidWeight));
+        }
+
+        let format = TextFormat::from(TextStyle::Body).with_weight(FontWeight::BOLD);
+        let heading = format.with_style(TextStyle::Heading);
+        assert_eq!(heading.style(), TextStyle::Heading);
+        assert_eq!(heading.weight(), FontWeight::BOLD);
+        assert_eq!(heading.metric(), crate::MetricRole::HeadingSize);
+        assert_eq!(TextFormat::default(), TextFormat::new(TextStyle::Body));
+    }
+
+    #[test]
+    fn variable_font_weights_clamping_and_cache_isolation() {
+        let mut service = TextService::new().unwrap();
+        let ink_sum = |service: &mut TextService, layout: &TextLayout| -> u64 {
+            service
+                .coverage(layout)
+                .unwrap()
+                .iter()
+                .flat_map(|part| part.image.pixels().iter().map(|&p| u64::from(p)))
+                .sum()
+        };
+
+        // Variable weights across Noto Sans's 100..=900 wght axis and clamping at 1000.
+        let mut layouts = Vec::new();
+        let mut sums = Vec::new();
+        for weight in [
+            FontWeight::THIN,
+            FontWeight::NORMAL,
+            FontWeight::BOLD,
+            FontWeight::BLACK,
+            FontWeight::MAX,
+        ] {
+            let format = TextFormat::new(TextStyle::Body).with_weight(weight);
+            let layout = service
+                .prepare_plain("Hello World", TextRequest::new(format, 14.0, &Cell::new(0)))
+                .unwrap();
+            sums.push(ink_sum(&mut service, &layout));
+            layouts.push(layout);
+        }
+        assert!(
+            sums[0] < sums[1] && sums[1] < sums[2] && sums[2] < sums[3],
+            "variable weights should increase ink density: {sums:?}"
+        );
+        // 1000 clamps to Noto Sans's 900 wght extent.
+        assert_eq!(
+            layouts[3].signature.runs[0].coordinates,
+            layouts[4].signature.runs[0].coordinates
+        );
+        assert_eq!(sums[3], sums[4]);
+        // Distinct keys for 400 vs 700 hit find_plain independently without aliasing.
+        let shapings_before = service.shapings.get();
+        let normal_again = service
+            .prepare_plain(
+                "Hello World",
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            )
+            .unwrap();
+        let bold_again = service
+            .prepare_plain(
+                "Hello World",
+                TextRequest::new(
+                    TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD),
+                    14.0,
+                    &Cell::new(0),
+                ),
+            )
+            .unwrap();
+        assert_eq!(service.shapings.get(), shapings_before);
+        assert_ne!(
+            normal_again.signature.runs[0].coordinates,
+            bold_again.signature.runs[0].coordinates
+        );
+
+        // RichText::as_plain returns None whenever a span overrides weight (even NORMAL).
+        assert_eq!(RichText::from("plain").as_plain(), Some("plain"));
+        assert_eq!(
+            RichText::new()
+                .span(TextSpan::new("plain").weight(FontWeight::BOLD))
+                .as_plain(),
+            None
+        );
+        assert_eq!(
+            RichText::new()
+                .span(TextSpan::new("plain").weight(FontWeight::NORMAL))
+                .as_plain(),
+            None
+        );
+
+        // FitKey isolates NORMAL and BOLD truncations at the same width.
+        // Fit BOLD first so `self.fits` holds a cached cut before testing NORMAL.
+        let sample = "MMMM MMMM MMMM";
+        let bold_format = TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD);
+        let normal_full = service
+            .prepare_plain(
+                sample,
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            )
+            .unwrap();
+        let bold_full = service
+            .prepare_plain(sample, TextRequest::new(bold_format, 14.0, &Cell::new(0)))
+            .unwrap();
+        assert!(
+            bold_full.size().width() > normal_full.size().width(),
+            "bold should be wider than normal for {sample:?}"
+        );
+        let tight = normal_full.size().width();
+        let searches_before = service.fit_searches.get();
+        let fit_bold = service
+            .fit_plain(
+                sample,
+                TextRequest::new(bold_format, 14.0, &Cell::new(0)),
+                tight,
+                TextOverflow::Ellipsis,
+            )
+            .unwrap();
+        assert!(fit_bold.is_truncated());
+        assert!(fit_bold.layout().size().width() <= tight);
+        assert_eq!(service.fit_searches.get(), searches_before + 1);
+        // Normal must NOT reuse the cached bold cut at `tight`.
+        let fit_normal = service
+            .fit_plain(
+                sample,
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+                tight,
+                TextOverflow::Ellipsis,
+            )
+            .unwrap();
+        assert!(!fit_normal.is_truncated());
+        assert_eq!(service.fit_searches.get(), searches_before + 1);
+
+        // At a narrower width where both weights truncate differently, each
+        // weight searches independently and reuses its own warm cache entry.
+        let narrow = normal_full.size().width() * 0.65;
+        let s0 = service.fit_searches.get();
+        let narrow_bold_1 = service
+            .fit_plain(
+                sample,
+                TextRequest::new(bold_format, 14.0, &Cell::new(0)),
+                narrow,
+                TextOverflow::Ellipsis,
+            )
+            .unwrap();
+        assert_eq!(service.fit_searches.get(), s0 + 1);
+        let narrow_bold_2 = service
+            .fit_plain(
+                sample,
+                TextRequest::new(bold_format, 14.0, &Cell::new(0)),
+                narrow,
+                TextOverflow::Ellipsis,
+            )
+            .unwrap();
+        assert_eq!(service.fit_searches.get(), s0 + 1);
+        assert_eq!(narrow_bold_1.shown(), narrow_bold_2.shown());
+
+        let narrow_normal_1 = service
+            .fit_plain(
+                sample,
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+                narrow,
+                TextOverflow::Ellipsis,
+            )
+            .unwrap();
+        assert_eq!(service.fit_searches.get(), s0 + 2);
+        let narrow_normal_2 = service
+            .fit_plain(
+                sample,
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+                narrow,
+                TextOverflow::Ellipsis,
+            )
+            .unwrap();
+        assert_eq!(service.fit_searches.get(), s0 + 2);
+        assert_eq!(narrow_normal_1.shown(), narrow_normal_2.shown());
+        assert!(narrow_normal_1.is_truncated() && narrow_bold_1.is_truncated());
+        assert_ne!(narrow_normal_1.shown(), narrow_bold_1.shown());
+
+        // ParagraphLayout ShapeKey isolates weights.
+        let para_normal = service
+            .paragraph(
+                sample,
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+                ParagraphDirection::Auto,
+            )
+            .unwrap();
+        let para_bold = service
+            .paragraph(
+                sample,
+                TextRequest::new(bold_format, 14.0, &Cell::new(0)),
+                ParagraphDirection::Auto,
+            )
+            .unwrap();
+        assert!(para_bold.size().width() > para_normal.size().width());
+
+        // Inline icons inside a bold TextFormat resolve to NORMAL weight — even
+        // when the icon comes from a variable font with a `wght` axis.
+        let noto_face = service
+            .registry
+            .register(
+                &mut service.fonts,
+                FontData::from_static(pert_ui_noto::SANS),
+            )
+            .unwrap();
+        let var_icon = service.registry.glyph(&noto_face, 'M').unwrap();
+        let icon_only = RichText::new().icon(var_icon);
+        let resolved_icon = service
+            .resolve(
+                &icon_only,
+                TextRequest::new(bold_format, 14.0, &Cell::new(0)).inline(16.0, 4.0),
+            )
+            .unwrap();
+        assert_eq!(resolved_icon.default_weight, FontWeight::NORMAL);
+        assert_eq!(resolved_icon.spans[0].weight, FontWeight::NORMAL);
+        let icon_normal = service
+            .prepare_rich(
+                &icon_only,
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)).inline(16.0, 4.0),
+            )
+            .unwrap();
+        let icon_bold = service
+            .prepare_rich(
+                &icon_only,
+                TextRequest::new(bold_format, 14.0, &Cell::new(0)).inline(16.0, 4.0),
+            )
+            .unwrap();
+        assert_eq!(icon_normal.size(), icon_bold.size());
+        assert_eq!(
+            icon_normal.signature.runs[0].coordinates,
+            icon_bold.signature.runs[0].coordinates
+        );
+        assert_eq!(
+            ink_sum(&mut service, &icon_normal),
+            ink_sum(&mut service, &icon_bold)
+        );
+    }
+
+    #[test]
+    fn static_multi_face_bold_and_single_face_no_faux_bold() {
+        let mut service = TextService::with_test_source(&FontSource::none()).unwrap();
+        let regular = synthetic_face(400, 5, false, 500, None);
+        let bold = synthetic_face(700, 5, false, 650, None);
+
+        // Multi-face family selects the 700 face for FontWeight::BOLD.
+        let family = service
+            .registry
+            .register_family(&mut service.fonts, vec![regular.clone(), bold])
+            .unwrap();
+        let span_normal = RichText::new().span(
+            TextSpan::new("aaaa")
+                .font_family(family.clone())
+                .weight(FontWeight::NORMAL),
+        );
+        let span_bold = RichText::new().span(
+            TextSpan::new("aaaa")
+                .font_family(family)
+                .weight(FontWeight::BOLD),
+        );
+        let normal_layout = service
+            .prepare_rich(
+                &span_normal,
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            )
+            .unwrap();
+        let bold_layout = service
+            .prepare_rich(
+                &span_bold,
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            )
+            .unwrap();
+        assert!(
+            bold_layout.advance_width() > normal_layout.advance_width() * 1.2,
+            "multi-face bold should select the wider 700 face: normal={}, bold={}",
+            normal_layout.advance_width(),
+            bold_layout.advance_width()
+        );
+        assert_ne!(
+            normal_layout.signature.runs[0].font,
+            bold_layout.signature.runs[0].font
+        );
+
+        // Single-face static font renders at its native weight (no faux bold).
+        let single = service
+            .registry
+            .register(&mut service.fonts, regular)
+            .unwrap();
+        let single_normal = service
+            .prepare_rich(
+                &RichText::new().span(
+                    TextSpan::new("aaaa")
+                        .font(single.clone())
+                        .weight(FontWeight::NORMAL),
+                ),
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            )
+            .unwrap();
+        let single_bold = service
+            .prepare_rich(
+                &RichText::new().span(TextSpan::new("aaaa").font(single).weight(FontWeight::BOLD)),
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            )
+            .unwrap();
+        assert_eq!(single_normal.advance_width(), single_bold.advance_width());
+        assert_eq!(
+            single_normal.signature.runs[0].font,
+            single_bold.signature.runs[0].font
+        );
+        assert_eq!(
+            service.coverage(&single_normal).unwrap()[0].image.pixels(),
+            service.coverage(&single_bold).unwrap()[0].image.pixels()
+        );
     }
 }

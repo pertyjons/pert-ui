@@ -555,7 +555,7 @@ fn windows() -> Checked {
 
 /// A press that only closes a popover is refused, and the next click works.
 fn surfaces() -> Checked {
-    let mut ui = Runtime::new();
+    let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let (open, clicks) = (ui.signal(true), ui.signal(0));
     let count = clicks.clone();

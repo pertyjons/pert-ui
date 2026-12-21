@@ -143,7 +143,7 @@ impl Session {
 pub fn run(dir: PathBuf) -> Outcome {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir)?;
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(crate::noto_fonts());
     ui.set_viewport(Viewport::new(1200.0, 800.0, 1.0)?)?;
     let app = app::build(&mut ui, dir.clone())?;
     let mut s = Session {
@@ -735,7 +735,9 @@ fn close_admission(dir: PathBuf) -> Outcome {
     use pert_ui::windowing::WindowCloseAction;
     type Headless = HeadlessApp<Rc<DiagramApp>>;
     type Failure = Box<dyn std::error::Error>;
-    let mut app = crate::application(dir)?.headless()?;
+    let mut app = crate::application(dir)?
+        .fonts(crate::noto_fonts())
+        .headless()?;
     let main = app.main_window();
     let diagram = app.state().clone();
     let editor = diagram.editor.clone();

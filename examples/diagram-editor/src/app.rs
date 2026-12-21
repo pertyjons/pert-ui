@@ -207,7 +207,7 @@ pub fn export_png(diagram: &Diagram) -> Result<Vec<u8>, Box<dyn std::error::Erro
     use pert_ui::{CaptureRequest, CaptureTarget, ThemeMode, Viewport};
     let bounds = diagram.bounds().ok_or("the diagram is empty")?;
     let margin = 16.0;
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(crate::noto_fonts());
     ui.theme().set_mode(ThemeMode::Light)?;
     ui.set_viewport(Viewport::new(
         bounds.width() + 2.0 * margin,
@@ -463,7 +463,7 @@ impl Component for CommandStatusLine {
 
 #[test]
 fn queued_failure_reaches_the_status_line() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(crate::noto_fonts());
     let command = ui.register_command("Fail", CommandScope::Application, vec![], |_, _| {
         Err(RuntimeError::Exhausted)
     })?;

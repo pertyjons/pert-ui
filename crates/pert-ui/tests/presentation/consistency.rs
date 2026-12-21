@@ -13,7 +13,7 @@ use support::{colored, uses};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn runtime() -> Result<Runtime, Box<dyn std::error::Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 400.0, 1.0)?)?;
     Ok(ui)
 }
@@ -212,7 +212,7 @@ fn a_group_title_and_an_inline_placeholder_follow_their_bindings() -> TestResult
 #[test]
 fn every_divider_is_drawn_at_fractional_scales() -> TestResult {
     for scale in [0.75, 1.0, 1.25, 1.5, 1.75] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(200.0, 1200.0, scale)?)?;
         // Labels of differing line counts put the dividers on many phases of
         // the pixel grid.
@@ -266,7 +266,7 @@ fn controls_in_a_row_share_one_height_at_every_scale() -> TestResult {
     for density in [Density::Compact, Density::Standard, Density::Comfortable] {
         for scale in [0.75, 1.0, 1.125, 1.25, 1.375, 1.5, 1.75, 2.0, 2.5, 3.0] {
             for zoom in [0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0] {
-                let mut ui = Runtime::new();
+                let mut ui = crate::support::noto_runtime();
                 ui.theme().set_density(density)?;
                 ui.ui_settings().set_zoom(UiZoom::new(zoom)?)?;
                 ui.set_viewport(Viewport::new(1200.0, 200.0, scale)?)?;
@@ -333,7 +333,7 @@ fn a_filled_line_covers_whole_pixels_at_any_position() -> TestResult {
         }
     }
     for scale in [0.75, 1.0, 1.25, 1.5, 2.0] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(100.0, 100.0, scale)?)?;
         // The line at 59 ends on the clip edge; the last lies below the clip.
         let mut positions = vec![10.0, 10.25, 10.5, 10.75, 20.0, 20.5, 33.3, 59.0, 80.0];
@@ -365,7 +365,7 @@ fn a_filled_line_covers_whole_pixels_at_any_position() -> TestResult {
 #[test]
 fn a_tooltip_keeps_its_anchors_minimum_size() -> TestResult {
     let width = |wrapped: bool| -> Result<f32, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
         let button = Element::new("button", Button::new("OK", |_| Ok(())));
         let child = if wrapped {
@@ -584,7 +584,7 @@ fn every_wrapper_keeps_its_anchors_minimum_size() -> TestResult {
 fn controls_share_one_row_height_across_densities_and_scales() -> TestResult {
     for density in [Density::Compact, Density::Standard, Density::Comfortable] {
         for scale in [0.75, 1.0, 1.25, 1.5, 2.0] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(1200.0, 200.0, scale)?)?;
             ui.theme().set_density(density)?;
             let choices = || [Choice::new(0_u8, "Alpha"), Choice::new(1, "Beta")];
@@ -651,7 +651,7 @@ fn narrow_and_long_text_matrix_clips_every_control_within_its_bounds() -> TestRe
     let long = "Very long control caption that exceeds narrow widths";
     for density in [Density::Compact, Density::Standard, Density::Comfortable] {
         for width in [12.0_f32, 28.0, 64.0, 100.0] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(400.0, 900.0, 1.25)?)?;
             ui.theme().set_density(density)?;
             let choices = || [Choice::new(0_u8, long), Choice::new(1, "Beta")];
@@ -839,7 +839,7 @@ fn narrow_and_long_text_matrix_clips_every_control_within_its_bounds() -> TestRe
 fn state_matrix_paints_cleanly_across_controls_modes_and_densities() -> TestResult {
     for mode in [ThemeMode::Dark, ThemeMode::Light] {
         for density in [Density::Compact, Density::Standard, Density::Comfortable] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(900.0, 700.0, 1.0)?)?;
             ui.theme().set_mode(mode)?;
             ui.theme().set_density(density)?;
@@ -942,7 +942,7 @@ fn state_matrix_paints_cleanly_across_controls_modes_and_densities() -> TestResu
 #[test]
 fn ime_composition_underline_stays_visible_at_fractional_scales() -> TestResult {
     for scale in [0.75_f64, 1.0, 1.25, 1.5, 2.0] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, scale)?)?;
         let root = ui.mount_tree(TextField::new(ui.signal(String::from("abc"))).key("field"))?;
         ui.flush(ui.now())?;
@@ -973,7 +973,7 @@ fn ime_composition_underline_stays_visible_at_fractional_scales() -> TestResult 
 /// painting label glyphs on top of shortcut text.
 #[test]
 fn narrow_menu_clips_labels_before_shortcuts() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     // Narrow viewport forces the popup menu to clamp below the natural label + shortcut width.
     ui.set_viewport(Viewport::new(150.0, 200.0, 1.0)?)?;
     let mods = Modifiers {
@@ -1053,7 +1053,7 @@ fn narrow_menu_clips_labels_before_shortcuts() -> TestResult {
 #[test]
 fn narrow_inline_stepper_keeps_buttons_disjoint_and_inside_padding() -> TestResult {
     for width in [60.0_f32, 32.0] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(200.0, 120.0, 1.0)?)?;
         let root = ui.mount_tree(
             Container::new(
@@ -1121,7 +1121,7 @@ fn tool_window_divider_grip_aligns_symmetrically_across_scales() -> TestResult {
     for edge in [ToolEdge::Left, ToolEdge::Bottom] {
         let sideways = edge == ToolEdge::Left;
         for scale in [0.75_f64, 1.0, 1.25, 1.5, 2.0] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(401.0, 241.0, scale)?)?;
             let controller = ToolWindowController::new();
             ui.mount_tree(
@@ -1201,7 +1201,7 @@ fn tool_window_divider_grip_aligns_symmetrically_across_scales() -> TestResult {
 /// wheel input to its enclosing `ScrollArea` once it reaches its limit.
 #[test]
 fn nested_scroll_areas_pass_wheel_to_outer_at_limit() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let root = ui.mount_tree(
         ScrollArea::new(
@@ -1273,7 +1273,7 @@ fn nested_scroll_areas_pass_wheel_to_outer_at_limit() -> TestResult {
 /// custom palettes.
 #[test]
 fn progress_and_meter_separate_fill_from_outline_track() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 120.0, 1.0)?)?;
     let (mut endpoint, consumer) = series_bridge::<f32>(SeriesConfig::new(Capacity::new(8)?));
     let source = ui.series_source(consumer, Delivery::Polled);
@@ -1329,7 +1329,7 @@ fn progress_and_meter_separate_fill_from_outline_track() -> TestResult {
 /// the popup list height to fit all visible rows without clipping them.
 #[test]
 fn multi_select_and_quick_pick_popups_grow_for_taller_body_rows() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 500.0, 1.0)?)?;
     let big_body = ui
         .theme()
@@ -1367,7 +1367,7 @@ fn multi_select_and_quick_pick_popups_grow_for_taller_body_rows() -> TestResult 
     );
 
     // QuickPick with 3 rows: popup list must also exceed 3 * ControlHeight.
-    let mut ui2 = Runtime::new();
+    let mut ui2 = crate::support::noto_runtime();
     ui2.set_viewport(Viewport::new(480.0, 500.0, 1.0)?)?;
     let big_body2 = ui2
         .theme()
@@ -1466,7 +1466,7 @@ fn control_state_mappings_and_mounted_advisory_validation() -> TestResult {
     // Every built-in interactive control at Compact and Standard density has
     // zero validation advisories and zero errors.
     for density in [Density::Compact, Density::Standard] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(500.0, 500.0, 1.0)?)?;
         ui.theme().set_density(density)?;
         let choices = || [Choice::new(0_u8, "Alpha"), Choice::new(1, "Beta")];
@@ -1519,7 +1519,7 @@ fn control_state_mappings_and_mounted_advisory_validation() -> TestResult {
             details
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(120.0, 80.0, 1.0)?)?;
     ui.mount_tree(Column::new([Element::new("tiny", TinyUnnamed)]).key("col"))?;
     ui.flush(ui.now())?;

@@ -16,7 +16,7 @@ fn capture(ui: &mut Runtime, path: &[&str]) -> Checked<Capture> {
 /// A bordered panel beside a status text, with the same viewport, scale,
 /// theme, bundled fonts and clock every time.
 fn interface(border: ColorRole, status: &str) -> Checked<Runtime> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 120.0, 1.5)?)?;
     let panel = Container::new(Element::new("title", Label::new("Output")))
         .padding(12)

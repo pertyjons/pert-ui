@@ -225,7 +225,9 @@ fn software_presentation_captures_the_window_and_a_widget() -> Result<(), AppErr
 }
 
 fn capture_smoke(software: bool) -> Result<(), AppError> {
-    let mut app = App::new("pert-ui capture smoke", |_| Ok(())).size(Size::from([320, 240]))?;
+    let mut app = App::new("pert-ui capture smoke", |_| Ok(()))
+        .fonts(super::noto_fonts())
+        .size(Size::from([320, 240]))?;
     app.software = software;
     let mut running = Running::from(app.start()?);
     running.host.runtime.theme().set_mode(ThemeMode::Dark)?;

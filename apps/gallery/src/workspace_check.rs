@@ -241,6 +241,7 @@ pub(super) fn run(save: bool, path: &Path) -> Result<(), Box<dyn std::error::Err
         let _finish = ui.mount_tree(Element::new("restart-check", probe))?;
         Ok(())
     })
+    .fonts(crate::noto_fonts())
     .on_error(|_, _, _| ErrorAction::Exit)
     .run();
     watchdog.stop();
@@ -309,7 +310,7 @@ mod tests {
 
     #[test]
     fn a_hidden_restart_probe_reports_interruption_after_resume() {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 240.0, 1.0).unwrap())
             .unwrap();
         let capture = Capture::default();
@@ -338,7 +339,7 @@ mod tests {
     }
 
     fn mounted() -> Runtime {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         crate::gallery::Gallery::new()
             .unwrap()
             .mount(&mut ui)

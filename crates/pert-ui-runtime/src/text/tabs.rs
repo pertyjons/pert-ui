@@ -129,11 +129,12 @@ mod tests {
     const FIXTURE_SPACE: u32 = 1;
 
     /// A service hiding tabs, and the pre-fix reference that shapes through
-    /// the same boundary without the overrides.
+    /// the same boundary without the overrides, explicitly pinned to Noto.
     fn services() -> (TextService, TextService) {
-        let mut reference = TextService::new().unwrap();
+        let source = TextService::noto_source();
+        let mut reference = TextService::with_test_source(&source).unwrap();
         reference.hide_tabs = false;
-        (TextService::new().unwrap(), reference)
+        (TextService::with_test_source(&source).unwrap(), reference)
     }
     fn rich(
         service: &mut TextService,

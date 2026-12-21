@@ -44,7 +44,7 @@ use super::*;
 use pert_ui_widgets::{
     Column, Component, DrawError, Element, FillRule, Icon, ImageSampling, Label, Length, MaskImage,
     Painter, Path, Point, PointerEvent, PointerKind, QuarterTurn, RasterImage, ReadSignal, Rect,
-    RichText, Runtime, RuntimeError, ScrollArea, Shape, TextColor, TextRenderingMode, TextStyle,
+    RichText, RuntimeError, ScrollArea, Shape, TextColor, TextRenderingMode, TextStyle,
     UpdateContext, Viewport,
 };
 use pert_ui_widgets::{
@@ -130,7 +130,7 @@ fn case(
     exact: bool,
     paint: impl Fn(&mut Painter) -> Result<(), DrawError> + 'static,
 ) -> Result<Case, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(SIZE as f32, SIZE as f32, 1.0)?)?;
     ui.mount_tree(Element::new("fixture", Fixture(Box::new(paint))))?;
     ui.flush(std::time::Duration::ZERO)?;
@@ -147,7 +147,7 @@ fn tree(
     scale: f64,
     element: pert_ui_widgets::Element,
 ) -> Result<Case, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::from_physical(
         pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
         scale,
@@ -169,7 +169,7 @@ fn shapes(
     scale: f64,
     paint: impl Fn(&mut Painter) -> Result<(), DrawError> + 'static,
 ) -> Result<Case, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::from_physical(
         pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
         scale,
@@ -622,7 +622,7 @@ fn viewed_strokes() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
                     red,
                 )
             };
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(Viewport::from_physical(
                 PhysicalExtent::new(SIZE, SIZE),
                 scale,
@@ -1111,7 +1111,7 @@ fn text_mode_case(
     mode: TextRenderingMode,
     scale: f64,
 ) -> Result<Case, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::from_physical(
         pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
         scale,
@@ -1133,7 +1133,7 @@ fn text_mode_case(
 }
 
 fn rich_icon_case(name: &'static str, scale: f64) -> Result<Case, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::from_physical(
         pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
         scale,
@@ -2215,7 +2215,7 @@ fn linear(code: u8) -> f64 {
 /// Strict and theme gradients at the same position share only the stop upload.
 fn check_theme_ramp_identity(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui_widgets::{Gradient, IntoElement, PaintRole, ThemeMode, ThemePaint, ThemePoint};
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(64., 64., 1.)?)?;
     let stops = [(0., Color::ACCENT), (1., Color::WHITE)];
     let ramp = ThemePaint::linear(
@@ -2280,7 +2280,7 @@ fn theme_range_cases(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::
     };
     let mut cpu = pert_ui_cpu::CpuRenderer::new();
     for (dx, dy, large) in [(1. / 32768., 0., false), (20., 20., true)] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         let role = PaintRole::ButtonFrame;
         let theme = ui.theme();
         let mode = ThemeMode::Dark;
@@ -2375,7 +2375,7 @@ fn odd_width_readback(renderer: &mut Renderer) -> Result<(), Box<dyn std::error:
             "not offered"
         }
     );
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::from_physical(
         PhysicalExtent::new(width, height),
         1.0,
@@ -2681,7 +2681,7 @@ impl ApplicationHandler<Notice> for TextModeProbe {
             // prefix and the `;` after it; its tests pin the text.
             println!("Hardware: {:?}; text modes", gpu.adapter.get_info());
             for mode in [TextRenderingMode::LineMask, TextRenderingMode::PhaseLine] {
-                let mut ui = Runtime::new();
+                let mut ui = crate::noto_runtime();
                 ui.set_viewport(Viewport::new(800.0, 500.0, 1.0)?)?;
                 ui.ui_settings().set_text_rendering(mode)?;
                 let offset = ui.signal(0.0f32);
@@ -2737,7 +2737,7 @@ impl ApplicationHandler<Notice> for TextModeProbe {
                     percentile(&mut gpu_render, 95),
                 );
 
-                let mut scrolled = Runtime::new();
+                let mut scrolled = crate::noto_runtime();
                 scrolled.set_viewport(Viewport::new(800.0, 500.0, 1.0)?)?;
                 scrolled.ui_settings().set_text_rendering(mode)?;
                 scrolled.mount_tree(Element::new(

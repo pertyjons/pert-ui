@@ -301,6 +301,7 @@ fn three_surfaces(software: bool) -> Result<(), AppError> {
         *close_fill.borrow_mut() = Some(close_decision.clone());
         Ok((reported, close_decision))
     })
+    .fonts(super::noto_fonts())
     .on_window_error(|_, (reported, _), error| reported.borrow_mut().push(error.clone()))
     .on_close(|ui, (_, close_decision), window| {
         Ok(if *window == ui.primary_window() {
@@ -492,6 +493,7 @@ fn a_native_close_request_saves_the_focused_draft_before_the_policy() -> Result<
         *fill_parts.borrow_mut() = Some((field, text.clone()));
         Ok((recorded, text))
     })
+    .fonts(super::noto_fonts())
     .on_close(|_, (seen, text), _| {
         *seen.borrow_mut() = Some(text.get()?);
         Ok(NativeCloseAction::KeepOpen)

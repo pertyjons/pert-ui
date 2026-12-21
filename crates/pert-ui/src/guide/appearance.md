@@ -396,40 +396,60 @@ font notices. No installation, network request or system font discovery is neede
 
 A runtime's [`FontSource`] is chosen once when it starts via
 [`Runtime::with_fonts`] or `App::fonts` (defaulting to bundled Noto Sans and
-Noto Sans Mono). [`FontSource::fixed`] validates explicit body and monospace
-fonts up front with system discovery disabled, while [`FontSource::none`] starts
-with only the built-in icon font so an application can register and assign its
-own fonts during initialization (both [`FontRole::Body`] and
-[`FontRole::Monospace`] must be available after an `App` initializer returns).
+Noto Sans Mono). [`FontSource::fixed`] and [`FontSource::fixed_families`]
+validate explicit body and monospace fonts or multi-face families up front with
+system discovery disabled, while [`FontSource::none`] starts with only the
+built-in icon font so an application can register and assign its own fonts
+during initialization (both [`FontRole::Body`] and [`FontRole::Monospace`] must
+be available after an `App` initializer returns).
 
 A runtime owns registrations. [`FontData::from_static`] borrows embedded bytes;
 [`FontData::from_owned`] takes bytes loaded by the application. Single-face TTF/OTF
-outline fonts are supported, including variable fonts at default axes. Collections,
-web fonts and color-only glyphs are unsupported. Registration validates before
-changing defaults and returns stable UI-local [`FontId`]s. Equal internal font names
-do not overwrite earlier registrations. Up to [`FontManager::MAX_CUSTOM_FONTS`]
-custom registrations of at most [`FontData::MAX_BYTES`] each are admitted, within
-the [`FontManager::MAX_TOTAL_BYTES`] total including initial source fonts and
-the built-in icon font.
+outline fonts are supported, including variable fonts (their `wght` axis follows
+[`FontWeight`]; other variation axes remain at their defaults). Collections,
+web fonts and color-only glyphs are unsupported. [`FontManager::register`]
+registers one exact face and returns a stable UI-local [`FontId`] (for exact-face
+[`TextSpan::font`] spans and [`FontManager::icon_glyph`]);
+[`FontManager::register_family`] atomically registers an immutable multi-face
+family of faces with distinct `(weight, width, style)` attributes and returns a
+[`FontFamilyId`] (for [`FontRole`] defaults and [`TextSpan::font_family`]).
+Equal internal font names do not overwrite earlier registrations, and a failed
+registration leaves the registry unchanged. Up to
+[`FontManager::MAX_CUSTOM_FAMILIES`] custom families and
+[`FontManager::MAX_CUSTOM_FACES`] custom faces of at most
+[`FontData::MAX_BYTES`] each are admitted, within the
+[`FontManager::MAX_TOTAL_BYTES`] unique-byte total that includes initial source
+fonts and the built-in icon font (counting shared [`FontData`] backing buffers
+once).
 
 This complete example registers a separate copy of the bundled monospace font;
 an application can substitute its own [`FontData`] without changing the other calls:
 
 ```rust
-use pert_ui::{FontData, FontRole, Runtime};
+use pert_ui::{FontData, FontFamilyId, FontRole, FontSource, Runtime};
 
-let ui = Runtime::new();
+let source = FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?;
+let ui = Runtime::with_fonts(source);
 let fonts = ui.fonts();
-let alternate = fonts.register(FontData::bundled(FontRole::Monospace))?;
+let alternate = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
 fonts.set_default(FontRole::Body, alternate.clone())?;
-assert_eq!(fonts.default_font(FontRole::Heading)?, alternate);
+assert_eq!(
+    fonts.default_font(FontRole::Heading)?,
+    FontFamilyId::from(alternate)
+);
 fonts.reset_default(FontRole::Body)?;
-# Ok::<(), pert_ui::RuntimeError>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 Heading inherits Body until separately overridden. Explicit segment fonts take
-precedence over roles. Ordinary text then falls back to the original bundled text
-fonts; remaining missing characters use the missing-glyph mark. Literal tabs
+precedence over roles. Ordinary text then falls back to the runtime's initial
+font source families (its body and monospace families, or an empty fallback list
+under [`FontSource::none`]); registering custom fonts or assigning role defaults
+does not append them to the fallback list. Remaining missing characters use the
+missing-glyph mark. Literal tabs
 are non-printing with their shaped advance and original Unicode analysis, not
 aligned tab stops. A registered font's mixed tab/printable ligature keeps its
 inseparable ink; [`TextLayout`] documents that exception and extent behavior. Registration alone
@@ -455,18 +475,41 @@ reactive rich content. Text fields continue to edit plain strings.
 Use `TextStyle::Micro` for compact labels or `TextStyle::MonospaceMicro`
 for compact numeric text. Both follow `MetricRole::MicroSize`, initially 10
 logical pixels across densities. A rich span's `style` sets its live font role
-and size together. A subsequent `font_role` or `size` replaces that property.
+and size together while preserving tint and weight. A subsequent `font_role`,
+`size` or `weight` replaces that property.
+
+Use [`FontWeight`] (validated finite weights in `1.0..=1000.0`, with named
+constants such as `FontWeight::NORMAL`, `FontWeight::SEMIBOLD` and
+`FontWeight::BOLD`) and [`TextFormat`] to set whole-text weight across
+[`Label::weight`], [`Label::format`], [`SelectableText::weight`],
+[`SelectableText::format`] and every custom text preparation entry point
+(`MeasureContext::{text, rich_text, fitted_text, paragraph}`,
+`Painter::{text, rich_text}` and `EventContext::{text, paragraph}`).
+`TextFormat::with_style` (and `Label::style` / `SelectableText::style`) replaces
+the base [`TextStyle`] while preserving explicit overrides such as weight.
+Variable fonts interpolate along their `wght` axis (clamping valid weights
+outside the font's axis extent, such as `1000` on Noto Sans's `100..=900`
+axis), multi-face static families select an available face using CSS-style
+weight matching, and single-face static fonts without a `wght` axis render at
+their native weight (no synthetic faux bold). Inline and slot icons are
+unaffected by text weight.
+Because weight changes can alter glyph advances and line wrapping, reserve
+column widths or row heights in layout where adjacent controls must not shift.
 
 ```rust
-use pert_ui::{Button, ColorRole, Column, Element, FontRole, Icon, Label,
+use pert_ui::{Button, ColorRole, Column, Element, FontData, FontRole, FontSource, Icon, Label,
               RichText, Runtime, TextSpan, Viewport};
 use std::time::Duration;
 
-let mut ui = Runtime::new();
+let source = FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?;
+let mut ui = Runtime::with_fonts(source);
 ui.set_viewport(Viewport::new(400.0, 160.0, 1.25)?)?;
 let mono = ui.fonts().default_font(FontRole::Monospace)?;
 let title = RichText::new().icon(Icon::Settings).gap().text("Settings ")
-    .span(TextSpan::new("42.00").style(pert_ui::TextStyle::Micro).font(mono).color_role(ColorRole::Warning));
+    .span(TextSpan::new("42.00").style(pert_ui::TextStyle::Micro).font_family(mono).color_role(ColorRole::Warning));
 ui.mount_tree(Element::new("content", Column::new([
     Element::new("title", Label::new(title)),
     Element::new("save", Button::new("Save", |_| Ok(())).leading_icon(Icon::Save)),

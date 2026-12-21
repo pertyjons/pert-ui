@@ -40,7 +40,7 @@ pub fn offset(ui: &Runtime, from: &[&str], to: &[&str]) -> Checked<Result<[f32; 
 }
 
 pub fn check() -> Checked {
-    let mut ui = Runtime::new();
+    let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
     let view = ZoomController::new(&ui);
     let mut fields = Vec::new();

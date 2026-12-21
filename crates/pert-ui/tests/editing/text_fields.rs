@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 use support::{find, frame};
 
 fn setup(text: &str, multi: bool) -> (Runtime, WidgetId, Signal<String>) {
-    let mut ui = Runtime::new();
+    let mut ui = support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(text.to_owned());
@@ -1547,7 +1547,7 @@ fn a_refused_commit_or_paste_ends_the_composition_it_interrupts() {
 #[test]
 fn a_written_value_past_a_preparation_limit_keeps_the_last_valid_text() {
     for (width, scale) in [(320.0, 1.0), (800.0, 2.0)] {
-        let mut ui = Runtime::new();
+        let mut ui = support::noto_runtime();
         ui.set_viewport(Viewport::new(width, 600.0, scale).unwrap())
             .unwrap();
         let value = ui.signal("previous".to_owned());

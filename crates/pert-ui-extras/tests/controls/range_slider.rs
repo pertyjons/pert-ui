@@ -8,7 +8,7 @@ fn prices(a: i32, b: i32) -> SliderRange {
     SliderRange::stepped(0, 100, a, b, NonZeroU32::MIN).unwrap()
 }
 fn setup(range: SliderRange) -> (Runtime, Signal<SliderRange>, Signal<bool>, WidgetId) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(216., 50., 1.).unwrap())
         .unwrap();
     let value = ui.signal(range);
@@ -253,7 +253,7 @@ fn midpoint_at_maximum_moves_the_start_and_shift_moves_the_pair() {
 
 #[test]
 fn same_source_keeps_the_preview_while_escape_and_rebinding_cancel_it() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 200., 1.).unwrap())
         .unwrap();
     let first = ui.signal(prices(20, 60));
@@ -340,7 +340,7 @@ fn narrow_track_fits_the_thumbs_and_skips_an_empty_selection() {
 
 #[test]
 fn external_edits_reuse_bounds_step_origin_and_gap_atomically() {
-    let ui = Runtime::new();
+    let ui = crate::noto_runtime();
     let initial = SliderRange::stepped(-3, 97, 2, 22, NonZeroU32::new(5).unwrap())
         .unwrap()
         .with_minimum_gap(10.)
@@ -397,7 +397,7 @@ fn external_edits_reuse_bounds_step_origin_and_gap_atomically() {
 
 #[test]
 fn tooltip_and_semantics_follow_format_changes_during_capture() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400., 160., 1.).unwrap())
         .unwrap();
     let initial = SliderRange::continuous(0., 1., 0.125, 0.625).unwrap();
@@ -490,7 +490,7 @@ fn tooltip_and_semantics_follow_format_changes_during_capture() {
 
 #[test]
 fn formatting_never_reopens_a_dismissed_or_cancelled_preview() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400., 160., 1.).unwrap())
         .unwrap();
     let value = ui.signal(prices(20, 60));

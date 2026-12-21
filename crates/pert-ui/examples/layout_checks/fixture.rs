@@ -100,10 +100,21 @@ pub struct Fixture {
     _host: ParameterHost<f32>,
 }
 
+/// Explicit bundled Noto font source for deterministic layout check sessions.
+pub fn noto_runtime() -> Runtime {
+    Runtime::with_fonts(
+        pert_ui::FontSource::fixed(
+            pert_ui::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    )
+}
+
 impl Fixture {
     /// Mounts the interface without laying it out.
     pub fn mounted(cover: Cover) -> Checked<Self> {
-        let mut ui = Runtime::new();
+        let mut ui = noto_runtime();
         ui.set_viewport(Viewport::new(640.0, 400.0, 1.0)?)?;
         let (level, host) = ui.parameter(
             ParameterId::new(1, 1, "level")?,

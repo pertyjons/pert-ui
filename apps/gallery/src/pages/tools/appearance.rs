@@ -6,7 +6,7 @@ use crate::card::Beside;
 use crate::gallery::{label, panel, wide_page};
 use diagrams::Diagram;
 use pert_ui::{
-    AppError, Density, FontId, FontRole, OpaqueColor, Palette, ThemeMetrics, component::*,
+    AppError, Density, FontFamilyId, FontRole, OpaqueColor, Palette, ThemeMetrics, component::*,
     prelude::*,
 };
 
@@ -523,10 +523,14 @@ enum Typeface {
 /// Keeps the selectors equal to the default fonts, which other pages change too,
 /// by subscribing directly to [`pert_ui::FontManager::default_font_binding`].
 struct FollowFonts {
-    faces: Vec<(ReadSignal<Option<FontId>>, FontId, Signal<Typeface>)>,
-    sans: FontId,
-    mono: FontId,
-    seen: Vec<Option<FontId>>,
+    faces: Vec<(
+        ReadSignal<Option<FontFamilyId>>,
+        FontFamilyId,
+        Signal<Typeface>,
+    )>,
+    sans: FontFamilyId,
+    mono: FontFamilyId,
+    seen: Vec<Option<FontFamilyId>>,
     notifier: Option<Notifier>,
     content: Option<Element>,
 }
@@ -536,7 +540,7 @@ impl Component for FollowFonts {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let notifier = self.notifier.get_or_insert_with(|| cx.notifier());
-        let now: Vec<Option<FontId>> = self
+        let now: Vec<Option<FontFamilyId>> = self
             .faces
             .iter()
             .map(|(binding, ..)| cx.read_paint(binding))
@@ -804,7 +808,7 @@ mod tests {
     #[test]
     fn each_measurement_repaints_its_own_diagram() {
         for &(_, diagram, roles) in METRIC_SECTIONS {
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(pert_ui::Viewport::new(360., 120., 1.).unwrap())
                 .unwrap();
             ui.mount_tree(diagram.key("diagram")).unwrap();
@@ -834,7 +838,7 @@ mod tests {
     #[test]
     fn metric_diagrams_paint_at_the_editor_limits() {
         for &(_, diagram, roles) in METRIC_SECTIONS {
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(pert_ui::Viewport::new(204., 120., 1.25).unwrap())
                 .unwrap();
             ui.mount_tree(diagram.key("diagram")).unwrap();

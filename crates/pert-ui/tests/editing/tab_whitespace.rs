@@ -30,7 +30,7 @@ impl Clipboard for MemoryClipboard {
 }
 
 fn area(text: &str) -> (Runtime, WidgetId, Signal<String>) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(text.to_owned());
@@ -139,7 +139,7 @@ fn a_text_area_edits_copies_and_inspects_literal_tabs_as_canonical_bytes() {
 
 #[test]
 fn keyboard_tab_moves_focus_between_text_areas_without_inserting_a_tab() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 320.0, 1.0).unwrap())
         .unwrap();
     let first = ui.signal("a\tb".to_owned());
@@ -169,7 +169,7 @@ fn keyboard_tab_moves_focus_between_text_areas_without_inserting_a_tab() {
 /// Renders an unfocused monospace TextArea holding `value` on the CPU.
 #[cfg(feature = "cpu")]
 fn rendered(value: &str) -> FrameImage {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(160.0, 60.0, 2.0).unwrap())
         .unwrap();
     let signal = ui.signal(value.to_owned());
@@ -233,7 +233,7 @@ fn a_full_text_area_of_tab_separated_columns_paints_and_edits() {
 
 /// A focused monospace TextArea `width` logical pixels wide, holding `text`.
 fn narrow(text: &str, width: f32) -> (Runtime, WidgetId) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 200.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(text.to_owned());
@@ -524,7 +524,7 @@ fn a_narrow_right_to_left_text_area_keeps_its_hanging_tab_in_the_extent_of_a_spa
 #[test]
 fn right_to_left_selectable_text_selects_at_fixed_points_after_the_origin_moved() {
     let value = "\u{627}\u{628}\u{62c}\u{62f}\t\u{647}\u{648}\u{632}\u{62d}\t\u{637}\u{64a}";
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(38.0, 200.0, 1.0).unwrap())
         .unwrap();
     let signal = ui.signal(value.to_owned());

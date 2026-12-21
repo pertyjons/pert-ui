@@ -1115,7 +1115,7 @@ fn title_gradient_keeps_forty_logical_pixels_on_resize_and_clip()
 -> Result<(), Box<dyn std::error::Error>> {
     for themed in [false, true] {
         for scale in [1., 1.25, 2.] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(640., 200., scale)?)?;
             let black = Color::from_srgb8(0, 0, 0, 255);
             let paint = Gradient::linear(

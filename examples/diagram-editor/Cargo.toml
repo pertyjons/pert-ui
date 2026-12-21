@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 # `cpu` renders the PNG export without a window.
 pert-ui = { workspace = true, features = ["desktop", "cpu"] }
+pert-ui-noto.workspace = true
 
 [lints]
 workspace = true

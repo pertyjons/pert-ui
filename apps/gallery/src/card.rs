@@ -550,7 +550,7 @@ mod tests {
     #[test]
     fn a_sheet_gives_every_card_the_same_width_up_to_its_limit() {
         for (window, expected) in [(500.0, 500.0), (1500.0, PAGE_WIDTH)] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(Viewport::new(window, 400.0, 1.0).unwrap())
                 .unwrap();
             let cards = ["a", "b"].map(|key| Group::new(label("body", key)).key(key));
@@ -572,7 +572,7 @@ mod tests {
             "First sentence. Second one. {}Final remark.",
             "More about it. ".repeat(20)
         );
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
             .unwrap();
         let root = ui

@@ -9,7 +9,7 @@ fn draw(ui: &mut Runtime) -> DisplayList {
 }
 #[test]
 fn zoom_and_native_dpi_compose_and_noop_changes_settle() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.5).unwrap())
         .unwrap();
     let root = ui
@@ -64,7 +64,7 @@ fn zoom_validation_and_steps_do_not_silently_clamp_external_values() {
 }
 #[test]
 fn zoom_cancels_a_pressed_button_without_activation_and_keeps_focus() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let clicks = Rc::new(Cell::new(0));
@@ -101,7 +101,7 @@ fn zoom_cancels_a_pressed_button_without_activation_and_keeps_focus() {
 }
 #[test]
 fn zoom_cancels_split_preview_and_preserves_preferred_sizing() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(408.0, 200.0, 1.0).unwrap())
         .unwrap();
     let split = ui
@@ -193,7 +193,7 @@ impl Component for CaptureProbe {
 #[test]
 fn nonfocusable_capture_cancels_once_on_last_release_even_outside_and_with_coalesced_settings() {
     for zoom in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
             .unwrap();
         let armed = Rc::new(Cell::new(false));
@@ -248,7 +248,7 @@ fn nonfocusable_capture_cancels_once_on_last_release_even_outside_and_with_coale
 }
 #[test]
 fn failed_leave_keeps_scaled_coordinates_and_does_not_repeat_cancellation() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let cancels = Rc::new(Cell::new(0));
@@ -295,7 +295,7 @@ fn failed_leave_keeps_scaled_coordinates_and_does_not_repeat_cancellation() {
 }
 #[test]
 fn cancellation_callback_zoom_writes_coalesce_without_double_rescaling() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let cancels = Rc::new(Cell::new(0));
@@ -330,7 +330,7 @@ fn cancellation_callback_zoom_writes_coalesce_without_double_rescaling() {
 }
 #[test]
 fn pending_zoom_cancels_keyboard_activation_before_last_key_release() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     let clicks = Rc::new(Cell::new(0));
@@ -371,7 +371,7 @@ impl Component for UnwrappedLine {
 }
 #[test]
 fn zoom_lowers_only_the_font_raster_scale_so_a_long_line_can_cross_the_raster_side() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let width = Rc::new(Cell::new(0.0));

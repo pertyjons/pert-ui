@@ -38,7 +38,7 @@ fn mount(
     text: &str,
     build: impl FnOnce(Signal<String>) -> Element,
 ) -> Field {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 200.0, scale).unwrap())
         .unwrap();
     let value = ui.signal(text.to_owned());
@@ -647,7 +647,7 @@ fn a_read_only_text_area_shows_its_selection_fill_over_hanging_whitespace() {
 #[test]
 fn resizing_restyling_and_rescaling_keep_the_pinned_caret_visible() {
     for scale in SCALES {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(62.0, 200.0, scale).unwrap())
             .unwrap();
         let value = ui.signal("aaaa bbbb cccc".to_owned());

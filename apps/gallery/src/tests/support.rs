@@ -7,7 +7,7 @@ use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
 pub(super) fn mounted() -> (Runtime, WidgetId) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     // App initializes before the native viewport exists.
     let root = Gallery::new().unwrap().mount(&mut ui).unwrap();
     assert!(

@@ -3,9 +3,9 @@ use super::support::{find, mounted, open, press, settle};
 use pert_ui::testing::Driver;
 use pert_ui::{
     Color, Column, Component, Container, DisplayList, DrawCommand, DrawError, Element, FrameImage,
-    Icon, KeyCode, Label, MaskImage, Painter, Point, PointerKind, Rect, RichText, Runtime,
-    RuntimeError, ScrollArea, Size, TextColor, TextRenderingMode, TextStyle, UpdateContext,
-    Viewport, cpu::CpuRenderer,
+    Icon, KeyCode, Label, MaskImage, Painter, Point, PointerKind, Rect, RichText, RuntimeError,
+    ScrollArea, Size, TextColor, TextRenderingMode, TextStyle, UpdateContext, Viewport,
+    cpu::CpuRenderer,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -78,7 +78,7 @@ impl Component for LongText {
 #[test]
 fn phase_line_accepts_text_at_line_mask_raster_limit() -> TestResult<()> {
     let paints = |count, mode| -> TestResult<bool> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 80.0, 1.0)?)?;
         ui.ui_settings().set_text_rendering(mode)?;
         ui.mount_tree(Element::new("long", LongText(count)))?;
@@ -130,7 +130,7 @@ impl Component for PaintCounter {
 #[test]
 fn phase_line_reuses_local_commands_after_whole_pixel_scroll() -> TestResult<()> {
     let count = Rc::new(Cell::new(0));
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     ui.ui_settings()
         .set_text_rendering(TextRenderingMode::PhaseLine)?;
@@ -245,7 +245,7 @@ fn inline_icon_tracks_text_across_pixel_phases_and_zoom() -> TestResult<()> {
                 for physical_y in [10.0, 10.25, 10.5, 10.75] {
                     let mut centers = Vec::new();
                     for mode in [TextRenderingMode::LineMask, TextRenderingMode::PhaseLine] {
-                        let mut ui = Runtime::new();
+                        let mut ui = crate::noto_runtime();
                         ui.set_viewport(Viewport::new(300.0, 70.0, scale)?)?;
                         ui.ui_settings().set_text_rendering(mode)?;
                         ui.mount_tree(Element::new(
@@ -305,7 +305,7 @@ fn inline_icon_tracks_text_across_pixel_phases_and_zoom() -> TestResult<()> {
 
 #[test]
 fn live_text_modes_change_coverage_without_adding_commands() -> TestResult<()> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 70.0, 1.0)?)?;
     ui.mount_tree(Element::new("text", LiveText))?;
     ui.flush(ui.now())?;
@@ -358,7 +358,7 @@ fn phase_modes_keep_vertical_ink_aligned_with_line_mask() -> TestResult<()> {
         let mut previous: Option<Vec<f64>> = None;
         for physical_y in [10.0, 10.25, 10.5, 10.75, 11.0] {
             let y = physical_y / scale;
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(Viewport::new(400.0, 70.0, scale as f64)?)?;
             ui.mount_tree(Element::new("text", PhaseProbeText(y)))?;
             ui.flush(ui.now())?;
@@ -397,7 +397,7 @@ fn phase_line_repaints_when_scroll_changes_physical_origin() -> TestResult<()> {
     // Vertical fractional scrolling snaps Y to whole physical pixels and reuses
     // the same crisp Y=0 phase mask; horizontal fractional scrolling picks a
     // distinct quarter-pixel X-phase mask while keeping integer placement.
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 100.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "scroll",

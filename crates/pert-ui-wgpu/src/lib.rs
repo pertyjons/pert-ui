@@ -6,6 +6,17 @@ compile_error!(
 );
 
 #[cfg(test)]
+pub(crate) fn noto_runtime() -> pert_ui_runtime::Runtime {
+    pert_ui_runtime::Runtime::with_fonts(
+        pert_ui_runtime::FontSource::fixed(
+            pert_ui_runtime::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui_runtime::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    )
+}
+
+#[cfg(test)]
 mod cpu_parity;
 mod gradients;
 mod layers;
@@ -1820,8 +1831,8 @@ mod tests {
     #[test]
     fn coverage_shadows_are_refused_until_lowered() -> Result<(), Box<dyn std::error::Error>> {
         use pert_ui_runtime::{
-            Color, Component, DrawError, Length, MaskImage, Painter, Rect, Runtime, RuntimeError,
-            Shadow, UpdateContext, Viewport,
+            Color, Component, DrawError, Length, MaskImage, Painter, Rect, RuntimeError, Shadow,
+            UpdateContext, Viewport,
         };
         struct Glow;
         impl Component for Glow {
@@ -1835,7 +1846,7 @@ mod tests {
                 Ok(())
             }
         }
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.mount_tree(Element::new("glow", Glow))?;
         ui.set_viewport(Viewport::new(40.0, 40.0, 1.0)?)?;
         ui.flush(std::time::Duration::ZERO)?;
@@ -1950,7 +1961,7 @@ mod tests {
         );
     }
     use pert_ui_runtime::{
-        Component, DrawError, Painter, Rect, Runtime, RuntimeError, UpdateContext, Viewport,
+        Component, DrawError, Painter, Rect, RuntimeError, UpdateContext, Viewport,
     };
 
     #[test]
@@ -2016,7 +2027,7 @@ mod tests {
                 Ok(())
             }
         }
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.mount_tree(Element::new("turned", Turned))?;
         ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
         ui.flush(std::time::Duration::ZERO)?;
@@ -2061,7 +2072,7 @@ mod tests {
             }
         }
         let image = |byte| RasterImage::from_srgba8(1, 1, vec![byte, byte, byte, 255]);
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.mount_tree(Element::new("images", Images(image(10)?, image(20)?)))?;
         ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
         ui.flush(std::time::Duration::ZERO)?;
@@ -2110,7 +2121,7 @@ mod tests {
                 Ok(())
             }
         }
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.mount_tree(Element::new("huge", Huge))?;
         ui.set_viewport(Viewport::new(100.0, 100.0, 1.25)?)?;
         ui.flush(std::time::Duration::ZERO)?;

@@ -389,7 +389,7 @@ mod tests {
     use super::*;
     use crate::retained::RetainedGeometry;
     use pert_ui_runtime::{
-        Component, Corner, CornerPosition, DrawError, Element, Length, Painter, Point, Runtime,
+        Component, Corner, CornerPosition, DrawError, Element, Length, Painter, Point,
         RuntimeError, Shape, ShapePrepareError, ShapeStyle, UpdateContext, Viewport,
     };
 
@@ -412,7 +412,7 @@ mod tests {
         scale: f64,
         paint: impl Fn(&mut Painter) -> Result<(), DrawError> + 'static,
     ) -> Result<DisplayList, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(width, height, scale)?)?;
         ui.mount_tree(Element::new("scene", Drawn(Box::new(paint))))?;
         ui.flush(std::time::Duration::ZERO)?;

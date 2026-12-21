@@ -23,7 +23,7 @@ pub enum ParagraphDirection {
 #[derive(Clone, Hash, PartialEq, Eq)]
 struct ShapeKey {
     font: usize,
-    style: crate::TextStyle,
+    format: crate::TextFormat,
     size: u32,
     scale: u64,
     width: Option<u32>,
@@ -144,11 +144,14 @@ impl TextService {
         {
             return Err(TextError::Geometry.into());
         }
-        let role = request.style.font_role();
+        let role = request.format.style().font_role();
         request.reads.set(request.reads.get() | role.mask());
         let cache_key = ShapeKey {
-            font: self.registry.default_index(role).ok_or(TextError::NoFont)?,
-            style: request.style,
+            font: self
+                .registry
+                .default_family_index(role)
+                .ok_or(TextError::NoFont)?,
+            format: request.format,
             size: request.font_size.to_bits(),
             scale: scale.to_bits(),
             width: request.width.map(f32::to_bits),
@@ -642,7 +645,7 @@ mod tests {
     }
     #[test]
     fn visible_clusters_follow_wrapping_and_bidi_selection() -> Result<(), RuntimeError> {
-        let mut ui = Runtime::new();
+        let mut ui = Runtime::with_fonts(TextService::noto_source());
         let id = ui.mount_tree(Element::new("root", Empty))?;
         ui.event(&id, |cx| -> Result<(), RuntimeError> {
             let text = "abc אבג abc אבג abc אבג";
@@ -674,7 +677,7 @@ mod tests {
 
     #[test]
     fn oversized_paragraph_is_selectable_and_tiles_are_cropped() -> Result<(), RuntimeError> {
-        let mut ui = Runtime::new();
+        let mut ui = Runtime::with_fonts(TextService::noto_source());
         let id = ui.mount_tree(Element::new("root", Empty))?;
         ui.event(&id, |cx| -> Result<(), RuntimeError> {
             let content = "H".repeat(TextEditError::MAX_TEXT_BYTES);

@@ -1773,6 +1773,7 @@ dependencies = [
  "arboard",
  "image",
  "pert-ui-cpu",
+ "pert-ui-noto",
  "pert-ui-runtime",
  "pert-ui-wgpu",
  "pert-ui-widgets",
@@ -1798,6 +1799,7 @@ dependencies = [
 name = "pert-ui-cpu"
 version = "0.3.183"
 dependencies = [
+ "pert-ui-noto",
  "pert-ui-runtime",
  "pert-ui-scene",
  "pert-ui-widgets",
@@ -1817,6 +1819,7 @@ name = "pert-ui-example-diagram-editor"
 version = "0.3.183"
 dependencies = [
  "pert-ui",
+ "pert-ui-noto",
 ]
 
 [[package]]
@@ -1824,6 +1827,7 @@ name = "pert-ui-example-interval-editor"
 version = "0.3.183"
 dependencies = [
  "pert-ui",
+ "pert-ui-noto",
 ]
 
 [[package]]
@@ -1831,6 +1835,7 @@ name = "pert-ui-example-inventory"
 version = "0.3.183"
 dependencies = [
  "pert-ui",
+ "pert-ui-noto",
 ]
 
 [[package]]
@@ -1838,6 +1843,7 @@ name = "pert-ui-example-live-mixer"
 version = "0.3.183"
 dependencies = [
  "pert-ui",
+ "pert-ui-noto",
 ]
 
 [[package]]
@@ -1845,6 +1851,7 @@ name = "pert-ui-example-log-explorer"
 version = "0.3.183"
 dependencies = [
  "pert-ui",
+ "pert-ui-noto",
 ]
 
 [[package]]
@@ -1853,6 +1860,7 @@ version = "0.3.183"
 dependencies = [
  "pert-ui",
  "pert-ui-extras",
+ "pert-ui-noto",
 ]
 
 [[package]]
@@ -1861,6 +1869,7 @@ version = "0.3.183"
 dependencies = [
  "pert-ui",
  "pert-ui-extras",
+ "pert-ui-noto",
  "unicode-segmentation",
 ]
 
@@ -1869,6 +1878,7 @@ name = "pert-ui-example-tone-curve"
 version = "0.3.183"
 dependencies = [
  "pert-ui",
+ "pert-ui-noto",
 ]
 
 [[package]]
@@ -1877,6 +1887,7 @@ version = "0.3.183"
 dependencies = [
  "icu_properties",
  "pert-ui",
+ "pert-ui-noto",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1889,6 +1900,7 @@ version = "0.3.183"
 dependencies = [
  "pert-ui",
  "pert-ui-extras",
+ "pert-ui-noto",
 ]
 
 [[package]]
@@ -1896,6 +1908,7 @@ name = "pert-ui-native-checks"
 version = "0.3.183"
 dependencies = [
  "pert-ui",
+ "pert-ui-noto",
  "pert-ui-wgpu",
  "serde_json",
  "winit",
@@ -1936,6 +1949,7 @@ name = "pert-ui-wgpu"
 version = "0.3.183"
 dependencies = [
  "pert-ui-cpu",
+ "pert-ui-noto",
  "pert-ui-runtime",
  "pert-ui-scene",
  "pert-ui-widgets",

@@ -1,6 +1,6 @@
 //! UI-local font mutation and layout/paint dependency notifications.
 use super::*;
-use crate::{FontData, FontId, FontRole, Icon, IconGlyph, TextError};
+use crate::{FontData, FontFamilyId, FontId, FontRole, Icon, IconGlyph, TextError};
 
 #[derive(Default)]
 pub(super) struct FontSubscribers(pub BTreeMap<u64, Weak<Node>>);
@@ -54,20 +54,31 @@ impl std::fmt::Debug for FontManager {
     }
 }
 impl FontManager {
-    /// The most custom fonts one runtime admits: 256. Initial source fonts and
-    /// the built-in icon font do not count; registrations are never removed, so
-    /// the budget lasts until shutdown.
-    pub const MAX_CUSTOM_FONTS: usize = 256;
-    /// The most font bytes one runtime holds: 64 MiB, including initial source
-    /// fonts and the built-in icon font. Registrations are never removed, so
-    /// the budget lasts until shutdown.
+    /// The most custom font families one runtime admits: 256. Initial source
+    /// families and the built-in icon family do not count; registrations are
+    /// never removed, so the budget lasts until shutdown.
+    pub const MAX_CUSTOM_FAMILIES: usize = 256;
+    /// The most custom font faces one runtime admits across all custom
+    /// registrations: 1024. Initial source faces and the built-in icon face do
+    /// not count; registrations are never removed, so the budget lasts until
+    /// shutdown.
+    pub const MAX_CUSTOM_FACES: usize = 1024;
+    /// The most unique font bytes one runtime retains: 64 MiB, including initial
+    /// source fonts and the built-in icon font. Shared [`FontData`] backing
+    /// buffers (cloned [`FontData`] values or repeated [`FontData::from_static`]
+    /// calls over the same slice) are counted once. Registrations are never
+    /// removed, so the budget lasts until shutdown.
     pub const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
-    /// Registers a single-face TTF/OTF under a unique internal name. Variable fonts
-    /// use default axes. Does not change defaults or schedule a frame.
-    /// At most [`Self::MAX_CUSTOM_FONTS`] custom registrations of at most
-    /// [`FontData::MAX_BYTES`] each are admitted, within the
-    /// [`Self::MAX_TOTAL_BYTES`] total that includes initial source fonts and
-    /// the built-in icon font.
+    /// Registers one single-face TTF/OTF outline font as an exact face (with its
+    /// own single-face family). Variable fonts follow the requested
+    /// [`FontWeight`](crate::FontWeight) on their `wght` axis (other variation
+    /// axes remain at their defaults); exact-face selection never switches to a
+    /// sibling face. Does not change defaults, fallback or schedule a frame.
+    ///
+    /// At most [`Self::MAX_CUSTOM_FAMILIES`] custom families and
+    /// [`Self::MAX_CUSTOM_FACES`] custom faces of at most [`FontData::MAX_BYTES`]
+    /// each are admitted, within the [`Self::MAX_TOTAL_BYTES`] unique-byte total
+    /// that includes initial source fonts and the built-in icon font.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down, and
@@ -76,8 +87,8 @@ impl FontManager {
     /// [`RuntimeError::Font`] with
     /// [`FontError::InvalidData`](crate::FontError::InvalidData) for data that is not a
     /// readable single-face outline font, and
-    /// [`FontError::TooLarge`](crate::FontError::TooLarge) beyond a font-count or data
-    /// limit.
+    /// [`FontError::TooLarge`](crate::FontError::TooLarge) beyond a family-count,
+    /// face-count or byte limit.
     pub fn register(&self, data: FontData) -> Result<FontId, RuntimeError> {
         let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
         shared.writable()?;
@@ -85,23 +96,64 @@ impl FontManager {
             .text
             .with_service(|s| Ok(s.registry.register(&mut s.fonts, data)?))
     }
-    /// Returns the currently resolved font for a semantic role without subscribing.
+    /// Atomically registers an immutable font family of one or more single-face
+    /// TTF/OTF outline fonts under one internal family name.
+    ///
+    /// Family membership is fixed at registration. Every face is validated up
+    /// front before mutating the registry or shaping collection: a rejected face
+    /// leaves the runtime completely unchanged. Faces in the same family must
+    /// have distinct `(weight, width, style)` attributes. Registration changes
+    /// neither defaults nor fallback and schedules no frame.
+    ///
+    /// Counts as one custom family and `faces.len()` custom faces against
+    /// [`Self::MAX_CUSTOM_FAMILIES`] and [`Self::MAX_CUSTOM_FACES`], with each
+    /// face bounded by [`FontData::MAX_BYTES`] and unique retained backing
+    /// buffers bounded by [`Self::MAX_TOTAL_BYTES`].
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down, and
+    /// `WriteDuringUpdate`, `WriteDuringLayout`, `WriteDuringPaint`,
+    /// `WriteDuringInspection` or `WriteDuringDelivery` when called from inside that phase;
+    /// [`RuntimeError::Font`] with
+    /// [`FontError::EmptyFamily`](crate::FontError::EmptyFamily) when `faces` is empty,
+    /// [`FontError::TooLarge`](crate::FontError::TooLarge) beyond a family-count,
+    /// face-count or byte limit,
+    /// [`FontError::InvalidData`](crate::FontError::InvalidData) if any face is not a
+    /// readable single-face outline font, or
+    /// [`FontError::DuplicateFace`](crate::FontError::DuplicateFace) if two faces share
+    /// equal `(weight, width, style)` attributes.
+    pub fn register_family(
+        &self,
+        faces: impl IntoIterator<Item = FontData>,
+    ) -> Result<FontFamilyId, RuntimeError> {
+        // Exhaust at most `MAX_CUSTOM_FACES + 1` items before borrowing the
+        // registry or checking lifecycle: an iterator may itself call UI APIs
+        // or drop the runtime, while a huge or unbounded iterator must not
+        // allocate without limit.
+        let faces: Vec<FontData> = faces.into_iter().take(Self::MAX_CUSTOM_FACES + 1).collect();
+        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
+        shared.writable()?;
+        shared
+            .text
+            .with_service(|s| Ok(s.registry.register_family(&mut s.fonts, faces)?))
+    }
+    /// Returns the currently resolved font family for a semantic role without subscribing.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down,
     /// and [`RuntimeError::Text`] with [`TextError::NoFont`] when no font is
     /// available for `role`.
-    pub fn default_font(&self, role: FontRole) -> Result<FontId, RuntimeError> {
+    pub fn default_font(&self, role: FontRole) -> Result<FontFamilyId, RuntimeError> {
         let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
         shared.readable()?;
         shared.text.with_service(|s| {
             s.registry
-                .default_id(role)
+                .default_family_id(role)
                 .ok_or_else(|| TextError::NoFont.into())
         })
     }
-    /// Returns a read-only binding that follows the resolved default font for
-    /// `role`, including [`FontRole::Heading`] inheriting changes to
+    /// Returns a read-only binding that follows the resolved default font family
+    /// for `role`, including [`FontRole::Heading`] inheriting changes to
     /// [`FontRole::Body`] while unoverridden.
     ///
     /// Yields `None` when `role` currently has no available font (for example
@@ -114,11 +166,15 @@ impl FontManager {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{FontRole, Runtime};
-    /// let ui = Runtime::new();
+    /// use pert_ui::{FontData, FontRole, FontSource, Runtime};
+    /// let fonts = FontSource::fixed(
+    ///     FontData::from_static(pert_ui_noto::SANS),
+    ///     FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// )?;
+    /// let ui = Runtime::with_fonts(fonts);
     /// let body = ui.fonts().default_font_binding(FontRole::Body)?;
     /// assert_eq!(body.get()?, Some(ui.fonts().default_font(FontRole::Body)?));
-    /// # Ok::<(), pert_ui::RuntimeError>(())
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
     /// # Errors
@@ -126,18 +182,19 @@ impl FontManager {
     pub fn default_font_binding(
         &self,
         role: FontRole,
-    ) -> Result<ReadSignal<Option<FontId>>, RuntimeError> {
+    ) -> Result<ReadSignal<Option<FontFamilyId>>, RuntimeError> {
         let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
         shared.readable()?;
         let current = shared
             .text
-            .with_service(|s| Ok(s.registry.default_id(role)))?;
+            .with_service(|s| Ok(s.registry.default_family_id(role)))?;
         Ok(shared
             .settings_signals
             .default_font(role)
             .read_cloned(&shared, &current))
     }
-    /// Changes a role's font. Only readers of changed roles are invalidated;
+    /// Changes a role's font family. Accepts either a [`FontFamilyId`] or a
+    /// single-face [`FontId`]. Only readers of changed roles are invalidated;
     /// explicit-font text is unaffected. Heading inherits Body until overridden.
     ///
     /// # Errors
@@ -145,10 +202,14 @@ impl FontManager {
     /// `WriteDuringUpdate`, `WriteDuringLayout`, `WriteDuringPaint`,
     /// `WriteDuringInspection` or `WriteDuringDelivery` when called from inside that phase;
     /// and [`RuntimeError::Font`] with
-    /// [`FontError::ForeignFont`](crate::FontError::ForeignFont) for a font of another
-    /// runtime; the previous default is kept.
-    pub fn set_default(&self, role: FontRole, font: FontId) -> Result<(), RuntimeError> {
-        self.change_default(role, Some(font))
+    /// [`FontError::ForeignFont`](crate::FontError::ForeignFont) for a font or family of
+    /// another runtime; the previous default is kept.
+    pub fn set_default(
+        &self,
+        role: FontRole,
+        font: impl Into<FontFamilyId>,
+    ) -> Result<(), RuntimeError> {
+        self.change_default(role, Some(font.into()))
     }
     /// Restores the source's Body/Monospace default or Heading's inheritance from Body.
     ///
@@ -159,7 +220,11 @@ impl FontManager {
     pub fn reset_default(&self, role: FontRole) -> Result<(), RuntimeError> {
         self.change_default(role, None)
     }
-    fn change_default(&self, role: FontRole, font: Option<FontId>) -> Result<(), RuntimeError> {
+    fn change_default(
+        &self,
+        role: FontRole,
+        font: Option<FontFamilyId>,
+    ) -> Result<(), RuntimeError> {
         let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
         shared.writable()?;
         for candidate in crate::text::FONT_ROLES {
@@ -207,7 +272,7 @@ impl FontManager {
             .text
             .with_service(|s| Ok(s.registry.material_glyph(character)?))
     }
-    /// Validates one Unicode scalar in an exact registered font.
+    /// Validates one Unicode scalar in an exact registered font face.
     /// No fallback is attempted.
     ///
     /// # Errors
@@ -313,10 +378,13 @@ impl Runtime {
             shared: Rc::downgrade(&self.shared),
         }
     }
-    pub(crate) fn default_font_id(&self, role: FontRole) -> Result<FontId, RuntimeError> {
+    pub(crate) fn default_font_family_id(
+        &self,
+        role: FontRole,
+    ) -> Result<FontFamilyId, RuntimeError> {
         self.text.with_service(|s| {
             s.registry
-                .default_id(role)
+                .default_family_id(role)
                 .ok_or_else(|| TextError::NoFont.into())
         })
     }

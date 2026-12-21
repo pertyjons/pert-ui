@@ -7,7 +7,7 @@ use std::time::Duration;
 #[test]
 fn effective_indicator_accepts_only_distinct_positions_and_preserves_base() {
     use std::num::NonZeroU64;
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(100., 100., 1.).unwrap())
         .unwrap();
     let spec = ParameterSpec::stepped("Value", 0, 10, 2)
@@ -56,7 +56,7 @@ fn setup(knob: impl FnOnce(Parameter<f32>) -> Knob) -> Setup {
 }
 
 fn setup_spec(spec: ParameterSpec<f32>, knob: impl FnOnce(Parameter<f32>) -> Knob) -> Setup {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
         .unwrap();
     let (parameter, host) = ui
@@ -252,7 +252,7 @@ fn a_click_records_no_edit_and_a_double_click_exactly_one() {
 
 #[test]
 fn rebinding_a_knob_ends_its_click_sequence() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
         .unwrap();
     let spec = || ParameterSpec::new("Value", -100.0, 100.0, 0.0).unwrap();
@@ -452,7 +452,7 @@ fn removal_during_a_drag_cancels_the_edit() {
 fn a_press_without_movement_commits_the_exact_starting_value() {
     // Shared with the slider: a Shift press keeps a slider relative, and
     // releasing it unmoved must not commit a normalized round trip.
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let (parameter, host) = ui
@@ -515,7 +515,7 @@ fn a_double_click_needs_the_second_press_near_the_first_and_pairs_are_consumed()
 
 #[test]
 fn a_refused_press_does_not_arm_a_double_click() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
         .unwrap();
     let (parameter, host) = ui
@@ -559,7 +559,7 @@ fn a_refused_press_does_not_arm_a_double_click() {
 
 #[test]
 fn an_enabled_knob_whose_edit_is_refused_does_not_arm_a_double_click() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
         .unwrap();
     let (parameter, host) = ui
@@ -948,7 +948,7 @@ fn page_keys_step_continuous_controls_by_the_same_bits_as_before() {
 #[test]
 fn a_knob_turned_through_many_values_adds_no_coverage_resource()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(120.0, 120.0, 1.25)?)?;
     let (level, _host) = ui.parameter(
         ParameterId::new(1, 1, "level")?,

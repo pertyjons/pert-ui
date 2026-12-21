@@ -840,7 +840,7 @@ fn a_dynamic_over_a_parameter_snapshot_redescribes_during_a_gesture()
 #[test]
 fn bundled_monospace_keeps_the_decimal_and_unit_at_the_same_pixels() {
     let scale = 1.25;
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(450.0, 320.0, scale).unwrap())
         .unwrap();
     let (parameter, host) = ui

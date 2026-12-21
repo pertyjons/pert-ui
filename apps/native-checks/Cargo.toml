@@ -15,6 +15,7 @@ default-run = "pert-ui-native-checks"
 serde_json.workspace = true
 # The rest serves `pert-ui-focus-probe`, which opens native windows itself.
 pert-ui = { workspace = true, default-features = true }
+pert-ui-noto.workspace = true
 pert-ui-wgpu.workspace = true
 winit = { workspace = true, features = ["rwh_06"] }
 

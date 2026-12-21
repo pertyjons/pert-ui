@@ -243,7 +243,15 @@ impl Session<'_> {
 }
 
 pub(super) fn run() -> Outcome {
-    let mut host = application()?.headless()?;
+    let mut host = application()?
+        .fonts(
+            pert_ui::FontSource::fixed(
+                pert_ui::FontData::from_static(pert_ui_noto::SANS),
+                pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+            )
+            .expect("bundled Noto fonts are valid"),
+        )
+        .headless()?;
     let app = host.state().clone();
     let mut session = Session {
         ui: host.runtime_mut(),

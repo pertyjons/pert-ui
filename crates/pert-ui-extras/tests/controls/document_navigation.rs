@@ -42,7 +42,7 @@ fn visible(ui: &Runtime) -> std::ops::Range<usize> {
     a.parse().unwrap()..b.parse().unwrap()
 }
 fn window(width: f32) -> Result<Runtime> {
-    let ui = Runtime::new();
+    let ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(width, 140., 1.)?)?;
     Ok(ui)
 }
@@ -882,7 +882,7 @@ fn a_short_track_still_maps_its_end_to_the_end() -> Result {
     // The minimum thumb leaves half a pixel of travel.
     let least = ThemeMetrics::for_density(Density::Standard);
     let least = least.metric(MetricRole::ScrollbarMinimumThumb);
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., least + 0.5, 1.)?)?;
     let text = TextDocument::new(&"row\n".repeat(400))?;
     ui.mount_tree(Element::new("editor", Document::view(text)))?;
@@ -899,7 +899,7 @@ fn a_short_track_still_maps_its_end_to_the_end() -> Result {
     assert_eq!(visible(&ui).end, 401);
 
     // A thumb that fills its track does not move the view when pressed.
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., least, 1.)?)?;
     let text = TextDocument::new(&"row\n".repeat(400))?;
     ui.mount_tree(Element::new("editor", Document::view(text)))?;

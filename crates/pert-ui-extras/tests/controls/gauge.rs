@@ -4,7 +4,7 @@ use std::time::Duration;
 
 #[test]
 fn latest_is_independent_of_peak_and_quiet_deadlines_are_per_source() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 100., 1.).unwrap())
         .unwrap();
     let config = SeriesConfig::new(Capacity::new(8).unwrap());
@@ -92,7 +92,7 @@ fn latest_is_independent_of_peak_and_quiet_deadlines_are_per_source() {
 
 #[test]
 fn paused_and_hidden_gauges_do_not_keep_a_polling_deadline() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(300., 100., 1.).unwrap())
         .unwrap();
     let (_out, input) = series_bridge(SeriesConfig::new(Capacity::new(8).unwrap()));
@@ -113,7 +113,7 @@ fn paused_and_hidden_gauges_do_not_keep_a_polling_deadline() {
 
 #[test]
 fn quiet_deadline_repaints_and_rejected_samples_do_not_refresh_the_pointer() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(240., 36., 1.).unwrap())
         .unwrap();
     let (mut output, input) = series_bridge(SeriesConfig::new(Capacity::new(8).unwrap()));

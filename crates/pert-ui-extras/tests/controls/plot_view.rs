@@ -4,7 +4,7 @@ use pert_ui_extras::plot::*;
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn runtime() -> Result<Runtime> {
-    let ui = Runtime::new();
+    let ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(704., 404., 1.25)?)?;
     Ok(ui)
 }

@@ -17,6 +17,7 @@ pert-ui-scene.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+pert-ui-noto.workspace = true
 pert-ui-runtime.workspace = true
 pert-ui-widgets.workspace = true
 

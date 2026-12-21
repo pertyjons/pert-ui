@@ -620,7 +620,7 @@ mod tests {
         use pert_ui::{ThemeMode, Viewport, cpu::CpuRenderer};
 
         let render = |mode, settings: &ShadowSettings| -> Result<_, Box<dyn std::error::Error>> {
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.theme().set_mode(mode)?;
             ui.set_viewport(Viewport::new(320., Stage::HEIGHT, 1.)?)?;
             let sample = Column::new([settings.show()?]).key("caster");

@@ -119,12 +119,15 @@ pub(crate) struct SettingsSignals {
     pub(crate) text_rendering: Observed<TextRenderingMode>,
     pub(crate) debug_overlay: Observed<crate::DebugOverlay>,
     pub(crate) strings: Observed<crate::UiStrings>,
-    pub(crate) body_font: Observed<Option<crate::FontId>>,
-    pub(crate) heading_font: Observed<Option<crate::FontId>>,
-    pub(crate) monospace_font: Observed<Option<crate::FontId>>,
+    pub(crate) body_font: Observed<Option<crate::FontFamilyId>>,
+    pub(crate) heading_font: Observed<Option<crate::FontFamilyId>>,
+    pub(crate) monospace_font: Observed<Option<crate::FontFamilyId>>,
 }
 impl SettingsSignals {
-    pub(crate) fn default_font(&self, role: crate::FontRole) -> &Observed<Option<crate::FontId>> {
+    pub(crate) fn default_font(
+        &self,
+        role: crate::FontRole,
+    ) -> &Observed<Option<crate::FontFamilyId>> {
         match role {
             crate::FontRole::Body => &self.body_font,
             crate::FontRole::Heading => &self.heading_font,

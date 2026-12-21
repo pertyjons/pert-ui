@@ -40,6 +40,9 @@ fn identities_keys_and_tokens_key_hash_sets() -> TestResult {
     let body = fonts.default_font(FontRole::Body)?;
     let mono = fonts.default_font(FontRole::Monospace)?;
     assert_eq!(hashed(&body, &mono), 2);
+    let face_a = fonts.register(FontData::bundled(FontRole::Body))?;
+    let face_b = fonts.register(FontData::bundled(FontRole::Monospace))?;
+    assert_eq!(hashed(&face_a, &face_b), 2);
 
     let tracker = RequestTracker::new();
     let first = tracker.issue("a")?;

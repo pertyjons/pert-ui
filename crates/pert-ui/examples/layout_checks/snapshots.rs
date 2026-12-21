@@ -107,7 +107,7 @@ pub fn changes(before: &Scope, after: &Scope) -> Result<Vec<Change>, Refused> {
 }
 
 pub fn check() -> Checked {
-    let mut ui = Runtime::new();
+    let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let gain = ui.signal(3_i64);
     let root = ui.mount_tree(Element::new("form", Column::new([])))?;
@@ -161,7 +161,7 @@ pub fn check() -> Checked {
     let narrower = Scope::take(&ui, query.clone().detail(Detail::Identity));
     assert_eq!(changes(&third, &narrower), Err(Refused::Incompatible));
     assert_eq!(changes(&narrower, &narrower), Err(Refused::NoValues));
-    let other = Scope::take(&Runtime::new(), query);
+    let other = Scope::take(&crate::fixture::noto_runtime(), query);
     assert_eq!(changes(&third, &other), Err(Refused::Incompatible));
     Ok(())
 }

@@ -6,7 +6,7 @@ use pert_ui::*;
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 fn runtime() -> TestResult<Runtime> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(900.0, 240.0, 1.0)?)?;
     Ok(ui)
 }

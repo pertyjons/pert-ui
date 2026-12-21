@@ -1,8 +1,8 @@
 # Plan: optional fonts, icon packs and typography
 
-Status: Active (2026-12-21; F1 and F2a implemented; remaining slices F2b–F5,
-T1–T4 and I1–I2 are not yet implemented and code blocks below are sketches,
-not available API).
+Status: Active (2026-12-21; Phase 1 complete — F1, F2a, F2b and F3 implemented;
+Phase 2 T1 implemented; remaining Phase 2 slices C1/F4–F5, T2–T4 and I1–I2 are
+not yet implemented and code blocks below are sketches, not available API).
 
 ## Goal
 
@@ -29,13 +29,13 @@ tolerances and platform differences still apply under
 
 ## Why combine these plans and start by breaking out Noto
 
-1. **One registry and identity model.** Today `Registry::register` registers
-   every font file under its own unique synthetic family name
-   (`pert-ui-font-{index}`) and hardcodes `BundledFont` indices `0..3`. Both
+1. **One registry and identity model.** Before Phase 1, `Registry::register`
+   registered every font file under its own unique synthetic family name
+   (`pert-ui-font-{index}`) and hardcoded `BundledFont` indices `0..3`. Both
    system fonts and static Bold/Italic custom fonts need multi-face font
    families in `fontique`. Breaking out Noto, separating family vs. exact-face
-   identities and establishing role-availability semantics first lets typography
-   build directly on the final registry model.
+   identities and establishing role-availability semantics in Phase 1 lets
+   typography build directly on the final registry model.
 2. **Binary size vs. true italic.** Bundled `NotoSans.ttf` and
    `NotoSansMono.ttf` are variable fonts with `wght` (`100..=900`) and `wdth`
    (`62.5..=100`), but have **no `ital` or `slnt` axis** and no bundled italic
@@ -94,10 +94,16 @@ they are inputs to F4's design and must be re-measured on all target platforms:
   - `bundled_noto_fonts_use_skrifa_autohinter` (Noto-specific test),
   - `a_tab_and_a_missing_character_never_share_phase_coverage` (needs a font
     where tab and missing character share a glyph),
-  - `hinted_curves_have_no_tile_seams` (off by 1/255),
-  - `turned_label_shadow_follows_the_turned_text` (1 pixel difference).
-  The last two must be diagnosed as test assumptions or real defects in F3
-  before system fonts become the default.
+  - `hinted_curves_have_no_tile_seams` (off by 1/255) — **resolved in F3**:
+    real defect in `Outline::render` (`f64` prefix sums were non-associative
+    across tile boundaries near half-integer coverage); fixed with exact `i64`
+    fixed-point accumulation so cropped tiles match full renders bit-for-bit.
+  - `turned_label_shadow_follows_the_turned_text` (1 pixel difference) —
+    **resolved in F3**: test assumption comparing black `MaskBlend::Text`
+    (contrast-boosted) against `MaskBlend::Linear` (hard shadow) at a `< 255`
+    threshold where `1/255` coverage quantizes differently; updated to assert
+    exact pixel agreement at neutral mid-luminance ink (zero contrast boost)
+    across both Noto and non-Noto curved fonts.
 - Shaping with Parley's `system` feature found 622 faces (~26 ms startup, 1–6 ms
   first use, ~10 MB RAM, +0.2 MB binary) and shaped Chinese, Arabic and emoji
   through system fallback. Drawing was not yet tested.
@@ -154,10 +160,9 @@ App::new("Editor", build).fonts(FontSource::fixed(
 ```
 
 - `App::fonts` applies before the initializer runs; **the last call wins**.
-  Because `App::new` currently constructs `Runtime::new()` eagerly
-  (`crates/pert-ui/src/app.rs`), defer runtime construction or configure the
-  source before initializing the text service so `.fonts(...)` never fights an
-  already-created service.
+  (Prior to F2a, `App::new` constructed `Runtime::new()` eagerly in
+  `crates/pert-ui/src/app.rs`; F2a deferred runtime construction so
+  `.fonts(...)` configures the source before the text service is created.)
 - `FontSource::system()` stays infallible at `Runtime::new()` and discovers
   system fonts lazily when text preparation or a text-role query first needs
   them — **never** on icon-only preparation or icon-pack registration.
@@ -215,8 +220,8 @@ faces):
 
 #### Role availability and `NoFont` state model
 
-Design role availability completely in **F2a** (before unavailable sources are
-exposed publicly in F4) so `FontManager` never enters a half-updated state:
+Role availability was designed and implemented in **F2a** (ahead of system-font
+discovery in F4) so `FontManager` never enters a half-updated state:
 
 - Each `FontRole` resolves to `Option<FontFamilyId>` (`Heading` inherits `Body`
   when unoverridden).
@@ -470,16 +475,21 @@ Phase 2 (Typography & system fonts can advance in parallel after F2b/F3)
    styles, boundary budgets, shared `FontData` accounting, ellipsized labels and
    text fields.
 
-#### F3. Explicit Noto pinning for reference tests, doctests & non-Noto verification
+#### F3. Explicit Noto pinning for reference tests, doctests & non-Noto verification (Done, 2026-12-21)
 
-1. Pin `pert-ui-noto` explicitly in reference tests, pixel captures,
-   screenshots, gallery sessions, native checks and headless example sessions.
-2. Audit and classify doctests that mount/flush text so font-dependent examples
-   either pin `pert-ui-noto` (with proper dev-dependencies for packaged doctests)
-   or are tested in a fontless environment.
-3. Add a non-Noto test pass with another pinned font and diagnose/resolve the
-   two rasterizer findings from the 2026-12-16 trial
-   (`hinted_curves_have_no_tile_seams` and
+1. Pinned `pert-ui-noto` explicitly in reference tests (`pert-ui-runtime`,
+   `pert-ui-cpu` oracle, `pert-ui-wgpu` CPU/GPU parity and smoke tests,
+   `pert-ui` presentation/editing reference tests, `pert-ui-extras` control
+   tests, `layout_checks`), gallery screenshots/sessions/checks, native smoke
+   checks and all headless example sessions (keeping windowed examples on the
+   default source).
+2. Audited and classified workspace doctests: fontless-safe (no text flush),
+   general UI (any available font, kept clean for first-time readers) and
+   font-/capture-/metric-dependent doctests (explicitly pinned to `pert-ui-noto`
+   with `pert-ui-noto` in crate `dev-dependencies` for packaged doctests).
+3. Added a pinned non-Noto test pass (synthetic curved TrueType font + CFF
+   curves) and resolved both 2026-12-16 findings (`Outline::render` fixed-point
+   tile-seam fix in `tiles.rs`, and neutral-luminance pixel agreement in
    `turned_label_shadow_follows_the_turned_text`).
 
 #### F4. Opt-in `FontSource::system` (after C1 architecture decision)
@@ -527,21 +537,22 @@ Phase 2 (Typography & system fonts can advance in parallel after F2b/F3)
 
 ### Track T: Typography and text decorations
 
-#### T1. Whole-text `TextFormat` and `FontWeight` (and optional `FontWidth`)
+#### T1. Whole-text `TextFormat` and `FontWeight` (Done, 2026-12-21)
 
-1. Add validated `FontWeight` (and decide `FontWidth`) and `TextFormat`
-   (`From<TextStyle>`) across `MeasureContext`, `Painter`, `EventContext`,
-   `TextSpan` and `Label` (plus `SelectableText` preparation/reconciliation,
-   verifying selection and copying remain intact).
-2. Update `build_parley`, `RichText::as_plain`, `Resolved`, `ResolvedSpan`,
-   `TextRequest` (including `prepare_plain`, `plain_shape`, `fit_whole`),
-   `PreparedCache`, `FitKey`, `ParagraphLayout::ShapeKey`, and `Label::prepare`
-   (including leading/trailing icon slot retry loops).
-3. Test variable weights (`100..=1000` including clamping above Noto's `900`),
-   static multi-face bold from F2b, single-face static fallback (no faux bold),
+1. Added validated `FontWeight` (`1.0..=1000.0`, `TextError::InvalidWeight`),
+   `TextFormat` (`From<TextStyle>`, `with_style` preserving overrides per M6)
+   across `MeasureContext`, `Painter`, `EventContext`, `TextSpan`, `Label` and
+   `SelectableText` (`FontWidth` deferred).
+2. Threaded `TextFormat`/`FontWeight` through `build_parley`,
+   `RichText::as_plain`, `Resolved`, `ResolvedSpan`, `TextRequest`
+   (`prepare_plain`, `plain_shape`, `fit_whole`), `PreparedCache`, `FitKey`,
+   `ParagraphLayout::ShapeKey`, `Label::prepare` (including icon slot retries)
+   and `SelectableText` reconciliation/preparation.
+3. Added tests for variable weights (`100..=1000` with clamping above Noto's
+   `900`), static multi-face bold, single-face static no-faux-bold,
    `TextOverflow::Ellipsis` / `MiddleEllipsis` with and without icon slots,
-   reserved-column/row consumer fixtures at 100% and 125% zoom, and full cache
-   isolation.
+   `SelectableText` selection/copy/reconcile, reserved-column/row stability at
+   100% and 125% zoom, and full cache isolation.
 
 #### T2. Text decorations (`Underline`, `Strikethrough`, optional `Overline`)
 
@@ -642,9 +653,9 @@ Verify T1–T3 across focused fixtures covering:
 
 | Question | Suggestion |
 |---|---|
-| Where does OS font discovery live (C1)? | Decide before F4: platform/facade adapter keeping `pert-ui-runtime` OS-service-free, vs. a narrowly documented runtime exception. |
+| Where does OS font discovery live (C1)? | **Settled (2026-12-21):** platform/facade adapter keeping `pert-ui-runtime` OS-service-free. |
 | Startup availability when only `Body` is found and `Monospace` is absent (C3) | **Settled (2026-12-21):** require both `Body` and `Monospace`. |
-| `TextFormat::style(...)` behavior on existing overrides (M6) | Decide in T1: replace base typography role/size while keeping explicit weight/slant/decorations, or reset all fields. |
+| `TextFormat::with_style(...)` behavior on existing overrides (M6) | **Settled (2026-12-21):** replace base `TextStyle` while keeping explicit overrides (weight, and future slant/decorations). |
 | Should `TextLayout::paint_shadow` cast shadows from underline and strikethrough? | Decide before T2: glyphs-only (simplest) or composited into the shadow mask so shadows cover decorated phrases uniformly. |
 | Should `pert-ui-noto` include `NotoSans-Italic.ttf`? | Yes as an optional constant (`SANS_ITALIC`) once Noto is out of the runtime, so reference/fixed-font apps can opt into true italic without inflating other binaries. |
 | Should `Runtime::new()` use system fonts too after F5? | Yes, one rule everywhere; reference tests, captures and font-dependent doctests select `pert-ui-noto` explicitly. |

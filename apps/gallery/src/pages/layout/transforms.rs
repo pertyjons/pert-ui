@@ -471,7 +471,7 @@ pub(crate) fn zoom_benchmark() -> Result<(), Box<dyn std::error::Error>> {
     const STEP: f32 = 10.0;
     const FRAME: Duration = Duration::from_micros(16_667);
     const REST: Duration = Duration::from_millis(500);
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(960.0, 640.0, 1.0)?)?;
     let status = ui.signal(String::new());
     let mut cards = Vec::new();

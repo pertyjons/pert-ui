@@ -2342,6 +2342,8 @@ pub fn pert_ui_runtime::TextStyle::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::TextStyle
 impl core::cmp::PartialEq for pert_ui_runtime::TextStyle
 pub fn pert_ui_runtime::TextStyle::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::TextStyle> for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::from(pert_ui_runtime::TextStyle) -> Self
 impl core::default::Default for pert_ui_runtime::TextStyle
 pub fn pert_ui_runtime::TextStyle::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::TextStyle
@@ -3043,7 +3045,7 @@ pub fn pert_ui_runtime::EventContext::modifiers(&self) -> pert_ui_runtime::Modif
 pub fn pert_ui_runtime::EventContext::notifier(&self) -> pert_ui_runtime::Notifier
 pub fn pert_ui_runtime::EventContext::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::EventContext::owns_signal<T>(&self, &pert_ui_runtime::Signal<T>) -> bool
-pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
 pub fn pert_ui_runtime::EventContext::parent_size(&self) -> core::option::Option<pert_ui_scene::primitives::Size>
 pub fn pert_ui_runtime::EventContext::pointer_inside(&self) -> bool
@@ -3060,7 +3062,7 @@ pub fn pert_ui_runtime::EventContext::set_profiling(&self, bool) -> core::result
 pub fn pert_ui_runtime::EventContext::set_timer(&self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::EventContext::size(&self) -> core::option::Option<pert_ui_scene::primitives::Size>
-pub fn pert_ui_runtime::EventContext::text(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::EventContext::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::to_local(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_scene::primitives::Point>
 pub fn pert_ui_runtime::EventContext::to_local_delta(&self, pert_ui_scene::primitives::Point) -> pert_ui_scene::primitives::Point
 pub fn pert_ui_runtime::EventContext::to_local_rect(&self, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::display_list::Rect>
@@ -3093,6 +3095,50 @@ impl core::marker::Unpin for pert_ui_runtime::EventContext
 impl core::marker::UnsafeUnpin for pert_ui_runtime::EventContext
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EventContext
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EventContext
+pub struct pert_ui_runtime::component::FontWeight(_)
+impl pert_ui_runtime::FontWeight
+pub const pert_ui_runtime::FontWeight::BLACK: Self
+pub const pert_ui_runtime::FontWeight::BOLD: Self
+pub const pert_ui_runtime::FontWeight::EXTRA_BOLD: Self
+pub const pert_ui_runtime::FontWeight::EXTRA_LIGHT: Self
+pub const pert_ui_runtime::FontWeight::LIGHT: Self
+pub const pert_ui_runtime::FontWeight::MAX: Self
+pub const pert_ui_runtime::FontWeight::MEDIUM: Self
+pub const pert_ui_runtime::FontWeight::MIN: Self
+pub const pert_ui_runtime::FontWeight::NORMAL: Self
+pub const pert_ui_runtime::FontWeight::SEMIBOLD: Self
+pub const pert_ui_runtime::FontWeight::THIN: Self
+pub const fn pert_ui_runtime::FontWeight::get(self) -> f32
+pub const fn pert_ui_runtime::FontWeight::new(f32) -> core::result::Result<Self, pert_ui_runtime::TextError>
+impl core::clone::Clone for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontWeight
+impl core::cmp::Ord for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<pert_ui_runtime::FontWeight> for f32
+pub fn f32::from(pert_ui_runtime::FontWeight) -> Self
+impl core::convert::TryFrom<f32> for pert_ui_runtime::FontWeight
+pub type pert_ui_runtime::FontWeight::Error = pert_ui_runtime::TextError
+pub fn pert_ui_runtime::FontWeight::try_from(f32) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Copy for pert_ui_runtime::FontWeight
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontWeight
+impl core::marker::Freeze for pert_ui_runtime::FontWeight
+impl core::marker::Send for pert_ui_runtime::FontWeight
+impl core::marker::Sync for pert_ui_runtime::FontWeight
+impl core::marker::Unpin for pert_ui_runtime::FontWeight
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontWeight
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontWeight
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontWeight
 pub struct pert_ui_runtime::component::InspectedRamp
 pub pert_ui_runtime::component::InspectedRamp::extend: pert_ui_scene::gradient::GradientExtend
 pub pert_ui_runtime::component::InspectedRamp::range_policy: pert_ui_scene::gradient::GradientRangePolicy
@@ -3201,8 +3247,8 @@ impl pert_ui_runtime::MeasureContext<'_>
 pub fn pert_ui_runtime::MeasureContext<'_>::column_span(&self, usize) -> core::result::Result<core::num::nonzero::NonZeroU16, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::density(&self) -> pert_ui_runtime::Density
 pub fn pert_ui_runtime::MeasureContext<'_>::fills_row_height(&self, usize) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::MeasureContext<'_>::fitted_text(&self, &str, f32, pert_ui_runtime::TextStyle, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::MeasureContext<'_>::font(&self, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::fitted_text(&self, &str, f32, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::font(&self, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::FontFamilyId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::grow(&self, usize) -> core::result::Result<u16, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::is_empty(&self) -> bool
 pub fn pert_ui_runtime::MeasureContext<'_>::key(&self, usize) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
@@ -3210,11 +3256,11 @@ pub fn pert_ui_runtime::MeasureContext<'_>::len(&self) -> usize
 pub fn pert_ui_runtime::MeasureContext<'_>::limits(&self, usize) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::measure(&self, usize, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
-pub fn pert_ui_runtime::MeasureContext<'_>::paragraph(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::paragraph(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::position(&self, usize) -> core::result::Result<pert_ui_scene::primitives::Point, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::raster_scale(&self) -> f64
-pub fn pert_ui_runtime::MeasureContext<'_>::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::MeasureContext<'_>::text(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::viewport(&self) -> pert_ui_scene::display_list::Viewport
 impl core::fmt::Debug for pert_ui_runtime::MeasureContext<'_>
 pub fn pert_ui_runtime::MeasureContext<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -3351,9 +3397,9 @@ pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into
 pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub const fn pert_ui_runtime::Painter::pixel_scale(&self) -> f64
 pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
-pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::Painter::size(&self) -> pert_ui_scene::primitives::Size
-pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
 pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_scene::display_list::Viewport
 pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_scene::display_list::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
@@ -3764,6 +3810,36 @@ impl core::marker::Unpin for pert_ui_runtime::TaskReceipt
 impl core::marker::UnsafeUnpin for pert_ui_runtime::TaskReceipt
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TaskReceipt
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TaskReceipt
+pub struct pert_ui_runtime::component::TextFormat
+impl pert_ui_runtime::TextFormat
+pub const fn pert_ui_runtime::TextFormat::metric(self) -> pert_ui_runtime::MetricRole
+pub const fn pert_ui_runtime::TextFormat::new(pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::style(self) -> pert_ui_runtime::TextStyle
+pub const fn pert_ui_runtime::TextFormat::weight(self) -> pert_ui_runtime::FontWeight
+pub const fn pert_ui_runtime::TextFormat::with_style(self, pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_weight(self, pert_ui_runtime::FontWeight) -> Self
+impl core::clone::Clone for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::TextFormat
+impl core::cmp::PartialEq for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::TextStyle> for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::from(pert_ui_runtime::TextStyle) -> Self
+impl core::default::Default for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::TextFormat
+impl core::marker::StructuralPartialEq for pert_ui_runtime::TextFormat
+impl core::marker::Freeze for pert_ui_runtime::TextFormat
+impl core::marker::Send for pert_ui_runtime::TextFormat
+impl core::marker::Sync for pert_ui_runtime::TextFormat
+impl core::marker::Unpin for pert_ui_runtime::TextFormat
+impl core::marker::UnsafeUnpin for pert_ui_runtime::TextFormat
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextFormat
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextFormat
 pub struct pert_ui_runtime::component::TextInputState
 pub pert_ui_runtime::component::TextInputState::caret: pert_ui_scene::display_list::Rect
 pub pert_ui_runtime::component::TextInputState::session: u64
@@ -8816,6 +8892,8 @@ pub fn pert_ui_runtime::TextStyle::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::TextStyle
 impl core::cmp::PartialEq for pert_ui_runtime::TextStyle
 pub fn pert_ui_runtime::TextStyle::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::TextStyle> for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::from(pert_ui_runtime::TextStyle) -> Self
 impl core::default::Default for pert_ui_runtime::TextStyle
 pub fn pert_ui_runtime::TextStyle::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::TextStyle
@@ -9037,7 +9115,7 @@ pub fn pert_ui_runtime::EventContext::modifiers(&self) -> pert_ui_runtime::Modif
 pub fn pert_ui_runtime::EventContext::notifier(&self) -> pert_ui_runtime::Notifier
 pub fn pert_ui_runtime::EventContext::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::EventContext::owns_signal<T>(&self, &pert_ui_runtime::Signal<T>) -> bool
-pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
 pub fn pert_ui_runtime::EventContext::parent_size(&self) -> core::option::Option<pert_ui_scene::primitives::Size>
 pub fn pert_ui_runtime::EventContext::pointer_inside(&self) -> bool
@@ -9054,7 +9132,7 @@ pub fn pert_ui_runtime::EventContext::set_profiling(&self, bool) -> core::result
 pub fn pert_ui_runtime::EventContext::set_timer(&self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::EventContext::size(&self) -> core::option::Option<pert_ui_scene::primitives::Size>
-pub fn pert_ui_runtime::EventContext::text(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::EventContext::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::to_local(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_scene::primitives::Point>
 pub fn pert_ui_runtime::EventContext::to_local_delta(&self, pert_ui_scene::primitives::Point) -> pert_ui_scene::primitives::Point
 pub fn pert_ui_runtime::EventContext::to_local_rect(&self, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::display_list::Rect>
@@ -9087,6 +9165,50 @@ impl core::marker::Unpin for pert_ui_runtime::EventContext
 impl core::marker::UnsafeUnpin for pert_ui_runtime::EventContext
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EventContext
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EventContext
+pub struct pert_ui_runtime::prelude::FontWeight(_)
+impl pert_ui_runtime::FontWeight
+pub const pert_ui_runtime::FontWeight::BLACK: Self
+pub const pert_ui_runtime::FontWeight::BOLD: Self
+pub const pert_ui_runtime::FontWeight::EXTRA_BOLD: Self
+pub const pert_ui_runtime::FontWeight::EXTRA_LIGHT: Self
+pub const pert_ui_runtime::FontWeight::LIGHT: Self
+pub const pert_ui_runtime::FontWeight::MAX: Self
+pub const pert_ui_runtime::FontWeight::MEDIUM: Self
+pub const pert_ui_runtime::FontWeight::MIN: Self
+pub const pert_ui_runtime::FontWeight::NORMAL: Self
+pub const pert_ui_runtime::FontWeight::SEMIBOLD: Self
+pub const pert_ui_runtime::FontWeight::THIN: Self
+pub const fn pert_ui_runtime::FontWeight::get(self) -> f32
+pub const fn pert_ui_runtime::FontWeight::new(f32) -> core::result::Result<Self, pert_ui_runtime::TextError>
+impl core::clone::Clone for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontWeight
+impl core::cmp::Ord for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<pert_ui_runtime::FontWeight> for f32
+pub fn f32::from(pert_ui_runtime::FontWeight) -> Self
+impl core::convert::TryFrom<f32> for pert_ui_runtime::FontWeight
+pub type pert_ui_runtime::FontWeight::Error = pert_ui_runtime::TextError
+pub fn pert_ui_runtime::FontWeight::try_from(f32) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Copy for pert_ui_runtime::FontWeight
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontWeight
+impl core::marker::Freeze for pert_ui_runtime::FontWeight
+impl core::marker::Send for pert_ui_runtime::FontWeight
+impl core::marker::Sync for pert_ui_runtime::FontWeight
+impl core::marker::Unpin for pert_ui_runtime::FontWeight
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontWeight
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontWeight
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontWeight
 pub struct pert_ui_runtime::prelude::KeyChord
 impl pert_ui_runtime::KeyChord
 pub fn pert_ui_runtime::KeyChord::key(self) -> pert_ui_runtime::CommandKey
@@ -9597,15 +9719,47 @@ impl core::marker::Unpin for pert_ui_runtime::SizeLimits
 impl core::marker::UnsafeUnpin for pert_ui_runtime::SizeLimits
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::SizeLimits
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SizeLimits
+pub struct pert_ui_runtime::prelude::TextFormat
+impl pert_ui_runtime::TextFormat
+pub const fn pert_ui_runtime::TextFormat::metric(self) -> pert_ui_runtime::MetricRole
+pub const fn pert_ui_runtime::TextFormat::new(pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::style(self) -> pert_ui_runtime::TextStyle
+pub const fn pert_ui_runtime::TextFormat::weight(self) -> pert_ui_runtime::FontWeight
+pub const fn pert_ui_runtime::TextFormat::with_style(self, pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_weight(self, pert_ui_runtime::FontWeight) -> Self
+impl core::clone::Clone for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::TextFormat
+impl core::cmp::PartialEq for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::TextStyle> for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::from(pert_ui_runtime::TextStyle) -> Self
+impl core::default::Default for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::TextFormat
+impl core::marker::StructuralPartialEq for pert_ui_runtime::TextFormat
+impl core::marker::Freeze for pert_ui_runtime::TextFormat
+impl core::marker::Send for pert_ui_runtime::TextFormat
+impl core::marker::Sync for pert_ui_runtime::TextFormat
+impl core::marker::Unpin for pert_ui_runtime::TextFormat
+impl core::marker::UnsafeUnpin for pert_ui_runtime::TextFormat
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextFormat
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextFormat
 pub struct pert_ui_runtime::prelude::TextSpan
 impl pert_ui_runtime::TextSpan
 pub fn pert_ui_runtime::TextSpan::color(self, pert_ui_scene::display_list::Color) -> Self
 pub fn pert_ui_runtime::TextSpan::color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::font(self, pert_ui_runtime::FontId) -> Self
+pub fn pert_ui_runtime::TextSpan::font_family(self, pert_ui_runtime::FontFamilyId) -> Self
 pub fn pert_ui_runtime::TextSpan::font_role(self, pert_ui_runtime::FontRole) -> Self
 pub fn pert_ui_runtime::TextSpan::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::TextSpan::size(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_runtime::TextSpan::style(self, pert_ui_runtime::TextStyle) -> Self
+pub fn pert_ui_runtime::TextSpan::weight(self, pert_ui_runtime::FontWeight) -> Self
 impl core::clone::Clone for pert_ui_runtime::TextSpan
 pub fn pert_ui_runtime::TextSpan::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::TextSpan
@@ -12706,7 +12860,11 @@ impl core::marker::UnsafeUnpin for pert_ui_runtime::FocusDirection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FocusDirection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FocusDirection
 #[non_exhaustive] pub enum pert_ui_runtime::FontError
+pub pert_ui_runtime::FontError::DuplicateFace
+pub pert_ui_runtime::FontError::DuplicateFace::first: usize
+pub pert_ui_runtime::FontError::DuplicateFace::second: usize
 pub pert_ui_runtime::FontError::DuplicateIcon
+pub pert_ui_runtime::FontError::EmptyFamily
 pub pert_ui_runtime::FontError::ForeignFont
 pub pert_ui_runtime::FontError::InvalidData
 pub pert_ui_runtime::FontError::MissingGlyph(char)
@@ -14644,6 +14802,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextEditError
 #[non_exhaustive] pub enum pert_ui_runtime::TextError
 pub pert_ui_runtime::TextError::Font
 pub pert_ui_runtime::TextError::Geometry
+pub pert_ui_runtime::TextError::InvalidWeight
 pub pert_ui_runtime::TextError::NoFont
 pub pert_ui_runtime::TextError::TooLarge(pert_ui_runtime::TextLimit)
 impl pert_ui_runtime::TextError
@@ -14809,6 +14968,8 @@ pub fn pert_ui_runtime::TextStyle::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::TextStyle
 impl core::cmp::PartialEq for pert_ui_runtime::TextStyle
 pub fn pert_ui_runtime::TextStyle::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::TextStyle> for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::from(pert_ui_runtime::TextStyle) -> Self
 impl core::default::Default for pert_ui_runtime::TextStyle
 pub fn pert_ui_runtime::TextStyle::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::TextStyle
@@ -16273,7 +16434,7 @@ pub fn pert_ui_runtime::EventContext::modifiers(&self) -> pert_ui_runtime::Modif
 pub fn pert_ui_runtime::EventContext::notifier(&self) -> pert_ui_runtime::Notifier
 pub fn pert_ui_runtime::EventContext::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::EventContext::owns_signal<T>(&self, &pert_ui_runtime::Signal<T>) -> bool
-pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
 pub fn pert_ui_runtime::EventContext::parent_size(&self) -> core::option::Option<pert_ui_scene::primitives::Size>
 pub fn pert_ui_runtime::EventContext::pointer_inside(&self) -> bool
@@ -16290,7 +16451,7 @@ pub fn pert_ui_runtime::EventContext::set_profiling(&self, bool) -> core::result
 pub fn pert_ui_runtime::EventContext::set_timer(&self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::EventContext::size(&self) -> core::option::Option<pert_ui_scene::primitives::Size>
-pub fn pert_ui_runtime::EventContext::text(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::EventContext::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::to_local(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_scene::primitives::Point>
 pub fn pert_ui_runtime::EventContext::to_local_delta(&self, pert_ui_scene::primitives::Point) -> pert_ui_scene::primitives::Point
 pub fn pert_ui_runtime::EventContext::to_local_rect(&self, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::display_list::Rect>
@@ -16449,12 +16610,33 @@ impl core::marker::Unpin for pert_ui_runtime::FontData
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FontData
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontData
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontData
+pub struct pert_ui_runtime::FontFamilyId
+impl core::clone::Clone for pert_ui_runtime::FontFamilyId
+pub fn pert_ui_runtime::FontFamilyId::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontFamilyId
+impl core::cmp::PartialEq for pert_ui_runtime::FontFamilyId
+pub fn pert_ui_runtime::FontFamilyId::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::FontId> for pert_ui_runtime::FontFamilyId
+pub fn pert_ui_runtime::FontFamilyId::from(pert_ui_runtime::FontId) -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontFamilyId
+pub fn pert_ui_runtime::FontFamilyId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::FontFamilyId
+pub fn pert_ui_runtime::FontFamilyId::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Freeze for pert_ui_runtime::FontFamilyId
+impl !core::marker::Send for pert_ui_runtime::FontFamilyId
+impl !core::marker::Sync for pert_ui_runtime::FontFamilyId
+impl core::marker::Unpin for pert_ui_runtime::FontFamilyId
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontFamilyId
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontFamilyId
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontFamilyId
 pub struct pert_ui_runtime::FontId
 impl core::clone::Clone for pert_ui_runtime::FontId
 pub fn pert_ui_runtime::FontId::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::FontId
 impl core::cmp::PartialEq for pert_ui_runtime::FontId
 pub fn pert_ui_runtime::FontId::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::FontId> for pert_ui_runtime::FontFamilyId
+pub fn pert_ui_runtime::FontFamilyId::from(pert_ui_runtime::FontId) -> Self
 impl core::fmt::Debug for pert_ui_runtime::FontId
 pub fn pert_ui_runtime::FontId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for pert_ui_runtime::FontId
@@ -16468,15 +16650,17 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontId
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontId
 pub struct pert_ui_runtime::FontManager
 impl pert_ui_runtime::FontManager
-pub const pert_ui_runtime::FontManager::MAX_CUSTOM_FONTS: usize
+pub const pert_ui_runtime::FontManager::MAX_CUSTOM_FACES: usize
+pub const pert_ui_runtime::FontManager::MAX_CUSTOM_FAMILIES: usize
 pub const pert_ui_runtime::FontManager::MAX_TOTAL_BYTES: usize
-pub fn pert_ui_runtime::FontManager::default_font(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::FontManager::default_font_binding(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::ReadSignal<core::option::Option<pert_ui_runtime::FontId>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FontManager::default_font(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::FontFamilyId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FontManager::default_font_binding(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::ReadSignal<core::option::Option<pert_ui_runtime::FontFamilyId>>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::icon_glyph(&self, pert_ui_runtime::FontId, char) -> core::result::Result<pert_ui_runtime::IconGlyph, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::material_icon(&self, &str) -> core::result::Result<pert_ui_runtime::IconGlyph, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::register(&self, pert_ui_runtime::FontData) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FontManager::register_family(&self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>) -> core::result::Result<pert_ui_runtime::FontFamilyId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::reset_default(&self, pert_ui_runtime::FontRole) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::FontManager::set_default(&self, pert_ui_runtime::FontRole, pert_ui_runtime::FontId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FontManager::set_default(&self, pert_ui_runtime::FontRole, impl core::convert::Into<pert_ui_runtime::FontFamilyId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_runtime::FontManager
 pub fn pert_ui_runtime::FontManager::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_runtime::FontManager
@@ -16491,6 +16675,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontManager
 pub struct pert_ui_runtime::FontSource(_)
 impl pert_ui_runtime::FontSource
 pub fn pert_ui_runtime::FontSource::fixed(pert_ui_runtime::FontData, pert_ui_runtime::FontData) -> core::result::Result<Self, pert_ui_runtime::FontError>
+pub fn pert_ui_runtime::FontSource::fixed_families(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>) -> core::result::Result<Self, pert_ui_runtime::FontError>
 pub fn pert_ui_runtime::FontSource::none() -> Self
 impl core::clone::Clone for pert_ui_runtime::FontSource
 pub fn pert_ui_runtime::FontSource::clone(&self) -> Self
@@ -16505,6 +16690,50 @@ impl core::marker::Unpin for pert_ui_runtime::FontSource
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FontSource
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontSource
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontSource
+pub struct pert_ui_runtime::FontWeight(_)
+impl pert_ui_runtime::FontWeight
+pub const pert_ui_runtime::FontWeight::BLACK: Self
+pub const pert_ui_runtime::FontWeight::BOLD: Self
+pub const pert_ui_runtime::FontWeight::EXTRA_BOLD: Self
+pub const pert_ui_runtime::FontWeight::EXTRA_LIGHT: Self
+pub const pert_ui_runtime::FontWeight::LIGHT: Self
+pub const pert_ui_runtime::FontWeight::MAX: Self
+pub const pert_ui_runtime::FontWeight::MEDIUM: Self
+pub const pert_ui_runtime::FontWeight::MIN: Self
+pub const pert_ui_runtime::FontWeight::NORMAL: Self
+pub const pert_ui_runtime::FontWeight::SEMIBOLD: Self
+pub const pert_ui_runtime::FontWeight::THIN: Self
+pub const fn pert_ui_runtime::FontWeight::get(self) -> f32
+pub const fn pert_ui_runtime::FontWeight::new(f32) -> core::result::Result<Self, pert_ui_runtime::TextError>
+impl core::clone::Clone for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontWeight
+impl core::cmp::Ord for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<pert_ui_runtime::FontWeight> for f32
+pub fn f32::from(pert_ui_runtime::FontWeight) -> Self
+impl core::convert::TryFrom<f32> for pert_ui_runtime::FontWeight
+pub type pert_ui_runtime::FontWeight::Error = pert_ui_runtime::TextError
+pub fn pert_ui_runtime::FontWeight::try_from(f32) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Copy for pert_ui_runtime::FontWeight
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontWeight
+impl core::marker::Freeze for pert_ui_runtime::FontWeight
+impl core::marker::Send for pert_ui_runtime::FontWeight
+impl core::marker::Sync for pert_ui_runtime::FontWeight
+impl core::marker::Unpin for pert_ui_runtime::FontWeight
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontWeight
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontWeight
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontWeight
 pub struct pert_ui_runtime::HeldInputId(_, _)
 impl core::clone::Clone for pert_ui_runtime::HeldInputId
 pub fn pert_ui_runtime::HeldInputId::clone(&self) -> Self
@@ -16921,8 +17150,8 @@ impl pert_ui_runtime::MeasureContext<'_>
 pub fn pert_ui_runtime::MeasureContext<'_>::column_span(&self, usize) -> core::result::Result<core::num::nonzero::NonZeroU16, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::density(&self) -> pert_ui_runtime::Density
 pub fn pert_ui_runtime::MeasureContext<'_>::fills_row_height(&self, usize) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::MeasureContext<'_>::fitted_text(&self, &str, f32, pert_ui_runtime::TextStyle, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::MeasureContext<'_>::font(&self, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::fitted_text(&self, &str, f32, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::font(&self, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::FontFamilyId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::grow(&self, usize) -> core::result::Result<u16, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::is_empty(&self) -> bool
 pub fn pert_ui_runtime::MeasureContext<'_>::key(&self, usize) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
@@ -16930,11 +17159,11 @@ pub fn pert_ui_runtime::MeasureContext<'_>::len(&self) -> usize
 pub fn pert_ui_runtime::MeasureContext<'_>::limits(&self, usize) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::measure(&self, usize, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
-pub fn pert_ui_runtime::MeasureContext<'_>::paragraph(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::paragraph(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::position(&self, usize) -> core::result::Result<pert_ui_scene::primitives::Point, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::raster_scale(&self) -> f64
-pub fn pert_ui_runtime::MeasureContext<'_>::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::MeasureContext<'_>::text(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::viewport(&self) -> pert_ui_scene::display_list::Viewport
 impl core::fmt::Debug for pert_ui_runtime::MeasureContext<'_>
 pub fn pert_ui_runtime::MeasureContext<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -17071,9 +17300,9 @@ pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into
 pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub const fn pert_ui_runtime::Painter::pixel_scale(&self) -> f64
 pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
-pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::Painter::size(&self) -> pert_ui_scene::primitives::Size
-pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
 pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_scene::display_list::Viewport
 pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_scene::display_list::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
@@ -18305,6 +18534,36 @@ impl<T> core::marker::Unpin for pert_ui_runtime::TerminalEvent<T> where T: core:
 impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::TerminalEvent<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TerminalEvent<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TerminalEvent<T> where T: core::panic::unwind_safe::UnwindSafe
+pub struct pert_ui_runtime::TextFormat
+impl pert_ui_runtime::TextFormat
+pub const fn pert_ui_runtime::TextFormat::metric(self) -> pert_ui_runtime::MetricRole
+pub const fn pert_ui_runtime::TextFormat::new(pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::style(self) -> pert_ui_runtime::TextStyle
+pub const fn pert_ui_runtime::TextFormat::weight(self) -> pert_ui_runtime::FontWeight
+pub const fn pert_ui_runtime::TextFormat::with_style(self, pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_weight(self, pert_ui_runtime::FontWeight) -> Self
+impl core::clone::Clone for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::TextFormat
+impl core::cmp::PartialEq for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::TextStyle> for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::from(pert_ui_runtime::TextStyle) -> Self
+impl core::default::Default for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::TextFormat
+pub fn pert_ui_runtime::TextFormat::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::TextFormat
+impl core::marker::StructuralPartialEq for pert_ui_runtime::TextFormat
+impl core::marker::Freeze for pert_ui_runtime::TextFormat
+impl core::marker::Send for pert_ui_runtime::TextFormat
+impl core::marker::Sync for pert_ui_runtime::TextFormat
+impl core::marker::Unpin for pert_ui_runtime::TextFormat
+impl core::marker::UnsafeUnpin for pert_ui_runtime::TextFormat
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextFormat
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextFormat
 pub struct pert_ui_runtime::TextInputState
 pub pert_ui_runtime::TextInputState::caret: pert_ui_scene::display_list::Rect
 pub pert_ui_runtime::TextInputState::session: u64
@@ -18451,10 +18710,12 @@ impl pert_ui_runtime::TextSpan
 pub fn pert_ui_runtime::TextSpan::color(self, pert_ui_scene::display_list::Color) -> Self
 pub fn pert_ui_runtime::TextSpan::color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::font(self, pert_ui_runtime::FontId) -> Self
+pub fn pert_ui_runtime::TextSpan::font_family(self, pert_ui_runtime::FontFamilyId) -> Self
 pub fn pert_ui_runtime::TextSpan::font_role(self, pert_ui_runtime::FontRole) -> Self
 pub fn pert_ui_runtime::TextSpan::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::TextSpan::size(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_runtime::TextSpan::style(self, pert_ui_runtime::TextStyle) -> Self
+pub fn pert_ui_runtime::TextSpan::weight(self, pert_ui_runtime::FontWeight) -> Self
 impl core::clone::Clone for pert_ui_runtime::TextSpan
 pub fn pert_ui_runtime::TextSpan::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::TextSpan

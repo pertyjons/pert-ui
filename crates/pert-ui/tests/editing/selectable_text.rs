@@ -28,7 +28,7 @@ struct Setup {
 }
 
 fn setup(initial: &str) -> Setup {
-    let mut ui = Runtime::new();
+    let mut ui = support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let copied = Memory::default();
@@ -574,7 +574,7 @@ fn selection_fills(ui: &mut Runtime) -> Vec<[f32; 4]> {
 
 #[test]
 fn wrapped_and_mixed_direction_selections_paint_every_region() {
-    let mut ui = Runtime::new();
+    let mut ui = support::noto_runtime();
     ui.set_viewport(Viewport::new(60.0, 400.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal("one two three four five six seven".to_owned());
@@ -872,7 +872,7 @@ fn up_down_word_and_document_movement_in_multiline_text() {
 
 #[test]
 fn another_source_ends_a_drag_and_the_same_source_keeps_it() {
-    let mut ui = Runtime::new();
+    let mut ui = support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let (first, second) = (ui.signal(TEXT.to_owned()), ui.signal(TEXT.to_owned()));
