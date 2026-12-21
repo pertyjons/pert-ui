@@ -268,11 +268,41 @@ captures and source for specific findings. The captures are local review
 material. This pass did not exercise native input, open every disclosure
 or verify every state below the fold.
 
+### Visual direction for slice 8
+
+Start with two small visual studies. Use the gallery's public drawing APIs
+and theme colors. Compare before and after at both inventory widths in
+dark and light themes before applying a treatment to more pages.
+
+**Welcome cards.** Give the [goal cards](../apps/gallery/src/pages/start.rs)
+a shared shape, a soft shadow and a gradient accent behind a small drawing.
+Let the subject distinguish each card. Try a miniature window with overlapping
+panels for “An application window”, a layered gradient landscape for “Drawing”
+and a waveform for “Values to turn and watch”. Keep the heading, description
+and links on a quiet background. Preserve wrapping, link targets and focus
+rings. Check that shadows have room between cards and stay inside the page.
+Use the same treatment selectively for lesson results and the property
+preview where it helps distinguish the example from its controls.
+
+**Curves in motion.** Try a bright moving tip, a fading trail and a subtle
+gradient under a synthetic waveform in the [animation examples](../apps/gallery/src/pages/animation.rs).
+Let the visitor change the speed or amplitude and pause on a frame that
+shows how the layers combine. A still from the same drawing could connect
+the Welcome card to the full demonstration. Keep the existing paused start
+and reduced-motion behavior. Verify that pausing or leaving the page stops
+animation work and that moving the curve leaves surrounding controls idle.
+
+For [Level & trace](../apps/gallery/src/live.rs), try a restrained accent on
+the latest sample or a translucent range band behind a curve. Check that
+peaks, missing samples, axes and reference lines remain legible. Never
+invent readings for a stopped producer. Keep decorative motion in the
+synthetic demonstration.
+
 ### Recommended order for slice 8
 
-Each row describes a separate change to consider. The order prioritizes
-instructions that visitors cannot readily follow, then examples whose
-visual result is hard to see. Page keys work with `--page`.
+Begin with the Welcome cards and one animated curve above. Then use the
+following order for the remaining page changes. Page keys work with
+`--page`.
 
 | Order | Pages | Current evidence and proposed check |
 |---|---|---|
