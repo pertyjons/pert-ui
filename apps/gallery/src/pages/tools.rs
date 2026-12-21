@@ -13,20 +13,17 @@ use pert_ui::{
     DebugOverlay, OpaqueColor, Palette, ProfileSnapshot, SplitAxis, SplitPane, ThemeManager,
     ThemeMode,
 };
+use pert_ui_extras::document::{Document, TextDocument};
 
 /// The Violet palette preset used by the theme page and screenshot mode.
 pub(crate) const VIOLET_SEED: [f32; 3] = [0.35, 0.06, 0.60];
 
 pub(crate) fn profiling(ui: &Runtime, places: &crate::history::GalleryHistory) -> Element {
-    let report = ui.signal(
-        "Profiling is enabled. Use another page, then return to see what it did.".to_owned(),
-    );
+    let report = ui.signal(ProfileSnapshot::default());
     // Opening the page reads a fresh snapshot, so it shows the work done
     // since the last visit without a press.
     let shown = report.clone();
-    places.on_shown("profiling", move |ui| {
-        shown.set(profile_report(&ui.profile()))
-    });
+    places.on_shown("profiling", move |ui| shown.set(ui.profile()));
     let mut controls = [
         ("refresh-profile", "Refresh snapshot", None),
         ("enable-profile", "Enable", Some(true)),
@@ -41,7 +38,7 @@ pub(crate) fn profiling(ui: &Runtime, places: &crate::history::GalleryHistory) -
                 if let Some(enabled) = enabled {
                     cx.set_profiling(enabled)?;
                 }
-                report.set(profile_report(&cx.profile()))
+                report.set(cx.profile())
             }),
         )
     })
@@ -51,7 +48,7 @@ pub(crate) fn profiling(ui: &Runtime, places: &crate::history::GalleryHistory) -
         "clear-profile",
         Button::new("Clear", move |cx| {
             cx.clear_profile()?;
-            clear.set(profile_report(&cx.profile()))
+            clear.set(cx.profile())
         }),
     ));
     page([section(
@@ -60,13 +57,15 @@ pub(crate) fn profiling(ui: &Runtime, places: &crate::history::GalleryHistory) -
         [
             intro(
                 "help",
-                "Use another page and come back: opening this page reads a fresh snapshot, and Refresh reads another while it stays open. Times are elapsed UI-thread milliseconds, including waiting/preemption. Total includes nested work; Self excludes measured descendants. These are not CPU percentages or GPU timings. Profiling is optional, and nothing is read on a timer.",
+                "The longest bar marks the most self time. Total includes nested work. Self excludes measured descendants. Times include waiting on the UI thread. Open this page or refresh to read a snapshot.",
             ),
             Element::new("controls", Wrap::new(controls)),
-            Element::new(
-                "profile-report",
-                Label::new(report.read_only()).style(TextStyle::Monospace),
-            ),
+            Dynamic::new(&report, |_, snapshot| profile_summary(snapshot)).key("snapshot"),
+            ScrollArea::new(
+                Dynamic::new(report, |_, snapshot| profile_table(snapshot)).key("timings"),
+            )
+            .axes(ScrollAxes::Horizontal)
+            .key("profile-scroll"),
         ],
     )])
 }
@@ -124,108 +123,160 @@ pub(crate) fn debug_overlay(ui: &Runtime) -> Result<Element, RuntimeError> {
         ],
     )]))
 }
-fn profile_report(profile: &ProfileSnapshot) -> String {
-    let mut text = format!(
-        "Recording: {} | Recent: {} | Evicted samples: {} | Omitted scopes: {}\n\n Calls  Total ms   Self ms    Max ms  Operation / component\n",
-        profile.enabled,
-        profile.recent.len(),
-        profile.dropped_samples,
-        profile.dropped_scopes
-    );
-    for row in profile.stats.iter().take(30) {
-        // Each row is formatted into its own string and appended, so building
-        // the report has no fallible `write!` step to handle.
-        let line = format!(
-            "{:>6} {:>9.3} {:>9.3} {:>9.3}  {:?} {} {}\n",
-            row.calls,
-            row.total.as_secs_f64() * 1000.0,
-            row.self_time.as_secs_f64() * 1000.0,
-            row.maximum.as_secs_f64() * 1000.0,
-            row.operation,
-            row.component
-                .map_or_else(|| "runtime".into(), |id| format!("#{id}")),
-            row.key.chars().take(24).collect::<String>()
-        );
-        text.push_str(&line);
-    }
-    text
+const PROFILE_LIMIT: usize = 30;
+
+fn profile_summary(profile: &ProfileSnapshot) -> Element {
+    label(
+        "profile-report",
+        format!(
+            "{}  ·  Showing {} of {}  ·  Recent {}  ·  Evicted {}  ·  Omitted scopes {}",
+            if profile.enabled {
+                "Recording"
+            } else {
+                "Paused"
+            },
+            profile.stats.len().min(PROFILE_LIMIT),
+            profile.stats.len(),
+            profile.recent.len(),
+            profile.dropped_samples,
+            profile.dropped_scopes
+        ),
+    )
 }
 
-const WORKSPACE_DOCUMENT_HELP: &str = "The encoded document, when it fits here. A host stores it wherever it keeps its settings. A line looks like: entry \"page/sample\" split extent=0.25 rule=\"ratio\"";
-/// Capture and restore the gallery's own arrangement, without touching the file
-/// system: the document lives in a text area, so the page shows the whole path
-/// while the host keeps ownership of where such a document is stored.
-///
-/// Both buttons defer their work, because a capture wants `&Runtime` and a
-/// restore `&mut Runtime`, which no component has during event dispatch. That is
-/// the ordinary host pattern: the application runs these around its own
-/// lifecycle, not from inside a callback.
-///
-/// A `TextArea` accepts a bound string only when `TextArea::check` passes, which
-/// limits it to `TextEditError::MAX_TEXT_BYTES`. The gallery's own document is
-/// larger, so this page keeps the captured text aside and puts it in the editor
-/// only when it qualifies: the editor would refuse an oversized binding, keep
-/// its previous text and accept no edits until the binding qualifies again.
-pub(crate) fn workspace_page(ui: &Runtime) -> Element {
-    // The captured document, whatever its size, and the smaller text the editor
-    // may hold. Restore prefers what the editor holds, so an edited or
-    // hand-written document wins over the last capture.
-    let document = ui.signal(String::new());
-    let editor = ui.signal(String::new());
-    let status = ui.signal("Arrange the sample above, then capture.".to_owned());
+fn profile_table(profile: &ProfileSnapshot) -> Element {
+    let Some(top) = profile.stats.first() else {
+        return label(
+            "profile-empty",
+            "No timings yet. Enable recording and refresh.",
+        );
+    };
+    // The runtime sorts aggregates by descending self time. Keep timing
+    // columns together and leave long diagnostic keys at the trailing edge.
+    let mut cells = Vec::new();
+    for (index, title) in [
+        "Operation",
+        "Self ms",
+        "Relative self",
+        "Calls",
+        "Total ms",
+        "Max ms",
+        "Component",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        cells.push(
+            Label::new(title)
+                .color_role(ColorRole::Primary)
+                .key(format!("heading-{index}")),
+        );
+    }
+    let ms = |time: std::time::Duration| format!("{:.3}", time.as_secs_f64() * 1000.);
+    let nanos = |time: std::time::Duration| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+    for (i, row) in profile.stats.iter().take(PROFILE_LIMIT).enumerate() {
+        let value = |key: &str, text: String| {
+            Label::new(text)
+                .style(TextStyle::MonospaceCaption)
+                .key(format!("{key}-{i}"))
+        };
+        cells.extend([
+            label(&format!("operation-{i}"), format!("{:?}", row.operation)),
+            value("self", ms(row.self_time)),
+            ProgressBar::new(ProgressStatus::of(
+                nanos(row.self_time),
+                nanos(top.self_time).max(1),
+            ))
+            .key(format!("bar-{i}"))
+            .with_label("Self time relative to the longest self time"),
+            value("calls", row.calls.to_string()),
+            value("total", ms(row.total)),
+            value("max", ms(row.maximum)),
+            value(
+                "component",
+                row.component
+                    .map_or_else(|| "Runtime".into(), |id| format!("#{id} {}", row.key)),
+            ),
+        ]);
+    }
+    match Grid::new(
+        [
+            Track::CONTENT,
+            Track::CONTENT,
+            Track::fixed(112.into()),
+            Track::CONTENT,
+            Track::CONTENT,
+            Track::CONTENT,
+            Track::CONTENT,
+        ],
+        cells,
+    ) {
+        Ok(grid) => grid
+            .column_gap(MetricRole::SectionGap)
+            .row_gap(MetricRole::ItemGap)
+            .key("profile-grid"),
+        Err(error) => label("profile-error", error.to_string()),
+    }
+}
+
+fn capture_layout(
+    ui: &Runtime,
+    editor: &Signal<TextDocument>,
+    status: &Signal<String>,
+) -> Result<(), RuntimeError> {
+    let workspace = match ui.capture_workspace() {
+        Ok(workspace) => workspace,
+        Err(error) => return status.set(format!("Capture failed: {error}")),
+    };
+    let text = workspace.encode();
+    match TextDocument::new(&text) {
+        Ok(document) => {
+            editor.set(document)?;
+            status.set(format!(
+                "Captured {} entries · {} bytes. Restore applies the document below.",
+                workspace.len(),
+                text.len()
+            ))
+        }
+        Err(error) => status.set(format!("Cannot display capture: {error}")),
+    }
+}
+
+/// Capture after the gallery has mounted. Revisits preserve edits, including
+/// an intentionally empty document. Only Capture replaces the editor again.
+pub(crate) fn workspace_page(
+    ui: &Runtime,
+    places: &crate::history::GalleryHistory,
+) -> Result<Element, AppError> {
+    let editor = ui.signal(TextDocument::new("").map_err(pert_ui::ApplicationError::new)?);
+    let status = ui.signal(String::new());
+    {
+        let (editor, status) = (editor.clone(), status.clone());
+        let first = std::cell::Cell::new(true);
+        places.on_shown("workspace", move |ui| {
+            if first.replace(false) {
+                capture_layout(ui, &editor, &status)?;
+            }
+            Ok(())
+        });
+    }
     let capture = {
-        let (document, editor, status) = (document.clone(), editor.clone(), status.clone());
-        Element::new(
-            "capture",
-            Button::new("Capture", move |cx| {
-                let (document, editor, status) = (document.clone(), editor.clone(), status.clone());
-                cx.defer(move |ui| {
-                    match ui.capture_workspace() {
-                        Ok(workspace) => {
-                            let text = workspace.encode();
-                            let (entries, bytes) = (workspace.len(), text.len());
-                            match TextArea::check(&text) {
-                                Ok(()) => {
-                                    editor.set(text.clone())?;
-                                    status.set(format!(
-                                        "Captured {entries} entries, {bytes} bytes. Edit below and restore."
-                                    ))?;
-                                }
-                                Err(error) => {
-                                    status.set(format!(
-                                        "Captured {entries} entries, {bytes} bytes; the field below does not take it ({error}), so the document is kept aside. Restore uses it unless the field below holds a document of its own."
-                                    ))?;
-                                }
-                            }
-                            document.set(text)?;
-                        }
-                        Err(error) => {
-                            status.set(format!("Capture failed: {error}"))?;
-                        }
-                    }
-                    Ok(())
-                })
+        let (editor, status) = (editor.clone(), status.clone());
+        Button::new("Capture", move |cx| {
+            let (editor, status) = (editor.clone(), status.clone());
+            cx.defer(move |ui| capture_layout(ui, &editor, &status))
                 .map(|_| ())
-            }),
-        )
+        })
+        .key("capture")
     };
     let restore = {
-        let (document, editor, status) = (document.clone(), editor.clone(), status.clone());
+        let (editor, status) = (editor.clone(), status.clone());
         Element::new(
             "restore",
             Button::new("Restore", move |cx| {
-                let (document, editor, status) = (document.clone(), editor.clone(), status.clone());
+                let (editor, status) = (editor.clone(), status.clone());
                 cx.defer(move |ui| {
-                    let edited = editor.get()?;
-                    let text = if edited.trim().is_empty() {
-                        document.get()?
-                    } else {
-                        edited
-                    };
-                    if text.trim().is_empty() {
-                        status.set("Capture first, or write a document below.".to_owned())?;
-                        return Ok(());
-                    }
+                    let text = editor.get()?.to_string();
                     match crate::workspace::decode(&text) {
                         Err(error) => status.set(format!("Document rejected: {error}"))?,
                         Ok((workspace, _)) => match ui.restore_workspace(&workspace) {
@@ -277,14 +328,14 @@ pub(crate) fn workspace_page(ui: &Runtime) -> Element {
             ),
         ),
     );
-    page([frame(
+    Ok(page([frame(
         "workspace-example",
         "Capture and restore",
         [
             Element::new(
                 "intro",
                 Label::new(
-                    "Drag the divider, pick a tab, scroll the list, then capture: the document covers the whole gallery, not only this page. Rearrange the sample and restore to put it back.",
+                    "The first capture includes the whole gallery. Drag the divider or change tabs, then restore. Capture replaces the document with the current layout.",
                 ),
             ),
             stage("workspace-sample", 200, sample),
@@ -293,14 +344,18 @@ pub(crate) fn workspace_page(ui: &Runtime) -> Element {
                 Row::new([capture, restore]).gap(MetricRole::ItemGap),
             ),
             Element::new("workspace-status", Label::new(status.read_only())),
-            Element::new(
+            stage(
                 "document-field",
-                Field::new(Element::new("document", TextArea::new(editor)))
-                    .label("Workspace document")
-                    .help(WORKSPACE_DOCUMENT_HELP),
+                280,
+                Document::edit(editor)
+                    .style(TextStyle::MonospaceCaption)
+                    .line_numbers(true)
+                    .highlight_caret_line(true)
+                    .key("document")
+                    .with_label("Workspace document"),
             ),
         ],
-    )])
+    )]))
 }
 pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
     // The controls' own values, which follow the seeds the desk undoes.

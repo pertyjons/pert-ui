@@ -156,10 +156,10 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Animation › Vector graphics | `vectors` | Click the wave and drag up to increase its amplitude. Press Space to change colors. |
 | Animation › Scrollers | `scrollers` | Edit the greeting, then click the preview and hold Up to deepen the wave. |
 | Animation › Particles | `particles` | Click the stars and hold Space for warp speed, then press 2 and Space for a ripple. |
-| Tools & runtime › Workspace | `workspace` | Capture an arrangement, change the divider and restore. The saved layout returns. |
-| Tools & runtime › Profiler | `profiling` | Interact with another page, then come back: the snapshot shows which work ran. |
+| Tools & runtime › Workspace | `workspace` | Move the divider, then choose Restore to bring back the first capture. |
+| Tools & runtime › Profiler | `profiling` | Use another page and return. Compare self time across operations. |
 | Tools & runtime › Debug overlay | `overlay` | Choose Validation issues and arrange the sample wrongly to see the affected bounds. |
-| Tools & runtime › Static & live | `live` | Start the producer beside the static checkboxes. Stop it to let the page go idle. |
+| Tools & runtime › Static & live | `live` | Run, reset the profile and read counts. Toggle a checkbox and read again. |
 | Tools & runtime › Text rendering | `text-rendering` | Change text rendering mode, scroll the sample and compare letter edges at the same zoom. |
 | Theme editor › Presets | `theme-presets` | Press a theme to try it, or make one from a color of your own. |
 | Theme editor › Palette | `theme-palette` | Choose a color on the left and change it on the right. The gallery changes as you edit. |
@@ -428,7 +428,30 @@ restart the gallery to recreate closed windows. Title buttons/menus remain ordin
 widgets. Focus a frame and use Alt+arrows to move or Alt+Shift+arrows to resize.
 
 
+## Workspace and Profiler
+
+Workspace captures the gallery layout the first time you open the page. The
+numbered Document editor holds the whole capture in memory. Change the split
+or tab and choose **Restore** to apply the visible text. Invalid text leaves
+the layout alone. Visiting another page keeps edits. **Capture** replaces
+the document with the current layout.
+
+Profiler reads a snapshot on entry and when you use its controls. Rows show
+the operations with the most self time first. Each bar compares that row's
+self time with the largest in the snapshot. Total includes nested work, so
+adding totals would count some work twice. Times include UI-thread waits.
+Scroll horizontally for component names on narrow screens. **Pause** stops
+recording, **Enable** resumes it and **Clear** discards the measurements.
+
 ## Static/live acceptance workload
+
+Choose **Run**, then **Reset profile** to enable recording and clear the
+shared profiler. **Read counts** samples paint calls since the last reset.
+Leave the pointer over the button and read again to see the trace and meter
+counts increase while the checkbox count stays still. Toggle a checkbox to
+see that count change too. Hover and focus can also repaint controls.
+The readout stays fixed between requests. If the profiler omitted scopes,
+reset it before comparing counts.
 
 The Static & live page starts paused. Its 1,000 standard checkboxes each own an
 independent boolean binding; the scroll viewport keeps normal control hit sizes.

@@ -273,6 +273,7 @@ fn synthetic(index: u64) -> (f32, f32) {
 pub(super) struct Workload {
     running: Signal<bool>,
     shown: Signal<bool>,
+    paints: Signal<String>,
     controls: Vec<Signal<bool>>,
     trace: SeriesSource<f32>,
     level: SeriesSource<f32>,
@@ -283,7 +284,42 @@ pub(super) struct Workload {
     /// Where [`Self::spawn`] keeps the producer thread.
     thread: ProducerHandle,
 }
-const LIVE_HELP: &str = "1,000 retained controls beside a waveform and level from a producer thread. Start, scroll, toggle controls, or switch tabs; returning discards what arrived unseen and continues from current data.";
+pub(crate) const LIVE_HELP: &str =
+    "Run, reset the profile and read counts. Toggle a checkbox and read again.";
+const NO_PAINT_SAMPLE: &str = "Paint calls   ·   Trace —   ·   Meter —   ·   Checkboxes —";
+
+/// Read the same scopes as the profiler, only on request. Updating the
+/// readout on every frame would add work to the workload it measures.
+fn paint_counts(profile: &ProfileSnapshot) -> String {
+    if profile.dropped_scopes != 0 {
+        return "Incomplete profile. Reset profile and try again.".to_owned();
+    }
+    let (mut trace, mut meter, mut controls) = (0_u64, 0_u64, 0_u64);
+    for row in &profile.stats {
+        if row.operation != ProfileOperation::Paint {
+            continue;
+        }
+        let count = match row.key.as_str() {
+            "live-trace" => &mut trace,
+            "live-meter" => &mut meter,
+            key if key.strip_prefix("static-").is_some_and(|suffix| {
+                suffix.len() == 4 && suffix.bytes().all(|byte| byte.is_ascii_digit())
+            }) =>
+            {
+                &mut controls
+            }
+            _ => continue,
+        };
+        *count = count.saturating_add(row.calls);
+    }
+    let state = if profile.enabled {
+        "Paint calls"
+    } else {
+        "Paused"
+    };
+    format!("{state}   ·   Trace {trace}   ·   Meter {meter}   ·   Checkboxes {controls}")
+}
+
 impl Workload {
     /// Builds the UI side and returns the producer for the caller to drive.
     pub(super) fn new(ui: &Runtime, running: bool) -> Result<(Self, Producer), LiveError> {
@@ -306,6 +342,7 @@ impl Workload {
         let workload = Self {
             running: ui.signal(running),
             shown: ui.signal(true),
+            paints: ui.signal(format!("Try it: {LIVE_HELP}")),
             controls: (0..CONTROL_COUNT).map(|_| ui.signal(false)).collect(),
             trace: ui.series_source(trace_consumer, Delivery::Polled),
             level: ui.series_source(level_consumer, Delivery::Polled),
@@ -429,18 +466,21 @@ impl Workload {
     }
 
     pub(super) fn element(&self) -> Result<Element, RuntimeError> {
+        let reset = self.paints.clone();
+        let read = self.paints.clone();
         let plots = Element::new(
             "live-visuals",
             Column::new([
-                Element::new("scope-title", Label::new("Synthetic waveform")),
-                Element::new("scope-background", PlotBackground).children([Element::new(
-                    "live-trace",
-                    LiveVisual::new(
-                        self.running.read_only(),
-                        VisualKind::Trace(self.trace.clone()),
-                    ),
-                )]),
-                Element::new("meter-title", Label::new("Synthetic level")),
+                Element::new("scope-title", Label::new("Synthetic waveform and level")),
+                Element::new("scope-background", PlotBackground)
+                    .children([Element::new(
+                        "live-trace",
+                        LiveVisual::new(
+                            self.running.read_only(),
+                            VisualKind::Trace(self.trace.clone()),
+                        ),
+                    )])
+                    .with_grow(1),
                 Element::new(
                     "live-meter",
                     LiveVisual::new(
@@ -448,7 +488,8 @@ impl Workload {
                         VisualKind::Meter(self.level.clone()),
                     ),
                 ),
-            ]),
+            ])
+            .align(Align::Stretch),
         );
         let controls = self.controls.iter().enumerate().map(|(index, value)| {
             Element::new(
@@ -465,7 +506,7 @@ impl Workload {
                     Group::new(Element::new(
                         "live-intro",
                         Column::new([
-                            Element::new("live-help", Label::new(LIVE_HELP)),
+                            Element::new("paint-counts", Label::new(self.paints.read_only())),
                             Element::new(
                                 "live-actions",
                                 Wrap::new([
@@ -482,9 +523,16 @@ impl Workload {
                                     ),
                                     Element::new(
                                         "clear-live-profile",
-                                        Button::new("Reset measurements", |cx| {
+                                        Button::new("Reset profile", move |cx| {
                                             cx.set_profiling(true)?;
-                                            cx.clear_profile()
+                                            cx.clear_profile()?;
+                                            reset.set(NO_PAINT_SAMPLE.to_owned())
+                                        }),
+                                    ),
+                                    Element::new(
+                                        "read-paints",
+                                        Button::new("Read counts", move |cx| {
+                                            read.set(paint_counts(&cx.profile()))
                                         }),
                                     ),
                                 ]),
@@ -1045,6 +1093,10 @@ mod tests {
         assert_eq!(calls(&ui, ProfileOperation::Update), 600);
         assert_eq!(calls(&ui, ProfileOperation::Paint), 600);
         assert_eq!(calls(&ui, ProfileOperation::Compose), 300);
+        assert_eq!(
+            paint_counts(&ui.profile()),
+            "Paint calls   ·   Trace 300   ·   Meter 300   ·   Checkboxes 0"
+        );
         let sources = ui.inspect().sources;
         assert_eq!(sources.len(), 2);
         assert!(sources.iter().all(|source| source.dropped_total == 0));
@@ -1083,6 +1135,10 @@ mod tests {
             .map(|row| row.key)
             .collect();
         assert_eq!(updated, ["static-0000"]);
+        assert_eq!(
+            paint_counts(&ui.profile()),
+            "Paint calls   ·   Trace 0   ·   Meter 0   ·   Checkboxes 1"
+        );
         assert_eq!(calls(&ui, ProfileOperation::Layout), 0);
         assert_eq!(calls(&ui, ProfileOperation::Text), 0);
         assert_eq!(calls(&ui, ProfileOperation::Paint), 1);

@@ -51,6 +51,9 @@ history (this file at commit f5fde76).
   Images compares fitting across frame shapes and shows a larger SVG dial.
   Shadow editor improves preset contrast in both themes, marks matching
   presets and rounds the readouts to match the preview and generated code.
+  Workspace opens with the full layout in a numbered editor. Profiler
+  compares self times in a table. Static & live shows paint counts for the
+  waveform, meter and checkboxes on request.
 
 - The diagram editor example adds `--properties` to demonstrate editing
   mixed selections while preserving locked shapes.

@@ -131,20 +131,56 @@ fn gradient_gallery_controls_change_the_rendered_landscape() {
 }
 
 #[test]
+fn live_paint_readout_changes_only_on_request() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "live");
+    let reset = find(&ui, &root, "clear-live-profile");
+    let read = find(&ui, &root, "read-paints");
+    let control = find(&ui, &root, "static-0000");
+    ui.paint().unwrap();
+    ui.set_profiling(false).unwrap();
+    click(&mut ui, &reset);
+    ui.paint().unwrap();
+    assert!(ui.profile().enabled);
+    click(&mut ui, &read);
+    let initial = text(&ui, "paint-counts");
+    assert!(initial[0].ends_with("Checkboxes 0"), "{initial:?}");
+    ui.focus(&control).unwrap();
+    press(&mut ui, KeyCode::Space);
+    ui.paint().unwrap();
+    assert_eq!(text(&ui, "paint-counts"), initial);
+    click(&mut ui, &read);
+    assert!(text(&ui, "paint-counts")[0].ends_with("Checkboxes 1"));
+    assert!(ui.next_deadline().is_none());
+}
+
+#[test]
 fn profiler_controls_capture_pause_clear_and_do_not_poll() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "profiling");
     let refresh = find(&ui, &root, "refresh-profile");
     click(&mut ui, &refresh);
-    assert!(text(&ui, "profile-report")[0].contains("Recording: true"));
-    assert!(text(&ui, "profile-report")[0].contains("Total ms"));
+    assert!(text(&ui, "profile-report")[0].starts_with("Recording"));
+    assert_eq!(text(&ui, "heading-4"), ["Total ms"]);
+    let table = find(&ui, &root, "profile-grid");
+    let bar = find(&ui, &table, "bar-0");
+    assert!(ui.bounds(&bar).unwrap().unwrap().width() > 0.);
     let pause = find(&ui, &root, "disable-profile");
     click(&mut ui, &pause);
     let snapshot = ui.profile();
     assert!(!snapshot.enabled);
+    assert!(text(&ui, "profile-report")[0].starts_with("Paused"));
+    let first = &snapshot.stats[0];
+    assert_eq!(text(&ui, "operation-0"), [format!("{:?}", first.operation)]);
+    assert_eq!(
+        text(&ui, "self-0"),
+        [format!("{:.3}", first.self_time.as_secs_f64() * 1000.)]
+    );
     let clear = find(&ui, &root, "clear-profile");
     click(&mut ui, &clear);
     assert!(ui.profile().stats.is_empty());
+    assert!(!text(&ui, "profile-empty").is_empty());
+    assert!(text(&ui, "operation-0").is_empty());
     let enable = find(&ui, &root, "enable-profile");
     click(&mut ui, &enable);
     assert!(ui.profile().enabled);
@@ -156,7 +192,7 @@ fn profiler_controls_capture_pause_clear_and_do_not_poll() {
 fn the_profiler_refreshes_only_when_it_is_the_page_shown() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "profiling");
-    assert!(text(&ui, "profile-report")[0].contains("Total ms"));
+    assert_eq!(text(&ui, "heading-4"), ["Total ms"]);
     let clear = find(&ui, &root, "clear-profile");
     click(&mut ui, &clear);
     let cleared = text(&ui, "profile-report");
@@ -368,34 +404,66 @@ fn no_library_internal_key_reaches_a_workspace_path() {
 }
 
 #[test]
-fn the_workspace_page_keeps_an_oversized_document_out_of_its_editor() {
+fn workspace_opens_with_the_full_document_and_restores_only_the_visible_edit() {
     let (mut ui, root) = mounted();
-    // The gallery is far larger than a bound text field may hold, which is the
-    // case the page has to survive: writing the document into the editor would
-    // fail the component's update and end the flush.
-    assert!(
-        ui.capture_workspace().unwrap().encode().len() > TextEditError::MAX_TEXT_BYTES,
-        "this test only means something while the gallery's document is oversized",
-    );
     open(&mut ui, &root, "workspace");
-    let capture = find(&ui, &root, "capture");
+    let workspace = page(&ui, &root, "workspace");
+    let document = find(&ui, &workspace, "document");
+    let bytes = |ui: &Runtime| {
+        let id = ui.inspection_id(&document).unwrap();
+        let item = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.id == id)
+            .unwrap();
+        let InspectValue::Number(n) = item.details.properties["bytes"] else {
+            panic!("missing document size")
+        };
+        n as usize
+    };
+    let original = bytes(&ui);
+    assert!(original > TextEditError::MAX_TEXT_BYTES);
+    assert!(text(&ui, "workspace-status")[0].contains(&format!("{original} bytes")));
+    let sample = find(&ui, &workspace, "workspace-sample");
+    let tabs = find(&ui, &sample, "left");
+    let second = ui
+        .inspection_id(&find(&ui, &sample, "second-body"))
+        .unwrap();
+    let on_second = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .iter()
+            .any(|c| c.id == second && c.visible)
+    };
+    select(&mut ui, &tabs, 1);
+    assert!(on_second(&ui));
+    let restore = find(&ui, &workspace, "restore");
+    click(&mut ui, &restore);
+    settle(&mut ui);
+    assert!(text(&ui, "workspace-status")[0].contains("rejected 0"));
+
+    assert!(!on_second(&ui));
+    ui.focus(&document).unwrap();
+    ui.text_input("invalid").unwrap();
+    settle(&mut ui);
+    open(&mut ui, &root, "buttons");
+    open(&mut ui, &root, "workspace");
+    assert_eq!(bytes(&ui), original + 7);
+    click(&mut ui, &restore);
+    settle(&mut ui);
+    assert!(text(&ui, "workspace-status")[0].starts_with("Document rejected"));
+
+    let capture = find(&ui, &workspace, "capture");
     click(&mut ui, &capture);
     settle(&mut ui);
-    assert_eq!(
-        text(&ui, "document"),
-        [String::new()],
-        "the editor stays empty; the document is kept aside",
-    );
-    let status = text(&ui, "workspace-status").join(" ");
-    assert!(status.contains("kept aside"), "{status}");
-    // Restoring uses the document that was kept aside, not the empty editor.
-    let restore = find(&ui, &root, "restore");
+    assert!(text(&ui, "workspace-status")[0].contains(&format!("{} bytes", bytes(&ui))));
     click(&mut ui, &restore);
     settle(&mut ui);
     let status = text(&ui, "workspace-status").join(" ");
     assert!(
         status.starts_with("Applied ") && status.contains("rejected 0"),
-        "{status}",
+        "{status}"
     );
 }
 

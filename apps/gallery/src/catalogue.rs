@@ -561,7 +561,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Workspace",
                 purpose: "Save how the user arranged the application, and restore it.",
                 components: "Workspace",
-                help: "Capture an arrangement, change the divider and restore. The saved layout returns.",
+                help: "Move the divider, then choose Restore to bring back the first capture.",
             },
             Entry {
                 page: Page::Profiling,
@@ -569,7 +569,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Profiler",
                 purpose: "Find out where the interface spends its time.",
                 components: "Profiler",
-                help: "Interact with another page, then come back: the snapshot shows which work ran.",
+                help: "Use another page and return. Compare self time across operations.",
             },
             Entry {
                 page: Page::Overlay,
@@ -583,9 +583,9 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 page: Page::Live,
                 key: "live",
                 title: "Static & live",
-                purpose: "See that only what changes is drawn again.",
+                purpose: "Compare paint calls for two live plots and 1,000 checkboxes.",
                 components: "Trace LevelMeter",
-                help: "Start the producer beside the static checkboxes. Stop it to let the page go idle.",
+                help: crate::live::LIVE_HELP,
             },
             Entry {
                 page: Page::TextRendering,

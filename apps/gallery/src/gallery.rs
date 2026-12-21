@@ -336,10 +336,13 @@ impl Gallery {
                     Page::Vectors => crate::pages::animation::vectors(ui)?,
                     Page::Scrollers => crate::pages::animation::scrollers(ui)?,
                     Page::Particles => crate::pages::animation::particles(ui)?,
-                    Page::Workspace => workspace_page(ui),
+                    Page::Workspace => workspace_page(ui, &places)?,
                     Page::Profiling => profiling(ui, &places),
                     Page::Overlay => debug_overlay(ui)?,
-                    Page::Live => workload.element()?,
+                    Page::Live => Container::new(workload.element()?)
+                        .padding(MetricRole::ContentMargin)
+                        .key("live-margin")
+                        .structural(),
                     Page::TextRendering => text_rendering_page(ui)?,
                 };
                 let header = shell::header(entry, &places);
