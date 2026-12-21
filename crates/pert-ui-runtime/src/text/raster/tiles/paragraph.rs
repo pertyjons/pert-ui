@@ -114,6 +114,7 @@ impl Default for ParagraphCache {
 pub struct ParagraphLayout {
     geometry: TextLayout,
     ink: Arc<Ink>,
+    pub(in crate::text) decorations: Arc<[crate::text::decorations::DecorationLine]>,
 }
 
 impl TextService {
@@ -209,6 +210,7 @@ impl TextService {
                     .iter()
                     .map(|c| c.to_bits())
                     .collect();
+                let skew = run.synthesis().skew().unwrap_or(0.0);
                 let mut last = None;
                 for (i, g) in gr.positioned_glyphs().enumerate() {
                     let id = u16::try_from(g.id).map_err(|_| TextError::Font)?;
@@ -224,6 +226,7 @@ impl TextService {
                                     font.index,
                                     run.font_size(),
                                     &coords,
+                                    skew,
                                     id,
                                 )
                                 .ok_or(TextError::Font)?;
@@ -303,6 +306,8 @@ impl TextService {
             .values()
             .map(|c| 128 + c.indices.capacity() * size_of::<usize>())
             .sum();
+        let decorations =
+            crate::text::decorations::extract_decorations(&layout, &key.resolved.colors, px);
         // Include estimated shaping storage for clusters, runs and lines.
         // Parley does not expose the capacities of all its allocations.
         let bytes = 512
@@ -311,7 +316,8 @@ impl TextService {
             + stored
             + text.len() * 96
             + ink.glyphs.capacity() * size_of::<Glyph>()
-            + ink.markers.capacity() * size_of::<Bounds>();
+            + ink.markers.capacity() * size_of::<Bounds>()
+            + decorations.len() * size_of::<crate::text::decorations::DecorationLine>();
         let layout = ParagraphLayout {
             geometry: TextLayout {
                 size,
@@ -319,6 +325,7 @@ impl TextService {
                 canvas: [0; 4],
                 coverage_bytes: 0,
                 colors: Arc::default(),
+                decorations: Arc::default(),
                 ink: None,
                 shaped: Arc::new(layout),
                 scale: px,
@@ -329,6 +336,7 @@ impl TextService {
                 }),
             },
             ink: Arc::new(ink),
+            decorations,
         };
         self.paragraphs
             .layouts
@@ -625,6 +633,30 @@ impl ParagraphLayout {
                             h as f32 / s,
                         )?,
                         color,
+                    );
+                }
+            }
+            if !self.decorations.is_empty() {
+                let dec_x = x + phase.map_or(0.0, |ph| f32::from(ph) * 0.25 / s);
+                let v_right = vx + w;
+                let v_bottom = vy + h;
+                for line in self.decorations.iter() {
+                    let rx = dec_x + line.x;
+                    let ry = y + line.y;
+                    if rx + line.width <= vx
+                        || rx >= v_right
+                        || ry + line.thickness <= vy
+                        || ry >= v_bottom
+                    {
+                        continue;
+                    }
+                    let tint = crate::text::decorations::resolve_color(p, line.color, color);
+                    crate::text::decorations::paint_line(
+                        p,
+                        Rect::new(rx, ry, line.width, line.thickness)?,
+                        line.width,
+                        line.thickness,
+                        tint,
                     );
                 }
             }

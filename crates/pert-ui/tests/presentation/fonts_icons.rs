@@ -1610,3 +1610,724 @@ fn custom_component_contexts_accept_text_format_and_reserved_columns_stay_stable
     assert_eq!(adorned_ellipsis, explicit_rich);
     Ok(())
 }
+
+#[test]
+fn decorations_and_slant_across_modes_scales_turns_shadows_and_palette() -> Result {
+    let red = Color::from_srgb8(220, 40, 40, 255);
+    let blue = Color::from_srgb8(40, 90, 230, 255);
+
+    // 1. Both rendering modes and fractional/non-binary scales paint decoration lines.
+    for scale in [0.9, 1.0, 1.1, 1.25, 1.5, 2.0] {
+        let mut ui = crate::support::noto_runtime();
+        ui.set_viewport(Viewport::new(320.0, 160.0, scale)?)?;
+        ui.mount_tree(Element::new(
+            "root",
+            Column::new([
+                Element::new(
+                    "dec",
+                    Label::new("Decorated Italic")
+                        .weight(FontWeight::BOLD)
+                        .font_style(FontStyle::Italic)
+                        .underline_color(red)
+                        .strikethrough_color(blue),
+                ),
+                Element::new("dot", Label::new(".").underline_color(red)),
+                Element::new(
+                    "left",
+                    Label::new("Vertical")
+                        .font_style(FontStyle::Oblique)
+                        .underline_color(red)
+                        .turned(QuarterTurn::Left),
+                ),
+                Element::new(
+                    "right",
+                    Label::new("Vertical")
+                        .underline_color(blue)
+                        .turned(QuarterTurn::Right),
+                ),
+            ]),
+        ))?;
+        for mode in [TextRenderingMode::PhaseLine, TextRenderingMode::LineMask] {
+            ui.ui_settings().set_text_rendering(mode)?;
+            let scene = draw(&mut ui);
+            let lines: Vec<(Rect, Color)> = scene
+                .commands()
+                .iter()
+                .filter_map(|cmd| match cmd {
+                    DrawCommand::FillRect { rect, color } if *color == red || *color == blue => {
+                        Some((*rect, *color))
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert!(
+                lines
+                    .iter()
+                    .any(|(r, c)| *c == red && r.width() > r.height()),
+                "scale={scale} mode={mode:?}: expected horizontal red underline"
+            );
+            assert!(
+                lines
+                    .iter()
+                    .any(|(r, c)| *c == blue && r.width() > r.height()),
+                "scale={scale} mode={mode:?}: expected horizontal blue strikethrough"
+            );
+            assert!(
+                lines
+                    .iter()
+                    .any(|(r, c)| *c == red && r.height() > r.width()),
+                "scale={scale} mode={mode:?}: expected vertical Left-turned underline"
+            );
+            assert!(
+                lines
+                    .iter()
+                    .any(|(r, c)| *c == blue && r.height() > r.width()),
+                "scale={scale} mode={mode:?}: expected vertical Right-turned underline"
+            );
+            // QuarterTurn alignment: the Left-turned underline sits to the right
+            // of its turned glyph mask and spans its vertical range, while the
+            // Right-turned underline sits to the left of its turned glyph mask.
+            let left_masks: Vec<Rect> = scene
+                .commands()
+                .iter()
+                .filter_map(|cmd| match cmd {
+                    DrawCommand::DrawMask {
+                        rect,
+                        turn: QuarterTurn::Left,
+                        ..
+                    } => Some(*rect),
+                    _ => None,
+                })
+                .collect();
+            let right_masks: Vec<Rect> = scene
+                .commands()
+                .iter()
+                .filter_map(|cmd| match cmd {
+                    DrawCommand::DrawMask {
+                        rect,
+                        turn: QuarterTurn::Right,
+                        ..
+                    } => Some(*rect),
+                    _ => None,
+                })
+                .collect();
+            let left_line = lines
+                .iter()
+                .find(|(r, c)| *c == red && r.height() > r.width())
+                .map(|(r, _)| *r)
+                .expect("Left-turned underline");
+            let right_line = lines
+                .iter()
+                .find(|(r, c)| *c == blue && r.height() > r.width())
+                .map(|(r, _)| *r)
+                .expect("Right-turned underline");
+            assert!(
+                !left_masks.is_empty() && !right_masks.is_empty(),
+                "expected turned glyph masks"
+            );
+            let lm = left_masks[0];
+            assert!(
+                left_line.x() > lm.x() + lm.width() * 0.5
+                    && left_line.x() <= lm.x() + lm.width() + 4.0
+                    && left_line.height() >= lm.height() * 0.8
+                    && (left_line.y() - lm.y()).abs() <= 4.0,
+                "Left-turned underline {left_line:?} must sit on the right edge of glyph mask {lm:?}"
+            );
+            let rm = right_masks[0];
+            assert!(
+                right_line.x() + right_line.width() < rm.x() + rm.width() * 0.5
+                    && right_line.x() >= rm.x() - 4.0
+                    && right_line.height() >= rm.height() * 0.8
+                    && (right_line.y() - rm.y()).abs() <= 4.0,
+                "Right-turned underline {right_line:?} must sit on the left edge of glyph mask {rm:?}"
+            );
+            #[cfg(feature = "cpu")]
+            {
+                let _ = pert_ui::cpu::CpuRenderer::new().render(&scene)?;
+            }
+        }
+        assert!(ui.validation_report().issues.is_empty());
+    }
+
+    // 2. Palette role changes recolor decorations without layout; reconciling
+    // literal decoration color, role replacement, and SelectableText decoration
+    // color updates immediately without stale colors.
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(320.0, 160.0, 1.0)?)?;
+    let lit = ui.signal(red);
+    let lit_read = lit.read_only();
+    let role_sig = ui.signal(ColorRole::Error);
+    let role_read = role_sig.read_only();
+    let sel_lit = ui.signal(red);
+    let sel_lit_read = sel_lit.read_only();
+    ui.mount_tree(Element::new(
+        "root",
+        Column::new([
+            Element::new(
+                "role",
+                Dynamic::new(role_read, |_, r| {
+                    Label::new("Role line")
+                        .underline_color_role(*r)
+                        .key("inner")
+                }),
+            ),
+            Element::new(
+                "lit",
+                Dynamic::new(lit_read, |_, c| {
+                    Label::new("Literal line").underline_color(*c).key("inner")
+                }),
+            ),
+            Element::new(
+                "sel-lit",
+                Dynamic::new(sel_lit_read, |_, c| {
+                    SelectableText::new("Selectable reconcile")
+                        .underline_color(*c)
+                        .key("inner")
+                }),
+            ),
+        ]),
+    ))?;
+    let initial = draw(&mut ui);
+    let initial_error = Palette::dark().color(ColorRole::Error);
+    assert!(initial.commands().iter().any(|cmd| {
+        matches!(cmd, DrawCommand::FillRect { color, .. } if *color == initial_error)
+    }));
+    let green = Color::from_srgb8(30, 200, 70, 255);
+    ui.theme()
+        .set_color(ThemeMode::Dark, ColorRole::Error, green)?;
+    assert!(ui.needs_paint());
+    let recolored = draw(&mut ui);
+    assert_eq!(initial.masks().len(), recolored.masks().len());
+    for (a, b) in initial.masks().iter().zip(recolored.masks()) {
+        assert_eq!(
+            a.pixels().as_ptr(),
+            b.pixels().as_ptr(),
+            "palette change must recolor decorations without reshaping or rerasterizing"
+        );
+    }
+    assert!(
+        recolored
+            .commands()
+            .iter()
+            .any(|cmd| { matches!(cmd, DrawCommand::FillRect { color, .. } if *color == green) })
+    );
+    // Role-to-role replacement updates the rendered decoration color.
+    let primary = Palette::dark().color(ColorRole::Primary);
+    role_sig.set(ColorRole::Primary)?;
+    let after_role = draw(&mut ui);
+    assert!(
+        after_role
+            .commands()
+            .iter()
+            .any(|cmd| { matches!(cmd, DrawCommand::FillRect { color, .. } if *color == primary) })
+    );
+    assert!(
+        !after_role
+            .commands()
+            .iter()
+            .any(|cmd| { matches!(cmd, DrawCommand::FillRect { color, .. } if *color == green) })
+    );
+    // Literal replacement on both Label and SelectableText updates without stale color.
+    lit.set(blue)?;
+    sel_lit.set(blue)?;
+    let after_lit = draw(&mut ui);
+    assert_eq!(
+        after_lit
+            .commands()
+            .iter()
+            .filter(|cmd| matches!(cmd, DrawCommand::FillRect { color, .. } if *color == blue))
+            .count(),
+        2
+    );
+    assert!(
+        !after_lit
+            .commands()
+            .iter()
+            .any(|cmd| { matches!(cmd, DrawCommand::FillRect { color, .. } if *color == red) })
+    );
+
+    // 3. Shadows are cast by glyphs only (decorations do not cast shadows).
+    let shadow_scene =
+        |decorated: bool| -> std::result::Result<DisplayList, Box<dyn std::error::Error>> {
+            let mut ui = crate::support::noto_runtime();
+            ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
+            let mut label = Label::new("Shadow").shadow(
+                Shadow::new(Length::new(4.0)?),
+                Color::from_srgb8(0, 0, 0, 180),
+            );
+            if decorated {
+                label = label.underline(true).strikethrough(true);
+            }
+            ui.mount_tree(Element::new("label", label))?;
+            Ok(draw(&mut ui))
+        };
+    let s_plain = shadow_scene(false)?;
+    let s_dec = shadow_scene(true)?;
+    let shadow_count = |scene: &DisplayList| {
+        scene
+            .commands()
+            .iter()
+            .filter(|cmd| matches!(cmd, DrawCommand::DrawShadow { .. }))
+            .count()
+    };
+    assert_eq!(shadow_count(&s_plain), 1);
+    assert_eq!(shadow_count(&s_dec), 1);
+    assert_eq!(s_plain.masks().len(), s_dec.masks().len());
+    assert_eq!(s_plain.masks()[0].pixels(), s_dec.masks()[0].pixels());
+
+    // 4. Italic + decorations through Label ellipsis (with & without icon slots)
+    // and SelectableText (selecting, copying, disjoint translucent selection).
+    use pert_ui::testing::HostIntegration;
+    #[derive(Clone, Default)]
+    struct Memory(std::rc::Rc<std::cell::RefCell<String>>);
+    impl Clipboard for Memory {
+        fn read_text(&mut self) -> std::result::Result<String, ClipboardError> {
+            Ok(self.0.borrow().clone())
+        }
+        fn write_text(&mut self, text: &str) -> std::result::Result<(), ClipboardError> {
+            *self.0.borrow_mut() = text.to_owned();
+            Ok(())
+        }
+    }
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
+    let clipboard = Memory::default();
+    ui.set_clipboard(clipboard.clone())?;
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Column::new([
+            Element::new(
+                "ell-plain",
+                Container::new(Element::new(
+                    "label",
+                    Label::new("Italic underlined ellipsized text")
+                        .font_style(FontStyle::Italic)
+                        .underline_color(red)
+                        .overflow(TextOverflow::Ellipsis),
+                ))
+                .preferred_size(Size::new(100.0, 28.0)?),
+            ),
+            Element::new(
+                "ell-icons",
+                Container::new(Element::new(
+                    "label",
+                    Label::new("Italic adorned middle ellipsis text")
+                        .font_style(FontStyle::Italic)
+                        .leading_icon(Icon::Info)
+                        .trailing_icon(Icon::Check)
+                        .strikethrough_color(blue)
+                        .overflow(TextOverflow::MiddleEllipsis),
+                ))
+                .preferred_size(Size::new(130.0, 28.0)?),
+            ),
+            Element::new(
+                "selectable",
+                SelectableText::new("Italic selectable text")
+                    .font_style(FontStyle::Italic)
+                    .underline_color(red)
+                    .strikethrough_color(blue),
+            ),
+        ]),
+    ))?;
+    let scene = draw(&mut ui);
+    assert!(
+        scene
+            .commands()
+            .iter()
+            .any(|cmd| { matches!(cmd, DrawCommand::FillRect { color, .. } if *color == red) })
+    );
+    assert!(
+        scene
+            .commands()
+            .iter()
+            .any(|cmd| { matches!(cmd, DrawCommand::FillRect { color, .. } if *color == blue) })
+    );
+    let sel_id = ui.find(&root, &["selectable"])?.ok_or("selectable")?;
+    assert_eq!(
+        ui.text_command(&sel_id, TextCommand::SelectAll)?,
+        TextCommandOutcome::Handled
+    );
+    assert_eq!(
+        ui.text_command(&sel_id, TextCommand::Copy)?,
+        TextCommandOutcome::Handled
+    );
+    assert_eq!(*clipboard.0.borrow(), "Italic selectable text");
+
+    // Translucent explicit decoration inside partially selected SelectableText
+    // must be painted under disjoint clips (never double-composited).
+    let half_red = Color::from_srgb8(255, 0, 0, 128);
+    let mut sel_ui = crate::support::noto_runtime();
+    sel_ui.set_viewport(Viewport::new(240.0, 60.0, 1.0)?)?;
+    let sel_root = sel_ui.mount_tree(Element::new(
+        "sel",
+        SelectableText::new("Hello world").underline_color(half_red),
+    ))?;
+    let _ = draw(&mut sel_ui);
+    // Drag across the middle of the word to produce a partial selection.
+    sel_ui.pointer_input(PointerEvent::new(
+        Point::new(18.0, 10.0)?,
+        PointerKind::Press(PointerButton::Primary),
+    ))?;
+    sel_ui.pointer_input(PointerEvent::new(
+        Point::new(56.0, 10.0)?,
+        PointerKind::Move,
+    ))?;
+    sel_ui.pointer_input(PointerEvent::new(
+        Point::new(56.0, 10.0)?,
+        PointerKind::Release(PointerButton::Primary),
+    ))?;
+    assert_eq!(sel_ui.find(&sel_root, &[])?, Some(sel_root));
+    let partial_scene = draw(&mut sel_ui);
+    let red_rects: Vec<Rect> = partial_scene
+        .commands()
+        .iter()
+        .filter_map(|cmd| match cmd {
+            DrawCommand::FillRect { rect, color } if *color == half_red && !rect.is_empty() => {
+                Some(*rect)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        red_rects.len() >= 2,
+        "partial selection should partition the underline into disjoint rects: {red_rects:?}"
+    );
+    for (i, a) in red_rects.iter().enumerate() {
+        for b in &red_rects[i + 1..] {
+            assert!(
+                a.intersection(*b).is_empty(),
+                "selected and unselected underline rects must not overlap: {a:?} vs {b:?}"
+            );
+        }
+    }
+    #[cfg(feature = "cpu")]
+    {
+        let frame = pert_ui::cpu::CpuRenderer::new().render(&partial_scene)?;
+        let sel_bg_color = Palette::dark().color(ColorRole::TextSelection);
+        let sel_rect = partial_scene
+            .commands()
+            .iter()
+            .find_map(|cmd| match cmd {
+                DrawCommand::FillRect { rect, color } if *color == sel_bg_color => Some(*rect),
+                _ => None,
+            })
+            .expect("selection background rect");
+        let under_rect = red_rects
+            .iter()
+            .find(|r| !r.intersection(sel_rect).is_empty())
+            .expect("selected underline rect");
+        let sample_x = (under_rect.x() + under_rect.width() * 0.5).floor() as u32;
+        let sample_y = under_rect.y().floor() as u32;
+        let idx = ((sample_y * frame.width() + sample_x) * 4) as usize;
+        let actual = [
+            frame.pixels()[idx],
+            frame.pixels()[idx + 1],
+            frame.pixels()[idx + 2],
+        ];
+        // Render a single-pass reference (TextSelection + one half_red fill)
+        // and a double-pass reference to prove exact single compositing.
+        struct RefBlend(Color, Color, usize);
+        impl Component for RefBlend {
+            fn update(&mut self, _: &mut UpdateContext) -> std::result::Result<(), RuntimeError> {
+                Ok(())
+            }
+            fn paint(&self, p: &mut Painter) -> std::result::Result<(), DrawError> {
+                let r = Rect::from_size(p.size());
+                p.fill_rect(r, self.0);
+                for _ in 0..self.2 {
+                    p.fill_rect(r, self.1);
+                }
+                Ok(())
+            }
+        }
+        let sample_ref =
+            |passes: usize| -> std::result::Result<[u8; 3], Box<dyn std::error::Error>> {
+                let mut ref_ui = crate::support::noto_runtime();
+                ref_ui.set_viewport(Viewport::new(8.0, 8.0, 1.0)?)?;
+                ref_ui.mount_tree(Element::new(
+                    "ref",
+                    RefBlend(sel_bg_color, half_red, passes),
+                ))?;
+                let scene = draw(&mut ref_ui);
+                let img = pert_ui::cpu::CpuRenderer::new().render(&scene)?;
+                Ok([img.pixels()[0], img.pixels()[1], img.pixels()[2]])
+            };
+        let single_rgb = sample_ref(1)?;
+        let double_rgb = sample_ref(2)?;
+        assert_ne!(single_rgb, double_rgb);
+        assert_eq!(
+            actual, single_rgb,
+            "selected translucent underline must match single-pass compositing (not double {double_rgb:?})"
+        );
+    }
+
+    // 5. Short-fragment guard (width < thickness) and view-stretched painting
+    // (layout prepared at scale 1.0 painted under viewport scale 2.0).
+    let narrow_font = {
+        let be = |values: &[i32]| -> Vec<u8> {
+            values
+                .iter()
+                .flat_map(|v| (*v as u16).to_be_bytes())
+                .collect()
+        };
+        let characters: Vec<char> = (' '..='~').collect();
+        let count = characters.len() as i32 + 1;
+        let (mut metrics, mut glyphs, mut offsets) = (be(&[500, 0]), Vec::new(), be(&[0, 0, 0, 0]));
+        for &c in &characters {
+            let width = if c == 'a' { 30 } else { 500 };
+            metrics.extend(be(&[width, 0]));
+            if c != ' ' {
+                glyphs.extend(be(&[1, 0, 0, width, 700, 3, 0]));
+                glyphs.extend([1; 4]);
+                glyphs.extend(be(&[0, 0, width, 0, 0, 700, 0, -700]));
+            }
+            offsets.extend((glyphs.len() as u32).to_be_bytes());
+        }
+        let mut cmap = be(&[0, 1, 3, 1, 0, 12, 4, 32, 0, 4, 4, 1, 0]);
+        cmap.extend(be(&[0x7e, 0xffff, 0, 0x20, 0xffff, 1 - 0x20, 1, 0, 0]));
+        let mut os2 = vec![0u8; 78];
+        os2[4..6].copy_from_slice(&400u16.to_be_bytes());
+        os2[6..8].copy_from_slice(&5u16.to_be_bytes());
+        os2[62..64].copy_from_slice(&0x0040u16.to_be_bytes());
+        let tables: Vec<(&[u8; 4], Vec<u8>)> = vec![
+            (b"OS/2", os2),
+            (b"cmap", cmap),
+            (b"glyf", glyphs),
+            (
+                b"head",
+                be(&[
+                    1, 0, 1, 0, 0, 0, 0x5f0f, 0x3cf5, 0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 500,
+                    700, 0, 8, 2, 1, 0,
+                ]),
+            ),
+            (
+                b"hhea",
+                be(&[
+                    1, 0, 800, -200, 0, 500, 0, 0, 500, 1, 0, 0, 0, 0, 0, 0, 0, count,
+                ]),
+            ),
+            (b"hmtx", metrics),
+            (b"loca", offsets),
+            (
+                b"maxp",
+                be(&[1, 0, count, 4, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]),
+            ),
+            (b"name", be(&[0, 0, 6])),
+        ];
+        let num_tables = tables.len() as u16;
+        let max_pow2 = 1u16 << num_tables.ilog2();
+        let mut font = be(&[
+            1,
+            0,
+            i32::from(num_tables),
+            i32::from(max_pow2 * 16),
+            i32::from(num_tables.ilog2() as u16),
+            i32::from(num_tables * 16 - max_pow2 * 16),
+        ]);
+        let mut offset = 12 + 16 * tables.len();
+        for (tag, data) in &tables {
+            font.extend_from_slice(*tag);
+            font.extend(0u32.to_be_bytes());
+            font.extend((offset as u32).to_be_bytes());
+            font.extend((data.len() as u32).to_be_bytes());
+            offset += data.len().next_multiple_of(4);
+        }
+        for (_, data) in tables {
+            font.extend(data);
+            font.resize(font.len().next_multiple_of(4), 0);
+        }
+        FontData::from_owned(font)
+    };
+    let mut short_ui = Runtime::with_fonts(FontSource::fixed(narrow_font.clone(), narrow_font)?);
+    short_ui.set_viewport(Viewport::new(120.0, 40.0, 1.0)?)?;
+    short_ui.mount_tree(Element::new("narrow", Label::new("a").underline_color(red)))?;
+    let short_scene = draw(&mut short_ui);
+    let short_rect = short_scene
+        .commands()
+        .iter()
+        .find_map(|cmd| match cmd {
+            DrawCommand::FillRect { rect, color } if *color == red => Some(*rect),
+            _ => None,
+        })
+        .expect("narrow glyph underline rect");
+    assert!(
+        short_rect.width() < short_rect.height(),
+        "short fragment with advance < thickness must keep width < height: {short_rect:?}"
+    );
+
+    // View-stretched branch: prepare TextLayout at scale 1.0 and paint under scale 2.0.
+    struct StretchedDec {
+        cached: std::cell::RefCell<Option<TextLayout>>,
+        color: Color,
+    }
+    impl Component for StretchedDec {
+        fn update(&mut self, _: &mut UpdateContext) -> std::result::Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint(&self, painter: &mut Painter) -> std::result::Result<(), DrawError> {
+            let mut slot = self.cached.borrow_mut();
+            if slot.is_none() {
+                let fmt = TextFormat::new(TextStyle::Body)
+                    .with_underline_color(TextColor::Literal(self.color));
+                *slot = Some(painter.text("Stretched", None, fmt)?);
+            }
+            if let Some(layout) = slot.as_ref() {
+                layout.paint(painter, Point::ZERO, Color::WHITE)?;
+            }
+            Ok(())
+        }
+    }
+    let mut stretch_ui = crate::support::noto_runtime();
+    stretch_ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
+    stretch_ui.mount_tree(Element::new(
+        "stretch",
+        StretchedDec {
+            cached: Default::default(),
+            color: red,
+        },
+    ))?;
+    let _ = draw(&mut stretch_ui);
+    stretch_ui.set_viewport(Viewport::new(200.0, 60.0, 2.0)?)?;
+    let stretched_scene = draw(&mut stretch_ui);
+    assert!(
+        stretched_scene.commands().iter().any(|cmd| {
+            matches!(cmd, DrawCommand::FillRect { rect, color } if *color == red && rect.width() > rect.height())
+        }),
+        "view-stretched TextLayout must still paint its underline"
+    );
+
+    // 6. ParagraphLayout::paint draws clipped decorations and slanted outlines,
+    // and skips decorations outside a partial viewport.
+    struct DecoratedPara {
+        format: TextFormat,
+        text: &'static str,
+        wrap: Option<f32>,
+        partial_clip: Option<Rect>,
+        layout: std::cell::RefCell<Option<ParagraphLayout>>,
+    }
+    impl Component for DecoratedPara {
+        fn update(&mut self, _: &mut UpdateContext) -> std::result::Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(
+            &self,
+            cx: &MeasureContext<'_>,
+            _: Constraints,
+        ) -> std::result::Result<Size, RuntimeError> {
+            let para = cx.paragraph(self.text, self.wrap, self.format, ParagraphDirection::Auto)?;
+            let size = para.size();
+            *self.layout.borrow_mut() = Some(para);
+            Ok(size)
+        }
+        fn paint(&self, painter: &mut Painter) -> std::result::Result<(), DrawError> {
+            if let Some(para) = self.layout.borrow().as_ref() {
+                let clip = self
+                    .partial_clip
+                    .unwrap_or_else(|| Rect::from_size(painter.size()));
+                para.paint(painter, Point::ZERO, clip, Color::WHITE)?;
+            }
+            Ok(())
+        }
+    }
+    let paint_para = |format: TextFormat,
+                      text: &'static str,
+                      wrap: Option<f32>,
+                      partial_clip: Option<Rect>|
+     -> std::result::Result<DisplayList, Box<dyn std::error::Error>> {
+        let mut ui = crate::support::noto_runtime();
+        ui.set_viewport(Viewport::new(240.0, 80.0, 1.0)?)?;
+        ui.mount_tree(Element::new(
+            "para",
+            DecoratedPara {
+                format,
+                text,
+                wrap,
+                partial_clip,
+                layout: Default::default(),
+            },
+        ))?;
+        Ok(draw(&mut ui))
+    };
+    let p_upright = paint_para(
+        TextFormat::new(TextStyle::Body),
+        "Slanted paragraph text",
+        None,
+        None,
+    )?;
+    let p_slanted_dec = paint_para(
+        TextFormat::new(TextStyle::Body)
+            .with_font_style(FontStyle::Oblique)
+            .with_underline_color(TextColor::Literal(red))
+            .with_strikethrough_color(TextColor::Literal(blue)),
+        "Slanted paragraph text",
+        None,
+        None,
+    )?;
+    assert_ne!(
+        p_upright.masks()[0].pixels(),
+        p_slanted_dec.masks()[0].pixels()
+    );
+    assert!(
+        p_slanted_dec
+            .commands()
+            .iter()
+            .any(|cmd| { matches!(cmd, DrawCommand::FillRect { color, .. } if *color == red) })
+    );
+    assert!(
+        p_slanted_dec
+            .commands()
+            .iter()
+            .any(|cmd| { matches!(cmd, DrawCommand::FillRect { color, .. } if *color == blue) })
+    );
+    let partial_vp = Rect::new(0.0, 0.0, 35.0, 18.0)?;
+    let p_full_wrap = paint_para(
+        TextFormat::new(TextStyle::Body).with_underline_color(TextColor::Literal(red)),
+        "firstline secondline thirdline",
+        Some(70.0),
+        None,
+    )?;
+    let p_partial_wrap = paint_para(
+        TextFormat::new(TextStyle::Body).with_underline_color(TextColor::Literal(red)),
+        "firstline secondline thirdline",
+        Some(70.0),
+        Some(partial_vp),
+    )?;
+    let count_red = |scene: &DisplayList| {
+        scene
+            .commands()
+            .iter()
+            .filter(|cmd| matches!(cmd, DrawCommand::FillRect { color, .. } if *color == red))
+            .count()
+    };
+    assert!(
+        count_red(&p_full_wrap) >= 2,
+        "wrapped paragraph should emit multiple underline lines"
+    );
+    assert_eq!(
+        count_red(&p_partial_wrap),
+        1,
+        "partial viewport must skip decorations on lines outside the viewport"
+    );
+    let partial_rect = p_partial_wrap
+        .commands()
+        .iter()
+        .find_map(|cmd| match cmd {
+            DrawCommand::FillRect { rect, color } if *color == red => Some(*rect),
+            _ => None,
+        })
+        .expect("partially clipped paragraph underline");
+    let full_first_rect = p_full_wrap
+        .commands()
+        .iter()
+        .find_map(|cmd| match cmd {
+            DrawCommand::FillRect { rect, color } if *color == red => Some(*rect),
+            _ => None,
+        })
+        .expect("full paragraph underline");
+    assert!(
+        partial_rect.x() + partial_rect.width() <= partial_vp.x() + partial_vp.width() + 1e-3
+            && partial_rect.width() < full_first_rect.width(),
+        "partial viewport must clip the remaining decoration horizontally: partial={partial_rect:?}, full={full_first_rect:?}"
+    );
+    Ok(())
+}

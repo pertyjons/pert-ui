@@ -1,5 +1,7 @@
 //! Owned inline label content with inherited typography.
-use crate::{Color, ColorRole, FontFamilyId, FontId, FontRole, FontWeight, IconSource, Length};
+use crate::{
+    Color, ColorRole, FontFamilyId, FontId, FontRole, FontStyle, FontWeight, IconSource, Length,
+};
 
 /// Text or icon tint. Inherited tint is supplied when painting the complete layout.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -19,7 +21,38 @@ pub(crate) enum FontChoice {
     Role(FontRole),
 }
 
-/// One owned text segment. Unspecified properties inherit the surrounding text style.
+/// Three-state per-span decoration override.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub(crate) enum SpanDecoration {
+    /// Inherit the surrounding [`TextFormat`](crate::TextFormat) decoration.
+    #[default]
+    Inherit,
+    /// Explicitly disable an inherited decoration on this span.
+    None,
+    /// Explicitly enable the decoration with the given color (`TextColor::Inherit`
+    /// follows this span's resolved foreground color).
+    Enabled(TextColor),
+}
+
+impl SpanDecoration {
+    pub(crate) fn resolve(
+        self,
+        inherited: Option<TextColor>,
+        span_foreground: TextColor,
+    ) -> Option<TextColor> {
+        let color = match self {
+            Self::Inherit => inherited?,
+            Self::None => return None,
+            Self::Enabled(color) => color,
+        };
+        Some(match color {
+            TextColor::Inherit => span_foreground,
+            explicit => explicit,
+        })
+    }
+}
+
+/// One owned text segment. Unspecified properties inherit the surrounding text format.
 /// Adjacent segments form one Unicode paragraph; segment boundaries are not line breaks.
 ///
 /// A span is a UI-thread value, neither `Send` nor `Sync`, because it can
@@ -33,22 +66,29 @@ pub struct TextSpan {
     pub(crate) font: Option<FontChoice>,
     pub(crate) size: Option<crate::Spacing>,
     pub(crate) weight: Option<FontWeight>,
+    pub(crate) font_style: Option<FontStyle>,
+    pub(crate) underline: SpanDecoration,
+    pub(crate) strikethrough: SpanDecoration,
     pub(crate) color: TextColor,
 }
 impl TextSpan {
-    /// Creates text with inherited font, size, weight and color.
+    /// Creates text with inherited font, size, weight, font style, decorations and color.
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             font: None,
             size: None,
             weight: None,
+            font_style: None,
+            underline: SpanDecoration::Inherit,
+            strikethrough: SpanDecoration::Inherit,
             color: TextColor::Inherit,
         }
     }
-    /// Selects both the font role and live theme size, preserving tint and weight.
-    /// Later font and size setters replace their respective properties.
-    /// The first text span also supplies paragraph defaults, even when empty.
+    /// Selects both the font role and live theme size, preserving tint, weight,
+    /// font style and decorations. Later font and size setters replace their
+    /// respective properties. The first text span also supplies paragraph
+    /// defaults, even when empty.
     pub fn style(mut self, style: crate::TextStyle) -> Self {
         self.font = Some(FontChoice::Role(style.font_role()));
         self.size = Some(crate::Spacing::Theme(style.metric()));
@@ -83,6 +123,54 @@ impl TextSpan {
     /// [`TextFormat`](crate::TextFormat)'s weight.
     pub fn weight(mut self, weight: FontWeight) -> Self {
         self.weight = Some(weight);
+        self
+    }
+    /// Sets an explicit font slant for this span, overriding the surrounding
+    /// [`TextFormat`](crate::TextFormat)'s [`FontStyle`].
+    pub fn font_style(mut self, font_style: FontStyle) -> Self {
+        self.font_style = Some(font_style);
+        self
+    }
+    /// Explicitly enables (`true`, following this span's resolved foreground
+    /// color) or disables (`false`, turning off an inherited underline) the
+    /// underline decoration on this span.
+    pub fn underline(mut self, enabled: bool) -> Self {
+        self.underline = if enabled {
+            SpanDecoration::Enabled(TextColor::Inherit)
+        } else {
+            SpanDecoration::None
+        };
+        self
+    }
+    /// Enables an underline on this span with a fixed linear color.
+    pub fn underline_color(mut self, color: Color) -> Self {
+        self.underline = SpanDecoration::Enabled(TextColor::Literal(color));
+        self
+    }
+    /// Enables an underline on this span following a theme color role.
+    pub fn underline_color_role(mut self, role: ColorRole) -> Self {
+        self.underline = SpanDecoration::Enabled(TextColor::Role(role));
+        self
+    }
+    /// Explicitly enables (`true`, following this span's resolved foreground
+    /// color) or disables (`false`, turning off an inherited strikethrough) the
+    /// strikethrough decoration on this span.
+    pub fn strikethrough(mut self, enabled: bool) -> Self {
+        self.strikethrough = if enabled {
+            SpanDecoration::Enabled(TextColor::Inherit)
+        } else {
+            SpanDecoration::None
+        };
+        self
+    }
+    /// Enables a strikethrough on this span with a fixed linear color.
+    pub fn strikethrough_color(mut self, color: Color) -> Self {
+        self.strikethrough = SpanDecoration::Enabled(TextColor::Literal(color));
+        self
+    }
+    /// Enables a strikethrough on this span following a theme color role.
+    pub fn strikethrough_color_role(mut self, role: ColorRole) -> Self {
+        self.strikethrough = SpanDecoration::Enabled(TextColor::Role(role));
         self
     }
     /// Preserves a literal tint across theme changes.
@@ -218,6 +306,9 @@ impl RichText {
                 if span.font.is_none()
                     && span.size.is_none()
                     && span.weight.is_none()
+                    && span.font_style.is_none()
+                    && span.underline == SpanDecoration::Inherit
+                    && span.strikethrough == SpanDecoration::Inherit
                     && span.color == TextColor::Inherit =>
             {
                 Some(&span.text)
@@ -271,6 +362,21 @@ impl From<&str> for RichText {
 
 // All embedded floats are validated finite quantities; equality is reflexive.
 impl Eq for TextColor {}
+impl std::hash::Hash for TextColor {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::mem::discriminant(self).hash(state);
+        match self {
+            Self::Inherit => {}
+            Self::Role(role) => role.hash(state),
+            Self::Literal(color) => {
+                for channel in color.channels() {
+                    let bits = if channel == 0.0 { 0 } else { channel.to_bits() };
+                    bits.hash(state);
+                }
+            }
+        }
+    }
+}
 impl Eq for TextSpan {}
 impl Eq for Inline {}
 impl Eq for RichText {}

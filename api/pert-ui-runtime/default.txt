@@ -1174,6 +1174,30 @@ impl core::marker::Unpin for pert_ui_runtime::FocusDirection
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FocusDirection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FocusDirection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FocusDirection
+pub enum pert_ui_runtime::component::FontStyle
+pub pert_ui_runtime::component::FontStyle::Italic
+pub pert_ui_runtime::component::FontStyle::Normal
+pub pert_ui_runtime::component::FontStyle::Oblique
+impl core::clone::Clone for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontStyle
+impl core::cmp::PartialEq for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::FontStyle
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontStyle
+impl core::marker::Freeze for pert_ui_runtime::FontStyle
+impl core::marker::Send for pert_ui_runtime::FontStyle
+impl core::marker::Sync for pert_ui_runtime::FontStyle
+impl core::marker::Unpin for pert_ui_runtime::FontStyle
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontStyle
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontStyle
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontStyle
 #[non_exhaustive] pub enum pert_ui_runtime::component::Icon
 pub pert_ui_runtime::component::Icon::Add
 pub pert_ui_runtime::component::Icon::Back
@@ -3716,11 +3740,19 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TaskReceipt
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TaskReceipt
 pub struct pert_ui_runtime::component::TextFormat
 impl pert_ui_runtime::TextFormat
+pub const fn pert_ui_runtime::TextFormat::font_style(self) -> pert_ui_runtime::FontStyle
 pub const fn pert_ui_runtime::TextFormat::metric(self) -> pert_ui_runtime::MetricRole
 pub const fn pert_ui_runtime::TextFormat::new(pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::strikethrough(self) -> core::option::Option<pert_ui_runtime::TextColor>
 pub const fn pert_ui_runtime::TextFormat::style(self) -> pert_ui_runtime::TextStyle
+pub const fn pert_ui_runtime::TextFormat::underline(self) -> core::option::Option<pert_ui_runtime::TextColor>
 pub const fn pert_ui_runtime::TextFormat::weight(self) -> pert_ui_runtime::FontWeight
+pub const fn pert_ui_runtime::TextFormat::with_font_style(self, pert_ui_runtime::FontStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_strikethrough(self, bool) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_strikethrough_color(self, pert_ui_runtime::TextColor) -> Self
 pub const fn pert_ui_runtime::TextFormat::with_style(self, pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_underline(self, bool) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_underline_color(self, pert_ui_runtime::TextColor) -> Self
 pub const fn pert_ui_runtime::TextFormat::with_weight(self, pert_ui_runtime::FontWeight) -> Self
 impl core::clone::Clone for pert_ui_runtime::TextFormat
 pub fn pert_ui_runtime::TextFormat::clone(&self) -> Self
@@ -7948,6 +7980,30 @@ impl core::marker::Unpin for pert_ui_runtime::FocusDirection
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FocusDirection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FocusDirection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FocusDirection
+pub enum pert_ui_runtime::prelude::FontStyle
+pub pert_ui_runtime::prelude::FontStyle::Italic
+pub pert_ui_runtime::prelude::FontStyle::Normal
+pub pert_ui_runtime::prelude::FontStyle::Oblique
+impl core::clone::Clone for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontStyle
+impl core::cmp::PartialEq for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::FontStyle
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontStyle
+impl core::marker::Freeze for pert_ui_runtime::FontStyle
+impl core::marker::Send for pert_ui_runtime::FontStyle
+impl core::marker::Sync for pert_ui_runtime::FontStyle
+impl core::marker::Unpin for pert_ui_runtime::FontStyle
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontStyle
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontStyle
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontStyle
 #[non_exhaustive] pub enum pert_ui_runtime::prelude::Icon
 pub pert_ui_runtime::prelude::Icon::Add
 pub pert_ui_runtime::prelude::Icon::Back
@@ -8479,6 +8535,8 @@ impl core::default::Default for pert_ui_runtime::TextColor
 pub fn pert_ui_runtime::TextColor::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::TextColor
 pub fn pert_ui_runtime::TextColor::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::TextColor
+pub fn pert_ui_runtime::TextColor::hash<H: core::hash::Hasher>(&self, &mut H)
 impl core::marker::Copy for pert_ui_runtime::TextColor
 impl core::marker::StructuralPartialEq for pert_ui_runtime::TextColor
 impl core::marker::Freeze for pert_ui_runtime::TextColor
@@ -9369,11 +9427,19 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::SizeLimits
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SizeLimits
 pub struct pert_ui_runtime::prelude::TextFormat
 impl pert_ui_runtime::TextFormat
+pub const fn pert_ui_runtime::TextFormat::font_style(self) -> pert_ui_runtime::FontStyle
 pub const fn pert_ui_runtime::TextFormat::metric(self) -> pert_ui_runtime::MetricRole
 pub const fn pert_ui_runtime::TextFormat::new(pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::strikethrough(self) -> core::option::Option<pert_ui_runtime::TextColor>
 pub const fn pert_ui_runtime::TextFormat::style(self) -> pert_ui_runtime::TextStyle
+pub const fn pert_ui_runtime::TextFormat::underline(self) -> core::option::Option<pert_ui_runtime::TextColor>
 pub const fn pert_ui_runtime::TextFormat::weight(self) -> pert_ui_runtime::FontWeight
+pub const fn pert_ui_runtime::TextFormat::with_font_style(self, pert_ui_runtime::FontStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_strikethrough(self, bool) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_strikethrough_color(self, pert_ui_runtime::TextColor) -> Self
 pub const fn pert_ui_runtime::TextFormat::with_style(self, pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_underline(self, bool) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_underline_color(self, pert_ui_runtime::TextColor) -> Self
 pub const fn pert_ui_runtime::TextFormat::with_weight(self, pert_ui_runtime::FontWeight) -> Self
 impl core::clone::Clone for pert_ui_runtime::TextFormat
 pub fn pert_ui_runtime::TextFormat::clone(&self) -> Self
@@ -9404,9 +9470,16 @@ pub fn pert_ui_runtime::TextSpan::color_role(self, pert_ui_runtime::ColorRole) -
 pub fn pert_ui_runtime::TextSpan::font(self, pert_ui_runtime::FontId) -> Self
 pub fn pert_ui_runtime::TextSpan::font_family(self, pert_ui_runtime::FontFamilyId) -> Self
 pub fn pert_ui_runtime::TextSpan::font_role(self, pert_ui_runtime::FontRole) -> Self
+pub fn pert_ui_runtime::TextSpan::font_style(self, pert_ui_runtime::FontStyle) -> Self
 pub fn pert_ui_runtime::TextSpan::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::TextSpan::size(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_runtime::TextSpan::strikethrough(self, bool) -> Self
+pub fn pert_ui_runtime::TextSpan::strikethrough_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::TextSpan::strikethrough_color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::style(self, pert_ui_runtime::TextStyle) -> Self
+pub fn pert_ui_runtime::TextSpan::underline(self, bool) -> Self
+pub fn pert_ui_runtime::TextSpan::underline_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::TextSpan::underline_color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::weight(self, pert_ui_runtime::FontWeight) -> Self
 impl core::clone::Clone for pert_ui_runtime::TextSpan
 pub fn pert_ui_runtime::TextSpan::clone(&self) -> Self
@@ -12418,6 +12491,30 @@ impl core::marker::Unpin for pert_ui_runtime::FontRole
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FontRole
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontRole
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontRole
+pub enum pert_ui_runtime::FontStyle
+pub pert_ui_runtime::FontStyle::Italic
+pub pert_ui_runtime::FontStyle::Normal
+pub pert_ui_runtime::FontStyle::Oblique
+impl core::clone::Clone for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontStyle
+impl core::cmp::PartialEq for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::FontStyle
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontStyle
+impl core::marker::Freeze for pert_ui_runtime::FontStyle
+impl core::marker::Send for pert_ui_runtime::FontStyle
+impl core::marker::Sync for pert_ui_runtime::FontStyle
+impl core::marker::Unpin for pert_ui_runtime::FontStyle
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontStyle
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontStyle
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontStyle
 pub enum pert_ui_runtime::Freshness
 pub pert_ui_runtime::Freshness::Fresh
 pub pert_ui_runtime::Freshness::Stale
@@ -14154,6 +14251,8 @@ impl core::default::Default for pert_ui_runtime::TextColor
 pub fn pert_ui_runtime::TextColor::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::TextColor
 pub fn pert_ui_runtime::TextColor::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::TextColor
+pub fn pert_ui_runtime::TextColor::hash<H: core::hash::Hasher>(&self, &mut H)
 impl core::marker::Copy for pert_ui_runtime::TextColor
 impl core::marker::StructuralPartialEq for pert_ui_runtime::TextColor
 impl core::marker::Freeze for pert_ui_runtime::TextColor
@@ -17876,11 +17975,19 @@ impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TerminalEve
 impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TerminalEvent<T> where T: core::panic::unwind_safe::UnwindSafe
 pub struct pert_ui_runtime::TextFormat
 impl pert_ui_runtime::TextFormat
+pub const fn pert_ui_runtime::TextFormat::font_style(self) -> pert_ui_runtime::FontStyle
 pub const fn pert_ui_runtime::TextFormat::metric(self) -> pert_ui_runtime::MetricRole
 pub const fn pert_ui_runtime::TextFormat::new(pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::strikethrough(self) -> core::option::Option<pert_ui_runtime::TextColor>
 pub const fn pert_ui_runtime::TextFormat::style(self) -> pert_ui_runtime::TextStyle
+pub const fn pert_ui_runtime::TextFormat::underline(self) -> core::option::Option<pert_ui_runtime::TextColor>
 pub const fn pert_ui_runtime::TextFormat::weight(self) -> pert_ui_runtime::FontWeight
+pub const fn pert_ui_runtime::TextFormat::with_font_style(self, pert_ui_runtime::FontStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_strikethrough(self, bool) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_strikethrough_color(self, pert_ui_runtime::TextColor) -> Self
 pub const fn pert_ui_runtime::TextFormat::with_style(self, pert_ui_runtime::TextStyle) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_underline(self, bool) -> Self
+pub const fn pert_ui_runtime::TextFormat::with_underline_color(self, pert_ui_runtime::TextColor) -> Self
 pub const fn pert_ui_runtime::TextFormat::with_weight(self, pert_ui_runtime::FontWeight) -> Self
 impl core::clone::Clone for pert_ui_runtime::TextFormat
 pub fn pert_ui_runtime::TextFormat::clone(&self) -> Self
@@ -18052,9 +18159,16 @@ pub fn pert_ui_runtime::TextSpan::color_role(self, pert_ui_runtime::ColorRole) -
 pub fn pert_ui_runtime::TextSpan::font(self, pert_ui_runtime::FontId) -> Self
 pub fn pert_ui_runtime::TextSpan::font_family(self, pert_ui_runtime::FontFamilyId) -> Self
 pub fn pert_ui_runtime::TextSpan::font_role(self, pert_ui_runtime::FontRole) -> Self
+pub fn pert_ui_runtime::TextSpan::font_style(self, pert_ui_runtime::FontStyle) -> Self
 pub fn pert_ui_runtime::TextSpan::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::TextSpan::size(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_runtime::TextSpan::strikethrough(self, bool) -> Self
+pub fn pert_ui_runtime::TextSpan::strikethrough_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::TextSpan::strikethrough_color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::style(self, pert_ui_runtime::TextStyle) -> Self
+pub fn pert_ui_runtime::TextSpan::underline(self, bool) -> Self
+pub fn pert_ui_runtime::TextSpan::underline_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::TextSpan::underline_color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::weight(self, pert_ui_runtime::FontWeight) -> Self
 impl core::clone::Clone for pert_ui_runtime::TextSpan
 pub fn pert_ui_runtime::TextSpan::clone(&self) -> Self

@@ -78,9 +78,10 @@ mod text_input;
 mod text_selection;
 pub use runtime::fonts::{FontManager, IconManager};
 pub use text::{
-    FittedText, FontData, FontError, FontFamilyId, FontId, FontRole, FontSource, FontWeight,
-    HighlightError, Icon, IconGlyph, IconSource, ParagraphDirection, ParagraphLayout, RichText,
-    TextColor, TextError, TextFormat, TextLayout, TextLimit, TextOverflow, TextSpan, TextStyle,
+    FittedText, FontData, FontError, FontFamilyId, FontId, FontRole, FontSource, FontStyle,
+    FontWeight, HighlightError, Icon, IconGlyph, IconSource, ParagraphDirection, ParagraphLayout,
+    RichText, TextColor, TextError, TextFormat, TextLayout, TextLimit, TextOverflow, TextSpan,
+    TextStyle,
 };
 pub use text_input::{
     Clipboard, ClipboardError, TextCommand, TextCommandOutcome, TextEditError, TextInputState,
@@ -239,8 +240,8 @@ pub mod prelude {
     #[doc(no_inline)]
     pub use crate::{
         DropOperation, DropOperations, EditorCompletion, EditorOutcome, EditorTrigger,
-        FocusDirection, FontWeight, Icon, NumberInputError, RichText, TextColor, TextCommand,
-        TextFormat, TextOverflow, TextSpan, TextStyle,
+        FocusDirection, FontStyle, FontWeight, Icon, NumberInputError, RichText, TextColor,
+        TextCommand, TextFormat, TextOverflow, TextSpan, TextStyle,
     };
     // Commands and keys a shortcut writes.
     #[doc(no_inline)]
@@ -342,11 +343,11 @@ pub mod component {
     #[doc(no_inline)]
     pub use crate::{
         Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand, FillRule,
-        FontWeight, Icon, IconSource, ImageId, ImageSampling, LayerClip, Length, LineCap, LineJoin,
-        MaskBlend, MaskId, MaskImage, MetricRole, Opacity, PaintRole, Painter, Path, PathBuilder,
-        PathElement, QuarterTurn, RasterImage, RichText, Shadow, ShadowCaster, Shape, ShapeStyle,
-        StrokeStyle, TextFormat, TextLayout, TextOverflow, TextStyle, VectorGeometry, VectorId,
-        VectorStyle,
+        FontStyle, FontWeight, Icon, IconSource, ImageId, ImageSampling, LayerClip, Length,
+        LineCap, LineJoin, MaskBlend, MaskId, MaskImage, MetricRole, Opacity, PaintRole, Painter,
+        Path, PathBuilder, PathElement, QuarterTurn, RasterImage, RichText, Shadow, ShadowCaster,
+        Shape, ShapeStyle, StrokeStyle, TextFormat, TextLayout, TextOverflow, TextStyle,
+        VectorGeometry, VectorId, VectorStyle,
     };
     #[doc(no_inline)]
     pub use crate::{

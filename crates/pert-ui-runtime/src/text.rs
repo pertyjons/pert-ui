@@ -1,5 +1,6 @@
 //! Runtime-owned font shaping and retained coverage, without window/GPU services.
 
+mod decorations;
 mod fit;
 mod fonts;
 mod format;
@@ -14,7 +15,7 @@ use crate::{Color, DrawError, MaskImage, Painter, Rect, RuntimeError, Size};
 pub use fit::{FittedText, HighlightError, TextOverflow};
 pub(crate) use fonts::FONT_ROLES;
 pub use fonts::{FontData, FontError, FontFamilyId, FontId, FontRole, FontSource, IconGlyph};
-pub use format::{FontWeight, TextFormat};
+pub use format::{FontStyle, FontWeight, TextFormat};
 pub use icons::{Icon, IconSource};
 pub use rich::{RichText, TextColor, TextSpan};
 use std::{
@@ -230,12 +231,16 @@ impl TextStyle {
 /// one ligature keeps that glyph's ink rather than erasing the printable text.
 ///
 /// [`Self::size`] is the layout box joined with the raster bounds of the drawn
-/// glyphs, and the painted origin is its top-left corner. A glyph whose raster
+/// glyphs and any underline or strikethrough decoration rectangles, and the
+/// painted origin is its top-left corner. An undecorated glyph whose raster
 /// has no area, such as a space in the bundled fonts or an empty glyph of a
-/// registered font, draws nothing and adds no bounds, like a hidden tab;
-/// text of such glyphs alone draws nothing at all. The bounds are whole
-/// raster rectangles, not an exact union of visible ink. The layout box
-/// leaves out whitespace hanging past the end of a wrapped line, so caret,
+/// registered font, draws nothing and adds no bounds, like an undecorated
+/// hidden tab; undecorated text of such glyphs alone draws nothing at all.
+/// Inside a decorated span, non-hanging spaces and hidden tabs still draw
+/// their underline or strikethrough line and contribute those decoration
+/// bounds. The bounds are whole raster rectangles, not an exact union of
+/// visible ink. The layout box leaves out whitespace hanging past the end of a
+/// wrapped line, and decorations stop before hanging whitespace, so caret,
 /// selection and pointer geometry at hanging spaces and tabs may lie outside
 /// the size: beyond its right edge in left-to-right text and at negative x in
 /// right-to-left text. A hanging space with a zero-area raster and a hidden
@@ -257,6 +262,7 @@ pub struct TextLayout {
     /// The bytes the composited coverage takes, known before it is rendered.
     coverage_bytes: usize,
     colors: Arc<[TextColor]>,
+    decorations: Arc<[decorations::DecorationLine]>,
     ink: Option<[f32; 4]>,
     pub(crate) shaped: Arc<parley::Layout<TextBrush>>,
     pub(crate) scale: f32,
@@ -293,11 +299,14 @@ struct MaskPart {
 }
 impl TextLayout {
     /// Logical extent of the painted text: the layout box joined with the drawn
-    /// glyphs' raster bounds, overhangs included, rounded out to whole physical
-    /// pixels. A raster without area, such as a bundled-font space, and a
-    /// hidden tab add nothing, as the [type documentation](Self) describes.
-    /// Whitespace hanging past the end of a wrapped line is outside the layout
-    /// box, so a caret or selection there can fall outside this extent; see
+    /// glyphs' raster bounds and any underline or strikethrough decoration
+    /// rectangles, overhangs included, rounded out to whole physical pixels.
+    /// An undecorated raster without area, such as a bundled-font space, and an
+    /// undecorated hidden tab add nothing, while decorated non-hanging spaces
+    /// and tabs contribute their decoration bounds, as the
+    /// [type documentation](Self) describes. Whitespace hanging past the end of
+    /// a wrapped line is outside the layout box and remains undecorated, so a
+    /// caret or selection there can fall outside this extent; see
     /// [`TextSelection::caret`](crate::TextSelection::caret).
     #[must_use]
     pub const fn size(&self) -> Size {
@@ -485,22 +494,39 @@ impl TextLayout {
         turn: crate::QuarterTurn,
         color: Color,
     ) -> Result<(), DrawError> {
-        let (parts, anchor) = self.placed_parts(painter, origin, turn)?;
+        let (parts, anchor, dec_origin) = self.placed_parts(painter, origin, turn)?;
         for part in parts.iter() {
-            let tint = match self.colors[part.brush] {
-                TextColor::Inherit => color,
-                TextColor::Literal(c) => c,
-                TextColor::Role(r) => painter.color(r),
-            };
+            let tint = decorations::resolve_color(painter, self.colors[part.brush], color);
             let dest = self.part_rect(painter, part, origin, turn, anchor)?;
             painter.draw_mask_blended(&part.image, dest, tint, turn, crate::MaskBlend::Text);
+        }
+        for line in self.decorations.iter() {
+            let tint = decorations::resolve_color(painter, line.color, color);
+            let local_x = line.x + self.origin[0];
+            let local_y = line.y + self.origin[1];
+            let dest = if let Some([ox, oy]) = dec_origin {
+                Rect::new(ox + local_x, oy + local_y, line.width, line.thickness)?
+            } else {
+                let placed = turn.place(
+                    self.size,
+                    Rect::new(local_x, local_y, line.width, line.thickness)?,
+                )?;
+                Rect::new(
+                    origin.x() + placed.x(),
+                    origin.y() + placed.y(),
+                    placed.width(),
+                    placed.height(),
+                )?
+            };
+            decorations::paint_line(painter, dest, line.width, line.thickness, tint);
         }
         Ok(())
     }
     /// Records the shadow of this layout with its top-left at the local
     /// logical `origin`: a drop shadow, a glow or an outline cast by all of
-    /// its glyphs and inline icons, as [`Shadow`](crate::Shadow) shows. Call
-    /// it before [`Self::paint`] at the same origin.
+    /// its glyphs and inline icons, as [`Shadow`](crate::Shadow) shows. Underline
+    /// and strikethrough decorations do not cast shadows. Call it before
+    /// [`Self::paint`] at the same origin.
     ///
     /// The shadow's coverage lies exactly where [`Self::paint`] puts the
     /// glyphs. A layout with spans of several colors casts one shadow for
@@ -565,7 +591,7 @@ impl TextLayout {
         if color.alpha() == 0.0 {
             return Ok(());
         }
-        let (parts, anchor) = self.placed_parts(painter, origin, turn)?;
+        let (parts, anchor, _) = self.placed_parts(painter, origin, turn)?;
         let combined;
         let part = match &*parts {
             [] => return Ok(()),
@@ -601,16 +627,24 @@ impl TextLayout {
                 // and phase caches hold 4 phases instead of 16. Quarter-turned text
                 // shares the zero-phase mask so turning never triggers a second
                 // rasterization or duplicate mask texture.
-                let (phase, anchor) = if turn == crate::QuarterTurn::None {
+                let (phase, anchor, dec_origin) = if turn == crate::QuarterTurn::None {
                     let snapped_x = (physical[0] * 4.0 + 0.5).floor() * 0.25;
                     let anchor = [snapped_x.floor(), (physical[1] + 0.5).floor()];
-                    ([((snapped_x - anchor[0]) * 4.0) as u8, 0], Some(anchor))
+                    let dec_origin = [
+                        ((snapped_x - painter.physical_origin[0]) / painter.physical_scale) as f32,
+                        ((anchor[1] - painter.physical_origin[1]) / painter.physical_scale) as f32,
+                    ];
+                    (
+                        [((snapped_x - anchor[0]) * 4.0) as u8, 0],
+                        Some(anchor),
+                        Some(dec_origin),
+                    )
                 } else {
-                    ([0, 0], None)
+                    ([0, 0], None, None)
                 };
                 let text = painter.text.clone();
                 match text.with_service(|service| Ok(service.phase_parts(self, phase)?)) {
-                    Ok(parts) => Some((parts, anchor)),
+                    Ok(parts) => Some((parts, anchor, dec_origin)),
                     // Phase coverage can be one pixel larger than the already
                     // prepared mask. Retain valid text at the raster limit.
                     Err(RuntimeError::Text(TextError::TooLarge(_))) => None,
@@ -619,17 +653,22 @@ impl TextLayout {
             } else {
                 None
             };
-        let (parts, snapped_anchor) = match phase_parts {
-            Some((parts, anchor)) => (parts, anchor),
+        let (parts, snapped_anchor, dec_origin) = match phase_parts {
+            Some(placed) => placed,
             None => {
                 // Snap 1:1 LineMask text vertically to whole physical pixels so
                 // horizontal stems stay crisp while preserving exact horizontal
                 // alignment (for example right-aligned monospace readouts).
-                let anchor = if unstretched {
+                let (anchor, dec_origin) = if unstretched {
                     painter.grid_aligned.set(true);
-                    Some([physical[0], (physical[1] + 0.5).floor()])
+                    let snapped_y = (physical[1] + 0.5).floor();
+                    let dec_origin = [
+                        origin.x(),
+                        ((snapped_y - painter.physical_origin[1]) / painter.physical_scale) as f32,
+                    ];
+                    (Some([physical[0], snapped_y]), Some(dec_origin))
                 } else {
-                    None
+                    (None, None)
                 };
                 (
                     painter
@@ -637,10 +676,11 @@ impl TextLayout {
                         .clone()
                         .with_service(|service| Ok(service.coverage(self)?))?,
                     anchor,
+                    dec_origin,
                 )
             }
         };
-        Ok((parts, snapped_anchor))
+        Ok((parts, snapped_anchor, dec_origin))
     }
     /// Where `part` of this layout is drawn at `origin` turned by `turn`,
     /// snapped to `anchor` when one is given.
@@ -684,8 +724,9 @@ impl TextLayout {
         })
     }
 }
-/// A layout's coverage parts and the physical anchor they are snapped to.
-type PlacedParts = (Arc<[MaskPart]>, Option<[f64; 2]>);
+/// A layout's coverage parts, physical anchor for mask placement, and
+/// snapped logical origin for upright decoration lines.
+type PlacedParts = (Arc<[MaskPart]>, Option<[f64; 2]>, Option<[f32; 2]>);
 
 /// One coverage part holding every part of `parts`, laid over each other
 /// on the pixels they share, for a shadow cast by the whole layout.
@@ -740,6 +781,9 @@ struct ResolvedSpan {
     font: usize,
     size: f32,
     weight: FontWeight,
+    font_style: FontStyle,
+    underline_brush: Option<usize>,
+    strikethrough_brush: Option<usize>,
     brush: usize,
     icon: bool,
 }
@@ -755,6 +799,9 @@ struct Resolved {
     default_font: usize,
     default_size: f32,
     default_weight: FontWeight,
+    default_font_style: FontStyle,
+    default_underline: Option<TextColor>,
+    default_strikethrough: Option<TextColor>,
 }
 impl Resolved {
     fn bytes(&self) -> usize {
@@ -776,11 +823,21 @@ struct RasterSignature {
     canvas: [i64; 2],
     runs: Vec<RasterRun>,
 }
+/// Normalizes an optional synthesis skew angle to hashable bits (`0` for
+/// upright / zero / non-finite).
+fn skew_bits(skew: Option<f32>) -> u32 {
+    match skew {
+        Some(deg) if deg.is_finite() && deg != 0.0 => deg.to_bits(),
+        _ => 0,
+    }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 struct RasterRun {
     font: (u64, u32),
     size: u32,
     coordinates: Vec<i16>,
+    skew: u32,
     glyphs: Vec<(u32, u32, u32)>,
     brush: usize,
     // Target ink center and line bounds, in physical coordinates.
@@ -791,6 +848,7 @@ struct PhaseGlyphKey {
     font: (u64, u32),
     size: u32,
     coordinates: Vec<i16>,
+    skew: u32,
     glyph: u16,
     phase: [u8; 2],
 }
@@ -877,6 +935,7 @@ struct PhaseLineKey {
     signature: Arc<RasterSignature>,
     scale: u32,
     phase: [u8; 2],
+    canvas_origin: [i64; 2],
 }
 impl RasterSignature {
     fn bytes(&self) -> usize {
@@ -1066,6 +1125,9 @@ struct FitKey {
     font: usize,
     size: u32,
     weight: FontWeight,
+    font_style: FontStyle,
+    underline: bool,
+    strikethrough: bool,
     scale: u64,
     width: u32,
     overflow: TextOverflow,
@@ -1159,7 +1221,17 @@ impl TextService {
             .default_family_index(role)
             .ok_or(TextError::NoFont)?;
         // Borrow the request until a miss. Ordinary rich controls use this path too.
-        if let Some(entry) = self.cached_plain(text, width, scale, font, font_size, format.weight())
+        if format.underline().is_none()
+            && format.strikethrough().is_none()
+            && let Some(entry) = self.cached_plain(
+                text,
+                width,
+                scale,
+                font,
+                font_size,
+                format.weight(),
+                format.font_style(),
+            )
         {
             return Ok(entry.layout.clone());
         }
@@ -1167,8 +1239,9 @@ impl TextService {
         let resolved = self.resolve(&RichText::from(text), request)?;
         self.prepare_resolved(resolved, request.width(width).scale(scale), None)
     }
-    /// The cached layout of plain `text` in the role's default font, exactly
-    /// as `prepare_plain` would prepare it.
+    /// The cached layout of plain undecorated `text` in the role's default font,
+    /// exactly as `prepare_plain` would prepare it.
+    #[allow(clippy::too_many_arguments)]
     fn cached_plain(
         &mut self,
         text: &str,
@@ -1177,9 +1250,10 @@ impl TextService {
         font: usize,
         font_size: f32,
         weight: FontWeight,
+        font_style: FontStyle,
     ) -> Option<&CachedText> {
         self.cache
-            .find_plain(text, width, scale, font, font_size, weight)
+            .find_plain(text, width, scale, font, font_size, weight, font_style)
     }
     fn resolve(
         &self,
@@ -1201,6 +1275,7 @@ impl TextService {
         }
         let role = format.style().font_role();
         let default_weight = format.weight();
+        let default_font_style = format.font_style();
         let mut resolved = Resolved {
             text: String::new(),
             spans: Vec::new(),
@@ -1210,6 +1285,23 @@ impl TextService {
             default_font: 0,
             default_size: font_size,
             default_weight,
+            default_font_style,
+            default_underline: format.underline(),
+            default_strikethrough: format.strikethrough(),
+        };
+        let intern_color = |resolved: &mut Resolved, color: TextColor| -> usize {
+            if let Some(i) = resolved
+                .colors
+                .iter()
+                .zip(&resolved.icon_brushes)
+                .position(|(c, is_icon)| *c == color && !is_icon)
+            {
+                i
+            } else {
+                resolved.colors.push(color);
+                resolved.icon_brushes.push(false);
+                resolved.colors.len() - 1
+            }
         };
         // The paragraph's empty-line metrics use the default font even when every
         // visible run overrides it. The first text span sets that default; an icon
@@ -1218,73 +1310,83 @@ impl TextService {
         let mut first = true;
         let mut first_icon_font = None;
         for part in &content.parts {
-            let (text, font, size, weight, color, icon) = match part {
-                rich::Inline::Text(span) => {
-                    let font = match &span.font {
-                        Some(rich::FontChoice::Exact(id)) => {
-                            self.registry.validate_face_family(id)?
-                        }
-                        Some(rich::FontChoice::Family(id)) => self.registry.validate_family(id)?,
-                        choice => {
-                            let r = if let Some(rich::FontChoice::Role(r)) = choice {
-                                *r
-                            } else {
-                                role
-                            };
-                            reads.set(reads.get() | r.mask());
-                            self.registry
-                                .default_family_index(r)
-                                .ok_or(TextError::NoFont)?
-                        }
-                    };
-                    (
-                        std::borrow::Cow::Borrowed(span.text.as_str()),
-                        font,
-                        match span.size {
-                            None => font_size,
-                            Some(crate::Spacing::Fixed(length)) => length.get(),
-                            Some(crate::Spacing::Theme(role)) => {
-                                request
-                                    .span_sizes
-                                    .iter()
-                                    .find(|(key, _)| *key == role)
-                                    .ok_or(TextError::Geometry)?
-                                    .1
+            let (text, font, size, weight, font_style, underline, strikethrough, color, icon) =
+                match part {
+                    rich::Inline::Text(span) => {
+                        let font = match &span.font {
+                            Some(rich::FontChoice::Exact(id)) => {
+                                self.registry.validate_face_family(id)?
                             }
-                        },
-                        span.weight.unwrap_or(default_weight),
-                        span.color,
-                        false,
-                    )
-                }
-                rich::Inline::Icon(source, color) => {
-                    let (font, ch, mask) = self.registry.icon(source)?;
-                    reads.set(reads.get() | mask);
-                    if first_icon_font.is_none() {
-                        first_icon_font = Some(font);
+                            Some(rich::FontChoice::Family(id)) => {
+                                self.registry.validate_family(id)?
+                            }
+                            choice => {
+                                let r = if let Some(rich::FontChoice::Role(r)) = choice {
+                                    *r
+                                } else {
+                                    role
+                                };
+                                reads.set(reads.get() | r.mask());
+                                self.registry
+                                    .default_family_index(r)
+                                    .ok_or(TextError::NoFont)?
+                            }
+                        };
+                        (
+                            std::borrow::Cow::Borrowed(span.text.as_str()),
+                            font,
+                            match span.size {
+                                None => font_size,
+                                Some(crate::Spacing::Fixed(length)) => length.get(),
+                                Some(crate::Spacing::Theme(role)) => {
+                                    request
+                                        .span_sizes
+                                        .iter()
+                                        .find(|(key, _)| *key == role)
+                                        .ok_or(TextError::Geometry)?
+                                        .1
+                                }
+                            },
+                            span.weight.unwrap_or(default_weight),
+                            span.font_style.unwrap_or(default_font_style),
+                            span.underline.resolve(format.underline(), span.color),
+                            span.strikethrough
+                                .resolve(format.strikethrough(), span.color),
+                            span.color,
+                            false,
+                        )
                     }
-                    (
-                        std::borrow::Cow::Owned(ch.to_string()),
-                        font,
-                        icon_size,
-                        FontWeight::NORMAL,
-                        *color,
-                        true,
-                    )
-                }
-                rich::Inline::Gap => {
-                    // Parley places an inline box at an object replacement
-                    // character of its own in the text.
-                    if resolved.text.len() + OBJECT_REPLACEMENT.len_utf8()
-                        > crate::TextEditError::MAX_TEXT_BYTES
-                    {
-                        return Err(crate::TextEditError::TooLarge.into());
+                    rich::Inline::Icon(source, color) => {
+                        let (font, ch, mask) = self.registry.icon(source)?;
+                        reads.set(reads.get() | mask);
+                        if first_icon_font.is_none() {
+                            first_icon_font = Some(font);
+                        }
+                        (
+                            std::borrow::Cow::Owned(ch.to_string()),
+                            font,
+                            icon_size,
+                            FontWeight::NORMAL,
+                            FontStyle::Normal,
+                            None,
+                            None,
+                            *color,
+                            true,
+                        )
                     }
-                    resolved.gaps.push((resolved.text.len(), gap));
-                    resolved.text.push(OBJECT_REPLACEMENT);
-                    continue;
-                }
-            };
+                    rich::Inline::Gap => {
+                        // Parley places an inline box at an object replacement
+                        // character of its own in the text.
+                        if resolved.text.len() + OBJECT_REPLACEMENT.len_utf8()
+                            > crate::TextEditError::MAX_TEXT_BYTES
+                        {
+                            return Err(crate::TextEditError::TooLarge.into());
+                        }
+                        resolved.gaps.push((resolved.text.len(), gap));
+                        resolved.text.push(OBJECT_REPLACEMENT);
+                        continue;
+                    }
+                };
             if icon && size == 0.0 {
                 continue;
             }
@@ -1298,6 +1400,9 @@ impl TextService {
                 resolved.default_font = font;
                 resolved.default_size = size;
                 resolved.default_weight = weight;
+                resolved.default_font_style = font_style;
+                resolved.default_underline = underline;
+                resolved.default_strikethrough = strikethrough;
                 first = false;
             }
             // Keep validation and paragraph defaults above, but never pass an
@@ -1309,27 +1414,23 @@ impl TextService {
             resolved.text.push_str(&text);
             // An icon needs its own brush boundary even when a custom icon uses
             // the same font and color as adjacent text. Ordinary text can merge.
-            let existing = (!icon)
-                .then(|| {
-                    resolved
-                        .colors
-                        .iter()
-                        .zip(&resolved.icon_brushes)
-                        .position(|(c, is_icon)| *c == color && !is_icon)
-                })
-                .flatten();
-            let brush = if let Some(i) = existing {
-                i
-            } else {
+            let brush = if icon {
                 resolved.colors.push(color);
-                resolved.icon_brushes.push(icon);
+                resolved.icon_brushes.push(true);
                 resolved.colors.len() - 1
+            } else {
+                intern_color(&mut resolved, color)
             };
+            let underline_brush = underline.map(|c| intern_color(&mut resolved, c));
+            let strikethrough_brush = strikethrough.map(|c| intern_color(&mut resolved, c));
             resolved.spans.push(ResolvedSpan {
                 range: start..resolved.text.len(),
                 font,
                 size,
                 weight,
+                font_style,
+                underline_brush,
+                strikethrough_brush,
                 brush,
                 icon,
             });
@@ -1338,6 +1439,9 @@ impl TextService {
             if let Some(icon_font) = first_icon_font {
                 resolved.default_font = icon_font;
                 resolved.default_weight = FontWeight::NORMAL;
+                resolved.default_font_style = FontStyle::Normal;
+                resolved.default_underline = None;
+                resolved.default_strikethrough = None;
             } else {
                 reads.set(reads.get() | role.mask());
                 resolved.default_font = self
@@ -1425,6 +1529,9 @@ impl TextService {
                 .ok_or(TextError::NoFont)?,
             size: request.font_size.to_bits(),
             weight: request.format.weight(),
+            font_style: request.format.font_style(),
+            underline: request.format.underline().is_some(),
+            strikethrough: request.format.strikethrough().is_some(),
             scale: effective_scale(request.scale, [request.font_size]).to_bits(),
             width: width.to_bits(),
             overflow,
@@ -1527,9 +1634,17 @@ impl TextService {
             .registry
             .default_family_index(role)
             .ok_or(TextError::NoFont)?;
-        let full = if let Some(entry) =
-            self.cached_plain(text, None, scale, font, font_size, format.weight())
-        {
+        let full = if format.underline().is_none()
+            && format.strikethrough().is_none()
+            && let Some(entry) = self.cached_plain(
+                text,
+                None,
+                scale,
+                font,
+                font_size,
+                format.weight(),
+                format.font_style(),
+            ) {
             reads.set(reads.get() | role.mask());
             if entry.layout.shaped.width() / scale as f32 > width {
                 return Ok(None);
@@ -1590,6 +1705,7 @@ impl TextService {
         // Coverage is accounted when the entry is cached, before it is
         // rendered, so the budget bounds what painting will retain.
         let bytes = result.coverage_bytes
+            + result.decorations.len() * size_of::<decorations::DecorationLine>()
             + key.resolved.text.len() * 128
             + key.resolved.bytes()
             + signature.bytes()
@@ -1626,14 +1742,20 @@ impl TextService {
             return Err(TextError::TooLarge(TextLimit::Coverage));
         }
         let signature = raster_signature(resolved, &layout, canvas);
-        if let Some(entry) = self.cache.find_signature(resolved, scale, &signature) {
+        let decorations = decorations::extract_decorations(&layout, &resolved.colors, scale);
+        if let Some(entry) = self.cache.find_signature(resolved, scale, &signature)
+            && entry.layout.decorations == decorations
+        {
             let mut result = entry.layout.clone();
             result.shaped = Arc::new(layout);
+            result.decorations = decorations;
             return Ok((signature, result));
         }
         // Measurement needs only where the glyphs land; their coverage is
         // rendered when the layout is first painted.
-        let (glyphs, bounds) = self.rasterize_glyphs(&layout, &signature, RasterPass::Bounds)?;
+        let (glyphs, glyph_bounds) =
+            self.rasterize_glyphs(&layout, &signature, RasterPass::Bounds)?;
+        let bounds = decorations::extend_bounds(glyph_bounds, &decorations)?;
         let [left, top, right, bottom] = bounds;
         let width = u32::try_from(right - left).map_err(|_| TextError::Geometry)?;
         let height = u32::try_from(bottom - top).map_err(|_| TextError::Geometry)?;
@@ -1654,6 +1776,7 @@ impl TextService {
                 canvas: bounds,
                 coverage_bytes,
                 colors: resolved.colors.clone().into(),
+                decorations,
                 shaped: Arc::new(layout),
                 scale,
                 origin: [-left as f32 / scale, -top as f32 / scale],
@@ -1748,6 +1871,9 @@ impl TextService {
         builder.push_default(parley::StyleProperty::FontWeight(parley::FontWeight::new(
             resolved.default_weight.get(),
         )));
+        builder.push_default(parley::StyleProperty::FontStyle(
+            resolved.default_font_style.to_parley(),
+        ));
         builder.push_default(parley::LineHeight::Absolute(line_height(
             resolved.default_size,
         )));
@@ -1764,6 +1890,27 @@ impl TextService {
                 parley::StyleProperty::FontWeight(parley::FontWeight::new(span.weight.get())),
                 span.range.clone(),
             );
+            builder.push(
+                parley::StyleProperty::FontStyle(span.font_style.to_parley()),
+                span.range.clone(),
+            );
+            if let Some(ub) = span.underline_brush {
+                builder.push(parley::StyleProperty::Underline(true), span.range.clone());
+                builder.push(
+                    parley::StyleProperty::UnderlineBrush(Some(TextBrush::Color(ub))),
+                    span.range.clone(),
+                );
+            }
+            if let Some(sb) = span.strikethrough_brush {
+                builder.push(
+                    parley::StyleProperty::Strikethrough(true),
+                    span.range.clone(),
+                );
+                builder.push(
+                    parley::StyleProperty::StrikethroughBrush(Some(TextBrush::Color(sb))),
+                    span.range.clone(),
+                );
+            }
             // Icons reserve their nominal height at the top of Parley's line
             // box; the ink is centered on neighboring text below. Text keeps
             // its ordinary 40% leading, and an absolute default keeps inline
@@ -1858,11 +2005,16 @@ impl TextService {
                     .iter()
                     .map(|coord| coord.to_bits())
                     .collect();
+                let skew_deg = run.synthesis().skew().unwrap_or(0.0);
+                let skew = skew_bits(run.synthesis().skew());
                 let font_id = (font.data.id(), font.index);
-                let Some(mut run_rasterizer) =
-                    self.rasterizer
-                        .run(&font.data, font.index, run.font_size(), &coordinates)
-                else {
+                let Some(mut run_rasterizer) = self.rasterizer.run(
+                    &font.data,
+                    font.index,
+                    run.font_size(),
+                    &coordinates,
+                    skew_deg,
+                ) else {
                     return Err(TextError::Font);
                 };
                 for glyph in glyph_run.positioned_glyphs() {
@@ -1881,6 +2033,7 @@ impl TextService {
                         font: font_id,
                         size: run.font_size().to_bits(),
                         coordinates: coordinates.clone(),
+                        skew,
                         glyph: id,
                         phase: [
                             ((x - x.floor()) * 4.0).round() as u8 % 4,
@@ -2010,7 +2163,8 @@ impl TextService {
         let (glyphs, bounds) =
             self.rasterize_glyphs(&layout.shaped, &layout.signature, RasterPass::Coverage)?;
         debug_assert_eq!(
-            bounds, layout.canvas,
+            decorations::extend_bounds(bounds, &layout.decorations),
+            Ok(layout.canvas),
             "rendered placements match measured ones"
         );
         let parts: Arc<[MaskPart]> = composite(&glyphs, layout.canvas, layout.scale)?.into();
@@ -2025,6 +2179,7 @@ impl TextService {
             signature: layout.signature.clone(),
             scale: layout.scale.to_bits(),
             phase,
+            canvas_origin: [layout.canvas[0], layout.canvas[1]],
         };
         if let Some(parts) = self.phase_lines.get(&line_key) {
             return Ok(parts);
@@ -2143,6 +2298,7 @@ fn raster_signature(
                                 .iter()
                                 .map(|coord| coord.to_bits())
                                 .collect(),
+                            skew: skew_bits(run.synthesis().skew()),
                             glyphs: glyph_run
                                 .positioned_glyphs()
                                 .map(|glyph| (glyph.id, glyph.x.to_bits(), glyph.y.to_bits()))
@@ -2351,6 +2507,7 @@ mod tests {
                                 signature: layout.signature.clone(),
                                 scale: layout.scale.to_bits(),
                                 phase,
+                                canvas_origin: [layout.canvas[0], layout.canvas[1]],
                             };
                             let hit = service.phase_lines.contains_key(&key);
                             let before = service.phase_lines.len();
@@ -3708,7 +3865,7 @@ mod rich_tests {
                 .to_u32() as u16;
             let data = parley::fontique::Blob::new(std::sync::Arc::new(bytes));
             let hinted = rasterizer
-                .run(&data, 0, 14.0, &[])
+                .run(&data, 0, 14.0, &[], 0.0)
                 .unwrap()
                 .render(gid, swash::zeno::Vector::ZERO)
                 .unwrap();
@@ -3910,6 +4067,19 @@ mod rich_tests {
         advance_a: u16,
         exact_bytes: Option<usize>,
     ) -> FontData {
+        synthetic_face_with_strikeout(weight, width_class, italic, advance_a, exact_bytes, None)
+    }
+
+    /// Minimal valid TrueType outline font with optional `OS/2` strikeout
+    /// `(size, position)` in font design units.
+    fn synthetic_face_with_strikeout(
+        weight: u16,
+        width_class: u16,
+        italic: bool,
+        advance_a: u16,
+        exact_bytes: Option<usize>,
+        strikeout: Option<(i16, i16)>,
+    ) -> FontData {
         let be = |values: &[i32]| -> Vec<u8> {
             values
                 .iter()
@@ -3937,6 +4107,10 @@ mod rich_tests {
         let mut os2 = vec![0u8; 78];
         os2[4..6].copy_from_slice(&weight.to_be_bytes());
         os2[6..8].copy_from_slice(&width_class.to_be_bytes());
+        if let Some((strike_size, strike_pos)) = strikeout {
+            os2[26..28].copy_from_slice(&strike_size.to_be_bytes());
+            os2[28..30].copy_from_slice(&strike_pos.to_be_bytes());
+        }
         let fs_selection: u16 = if italic { 0x0001 } else { 0x0040 };
         os2[62..64].copy_from_slice(&fs_selection.to_be_bytes());
         let mac_style = if italic { 2 } else { 0 } | if weight >= 700 { 1 } else { 0 };
@@ -4870,6 +5044,591 @@ mod rich_tests {
         assert_eq!(
             service.coverage(&single_normal).unwrap()[0].image.pixels(),
             service.coverage(&single_bold).unwrap()[0].image.pixels()
+        );
+    }
+
+    #[test]
+    fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
+        // 1. Multi-face static family with true Italic and Bold Italic faces:
+        // selects the actual italic face without applying synthetic skew.
+        let mut static_service = TextService::with_test_source(&FontSource::none()).unwrap();
+        let regular = synthetic_face(400, 5, false, 500, None);
+        let italic = synthetic_face(400, 5, true, 580, None);
+        let bold_italic = synthetic_face(700, 5, true, 660, None);
+        let family = static_service
+            .registry
+            .register_family(
+                &mut static_service.fonts,
+                vec![regular, italic, bold_italic],
+            )
+            .unwrap();
+
+        let make = |service: &mut TextService, weight: FontWeight, style: FontStyle| {
+            service
+                .prepare_rich(
+                    &RichText::new().span(
+                        TextSpan::new("aaaa")
+                            .font_family(family.clone())
+                            .weight(weight)
+                            .font_style(style),
+                    ),
+                    TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+                )
+                .unwrap()
+        };
+        let l_reg = make(&mut static_service, FontWeight::NORMAL, FontStyle::Normal);
+        let l_ital = make(&mut static_service, FontWeight::NORMAL, FontStyle::Italic);
+        let l_bi = make(&mut static_service, FontWeight::BOLD, FontStyle::Italic);
+        assert!(l_ital.advance_width() > l_reg.advance_width());
+        assert!(l_bi.advance_width() > l_ital.advance_width());
+        assert_eq!(l_reg.signature.runs[0].skew, 0);
+        assert_eq!(
+            l_ital.signature.runs[0].skew, 0,
+            "true italic face must not receive synthetic skew"
+        );
+        assert_eq!(
+            l_bi.signature.runs[0].skew, 0,
+            "true bold-italic face must not receive synthetic skew"
+        );
+
+        // 2. Upright Noto Sans (no ital/slnt axis) applies 14° synthetic skew
+        // for both Italic and Oblique, and isolates all caches cleanly.
+        let mut service = TextService::new().unwrap();
+        let upright_fmt = TextFormat::new(TextStyle::Body);
+        let italic_fmt = upright_fmt.with_font_style(FontStyle::Italic);
+        let oblique_fmt = upright_fmt.with_font_style(FontStyle::Oblique);
+        let bold_italic_fmt = italic_fmt.with_weight(FontWeight::BOLD);
+
+        let upright = service
+            .prepare_plain("Hello", TextRequest::new(upright_fmt, 14.0, &Cell::new(0)))
+            .unwrap();
+        let italic = service
+            .prepare_plain("Hello", TextRequest::new(italic_fmt, 14.0, &Cell::new(0)))
+            .unwrap();
+        let oblique = service
+            .prepare_plain("Hello", TextRequest::new(oblique_fmt, 14.0, &Cell::new(0)))
+            .unwrap();
+        let bold_italic = service
+            .prepare_plain(
+                "Hello",
+                TextRequest::new(bold_italic_fmt, 14.0, &Cell::new(0)),
+            )
+            .unwrap();
+        assert_eq!(upright.signature.runs[0].skew, 0);
+        assert_eq!(italic.signature.runs[0].skew, 14.0_f32.to_bits());
+        assert_eq!(oblique.signature.runs[0].skew, 14.0_f32.to_bits());
+        assert_eq!(bold_italic.signature.runs[0].skew, 14.0_f32.to_bits());
+        assert!(
+            italic.size().width() > upright.size().width(),
+            "synthetic italic overhang should widen layout bounds"
+        );
+        assert_ne!(
+            service.coverage(&upright).unwrap()[0].image.pixels(),
+            service.coverage(&italic).unwrap()[0].image.pixels()
+        );
+        assert_ne!(
+            service.coverage(&italic).unwrap()[0].image.pixels(),
+            service.coverage(&bold_italic).unwrap()[0].image.pixels()
+        );
+
+        // Warm plain cache distinguishes Normal vs Italic without reshaping.
+        let shapings = service.shapings.get();
+        let u2 = service
+            .prepare_plain("Hello", TextRequest::new(upright_fmt, 14.0, &Cell::new(0)))
+            .unwrap();
+        let i2 = service
+            .prepare_plain("Hello", TextRequest::new(italic_fmt, 14.0, &Cell::new(0)))
+            .unwrap();
+        assert_eq!(service.shapings.get(), shapings);
+        assert_eq!(u2.signature.runs[0].skew, 0);
+        assert_eq!(i2.signature.runs[0].skew, 14.0_f32.to_bits());
+
+        // FitKey isolates Italic vs Normal (fit Italic first so `self.fits` is populated).
+        let sample = "HHHHHHHHHH";
+        let normal_w = service
+            .prepare_plain(sample, TextRequest::new(upright_fmt, 14.0, &Cell::new(0)))
+            .unwrap()
+            .size()
+            .width();
+        let italic_w = service
+            .prepare_plain(sample, TextRequest::new(italic_fmt, 14.0, &Cell::new(0)))
+            .unwrap()
+            .size()
+            .width();
+        assert!(italic_w > normal_w);
+        let fit_i = service
+            .fit_plain(
+                sample,
+                TextRequest::new(italic_fmt, 14.0, &Cell::new(0)),
+                normal_w,
+                TextOverflow::Ellipsis,
+            )
+            .unwrap();
+        assert!(fit_i.is_truncated());
+        let fit_u = service
+            .fit_plain(
+                sample,
+                TextRequest::new(upright_fmt, 14.0, &Cell::new(0)),
+                normal_w,
+                TextOverflow::Ellipsis,
+            )
+            .unwrap();
+        assert!(!fit_u.is_truncated());
+
+        // Inline icons inside an italic TextFormat stay upright (skew == 0).
+        let noto_face = service
+            .registry
+            .register(
+                &mut service.fonts,
+                FontData::from_static(pert_ui_noto::SANS),
+            )
+            .unwrap();
+        let icon = service.registry.glyph(&noto_face, 'H').unwrap();
+        let icon_only = RichText::new().icon(icon);
+        let icon_italic = service
+            .prepare_rich(
+                &icon_only,
+                TextRequest::new(italic_fmt, 14.0, &Cell::new(0)).inline(16.0, 4.0),
+            )
+            .unwrap();
+        assert_eq!(icon_italic.signature.runs[0].skew, 0);
+
+        // RichText::as_plain returns None for font_style, underline, or strikethrough overrides.
+        assert_eq!(
+            RichText::new()
+                .span(TextSpan::new("x").font_style(FontStyle::Italic))
+                .as_plain(),
+            None
+        );
+        assert_eq!(
+            RichText::new()
+                .span(TextSpan::new("x").underline(true))
+                .as_plain(),
+            None
+        );
+        assert_eq!(
+            RichText::new()
+                .span(TextSpan::new("x").underline(false))
+                .as_plain(),
+            None
+        );
+        assert_eq!(
+            RichText::new()
+                .span(TextSpan::new("x").strikethrough(true))
+                .as_plain(),
+            None
+        );
+        assert_eq!(
+            RichText::new()
+                .span(TextSpan::new("x").strikethrough(false))
+                .as_plain(),
+            None
+        );
+    }
+
+    #[test]
+    fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespace() {
+        let mut service = TextService::new().unwrap();
+        let both = TextFormat::new(TextStyle::Body)
+            .with_underline(true)
+            .with_strikethrough(true);
+        let layout = service
+            .prepare_plain("Hello", TextRequest::new(both, 14.0, &Cell::new(0)))
+            .unwrap();
+        assert_eq!(layout.decorations.len(), 2);
+        let baseline = layout.first_baseline().unwrap() - layout.origin[1];
+        let (strike, under) = if layout.decorations[0].y < layout.decorations[1].y {
+            (&layout.decorations[0], &layout.decorations[1])
+        } else {
+            (&layout.decorations[1], &layout.decorations[0])
+        };
+        assert!(
+            strike.y < baseline,
+            "strikethrough y={} must sit above baseline={}",
+            strike.y,
+            baseline
+        );
+        assert!(
+            under.y > baseline,
+            "underline y={} must sit below baseline={}",
+            under.y,
+            baseline
+        );
+        assert!(strike.width > 0.0 && strike.thickness > 0.0);
+        assert!(under.width > 0.0 && under.thickness > 0.0);
+
+        // Three-state TextSpan inheritance: inherit foreground color, turn off
+        // on middle span, override role color on third span.
+        let inherited_u = TextFormat::new(TextStyle::Body).with_underline(true);
+        let rich = RichText::new()
+            .span(TextSpan::new("one ").color_role(crate::ColorRole::Primary))
+            .span(TextSpan::new("two ").underline(false))
+            .span(TextSpan::new("three").underline_color_role(crate::ColorRole::Error));
+        let rich_layout = service
+            .prepare_rich(&rich, TextRequest::new(inherited_u, 14.0, &Cell::new(0)))
+            .unwrap();
+        assert_eq!(rich_layout.decorations.len(), 2);
+        assert_eq!(
+            rich_layout.decorations[0].color,
+            TextColor::Role(crate::ColorRole::Primary)
+        );
+        assert_eq!(
+            rich_layout.decorations[1].color,
+            TextColor::Role(crate::ColorRole::Error)
+        );
+        assert!(
+            rich_layout.decorations[1].x
+                > rich_layout.decorations[0].x + rich_layout.decorations[0].width + 5.0,
+            "middle span with underline(false) must leave an undecorated gap"
+        );
+
+        // Inline icons and gaps produce no decorations; literal tabs inside an
+        // underlined span keep a single merged underline across the tab advance.
+        let with_icon = RichText::new().icon(Icon::Info).gap().text("a\tb");
+        let icon_layout = service
+            .prepare_rich(
+                &with_icon,
+                TextRequest::new(inherited_u, 14.0, &Cell::new(0)).inline(16.0, 6.0),
+            )
+            .unwrap();
+        assert_eq!(
+            icon_layout.decorations.len(),
+            1,
+            "icon and gap are undecorated while `a\\tb` merges into one underline"
+        );
+        assert!(
+            icon_layout.decorations[0].x >= 20.0,
+            "underline must start after the 16px icon + 6px gap: x={}",
+            icon_layout.decorations[0].x
+        );
+
+        // Hanging trailing spaces at a wrapped line break do not extend the underline.
+        let wrapped = service
+            .prepare_plain(
+                "hello        world",
+                TextRequest::new(inherited_u, 14.0, &Cell::new(0)).width(Some(50.0)),
+            )
+            .unwrap();
+        assert_eq!(wrapped.decorations.len(), 2);
+        assert!(
+            wrapped.decorations[0].x + wrapped.decorations[0].width <= 50.5,
+            "hanging trailing spaces must not extend underline past wrap width: {:?}",
+            wrapped.decorations[0]
+        );
+
+        // PreparedCache isolates decoration color changes (literal-to-literal & role-to-role).
+        let red = Color::from_srgb8(255, 0, 0, 255);
+        let blue = Color::from_srgb8(0, 0, 255, 255);
+        let l_red = service
+            .prepare_plain(
+                "Color",
+                TextRequest::new(
+                    TextFormat::new(TextStyle::Body).with_underline_color(TextColor::Literal(red)),
+                    14.0,
+                    &Cell::new(0),
+                ),
+            )
+            .unwrap();
+        let l_blue = service
+            .prepare_plain(
+                "Color",
+                TextRequest::new(
+                    TextFormat::new(TextStyle::Body).with_underline_color(TextColor::Literal(blue)),
+                    14.0,
+                    &Cell::new(0),
+                ),
+            )
+            .unwrap();
+        assert_eq!(l_red.decorations[0].color, TextColor::Literal(red));
+        assert_eq!(l_blue.decorations[0].color, TextColor::Literal(blue));
+
+        // ParagraphLayout extracts decorations and ShapeKey isolates them.
+        let para_plain = service
+            .paragraph(
+                "Paragraph",
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+                ParagraphDirection::Auto,
+            )
+            .unwrap();
+        let para_dec = service
+            .paragraph(
+                "Paragraph",
+                TextRequest::new(both, 14.0, &Cell::new(0)),
+                ParagraphDirection::Auto,
+            )
+            .unwrap();
+        assert!(para_plain.decorations.is_empty());
+        assert_eq!(para_dec.decorations.len(), 2);
+
+        // RTL hanging trailing whitespace at a wrapped line break does not
+        // extend the underline past the visible line content.
+        let rtl_wrapped = service
+            .prepare_plain(
+                "אבגדה        וזחטי",
+                TextRequest::new(inherited_u, 14.0, &Cell::new(0)).width(Some(50.0)),
+            )
+            .unwrap();
+        assert_eq!(rtl_wrapped.decorations.len(), 2);
+        assert!(
+            rtl_wrapped.decorations[0].x >= -0.01 && rtl_wrapped.decorations[0].width <= 50.5,
+            "RTL hanging trailing spaces must not extend underline: {:?}",
+            rtl_wrapped.decorations[0]
+        );
+    }
+
+    #[test]
+    fn phase_line_cache_isolates_decoration_extended_canvas_origin() {
+        // Strikeout position 1600 sits well above the line's baseline, extending
+        // the decorated layout's canvas top into negative physical pixels while
+        // keeping the glyph raster signature identical to the undecorated layout.
+        let face = synthetic_face_with_strikeout(400, 5, false, 500, None, Some((80, 1600)));
+        let source = FontSource::fixed(face.clone(), face).unwrap();
+        let run_order = |decorated_first: bool| {
+            let mut service = TextService::with_test_source(&source).unwrap();
+            let plain_fmt = TextFormat::new(TextStyle::Body);
+            let dec_fmt = plain_fmt.with_strikethrough(true);
+            let plain = service
+                .prepare_plain("aa", TextRequest::new(plain_fmt, 14.0, &Cell::new(0)))
+                .unwrap();
+            let dec = service
+                .prepare_plain("aa", TextRequest::new(dec_fmt, 14.0, &Cell::new(0)))
+                .unwrap();
+            assert_eq!(plain.signature, dec.signature);
+            assert!(
+                dec.canvas[1] < plain.canvas[1],
+                "strikethrough above ascent must extend canvas top: plain={:?} dec={:?}",
+                plain.canvas,
+                dec.canvas
+            );
+            let (plain_parts, dec_parts) = if decorated_first {
+                let d = service.phase_parts(&dec, [1, 0]).unwrap();
+                let p = service.phase_parts(&plain, [1, 0]).unwrap();
+                (p, d)
+            } else {
+                let p = service.phase_parts(&plain, [1, 0]).unwrap();
+                let d = service.phase_parts(&dec, [1, 0]).unwrap();
+                (p, d)
+            };
+            assert_eq!(
+                dec_parts[0].offset_px[1] - plain_parts[0].offset_px[1],
+                plain.canvas[1] - dec.canvas[1],
+                "phase_parts must adjust mask offsets for each layout's canvas origin"
+            );
+            assert!(
+                ((plain_parts[0].offset[1] - plain.origin[1])
+                    - (dec_parts[0].offset[1] - dec.origin[1]))
+                    .abs()
+                    < 1e-4,
+                "glyphs must land at identical layout-box coordinates in both orders"
+            );
+        };
+        run_order(false);
+        run_order(true);
+    }
+
+    #[test]
+    fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
+        // At scale 1.25 and font_size 33.6, advance_a = 500 produces an exact
+        // 21.0 physical-pixel advance whose logical-f32 roundtrip previously
+        // ceiled to 22 physical pixels.
+        let face = synthetic_face(400, 5, false, 500, None);
+        let source = FontSource::fixed(face.clone(), face).unwrap();
+        for decorated_first in [false, true] {
+            let mut service = TextService::with_test_source(&source).unwrap();
+            let plain_fmt = TextFormat::new(TextStyle::Body);
+            let dec_fmt = plain_fmt.with_underline(true).with_strikethrough(true);
+            let plain = service
+                .prepare_plain(
+                    "a",
+                    TextRequest::new(plain_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                )
+                .unwrap();
+            let dec = service
+                .prepare_plain(
+                    "a",
+                    TextRequest::new(dec_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                )
+                .unwrap();
+            assert_eq!(plain.canvas[2], 21);
+            assert_eq!(
+                dec.canvas[2], 21,
+                "exact physical decoration edge must not inflate canvas width"
+            );
+            assert_eq!(dec.size().width(), plain.size().width());
+
+            let exact_width = plain.size().width();
+            let (fit_first, fit_second) = if decorated_first {
+                (
+                    service
+                        .fit_plain(
+                            "a",
+                            TextRequest::new(dec_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                            exact_width,
+                            TextOverflow::Ellipsis,
+                        )
+                        .unwrap(),
+                    service
+                        .fit_plain(
+                            "a",
+                            TextRequest::new(plain_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                            exact_width,
+                            TextOverflow::Ellipsis,
+                        )
+                        .unwrap(),
+                )
+            } else {
+                (
+                    service
+                        .fit_plain(
+                            "a",
+                            TextRequest::new(plain_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                            exact_width,
+                            TextOverflow::Ellipsis,
+                        )
+                        .unwrap(),
+                    service
+                        .fit_plain(
+                            "a",
+                            TextRequest::new(dec_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                            exact_width,
+                            TextOverflow::Ellipsis,
+                        )
+                        .unwrap(),
+                )
+            };
+            assert!(!fit_first.is_truncated());
+            assert!(!fit_second.is_truncated());
+
+            // Truncating fit must populate distinct `FitKey` cache entries for
+            // decorated vs undecorated requests in both orders.
+            let searches_before = service.fit_searches.get();
+            let fits_before = service.fits.len();
+            let narrow = exact_width * 2.0;
+            let (trunc_first, trunc_second) = if decorated_first {
+                (
+                    service
+                        .fit_plain(
+                            "aaaa",
+                            TextRequest::new(dec_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                            narrow,
+                            TextOverflow::Ellipsis,
+                        )
+                        .unwrap(),
+                    service
+                        .fit_plain(
+                            "aaaa",
+                            TextRequest::new(plain_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                            narrow,
+                            TextOverflow::Ellipsis,
+                        )
+                        .unwrap(),
+                )
+            } else {
+                (
+                    service
+                        .fit_plain(
+                            "aaaa",
+                            TextRequest::new(plain_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                            narrow,
+                            TextOverflow::Ellipsis,
+                        )
+                        .unwrap(),
+                    service
+                        .fit_plain(
+                            "aaaa",
+                            TextRequest::new(dec_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                            narrow,
+                            TextOverflow::Ellipsis,
+                        )
+                        .unwrap(),
+                )
+            };
+            assert!(trunc_first.is_truncated());
+            assert!(trunc_second.is_truncated());
+            assert_eq!(
+                service.fits.len(),
+                fits_before + 2,
+                "FitKey must keep separate remembered-cut entries for decorated vs undecorated text"
+            );
+            assert_eq!(
+                service.fit_searches.get(),
+                searches_before + 2,
+                "decorated and undecorated truncating fits must not reuse each other's FitKey"
+            );
+        }
+    }
+
+    #[test]
+    fn zero_valued_font_decoration_metrics_fall_back_off_baseline() {
+        // `synthetic_face` leaves OS/2 strikeout position & size zeroed and has
+        // no `post` underline table. Both decorations must fall back cleanly off
+        // the baseline.
+        let face = synthetic_face(400, 5, false, 500, None);
+        let source = FontSource::fixed(face.clone(), face).unwrap();
+        let mut service = TextService::with_test_source(&source).unwrap();
+        let fmt = TextFormat::new(TextStyle::Body)
+            .with_underline(true)
+            .with_strikethrough(true);
+        let layout = service
+            .prepare_plain("Hello", TextRequest::new(fmt, 14.0, &Cell::new(0)))
+            .unwrap();
+        assert_eq!(layout.decorations.len(), 2);
+        let baseline = layout.first_baseline().unwrap() - layout.origin[1];
+        let (strike, under) = if layout.decorations[0].y < layout.decorations[1].y {
+            (&layout.decorations[0], &layout.decorations[1])
+        } else {
+            (&layout.decorations[1], &layout.decorations[0])
+        };
+        assert!(
+            strike.y < baseline - 1.0,
+            "fallback strikethrough y={} must sit strictly above baseline={}",
+            strike.y,
+            baseline
+        );
+        assert!(
+            under.y > baseline,
+            "fallback underline y={} must sit strictly below baseline={}",
+            under.y,
+            baseline
+        );
+    }
+
+    #[test]
+    fn decoration_merging_never_bridges_narrow_gaps_or_undecorated_spans() {
+        let mut service = TextService::new().unwrap();
+        let fmt = TextFormat::new(TextStyle::Body).with_underline(true);
+        // Positive inline gap narrower than the 0.5 px merge tolerance.
+        let gapped = RichText::new().text("a").gap().text("b");
+        let gapped_layout = service
+            .prepare_rich(
+                &gapped,
+                TextRequest::new(fmt, 14.0, &Cell::new(0)).inline(16.0, 0.25),
+            )
+            .unwrap();
+        assert_eq!(
+            gapped_layout.decorations.len(),
+            2,
+            "explicit 0.25px inline gap must not be bridged by underline merging"
+        );
+
+        // Explicitly undecorated span whose glyph advance is <= 0.5 px.
+        let narrow_face = synthetic_face(400, 5, false, 20, None);
+        let narrow_source = FontSource::fixed(narrow_face.clone(), narrow_face).unwrap();
+        let mut narrow_service = TextService::with_test_source(&narrow_source).unwrap();
+        let split = RichText::new()
+            .span(TextSpan::new("b").underline(true))
+            .span(TextSpan::new("a").underline(false))
+            .span(TextSpan::new("b").underline(true));
+        let split_layout = narrow_service
+            .prepare_rich(
+                &split,
+                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            )
+            .unwrap();
+        assert_eq!(
+            split_layout.decorations.len(),
+            2,
+            "narrow explicitly undecorated span must break underline merging"
         );
     }
 }

@@ -1,8 +1,9 @@
 # Plan: optional fonts, icon packs and typography
 
 Status: Active (2026-12-21; Phase 1 complete — F1, F2a, F2b and F3 implemented;
-Phase 2 T1 implemented; remaining Phase 2 slices C1/F4–F5, T2–T4 and I1–I2 are
-not yet implemented and code blocks below are sketches, not available API).
+Phase 2 typography slices T1, T2 and T3 implemented; remaining Phase 2 slices
+C1/F4–F5, T4 (optional) and I1–I2 are not yet implemented and code blocks below
+are sketches, not available API).
 
 ## Goal
 
@@ -554,39 +555,38 @@ Phase 2 (Typography & system fonts can advance in parallel after F2b/F3)
    `SelectableText` selection/copy/reconcile, reserved-column/row stability at
    100% and 125% zoom, and full cache isolation.
 
-#### T2. Text decorations (`Underline`, `Strikethrough`, optional `Overline`)
+#### T2. Text decorations (`Underline`, `Strikethrough`) (Done, 2026-12-21)
 
-1. Add three-state decoration settings (`Inherit` / `None` / `Enabled` with
-   optional `TextColor`) to `TextSpan`, `TextFormat` and `Label`.
-2. Implement the shared `DecorationLine` extraction pass for both `TextLayout`
-   and `ParagraphLayout`, using primary font `FontMetrics` (not `SpanMetrics`),
-   and paint via `Painter::fill_line` in `TextLayout::paint_turned` and
-   `ParagraphLayout::paint`.
-3. Handle all placement branches (`PhaseLine`, `LineMask`, `QuarterTurn`,
-   view-stretched, scales `0.9`/`1.1`/`1.25`/`1.5`/`2.0`), short-fragment
-   guards, `HiddenTab` (preserving `tabs.rs`'s `MAX_STYLES` invariant), inline
-   icons/gaps, hanging whitespace, signature-hit recalculation, cache byte
-   accounting, literal/role/palette color invalidation and `paint_shadow_turned`.
-4. Add `DocumentDecoration::Strikethrough` in `pert-ui-extras` (with full batch
-   validation, overlap rules, visual merging, clipping and changelog breaking-
-   change note) and document `Link`'s policy for already-underlined spans.
+1. Added three-state per-span decoration inheritance (`Inherit` / `None` /
+   `Enabled(TextColor)`) on `TextSpan` (`underline`, `underline_color`,
+   `underline_color_role`, `strikethrough`, `strikethrough_color`,
+   `strikethrough_color_role`) and whole-text decoration builders on
+   `TextFormat`, `Label` and `SelectableText` (`Overline` deferred).
+2. Implemented shared `DecorationLine` extraction in `text/decorations.rs` for
+   both `TextLayout` and `ParagraphLayout` using `FontMetrics`, painting via
+   `Painter::fill_line` (with short-fragment `fill_rect` guard) across
+   `PhaseLine`, `LineMask`, `QuarterTurn`, view-stretched text and scales
+   `0.9..=2.0`, excluding hanging whitespace, inline icons and gaps, merging
+   across non-hanging tabs, and keeping `paint_shadow` glyphs-only.
+3. Added `DocumentDecoration::Strikethrough` in `pert-ui-extras` (validation,
+   non-overlap, visual merging, selection/clipping, changelog breaking note)
+   and documented `Link`'s paint-only interaction underline policy.
 
-#### T3. Italic and oblique (`FontStyle`)
+#### T3. Italic and oblique (`FontStyle`) (Done, 2026-12-21)
 
-1. Add `FontStyle` (`Normal`, `Italic`, `Oblique`) to `TextSpan`, `TextFormat`,
-   `Label` and `SelectableText`, pushing `StyleProperty::FontStyle` in
-   `build_parley`.
-2. Implement baseline x-shear from `Run::synthesis().skew()` in
-   `GlyphRasterizer` (`placement` and `render`) and `tiles.rs`
-   (`ParagraphLayout`), never double-skewing when a variation axis supplies
-   slant, and include `skew` in `RasterRun`, `PhaseGlyphKey` and
-   `tiles::Descriptor`.
-3. Optionally add `NotoSans-Italic.ttf` (`pert_ui_noto::SANS_ITALIC`) so
-   reference tests exercise both true italic (Noto Sans) and synthetic oblique
-   (Noto Sans Mono).
-4. Test placement/render equivalence across TrueType, CFF and variable fonts,
-   slanted overhang bounds, ellipsis truncation, cache isolation, `QuarterTurn`
-   and both raster modes.
+1. Added `FontStyle` (`Normal`, `Italic`, `Oblique`) to `TextFormat`,
+   `TextSpan`, `Label` and `SelectableText`, pushing `StyleProperty::FontStyle`
+   in `build_parley` and updating `PreparedCache`, `FitKey` and `ShapeKey`.
+2. Implemented 14° clockwise baseline x-shear from `Run::synthesis().skew()`
+   inside `ZenoPen` (shared by `RunRasterizer::placement`,
+   `RunRasterizer::render`, and `tiles::Outline::flatten` for `ParagraphLayout`),
+   keyed in `RasterRun`, `PhaseGlyphKey` and `tiles::Descriptor` without
+   double-skewing true italic or variable slant faces.
+3. Verified placement/render equivalence across TrueType, variable weight and
+   CFF, multi-face true italic and bold-italic selection, synthetic oblique
+   overhang and ellipsis truncation, icon slant isolation, `QuarterTurn` and
+   both raster modes (`NotoSans-Italic.ttf` and variable `ital`/`slnt` axis
+   fixtures remain optional for later asset additions).
 
 #### T4. Extended typography (optional, demand-driven)
 
@@ -656,7 +656,7 @@ Verify T1–T3 across focused fixtures covering:
 | Where does OS font discovery live (C1)? | **Settled (2026-12-21):** platform/facade adapter keeping `pert-ui-runtime` OS-service-free. |
 | Startup availability when only `Body` is found and `Monospace` is absent (C3) | **Settled (2026-12-21):** require both `Body` and `Monospace`. |
 | `TextFormat::with_style(...)` behavior on existing overrides (M6) | **Settled (2026-12-21):** replace base `TextStyle` while keeping explicit overrides (weight, and future slant/decorations). |
-| Should `TextLayout::paint_shadow` cast shadows from underline and strikethrough? | Decide before T2: glyphs-only (simplest) or composited into the shadow mask so shadows cover decorated phrases uniformly. |
+| Should `TextLayout::paint_shadow` cast shadows from underline and strikethrough? | **Settled (2026-12-21):** glyphs and inline icons only; underline and strikethrough decorations do not cast shadows. |
 | Should `pert-ui-noto` include `NotoSans-Italic.ttf`? | Yes as an optional constant (`SANS_ITALIC`) once Noto is out of the runtime, so reference/fixed-font apps can opt into true italic without inflating other binaries. |
 | Should `Runtime::new()` use system fonts too after F5? | Yes, one rule everywhere; reference tests, captures and font-dependent doctests select `pert-ui-noto` explicitly. |
 | Icon pack lookups as strings or typed constants? | Strings (as in `material_icon`) to avoid ~4,300 generated public items. |

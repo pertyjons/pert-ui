@@ -207,6 +207,7 @@ struct Descriptor {
     face: (u64, u32),
     size: u32,
     coords: Arc<[i16]>,
+    skew: u32,
     glyph: u16,
 }
 
@@ -220,6 +221,7 @@ enum Shape {
 struct Outlines(LruCache<Descriptor, Shape>);
 
 impl Outlines {
+    #[allow(clippy::too_many_arguments)]
     fn get(
         &mut self,
         raster: &mut GlyphRasterizer,
@@ -227,18 +229,25 @@ impl Outlines {
         index: u32,
         size: f32,
         coords: &[i16],
+        skew_degrees: f32,
         glyph: u16,
     ) -> Option<Shape> {
+        let skew = if !skew_degrees.is_finite() || skew_degrees == 0.0 {
+            0
+        } else {
+            skew_degrees.to_bits()
+        };
         let key = Descriptor {
             face: (data.id(), index),
             size: size.to_bits(),
             coords: coords.into(),
+            skew,
             glyph,
         };
         if let Some(hit) = self.0.get(&key) {
             return Some(hit);
         }
-        let mut run = raster.run(data, index, size, coords)?;
+        let mut run = raster.run(data, index, size, coords, skew_degrees)?;
         let mut bytes = 2 * size_of::<Descriptor>() + size_of_val(coords) + size_of::<Shape>();
         let shape = if run.extract_outline(glyph) {
             match Outline::flatten(&run.pen.commands) {
@@ -281,7 +290,7 @@ fn cache_identity_and_phase_independent_admission() {
         for coords in [&[0i16][..], &[8192][..]] {
             let mut fetch = || {
                 let Some(Shape::Ink(outline)) =
-                    cache.get(&mut raster, &data, 0, 28., coords, glyph)
+                    cache.get(&mut raster, &data, 0, 28., coords, 0.0, glyph)
                 else {
                     panic!("expected ink")
                 };
@@ -382,7 +391,7 @@ fn hinted_curves_have_no_tile_seams() {
         let data = super::Blob::new(std::sync::Arc::new(bytes));
         let font = skrifa::FontRef::from_index(bytes, 0).unwrap();
         for size in [14., 17.5, 28.] {
-            let mut run = raster.run(&data, 0, size, &[]).unwrap();
+            let mut run = raster.run(&data, 0, size, &[], 0.0).unwrap();
             for &c in chars {
                 let id = font.charmap().map(c).unwrap().to_u32() as u16;
                 assert!(run.extract_outline(id));

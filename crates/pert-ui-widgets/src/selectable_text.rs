@@ -173,9 +173,47 @@ impl SelectableText {
         self.format = self.format.with_style(style);
         self
     }
-    /// Sets the text's font weight, preserving its [`TextStyle`].
+    /// Sets the text's font weight, preserving its other format properties.
     pub fn weight(mut self, weight: FontWeight) -> Self {
         self.format = self.format.with_weight(weight);
+        self
+    }
+    /// Sets the text's font slant ([`FontStyle::Normal`], [`FontStyle::Italic`],
+    /// or [`FontStyle::Oblique`]), preserving its other format properties.
+    pub fn font_style(mut self, font_style: FontStyle) -> Self {
+        self.format = self.format.with_font_style(font_style);
+        self
+    }
+    /// Enables or disables underline decoration following the foreground color.
+    pub fn underline(mut self, enabled: bool) -> Self {
+        self.format = self.format.with_underline(enabled);
+        self
+    }
+    /// Enables underline decoration with a fixed linear color.
+    pub fn underline_color(mut self, color: Color) -> Self {
+        self.format = self.format.with_underline_color(TextColor::Literal(color));
+        self
+    }
+    /// Enables underline decoration following a theme color role.
+    pub fn underline_color_role(mut self, role: ColorRole) -> Self {
+        self.format = self.format.with_underline_color(TextColor::Role(role));
+        self
+    }
+    /// Enables or disables strikethrough decoration following the foreground color.
+    pub fn strikethrough(mut self, enabled: bool) -> Self {
+        self.format = self.format.with_strikethrough(enabled);
+        self
+    }
+    /// Enables strikethrough decoration with a fixed linear color.
+    pub fn strikethrough_color(mut self, color: Color) -> Self {
+        self.format = self
+            .format
+            .with_strikethrough_color(TextColor::Literal(color));
+        self
+    }
+    /// Enables strikethrough decoration following a theme color role.
+    pub fn strikethrough_color_role(mut self, role: ColorRole) -> Self {
+        self.format = self.format.with_strikethrough_color(TextColor::Role(role));
         self
     }
     /// Whether long lines wrap at the allocated width. Default is true; when
@@ -425,14 +463,83 @@ impl Component for SelectableText {
         let bounds = Rect::from_size(size);
         p.with_clip(bounds, |p| -> Result<(), DrawError> {
             let rectangles = self.selection.get().rectangles(&layout)?;
-            for r in &rectangles {
-                p.fill_rect(*r, p.color(ColorRole::TextSelection));
+            let selected: Vec<Rect> = rectangles
+                .into_iter()
+                .map(|r| r.intersection(bounds))
+                .filter(|r| !r.is_empty())
+                .collect();
+            let unselected_color = p.color(ColorRole::OnSurface);
+            if selected.is_empty() {
+                return layout.paint(p, crate::Point::ZERO, unselected_color);
             }
-            layout.paint(p, crate::Point::ZERO, p.color(ColorRole::OnSurface))?;
-            for r in rectangles {
-                p.with_clip(r, |p| {
-                    layout.paint(p, crate::Point::ZERO, p.color(ColorRole::OnTextSelection))
-                })?;
+            let bg = p.color(ColorRole::TextSelection);
+            for r in &selected {
+                p.fill_rect(*r, bg);
+            }
+            let selected_color = p.color(ColorRole::OnTextSelection);
+            // Partition `bounds` into disjoint horizontal strips so no pixel is
+            // painted in both the unselected and selected passes; otherwise
+            // explicit translucent decorations would be double-composited.
+            let mut ys = Vec::with_capacity(selected.len() * 2 + 2);
+            ys.push(bounds.y());
+            ys.push(bounds.y() + bounds.height());
+            for r in &selected {
+                ys.push(r.y());
+                ys.push(r.y() + r.height());
+            }
+            ys.sort_by(f32::total_cmp);
+            ys.dedup();
+            let left = bounds.x();
+            let right = bounds.x() + bounds.width();
+            let mut spans: Vec<(f32, f32)> = Vec::new();
+            let mut merged: Vec<(f32, f32)> = Vec::new();
+            for band in ys.windows(2) {
+                let (top, bottom) = (band[0], band[1]);
+                if bottom <= top {
+                    continue;
+                }
+                spans.clear();
+                for r in &selected {
+                    if r.y() <= top && r.y() + r.height() >= bottom {
+                        spans.push((r.x(), r.x() + r.width()));
+                    }
+                }
+                if spans.is_empty() {
+                    p.with_clip(Rect::new(left, top, right - left, bottom - top)?, |p| {
+                        layout.paint(p, crate::Point::ZERO, unselected_color)
+                    })?;
+                    continue;
+                }
+                spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+                merged.clear();
+                for &(s0, s1) in &spans {
+                    if let Some(last) = merged.last_mut()
+                        && s0 <= last.1
+                    {
+                        last.1 = last.1.max(s1);
+                    } else {
+                        merged.push((s0, s1));
+                    }
+                }
+                let mut cursor = left;
+                for &(s0, s1) in &merged {
+                    if s0 > cursor {
+                        p.with_clip(Rect::new(cursor, top, s0 - cursor, bottom - top)?, |p| {
+                            layout.paint(p, crate::Point::ZERO, unselected_color)
+                        })?;
+                    }
+                    if s1 > s0 {
+                        p.with_clip(Rect::new(s0, top, s1 - s0, bottom - top)?, |p| {
+                            layout.paint(p, crate::Point::ZERO, selected_color)
+                        })?;
+                    }
+                    cursor = cursor.max(s1);
+                }
+                if right > cursor {
+                    p.with_clip(Rect::new(cursor, top, right - cursor, bottom - top)?, |p| {
+                        layout.paint(p, crate::Point::ZERO, unselected_color)
+                    })?;
+                }
             }
             Ok(())
         })?;

@@ -129,7 +129,13 @@ impl Link {
     fn display_content(&self) -> std::borrow::Cow<'_, RichText> {
         self.caption.display()
     }
-    /// Sets when the underline is drawn. Default [`LinkUnderline::Hover`].
+    /// Sets when the link's own interaction underline is drawn. Default
+    /// [`LinkUnderline::Hover`].
+    ///
+    /// Hovering and unhovering stay paint-only without reshaping the caption.
+    /// Any [`TextSpan::underline`] already set inside rich caption content
+    /// draws independently of this interaction underline; pass plain text or
+    /// non-underlined spans to avoid doubling the underline.
     pub fn underline(mut self, underline: LinkUnderline) -> Self {
         self.underline = underline;
         self

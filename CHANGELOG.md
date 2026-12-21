@@ -7,6 +7,21 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `FontStyle` (`Normal`, `Italic`, `Oblique`) and underline /
+  strikethrough text decorations across `TextFormat`, `TextSpan`, `Label`,
+  `SelectableText`, `TextLayout` and `ParagraphLayout`. True italic and
+  variable `ital`/`slnt` axes are used when available; upright fonts without a
+  matching italic face or slant axis apply a 14° clockwise synthetic oblique
+  shear across both `TextLayout` and `ParagraphLayout` without double-skewing.
+  Underline and strikethrough decorations support three-state per-span
+  inheritance (inherit, disable, or enable with inherited, role, or literal
+  color), recolor on palette changes without reshaping, exclude hanging
+  whitespace, leave icons and gaps undecorated, and do not cast shadows in
+  `TextLayout::paint_shadow`. Added `DocumentDecoration::Strikethrough` in
+  `pert-ui-extras`.
+  **Breaking** for exhaustive matches on `DocumentDecoration`: add a
+  `Strikethrough(range, role)` arm.
+
 - Added `FontWeight`, `TextFormat` and `TextError::InvalidWeight` for validated
   font weights (`1.0..=1000.0`, variable `wght` axes and multi-face static
   families; no synthetic faux bold) and whole-text typography formatting across

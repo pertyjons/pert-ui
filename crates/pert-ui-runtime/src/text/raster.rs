@@ -241,28 +241,51 @@ impl HintingCache {
     }
 }
 
-/// Reusable pen translating `skrifa` outline callbacks into `zeno` commands.
+/// Converts a clockwise skew angle in degrees into `tan(angle)` for baseline
+/// x-shear (`x' = x + y * tan(angle)` in y-up outline coordinates).
+pub(super) fn skew_tan(skew_degrees: f32) -> f32 {
+    if !skew_degrees.is_finite() || skew_degrees == 0.0 || skew_degrees.abs() >= 89.0 {
+        0.0
+    } else {
+        skew_degrees.to_radians().tan()
+    }
+}
+
+/// Reusable pen translating `skrifa` outline callbacks into `zeno` commands,
+/// applying an optional baseline x-shear for synthetic oblique runs.
 #[derive(Default)]
 struct ZenoPen {
     commands: Vec<Command>,
+    skew_tan: f32,
+}
+
+impl ZenoPen {
+    #[inline]
+    fn point(&self, x: f32, y: f32) -> Vector {
+        if self.skew_tan == 0.0 {
+            Vector::new(x, y)
+        } else {
+            Vector::new(x + y * self.skew_tan, y)
+        }
+    }
 }
 
 impl PathSink for ZenoPen {
     fn move_to(&mut self, x: f32, y: f32) {
-        self.commands.push(Command::MoveTo(Vector::new(x, y)));
+        self.commands.push(Command::MoveTo(self.point(x, y)));
     }
     fn line_to(&mut self, x: f32, y: f32) {
-        self.commands.push(Command::LineTo(Vector::new(x, y)));
+        self.commands.push(Command::LineTo(self.point(x, y)));
     }
     fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
         self.commands
-            .push(Command::QuadTo(Vector::new(cx0, cy0), Vector::new(x, y)));
+            .push(Command::QuadTo(self.point(cx0, cy0), self.point(x, y)));
     }
     fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
         self.commands.push(Command::CurveTo(
-            Vector::new(cx0, cy0),
-            Vector::new(cx1, cy1),
-            Vector::new(x, y),
+            self.point(cx0, cy0),
+            self.point(cx1, cy1),
+            self.point(x, y),
         ));
     }
     fn close(&mut self) {
@@ -299,14 +322,16 @@ impl GlyphRasterizer {
     ///
     /// `data` and `index` are Parley's font data and collection index; the
     /// data's id identifies the font in the caches. `normalized_coords` is
-    /// the run's variation location. Returns `None` for a font without
-    /// outlines.
+    /// the run's variation location, and `skew_degrees` is the clockwise
+    /// synthetic oblique angle in degrees (`0.0` for upright or true italic).
+    /// Returns `None` for a font without outlines.
     pub(super) fn run<'a>(
         &'a mut self,
         data: &Blob<u8>,
         index: u32,
         size: f32,
         normalized_coords: &[i16],
+        skew_degrees: f32,
     ) -> Option<RunRasterizer<'a>> {
         self.coords.clear();
         self.coords.extend(
@@ -318,6 +343,7 @@ impl GlyphRasterizer {
         let scaler = self
             .hinters
             .scaler((data.id(), index), data, size, &self.coords)?;
+        self.pen.skew_tan = skew_tan(skew_degrees);
         Some(RunRasterizer {
             scaler,
             pen: &mut self.pen,
@@ -423,7 +449,7 @@ mod tests {
         gid: u16,
     ) -> GlyphRaster {
         rasterizer
-            .run(data, 0, size, coords)
+            .run(data, 0, size, coords, 0.0)
             .and_then(|mut run| run.render(gid, Vector::ZERO))
             .expect("glyph must rasterize")
     }
@@ -483,7 +509,7 @@ mod tests {
         let empty: &'static [u8] = &[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         for _ in 0..MAX_CACHED_FONTS {
             let other = Blob::new(std::sync::Arc::new(empty));
-            assert!(rasterizer.run(&other, 0, 14.0, &[]).is_none());
+            assert!(rasterizer.run(&other, 0, 14.0, &[], 0.0).is_none());
         }
         let key = (data.id(), 0);
         assert!(
@@ -560,7 +586,7 @@ mod tests {
         let data = Blob::new(std::sync::Arc::new(empty));
         let mut rasterizer = GlyphRasterizer::new();
         for _ in 0..2 {
-            assert!(rasterizer.run(&data, 0, 14.0, &[]).is_none());
+            assert!(rasterizer.run(&data, 0, 14.0, &[], 0.0).is_none());
         }
         assert_eq!(rasterizer.hinters.fonts.len(), 1);
         assert!(rasterizer.hinters.fonts[0].font.is_none());
@@ -584,5 +610,94 @@ mod tests {
             .render(gid, Vector::ZERO)
             .expect("unhinted outline must render");
         assert!(glyph.placement.width > 0 && glyph.placement.height > 0);
+    }
+
+    #[test]
+    fn synthetic_skew_placement_matches_render_and_slants_clockwise() {
+        let mut rasterizer = GlyphRasterizer::new();
+        let (noto, gid_h) = bundled_body();
+        let icons = Blob::new(std::sync::Arc::new(crate::text::fonts::MATERIAL_ICONS));
+        let icon_font = skrifa::FontRef::from_index(crate::text::fonts::MATERIAL_ICONS, 0).unwrap();
+        let icon_gid = icon_font
+            .charmap()
+            .map('\u{e5ca}') // check icon
+            .unwrap()
+            .to_u32() as u16;
+
+        // Check TrueType (default + variable bold) and CFF across subpixel offsets.
+        for (data, coords, gid) in [
+            (&noto, &[][..], gid_h),
+            (&noto, &[8192_i16][..], gid_h),
+            (&icons, &[][..], icon_gid),
+        ] {
+            for offset in [
+                Vector::ZERO,
+                Vector::new(0.25, 0.0),
+                Vector::new(0.5, -0.25),
+            ] {
+                let placed = rasterizer
+                    .run(data, 0, 24.0, coords, 14.0)
+                    .unwrap()
+                    .placement(gid, offset)
+                    .unwrap();
+                let rendered = rasterizer
+                    .run(data, 0, 24.0, coords, 14.0)
+                    .unwrap()
+                    .render(gid, offset)
+                    .unwrap();
+                assert_eq!(
+                    (
+                        placed.placement.left,
+                        placed.placement.top,
+                        placed.placement.width,
+                        placed.placement.height,
+                    ),
+                    (
+                        rendered.placement.left,
+                        rendered.placement.top,
+                        rendered.placement.width,
+                        rendered.placement.height,
+                    ),
+                );
+                assert_eq!(
+                    rendered.data.len(),
+                    (rendered.placement.width * rendered.placement.height) as usize
+                );
+            }
+        }
+
+        // Verify clockwise lean: top rows of sheared 'H' shift strictly right
+        // compared to its bottom rows (and further right than upright 'H').
+        let upright = rasterizer
+            .run(&noto, 0, 32.0, &[], 0.0)
+            .unwrap()
+            .render(gid_h, Vector::ZERO)
+            .unwrap();
+        let skewed = rasterizer
+            .run(&noto, 0, 32.0, &[], 14.0)
+            .unwrap()
+            .render(gid_h, Vector::ZERO)
+            .unwrap();
+        assert!(
+            skewed.placement.width > upright.placement.width,
+            "14° sheared 'H' must be wider than upright"
+        );
+        let row_center = |glyph: &GlyphRaster, row: usize| -> f64 {
+            let w = glyph.placement.width as usize;
+            let slice = &glyph.data[row * w..(row + 1) * w];
+            let (mut sum_x, mut sum_w) = (0.0, 0.0);
+            for (x, &a) in slice.iter().enumerate() {
+                sum_x += (f64::from(glyph.placement.left) + x as f64) * f64::from(a);
+                sum_w += f64::from(a);
+            }
+            assert!(sum_w > 0.0);
+            sum_x / sum_w
+        };
+        let top_x = row_center(&skewed, 1);
+        let bottom_x = row_center(&skewed, skewed.placement.height as usize - 2);
+        assert!(
+            top_x > bottom_x + 2.0,
+            "clockwise italic must lean top right of bottom: top={top_x}, bottom={bottom_x}"
+        );
     }
 }

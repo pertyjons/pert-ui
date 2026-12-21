@@ -631,6 +631,10 @@ fn decorations_validate_the_entire_batch() -> Result {
     ] {
         assert_eq!(
             batch(vec![Underline(range.clone(), role)]),
+            Err(DecorationError::InvalidRange(range.clone()))
+        );
+        assert_eq!(
+            batch(vec![Strikethrough(range.clone(), role)]),
             Err(DecorationError::InvalidRange(range))
         );
     }
@@ -646,6 +650,10 @@ fn decorations_validate_the_entire_batch() -> Result {
         batch(vec![Foreground(2..5, role), Foreground(0..5, role)]),
         Err(DecorationError::Overlap(2..5))
     );
+    assert_eq!(
+        batch(vec![Strikethrough(2..5, role), Strikethrough(0..5, role)]),
+        Err(DecorationError::Overlap(2..5))
+    );
     for row in [1, 2] {
         let mut marks = vec![LineBackground(row, role)];
         if row == 1 {
@@ -658,6 +666,7 @@ fn decorations_validate_the_entire_batch() -> Result {
         Foreground(2..5, role),
         Foreground(0..2, role),
         Underline(0..6, role),
+        Strikethrough(0..6, role),
         Gutter(1, role),
     ])?;
     assert_eq!(marks.revision(), doc.revision());
@@ -713,6 +722,39 @@ fn diagnostics_follow_exact_revisions_and_reveal_after_revalidation() -> Result 
     let boxes = diagnostic_rects(&mut ui);
     assert_eq!(boxes.len(), 3);
     assert_eq!(boxes[0].x(), 0.);
+    // Strikethrough coexists with underline on the same byte range, merges
+    // across adjacent clusters, and draws through the middle of the row even
+    // while selected.
+    let mut strike_ui = crate::noto_runtime();
+    strike_ui.set_viewport(Viewport::new(240., 80., 1.)?)?;
+    let strike_doc = TextDocument::new("removed text")?;
+    let strike_marks = strike_ui.signal(Some(DocumentDecorations::new(
+        &strike_doc,
+        [
+            Underline(0..7, ColorRole::Error),
+            Strikethrough(0..7, ColorRole::Error),
+        ],
+    )?));
+    let strike_id = strike_ui.mount_tree(Element::new(
+        "view",
+        Document::view(strike_doc).decorations(strike_marks.read_only()),
+    ))?;
+    frame(&mut strike_ui);
+    strike_ui.text_command(&strike_id, TextCommand::SelectAll)?;
+    let strike_boxes = diagnostic_rects(&mut strike_ui);
+    assert_eq!(
+        strike_boxes.len(),
+        2,
+        "one merged underline and one merged strikethrough"
+    );
+    assert_eq!(strike_boxes[0].x(), strike_boxes[1].x());
+    assert_eq!(strike_boxes[0].width(), strike_boxes[1].width());
+    assert!(
+        strike_boxes[1].y() < strike_boxes[0].y(),
+        "strikethrough sits above underline: strike={:?}, under={:?}",
+        strike_boxes[1],
+        strike_boxes[0]
+    );
     assert!(boxes[0].width() > caret.x());
     assert_eq!(boxes[1].x(), 0.);
     assert!(boxes[2].x() > caret.x());

@@ -14,6 +14,8 @@ pub enum DocumentDecoration {
     Foreground(Range<usize>, ColorRole),
     /// Draw a line along the bottom of each visual fragment, even when selected.
     Underline(Range<usize>, ColorRole),
+    /// Draw a line through the middle of each visual fragment, even when selected.
+    Strikethrough(Range<usize>, ColorRole),
     /// Mark the first visual line of a zero-based paragraph in the leading
     /// gap beside its number. Hidden when numbering is off or space runs out.
     Gutter(usize, ColorRole),
@@ -32,7 +34,8 @@ pub enum DecorationError {
     /// Empty, reversed, outside the document or splitting a grapheme.
     #[error("invalid decoration byte range {0:?}")]
     InvalidRange(Range<usize>),
-    /// A foreground overlaps another foreground or two underlines overlap.
+    /// Two marks in the same range-based layer (foreground, underline, or
+    /// strikethrough) overlap.
     #[error("overlapping decoration byte range {0:?}")]
     Overlap(Range<usize>),
     /// The zero-based paragraph is absent or already marked in this layer.
@@ -46,6 +49,7 @@ type Span = (Range<usize>, ColorRole);
 struct Layers {
     foreground: Vec<Span>,
     underline: Vec<Span>,
+    strikethrough: Vec<Span>,
     gutter: BTreeMap<usize, ColorRole>,
     backgrounds: BTreeMap<usize, ColorRole>,
 }
@@ -80,6 +84,9 @@ impl DocumentDecorations {
                     layers.foreground.push((range, role))
                 }
                 DocumentDecoration::Underline(range, role) => layers.underline.push((range, role)),
+                DocumentDecoration::Strikethrough(range, role) => {
+                    layers.strikethrough.push((range, role))
+                }
                 DocumentDecoration::Gutter(i, role)
                 | DocumentDecoration::LineBackground(i, role) => {
                     let layer = if matches!(mark, DocumentDecoration::Gutter(..)) {
@@ -93,7 +100,11 @@ impl DocumentDecorations {
                 }
             }
         }
-        for spans in [&mut layers.foreground, &mut layers.underline] {
+        for spans in [
+            &mut layers.foreground,
+            &mut layers.underline,
+            &mut layers.strikethrough,
+        ] {
             spans.sort_unstable_by_key(|(r, _)| (r.start, r.end));
             let mut end = 0;
             for (r, _) in spans.iter() {
@@ -215,14 +226,21 @@ impl Row {
         let base = p.color(ColorRole::OnSurface);
         let mut runs = Vec::new();
         let mut underlines = Vec::new();
-        let (foreground, underline) = marks.map_or((&[][..], &[][..]), |batch| {
-            let end = self.start + self.len;
-            (
-                intersecting(&batch.layers.foreground, self.start, end),
-                intersecting(&batch.layers.underline, self.start, end),
-            )
-        });
-        if !selected.is_empty() || !foreground.is_empty() || !underline.is_empty() {
+        let mut strikethroughs = Vec::new();
+        let (foreground, underline, strikethrough) =
+            marks.map_or((&[][..], &[][..], &[][..]), |batch| {
+                let end = self.start + self.len;
+                (
+                    intersecting(&batch.layers.foreground, self.start, end),
+                    intersecting(&batch.layers.underline, self.start, end),
+                    intersecting(&batch.layers.strikethrough, self.start, end),
+                )
+            });
+        if !selected.is_empty()
+            || !foreground.is_empty()
+            || !underline.is_empty()
+            || !strikethrough.is_empty()
+        {
             let local = viewport.offset(-origin.x(), -origin.y())?;
             for (bytes, rect) in self.layout.cluster_boxes(local)? {
                 let byte = self.start + bytes.start;
@@ -240,12 +258,23 @@ impl Row {
                 if let Some(role) = role_at(underline, byte) {
                     append(&mut underlines, rect, p.color(role))?;
                 }
+                if let Some(role) = role_at(strikethrough, byte) {
+                    append(&mut strikethroughs, rect, p.color(role))?;
+                }
             }
         }
         self.paint_runs(p, origin, viewport, base, &runs)?;
         for (rect, color) in underlines {
-            p.fill_line(
+            paint_horizontal_rule(
+                p,
                 Rect::new(rect.x(), rect.y() + rect.height() - 1., rect.width(), 1.)?,
+                color,
+            );
+        }
+        for (rect, color) in strikethroughs {
+            paint_horizontal_rule(
+                p,
+                Rect::new(rect.x(), rect.y() + rect.height() * 0.5, rect.width(), 1.)?,
                 color,
             );
         }
@@ -289,5 +318,71 @@ impl Row {
             top = top.max(bottom);
         }
         draw(left, top, right, viewport.y() + viewport.height(), base)
+    }
+}
+
+/// Paints a horizontal decoration rule, falling back to [`Painter::fill_rect`]
+/// when the fragment is narrower than its stroke thickness so
+/// [`Painter::fill_line`] never treats the horizontal span as line thickness.
+fn paint_horizontal_rule(p: &mut Painter, rect: Rect, color: Color) {
+    if rect.is_empty() {
+        return;
+    }
+    if rect.width() < rect.height() {
+        p.fill_rect(rect, color);
+    } else {
+        p.fill_line(rect, color);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::paint_horizontal_rule;
+    use pert_ui::{
+        Color, Component, DrawCommand, DrawError, Element, Painter, Rect, Runtime, RuntimeError,
+        UpdateContext, Viewport,
+    };
+
+    struct NarrowRule;
+    impl Component for NarrowRule {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+            let red = Color::from_srgb8(220, 40, 40, 255);
+            paint_horizontal_rule(p, Rect::new(4.0, 10.0, 0.4, 1.0)?, red);
+            paint_horizontal_rule(p, Rect::new(4.0, 14.0, 12.0, 1.0)?, red);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn horizontal_rule_guards_short_fragments_against_wrong_axis_snapping() {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(64.0, 32.0, 1.0).unwrap())
+            .unwrap();
+        ui.mount_tree(Element::new("rule", NarrowRule)).unwrap();
+        ui.flush(std::time::Duration::ZERO).unwrap();
+        let scene = ui.paint().unwrap();
+        let red = Color::from_srgb8(220, 40, 40, 255);
+        let rects: Vec<Rect> = scene
+            .commands()
+            .iter()
+            .filter_map(|cmd| match cmd {
+                DrawCommand::FillRect { rect, color } if *color == red => Some(*rect),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rects.len(), 2);
+        assert!(
+            rects[0].width() < rects[0].height(),
+            "short fragment must keep width < height: {:?}",
+            rects[0]
+        );
+        assert!(
+            rects[1].width() > rects[1].height(),
+            "ordinary horizontal rule stays wider than tall: {:?}",
+            rects[1]
+        );
     }
 }

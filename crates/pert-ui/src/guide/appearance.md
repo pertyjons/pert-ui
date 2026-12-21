@@ -480,21 +480,32 @@ and size together while preserving tint and weight. A subsequent `font_role`,
 
 Use [`FontWeight`] (validated finite weights in `1.0..=1000.0`, with named
 constants such as `FontWeight::NORMAL`, `FontWeight::SEMIBOLD` and
-`FontWeight::BOLD`) and [`TextFormat`] to set whole-text weight across
-[`Label::weight`], [`Label::format`], [`SelectableText::weight`],
-[`SelectableText::format`] and every custom text preparation entry point
-(`MeasureContext::{text, rich_text, fitted_text, paragraph}`,
+`FontWeight::BOLD`), [`FontStyle`] (`Normal`, `Italic`, `Oblique`), and
+[`TextFormat`] to set whole-text weight, slant, underline and strikethrough
+across [`Label`], [`SelectableText`] and every custom text preparation entry
+point (`MeasureContext::{text, rich_text, fitted_text, paragraph}`,
 `Painter::{text, rich_text}` and `EventContext::{text, paragraph}`).
 `TextFormat::with_style` (and `Label::style` / `SelectableText::style`) replaces
-the base [`TextStyle`] while preserving explicit overrides such as weight.
-Variable fonts interpolate along their `wght` axis (clamping valid weights
-outside the font's axis extent, such as `1000` on Noto Sans's `100..=900`
-axis), multi-face static families select an available face using CSS-style
-weight matching, and single-face static fonts without a `wght` axis render at
-their native weight (no synthetic faux bold). Inline and slot icons are
-unaffected by text weight.
-Because weight changes can alter glyph advances and line wrapping, reserve
-column widths or row heights in layout where adjacent controls must not shift.
+the base [`TextStyle`] while preserving explicit overrides. Inline [`TextSpan`]
+settings override the surrounding format: `TextSpan::underline(false)` and
+`TextSpan::strikethrough(false)` explicitly disable an inherited decoration on
+a sub-span, while an inherited decoration color follows the span's resolved
+foreground color. Variable fonts interpolate along their `wght`, `ital` and
+`slnt` axes (clamping valid weights outside the font's axis extent, such as
+`1000` on Noto Sans's `100..=900` axis), multi-face static families select an
+available face using CSS-style font matching, upright fonts without a matching
+italic face or slant axis apply a 14° clockwise synthetic oblique shear, and
+single-face static fonts without a `wght` axis render at their native weight
+(no synthetic faux bold). Inline and slot icons and gaps are unaffected by text
+weight, slant or decorations. Underline and strikethrough decorations follow
+font metrics, paint via thin lines (recoloring on theme palette changes without
+reshaping when using a [`ColorRole`]), exclude trailing hanging whitespace on
+wrapped lines, and do not cast shadows in `TextLayout::paint_shadow` /
+`Label::shadow`. [`Link`] keeps its own paint-only interaction underline; pass
+non-underlined content to avoid doubling it. Because weight, slant and
+decoration changes can alter glyph advances, overhangs and line wrapping,
+reserve column widths or row heights in layout where adjacent controls must not
+shift.
 
 ```rust
 use pert_ui::{Button, ColorRole, Column, Element, FontData, FontRole, FontSource, Icon, Label,

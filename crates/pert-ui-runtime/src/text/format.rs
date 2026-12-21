@@ -1,6 +1,6 @@
-//! Validated typography weight and whole-text formatting values.
+//! Validated typography weight, font style, and whole-text formatting values.
 
-use crate::{MetricRole, TextError, TextStyle};
+use crate::{MetricRole, TextColor, TextError, TextStyle};
 
 /// A validated OpenType / CSS font weight in `1.0..=1000.0`.
 ///
@@ -124,8 +124,50 @@ impl From<FontWeight> for f32 {
     }
 }
 
+/// Font slant selection: upright, italic, or oblique.
+///
+/// How a non-normal style renders depends on the selected font family:
+/// - Multi-face static families select a matching italic or oblique face using
+///   CSS-style font matching.
+/// - Variable fonts with an `ital` or `slnt` axis interpolate along that axis
+///   without adding a second synthetic shear.
+/// - Upright fonts without a matching italic/oblique face or slant axis apply
+///   a synthetic clockwise baseline shear (14°) so italic and oblique stay
+///   visually distinct from upright text.
+///
+/// ```
+/// # use pert_ui_runtime as pert_ui;
+/// use pert_ui::{FontStyle, TextFormat, TextStyle};
+///
+/// assert_eq!(FontStyle::default(), FontStyle::Normal);
+/// let italic = TextFormat::new(TextStyle::Body).with_font_style(FontStyle::Italic);
+/// assert_eq!(italic.font_style(), FontStyle::Italic);
+/// ```
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+#[must_use]
+pub enum FontStyle {
+    /// Upright glyphs, the [`Default`].
+    #[default]
+    Normal,
+    /// Cursive / italic glyphs when available, otherwise oblique or synthetic shear.
+    Italic,
+    /// Slanted / oblique glyphs (default 14° clockwise slant) or synthetic shear.
+    Oblique,
+}
+
+impl FontStyle {
+    pub(crate) const fn to_parley(self) -> parley::FontStyle {
+        match self {
+            Self::Normal => parley::FontStyle::Normal,
+            Self::Italic => parley::FontStyle::Italic,
+            Self::Oblique => parley::FontStyle::Oblique(None),
+        }
+    }
+}
+
 /// Whole-text typography settings combining a semantic [`TextStyle`] with
-/// explicit typographic overrides such as [`FontWeight`].
+/// explicit typographic overrides ([`FontWeight`], [`FontStyle`], underline,
+/// and strikethrough).
 ///
 /// Every text preparation entry point ([`MeasureContext::text`](crate::MeasureContext::text),
 /// [`MeasureContext::rich_text`](crate::MeasureContext::rich_text),
@@ -135,46 +177,60 @@ impl From<FontWeight> for f32 {
 /// [`EventContext::text`](crate::EventContext::text) and
 /// [`EventContext::paragraph`](crate::EventContext::paragraph)) accepts
 /// `impl Into<TextFormat>`, so a bare [`TextStyle`] converts automatically with
-/// default [`FontWeight::NORMAL`].
+/// default [`FontWeight::NORMAL`], [`FontStyle::Normal`], and no decorations.
 ///
 /// [`Self::with_style`] replaces the base [`TextStyle`] (its font role and
-/// themed size metric) while preserving explicit overrides such as weight.
-/// Inline [`TextSpan`](crate::TextSpan) weight overrides take precedence over
-/// the surrounding format's weight; inline icons are unaffected by text weight.
+/// themed size metric) while preserving explicit overrides (weight, font style,
+/// underline, and strikethrough). Inline [`TextSpan`](crate::TextSpan)
+/// overrides take precedence over the surrounding format; inline icons and
+/// gaps are unaffected by text weight, slant, or decorations.
 ///
-/// Changing weight can change glyph advances, line wrapping and raster bounds.
-/// Applications that need fixed row heights or column widths across weight
-/// changes should reserve space through layout constraints rather than
-/// assuming equal widths across weights.
+/// Changing weight, slant, or decorations can change glyph advances, line
+/// wrapping, and raster bounds. Applications that need fixed row heights or
+/// column widths across typography changes should reserve space through layout
+/// constraints rather than assuming equal extents.
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{FontWeight, TextFormat, TextStyle};
+/// use pert_ui::{ColorRole, FontStyle, FontWeight, TextColor, TextFormat, TextStyle};
 ///
-/// let bold_body = TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD);
-/// let bold_heading = bold_body.with_style(TextStyle::Heading);
-/// assert_eq!(bold_heading.style(), TextStyle::Heading);
-/// assert_eq!(bold_heading.weight(), FontWeight::BOLD);
-/// assert_eq!(TextFormat::from(TextStyle::Caption).weight(), FontWeight::NORMAL);
+/// let format = TextFormat::new(TextStyle::Body)
+///     .with_weight(FontWeight::BOLD)
+///     .with_font_style(FontStyle::Italic)
+///     .with_underline_color(TextColor::Role(ColorRole::Primary));
+/// let heading = format.with_style(TextStyle::Heading);
+/// assert_eq!(heading.style(), TextStyle::Heading);
+/// assert_eq!(heading.weight(), FontWeight::BOLD);
+/// assert_eq!(heading.font_style(), FontStyle::Italic);
+/// assert_eq!(heading.underline(), Some(TextColor::Role(ColorRole::Primary)));
+/// assert_eq!(heading.strikethrough(), None);
 /// ```
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 #[must_use]
 pub struct TextFormat {
     style: TextStyle,
     weight: FontWeight,
+    font_style: FontStyle,
+    underline: Option<TextColor>,
+    strikethrough: Option<TextColor>,
 }
 
 impl TextFormat {
-    /// Creates a format from `style` with [`FontWeight::NORMAL`].
+    /// Creates a format from `style` with [`FontWeight::NORMAL`],
+    /// [`FontStyle::Normal`], and no decorations.
     pub const fn new(style: TextStyle) -> Self {
         Self {
             style,
             weight: FontWeight::NORMAL,
+            font_style: FontStyle::Normal,
+            underline: None,
+            strikethrough: None,
         }
     }
 
     /// Replaces the base [`TextStyle`] (font role and themed size metric) while
-    /// preserving explicit overrides such as [`Self::weight`].
+    /// preserving explicit overrides such as [`Self::weight`],
+    /// [`Self::font_style`], [`Self::underline`], and [`Self::strikethrough`].
     pub const fn with_style(mut self, style: TextStyle) -> Self {
         self.style = style;
         self
@@ -183,6 +239,57 @@ impl TextFormat {
     /// Sets the font weight for text prepared with this format.
     pub const fn with_weight(mut self, weight: FontWeight) -> Self {
         self.weight = weight;
+        self
+    }
+
+    /// Sets the font slant ([`FontStyle::Normal`], [`FontStyle::Italic`], or
+    /// [`FontStyle::Oblique`]) for text prepared with this format.
+    pub const fn with_font_style(mut self, font_style: FontStyle) -> Self {
+        self.font_style = font_style;
+        self
+    }
+
+    /// Enables or disables underline decoration. When enabled, the line follows
+    /// each span's resolved foreground color ([`TextColor::Inherit`]); use
+    /// [`Self::with_underline_color`] for an explicit color or theme role.
+    pub const fn with_underline(mut self, enabled: bool) -> Self {
+        self.underline = if enabled {
+            Some(TextColor::Inherit)
+        } else {
+            None
+        };
+        self
+    }
+
+    /// Enables underline decoration painted with `color`.
+    ///
+    /// [`TextColor::Inherit`] follows each span's resolved foreground color,
+    /// [`TextColor::Role`] follows a theme role (recoloring on palette changes
+    /// without reshaping), and [`TextColor::Literal`] keeps a fixed color.
+    pub const fn with_underline_color(mut self, color: TextColor) -> Self {
+        self.underline = Some(color);
+        self
+    }
+
+    /// Enables or disables strikethrough decoration. When enabled, the line
+    /// follows each span's resolved foreground color ([`TextColor::Inherit`]);
+    /// use [`Self::with_strikethrough_color`] for an explicit color or role.
+    pub const fn with_strikethrough(mut self, enabled: bool) -> Self {
+        self.strikethrough = if enabled {
+            Some(TextColor::Inherit)
+        } else {
+            None
+        };
+        self
+    }
+
+    /// Enables strikethrough decoration painted with `color`.
+    ///
+    /// [`TextColor::Inherit`] follows each span's resolved foreground color,
+    /// [`TextColor::Role`] follows a theme role (recoloring on palette changes
+    /// without reshaping), and [`TextColor::Literal`] keeps a fixed color.
+    pub const fn with_strikethrough_color(mut self, color: TextColor) -> Self {
+        self.strikethrough = Some(color);
         self
     }
 
@@ -195,6 +302,23 @@ impl TextFormat {
     /// Returns the configured [`FontWeight`].
     pub const fn weight(self) -> FontWeight {
         self.weight
+    }
+
+    /// Returns the configured [`FontStyle`].
+    pub const fn font_style(self) -> FontStyle {
+        self.font_style
+    }
+
+    /// Returns the underline decoration color when enabled, or `None` when off.
+    #[must_use]
+    pub const fn underline(self) -> Option<TextColor> {
+        self.underline
+    }
+
+    /// Returns the strikethrough decoration color when enabled, or `None` when off.
+    #[must_use]
+    pub const fn strikethrough(self) -> Option<TextColor> {
+        self.strikethrough
     }
 
     /// Returns the theme metric that sets this format's base logical font size.

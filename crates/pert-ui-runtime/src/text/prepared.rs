@@ -3,7 +3,8 @@
 //! and by raster signature.
 
 use super::{
-    CACHE_BYTES, CachedText, FontWeight, Key, RasterSignature, Resolved, ResolvedSpan, TextColor,
+    CACHE_BYTES, CachedText, FontStyle, FontWeight, Key, RasterSignature, Resolved, ResolvedSpan,
+    TextColor,
 };
 use std::{
     collections::{BTreeMap, HashMap, hash_map::DefaultHasher},
@@ -48,11 +49,15 @@ fn double_bits(value: f64) -> u64 {
 
 /// Hashes the fields of a preparation key that plain-text lookups can also
 /// compute, so equal keys, and a plain lookup of the same text, share a hash.
+#[allow(clippy::too_many_arguments)]
 fn key_hash(
     text: &str,
     font: usize,
     size: f32,
     weight: FontWeight,
+    font_style: FontStyle,
+    underline: Option<TextColor>,
+    strikethrough: Option<TextColor>,
     width: Option<f32>,
     scale: f64,
 ) -> u64 {
@@ -61,6 +66,9 @@ fn key_hash(
     font.hash(&mut hasher);
     float_bits(size).hash(&mut hasher);
     weight.hash(&mut hasher);
+    font_style.hash(&mut hasher);
+    underline.hash(&mut hasher);
+    strikethrough.hash(&mut hasher);
     width.map(float_bits).hash(&mut hasher);
     double_bits(scale).hash(&mut hasher);
     hasher.finish()
@@ -74,6 +82,9 @@ fn signature_hash(resolved: &Resolved, scale: f32, signature: &RasterSignature) 
     resolved.default_font.hash(&mut hasher);
     float_bits(resolved.default_size).hash(&mut hasher);
     resolved.default_weight.hash(&mut hasher);
+    resolved.default_font_style.hash(&mut hasher);
+    resolved.default_underline.hash(&mut hasher);
+    resolved.default_strikethrough.hash(&mut hasher);
     float_bits(scale).hash(&mut hasher);
     signature.hash(&mut hasher);
     hasher.finish()
@@ -86,6 +97,9 @@ fn entry_key_hash(key: &Key) -> u64 {
         r.default_font,
         r.default_size,
         r.default_weight,
+        r.default_font_style,
+        r.default_underline,
+        r.default_strikethrough,
         key.width,
         key.scale,
     )
@@ -151,8 +165,10 @@ impl PreparedCache {
         self.find(Index::Key, entry_key_hash(key), |entry| entry.key == *key)
     }
 
-    /// The entry plain `text` in `font` prepares to: one span covering the
-    /// text (none for empty text) with no gap, icon or color of its own.
+    /// The entry plain undecorated `text` in `font` prepares to: one span
+    /// covering the text (none for empty text) with no gap, icon, decoration
+    /// or color of its own.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn find_plain(
         &mut self,
         text: &str,
@@ -161,8 +177,11 @@ impl PreparedCache {
         font: usize,
         font_size: f32,
         weight: FontWeight,
+        font_style: FontStyle,
     ) -> Option<&CachedText> {
-        let hash = key_hash(text, font, font_size, weight, width, scale);
+        let hash = key_hash(
+            text, font, font_size, weight, font_style, None, None, width, scale,
+        );
         self.find(Index::Key, hash, |entry| {
             let key = &entry.key;
             let r = &key.resolved;
@@ -172,6 +191,9 @@ impl PreparedCache {
                 && r.default_font == font
                 && r.default_size == font_size
                 && r.default_weight == weight
+                && r.default_font_style == font_style
+                && r.default_underline.is_none()
+                && r.default_strikethrough.is_none()
                 && r.gaps.is_empty()
                 && r.colors == [TextColor::Inherit]
                 && r.icon_brushes == [false]
@@ -184,6 +206,9 @@ impl PreparedCache {
                             font,
                             size: font_size,
                             weight,
+                            font_style,
+                            underline_brush: None,
+                            strikethrough_brush: None,
                             brush: 0,
                             icon: false,
                         }]

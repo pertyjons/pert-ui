@@ -65,9 +65,9 @@ pub(crate) fn adorned_content<'a>(
 /// heading, behave the same way.
 ///
 /// Re-describing the label under the same key applies its text or binding,
-/// adornments, format (style and weight), rotation, overflow, color, role and
-/// shadow; a changed color, role or shadow repaints without layout. Changing
-/// the overflow mode resets the truncated-text help.
+/// adornments, format (style, weight, font style and decorations), rotation,
+/// overflow, color, role and shadow; a changed color, role or shadow repaints
+/// without layout. Changing the overflow mode resets the truncated-text help.
 #[must_use]
 pub struct Label {
     caption: Caption,
@@ -130,7 +130,8 @@ impl Label {
     /// Draws a shadow cast by the label's text and icons with `shadow`
     /// geometry and straight-alpha linear `color`, replacing any earlier
     /// shadow or shadow role: a drop shadow, a glow or an outline, as
-    /// [`Shadow`](crate::Shadow) shows. No shadow is the default.
+    /// [`Shadow`](crate::Shadow) shows. Underline and strikethrough decorations
+    /// do not cast shadows. No shadow is the default.
     ///
     /// The shadow does not change the label's size or layout. It extends
     /// outside the label's allocation up to its ancestor clip, so an
@@ -338,11 +339,59 @@ impl Label {
         self.format = self.format.with_style(style);
         self
     }
-    /// Sets the label's font weight, preserving its [`TextStyle`]. Inline
-    /// [`TextSpan::weight`] overrides take precedence; leading, trailing and
-    /// inline icons are unaffected.
+    /// Sets the label's font weight, preserving its [`TextStyle`],
+    /// [`FontStyle`] and decorations. Inline [`TextSpan::weight`] overrides
+    /// take precedence; leading, trailing and inline icons are unaffected.
     pub fn weight(mut self, weight: FontWeight) -> Self {
         self.format = self.format.with_weight(weight);
+        self
+    }
+    /// Sets the label's font slant ([`FontStyle::Normal`], [`FontStyle::Italic`],
+    /// or [`FontStyle::Oblique`]), preserving its other format properties.
+    /// Inline [`TextSpan::font_style`] overrides take precedence; icons are
+    /// unaffected.
+    pub fn font_style(mut self, font_style: FontStyle) -> Self {
+        self.format = self.format.with_font_style(font_style);
+        self
+    }
+    /// Enables or disables whole-label underline decoration following each
+    /// span's resolved foreground color. Sub-spans may override or turn off
+    /// the decoration via [`TextSpan::underline`]; icons and gaps are
+    /// unaffected.
+    pub fn underline(mut self, enabled: bool) -> Self {
+        self.format = self.format.with_underline(enabled);
+        self
+    }
+    /// Enables whole-label underline decoration with a fixed linear color.
+    pub fn underline_color(mut self, color: Color) -> Self {
+        self.format = self.format.with_underline_color(TextColor::Literal(color));
+        self
+    }
+    /// Enables whole-label underline decoration following a theme color role.
+    /// Palette changes recolor the line without reshaping.
+    pub fn underline_color_role(mut self, role: ColorRole) -> Self {
+        self.format = self.format.with_underline_color(TextColor::Role(role));
+        self
+    }
+    /// Enables or disables whole-label strikethrough decoration following each
+    /// span's resolved foreground color. Sub-spans may override or turn off
+    /// the decoration via [`TextSpan::strikethrough`]; icons and gaps are
+    /// unaffected.
+    pub fn strikethrough(mut self, enabled: bool) -> Self {
+        self.format = self.format.with_strikethrough(enabled);
+        self
+    }
+    /// Enables whole-label strikethrough decoration with a fixed linear color.
+    pub fn strikethrough_color(mut self, color: Color) -> Self {
+        self.format = self
+            .format
+            .with_strikethrough_color(TextColor::Literal(color));
+        self
+    }
+    /// Enables whole-label strikethrough decoration following a theme color role.
+    /// Palette changes recolor the line without reshaping.
+    pub fn strikethrough_color_role(mut self, role: ColorRole) -> Self {
+        self.format = self.format.with_strikethrough_color(TextColor::Role(role));
         self
     }
 }
