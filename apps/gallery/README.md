@@ -133,10 +133,10 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Controls & forms › Color controls | `colors` | Edit the hex value or drag in the picker. Both views show the saved color. |
 | Controls & forms › Toolbar | `toolbar` | Turn on Narrow preview and open More. Change the session name, then restore the full width. |
 | Controls & forms › Control matrix | `matrix` | Edit the Default column in State matrix and compare the same values across all three states. |
-| Menus, windows & feedback › Menu bar | `menus` | Activate New sketch in File and observe Save become available. F10 focuses the menu bar. |
-| Menus, windows & feedback › Popups & help | `popups` | Open the popover, then press Escape. Focus returns to its opener. Rest the pointer on different parts of the large area to move its help. |
-| Menus, windows & feedback › Dialogs & notifications | `surfaces` | Open the nested confirmation and cancel it. The parent form remains open. |
-| Menus, windows & feedback › Floating windows | `windows` | Drag the Out-1 title and resize its frame. Its controls keep their values. |
+| Menus, windows & feedback › Menu bar | `menus` | Use View to hide the grid and zoom in on the mountains. F10 focuses the menu bar. |
+| Menus, windows & feedback › Popups & help | `popups` | Rest the pointer on a compass tile to see where help opens. Try Escape in the popover. |
+| Menus, windows & feedback › Dialogs & notifications | `surfaces` | Open the view dialog. Try editing the title, then tint the paper. |
+| Menus, windows & feedback › Floating windows | `windows` | Drag Out-1 and resize its frame. Open Code below the workspace to see how the panels share a layer. |
 | Menus, windows & feedback › Tool windows | `tool-windows` | Open Search from the left stripe and pick a result. Then untick Toggle and try the stripe again. |
 | Menus, windows & feedback › Progress | `progress` | Choose a status and change the steps done. Then start the task below and cancel it halfway. |
 | Lists, tables & files › Collections | `collections` | Select a tree and click the Tree header. The table changes order and the list keeps the same selection. Try filtering the grid below. |

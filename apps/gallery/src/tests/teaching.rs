@@ -551,3 +551,16 @@ fn a_listing_shows_what_its_types_derive() {
         assert!(code.contains(derived), "{code}");
     }
 }
+
+#[test]
+fn floating_workspace_lists_the_window_layer_and_its_panels() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "windows");
+    let card = find(&ui, &root, "floating-example");
+    let listing = find(&ui, &card, "listing");
+    assert!(ui.reveal(&listing).unwrap().is_revealed());
+    settle(&mut ui);
+    let shown = code(&ui, &card).unwrap();
+    assert!(shown.contains("WindowLayer::new"));
+    assert!(shown.contains("FloatingWindow::new"));
+}

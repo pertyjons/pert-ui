@@ -353,7 +353,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Menu bar",
                 purpose: "Offer the application's commands in titled menus.",
                 components: "MenuBar",
-                help: "Activate New sketch in File and observe Save become available. F10 focuses the menu bar.",
+                help: "Use View to hide the grid and zoom in on the mountains. F10 focuses the menu bar.",
             },
             Entry {
                 page: Page::Popups,
@@ -361,7 +361,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Popups & help",
                 purpose: "Show a menu, a small panel or help next to a control.",
                 components: "Popover Tooltip Menu",
-                help: "Open the popover, then press Escape. Focus returns to its opener. Rest the pointer on different parts of the large area to move its help.",
+                help: "Rest the pointer on a compass tile to see where help opens. Try Escape in the popover.",
             },
             Entry {
                 page: Page::Surfaces,
@@ -369,7 +369,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Dialogs & notifications",
                 purpose: "Ask for a decision, or tell the user what happened.",
                 components: "Dialog AlertDialog Banner ToastHost",
-                help: "Open the nested confirmation and cancel it. The parent form remains open.",
+                help: "Open the view dialog. Try editing the title, then tint the paper.",
             },
             Entry {
                 page: Page::Windows,
@@ -377,7 +377,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Floating windows",
                 purpose: "Let panels float over the work and be moved around.",
                 components: "FloatingWindow WindowLayer",
-                help: "Drag the Out-1 title and resize its frame. Its controls keep their values.",
+                help: "Drag Out-1 and resize its frame. Open Code below the workspace to see how the panels share a layer.",
             },
             Entry {
                 page: Page::ToolWindows,

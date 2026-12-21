@@ -1539,88 +1539,151 @@ pub(crate) fn popups(ui: &Runtime) -> Result<Element, RuntimeError> {
     let open = ui.signal(false);
     let show = open.clone();
     let close = open.clone();
+    let row = |key: &str, name: &str, action: Element| {
+        Wrap::new([
+            Container::new(Label::new(name).style(TextStyle::Caption).key("label"))
+                .preferred_size(Size::from([110, 22]))
+                .key("caption"),
+            action,
+        ])
+        .key(key)
+    };
     Ok(page([
+        tooltip_sides()?,
         section(
             "surfaces",
             "Menus, popovers and delayed help",
             [
-                Element::new(
-                    "action-menu",
-                    Menu::new(
-                        ui,
-                        "Actions",
-                        vec![
-                            MenuItem::new("apply", "Apply", move |_| {
-                                menu_status.set("Apply selected.".into())
-                            }),
-                            MenuItem::new("unavailable", "Unavailable", |_| Ok(())).disabled(),
-                        ],
-                    )?,
-                ),
-                Element::new("menu-status", Label::new(status.read_only())),
-                Element::new(
-                    "help-tooltip",
-                    Tooltip::new(
-                        Element::new(
-                            "help-trigger",
-                            Button::new("Hover or focus for help", |_| Ok(())),
-                        ),
-                        "Help appears after 500 ms, uses no polling and never takes focus.",
+                row(
+                    "menu-row",
+                    "Menu",
+                    Element::new(
+                        "action-menu",
+                        Menu::new(
+                            ui,
+                            "Actions",
+                            vec![
+                                MenuItem::new("apply", "Apply", move |_| {
+                                    menu_status.set("Apply selected.".into())
+                                }),
+                                MenuItem::new("unavailable", "Unavailable", |_| Ok(())).disabled(),
+                            ],
+                        )?,
                     ),
                 ),
-                Element::new(
-                    "popover-demo",
-                    Popover::new(
-                        open,
-                        Element::new(
-                            "popover-trigger",
-                            Button::new("Open popover", move |_| show.set(true)),
+                Element::new("menu-status", Label::new(status.read_only())),
+                row(
+                    "help-row",
+                    "Tooltip",
+                    Element::new(
+                        "help-tooltip",
+                        Tooltip::new(
+                            Element::new(
+                                "help-trigger",
+                                Button::new("Hover or focus for help", |_| Ok(())),
+                            ),
+                            "Help appears after 500 ms, uses no polling and never takes focus.",
                         ),
-                        Element::new(
-                            "popover-content",
-                            Column::new([
-                                Element::new(
-                                    "explanation",
-                                    Label::new(
-                                        "This surface escapes the page clip. Escape or an outside click closes it.",
+                    ),
+                ),
+                row(
+                    "popover-row",
+                    "Popover",
+                    Element::new(
+                        "popover-demo",
+                        Popover::new(
+                            open,
+                            Element::new(
+                                "popover-trigger",
+                                Button::new("Open popover", move |_| show.set(true)),
+                            ),
+                            Element::new(
+                                "popover-content",
+                                Column::new([
+                                    Element::new(
+                                        "explanation",
+                                        Label::new(
+                                            "This surface escapes the page clip. Escape or an outside click closes it.",
+                                        ),
                                     ),
-                                ),
-                                Element::new(
-                                    "close-popover",
-                                    Button::new("Close", move |_| close.set(false)),
-                                ),
-                            ]),
+                                    Element::new(
+                                        "close-popover",
+                                        Button::new("Close", move |_| close.set(false)),
+                                    ),
+                                ]),
+                            ),
                         ),
                     ),
                 ),
             ],
         ),
-        tooltip_sides()?,
     ]))
+}
+
+/// The preferred sides of a single tooltip anchor. The runtime still
+/// chooses the side, including any fallback at the window edge.
+struct HelpCompass;
+
+impl Component for HelpCompass {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+
+    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(space.width().unwrap_or(270.).min(270.), 126.)?)
+    }
+
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let w = p.size().width() / 3.;
+        let h = p.size().height() / 3.;
+        if w < 4. || h < 4. {
+            return Ok(());
+        }
+        for (index, label) in ["NW", "N", "NE", "W", "N", "E", "SW", "S", "SE"]
+            .into_iter()
+            .enumerate()
+        {
+            let rect = Rect::new(
+                (index % 3) as f32 * w + 1.,
+                (index / 3) as f32 * h + 1.,
+                w - 2.,
+                h - 2.,
+            )?;
+            let (fill, ink) = if index == 4 {
+                (ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer)
+            } else {
+                (ColorRole::SurfaceContainer, ColorRole::OnSurface)
+            };
+            p.fill_shape(rect, Shape::rounded(4.into()), p.color(fill))?;
+            let text = p.text(label, None, TextStyle::Body)?;
+            let size = text.size();
+            if size.width() <= rect.width() && size.height() <= rect.height() {
+                text.paint(
+                    p,
+                    rect.center()
+                        .offset(-size.width() / 2., -size.height() / 2.)?,
+                    p.color(ink),
+                )?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// One large anchor whose help shows on the compass side the pointer chose.
 fn tooltip_sides() -> Result<Element, RuntimeError> {
-    let target = Container::new(Element::new(
-        "target-text",
-        Label::new("Rest the pointer here"),
-    ))
-    .background_role(ColorRole::SurfaceContainer)
-    .border_role(ColorRole::Outline)
-    .padding(MetricRole::GroupPadding)
-    .preferred_size(Size::from([260, 120]));
     Ok(section(
         "tooltip-sides",
         "Where help appears",
         [
             intro(
                 "sides-help",
-                "Help shows on the side of the area where the pointer rests: the upper, lower, left and right thirds put it north, south, west and east, corners combine them, and the middle puts it north. It keeps a small gap and never covers the area. A click hides it.",
+                "Rest the pointer on a tile for half a second. The letters show the preferred side. The center prefers north. If space is tight, help opens on another side. Leave the grid before trying again.",
             ),
             Element::new(
                 "sides-tooltip",
                 Tooltip::new(
-                    Element::new("sides-target", target),
+                    Element::new("sides-target", HelpCompass),
                     "Help on the side you chose",
                 )
                 .shadow_role(pert_ui::Shadow::POPUP, ColorRole::Shadow),

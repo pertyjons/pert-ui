@@ -48,6 +48,8 @@ fn floating_window_dialog_uses_the_properties_view_as_its_modal_area() {
     click(&mut ui, &opener);
     let panel = find(&ui, &owner, "dialog-body");
     let panel_bounds = ui.bounds(&panel).unwrap().unwrap();
+    // Focusing the dialog can scroll the workspace into view.
+    let owner_bounds = ui.bounds(&owner).unwrap().unwrap();
     assert!(panel_bounds.width() > opener_bounds.width());
     assert!(panel_bounds.height() > opener_bounds.height());
     assert!(panel_bounds.x() >= owner_bounds.x());
@@ -139,6 +141,14 @@ fn the_menu_bar_page_runs_commands_and_settings_from_the_keyboard() {
     settle(&mut ui);
     assert_eq!(text(&ui, "menu-bar-status"), ["Saved."]);
 
+    let sketch = find(&ui, &root, "sketch");
+    let height = ui.bounds(&sketch).unwrap().unwrap().height();
+    let grid_lines = |ui: &mut Runtime| {
+        ui.paint().unwrap().commands().iter().filter(|cmd| matches!(cmd,
+            pert_ui::DrawCommand::FillRect { rect, .. } if rect.width() == 1. && rect.height() == height
+        )).count()
+    };
+    assert!(grid_lines(&mut ui) > 1);
     // View › Show grid flips the setting shown in the document.
     press(&mut ui, KeyCode::F10);
     press(&mut ui, KeyCode::ArrowRight);
@@ -148,6 +158,16 @@ fn the_menu_bar_page_runs_commands_and_settings_from_the_keyboard() {
     // The row's `on_change` reports the user's own choice.
     assert_eq!(text(&ui, "menu-bar-status"), ["You turned the grid off."]);
     assert_eq!(ui.focused(), Some(document.clone()));
+
+    assert_eq!(grid_lines(&mut ui), 0);
+    let sky = ui.paint().unwrap().gradients().to_vec();
+    press(&mut ui, KeyCode::F10);
+    press(&mut ui, KeyCode::ArrowRight);
+    press(&mut ui, KeyCode::ArrowDown);
+    press(&mut ui, KeyCode::End);
+    press(&mut ui, KeyCode::Enter);
+    assert_eq!(text(&ui, "zoom-setting"), ["Zoom 200%."]);
+    assert_ne!(ui.paint().unwrap().gradients(), sky);
 
     // The trailing slot's button is a Tab stop on the title row that F10 skips.
     let sync = find(&ui, &root, "menu-bar-sync");
@@ -164,4 +184,30 @@ fn the_menu_bar_page_runs_commands_and_settings_from_the_keyboard() {
     );
     press(&mut ui, KeyCode::F10);
     assert_eq!(ui.key(&ui.focused().unwrap()).unwrap(), "title/file");
+}
+
+#[test]
+fn view_dialog_blocks_the_title_but_keeps_the_paper_control_live() {
+    use pert_ui::inspection::InspectValue;
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "surfaces");
+    let opener = find(&ui, &root, "open-local");
+    let tint = find(&ui, &root, "paper-tint");
+    let title = find(&ui, &root, "note-title");
+    let stage = find(&ui, &root, "local-stage");
+    assert!(ui.reveal(&stage).unwrap().is_revealed());
+    settle(&mut ui);
+    click(&mut ui, &opener);
+    let close = find(&ui, &root, "local-close");
+    let point = ui.bounds(&title).unwrap().unwrap().center();
+    pointer_click(&mut ui, point);
+    assert_ne!(ui.focused(), Some(title.clone()));
+    let point = ui.bounds(&tint).unwrap().unwrap().center();
+    pointer_click(&mut ui, point);
+    assert!(ui.inspect().components.iter().any(|c| c.key == "paper-tint"
+        && c.details.properties.get("checked") == Some(&InspectValue::Bool(true))));
+    click(&mut ui, &close);
+    let point = ui.bounds(&title).unwrap().unwrap().center();
+    pointer_click(&mut ui, point);
+    assert_eq!(ui.focused(), Some(title));
 }

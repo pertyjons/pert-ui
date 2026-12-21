@@ -9,6 +9,7 @@ use pert_ui::component::{
 };
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
+use pert_ui::{FillRule, Gradient, Path};
 
 // Menu callbacks run before dispatch. Watch every queued invocation until
 // completion and only write the status line during event delivery.
@@ -105,6 +106,88 @@ fn chose(
 ) -> impl FnMut(&mut EventContext, bool) -> Result<(), RuntimeError> + 'static {
     let status = status.clone();
     move |_, _| status.set(format!("You chose {zoom}."))
+}
+
+/// A single drawing in document coordinates. Both the grid and the
+/// landscape scale around the center of the viewport.
+struct Sketch {
+    grid: ReadSignal<bool>,
+    zoom: ReadSignal<u32>,
+    show_grid: bool,
+    scale: f32,
+}
+
+impl Component for Sketch {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.show_grid = cx.read_paint(&self.grid)?;
+        self.scale = cx.read_paint(&self.zoom)? as f32 / 100.;
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(space.width().unwrap_or(480.), 160.)?)
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let bounds = Rect::from_size(p.size());
+        if bounds.is_empty() || self.scale <= 0. {
+            return Ok(());
+        }
+        let center = bounds.center();
+        let scale = self.scale;
+        let at = |x: f32, y: f32| center.offset(x * scale, y * scale);
+        p.with_clip(bounds, |p| {
+            let sky = p.color(ColorRole::Surface);
+            let blue = p.color(ColorRole::Primary);
+            let gold = p.color(ColorRole::Warning);
+            p.fill_rect(
+                bounds,
+                Gradient::linear(
+                    at(0., -80.)?,
+                    at(0., 65.)?,
+                    [
+                        (0., sky.mix(blue, 0.28)?),
+                        (0.7, sky.mix(gold, 0.23)?),
+                        (1., sky),
+                    ],
+                )?,
+            );
+            let sun = at(56., -41.)?;
+            p.fill_ellipse(Rect::new(sun.x(), sun.y(), 36. * scale, 36. * scale)?, gold)?;
+            // Each silhouette closes below the drawing, leaving the sky
+            // visible around the sheet at half size.
+            for (ridge, tint) in [
+                ([22., -18., 12., -47., 7., -23., 13., -11., 26.], 0.42),
+                ([28., 6., -11., 24., -16., 16., 0., 32., 23.], 0.72),
+                ([32., 40., 18., 45., 25., 39., 13., 27., 36.], 1.),
+            ] {
+                let mut points = Vec::new();
+                for (i, y) in ridge.into_iter().enumerate() {
+                    points.push(at(i as f32 * 52. - 208., y)?);
+                }
+                points.extend([at(208., 80.)?, at(-208., 80.)?]);
+                p.fill_path(
+                    &Path::polygon(points)?,
+                    FillRule::NonZero,
+                    sky.mix(blue, tint)?,
+                )?;
+            }
+            if self.show_grid {
+                let step = 24. * scale;
+                let ink = p.color(ColorRole::OnSurface).scale_alpha(0.18)?;
+                let (w, h) = (bounds.width(), bounds.height());
+                let mut x = center.x().rem_euclid(step);
+                while x < w {
+                    p.fill_rect(Rect::new(x, 0., 1., h)?, ink);
+                    x += step;
+                }
+                let mut y = center.y().rem_euclid(step);
+                while y < h {
+                    p.fill_rect(Rect::new(0., y, w, 1.)?, ink);
+                    y += step;
+                }
+            }
+            Ok(())
+        })
+    }
 }
 
 /// An application menu bar over a small document: command rows with live
@@ -216,22 +299,24 @@ pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, AppError> {
         ],
     )?
     .trailing(Element::new("menu-bar-sync-tip", sync));
-    let document = Column::new([
-        Element::new(
-            "document-focus",
-            Button::new("Document: focus me, then press F10", |_| Ok(())),
-        ),
-        Element::new("menu-bar-messages", line),
-        Element::new(
-            "grid-setting",
+    let document = crate::card::Sheet::new([
+        Sketch {
+            grid: grid.read_only(),
+            zoom: zoom.read_only(),
+            show_grid: false,
+            scale: 1.,
+        }
+        .key("sketch"),
+        Wrap::new([
+            Button::new("Focus document for F10", |_| Ok(())).key("document-focus"),
             Label::new(
                 grid.map(|grid| format!("Grid {}.", if *grid { "shown" } else { "hidden" }))?,
-            ),
-        ),
-        Element::new(
-            "zoom-setting",
-            Label::new(zoom.map(|zoom| format!("Zoom {zoom}%."))?),
-        ),
+            )
+            .key("grid-setting"),
+            Label::new(zoom.map(|zoom| format!("Zoom {zoom}%."))?).key("zoom-setting"),
+        ])
+        .key("view-settings"),
+        Element::new("menu-bar-messages", line),
     ])
     .gap(MetricRole::ItemGap);
     Ok(page([frame(
@@ -245,7 +330,7 @@ pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, AppError> {
             ),
             stage(
                 "menu-bar-stage",
-                260,
+                360,
                 Element::new(
                     "menu-bar",
                     bar.content(Element::new(
@@ -286,6 +371,14 @@ pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> 
     let toast_status = status.clone();
     let context_status = status.clone();
     let menu_status = status.clone();
+    let tinted = ui.signal(false);
+    let paper = tinted.map(|on| {
+        if *on {
+            ColorRole::PrimaryContainer
+        } else {
+            ColorRole::Surface
+        }
+    })?;
     let content = page([
         section(
             "dialogs",
@@ -365,32 +458,51 @@ pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> 
         ),
         section(
             "local-dialog",
-            "View modality leaves other sections interactive",
-            [stage(
-                "local-stage",
-                210,
-                Element::new(
-                    "local-owner",
+            "Block one document",
+            [
+                intro(
+                    "local-help",
+                    "Open the dialog and try editing the title. The checkbox outside the document still works.",
+                ),
+                Checkbox::new(tinted, "Tint the paper").key("paper-tint"),
+                stage(
+                    "local-stage",
+                    232,
                     Dialog::new(
                         local.clone(),
-                        Element::new(
-                            "local-view",
+                        Container::new(
                             Column::new([
-                                intro("local-help", "Only this view is blocked."),
                                 opener("open-local", "Open view dialog", &local),
-                            ]),
-                        ),
-                        Element::new(
-                            "local-close",
+                                Field::new(
+                                    TextField::new(ui.signal("A walk by the lake".to_owned()))
+                                        .key("note-title"),
+                                )
+                                .label("Title")
+                                .key("note-field"),
+                                label(
+                                    "note-body",
+                                    "We followed the lakeside trail until the last peaks caught the light.",
+                                ),
+                            ])
+                            .key("note-content"),
+                        )
+                        .padding(MetricRole::GroupPadding)
+                        .background_role_signal(paper)
+                        .key("local-view"),
+                        Column::new([
+                            label("blocked-note", "Editing is paused for this document."),
                             Button::new("Close view dialog", {
                                 let local = local.clone();
                                 move |_| local.cancel().map(|_| ())
-                            }),
-                        ),
+                            })
+                            .key("local-close"),
+                        ])
+                        .key("local-panel"),
                     )
-                    .view_modal(),
+                    .view_modal()
+                    .key("local-owner"),
                 ),
-            )],
+            ],
         ),
         section(
             "nested-menus",
@@ -811,73 +923,87 @@ pub(crate) fn floating_windows(ui: &Runtime, desk: &ThemeDesk) -> Result<Element
     let restore_message = message.clone();
     Ok(Element::new(
         "windows-page",
-        Container::new(Element::new(
-            "windows-regions",
-            RegionLayout::new()
-                .fixed()
-                .top(Element::new(
-                    "windows-toolbar",
-                    Column::new([
-                        intro("windows-help", WINDOWS_HELP),
-                        Element::new(
-                            "window-options",
-                            Row::new([
+        Container::new(frame(
+            "floating-example",
+            "A workspace with floating panels",
+            [stage(
+                "floating-stage",
+                610,
+                Element::new(
+                    "windows-regions",
+                    RegionLayout::new()
+                        .fixed()
+                        .top(Element::new(
+                            "windows-toolbar",
+                            Column::new([
+                                intro("windows-help", WINDOWS_HELP),
                                 Element::new(
-                                    "window-resize-permission",
-                                    Checkbox::new(lock, "Allow Out-1 resizing"),
-                                ),
-                                Button::new("Toggle title gradient", move |cx| {
-                                    let group = pert_ui::PaintGroup::HeaderSurface;
-                                    header_desk.replace(cx.now(), |theme| {
-                                        let mode = theme.mode()?;
-                                        if theme.group_paint_override(mode, group)?.is_some() {
-                                            theme.reset_group_paint(mode, group)?;
-                                        } else {
-                                            let recipe = header_recipe.clone();
-                                            theme.set_group_paint(mode, group, recipe)?;
-                                        }
-                                        Ok(())
-                                    })
-                                })
-                                .key("toggle-header-gradient"),
-                                Button::new("Toggle flat title hover", move |cx| {
-                                    let role = pert_ui::PaintRole::FloatingTitleHover;
-                                    hover_desk.replace(cx.now(), |theme| {
-                                        let mode = theme.mode()?;
-                                        if theme.paint_override(mode, role)?.is_some() {
-                                            theme.reset_paint(mode, role)?;
-                                        } else {
-                                            let flat = pert_ui::ThemeSource::BASE;
-                                            let flat = pert_ui::ThemePaint::solid(flat);
-                                            theme.set_paint(mode, role, flat)?;
-                                        }
-                                        Ok(())
-                                    })
-                                })
-                                .key("toggle-header-hover"),
-                                Element::new(
-                                    "restore-windows",
-                                    Button::new("Restore minimized", move |_| {
-                                        for state in [&first_state, &properties_state] {
-                                            if state.status().get()? == WindowStatus::Minimized {
-                                                state.restore()?;
-                                            }
-                                        }
-                                        restore_message.set(RESTORED_MESSAGE.into())
-                                    }),
+                                    "window-options",
+                                    Wrap::new([
+                                        Element::new(
+                                            "window-resize-permission",
+                                            Checkbox::new(lock, "Allow Out-1 resizing"),
+                                        ),
+                                        Button::new("Toggle title gradient", move |cx| {
+                                            let group = pert_ui::PaintGroup::HeaderSurface;
+                                            header_desk.replace(cx.now(), |theme| {
+                                                let mode = theme.mode()?;
+                                                if theme
+                                                    .group_paint_override(mode, group)?
+                                                    .is_some()
+                                                {
+                                                    theme.reset_group_paint(mode, group)?;
+                                                } else {
+                                                    let recipe = header_recipe.clone();
+                                                    theme.set_group_paint(mode, group, recipe)?;
+                                                }
+                                                Ok(())
+                                            })
+                                        })
+                                        .key("toggle-header-gradient"),
+                                        Button::new("Toggle flat title hover", move |cx| {
+                                            let role = pert_ui::PaintRole::FloatingTitleHover;
+                                            hover_desk.replace(cx.now(), |theme| {
+                                                let mode = theme.mode()?;
+                                                if theme.paint_override(mode, role)?.is_some() {
+                                                    theme.reset_paint(mode, role)?;
+                                                } else {
+                                                    let flat = pert_ui::ThemeSource::BASE;
+                                                    let flat = pert_ui::ThemePaint::solid(flat);
+                                                    theme.set_paint(mode, role, flat)?;
+                                                }
+                                                Ok(())
+                                            })
+                                        })
+                                        .key("toggle-header-hover"),
+                                        Element::new(
+                                            "restore-windows",
+                                            Button::new("Restore minimized", move |_| {
+                                                for state in [&first_state, &properties_state] {
+                                                    if state.status().get()?
+                                                        == WindowStatus::Minimized
+                                                    {
+                                                        state.restore()?;
+                                                    }
+                                                }
+                                                restore_message.set(RESTORED_MESSAGE.into())
+                                            }),
+                                        ),
+                                    ]),
                                 ),
                             ]),
-                        ),
-                    ]),
-                ))
-                .center(Element::new(
-                    "window-layer",
-                    WindowLayer::new([output, properties, palette]),
-                ))
-                .bottom(Element::new(
-                    "window-message",
-                    Label::new(message.read_only()),
-                )),
+                        ))
+                        .center(Element::new(
+                            "window-layer",
+                            WindowLayer::new([output, properties, palette]),
+                        ))
+                        .bottom(Element::new(
+                            "window-message",
+                            Label::new(message.read_only()),
+                        )),
+                ),
+            )
+            .structural()],
         ))
         .padding(MetricRole::ContentMargin),
     ))
