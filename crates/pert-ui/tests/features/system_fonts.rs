@@ -8,10 +8,17 @@ use pert_ui::{FontData, FontError, FontRole, FontSource, TextError};
 use std::process::Command;
 use std::time::Duration;
 
+const SUBPROCESS_CHILD_ENV: &str = "PERT_UI_SYSTEM_FONTS_SUBPROCESS";
+
+fn is_subprocess_child() -> bool {
+    std::env::var_os(SUBPROCESS_CHILD_ENV).is_some()
+}
+
 fn run_subprocess(test_name: &str, envs: &[(&str, Option<&str>)]) {
     let exe = std::env::current_exe().expect("current test executable path");
     let mut cmd = Command::new(exe);
-    cmd.args(["--exact", test_name, "--ignored", "--nocapture"]);
+    cmd.args(["--exact", test_name, "--nocapture"]);
+    cmd.env(SUBPROCESS_CHILD_ENV, "1");
     for &(key, value) in envs {
         match value {
             Some(v) => {
@@ -38,23 +45,14 @@ fn run_subprocess(test_name: &str, envs: &[(&str, Option<&str>)]) {
 
 #[test]
 fn fixed_source_reference_workload_is_isolated_under_feature_unification() {
-    run_subprocess(
-        "system_fonts::subprocess_fixed_workload_with_system_fonts_forbidden",
-        &[("PERT_UI_FORBID_SYSTEM_FONTS", Some("1"))],
-    );
-}
+    if !is_subprocess_child() {
+        run_subprocess(
+            "system_fonts::fixed_source_reference_workload_is_isolated_under_feature_unification",
+            &[("PERT_UI_FORBID_SYSTEM_FONTS", Some("1"))],
+        );
+        return;
+    }
 
-#[test]
-fn system_fonts_tripwire_positive_control_fires_typed_error() {
-    run_subprocess(
-        "system_fonts::subprocess_system_fonts_tripwire_positive_control",
-        &[("PERT_UI_FORBID_SYSTEM_FONTS", Some("1"))],
-    );
-}
-
-#[test]
-#[ignore = "invoked in a subprocess by fixed_source_reference_workload_is_isolated_under_feature_unification"]
-fn subprocess_fixed_workload_with_system_fonts_forbidden() {
     let fixed = FontSource::fixed(
         FontData::from_static(pert_ui_noto::SANS),
         FontData::from_static(pert_ui_noto::SANS_MONO),
@@ -115,8 +113,15 @@ fn subprocess_fixed_workload_with_system_fonts_forbidden() {
 }
 
 #[test]
-#[ignore = "invoked in a subprocess by system_fonts_tripwire_positive_control_fires_typed_error"]
-fn subprocess_system_fonts_tripwire_positive_control() {
+fn system_fonts_tripwire_positive_control_fires_typed_error() {
+    if !is_subprocess_child() {
+        run_subprocess(
+            "system_fonts::system_fonts_tripwire_positive_control_fires_typed_error",
+            &[("PERT_UI_FORBID_SYSTEM_FONTS", Some("1"))],
+        );
+        return;
+    }
+
     let ui = Runtime::with_fonts(pert_ui::system_fonts());
     let err = ui.fonts().default_font(FontRole::Body).unwrap_err();
     assert!(
@@ -131,33 +136,31 @@ fn subprocess_system_fonts_tripwire_positive_control() {
 #[cfg(target_os = "linux")]
 #[test]
 fn empty_fontconfig_yields_no_font_cleanly_in_runtime_and_app() {
-    let path = std::env::temp_dir().join(format!(
-        "pert-ui-empty-fontconfig-{}.conf",
-        std::process::id()
-    ));
-    std::fs::write(
-        &path,
-        r#"<?xml version="1.0"?>
+    if !is_subprocess_child() {
+        let path = std::env::temp_dir().join(format!(
+            "pert-ui-empty-fontconfig-{}.conf",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            r#"<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
 <fontconfig></fontconfig>
 "#,
-    )
-    .expect("write empty fontconfig file");
-    let path_str = path.to_str().expect("UTF-8 temp path");
-    run_subprocess(
-        "system_fonts::subprocess_empty_fontconfig_reports_no_font",
-        &[
-            ("FONTCONFIG_FILE", Some(path_str)),
-            ("PERT_UI_FORBID_SYSTEM_FONTS", None),
-        ],
-    );
-    let _ = std::fs::remove_file(&path);
-}
+        )
+        .expect("write empty fontconfig file");
+        let path_str = path.to_str().expect("UTF-8 temp path");
+        run_subprocess(
+            "system_fonts::empty_fontconfig_yields_no_font_cleanly_in_runtime_and_app",
+            &[
+                ("FONTCONFIG_FILE", Some(path_str)),
+                ("PERT_UI_FORBID_SYSTEM_FONTS", None),
+            ],
+        );
+        let _ = std::fs::remove_file(&path);
+        return;
+    }
 
-#[cfg(target_os = "linux")]
-#[test]
-#[ignore = "invoked in a subprocess by empty_fontconfig_yields_no_font_cleanly_in_runtime_and_app"]
-fn subprocess_empty_fontconfig_reports_no_font() {
     let ui = Runtime::with_fonts(pert_ui::system_fonts());
     assert_eq!(
         ui.fonts().default_font(FontRole::Body).unwrap_err(),

@@ -127,20 +127,43 @@ through the existing text service; no new application API is required.
   - `backend/coretext.rs:181` (`CFDictionary::new(...).unwrap()`) and
     `backend/fontconfig.rs:678` (`Pattern::new().unwrap()`) — allocation-failure
     unwraps; record explicitly without masking panics via `catch_unwind`.
-- **Pending F5 checkpoint evidence:** Deterministic unit tests in
-  `pert-ui-runtime` and `pert-ui-system-fonts` cover lazy role resolution,
-  role-error latching, resumable fallback past the 32-candidate window,
-  multi-weight static family ordering, covered-blank repair reuse across
-  subsequent strings/paragraphs/evictions, `.ttc`/`.otc` extraction, and I/O
-  error propagation. On Linux Fedora 45, integration tests verify
-  feature-unification isolation, empty `FONTCONFIG_FILE` -> `TextError::NoFont`,
-  distinct bold vs. regular and monospace CPU rendering, and headless/CPU smoke
-  coverage across mixed scripts. Confirming per-script non-Latin/emoji glyph
-  coverage across installed host catalogs, missing `libfontconfig.so.1`
-  dynamic-load failure (distinct from empty `FONTCONFIG_FILE`), Windows 11 25H2
-  (DirectWrite, `msyh.ttc` sizing) and macOS Tahoe 26 (CoreText, `Menlo`
-  preference, `PingFang.ttc` sizing) remain **unverified** and must be checked
-  before F5 switches the default source.
+- **F4→F5 evaluation evidence (2026-12-21, Fedora 45 Workstation):**
+  - Deterministic unit tests in `pert-ui-runtime` and `pert-ui-system-fonts`
+    cover lazy role resolution, role-error latching, resumable fallback past
+    the 32-candidate window, multi-weight static family ordering, covered-blank
+    repair reuse across subsequent strings/paragraphs/evictions, `.ttc`/`.otc`
+    extraction, and I/O error propagation.
+  - **Linux Fedora 45 (kernel `7.3.9-300.fc45.x86_64`, GNOME/Wayland,
+    `fontconfig-2.18.4-1.fc45`, Intel UHD Graphics 770, Mesa 26.3.2, Vulkan,
+    rustc 1.100.0, winit 0.30.13, wgpu 31.0.1) — verified:**
+    - `ldd` on the `pert-ui` `features` binary shows no `DT_NEEDED` link to
+      `libfontconfig`. Running under `bwrap --ro-bind /dev/null
+      /usr/lib64/libfontconfig.so.1.17.0 --unsetenv FONTCONFIG_FILE` confirms
+      that a dynamically missing/unreadable `libfontconfig.so.1` degrades
+      cleanly to `TextError::NoFont` in both `Runtime` and `App::headless`
+      without panicking, while fixed-source workloads stay unaffected.
+    - Host catalog inspection (177 installed families) confirmed `Body` ->
+      `Cantarell` (6 faces, 682 KB), `Monospace` -> `Noto Sans Mono` (variable,
+      569 KB), CJK (`世界`) -> `Noto Sans CJK KR` extracted from the 32 MiB
+      `NotoSansCJK-VF.ttc` collection with `FC_INDEX` named-instance bits,
+      Arabic (`مرحبا`) -> `PakType Naskh Basic`, Cyrillic/Greek/decomposed
+      `e\u{0301}` -> `Noto Sans`, and `★`/`❤️`/`😀` -> `DejaVu Sans`.
+    - Temporary offscreen/window capture parity probe using
+      `App::new(...).fonts(pert_ui::system_fonts())` at 480×280 scale 1 across
+      regular/bold/italic/oblique, monospace, mixed scripts and an editable
+      `TextField` produced 11,823 visible GPU ink pixels with a maximum 8-bit
+      channel difference of 1 against `CpuRenderer`.
+    - `cargo run --locked -p pert-ui-native-checks -- --skip-clipboard` passed
+      all 19 non-clipboard checks (including `native_cpu_gpu_parity`,
+      `native_text_rendering_probe`, `workspace_restart`, and both 43-step GPU
+      and CPU `pert-ui-gallery` interaction checks); the run also caught and
+      led to fixing `crates/pert-ui/tests/features/system_fonts.rs` using
+      `#[ignore]` on subprocess helpers (now self-re-executed via env var so
+      `pert-ui-native-checks --list` includes only real native checks).
+  - **Still unverified before F5:** Windows 11 25H2 (DirectWrite, `msyh.ttc`
+    sizing, upstream `backend/dwrite.rs:54` disposition) and macOS Tahoe 26
+    (CoreText, `Menlo` preference, `PingFang.ttc` sizing) have **no execution
+    evidence**.
 
 ## Semantic completeness
 
