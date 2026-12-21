@@ -2,8 +2,8 @@
 
 Status: Active (slices 1–7 done; slice 8 open).
 
-The remaining work is listed under [Progress](#progress). The findings
-below describe the gallery at 0.3.167 on 2026-12-12. For current navigation,
+See [Progress](#progress) for the 0.3.183 inventory and proposed order of work.
+The original review below describes 0.3.167 on 2026-12-12. For current navigation,
 lessons and workbenches see the [gallery guide](../apps/gallery/README.md).
 This plan covers presentation in the gallery app. Record any required
 library changes separately.
@@ -252,23 +252,61 @@ Taken when implementation started on 2026-12-12:
 
 ## Progress
 
-Slices 1 to 7 are done as 0.3.168 to 0.3.173 and merged.
-Slice 8 started with control matrix
-segments, the Buttons press count, the region layout locks in one row,
-the progress statuses in two columns after the bench, and named copy
-modifiers on Drag & drop.
+### Inventory on 2026-12-21
 
-Left open, for a later round:
+Reviewed `0cca6d00` (0.3.183). Slices 1–7 shipped in 0.3.168–0.3.173.
+Slice 8 is partly complete. Use this inventory to choose new work. The
+[page changes](#page-changes) above record the original proposals.
 
-- Slices 4 to 7: a seeded Level & trace frame while stopped (the meters
-  read nothing while stopped by design), a larger SVG and a shorter
-  worker card on Images, the Shadow editor layout, a diagram per metric
-  group and a browsable list of Material icon names.
-- Slice 8: everything in Page changes not named above, including the
-  Start here lessons, layout, splits, scroll edges, navigation,
-  breadcrumbs, keyboard keycaps, the transforms grid (drawn by the
-  library's canvas), chips, editing, input, properties, toolbar, menus,
-  popups, windows, tool-windows, collections, files and the file dialog.
+**Evidence.** Captured every page in the [catalogue](../apps/gallery/src/catalogue.rs)
+with the [CPU screenshot mode](../apps/gallery/README.md) at scale 1 in
+dark and light, at 1280 × 800 and 680 × 800. For the narrow run only,
+a temporary build changed the [screenshot viewport](../apps/gallery/src/screenshot.rs)
+from 1280 to 680 logical pixels wide. This exercised the actual narrow
+layout. Reviewed the first views as contact sheets and checked individual
+captures and source for specific findings. The captures are local review
+material. This pass did not exercise native input, open every disclosure
+or verify every state below the fold.
+
+### Recommended order for slice 8
+
+Each row describes a separate change to consider. The order prioritizes
+instructions that visitors cannot readily follow, then examples whose
+visual result is hard to see. Page keys work with `--page`.
+
+| Order | Pages | Current evidence and proposed check |
+|---|---|---|
+| 1 | Gallery shell, `tool-windows` | At 680 px the footer directs visitors to the left even though the [page list](../apps/gallery/src/shell.rs) is hidden below 720 px. Use a width-independent [status hint](../apps/gallery/src/gallery.rs). On Tool windows the switches push the workspace down to the bottom edge. Keep Search reachable in the first view alongside the instruction to open it. |
+| 2 | `welcome`, `compose`, `remember`, `build` | The [lessons](../apps/gallery/src/pages/start.rs) already pair code and result. Show which lines change on each Compose step, frame the result, and show what each Build part adds. Make the state guidance a scannable comparison. Check that the current step is apparent at both widths. |
+| 3 | `layout`, `splits`, `scroll`, `keyboard` | Similar tiles on a dotted background make free space and alignment difficult to distinguish. Mark gaps, spare space, split limits and clipped edges. The [key sample](../apps/gallery/src/samples.rs) prints debug values. Show held keys, repeats and releases visually and check focus loss. |
+| 4 | `properties`, `toolbar`, `matrix` | The [property grid](../apps/gallery/src/pages/properties.rs) stretches the color swatch across the editor column with no linked preview. Pair a compact inspector with a preview and stack them when narrow. The toolbar shows its overflow button at 680 px. Add a way to try it without resizing the window. In the [matrix](../apps/gallery/src/pages/matrix.rs), only the read-only MultiSelect starts with a selection. Compare the same data in each state. |
+| 5 | `chips`, `editing`, `input`, `buttons`, `controls` | Compare the two commit modes side by side where space permits. Break up the long text editor card, make the small knob easier to inspect and illustrate base, preview and effective values. Check which static variants still teach something beyond the workbenches. |
+| 6 | `menus`, `popups`, `surfaces`, `windows` | Grid and zoom are [text readouts](../apps/gallery/src/pages/surfaces.rs). Let them change a sample drawing. Mark tooltip positions and show what a modal blocks. Check the floating window example for the same card and code access as other pages. |
+| 7 | `collections`, `virtual`, `files`, `file-dialog` | The tree and generated list lead the [collections page](../apps/gallery/src/pages/data.rs). Surface a selected table row earlier. The virtual list reports jumps and picks but does not show the current mounted count. Check file names at narrow widths and illustrate the picker before opening it. |
+| 8 | `theme-metrics`, `theme-type`, `images`, `shadow-editor` | Add a diagram per metric group. The [glyph editor](../apps/gallery/src/pages/tools/appearance.rs) previews a typed Material name but offers no name browser. The SVG dial is 48 px. Enlarge it and shorten the worker example. Mark the current shadow preset when settings match. |
+| 9 | `workspace`, `profiling`, `live` | Workspace opens with a blank document field. Show a first capture. Profiler already reads a snapshot on entry but formats it as text. Consider a table. Make the static controls' repaint behavior visible next to the live workload. |
+
+**Lower priority.** Revisit reveal feedback on `navigation`, the narrow
+`breadcrumbs` sample, the `state` outcome, font comparisons on `fonts`,
+and hover, focus and error comparisons on `matrix`. The current `transforms`
+grid comes from the library canvas. Check the scope before changing it.
+The stopped `meters` view has no live samples by design. Decide whether
+a labelled example frame would teach more before adding simulated readings.
+
+### Already covered
+
+- Slice 8 introduced the matrix segments, Buttons press count, one row of
+  region locks, two columns of progress statuses and named copy modifiers.
+- Scrolling starts with the vertical example and State starts with tabs.
+  Field statuses already reflow and parameter undo appears above the cards.
+- The [shadow editor](../apps/gallery/src/pages/shadow_editor.rs) already
+  pairs options with the preview. Images compares fit modes. Gradients opens
+  on Horizon. The theme editor includes glyph tiles and a live sample.
+- The [tool stripe](../crates/pert-ui-widgets/src/tool_windows/stripe.rs)
+  supplies delayed help for unnamed buttons. The Debug overlay page already
+  has its own mode selector and changes the explanation with the sample.
+
+### Earlier verification
 
 Both native interaction checks subsequently passed on Fedora GNOME/Wayland
 on 2026-12-13 (see [native evidence](../docs/verification.md#native-evidence)).
