@@ -207,7 +207,11 @@ package in `examples/`. Run one from the checkout to open its window, or add
   drags that propose an edit the application accepts, and two linked
   `AxisMapping`s: `cargo run -p pert-ui-example-interval-editor`.
 - [Diagram editor](../examples/diagram-editor/README.md), a canvas widget with
-  an application around it: `cargo run -p pert-ui-example-diagram-editor`.
+  an application around it. Run `cargo run -p pert-ui-example-diagram-editor`.
+  Add `-- --properties` for the [multi-selection inspector](../examples/diagram-editor/README.md#multi-selection-properties).
+  It uses `PropertyGrid` to show shared, mixed and empty values. Keep proposals
+  separate from current values, show validation errors with `Property::status_signal`
+  and check selection and write permission again on confirmation.
 - [Tone curve](../examples/tone-curve/README.md) shows draggable points,
   snapping and preview cancellation. Run `cargo run -p pert-ui-example-tone-curve`.
 - [Live mixer](../examples/live-mixer/README.md) connects a producer thread to

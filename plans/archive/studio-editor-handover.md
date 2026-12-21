@@ -1,6 +1,6 @@
 # Handover: Studio editor proposals
 
-Status: Handover (2026-12-18; covers steps 0–6 of [studio-editor-evaluation.md](studio-editor-evaluation.md)).
+Status: Superseded (2026-12-18; covers steps 0–6 of [studio-editor-evaluation.md](studio-editor-evaluation.md)).
 
 2026-12-18 · Covers steps 0–6.
 
@@ -23,7 +23,7 @@ consumer's original proposal.
   restored layout without a second writable signal.
 
 - Steps 3 and 4 explored direct manipulation in the editors and the gallery.
-  See [the results](archive/editor-primitives.md#results-on-2026-12-18) for what is
+  See [the results](editor-primitives.md#results-on-2026-12-18) for what is
   shared and what stays with each application.
 - Step 5 added `DataSource` and `TableSort::apply` in
   `pert-ui-widgets`. The gallery shows shared selection across two orders.
@@ -47,9 +47,9 @@ consumer's original proposal.
 ## Evidence for step 2
 
 The Linux workspace gate and API listing check passed. The [workspace
-test](../crates/pert-ui/tests/surfaces/tool_windows.rs) covers restoration
+test](../../crates/pert-ui/tests/surfaces/tool_windows.rs) covers restoration
 before the first flush, clicks and layout reset. The [controlled control
-tests](../crates/pert-ui/tests/controls/controlled.rs) cover refusal and
+tests](../../crates/pert-ui/tests/controls/controlled.rs) cover refusal and
 cancellation. Native checks and verification in Studio remain open.
 
 ## Worth knowing
@@ -65,7 +65,7 @@ cancellation. Native checks and verification in Studio remain open.
 
 ## Next
 
-The [step 6 gallery probes](archive/settings-panel.md) cover #7a–d, #12, #13 and #14.
+The [step 6 gallery probes](settings-panel.md) cover #7a–d, #12, #13 and #14.
 The maintainer tried both devices and chose to keep one step per event. [Step 7](studio-editor-evaluation.md#recommended-execution-order)
 starts separate designs for consumer needs in tables, documents, lists and plots.
 

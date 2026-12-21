@@ -20,6 +20,29 @@ system's temporary folder. Closing with unsaved changes asks first.
 | Zoom in, Zoom out, Zoom to fit | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Command palette | Ctrl+Shift+P |
 
+## Multi-selection properties
+
+Run the standalone inspector with
+`cargo run --locked -p pert-ui-example-diagram-editor -- --properties`.
+It uses in-memory shapes and leaves diagram files alone. Append `--headless`
+to run the same controls through the test driver.
+
+1. Circle and Square start selected. Their visibility, widths and fills differ.
+   Choose **Show** or **Hide** to set visibility. Both buttons stay in place
+   during multi-selection so keyboard focus survives a change between mixed
+   and shared values. Select one shape to use a checkbox.
+2. Enter a width from 1 to 2000 pixels or a hex fill such as `#2468AC`.
+   Press Enter to apply that field. Leaving a field keeps the proposal.
+   An invalid proposal shows an error. Changing selection drops both proposals.
+3. Include the locked Frame. It contributes to **Mixed** but never changes.
+   Select it alone to see read-only values. **Empty** means no fill.
+
+The [inspector](src/properties.rs) computes each property across the selection.
+It keeps proposed text separate from the current value and checks the selection
+revision before applying a change in one signal update.
+
+## Canvas editing
+
 In Select mode drag a single selected node's handles to resize it. Hold
 Alt (Option on macOS) while moving one node to align its centre with another
 node. Snapping samples Alt on each move. Handles hide below 24 pixels on

@@ -2,7 +2,7 @@
 
 Status: Done (2026-12-18; step 6 gallery probes and controls implemented).
 
-2026-12-18 · Source review at `bddd4b9c`. This expands [step 6](../studio-editor-evaluation.md#recommended-execution-order)
+2026-12-18 · Source review at `bddd4b9c`. This expands [step 6](studio-editor-evaluation.md#recommended-execution-order)
 with 7c and 7d. The original proposals follow the implementation summary.
 
 ## Implemented in the gallery

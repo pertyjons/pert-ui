@@ -19,7 +19,7 @@ The sections below preserve the original design and evaluation criteria.
 
 ## Consumer and scope
 
-[Compare irregular sensor recordings](../studio-editor-gaps.md#6-interactive-plots)
+[Compare irregular sensor recordings](studio-editor-gaps.md#6-interactive-plots)
 in two panels with different sampling times, y scales, widths and gutters.
 Pan or zoom either panel, inspect both recordings at the same x and distinguish
 a missing reading from a zero. Then overlay both in one panel and repeat.

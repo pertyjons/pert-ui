@@ -2,7 +2,7 @@
 
 Status: Done (2026-12-18; results applied to the diagram and interval editors).
 
-This is the working plan for steps 3 and 4 of the [editor evaluation](../studio-editor-evaluation.md).
+This is the working plan for steps 3 and 4 of the [editor evaluation](studio-editor-evaluation.md).
 It records the baseline at `96da9d9`. Proposed helpers below are design sketches.
 Use the public facade in examples and keep model edits, units, undo and document
 rules in the application.

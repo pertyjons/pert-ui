@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- The diagram editor example adds `--properties` to demonstrate editing
+  mixed selections while preserving locked shapes.
+
 - Added `Document::completion_provider`, `CompletionTrigger`,
   `DocumentCompletion` and `CompletionError` for caret-anchored suggestions
   with trigger characters, separate labels and checked replacement ranges.

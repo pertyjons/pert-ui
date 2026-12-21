@@ -1,23 +1,24 @@
 # Evaluation and plan: General editor capabilities
 
-Status: Active (2026-12-21, steps 0–10 done, #15a, #15b, #6 and #20 complete in step 11).
+Status: Done (2026-12-21, steps 0–11 complete).
 
-Next in step 11 is **#19** (mixed property values). See the
-[execution order](#recommended-execution-order).
+See the [execution order](#recommended-execution-order) for outcomes and
+the [mixed properties probe](#mixed-properties-probe) for the final decision.
+The original priorities and estimates below are historical.
 
 pert-ui, 2026-12-17 · Codebase evaluation of [studio-editor-gaps.md](studio-editor-gaps.md)
 (reviewed against `b34478f` and the in-progress example-package move, including an
 independent read-only review by Claude).
 
 This document evaluates each proposal in [studio-editor-gaps.md](studio-editor-gaps.md)
-against the current codebase, [architecture](../docs/architecture.md),
-[contracts](../docs/contracts.md), [follow-ups](follow-ups.md) and [AGENTS.md](../AGENTS.md).
+against the current codebase, [architecture](../../docs/architecture.md),
+[contracts](../../docs/contracts.md), [follow-ups](../follow-ups.md) and [AGENTS.md](../../AGENTS.md).
 No API, dependency or schedule is approved by this evaluation; it records priorities,
 domain boundaries, contract tensions and a probe-first order of work.
 
 **Status 2026-12-18:** the example-package move (step 0, `50d36f5`) and the general
 helpers H1 and H2 (step 1, 0.3.183) are done. Step 2 added the controlled
-`InlineToggle` (#8). See the [inventory and results](archive/editor-primitives.md#results-on-2026-12-18)
+`InlineToggle` (#8). See the [inventory and results](editor-primitives.md#results-on-2026-12-18)
 for steps 3 and 4. Step 5 added H3 and H4. The proposal assessments below
 describe the earlier baseline.
 
@@ -33,7 +34,7 @@ describe the earlier baseline.
    Small geometry and interaction helpers may also cover adjacent cases with
    a clear contract. Record the smallest
    composition tried with current public APIs, what existing code or pattern it
-   retires (per [AGENTS.md](../AGENTS.md)) and a clear stop condition.
+   retires (per [AGENTS.md](../../AGENTS.md)) and a clear stop condition.
 3. **Realistic scope estimates.** Estimates in the table separate **implementation
    code** from **total volume including tests, rustdoc, `api/` listings, gallery
    updates and changelog**, which typically dominate in this repository.
@@ -60,13 +61,13 @@ describe the earlier baseline.
 | 9a | Table editing part 1: configurable **Enter** advance + keyed row decoration | `pert-ui-widgets` (`Table`) | **High** — Tab already advances; covers sheets and debuggers | **Implemented** | Shared markers and table navigation |
 | 9b | Table editing part 2: frozen leading columns | `pert-ui-widgets` (`Table`, separate design) | **High** — wide data grids (affects reorder, resize, reveal, h-scroll, hit testing) | **Implemented** | Frozen positions with a shared scrolling region |
 | 9c | Table editing part 3: cell ranges | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — selection across rows and columns | **Implemented** | Selection only |
-| 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **[Implemented](archive/document-decorations.md)** | See the document contract |
-| 15b | Caret-anchored suggestion list | `Document::completion_provider` in extras | **Medium–High** | **Implemented** | [Text editor](../examples/text-editor/) |
-| 6 | Interactive plots | [`pert-ui-extras` (optional `plot` feature)](archive/interactive-plots.md) | **High** — science, sensor comparison, profiling | **Implemented** | [Release study](plot-probe/README.md) |
+| 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **[Implemented](document-decorations.md)** | See the document contract |
+| 15b | Caret-anchored suggestion list | `Document::completion_provider` in extras | **Medium–High** | **Implemented** | [Text editor](../../examples/text-editor/) |
+| 6 | Interactive plots | [`pert-ui-extras` (optional `plot` feature)](interactive-plots.md) | **High** — science, sensor comparison, profiling | **Implemented** | [Release study](../plot-probe/README.md) |
 | 16 | Following appended data | `pert-ui-widgets` (`VirtualList`) | **Medium** — logs, terminals, activity feeds | **Implemented** | Incremental append remains separate |
 | 5 | Editable curves (tone curve / animation easing) | **Examples / probes first** on top of #1–#4 | **Medium** — high domain-policy risk; good integration probe | **P3 (Example first)** | **Large** (~500–800 LOC as example; ~2,000–3,500 total as extras control) |
-| 19 | Mixed property values (indeterminate `Checkbox` + multi-edit pattern) | `pert-ui-runtime` (`SemanticValue` / schema) + `pert-ui-widgets` | **Medium** — multi-object inspectors; requires versioned inspection schema change | **P3 (Probe first)** | **Medium** (~300–500 LOC / ~1,000–1,500 total incl. schema) |
-| 20 | Overview navigator (minimap) | [Gallery and interval editor](archive/editor-primitives.md#overview-probe) | **Low–Medium** | **Probe complete** | Host composition with existing mappings |
+| 19 | Mixed property values | [Multi-selection inspector](#mixed-properties-probe) | Multi-object editing | **Probe complete** | Host composition |
+| 20 | Overview navigator (minimap) | [Gallery and interval editor](editor-primitives.md#overview-probe) | **Low–Medium** | **Probe complete** | Host composition with existing mappings |
 | 17 | Diagram editing helpers (snapping, alignment guides, connection preview) | **New example work in `examples/diagram-editor`** | **Low–Medium** — absent from example today; routing belongs in host | **P3 (Example)** | **Medium** (~300–600 LOC in example) |
 | 10 | Coordinated viewports | **Composition first** (no new API now) | **Low** — `ScrollArea` already has shared `Signal<Length>` + `show_scrollbars(false)` | **Defer** | **Minimal** (~0 library LOC now) |
 | 18 | Clipped text inspection | **Keep deferred** | **Low (now)** — explicitly deferred by maintainer 2026-12-16 | **Deferred** | **Small** (~80–150 LOC / ~300 total if reopened) |
@@ -88,20 +89,20 @@ the validation targets (`examples/diagram-editor`, `examples/interval-editor`,
 #### #8. Controlled `InlineToggle` — done (`bool` only)
 
 - **Current code:** `Checkbox::controlled` and `Toggle::controlled` in
-  [choice_controls.rs](../crates/pert-ui-widgets/src/choice_controls.rs) use
+  [choice_controls.rs](../../crates/pert-ui-widgets/src/choice_controls.rs) use
   `control_binding::Controlled(bool)` in
-  [control_binding.rs](../crates/pert-ui-widgets/src/control_binding.rs).
-  [inline_controls.rs](../crates/pert-ui-widgets/src/inline_controls.rs) already
+  [control_binding.rs](../../crates/pert-ui-widgets/src/control_binding.rs).
+  [inline_controls.rs](../../crates/pert-ui-widgets/src/inline_controls.rs) already
   uses the same `Rc<dyn ValueBinding<bool>>` seam.
-- **Contract boundary:** Per [contracts.md](../docs/contracts/data-ownership.md#controlled-controls),
+- **Contract boundary:** Per [contracts.md](../../docs/contracts/data-ownership.md#controlled-controls),
   a controlled control's displayed value changes *only* through redescription. Adding
   a `ReadSignal<bool>` constructor to `controlled` would alter that contract and mix
   controlled and bound semantics.
 - **Result:** `InlineToggle::controlled(checked: bool, name, on_change)` works with
   `Dynamic` over `ToolWindowController::expanded_binding`. The [workspace
-  test](../crates/pert-ui/tests/surfaces/tool_windows.rs) covers pre-flush
+  test](../../crates/pert-ui/tests/surfaces/tool_windows.rs) covers pre-flush
   restoration, clicks and reset. The [controlled control
-  tests](../crates/pert-ui/tests/controls/controlled.rs) cover refusal.
+  tests](../../crates/pert-ui/tests/controls/controlled.rs) cover refusal.
 - **Retires / stop condition:** Retires mirrored `Signal<bool>` state and deferred
   post-mount sync for controlled toolbar toggles. Stop there if `Dynamic` +
   `InlineToggle::controlled` satisfies restoration before the first flush, toggle
@@ -110,22 +111,22 @@ the validation targets (`examples/diagram-editor`, `examples/interval-editor`,
 #### #1, #2, #3 (scoped), #4 and #11 — probe together before extracting APIs
 
 Probe these together in **two independent consumers**:
-[examples/diagram-editor](../examples/diagram-editor/) and the [interval grid](../examples/interval-editor/),
+[examples/diagram-editor](../../examples/diagram-editor/) and the [interval grid](../../examples/interval-editor/),
 using today's public facade first. A tone curve is a later independent check.
-Extract shared behavior without domain policy. Follow the [inventory](archive/editor-primitives.md)
+Extract shared behavior without domain policy. Follow the [inventory](editor-primitives.md)
 for small complementary operations and the order of the probes.
 
 ##### #1. Drag handles (pointer-drag helper)
 
 - **Current code:** The library already has `ActivationState`
-  ([activation.rs](../crates/pert-ui-runtime/src/activation.rs)), `ClickCounter`,
+  ([activation.rs](../../crates/pert-ui-runtime/src/activation.rs)), `ClickCounter`,
   `DRAG_THRESHOLD`, public `ScrollbarGeometry`/`ScrollbarGrab`
-  ([scrollbar.rs](../crates/pert-ui-widgets/src/scrollbar.rs)), and internal drags in
+  ([scrollbar.rs](../../crates/pert-ui-widgets/src/scrollbar.rs)), and internal drags in
   `SplitPane`, `Table` dividers and `ColorPicker`. Both editors use `DRAG_THRESHOLD`.
   The diagram canvas does not use `Permission`. The
-  [interval editor](../examples/interval-editor/src/main.rs)
+  [interval editor](../../examples/interval-editor/src/main.rs)
   maps its lock to a `Permission` through `IntervalGrid::editable`. The
-  [grid](../examples/interval-editor/src/grid.rs) cancels an active edit when
+  [grid](../../examples/interval-editor/src/grid.rs) cancels an active edit when
   that permission is revoked. Use this case to test cancellation.
 - **Required invariants if extracted:**
   - **Coordinate spaces:** Measure the movement threshold (`DRAG_THRESHOLD`) in
@@ -137,24 +138,24 @@ for small complementary operations and the order of the probes.
   - **Naming:** Avoid `DragSession` (collides conceptually with drag and drop:
     `DragPhase`, `DragEvent`).
 - **Retires:** Duplicated press/slop/move/cancel boilerplate in custom canvases such
-  as [examples/diagram-editor/src/canvas.rs](../examples/diagram-editor/src/canvas.rs).
+  as [examples/diagram-editor/src/canvas.rs](../../examples/diagram-editor/src/canvas.rs).
 
 ##### #2. Live value feedback during drags
 
-**Result.** [`DragTooltip`](../crates/pert-ui-widgets/src/popover/drag.rs)
+**Result.** [`DragTooltip`](../../crates/pert-ui-widgets/src/popover/drag.rs)
 shares the existing tooltip surface, panel and placement. The gallery
 replaces its manual panel with this helper. It exercises both a fixed
 point and a moving pointer. The owner still handles Escape and capture.
 
 - **Current code:** `help_press` in
-  [pointer.rs](../crates/pert-ui-runtime/src/runtime/pointer.rs) dismisses help only
+  [pointer.rs](../../crates/pert-ui-runtime/src/runtime/pointer.rs) dismisses help only
   on `PointerKind::Press`, *before* the press reaches its target. A custom owner can
   therefore already show a `SurfaceKind::Tooltip` child on the first drag move and
   position it with `ArrangeContext::set_help_anchor`.
 - **Actual gaps in current code:**
-  1. `PartTooltip` ([popover.rs](../crates/pert-ui-widgets/src/popover.rs)) enforces
+  1. `PartTooltip` ([popover.rs](../../crates/pert-ui-widgets/src/popover.rs)) enforces
      a 500 ms `HelpTimer` and hides help while `busy == true`.
-  2. **Escape interception:** [commands.rs](../crates/pert-ui-runtime/src/runtime/commands.rs)
+  2. **Escape interception:** [commands.rs](../../crates/pert-ui-runtime/src/runtime/commands.rs)
      lets shown `SurfaceKind::Tooltip` consume an unmodified `Escape` *before* the
      focused component sees it, so an owner using `SurfaceKind::Tooltip` must cancel
      its drag inside `dismiss_surface(Escape)`. Pressing another mouse button during
@@ -167,11 +168,11 @@ point and a moving pointer. The owner still handles Escape and capture.
 
 ##### #3. Geometry queries (`pert-ui-scene`)
 
-- **Current code:** [display_list.rs](../crates/pert-ui-scene/src/display_list.rs)
+- **Current code:** [display_list.rs](../../crates/pert-ui-scene/src/display_list.rs)
   provides `Rect::contains` and `Rect::intersection`, and since 0.3.183 (H2)
   `center`, `inset`, `offset`, `from_corners` and `union`; `Point` has `offset` and
   `distance`. Curve flattening in
-  [geometry/raster.rs](../crates/pert-ui-scene/src/geometry/raster.rs) is private,
+  [geometry/raster.rs](../../crates/pert-ui-scene/src/geometry/raster.rs) is private,
   fallible and parameterized by physical-pixel tolerance.
 - **Scoped action:** Start with picking and selection queries in logical
   coordinates:
@@ -186,7 +187,7 @@ point and a moving pointer. The owner still handles Escape and capture.
 
 - **Current code:** `AUTOSCROLL_ZONE`, `AUTOSCROLL_STEP` and `AUTOSCROLL_INTERVAL`
   are already shared constants from
-  [virtual_list.rs](../crates/pert-ui-widgets/src/virtual_list.rs). Three widgets
+  [virtual_list.rs](../../crates/pert-ui-widgets/src/virtual_list.rs). Three widgets
   (`VirtualList`, `Table`, `tool_windows/stripe`) repeat the depth ramp while `Tabs`
   uses constant speed, and all four tick *only* while `cx.drag_active()` (drag and
   drop).
@@ -198,8 +199,8 @@ point and a moving pointer. The owner still handles Escape and capture.
 
 ##### #4. Rectangular selection (marquee)
 
-- **Current code:** [examples/diagram-editor/src/canvas.rs](../examples/diagram-editor/src/canvas.rs)
-  implements a local rubber band; [list_selection.rs](../crates/pert-ui-widgets/src/list_selection.rs)
+- **Current code:** [examples/diagram-editor/src/canvas.rs](../../examples/diagram-editor/src/canvas.rs)
+  implements a local rubber band; [list_selection.rs](../../crates/pert-ui-widgets/src/list_selection.rs)
   covers ordered 1D collections only.
 - **Action:** Probe alongside #1 and #3 in two consumers. Because the core is a
   normalized rectangle, an overlap/containment check and a set operation, retain it
@@ -211,15 +212,15 @@ point and a moving pointer. The owner still handles Escape and capture.
 
 #### #7. Numeric controls — split into four independent items
 
-`DragControl` ([numeric_controls.rs](../crates/pert-ui-widgets/src/numeric_controls.rs))
+`DragControl` ([numeric_controls.rs](../../crates/pert-ui-widgets/src/numeric_controls.rs))
 uses one normalized position from `ParameterSpec` across dragging, keyboard steps,
 wheel steps, painting and inspection. Meanwhile,
-[parameter_binding.rs](../crates/pert-ui-runtime/src/parameter_binding.rs) already
+[parameter_binding.rs](../../crates/pert-ui-runtime/src/parameter_binding.rs) already
 provides `ParameterHost::set_effective` and `snapshot.effective`, a read-only overlay
 that may lie outside the editable domain.
 
 - **7a. Reference marks on `Knob` (and optionally `Slider`):** Small, direct parity
-  with `Fader::markers` ([fader.rs](../crates/pert-ui-extras/src/fader.rs)).
+  with `Fader::markers` ([fader.rs](../../crates/pert-ui-extras/src/fader.rs)).
 - **7b. Secondary read-only position in `DragFaceState`:** Build on `snapshot.effective`.
   `DragFaceState` is `#[non_exhaustive]`, so adding an optional secondary position is
   compatible and domain-neutral (e.g., setpoint vs measured value).
@@ -234,7 +235,7 @@ that may lie outside the editable domain.
 
 #### #12. Decorations (corner badges / overlays)
 
-- **Current code:** [crates/pert-ui-widgets/src/lib.rs](../crates/pert-ui-widgets/src/lib.rs)
+- **Current code:** [crates/pert-ui-widgets/src/lib.rs](../../crates/pert-ui-widgets/src/lib.rs)
   has no general overlay/badge wrapper around existing controls.
 - **Prerequisite design decision:** Containers clip children to their allocation.
   Decide whether a badge sits inside the control's bounds, reserves margin or paints
@@ -252,7 +253,7 @@ that may lie outside the editable domain.
 #### #14. Meter extensions
 
 - **Current code:** `LevelMeter` in
-  [live_widgets.rs](../crates/pert-ui-widgets/src/live_widgets.rs) stays intentionally
+  [live_widgets.rs](../../crates/pert-ui-widgets/src/live_widgets.rs) stays intentionally
   minimal.
 - **Domain boundary:** Threshold bands (`ColorRole` ranges), reference marks and a
   secondary reading are general telemetry concepts (temperature, CPU load, battery).
@@ -263,8 +264,8 @@ that may lie outside the editable domain.
 
 ### Phase 2B — Major tracks requiring separate scoped designs (per `follow-ups.md`)
 
-1. **#9. Table editing** ([table.rs](../crates/pert-ui-widgets/src/table.rs),
-   [table/editing.rs](../crates/pert-ui-widgets/src/table/editing.rs)):
+1. **#9. Table editing** ([table.rs](../../crates/pert-ui-widgets/src/table.rs),
+   [table/editing.rs](../../crates/pert-ui-widgets/src/table/editing.rs)):
    - **9a implemented:** `Table::enter_advance` shares Tab traversal or stays
      in one column, using the edited key after sorting. List, tree and table
      controllers share `set_row_markers`. The gallery demonstrates both.
@@ -289,12 +290,12 @@ that may lie outside the editable domain.
      including validation and refusal) are outside the current plan. Revisit
      each only when a consumer needs it. Single-cell editing stays independent.
 2. **#15. Text decorations in `Document`**
-   ([document/control.rs](../crates/pert-ui-extras/src/document/control.rs)):
-   - **15a implemented.** [Document decorations](archive/document-decorations.md)
+   ([document/control.rs](../../crates/pert-ui-extras/src/document/control.rs)):
+   - **15a implemented.** [Document decorations](document-decorations.md)
      color text, underline diagnostics and mark numbered paragraphs. Only a
      matching revision is painted. Selection and layout remain independent.
-   - **15b implemented.** The [text editor](../examples/text-editor/) supplies
-     nearby words through [document completion](../docs/contracts/text-drafts.md#document-completion).
+   - **15b implemented.** The [text editor](../../examples/text-editor/) supplies
+     nearby words through [document completion](../../docs/contracts/text-drafts.md#document-completion).
      A separate `Popover` or `QuickPick` would take focus. The mounted editor
      already has the arranged caret, input session and undo history. Painting
      and hit testing the list there keeps the existing focus and edit path.
@@ -303,17 +304,17 @@ that may lie outside the editable domain.
      member triggers and whole-token replacement with a separate signature
      and caret position. The host owns parsing, vocabulary and ranking.
      No runtime changes are needed.
-3. **#6. Interactive plots** ([completed design](archive/interactive-plots.md)):
-   - **Implemented.** The [shared records example](../examples/plot-records/)
+3. **#6. Interactive plots** ([completed design](interactive-plots.md)):
+   - **Implemented.** The [shared records example](../../examples/plot-records/)
      links selection and edits across a table, list and custom plot. The shared
      widget supports logarithmic axes, gap-preserving reduction and linked views.
-   - The [release study](plot-probe/README.md) and [native measurements](../docs/verification.md#native-evidence)
+   - The [release study](../plot-probe/README.md) and [native measurements](../../docs/verification.md#native-evidence)
      support closing #6. Further backend and latency measurements are optional.
 4. **#16. Following appended data**:
    - **Implemented:** List, table and tree controllers expose
      `scroll_position()` and `set_follow_end`. The gallery and Log Explorer
      demonstrate pause and resume in displayed order. Incremental source
-     updates remain separate in [follow-ups.md](follow-ups.md).
+     updates remain separate in [follow-ups.md](../follow-ups.md).
 
 ---
 
@@ -323,24 +324,24 @@ that may lie outside the editable domain.
   animation easing) over Phase 1 primitives. Keep interpolation and point-ordering
   rules out of any shared API.
 - **#17. Diagram editing helpers:** New example work in
-  [examples/diagram-editor](../examples/diagram-editor/) (snapping and alignment
+  [examples/diagram-editor](../../examples/diagram-editor/) (snapping and alignment
   guides do not exist there yet). Keep graph validity and routing in the host.
 - **#19. Mixed property values:** `SemanticValue` in
-  [diagnostics.rs](../crates/pert-ui-runtime/src/diagnostics.rs) has only
+  [diagnostics.rs](../../crates/pert-ui-runtime/src/diagnostics.rs) has only
   `Bool(bool)`. An indeterminate `Checkbox` therefore requires a versioned inspection
   schema change and a defined rule for what activating a mixed checkbox proposes.
   Probe in a multi-object inspector first; keep `PropertyGrid`
-  ([property_grid.rs](../crates/pert-ui-widgets/src/property_grid.rs)) model-free.
-- **#20. Overview navigator (minimap).** The [overview probe](archive/editor-primitives.md#overview-probe)
-  is complete. In the [gallery](../apps/gallery/src/pages/layout/composition.rs),
+  ([property_grid.rs](../../crates/pert-ui-widgets/src/property_grid.rs)) model-free.
+- **#20. Overview navigator (minimap).** The [overview probe](editor-primitives.md#overview-probe)
+  is complete. In the [gallery](../../apps/gallery/src/pages/layout/composition.rs),
   two `ViewTransform`s map the sheet and visible rectangle. Click to center,
   drag to pan, or press Escape to restore the previous view. The
-  [interval editor](../examples/interval-editor/README.md) pans each timeline
+  [interval editor](../../examples/interval-editor/README.md) pans each timeline
   independently without seeking. Both hosts own their bounds and navigation
   rules, so neither needs a shared controller or new `ZoomView` notifications.
 - **#10. Coordinated viewports:** Defer; compose shared `ScrollArea` `Signal<Length>`
   axes, `show_scrollbars(false)` (verified in
-  [interval-evaluation.md](archive/interval-evaluation.md)) and `AxisMapping` first.
+  [interval-evaluation.md](interval-evaluation.md)) and `AxisMapping` first.
 - **#18. Clipped text inspection:** Keep deferred per the maintainer's 2026-12-16
   decision.
 
@@ -379,7 +380,7 @@ Done in 0.3.183: `Rect::center`, `inset`, `offset`, `from_corners` and `union`, 
 maintainer's request regardless of how many places use them. `from_corners` covers the
 normalized rectangle in #4. `Painter::fill_triangle` keeps its own bounds calculation,
 since rounding in two steps could admit a triangle that is too large. Steps 3–4 completed the
-[rectangle, segment and polyline queries](archive/editor-primitives.md#results-on-2026-12-18)
+[rectangle, segment and polyline queries](editor-primitives.md#results-on-2026-12-18)
 from #3. Path queries remain deferred.
 
 ### H3. List rows from ordinary data
@@ -393,7 +394,7 @@ Keep the traits for indexed or generated collections, where a
 linear reverse lookup would lose the benefit of the application's index.
 
 - **Current code:** Every small list implements `ListItems`
-  ([virtual_list.rs](../crates/pert-ui-widgets/src/virtual_list.rs)) with the same
+  ([virtual_list.rs](../../crates/pert-ui-widgets/src/virtual_list.rs)) with the same
   `len`, `key`, `build` and `text` over a vector, as the diagram editor's `Outline` and
   several gallery lists do.
 - **Action:** Try an adapter built from the items, a key function and a row function,
@@ -421,8 +422,8 @@ how to compare values and whether to sort within groups. The gallery
 shows a dynamic dropdown and the layout guide shares an order across
 a list, a grid and choice controls.
 
-- **Current code:** [log-explorer](../examples/log-explorer/src/app.rs) and
-  [inventory](../examples/inventory/src/app.rs) each write the column match and the
+- **Current code:** [log-explorer](../../examples/log-explorer/src/app.rs) and
+  [inventory](../../examples/inventory/src/app.rs) each write the column match and the
   direction. Log Explorer breaks ties by line identity; Inventory relies on a stable
   sort, so its ties keep store order in both directions.
 - **Action:** Try a small method on `TableSort` or `SortDirection` that applies the
@@ -443,15 +444,40 @@ a list, a grid and choice controls.
    through `Dynamic` over `ToolWindowController::expanded_binding`.
 3. Done. The diagram and interval editors exercised **#1–4** and **#11**.
    The tone curve provided an independent check.
-4. Done. The [editor probes](archive/editor-primitives.md#results-on-2026-12-18)
+4. Done. The [editor probes](editor-primitives.md#results-on-2026-12-18)
    yielded shared geometry and drag helpers. Selection policy stays in examples.
 5. Done. **H3** and **H4** simplify the examples and the guide.
-6. [Settings probes](archive/settings-panel.md) implemented for **#7a–c, #12, #13 and #14**.
+6. [Settings probes](settings-panel.md) implemented for **#7a–c, #12, #13 and #14**.
    **#7d** concluded with one step per event after the maintainer tried both devices.
 7. **#16** implemented for virtualized collections.
 8. **#9a** implemented in the table and virtualized collections.
 9. **#9b** implemented for frozen leading columns.
 10. **#9c / D1** implemented for cell selection. D2 and D3 deferred.
-11. **#15a**, **#6**, **#15b** and the [**#20** overview probe](archive/editor-primitives.md#overview-probe)
-    are complete. Probe **#19** next and record the outcome, including any
-    decision to keep behavior in application code.
+11. **#15a**, **#6**, **#15b** and the [**#20** overview probe](editor-primitives.md#overview-probe)
+    are complete. **#19** is complete as an application example.
+
+## Mixed properties probe
+
+The [diagram editor inspector](../../examples/diagram-editor/src/properties.rs)
+uses the public facade. Run it with
+`cargo run --locked -p pert-ui-example-diagram-editor -- --properties --headless`.
+The session starts with different widths, visibility and fills. It checks
+focus and draft isolation, invalid proposals, stale selection revisions,
+locked and unselected shapes, empty fill and read-only presentation.
+
+The host projects the selection into a `PropertyGrid`. A single shape uses
+`Checkbox::controlled`. Swapping buttons for that checkbox when a mixed value
+became uniform moved keyboard focus away from the action. Multiple shapes now
+keep Show and Hide mounted while the status label changes. The session checks
+focus in both directions, the disabled checkbox and width of a locked shape,
+and preservation of newer drafts after stale submissions. Locked shapes contribute
+to the displayed aggregate, so confirming a common value can leave it mixed.
+Width and color use separate text proposals with field status and Enter
+confirmation. One update applies each proposal to eligible shapes.
+
+Keep this policy in the host. This composition avoids a placeholder boolean
+and a guessed first action. It needs no new controller, inspection schema
+version or document format. Revisit a three-state checkbox if independent
+consumers need a single focusable control and agree on activation and
+inspection semantics. The example uses its own in-memory scene. It does
+not add visibility or locks to persisted diagrams.

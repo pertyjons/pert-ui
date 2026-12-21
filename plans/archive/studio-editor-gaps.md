@@ -27,9 +27,9 @@ dependency, implementation or schedule has been approved.
 
 Keep musical rules, units, data processing, graph validity, document
 transactions, clipboard formats and undo in the host. A complete interval
-editor remains host-owned. The [interval editor example](../examples/interval-editor/)
-and [integration findings](archive/interval-evaluation.md) show how to compose one.
-The [architecture](../docs/architecture.md) and [control contracts](../docs/contracts.md)
+editor remains host-owned. The [interval editor example](../../examples/interval-editor/)
+and [integration findings](interval-evaluation.md) show how to compose one.
+The [architecture](../../docs/architecture.md) and [control contracts](../../docs/contracts.md)
 remain the baseline for evaluating any change.
 
 ### Where to look in the consumer
@@ -61,7 +61,7 @@ building blocks. Try composition first. In particular:
 - `Document` is optional in extras. Studio currently uses `TextArea` without
   the document feature. Revision `0322bb3` added mounted selection and reveal,
   line numbers and caret-line highlighting after Studio's pin.
-- [Existing follow-ups](follow-ups.md) cover controlled inputs, table editing
+- [Existing follow-ups](../follow-ups.md) cover controlled inputs, table editing
   and large collections. Use the consumer evidence below when evaluating
   those items. Avoid parallel designs for the same problem.
 

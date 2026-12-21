@@ -39,6 +39,7 @@ mod app;
 mod canvas;
 mod editor;
 mod model;
+mod properties;
 mod session;
 
 fn folder() -> std::path::PathBuf {
@@ -94,6 +95,9 @@ fn window() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args().any(|arg| arg == "--properties") {
+        return properties::run();
+    }
     if !std::env::args().any(|argument| argument == "--headless") {
         return window();
     }
