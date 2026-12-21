@@ -1021,7 +1021,7 @@ fn the_tool_windows_page_shows_a_workspace_its_switches_restrict() {
         ["layout.rs · 2 problems".to_owned()]
     );
     press(&mut ui, KeyCode::Escape);
-    assert_eq!(ui.focused(), Some(find(&ui, &stage, "toggle-properties")));
+    assert_eq!(ui.focused(), Some(find(&ui, &stage, "source-document")));
     assert_eq!(
         text(&ui, "last-change"),
         ["Search was expanded by the user.".to_owned()]

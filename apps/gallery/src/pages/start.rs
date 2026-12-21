@@ -1,6 +1,6 @@
 //! Start here: what the gallery offers and three short lessons whose code is
 //! this file, cut up by `crate::code`.
-use crate::card::{Beside, described, page, section};
+use crate::card::{Beside, Sheet, page, section};
 use crate::catalogue::Page;
 use crate::code::{CodePanel, items, method};
 use crate::gallery::label;
@@ -231,11 +231,16 @@ pub(crate) fn compose(ui: &Runtime) -> Result<Element, RuntimeError> {
         .with_label("Step");
     let about = step.map(|&step| STEPS[step].1.to_owned())?;
     let code = step.map(|&step| items(SOURCE, &[STEPS[step].2]))?;
+    let previous = step.map(|&step| {
+        step.checked_sub(1)
+            .map(|i| items(SOURCE, &[STEPS[i].2]))
+            .unwrap_or_default()
+    })?;
     let shown = Dynamic::new(&step, |_, &step| {
         Container::new((STEPS[step].3)()).key(format!("step-{step}"))
     });
     Ok(page([
-        lesson("compose-lesson", "A view, one idea at a time", steps, about, shown.key("compose-shown"), code)?,
+        lesson("compose-lesson", "A view, one idea at a time", steps, about, shown.key("compose-shown"), CodePanel::bound(code).compared_to(previous))?,
         Group::titled(
             "Mount it",
             Column::new([
@@ -277,21 +282,24 @@ fn lesson(
     steps: Element,
     about: ReadSignal<String>,
     shown: Element,
-    code: ReadSignal<String>,
+    code: CodePanel,
 ) -> Result<Element, RuntimeError> {
-    let result = Column::new([
+    let result = Sheet::new([
         Label::new("Result")
             .style(TextStyle::Caption)
             .key("result-title"),
-        shown,
-    ]);
+        Container::new(shown)
+            .padding(MetricRole::GroupPadding)
+            .background_role(ColorRole::SurfaceContainer)
+            .border_role(ColorRole::PanelBorder)
+            .key("result-frame"),
+    ])
+    .gap(MetricRole::ItemGap);
     let source = Column::new([
         Label::new("Code")
             .style(TextStyle::Caption)
             .key("source-title"),
-        CodePanel::bound(code)
-            .key("lesson-code")
-            .with_searchable(false),
+        code.key("lesson-code").with_searchable(false),
     ]);
     let body = crate::card::Sheet::new([
         steps,
@@ -312,19 +320,51 @@ pub(crate) fn remember(ui: &Runtime) -> Result<Element, RuntimeError> {
         one_value(ui)?,
         derived(ui)?,
         guests(ui)?,
-        Group::titled(
-            "Which one do I use?",
-            Column::new([
-                label("rule-signal", "Signal: a value the interface owns, such as a search text or a choice."),
-                label("rule-map", "signal.map(…): a value computed from another. Never store what you can compute."),
-                label("rule-combine", "ReadSignal::combine((&a, &b), …): a value computed from several."),
-                label("rule-dynamic", "Dynamic: different elements for different values. Each: one element per item. Show: an element that comes and goes."),
-                label("rule-parameter", "Parameter: a value the application owns, with a range, a default and a preview while dragging. The application keeps its undo history."),
-            ])
-            .key("rules"),
-        )
-        .key("which"),
+        state_guide(),
     ]))
+}
+
+fn state_guide() -> Element {
+    let rules = [
+        (
+            "Signal",
+            "Store a value the interface owns, such as a search query.",
+        ),
+        (
+            "signal.map",
+            "Compute a value from one signal, such as the guest count.",
+        ),
+        (
+            "ReadSignal::combine",
+            "Compute a value from several signals, such as width × height.",
+        ),
+        (
+            "Show",
+            "Show or hide a single element, such as an empty-list message.",
+        ),
+        (
+            "Dynamic",
+            "Switch between different views, as in Compose a view.",
+        ),
+        (
+            "Each",
+            "Build one element per item, such as a chip for each guest.",
+        ),
+        (
+            "Parameter",
+            "Edit a value the application owns, with a range, a default and a drag preview. The application owns undo.",
+        ),
+    ];
+    let rows = rules.into_iter().map(|(api, use_case)| {
+        Beside::new(
+            Label::new(api).style(TextStyle::Monospace).key("api"),
+            186.,
+            label("use-case", use_case),
+            220.,
+        )
+        .key(api)
+    });
+    Group::titled("Which one do I use?", Sheet::new(rows).key("rules")).key("which")
 }
 
 fn one_value(ui: &Runtime) -> Result<Element, RuntimeError> {
@@ -631,46 +671,58 @@ impl Component for Rating {
     }
 }
 
-fn use_rating(ui: &impl StateOwner) -> Result<Element, RuntimeError> {
-    let rating = ui.signal(3_u8);
+fn use_rating(rating: &Signal<u8>) -> Result<Element, RuntimeError> {
     let text = rating.map(|stars| format!("{stars} of 5"))?;
     Ok(Row::new([
-        Rating::new(&rating).key("rating"),
+        Rating::new(rating).key("rating"),
         Label::new(text).key("rating-text"),
     ])
     .key("rated"))
 }
 
-/// Title, explanation and the parts of this file that belong to it.
+/// Title, explanation, live annotation and the parts of this file that belong to it.
 type Part = (
     &'static str,
     &'static str,
+    fn(u8) -> String,
     &'static [(&'static str, &'static str)],
 );
 const PARTS: &[Part] = &[
     (
         "State",
         "A component is a struct with the Component trait. It keeps the bindings it was given and what it last read from them; the runtime keeps the component itself between frames.",
+        |n| format!("Signal<u8>  →  {n}"),
         &[("struct", "Rating")],
     ),
     (
         "Update",
-        "update reads the bindings. Reading subscribes: when the signal changes, only this component updates. read_paint says the value changes how it looks but not its size, so nothing is laid out again.",
+        "update reads the bindings. Reading subscribes the component to changes. read_paint requests a repaint while keeping the measured size.",
+        |n| format!("read_paint  →  shown = {n}"),
         &[("Component", "update")],
     ),
     (
         "Measure",
         "measure answers how large the component wants to be within the space it is offered. This one always has the same size; a component with text or children measures them here.",
+        |_| {
+            format!(
+                "{} × {} px  ·  {} equal cells",
+                Rating::SIDE * f32::from(Rating::STARS),
+                Rating::SIDE,
+                Rating::STARS
+            )
+        },
         &[("Component", "measure")],
     ),
     (
         "Paint",
         "paint records drawing. Colors are asked for by role, so the component follows the theme. What is recorded is kept and reused until something invalidates it.",
+        |n| format!("{n} active  ·  {} dimmed at rest", Rating::STARS - n),
         &[("Component", "paint"), ("Rating", "outline")],
     ),
     (
         "Pointer",
         "pointer_input handles presses and moves in the component's own coordinates. Writing the signal is enough: the update and the paint follow by themselves. A change of its own state, like the preview, invalidates explicitly.",
+        |n| format!("Hover to preview. Click to change the saved rating ({n})."),
         &[
             ("Component", "pointer_input"),
             ("Component", "hover_changed"),
@@ -680,6 +732,7 @@ const PARTS: &[Part] = &[
     (
         "Help for each star",
         "Rest on a star, then slide to another. PartTooltip shares one panel across the stars. It waits half a second on entry and switches immediately while visible. A click or Escape hides it until you leave the star.",
+        |_| "Pause on a star for 500 ms, then slide to its neighbor.".to_owned(),
         &[
             ("Component", "child_surface"),
             ("Component", "dismiss_surface"),
@@ -689,16 +742,25 @@ const PARTS: &[Part] = &[
     (
         "Keyboard",
         "Everything a pointer can do needs a key. A focusable component takes part in Tab navigation and receives the keys while it has focus.",
+        |n| {
+            format!(
+                "Focus the stars to see the underline. ← {}    → {}",
+                n.saturating_sub(1),
+                (n + 1).min(Rating::STARS)
+            )
+        },
         &[("Component", "keyboard_event"), ("Component", "focusable")],
     ),
     (
         "Meaning",
         "inspect tells tests, search and tools what the component is: its role, its name and its value.",
+        |n| format!("Slider  ·  Rating  ·  {n} of {}", Rating::STARS),
         &[("Component", "inspect")],
     ),
     (
         "Use",
         "It is used like any component: give it a key to make it an element, and bind it to a signal that others read too.",
+        |n| format!("One signal feeds the stars and the label “{n} of 5”."),
         &[("fn", "use_rating")],
     ),
 ];
@@ -739,7 +801,7 @@ pub(crate) fn build(ui: &Runtime) -> Result<Element, RuntimeError> {
     ]);
     let about = part.map(|&part| PARTS[part].1.to_owned())?;
     let code = part.map(|&part| {
-        let parts = PARTS[part].2.iter().map(|&(kind, name)| match kind {
+        let parts = PARTS[part].3.iter().map(|&(kind, name)| match kind {
             "struct" | "fn" => items(SOURCE, &[name])
                 .split("\n\nimpl")
                 .next()
@@ -749,7 +811,13 @@ pub(crate) fn build(ui: &Runtime) -> Result<Element, RuntimeError> {
         });
         parts.collect::<Vec<_>>().join("\n\n")
     })?;
-    let shown = described("rated", use_rating(ui));
+    let rating = ui.signal(3_u8);
+    let note = ReadSignal::combine((&part, &rating), |(part, rating)| PARTS[*part].2(*rating))?;
+    let shown = Column::new([
+        use_rating(&rating)?,
+        Label::new(note).style(TextStyle::Caption).key("part-note"),
+    ])
+    .key("build-shown");
     Ok(page([
         lesson(
             "build-lesson",
@@ -757,7 +825,7 @@ pub(crate) fn build(ui: &Runtime) -> Result<Element, RuntimeError> {
             controls.key("build-controls"),
             about,
             shown,
-            code,
+            CodePanel::bound(code),
         )?,
         Group::titled(
             "The whole component",

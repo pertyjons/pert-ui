@@ -3,7 +3,9 @@
 use super::support::*;
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
-use pert_ui::{ComponentInspection, InspectValue};
+use pert_ui::{
+    Clipboard, ClipboardError, ComponentInspection, InspectValue, TextCommand, TextCommandOutcome,
+};
 
 /// The code shown below `root`.
 fn code(ui: &Runtime, root: &WidgetId) -> Option<String> {
@@ -44,6 +46,10 @@ fn every_example_has_a_listing_of_its_own_source() {
     assert!(places.len() > 60, "only {} examples", places.len());
     for place in places {
         let code = crate::code::listing(place).unwrap_or_default();
+        let (doc, decorations) = crate::code::source_document(&code, None)
+            .unwrap_or_else(|error| panic!("{place}: {error}"));
+        assert_eq!(doc.revision(), decorations.revision());
+        assert_eq!(doc.to_string(), code, "{place}");
         assert!(code.contains("Column::new("), "{place}: {code:?}");
         assert!(
             !code.contains("= section(") && !code.contains("Ok(section("),
@@ -355,6 +361,59 @@ fn the_rating_leaves_modified_keys_to_commands() {
 }
 
 #[test]
+fn the_listing_copies_selected_source_or_the_whole_current_example_without_numbers() {
+    struct Memory(String);
+    impl Clipboard for Memory {
+        fn read_text(&mut self) -> Result<String, ClipboardError> {
+            Ok(self.0.clone())
+        }
+        fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
+            self.0 = text.to_owned();
+            Ok(())
+        }
+    }
+    let (mut ui, root) = mounted();
+    ui.set_clipboard(Memory(String::new())).unwrap();
+    open(&mut ui, &root, "compose");
+    let lesson = find(&ui, &root, "compose-lesson");
+    let doc = find(&ui, &lesson, "source-document");
+    ui.focus(&doc).unwrap();
+    settle(&mut ui);
+    assert!(component(&ui, &doc).details.semantics.unwrap().read_only);
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    press(&mut ui, KeyCode::ArrowRight);
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)
+        .unwrap();
+    ui.text_command(&doc, TextCommand::Copy).unwrap();
+    assert_eq!(ui.clipboard_text().unwrap(), "fn");
+    assert_eq!(
+        ui.text_command(&doc, TextCommand::SelectAll).unwrap(),
+        TextCommandOutcome::Handled
+    );
+    assert_eq!(
+        ui.text_command(&doc, TextCommand::Copy).unwrap(),
+        TextCommandOutcome::Handled
+    );
+    assert_eq!(ui.clipboard_text().unwrap(), code(&ui, &lesson).unwrap());
+    assert_eq!(
+        ui.text_command(&doc, TextCommand::Cut).unwrap(),
+        TextCommandOutcome::Unavailable
+    );
+    ui.focus(&find(&ui, &lesson, "compose-step")).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    let next = code(&ui, &lesson).unwrap();
+    assert!(next.starts_with("fn step_column"));
+    assert_eq!(
+        component(&ui, &doc).details.properties["bytes"],
+        InspectValue::Number(next.len() as f64)
+    );
+    let button = find(&ui, &lesson, "copy-code");
+    click(&mut ui, &button);
+    assert_eq!(ui.clipboard_text().unwrap(), next);
+}
+
+#[test]
 fn the_first_lesson_shows_the_function_that_built_its_result() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "compose");
@@ -431,6 +490,7 @@ fn the_third_lesson_s_rating_works_by_pointer_and_keyboard_and_shows_its_parts()
     assert_eq!(text(&ui, "rating-text"), ["4 of 5"]);
     let lesson = find(&ui, &root, "build-lesson");
     let next = find(&ui, &lesson, "build-next");
+    let mut notes = std::collections::BTreeSet::new();
     for part in [
         "struct Rating {",
         "fn update(",
@@ -444,6 +504,12 @@ fn the_third_lesson_s_rating_works_by_pointer_and_keyboard_and_shows_its_parts()
     ] {
         let shown = code(&ui, &lesson).unwrap();
         assert!(shown.contains(part), "{part} is missing from {shown}");
+        assert_eq!(text(&ui, "rating-text"), ["4 of 5"]);
+        let note = text(&ui, "part-note").pop().unwrap();
+        assert!(
+            notes.insert(note),
+            "each part explains its own contribution"
+        );
         if part != "fn use_rating(" {
             click(&mut ui, &next);
             settle(&mut ui);

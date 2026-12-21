@@ -44,9 +44,10 @@ Compare them with the peak meter above it.
 ## Finding your way
 
 **Start here** is for a first visit. *Welcome* asks what you want to build and
-leads to the pages that show it. Three lessons follow: *Compose a view*, *Give it
-state* and *Build your own*, which builds a component from scratch one method at a
-time.
+leads to the pages that show it. *Compose a view* marks new statements in the
+margin as you switch steps. *Give it state* compares APIs by use case under
+**Which one do I use?** In *Build your own*, change the star rating and step
+through the methods to see how each one contributes to the same control.
 
 Type in the field above the page list (Ctrl+K, Cmd+K on macOS) to find a page by its
 title or by a component's name, such as `MultiSelect` or `FileDialog`; Down moves into
@@ -68,6 +69,11 @@ Every page has the same parts:
   cut from the gallery's own source through the place that built the card, so it is
   what runs. **How it works** unfolds details that are not needed to try the example.
 
+Source listings use a read-only `Document` with syntax colors and line numbers.
+Long lines wrap, keeping one number per source line. Select text and press
+Ctrl+C (Cmd+C on macOS) to copy just that selection. **Copy** takes the whole
+current listing. Neither action includes the line numbers or margin marks.
+
 The card, the workbench and the listing are in [card.rs](src/card.rs) and
 [code.rs](src/code.rs). A new example made with `section` gets its listing without
 further work; a file that builds examples is named in `code.rs`. After changing a
@@ -82,7 +88,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Category › page | Launch key for `--page` | What to try |
 |---|---|---|
 | Start here › Welcome | `welcome` | Choose what you want to build, or open Vector graphics under Signals and controls to play the waveform. |
-| Start here › 1. Compose a view | `compose` | Choose a step and see which line of code adds which part. |
+| Start here › 1. Compose a view | `compose` | Choose a step. Marks beside the line numbers show what changed. |
 | Start here › 2. Give it state | `remember` | Type a name and press Add. The list, the count and the button follow the same two signals. |
 | Start here › 3. Build your own | `build` | Hover over a star and slide to another for help. Click to rate, or focus the rating and press the arrow keys. Then step through how it is made. |
 | Layout & navigation › Rows, columns & grids | `layout` | Choose Row, let Two grow and change Justify. Watch the space move and the code follow. |

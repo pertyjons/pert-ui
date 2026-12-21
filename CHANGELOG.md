@@ -27,6 +27,8 @@ history (this file at commit f5fde76).
   interactive waveform. Keys 1 and 2 still select the wireframe and rubber
   mesh, and 3 returns to the waveform. In narrow windows the gallery points
   to the page-list button and wraps Tool windows settings to keep Search in view.
+  Source listings use numbered, selectable `Document` views. The introductory
+  lessons mark changed lines, compare state APIs and explain the live rating.
 
 - The diagram editor example adds `--properties` to demonstrate editing
   mixed selections while preserving locked shapes.

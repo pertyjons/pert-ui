@@ -2,12 +2,11 @@
 //! built it, and the listing is cut from that file: the statements the example
 //! depends on and the helpers it calls. What is shown is what runs.
 use crate::card::Sheet;
-use pert_ui::OpaqueColor;
+use pert_ui::ApplicationError;
 use pert_ui::component::*;
 use pert_ui::prelude::*;
-use std::{
-    cell::RefCell, collections::BTreeSet, ops::Range, panic::Location, rc::Rc, sync::LazyLock,
-};
+use pert_ui_extras::document::{Document, DocumentDecoration, DocumentDecorations, TextDocument};
+use std::{collections::BTreeSet, ops::Range, panic::Location, rc::Rc, sync::LazyLock};
 
 /// Every file that builds examples, by the end of its path.
 const FILES: &[(&str, &str)] = &[
@@ -788,18 +787,12 @@ const KEYWORDS: &[&str] = &[
     "super", "trait", "true", "type", "use", "where", "while",
 ];
 
-/// A piece of a line in one color, and the column it starts in.
-struct Piece {
-    column: usize,
-    text: String,
-    role: ColorRole,
-}
-
-/// Each line's pieces, colored by what each token is.
-fn highlighted(code: &str) -> Vec<Vec<Piece>> {
-    let mut lines = vec![Vec::new()];
-    let mut column = 0;
+/// Tokens already carry UTF-8 byte ranges in the original listing, the
+/// coordinate system Document uses for decorations and selection.
+fn marks(code: &str, previous: Option<&str>) -> Vec<DocumentDecoration> {
+    use DocumentDecoration::{Foreground, Gutter};
     let tokens = tokens(code);
+    let mut marks = Vec::new();
     for (index, (kind, range)) in tokens.iter().enumerate() {
         let text = &code[range.clone()];
         let calls = tokens
@@ -807,128 +800,94 @@ fn highlighted(code: &str) -> Vec<Vec<Piece>> {
             .is_some_and(|(kind, next)| *kind == Kind::Mark && &code[next.clone()] == "(");
         let role = match kind {
             Kind::Comment => ColorRole::Muted,
-            Kind::Text => ColorRole::Success,
-            Kind::Number | Kind::Lifetime => ColorRole::Warning,
-            Kind::Word if KEYWORDS.contains(&text) => ColorRole::Primary,
-            Kind::Word if text.starts_with(|c: char| c.is_uppercase()) => ColorRole::Info,
-            Kind::Word if calls => ColorRole::Link,
-            _ => ColorRole::OnSurfaceContainer,
+            Kind::Text => ColorRole::Warning,
+            Kind::Number | Kind::Lifetime => ColorRole::Error,
+            Kind::Word if KEYWORDS.contains(&text) || calls => ColorRole::Link,
+            _ => continue,
         };
-        for (part, piece) in text.split('\n').enumerate() {
-            if part > 0 {
-                lines.push(Vec::new());
-                column = 0;
-            }
-            if let Some(line) = lines.last_mut()
-                && !piece.trim().is_empty()
+        marks.push(Foreground(range.clone(), role));
+    }
+    if let Some(previous) = previous {
+        for (row, line) in code.lines().enumerate() {
+            let line = line.trim();
+            if !line.starts_with("fn ")
+                && line.chars().any(char::is_alphanumeric)
+                && !previous.lines().any(|old| old.trim() == line)
             {
-                line.push(Piece {
-                    column,
-                    text: piece.to_owned(),
-                    role,
-                });
+                marks.push(Gutter(row, ColorRole::Primary));
             }
-            column += piece.chars().count();
         }
     }
-    lines
+    marks
 }
 
-/// `color` moved towards `ink` until it can be read on `fill`. Status colors are
-/// made to be seen, not read, on a light background.
-fn readable(color: Color, fill: Color, ink: Color) -> Color {
-    let opaque = |color| OpaqueColor::try_from(color).ok();
-    let Some(backdrop) = opaque(fill) else {
-        return ink;
-    };
-    (0..10)
-        .filter_map(|step| {
-            let part = step as f32 / 10.0;
-            let mix = |from: f32, to: f32| from + (to - from) * part;
-            Color::from_linear(
-                mix(color.red(), ink.red()),
-                mix(color.green(), ink.green()),
-                mix(color.blue(), ink.blue()),
-                1.0,
-            )
-            .ok()
-        })
-        .find(|&color| opaque(color).is_some_and(|color| color.contrast_ratio(backdrop) >= 4.5))
-        .unwrap_or(ink)
+/// Keep the text and all marks on the same revision, including when a
+/// workbench replaces its listing.
+pub(crate) fn source_document(
+    code: &str,
+    previous: Option<&str>,
+) -> Result<(TextDocument, DocumentDecorations), RuntimeError> {
+    let doc = TextDocument::new(code).map_err(ApplicationError::new)?;
+    let decorations =
+        DocumentDecorations::new(&doc, marks(code, previous)).map_err(ApplicationError::new)?;
+    Ok((doc, decorations))
 }
 
-/// Draws code line by line, colored and without wrapping.
-struct CodeLines {
+/// Sizes a read-only Document to short listings. Longer listings scroll
+/// inside the document, which also owns wrapping, selection and copying.
+pub(crate) struct CodeView {
     code: ReadSignal<String>,
-    shown: String,
-    lines: Vec<Vec<Piece>>,
-    placed: RefCell<Vec<(Point, TextLayout, ColorRole)>>,
+    previous: Option<ReadSignal<String>>,
+    shown: Option<(String, Option<String>)>,
 }
-impl CodeLines {
-    fn new(code: ReadSignal<String>) -> Self {
+impl CodeView {
+    pub(crate) fn new(code: ReadSignal<String>) -> Self {
         Self {
             code,
-            shown: String::new(),
-            lines: Vec::new(),
-            placed: RefCell::default(),
+            previous: None,
+            shown: None,
         }
-    }
-    /// The width of a character and the height of a line.
-    fn cell(cx: &MeasureContext<'_>) -> Result<Size, RuntimeError> {
-        let ten = cx
-            .text("0000000000", None, TextStyle::MonospaceCaption)?
-            .size();
-        Ok(Size::new(ten.width() / 10.0, ten.height())?)
     }
 }
-impl Component for CodeLines {
+impl Component for CodeView {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let code = cx.read(&self.code)?;
-        if code != self.shown || self.lines.is_empty() {
-            self.lines = highlighted(&code);
-            self.shown = code;
+        let previous = self.previous.as_ref().map(|s| cx.read(s)).transpose()?;
+        if self
+            .shown
+            .as_ref()
+            .is_some_and(|(text, base)| text == &code && base == &previous)
+            && cx.children_adopted()
+        {
+            return Ok(());
         }
+        let (doc, decorations) = source_document(&code, previous.as_deref())?;
+        let view = Document::view(doc)
+            .style(TextStyle::MonospaceCaption)
+            .line_numbers(true)
+            .decorations(cx.signal(Some(decorations)).read_only());
+        cx.request_children(vec![view.key("source-document").with_label("Source code")]);
+        self.shown = Some((code, previous));
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        let cell = Self::cell(cx)?;
-        let columns = self.shown.lines().map(|line| line.chars().count()).max();
-        Ok(Size::new(
-            (columns.unwrap_or(0) as f32 * cell.width()).ceil(),
-            self.lines.len() as f32 * cell.height(),
-        )?)
-    }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
-        let cx = cx.measurement();
-        let cell = Self::cell(cx)?;
-        let mut placed = Vec::new();
-        for (row, line) in self.lines.iter().enumerate() {
-            for piece in line {
-                let at = Point::new(
-                    piece.column as f32 * cell.width(),
-                    row as f32 * cell.height(),
-                )?;
-                let text = cx.text(&piece.text, None, TextStyle::MonospaceCaption)?;
-                placed.push((at, text, piece.role));
-            }
-        }
-        *self.placed.borrow_mut() = placed;
-        Ok(())
-    }
-    fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let fill = painter.color(ColorRole::SurfaceContainer);
-        let ink = painter.color(ColorRole::OnSurfaceContainer);
-        for (at, text, role) in self.placed.borrow().iter() {
-            let color = readable(painter.color(*role), fill, ink);
-            text.paint(painter, *at, color)?;
-        }
-        Ok(())
+    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        let width = space.width().unwrap_or(400.);
+        let line = cx.text("0", None, TextStyle::MonospaceCaption)?.size();
+        let rows = self
+            .shown
+            .as_ref()
+            .map_or("", |(code, _)| code.as_str())
+            .split('\n')
+            .count();
+        Ok(Size::new(width, (rows as f32 * line.height()).min(420.))?)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
-        details
-            .properties
-            .insert("code".into(), InspectValue::Text(self.shown.clone()));
+        if let Some((code, _)) = &self.shown {
+            details
+                .properties
+                .insert("code".into(), InspectValue::Text(code.clone()));
+        }
         details
     }
 }
@@ -944,23 +903,28 @@ enum Source {
 /// A listing with a button that copies it. It costs nothing until it is shown.
 pub(crate) struct CodePanel {
     source: Source,
+    previous: Option<ReadSignal<String>>,
     described: bool,
-    max_height: f32,
 }
 impl CodePanel {
     pub(crate) fn new(produce: impl Fn() -> String + 'static) -> Self {
         Self {
             source: Source::Fixed(Rc::new(produce)),
+            previous: None,
             described: false,
-            max_height: 420.0,
         }
     }
     pub(crate) fn bound(code: ReadSignal<String>) -> Self {
         Self {
             source: Source::Bound(code),
+            previous: None,
             described: false,
-            max_height: 420.0,
         }
+    }
+    /// Mark new statements in a lesson without changing its copied source.
+    pub(crate) fn compared_to(mut self, previous: ReadSignal<String>) -> Self {
+        self.previous = Some(previous);
+        self
     }
 }
 impl Component for CodePanel {
@@ -970,7 +934,7 @@ impl Component for CodePanel {
         }
         self.described = true;
         let code = match &self.source {
-            Source::Fixed(produce) => cx.signal(produce()).read_only(),
+            Source::Fixed(produce) => cx.signal(newlines(&produce())).read_only(),
             Source::Bound(code) => code.clone(),
         };
         let copied = cx.signal("Copy".to_owned());
@@ -983,17 +947,13 @@ impl Component for CodePanel {
             })
         })
         .leading_icon(Icon::Copy);
-        let limits = SizeLimits::new(Size::ZERO, Constraints::new(None, Some(self.max_height))?)?;
-        let lines = ScrollArea::new(CodeLines::new(code).key("code-lines"))
-            .axes(ScrollAxes::Both)
-            .key("code-scroll")
-            .with_label("Source code");
-        let block = Container::new(lines).size_limits(limits).key("code-limit");
+        let mut view = CodeView::new(code);
+        view.previous = self.previous.take();
         cx.request_children(vec![
             Sheet::new([
-                Container::new(block)
-                    .padding(MetricRole::GroupPadding)
-                    .background_role(ColorRole::SurfaceContainer)
+                Container::new(view.key("code-lines"))
+                    .padding(MetricRole::ItemGap)
+                    .background_role(ColorRole::Surface)
                     .border_role(ColorRole::PanelBorder)
                     .key("code-surface"),
                 Row::new([copy.key("copy-code")]).key("code-actions"),
@@ -1164,40 +1124,43 @@ impl Other { }";
 
     #[test]
     fn every_color_of_a_listing_reads_well_in_both_themes() {
-        use pert_ui::Palette;
+        use pert_ui::{OpaqueColor, Palette};
+        let sample = "let A = call(1, \"hello\"); // comment";
         for palette in [Palette::dark(), Palette::light()] {
-            let fill = palette.color(ColorRole::SurfaceContainer);
-            let ink = palette.color(ColorRole::OnSurfaceContainer);
-            for role in [
-                ColorRole::Muted,
-                ColorRole::Success,
-                ColorRole::Warning,
-                ColorRole::Primary,
-                ColorRole::Info,
-                ColorRole::Link,
-            ] {
-                let color = readable(palette.color(role), fill, ink);
-                let ratio = OpaqueColor::try_from(color)
-                    .unwrap()
-                    .contrast_ratio(OpaqueColor::try_from(fill).unwrap());
-                assert!(ratio >= 4.5, "{role:?} has {ratio}");
+            let fill = OpaqueColor::try_from(palette.color(ColorRole::Surface)).unwrap();
+            for mark in marks(sample, None) {
+                if let DocumentDecoration::Foreground(_, role) = mark {
+                    let color = OpaqueColor::try_from(palette.color(role)).unwrap();
+                    let ratio = color.contrast_ratio(fill);
+                    assert!(ratio >= 4.5, "{role:?} has {ratio}");
+                }
             }
         }
     }
 
     #[test]
-    fn highlighting_places_every_visible_character_in_its_column() {
-        let code = "let a = \"b\";\n\n    // c\nf(1)";
-        let lines = highlighted(code);
-        assert_eq!(lines.len(), 4);
-        for (line, text) in lines.iter().zip(code.split('\n')) {
-            let mut shown = String::new();
-            for piece in line {
-                shown.push_str(&" ".repeat(piece.column - shown.chars().count()));
-                shown.push_str(&piece.text);
-            }
-            assert_eq!(shown, text.trim_end());
-        }
+    fn lesson_marks_use_document_bytes_and_only_flag_changed_statements() {
+        use DocumentDecoration::{Foreground, Gutter};
+        let code = "fn next() {\n    let x = \"ö⭐\";\n    show(x);\n}";
+        let marks = marks(code, Some("fn first() {\nlet x = \"ö⭐\";\n}"));
+        let doc = TextDocument::new(code).unwrap();
+        assert!(
+            marks.iter().any(
+                |mark| matches!(mark, Foreground(range, _) if &code[range.clone()] == "\"ö⭐\"")
+            )
+        );
+        let rows: Vec<_> = marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Gutter(row, _) => Some(*row),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rows, [2]);
+        assert_eq!(
+            DocumentDecorations::new(&doc, marks).unwrap().revision(),
+            doc.revision()
+        );
     }
 
     #[test]

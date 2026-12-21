@@ -889,7 +889,7 @@ pub(crate) fn steps() -> Vec<Step> {
         Step {
             name: "tool windows: Escape returns focus to the main content",
             act: |ui, _| key(ui, KeyCode::Escape),
-            check: |ui, _| expect_focus(ui, "toggle-properties"),
+            check: |ui, _| expect_focus(ui, "source-document"),
         },
         Step {
             name: "tool windows: the options menu floats Search over the layout",

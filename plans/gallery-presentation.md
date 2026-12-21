@@ -299,13 +299,19 @@ synthetic demonstration.
 
 ### Recommended order for slice 8
 
-The next change concerns the Start here lessons.
+The next change concerns layout and keyboard feedback.
+
+[Source listings](../apps/gallery/src/code.rs) now use read-only `Document`
+views with line numbers, syntax colors and selectable text. Compose marks
+new statements in the gutter. Copy takes the current source, including lines
+outside the viewport. The Tool windows sample also uses Document for its
+files and keeps its nested editor writable.
 Page keys work with `--page`.
 
 | Order | Pages | Current evidence and proposed check |
 |---|---|---|
 | 1 | Gallery shell, `tool-windows` | Done. The [status hint](../apps/gallery/src/gallery.rs) points to the page-list button at either width. [Tool windows](../apps/gallery/src/pages/layout/tool_windows.rs) wraps its switches below the workspace when stacked. At 680 × 800, Search and its instructions are visible together. |
-| 2 | `welcome`, `compose`, `remember`, `build` | The [lessons](../apps/gallery/src/pages/start.rs) already pair code and result. Show which lines change on each Compose step, frame the result, and show what each Build part adds. Make the state guidance a scannable comparison. Check that the current step is apparent at both widths. |
+| 2 | `welcome`, `compose`, `remember`, `build` | Done for the inventory scope. Illustrated Welcome cards lead to the [lessons](../apps/gallery/src/pages/start.rs). Compose and Build frame the result next to or above the source. Build annotates the selected part while preserving the rating. The state guide stacks API names above their use cases when space is tight. |
 | 3 | `layout`, `splits`, `scroll`, `keyboard` | Similar tiles on a dotted background make free space and alignment difficult to distinguish. Mark gaps, spare space, split limits and clipped edges. The [key sample](../apps/gallery/src/samples.rs) prints debug values. Show held keys, repeats and releases visually and check focus loss. |
 | 4 | `properties`, `toolbar`, `matrix` | The [property grid](../apps/gallery/src/pages/properties.rs) stretches the color swatch across the editor column with no linked preview. Pair a compact inspector with a preview and stack them when narrow. The toolbar shows its overflow button at 680 px. Add a way to try it without resizing the window. In the [matrix](../apps/gallery/src/pages/matrix.rs), only the read-only MultiSelect starts with a selection. Compare the same data in each state. |
 | 5 | `chips`, `editing`, `input`, `buttons`, `controls` | Compare the two commit modes side by side where space permits. Break up the long text editor card, make the small knob easier to inspect and illustrate base, preview and effective values. Check which static variants still teach something beyond the workbenches. |

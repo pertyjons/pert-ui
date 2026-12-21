@@ -1,9 +1,11 @@
 //! The Tool windows page: a small workspace with tools on every edge and the
 //! switches that decide what its user may rearrange, and a nested layout.
 use crate::card::{Beside, switch};
+use crate::code::CodeView;
 use crate::gallery::{intro, label, section, wide_page};
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
+use pert_ui_extras::document::{Document, TextDocument};
 
 const HELP: &str = "Open tools from the stripes, drag a divider, and use a panel's three-dot menu or a stripe button's context menu to move, overlay or float it.";
 const NESTED_HELP: &str = "Structure holds a second layout. Escape in its Outline returns to the inner editor, and a reveal opens both.";
@@ -275,10 +277,8 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             Label::new(selected.read_only())
                 .style(TextStyle::Caption)
                 .key("editor-file"),
-            label(
-                "editor-text",
-                selected.read_only().map(|path| file(path).3.to_owned())?,
-            ),
+            CodeView::new(selected.read_only().map(|path| file(path).3.to_owned())?)
+                .key("editor-text"),
             Button::new(properties_label, move |_| {
                 show_properties.toggle("properties").map(|_| ())
             })
@@ -405,25 +405,38 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
         .border_role(ColorRole::PanelBorder)
         .key("tool-stage");
 
-    let inner_text = ui.signal("fn inner() {\n    outline();\n}".to_owned());
-    let inner = ToolWindowLayout::new(TextArea::new(inner_text).key("inner-editor"))
-        .center_min_width(Length::from(120))
-        .window(
-            ToolWindow::new(
-                "nested-outline",
-                "Outline",
-                padded(
-                    "nested-outline-body",
-                    [Button::new("fn inner", |_| Ok(()))
-                        .frameless()
-                        .key("outline-item")],
-                ),
-            )
-            .icon(Icon::Link),
-        );
+    let inner_text = ui.signal(
+        TextDocument::new("fn inner() {\n    outline();\n}")
+            .map_err(pert_ui::ApplicationError::new)?,
+    );
+    let inner = ToolWindowLayout::new(
+        Document::edit(inner_text)
+            .line_numbers(true)
+            .highlight_caret_line(true)
+            .key("inner-editor")
+            .with_label("Inner editor"),
+    )
+    .center_min_width(Length::from(120))
+    .window(
+        ToolWindow::new(
+            "nested-outline",
+            "Outline",
+            padded(
+                "nested-outline-body",
+                [Button::new("fn inner", |_| Ok(()))
+                    .frameless()
+                    .key("outline-item")],
+            ),
+        )
+        .icon(Icon::Link),
+    );
     let nested = ToolWindowLayout::new(padded(
         "outer-editor",
-        [label("outer-text", "mod structure;\n\nfn outer() {}")],
+        [CodeView::new(
+            ui.signal("mod structure;\n\nfn outer() {}".to_owned())
+                .read_only(),
+        )
+        .key("outer-text")],
     ))
     .window(
         ToolWindow::new("structure", "Structure", inner.key("inner-frame"))

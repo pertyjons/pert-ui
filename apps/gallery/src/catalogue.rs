@@ -103,7 +103,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "1. Compose a view",
                 purpose: "A view is a tree: containers hold elements, and each element is a component with a key.",
                 components: "Element Column Row Group Label",
-                help: "Choose a step and see which line of code adds which part.",
+                help: "Choose a step. Marks beside the line numbers show what changed.",
             },
             Entry {
                 page: Page::Remember,
