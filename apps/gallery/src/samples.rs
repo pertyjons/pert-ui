@@ -1,5 +1,5 @@
 //! Small consumer-authored components using the same public contract as built-ins.
-use pert_ui::component::*;
+use pert_ui::{Gradient, component::*};
 use std::{cell::RefCell, time::Duration};
 
 /// Status text in body typography, drawn by the components below.
@@ -99,26 +99,172 @@ impl Component for Pulse {
     }
 }
 
+/// Physical positions in the letter block, with a compact navigation cluster.
+/// Other keys still appear by name in the event readout.
+const KEY_ROWS: &[&[KeyCode]] = {
+    use KeyCode::*;
+    &[
+        &[
+            Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9, Digit0, Minus,
+            Equal,
+        ],
+        &[
+            KeyQ,
+            KeyW,
+            KeyE,
+            KeyR,
+            KeyT,
+            KeyY,
+            KeyU,
+            KeyI,
+            KeyO,
+            KeyP,
+            BracketLeft,
+            BracketRight,
+        ],
+        &[
+            KeyA, KeyS, KeyD, KeyF, KeyG, KeyH, KeyJ, KeyK, KeyL, Semicolon, Quote, Enter,
+        ],
+        &[
+            ShiftLeft, KeyZ, KeyX, KeyC, KeyV, KeyB, KeyN, KeyM, Comma, Period, Slash, ShiftRight,
+            ArrowUp,
+        ],
+        &[
+            ControlLeft,
+            AltLeft,
+            Space,
+            AltRight,
+            ControlRight,
+            ArrowLeft,
+            ArrowDown,
+            ArrowRight,
+        ],
+    ]
+};
+
 #[derive(Default)]
 pub(super) struct KeyPad {
-    text: Text,
     focused: bool,
+    held: Vec<KeyCode>,
+    last: Option<KeyEvent>,
+    repeats: u32,
+    flash: Option<Duration>,
+    strength: f32,
 }
+
+impl KeyPad {
+    fn name(key: KeyCode) -> String {
+        pert_ui::KeyChord::named(key).to_string()
+    }
+    fn status(&self) -> String {
+        let Some(last) = self.last else {
+            return if self.focused {
+                "Ready   ·   Hold two keys together".into()
+            } else {
+                "Click here or press Tab to focus".into()
+            };
+        };
+        let action = match last.transition {
+            KeyTransition::Pressed => "Pressed".to_owned(),
+            KeyTransition::Repeated => format!("Repeat ×{}", self.repeats),
+            KeyTransition::Released => "Released".to_owned(),
+            KeyTransition::UnmatchedRelease => "Unmatched release".to_owned(),
+        };
+        let held = self
+            .held
+            .iter()
+            .copied()
+            .map(Self::name)
+            .collect::<Vec<_>>()
+            .join(" + ");
+        format!(
+            "{}   {}    ·    Held   {}",
+            Self::name(last.code),
+            action,
+            if held.is_empty() { "none" } else { &held }
+        )
+    }
+
+    fn keycap(&self, p: &mut Painter, key: KeyCode, rect: Rect) -> Result<(), DrawError> {
+        let down = self.held.contains(&key);
+        let flash = if self.last.is_some_and(|event| event.code == key) {
+            self.strength
+        } else {
+            0.
+        };
+        let base = p.color(if down {
+            ColorRole::PrimaryContainer
+        } else {
+            ColorRole::Surface
+        });
+        let ink = p.color(if down {
+            ColorRole::OnPrimaryContainer
+        } else {
+            ColorRole::OnSurface
+        });
+        let shape = Shape::rounded(Length::from(5));
+        let shift = if down { 2. } else { 0. };
+        let top = Rect::new(rect.x(), rect.y() + shift, rect.width(), rect.height() - 3.)?;
+        let edge = p.color(if down {
+            ColorRole::Primary
+        } else {
+            ColorRole::PanelBorder
+        });
+        p.fill_shape(rect, shape, edge)?;
+        let wash = Gradient::linear(
+            Point::new(0., top.y())?,
+            Point::new(0., top.y() + top.height())?,
+            [(0., base.mix(ink, 0.045)?), (1., base)],
+        )?;
+        p.fill_shape(top, shape, wash)?;
+        let border = edge.mix(p.color(ColorRole::Success), flash)?;
+        p.stroke_shape(
+            top,
+            shape,
+            Length::from(if down || flash > 0. { 2 } else { 1 }),
+            border,
+        )?;
+        let name = match key {
+            KeyCode::ArrowLeft => "←".into(),
+            KeyCode::ArrowRight => "→".into(),
+            KeyCode::ArrowUp => "↑".into(),
+            KeyCode::ArrowDown => "↓".into(),
+            _ => Self::name(key),
+        };
+        let text = p.text(&name, None, TextStyle::MonospaceCaption)?;
+        if text.size().width() + 2. <= top.width() && text.size().height() <= top.height() {
+            let at = top
+                .center()
+                .offset(-text.size().width() / 2., -text.size().height() / 2.)?;
+            text.paint(p, at, ink)?;
+        }
+        Ok(())
+    }
+}
+
 impl Component for KeyPad {
     fn focusable(&self) -> bool {
         true
     }
-    fn size_limits(&self) -> SizeLimits {
-        SizeLimits::at_least(Size::from([160, 100]))
-    }
+
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.focused = cx.focused();
         if !self.focused {
-            self.text.value =
-                "Click here or focus with Tab.\nHold several letter or arrow keys together.".into();
+            *self = Self::default();
+        }
+        self.strength = 0.;
+        if let Some(start) = self.flash {
+            let t = cx.now().saturating_sub(start).as_secs_f32() / 0.24;
+            if t < 1. && cx.motion() != pert_ui::MotionPreference::Reduced {
+                self.strength = (1. - t).powi(2);
+                cx.animate()?;
+            } else {
+                self.flash = None;
+            }
         }
         Ok(())
     }
+
     fn keyboard_event(
         &mut self,
         cx: &mut EventContext,
@@ -128,51 +274,98 @@ impl Component for KeyPad {
         if event.code == KeyCode::Tab {
             return Ok(InputOutcome::Ignored);
         }
-        self.text.value = format!(
-            "Last: {:?} {:?}\nHeld: {:?}\nModifiers: {:?}",
-            event.code,
-            event.transition,
-            keyboard.pressed().collect::<Vec<_>>(),
-            keyboard.modifiers()
-        );
-        cx.invalidate(Invalidation::Layout);
+        self.held = keyboard.pressed().collect();
+        if self.last.is_none_or(|last| last.code != event.code)
+            || event.transition != KeyTransition::Repeated
+        {
+            self.repeats = 0;
+        }
+        if event.transition == KeyTransition::Repeated {
+            self.repeats = self.repeats.saturating_add(1);
+        }
+        self.last = Some(event);
+        self.flash = Some(cx.now());
+        cx.invalidate(Invalidation::Paint);
         Ok(InputOutcome::Handled)
     }
+
     fn cancel_input(&mut self, cx: &mut EventContext) {
-        self.text.value = "Input cancelled; no held actions.".into();
-        cx.invalidate(Invalidation::Layout);
+        *self = Self::default();
+        cx.invalidate(Invalidation::Paint);
     }
+
     fn measure(
         &self,
-        cx: &MeasureContext<'_>,
+        _: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        self.text.measure(cx, available)
+        Ok(Size::new(available.width().unwrap_or(640.), 284.)?)
     }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        self.text.arrange(cx, size)
-    }
-    fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let size = painter.size();
-        painter.fill_rect(
-            Rect::from_size(size),
-            painter.color(ColorRole::SurfaceHover),
-        );
-        if self.focused {
-            painter.fill_rect(
-                Rect::new(
-                    0.0,
-                    (size.height() - 2.0).max(0.0),
-                    size.width(),
-                    size.height().min(2.0),
-                )?,
-                painter.color(ColorRole::Primary),
-            );
+
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let size = p.size();
+        let bounds = Rect::from_size(size);
+        p.fill_shape(
+            bounds,
+            Shape::rounded(Length::from(8)),
+            p.color(ColorRole::SurfaceContainer),
+        )?;
+        let pitch = ((size.width() - 24.) / 16.).min(54.);
+        if pitch < 6. {
+            return Ok(());
         }
-        self.text.paint(painter)
+        let left = (size.width() - 16. * pitch) / 2.;
+        for (row, keys) in KEY_ROWS.iter().enumerate() {
+            let y = 12. + row as f32 * 44.;
+            let mut x = match keys[0] {
+                KeyCode::KeyQ => 0.5,
+                KeyCode::KeyA => 0.75,
+                _ => 0.,
+            };
+            for &key in *keys {
+                let units = match key {
+                    KeyCode::Space => 7.,
+                    KeyCode::ShiftLeft
+                    | KeyCode::ShiftRight
+                    | KeyCode::ControlLeft
+                    | KeyCode::ControlRight
+                    | KeyCode::AltLeft
+                    | KeyCode::AltRight => 1.5,
+                    KeyCode::Enter => 1.25,
+                    _ => 1.,
+                };
+                match key {
+                    KeyCode::ArrowUp => x = 14.,
+                    KeyCode::ArrowLeft => x = 13.,
+                    _ => {}
+                }
+                self.keycap(
+                    p,
+                    key,
+                    Rect::new(left + x * pitch + 2., y, pitch * units - 4., 39.)?,
+                )?;
+                x += units;
+            }
+        }
+        let text = p.text(&self.status(), Some(size.width() - 24.), TextStyle::Body)?;
+        text.paint(p, Point::new(12., 236.)?, p.color(ColorRole::OnSurface))?;
+        if self.focused {
+            p.stroke_shape(
+                bounds,
+                Shape::rounded(Length::from(8)),
+                Length::from(2),
+                p.color(ColorRole::FocusRing),
+            )?;
+        }
+        Ok(())
     }
+
     fn inspect(&self) -> ComponentDetails {
-        self.text.details()
+        let mut details = ComponentDetails::default();
+        details
+            .properties
+            .insert("text".into(), InspectValue::Text(self.status()));
+        details
     }
 }
 

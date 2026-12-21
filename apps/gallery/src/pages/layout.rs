@@ -1,6 +1,7 @@
 //! The Layout category: containers, splits, regions, scrolling, view
 //! transforms and retained state.
 mod composition;
+pub(super) mod guides;
 mod manipulation;
 mod navigation;
 pub(crate) use manipulation::manipulation;
@@ -628,7 +629,14 @@ fn nested_tabs(ui: &Runtime) -> Result<Element, RuntimeError> {
             }),
     ))
 }
-pub(crate) fn scrolling(status: &Signal<String>) -> Result<Element, RuntimeError> {
+fn scroll_view(ui: &Runtime, key: &str, area: ScrollArea) -> Element {
+    let offset = ui.signal(Point::ZERO);
+    let guide = guides::Guide::Scroll(offset.read_only());
+    let area = area.on_scroll(move |_, at, _| offset.set(at));
+    guide.around(ui, area.key(key))
+}
+
+pub(crate) fn scrolling(ui: &Runtime, status: &Signal<String>) -> Result<Element, RuntimeError> {
     Ok(page([
         section(
             "vertical",
@@ -636,12 +644,13 @@ pub(crate) fn scrolling(status: &Signal<String>) -> Result<Element, RuntimeError
             [
                 intro(
                     "help",
-                    "Wheel or focus the viewport and use arrows/Page Up/Page Down/Home/End. Tab automatically reveals offscreen buttons.",
+                    "Shaded edges show where more content lies. Scroll with the wheel or arrow keys. Tab reveals offscreen buttons.",
                 ),
                 stage(
                     "vertical-stage",
                     180,
-                    Element::new(
+                    scroll_view(
+                        ui,
                         "vertical-scroll",
                         ScrollArea::new(Element::new(
                             "items",
@@ -663,7 +672,8 @@ pub(crate) fn scrolling(status: &Signal<String>) -> Result<Element, RuntimeError
             [stage(
                 "horizontal-stage",
                 100,
-                Element::new(
+                scroll_view(
+                    ui,
                     "horizontal-scroll",
                     ScrollArea::new(Element::new(
                         "items",
@@ -681,7 +691,8 @@ pub(crate) fn scrolling(status: &Signal<String>) -> Result<Element, RuntimeError
             [stage(
                 "both-stage",
                 200,
-                Element::new(
+                scroll_view(
+                    ui,
                     "both-scroll",
                     ScrollArea::new(Element::new(
                         "grid",

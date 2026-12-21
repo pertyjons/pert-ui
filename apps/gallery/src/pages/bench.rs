@@ -1,6 +1,7 @@
 //! Workbenches: a component's options beside a live preview and the code that
 //! builds it. `crate::tests::teaching` compiles that code and compares the
 //! components and the drawing it makes with those of the preview.
+use super::layout::guides::Guide;
 use crate::card::{Bench, choose, described, pick, switch};
 use crate::gallery::label;
 use pert_ui::parameter::*;
@@ -1134,10 +1135,17 @@ pub(crate) fn flow(ui: &Runtime) -> Result<Element, RuntimeError> {
             pick(ui, "Gap", &gap, GAPS)?,
             switch("Let Two grow", &grow),
         ],
-        result: None,
+        result: Some(Label::new("Green shows unused space. Gold marks the distance between tiles.").style(TextStyle::Caption).key("guide-help")),
         fill: true,
     }
-    .show(state, |_, options| options.show(), FlowOptions::code)
+    .show(state, |cx, options| options.show().map_children(|items| {
+        let guide = match options.container {
+            "Column" => Guide::Column,
+            "Wrap" => Guide::Wrap,
+            _ => Guide::Row,
+        };
+        guide.around(cx, items)
+    }), FlowOptions::code)
 }
 
 #[derive(Clone, PartialEq)]
@@ -1182,11 +1190,14 @@ Container::new(panes.key(\"panes\"))
     .key(\"area\")"
         )
     }
-    fn show(&self) -> Result<Element, RuntimeError> {
-        let axis = match self.axis {
+    fn axis(&self) -> SplitAxis {
+        match self.axis {
             "TopBottom" => SplitAxis::TopBottom,
             _ => SplitAxis::LeftRight,
-        };
+        }
+    }
+    fn show(&self) -> Result<Element, RuntimeError> {
+        let axis = self.axis();
         let sizing = match self.sizing {
             "ratio" => SplitSizing::ratio(0.3)?,
             "first" => SplitSizing::first(120.into()),
@@ -1240,12 +1251,14 @@ pub(crate) fn split(ui: &Runtime) -> Result<Element, RuntimeError> {
             pick(ui, "Sizing", &sizing, SIZINGS)?,
             switch("Locked", &locked),
         ],
-        result: None,
+        result: Some(Label::new("Gold marks the minimum size of each pane. Drag the divider to either limit.").style(TextStyle::Caption).key("guide-help")),
         fill: true,
     }
     .show(
         state,
-        |_, options| described("panes", options.show()),
+        |cx, options| described("panes", options.show().map(|area| area.map_children(|panes| {
+            Guide::Split(options.axis()).around(cx, panes)
+        }))),
         SplitOptions::code,
     )
 }

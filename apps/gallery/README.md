@@ -70,6 +70,13 @@ Every page has the same parts:
   cut from the gallery's own source through the place that built the card, so it is
   what runs. **How it works** unfolds details that are not needed to try the example.
 
+In the layout workbench, green shows spare space and gold marks gaps.
+Try **Let Two grow** to see where the spare width goes. In the split
+workbench, gold marks the minimum size of each pane. Scroll views shade
+edges with more content beyond them. **Physical keys** shows US key
+positions and reports the last event even for keys outside the diagram.
+Reduced motion keeps the held highlights and skips the brief flash.
+
 Source listings use a read-only `Document` with syntax colors and line numbers.
 Long lines wrap, keeping one number per source line. Select text and press
 Ctrl+C (Cmd+C on macOS) to copy just that selection. **Copy** takes the whole

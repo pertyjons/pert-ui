@@ -1699,3 +1699,71 @@ fn composition_overview_pans_without_writing_tile_positions() {
     assert!(state(ui, "center-x") < 300.);
     assert_eq!(state(ui, "selected"), 0.);
 }
+
+#[test]
+fn layout_guides_follow_the_tiles_when_two_grows() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "layout");
+    let demo = find(&ui, &root, "bench-flow");
+    let check = |ui: &mut Runtime| {
+        let bounds = |key| ui.bounds(&find(ui, &demo, key)).unwrap().unwrap();
+        let (one, two, three, area) = (
+            bounds("one"),
+            bounds("two"),
+            bounds("three"),
+            bounds("diagram"),
+        );
+        let scene = ui.paint().unwrap();
+        for (a, b) in [(one, two), (two, three)] {
+            let start = a.x() + a.width();
+            assert!(scene.commands().iter().any(|cmd| matches!(cmd,
+                pert_ui::DrawCommand::FillRect { rect, .. } if
+                (rect.x() - start).abs() < 0.01 && (rect.x() + rect.width() - b.x()).abs() < 0.01
+                && (rect.center().y() - a.center().y()).abs() < 0.01)));
+        }
+        area.x() + area.width() - three.x() - three.width()
+    };
+    assert!(check(&mut ui) > 40.);
+    click_in(&mut ui, &demo, "bench-let-two-grow");
+    assert!(check(&mut ui).abs() < 0.01);
+}
+
+#[test]
+fn scroll_guides_change_edges_at_the_ends_of_the_viewport() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "scroll");
+    let area = find(&ui, &root, "vertical-scroll");
+    ui.focus(&area).unwrap();
+    settle(&mut ui);
+    let at_start = ui.paint().unwrap().gradients().to_vec();
+    press(&mut ui, KeyCode::PageDown);
+    assert_eq!(ui.paint().unwrap().gradients().len(), at_start.len() + 1);
+    press(&mut ui, KeyCode::End);
+    let at_end = ui.paint().unwrap().gradients().to_vec();
+    assert_eq!(at_start.len(), at_end.len());
+    assert_ne!(at_start, at_end);
+    press(&mut ui, KeyCode::Home);
+    assert_eq!(ui.paint().unwrap().gradients(), at_start);
+}
+
+#[test]
+fn the_split_guide_marks_the_actual_drag_limit() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "splits");
+    let demo = find(&ui, &root, "bench-split");
+    let panes = find(&ui, &demo, "panes");
+    let first = find(&ui, &panes, "first");
+    let second = find(&ui, &panes, "second");
+    let a = ui.bounds(&first).unwrap().unwrap();
+    let b = ui.bounds(&second).unwrap().unwrap();
+    let y = a.center().y();
+    let x = (a.x() + a.width() + b.x()) * 0.5;
+    let before = ui.paint().unwrap();
+    drag_between(&mut ui, (x, y), (a.x(), y));
+    let min = ui.bounds(&first).unwrap().unwrap().width();
+    assert!(min > 0. && min < a.width());
+    assert!(before.commands().iter().any(|cmd| matches!(cmd,
+        pert_ui::DrawCommand::FillRect { rect, .. } if
+        (rect.x() - a.x()).abs() < 0.01 && (rect.width() - min).abs() < 0.01
+        && (rect.center().y() - y).abs() < 0.01)));
+}

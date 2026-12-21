@@ -268,7 +268,7 @@ impl Gallery {
                     Page::Layout => layout(ui, &status)?,
                     Page::Splits => splits(ui)?,
                     Page::Shells => region_layouts(ui)?,
-                    Page::Scroll => scrolling(&status)?,
+                    Page::Scroll => scrolling(ui, &status)?,
                     Page::Sections => sections(ui)?,
                     Page::Transforms => transforms(ui)?,
                     Page::Manipulation => manipulation(ui)?,

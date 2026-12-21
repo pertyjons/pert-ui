@@ -755,7 +755,7 @@ fn family_page(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, Run
     Ok(page(rows))
 }
 
-const KEY_PAD_HELP: &str = "This custom input area shows held physical keys, modifiers and repeat/release classification. Moving focus cancels its local input context.";
+const KEY_PAD_HELP: &str = "The keys show physical positions on a US keyboard. Hold A and S, wait for repeats, then release one. Other keys appear in the readout.";
 pub(crate) fn input(
     ui: &mut Runtime,
     id: ParameterId,
@@ -1195,7 +1195,7 @@ pub(crate) fn keyboard() -> Element {
         "Multi-key input",
         [
             intro("help", KEY_PAD_HELP),
-            Element::new("key-pad", KeyPad::default()),
+            Element::new("key-pad", KeyPad::default()).with_label("Physical keyboard"),
         ],
     )])
 }

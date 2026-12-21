@@ -54,11 +54,42 @@ fn parameter_editors_share_values_cancel_and_host_reset() {
     ui.key_input(KeyCode::KeyA, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::KeyS, KeyAction::Press).unwrap();
     settle(&mut ui);
-    let values = text(&ui, "key-pad");
-    assert!(values[0].contains("KeyA") && values[0].contains("KeyS"));
+    assert_eq!(text(&ui, "key-pad"), ["S   Pressed    ·    Held   A + S"]);
+    ui.key_input(KeyCode::KeyS, KeyAction::Repeat).unwrap();
+    ui.key_input(KeyCode::KeyS, KeyAction::Repeat).unwrap();
+    settle(&mut ui);
+    assert_eq!(text(&ui, "key-pad"), ["S   Repeat ×2    ·    Held   A + S"]);
+    ui.key_input(KeyCode::KeyS, KeyAction::Release).unwrap();
+    settle(&mut ui);
+    assert_eq!(text(&ui, "key-pad"), ["S   Released    ·    Held   A"]);
+    assert!(ui.next_deadline().is_some());
+    let flash = ui.paint().unwrap();
+    ui.flush(ui.now() + Duration::from_millis(300)).unwrap();
+    assert_ne!(flash.commands(), ui.paint().unwrap().commands());
+    assert!(ui.next_deadline().is_none());
     ui.clear_focus();
     settle(&mut ui);
-    assert!(!text(&ui, "key-pad")[0].contains("KeyA"));
+    assert!(!text(&ui, "key-pad")[0].contains("Held"));
+}
+
+#[test]
+fn the_keyboard_takes_pointer_focus_and_respects_reduced_motion() {
+    let (mut ui, root) = mounted();
+    ui.ui_settings()
+        .set_motion(pert_ui::MotionPreference::Reduced)
+        .unwrap();
+    open(&mut ui, &root, "keyboard");
+    let pad = find(&ui, &root, "key-pad");
+    let (x, y) = center_of(&ui, &pad);
+    pointer_click(&mut ui, Point::new(x, y).unwrap());
+    assert_eq!(ui.focused(), Some(pad.clone()));
+    ui.key_input(KeyCode::ArrowDown, KeyAction::Press).unwrap();
+    settle(&mut ui);
+    assert!(text(&ui, "key-pad")[0].contains("Down"));
+    assert!(ui.next_deadline().is_none());
+    press(&mut ui, KeyCode::Tab);
+    assert_ne!(ui.focused(), Some(pad));
+    assert!(!text(&ui, "key-pad")[0].contains("Down"));
 }
 
 #[test]

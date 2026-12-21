@@ -33,6 +33,8 @@ history (this file at commit f5fde76).
   to the page-list button and wraps Tool windows settings to keep Search in view.
   Source listings use numbered, selectable `Document` views. The introductory
   lessons mark changed lines, compare state APIs and explain the live rating.
+  Layout examples mark gaps, spare space, pane limits and clipped edges.
+  Physical keys highlights held keys and reports repeats and releases.
 
 - The diagram editor example adds `--properties` to demonstrate editing
   mixed selections while preserving locked shapes.
