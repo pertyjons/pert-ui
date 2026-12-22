@@ -33,5 +33,8 @@ pert-ui-material-icons.workspace = true
 pert-ui-material-symbols.workspace = true
 pert-ui-noto = { workspace = true, optional = true }
 
+[dev-dependencies]
+pert-ui-noto.workspace = true
+
 [lints]
 workspace = true

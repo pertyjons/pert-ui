@@ -26,6 +26,7 @@ Profiles:
   api-update        Regenerate `api/` listings locally and print any diff (exits 0).
   api               Regenerate `api/` listings and fail if any tracked listing differs.
   feature-matrix    Run the supported feature configurations across pert-ui crates.
+  web               Check wasm32-unknown-unknown builds for runtime, wgpu, gallery, pert-ui-web and web-gallery.
   packaging         Inspect and verify publishable library packages.
   dev-local         Run workspace-dev, diagnostics, consistency and doc-hygiene.
 EOF
@@ -210,6 +211,26 @@ run_feature_matrix() {
     cargo test --locked -p pert-ui --no-default-features --features desktop-cpu --lib --test features
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --no-default-features --features desktop-cpu --no-deps
     section_end
+
+    section_start "pert-ui-gallery (--no-default-features, noto)"
+    cargo clippy --locked -p pert-ui-gallery --no-default-features --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-gallery --no-default-features --lib
+    cargo clippy --locked -p pert-ui-gallery --no-default-features --features noto --all-targets -- -D warnings
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-gallery --no-default-features --no-deps
+    section_end
+}
+
+run_web() {
+    local rustdocflags="-D warnings"
+
+    section_start "wasm32-unknown-unknown (workspace crates + pert-ui-web + web-gallery)"
+    cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-runtime -p pert-ui-wgpu -- -D warnings
+    cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui --no-default-features --features cpu,png,svg,serde -- -D warnings
+    cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-gallery --no-default-features -- -D warnings
+    cargo clippy --locked --manifest-path crates/pert-ui-web/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked --manifest-path crates/pert-ui-web/Cargo.toml --target wasm32-unknown-unknown --no-deps
+    cargo clippy --locked --manifest-path apps/web-gallery/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
+    section_end
 }
 
 run_packaging() {
@@ -245,7 +266,7 @@ for profile in "$@"; do
             usage
             exit 0
             ;;
-        fmt|clippy|test|examples|doc|workspace-dev|workspace-release|loom|diagnostics|consistency|doc-hygiene|api-update|api|feature-matrix|packaging|dev-local)
+        fmt|clippy|test|examples|doc|workspace-dev|workspace-release|loom|diagnostics|consistency|doc-hygiene|api-update|api|feature-matrix|web|packaging|dev-local)
             ;;
         *)
             echo "scripts/gate.sh: unknown profile '$profile'" >&2
@@ -271,6 +292,7 @@ for profile in "$@"; do
         api-update) run_api_update ;;
         api) run_api ;;
         feature-matrix) run_feature_matrix ;;
+        web) run_web ;;
         packaging) run_packaging ;;
         dev-local) run_dev_local ;;
     esac

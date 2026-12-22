@@ -41,11 +41,21 @@ impl WebIme {
         self.input.as_ref()
     }
 
+    /// Whether the hidden `<textarea>` currently holds DOM focus.
+    pub(crate) fn has_dom_focus(&self) -> bool {
+        self.input
+            .as_ref()
+            .is_some_and(|input| is_active_element(input))
+    }
+
     /// Synchronizes hidden `<textarea>` focus and caret placement with the
     /// runtime's current [`HostIntegration::text_input_state`].
     ///
     /// Returns a DOM element to focus *outside* any held `RefCell` borrow so
     /// synchronous DOM focus/blur events cannot re-enter `SessionState`.
+    /// When an editor is active and the browser moved DOM focus onto `canvas`
+    /// (for example on a click inside the same editor), focus is returned to
+    /// the hidden `<textarea>` even when the editor session did not change.
     pub(crate) fn reconcile(
         &mut self,
         ui: &mut Runtime,
@@ -70,7 +80,11 @@ impl WebIme {
         if let Some((_, state)) = ui.text_input_state() {
             if let Some(input) = &self.input {
                 position_textarea(input, canvas, state.caret);
-                if changed && !is_active_element(input) {
+                // Re-focus the hidden textarea whenever the target changed OR
+                // when DOM focus sits on the canvas (e.g. clicking again inside
+                // an already-focused editor), without stealing focus from
+                // unrelated controls outside the app.
+                if (changed || is_active_element(canvas)) && !is_active_element(input) {
                     return input.clone().dyn_into::<web_sys::HtmlElement>().ok();
                 }
             }
@@ -166,7 +180,7 @@ impl WebIme {
         }
     }
 
-    /// Removes the hidden `<textarea>` from the DOM on shutdown.
+    /// Removes the hidden `<textarea>` from the DOM.
     pub(crate) fn detach(&mut self) {
         if let Some(input) = self.input.take() {
             input.remove();
@@ -176,6 +190,12 @@ impl WebIme {
     fn target_matches(&self, ui: &Runtime) -> bool {
         let current = ui.text_input_state().map(|(id, state)| (id, state.session));
         self.target.is_some() && self.target == current
+    }
+}
+
+impl Drop for WebIme {
+    fn drop(&mut self) {
+        self.detach();
     }
 }
 

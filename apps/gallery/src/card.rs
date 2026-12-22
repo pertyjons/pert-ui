@@ -187,7 +187,7 @@ impl Component for Beside {
 
 /// The places of the cards made on this thread, so that a test can read every
 /// listing without unfolding it.
-#[cfg(test)]
+#[cfg(all(test, feature = "native"))]
 pub(crate) mod places {
     use std::{cell::RefCell, panic::Location};
     thread_local! {
@@ -203,7 +203,7 @@ pub(crate) mod places {
 
 /// The header that unfolds the listing of the card made at `place`.
 fn source_code(place: &'static Location<'static>) -> Element {
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     places::add(place);
     let panel = CodePanel::new(move || listing(place).unwrap_or_default());
     let title = RichText::new()

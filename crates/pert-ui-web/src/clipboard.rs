@@ -2,15 +2,18 @@
 //!
 //! Browser clipboard reads are asynchronous and permission-gated, whereas
 //! `pert-ui`'s `Clipboard` contract is synchronous. This adapter keeps an
-//! in-memory buffer so copy, cut and paste inside the UI always succeed, and
-//! mirrors writes to `navigator.clipboard.writeText` on a best-effort basis.
+//! in-memory buffer so copy, cut and paste inside the UI always succeed,
+//! mirrors writes to `navigator.clipboard.writeText` on a best-effort basis,
+//! and accepts external text pushed from DOM `paste` events via
+//! [`Self::set_from_paste`].
 
 use pert_ui::host::{Clipboard, ClipboardError};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 
-/// In-memory clipboard with best-effort browser clipboard write mirroring.
+/// In-memory clipboard with DOM `paste` ingestion and best-effort browser
+/// clipboard write mirroring.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct WebClipboard {
     text: Rc<RefCell<Option<String>>>,
@@ -19,6 +22,13 @@ pub(crate) struct WebClipboard {
 impl WebClipboard {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// Replaces the buffered clipboard text with plain text received from a
+    /// browser `paste` event so the runtime's synchronous `read_text` sees
+    /// external clipboard contents.
+    pub(crate) fn set_from_paste(&self, text: String) {
+        *self.text.borrow_mut() = Some(text);
     }
 }
 

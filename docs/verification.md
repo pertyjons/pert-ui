@@ -208,6 +208,13 @@ execution evidence. Every other matrix platform has **no native evidence**;
 headless CI does not change that status. A later run should record its OS patch,
 adapter and driver rather than infer missing details.
 
+On 2026-12-22, the experimental WebAssembly gallery (`apps/web-gallery` via
+`crates/pert-ui-web`) was built locally with `wasm-bindgen 0.2.130` and
+exercised interactively on Linux (`x86_64`) in Chrome and Firefox over local
+HTTP (`http://127.0.0.1:8080`), confirming WebGPU rendering (including isolated
+sRGB layers) and CPU Canvas 2D fallback. Chrome presented faster than Firefox;
+Safari, Windows, macOS and mobile browsers have no execution evidence yet.
+
 On 2026-12-21, the injected native drag check passed on Fedora 45 Workstation,
 GNOME/Wayland, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770,
 Mesa 26.3.2-2. The window scale was 1. The check verified opaque preview

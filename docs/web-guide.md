@@ -20,7 +20,8 @@ To see a complete browser application built on `pert-ui-web`, inspect
 
 > Note: `crates/pert-ui-web` and `apps/web-gallery` currently live outside the
 > default desktop Cargo workspace (`exclude` in root `Cargo.toml`) so desktop
-> `Cargo.lock` and native checks stay isolated while web support matures.
+> workspace members and packaging stay isolated while web support matures
+> (`scripts/gate.sh web` checks the `wasm32` build across all web crates).
 
 ## Prerequisites
 
@@ -219,10 +220,11 @@ Open `http://127.0.0.1:8080/` in a browser.
   `pert-ui-wgpu` configures `view_formats` with the matching sRGB format so
   linear blending and sRGB encoding match desktop presentation, including
   isolated layers (`PushLayer`/`PopLayer`).
-- **Automatic CPU fallback:** If `navigator.gpu` is absent or WebGPU setup
-  fails, `pert-ui-web` transparently falls back to `pert-ui-cpu::CpuRenderer`
-  blitted onto Canvas 2D (`putImageData`), replacing the canvas node if WebGPU
-  locked its context type.
+- **Automatic CPU fallback:** If `navigator.gpu` is absent, WebGPU setup fails,
+  or the WebGPU device is lost during a session (`Notice::Lost`), `pert-ui-web`
+  transparently falls back to `pert-ui-cpu::CpuRenderer` blitted onto Canvas 2D
+  (`putImageData`), replacing the canvas node and rebinding DOM listeners so
+  the session continues uninterrupted.
 - **Explicit selection:** Pass `RendererPreference::WebGpu` to require WebGPU,
   or `RendererPreference::Cpu` to force Canvas 2D CPU rendering for comparison.
 
@@ -233,7 +235,7 @@ Open `http://127.0.0.1:8080/` in a browser.
 | Separate OS windows / detach | Supported (experimental) | Disabled (`PresentationAction::Detach` is rejected; in-view `FloatingWindow` and `ToolWindows` work normally). |
 | Background OS threads | `std::thread`, `Runtime::spawn` | Single-threaded `wasm32`: avoid `std::thread`; use `Runtime::start_interval` or drive synthetic sources from `WebApp::on_frame` + `has_active_work`. |
 | Fonts | `pert_ui::system_fonts()` by default | Explicit `FontSource::fixed(...)` from fetched or embedded bytes (`FontData::from_owned` / `from_static`). |
-| Clipboard | OS clipboard via `arboard` | Synchronous in-memory clipboard with best-effort mirroring to `navigator.clipboard.writeText`. |
+| Clipboard | OS clipboard via `arboard` | Synchronous in-memory clipboard with best-effort mirroring to `navigator.clipboard.writeText`, plus a browser `paste` listener that ingests external plain text on `Ctrl+V` / `Cmd+V` before dispatching paste to the focused widget. |
 | IME & mobile keyboards | Native OS IME | Hidden `<textarea>` positioned at the focused caret routing `composition*` and fallback `input` events into `text_preedit` / `text_input`. |
 | Primary shortcuts | `Cmd` on macOS, `Ctrl` on Linux/Windows | `Ctrl` on Linux/Windows; on macOS browsers `pert-ui-web` maps `Cmd` (`metaKey`) to `Modifiers::PRIMARY`. |
 | Profiling & inspection | Full wall-clock `Instant` spans | Profiling counts calls and nesting safely with zero span duration (`Instant::now` is avoided on `wasm32`). `Pending::wait` / `wait_timeout` check immediately without blocking. |
@@ -252,5 +254,6 @@ Open `http://127.0.0.1:8080/` in a browser.
 ## Current verification status
 
 WebAssembly gallery builds with WebGPU presentation and CPU fallback have been
-exercised locally in Chrome and Firefox on Linux (`x86_64`). Safari, Windows,
-macOS and mobile browsers still need execution evidence.
+exercised locally in Chrome and Firefox on Linux (`x86_64`), as recorded in
+[verification.md](verification.md#native-evidence). Safari, Windows, macOS and
+mobile browsers still need execution evidence.

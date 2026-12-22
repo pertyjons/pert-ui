@@ -86,10 +86,17 @@ pub fn fonts_from_bytes(
     .map_err(|error| GalleryMountError(error.to_string()))
 }
 
-/// A fresh runtime explicitly pinned to [`noto_fonts`].
+/// A fresh runtime explicitly pinned to [`pert_ui_noto`] fonts for tests and
+/// native gallery modes.
 #[cfg(any(test, feature = "native"))]
 pub(crate) fn noto_runtime() -> pert_ui::Runtime {
-    pert_ui::Runtime::with_fonts(noto_fonts())
+    pert_ui::Runtime::with_fonts(
+        pert_ui::FontSource::fixed(
+            pert_ui::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    )
 }
 
 /// A mounted component gallery inside a caller-owned [`Runtime`].
@@ -173,7 +180,7 @@ impl MountedGallery {
         }) else {
             return Ok(false);
         };
-        ui.flush(Duration::ZERO)
+        ui.flush(ui.now())
             .map_err(|error| GalleryMountError(error.to_string()))?;
         let tabs = gallery::gallery_tabs(ui, &self.root)
             .map_err(|error| GalleryMountError(error.to_string()))?;

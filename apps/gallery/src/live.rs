@@ -141,6 +141,7 @@ impl ProducerThread {
     /// # Errors
     /// Reports a panic of the thread and an endpoint that could not advance
     /// ([`PublishOutcome::Exhausted`]). A closed endpoint is a normal end.
+    #[cfg(any(test, feature = "native"))]
     fn join(mut self) -> Result<ProducerEnd, Box<dyn std::error::Error>> {
         let handle = self
             .handle
@@ -906,7 +907,7 @@ impl Component for LiveVisual {
     }
 }
 
-#[cfg(any(test, feature = "native"))]
+#[cfg(feature = "native")]
 pub(super) fn profile_report(profile: &ProfileSnapshot) -> String {
     let mut report = String::from("Operation            Calls    Total ms     Self ms\n");
     for operation in [

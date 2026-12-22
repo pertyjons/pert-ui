@@ -21,8 +21,10 @@ js-sys = "0.3.107"
 version = "0.3.107"
 features = [
     "CanvasRenderingContext2d",
+    "ClipboardEvent",
     "CompositionEvent",
     "CssStyleDeclaration",
+    "DataTransfer",
     "Document",
     "DomRect",
     "Element",

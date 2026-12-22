@@ -1,10 +1,15 @@
 //! Presentation backend for `pert-ui-web`: hardware WebGPU (`pert-ui-wgpu`)
-//! with automatic fallback to CPU rendering (`pert-ui-cpu` + Canvas 2D).
+//! with automatic fallback to CPU rendering (`pert-ui-cpu` + Canvas 2D),
+//! including automatic fallback to CPU if a WebGPU device is lost.
 
 use crate::{ActiveRenderer, RendererPreference, WebAppError};
 use pert_ui::cpu::CpuRenderer;
 use pert_ui::host::{DisplayList, PhysicalExtent};
 use pert_ui_wgpu::{Frame, Notice};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use wasm_bindgen::{Clamped, JsCast, JsValue};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageData, console};
 
@@ -17,6 +22,8 @@ pub(crate) enum PresentOutcome {
     Retry,
     /// The surface was lost and needs recreation before retrying.
     Recreate,
+    /// The WebGPU device was lost; the host should fall back to CPU rendering.
+    DeviceLost,
     /// The surface is occluded or zero-sized; nothing was drawn.
     Occluded,
 }
@@ -26,6 +33,7 @@ pub(crate) enum WebPresenter {
     /// Hardware WebGPU renderer (`pert-ui-wgpu`).
     WebGpu {
         renderer: Box<pert_ui_wgpu::Renderer>,
+        device_lost: Arc<AtomicBool>,
     },
     /// Software CPU renderer (`pert-ui-cpu`) blitted to Canvas 2D.
     Cpu {
@@ -54,7 +62,15 @@ impl WebPresenter {
         };
         if try_webgpu {
             match init_webgpu(canvas.clone(), extent).await {
-                Ok(renderer) => return Ok((Self::WebGpu { renderer }, canvas)),
+                Ok((renderer, device_lost)) => {
+                    return Ok((
+                        Self::WebGpu {
+                            renderer,
+                            device_lost,
+                        },
+                        canvas,
+                    ));
+                }
                 Err(webgpu_error) => {
                     if preference == RendererPreference::WebGpu {
                         return Err(webgpu_error);
@@ -74,6 +90,18 @@ impl WebPresenter {
         Ok((cpu, canvas))
     }
 
+    /// Replaces a lost WebGPU presenter with a fresh CPU Canvas 2D presenter
+    /// (swapping in a cloned `<canvas>` so a 2D context can be acquired).
+    pub(crate) fn fallback_to_cpu(
+        &mut self,
+        canvas: &HtmlCanvasElement,
+    ) -> Result<HtmlCanvasElement, WebAppError> {
+        let fresh = replace_canvas(canvas).unwrap_or_else(|| canvas.clone());
+        let cpu = init_cpu(&fresh)?;
+        *self = cpu;
+        Ok(fresh)
+    }
+
     /// Which backend is presenting frames.
     pub(crate) fn kind(&self) -> ActiveRenderer {
         match self {
@@ -85,7 +113,7 @@ impl WebPresenter {
     /// Resizes the presenter to `extent` in physical pixels.
     pub(crate) fn resize(&mut self, extent: PhysicalExtent) -> Result<(), WebAppError> {
         match self {
-            Self::WebGpu { renderer } => renderer
+            Self::WebGpu { renderer, .. } => renderer
                 .resize(extent)
                 .map_err(|error| WebAppError::Renderer(error.to_string())),
             Self::Cpu { .. } => Ok(()),
@@ -95,7 +123,7 @@ impl WebPresenter {
     /// Recreates a lost WebGPU surface on `canvas`.
     pub(crate) fn recreate(&mut self, canvas: HtmlCanvasElement) -> Result<(), WebAppError> {
         match self {
-            Self::WebGpu { renderer } => renderer
+            Self::WebGpu { renderer, .. } => renderer
                 .recreate(wgpu::SurfaceTarget::Canvas(canvas))
                 .map_err(|error| WebAppError::Renderer(error.to_string())),
             Self::Cpu { .. } => Ok(()),
@@ -105,7 +133,13 @@ impl WebPresenter {
     /// Renders and presents `scene` onto the canvas.
     pub(crate) fn present(&mut self, scene: DisplayList) -> Result<PresentOutcome, WebAppError> {
         match self {
-            Self::WebGpu { renderer } => {
+            Self::WebGpu {
+                renderer,
+                device_lost,
+            } => {
+                if device_lost.load(Ordering::Acquire) {
+                    return Ok(PresentOutcome::DeviceLost);
+                }
                 let frame = renderer
                     .render(scene, || {})
                     .map_err(|error| WebAppError::Renderer(error.to_string()))?;
@@ -149,10 +183,13 @@ fn browser_has_webgpu() -> bool {
 async fn init_webgpu(
     canvas: HtmlCanvasElement,
     extent: PhysicalExtent,
-) -> Result<Box<pert_ui_wgpu::Renderer>, WebAppError> {
+) -> Result<(Box<pert_ui_wgpu::Renderer>, Arc<AtomicBool>), WebAppError> {
+    let device_lost = Arc::new(AtomicBool::new(false));
+    let lost_flag = device_lost.clone();
     let target = wgpu::SurfaceTarget::Canvas(canvas);
-    let renderer = pert_ui_wgpu::Renderer::new_web(target, extent, |notice| match notice {
+    let renderer = pert_ui_wgpu::Renderer::new_web(target, extent, move |notice| match notice {
         Notice::Lost(message) => {
+            lost_flag.store(true, Ordering::Release);
             console::error_1(&JsValue::from_str(&format!(
                 "pert-ui-web: WebGPU device lost: {message}"
             )));
@@ -165,7 +202,7 @@ async fn init_webgpu(
     })
     .await
     .map_err(|error| WebAppError::Renderer(error.to_string()))?;
-    Ok(Box::new(renderer))
+    Ok((Box::new(renderer), device_lost))
 }
 
 fn init_cpu(canvas: &HtmlCanvasElement) -> Result<WebPresenter, WebAppError> {
@@ -184,7 +221,7 @@ fn init_cpu(canvas: &HtmlCanvasElement) -> Result<WebPresenter, WebAppError> {
 }
 
 /// Replaces `canvas` in its parent node with a shallow clone so a new rendering
-/// context type (2D) can be acquired after a failed WebGPU attempt.
+/// context type (2D) can be acquired after a failed or lost WebGPU context.
 fn replace_canvas(canvas: &HtmlCanvasElement) -> Option<HtmlCanvasElement> {
     let parent = canvas.parent_node()?;
     let cloned = canvas

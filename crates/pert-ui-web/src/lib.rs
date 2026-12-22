@@ -19,21 +19,22 @@ mod renderer;
 use clipboard::WebClipboard;
 use ime::WebIme;
 use pert_ui::host::{
-    CursorIcon, DisplayList, FontSource, FrameImage, HostIntegration, KeyAction, PhysicalExtent,
-    Point, PointerButton, PointerEvent, PointerKind, PresentationAction, PresentationStatus,
-    Runtime, Viewport, WindowError,
+    CommandKey, CommandKeyInput, CursorIcon, DisplayList, FontSource, FrameImage, HostIntegration,
+    KeyAction, KeyCode, Modifiers, PhysicalExtent, Point, PointerButton, PointerEvent, PointerKind,
+    PresentationAction, PresentationStatus, Runtime, Viewport, WindowError,
 };
 use renderer::{PresentOutcome, WebPresenter};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fmt,
     rc::{Rc, Weak},
     time::Duration,
 };
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{
-    CompositionEvent, EventTarget, FocusEvent, HtmlCanvasElement, HtmlElement, InputEvent,
-    KeyboardEvent, MediaQueryList, PointerEvent as DomPointerEvent, WheelEvent, console,
+    ClipboardEvent, CompositionEvent, EventTarget, FocusEvent, HtmlCanvasElement, HtmlElement,
+    InputEvent, KeyboardEvent, MediaQueryList, PointerEvent as DomPointerEvent, WheelEvent,
+    console,
 };
 
 /// Requested presentation backend for a [`WebApp`].
@@ -199,12 +200,13 @@ impl<S: 'static> WebApp<S> {
     }
 
     /// Initializes the renderer, mounts the UI tree into `canvas`, attaches
-    /// browser input, IME and DPI listeners, and draws the first frame.
+    /// browser input, IME, clipboard paste and DPI listeners, and draws the
+    /// first frame.
     ///
     /// Note: in [`RendererPreference::Auto`], if WebGPU initialization fails
-    /// after locking the canvas context type, the host replaces `canvas` in
-    /// its parent DOM node with a fresh clone before acquiring a Canvas 2D
-    /// context for the CPU fallback.
+    /// after locking the canvas context type — or if the WebGPU device is later
+    /// lost — the host replaces `canvas` in its parent DOM node with a fresh
+    /// clone before acquiring a Canvas 2D context for the CPU fallback.
     ///
     /// # Errors
     /// Returns [`WebAppError`] if the browser environment, renderer
@@ -212,7 +214,6 @@ impl<S: 'static> WebApp<S> {
     pub async fn mount(self, canvas: HtmlCanvasElement) -> Result<WebSession<S>, WebAppError> {
         let window = web_sys::window()
             .ok_or_else(|| WebAppError::Environment("window is unavailable".to_owned()))?;
-        let visible = window.document().is_none_or(|doc| !doc.hidden());
         let is_mac = keyboard::is_macos_browser(&window);
         if let Some(document) = window.document() {
             document.set_title(&self.title);
@@ -223,7 +224,9 @@ impl<S: 'static> WebApp<S> {
         let (mut presenter, canvas) =
             WebPresenter::new(canvas, initial_extent, self.renderer).await?;
 
-        // Re-measure after async WebGPU setup in case layout changed meanwhile.
+        // Re-check visibility and size AFTER awaiting async WebGPU setup so a
+        // tab transition or layout change during initialization is not missed.
+        let visible = window.document().is_none_or(|doc| !doc.hidden());
         let (viewport, extent) = measure_canvas(&window, &canvas)?;
         apply_canvas_buffer_size(&canvas, extent);
         if extent != initial_extent {
@@ -232,9 +235,10 @@ impl<S: 'static> WebApp<S> {
         let _ = canvas.set_attribute("tabindex", "0");
         let _ = canvas.focus();
 
-        let active_renderer = presenter.kind();
+        let active_renderer = Rc::new(Cell::new(presenter.kind()));
+        let clipboard = WebClipboard::new();
         let mut runtime = Runtime::with_fonts(self.fonts);
-        runtime.set_clipboard(WebClipboard::new())?;
+        runtime.set_clipboard(clipboard.clone())?;
         runtime.set_viewport(viewport)?;
         if !visible {
             runtime.set_window_visible(false)?;
@@ -245,14 +249,19 @@ impl<S: 'static> WebApp<S> {
         let ime_element = ime.element().cloned();
         let now_ms = performance_now(&window);
         let on_stats = Rc::new(RefCell::new(self.on_stats));
+        let pointer_captured = Rc::new(Cell::new(false));
         let state = Rc::new(RefCell::new(SessionState {
             window: window.clone(),
             canvas: canvas.clone(),
             runtime,
             app_state,
             presenter,
+            preference: self.renderer,
+            active_renderer: active_renderer.clone(),
+            clipboard,
             ime,
             is_mac,
+            pointer_captured: pointer_captured.clone(),
             on_frame: self.on_frame,
             has_active_work: self.has_active_work,
             on_stats,
@@ -269,10 +278,18 @@ impl<S: 'static> WebApp<S> {
             timeout_target_ms: None,
             timeout_closure: None,
             dpr_watcher: None,
+            listeners: Vec::new(),
             shutdown: false,
         }));
 
-        let listeners = attach_listeners(&canvas, ime_element.as_ref(), &window, &state)?;
+        let listeners = attach_listeners(
+            &canvas,
+            ime_element.as_ref(),
+            &window,
+            &pointer_captured,
+            &state,
+        )?;
+        state.borrow_mut().listeners = listeners;
         arm_dpr_watcher(&state);
         // Perform the initial flush and paint synchronously before returning.
         step_frame(&state);
@@ -280,7 +297,6 @@ impl<S: 'static> WebApp<S> {
         Ok(WebSession {
             active_renderer,
             state,
-            _listeners: listeners,
         })
     }
 }
@@ -291,16 +307,15 @@ impl<S: 'static> WebApp<S> {
 /// listeners and shuts down the underlying `Runtime`.
 #[must_use = "dropping a WebSession immediately shuts down the mounted web UI"]
 pub struct WebSession<S: 'static> {
-    active_renderer: ActiveRenderer,
+    active_renderer: Rc<Cell<ActiveRenderer>>,
     state: Rc<RefCell<SessionState<S>>>,
-    _listeners: Vec<ListenerGuard>,
 }
 
 impl<S: 'static> fmt::Debug for WebSession<S> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("WebSession")
-            .field("renderer", &self.active_renderer)
+            .field("renderer", &self.active_renderer())
             .finish_non_exhaustive()
     }
 }
@@ -308,8 +323,8 @@ impl<S: 'static> fmt::Debug for WebSession<S> {
 impl<S: 'static> WebSession<S> {
     /// Returns the presentation backend actively rendering this session.
     #[must_use]
-    pub const fn active_renderer(&self) -> ActiveRenderer {
-        self.active_renderer
+    pub fn active_renderer(&self) -> ActiveRenderer {
+        self.active_renderer.get()
     }
 
     /// Runs `f` with mutable access to the mounted [`Runtime`] and application
@@ -360,6 +375,7 @@ impl<S: 'static> Drop for WebSession<S> {
         session.shutdown = true;
         session.pending_scene = None;
         session.dpr_watcher = None;
+        session.listeners.clear();
         if let Some(id) = session.raf_id.take() {
             let _ = session.window.cancel_animation_frame(id);
         }
@@ -381,8 +397,12 @@ struct SessionState<S> {
     runtime: Runtime,
     app_state: S,
     presenter: WebPresenter,
+    preference: RendererPreference,
+    active_renderer: Rc<Cell<ActiveRenderer>>,
+    clipboard: WebClipboard,
     ime: WebIme,
     is_mac: bool,
+    pointer_captured: Rc<Cell<bool>>,
     on_frame: Option<FrameHook<S>>,
     has_active_work: Option<ActiveWorkFn<S>>,
     on_stats: Rc<RefCell<Option<StatsCallback>>>,
@@ -398,6 +418,7 @@ struct SessionState<S> {
     timeout_target_ms: Option<f64>,
     timeout_closure: Option<Closure<dyn FnMut()>>,
     dpr_watcher: Option<DprWatcher>,
+    listeners: Vec<ListenerGuard>,
     shutdown: bool,
 }
 
@@ -515,6 +536,7 @@ fn attach_listeners<S: 'static>(
     canvas: &HtmlCanvasElement,
     ime_input: Option<&web_sys::HtmlTextAreaElement>,
     window: &web_sys::Window,
+    pointer_captured: &Rc<Cell<bool>>,
     state: &Rc<RefCell<SessionState<S>>>,
 ) -> Result<Vec<ListenerGuard>, WebAppError> {
     let canvas_target: EventTarget = canvas.clone().into();
@@ -538,12 +560,13 @@ fn attach_listeners<S: 'static>(
     {
         let weak = Rc::downgrade(state);
         let canvas = canvas.clone();
+        let captured = pointer_captured.clone();
         guards.push(add_listener::<DomPointerEvent>(
             &canvas_target,
             "pointerdown",
             move |event| {
                 let Some(state) = weak.upgrade() else { return };
-                on_pointer_button(&state, &canvas, &event, true);
+                on_pointer_button(&state, &canvas, &captured, &event, true);
             },
         )?);
     }
@@ -552,12 +575,13 @@ fn attach_listeners<S: 'static>(
     {
         let weak = Rc::downgrade(state);
         let canvas = canvas.clone();
+        let captured = pointer_captured.clone();
         guards.push(add_listener::<DomPointerEvent>(
             &canvas_target,
             "pointerup",
             move |event| {
                 let Some(state) = weak.upgrade() else { return };
-                on_pointer_button(&state, &canvas, &event, false);
+                on_pointer_button(&state, &canvas, &captured, &event, false);
             },
         )?);
     }
@@ -578,14 +602,38 @@ fn attach_listeners<S: 'static>(
         )?);
     }
 
-    // Pointer cancel / lost pointer capture end active gestures cleanly.
-    for event_type in ["pointercancel", "lostpointercapture"] {
+    // Pointer cancel aborts active gestures cleanly.
+    {
         let weak = Rc::downgrade(state);
+        let captured = pointer_captured.clone();
         guards.push(add_listener::<DomPointerEvent>(
             &canvas_target,
-            event_type,
+            "pointercancel",
             move |event| {
                 if !event.is_primary() {
+                    return;
+                }
+                captured.set(false);
+                let Some(state) = weak.upgrade() else { return };
+                cancel_session_input(&state);
+            },
+        )?);
+    }
+
+    // Browsers emit `lostpointercapture` after every normal `pointerup`
+    // release; only cancel runtime input on UNEXPECTED capture loss while a
+    // drag/press is still active.
+    {
+        let weak = Rc::downgrade(state);
+        let captured = pointer_captured.clone();
+        guards.push(add_listener::<DomPointerEvent>(
+            &canvas_target,
+            "lostpointercapture",
+            move |event| {
+                if !event.is_primary() {
+                    return;
+                }
+                if !captured.replace(false) {
                     return;
                 }
                 let Some(state) = weak.upgrade() else { return };
@@ -649,6 +697,22 @@ fn attach_listeners<S: 'static>(
         )?);
     }
 
+    // External clipboard paste via browser `paste` event on window when focus
+    // is inside the canvas or hidden IME textarea.
+    {
+        let weak = Rc::downgrade(state);
+        let canvas_node: web_sys::Node = canvas.clone().into();
+        let ime_node: Option<web_sys::Node> = ime_input.map(|el| el.clone().into());
+        guards.push(add_listener::<ClipboardEvent>(
+            &window_target,
+            "paste",
+            move |event| {
+                let Some(state) = weak.upgrade() else { return };
+                on_paste(&state, &canvas_node, ime_node.as_ref(), &event);
+            },
+        )?);
+    }
+
     // Hidden IME textarea composition and mobile fallback input listeners.
     if let Some(input) = ime_input {
         let ime_target: EventTarget = input.clone().into();
@@ -698,8 +762,9 @@ fn attach_listeners<S: 'static>(
         }
     }
 
-    // Focus leaving both canvas and hidden IME textarea (or window blur) cancels
-    // active input cleanly without misfiring during internal canvas <-> IME focus hops.
+    // Focus leaving both canvas and hidden IME textarea (or window blur) runs
+    // the runtime's normal focus-loss path (`clear_focus`) so editors invoke
+    // `focus_lost` and save drafts, while ignoring internal canvas <-> IME hops.
     {
         let weak = Rc::downgrade(state);
         let canvas_node: web_sys::Node = canvas.clone().into();
@@ -719,7 +784,7 @@ fn attach_listeners<S: 'static>(
                     return;
                 }
                 let Some(state) = weak.upgrade() else { return };
-                cancel_session_input(&state);
+                blur_session_focus(&state);
             })?);
         }
     }
@@ -730,7 +795,7 @@ fn attach_listeners<S: 'static>(
             "blur",
             move |_event| {
                 let Some(state) = weak.upgrade() else { return };
-                cancel_session_input(&state);
+                blur_session_focus(&state);
             },
         )?);
     }
@@ -782,6 +847,26 @@ fn focus_after_borrow(target: Option<HtmlElement>) {
     }
 }
 
+fn blur_session_focus<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
+    {
+        let Ok(mut session) = state.try_borrow_mut() else {
+            return;
+        };
+        if session.shutdown {
+            return;
+        }
+        session.ime.reset();
+        session.pointer_captured.set(false);
+        let now = session.runtime_now();
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows (blur)", &error);
+        }
+        session.runtime.clear_focus();
+        session.sync_cursor();
+    }
+    schedule_if_needed(state);
+}
+
 fn cancel_session_input<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     {
         let Ok(mut session) = state.try_borrow_mut() else {
@@ -818,19 +903,27 @@ fn on_pointer_move<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &Dom
             return;
         }
         let now = session.runtime_now();
-        let _ = session.runtime.flush_windows(now);
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows (pointermove)", &error);
+        }
         let is_mac = session.is_mac;
         let mouse: &web_sys::MouseEvent = event.as_ref();
-        let _ = session
+        if let Err(error) = session
             .runtime
-            .native_modifiers(keyboard::pointer_modifiers(mouse, is_mac));
+            .native_modifiers(keyboard::pointer_modifiers(mouse, is_mac))
+        {
+            log_error("native_modifiers", &error);
+        }
         let Some(pos) = pointer_position(&session.canvas, mouse) else {
             return;
         };
         session.last_pointer = pos;
-        let _ = session
+        if let Err(error) = session
             .runtime
-            .pointer_input(PointerEvent::new(pos, PointerKind::Move));
+            .pointer_input(PointerEvent::new(pos, PointerKind::Move))
+        {
+            log_error("pointer_input (move)", &error);
+        }
         session.sync_cursor();
         session.sync_ime()
     };
@@ -841,18 +934,29 @@ fn on_pointer_move<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &Dom
 fn on_pointer_button<S: 'static>(
     state: &Rc<RefCell<SessionState<S>>>,
     canvas: &HtmlCanvasElement,
+    pointer_captured: &Rc<Cell<bool>>,
     event: &DomPointerEvent,
     pressed: bool,
 ) {
     if !event.is_primary() {
         return;
     }
-    // Focus and adjust capture BEFORE borrowing `SessionState` so any
-    // synchronous DOM focus/blur/capture event never hits a held RefCell borrow.
+    // Check whether the hidden IME textarea currently owns DOM focus without
+    // holding a mutable borrow across DOM focus/capture calls.
+    let ime_focused = state
+        .try_borrow()
+        .is_ok_and(|session| session.ime.has_dom_focus());
     if pressed {
-        let _ = canvas.focus();
-        let _ = canvas.set_pointer_capture(event.pointer_id());
+        if !ime_focused {
+            let _ = canvas.focus();
+        }
+        if canvas.set_pointer_capture(event.pointer_id()).is_ok() {
+            pointer_captured.set(true);
+        }
     } else if event.buttons() == 0 {
+        // Clear before releasing so the resulting `lostpointercapture` event
+        // is recognized as expected rather than an unexpected interruption.
+        pointer_captured.set(false);
         let _ = canvas.release_pointer_capture(event.pointer_id());
     }
     let focus_target = {
@@ -863,12 +967,17 @@ fn on_pointer_button<S: 'static>(
             return;
         }
         let now = session.runtime_now();
-        let _ = session.runtime.flush_windows(now);
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows (pointerbutton)", &error);
+        }
         let is_mac = session.is_mac;
         let mouse: &web_sys::MouseEvent = event.as_ref();
-        let _ = session
+        if let Err(error) = session
             .runtime
-            .native_modifiers(keyboard::pointer_modifiers(mouse, is_mac));
+            .native_modifiers(keyboard::pointer_modifiers(mouse, is_mac))
+        {
+            log_error("native_modifiers", &error);
+        }
         let pos = pointer_position(&session.canvas, mouse).unwrap_or(session.last_pointer);
         session.last_pointer = pos;
         let button = match mouse.button() {
@@ -903,11 +1012,16 @@ fn on_pointer_leave<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
             return;
         }
         let now = session.runtime_now();
-        let _ = session.runtime.flush_windows(now);
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows (pointerleave)", &error);
+        }
         let pos = session.last_pointer;
-        let _ = session
+        if let Err(error) = session
             .runtime
-            .pointer_input(PointerEvent::new(pos, PointerKind::Leave));
+            .pointer_input(PointerEvent::new(pos, PointerKind::Leave))
+        {
+            log_error("pointer_input (leave)", &error);
+        }
         session.sync_cursor();
     }
     schedule_if_needed(state);
@@ -923,12 +1037,17 @@ fn on_wheel<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &WheelEvent
             return;
         }
         let now = session.runtime_now();
-        let _ = session.runtime.flush_windows(now);
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows (wheel)", &error);
+        }
         let is_mac = session.is_mac;
         let mouse: &web_sys::MouseEvent = event.as_ref();
-        let _ = session
+        if let Err(error) = session
             .runtime
-            .native_modifiers(keyboard::pointer_modifiers(mouse, is_mac));
+            .native_modifiers(keyboard::pointer_modifiers(mouse, is_mac))
+        {
+            log_error("native_modifiers", &error);
+        }
         let pos = pointer_position(&session.canvas, mouse).unwrap_or(session.last_pointer);
         session.last_pointer = pos;
         let factor = match event.delta_mode() {
@@ -938,10 +1057,12 @@ fn on_wheel<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &WheelEvent
         };
         let dx = (event.delta_x() * factor) as f32;
         let dy = (event.delta_y() * factor) as f32;
-        if let Ok(delta) = Point::new(dx, dy) {
-            let _ = session
+        if let Ok(delta) = Point::new(dx, dy)
+            && let Err(error) = session
                 .runtime
-                .pointer_input(PointerEvent::new(pos, PointerKind::Scroll(delta)));
+                .pointer_input(PointerEvent::new(pos, PointerKind::Scroll(delta)))
+        {
+            log_error("pointer_input (scroll)", &error);
         }
         session.sync_cursor();
     }
@@ -957,13 +1078,22 @@ fn on_key<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &KeyboardEven
             return;
         }
         let is_mac = session.is_mac;
+        // Let the browser's `paste` event handle Primary+V so external system
+        // clipboard contents are loaded into `WebClipboard` before dispatch.
+        if pressed && !session.ime.composing && keyboard::is_primary_paste(event, is_mac) {
+            return;
+        }
         if pressed && !session.ime.composing && keyboard::should_prevent_default(event, is_mac) {
             event.prevent_default();
         }
         let now = session.runtime_now();
-        let _ = session.runtime.flush_windows(now);
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows (key)", &error);
+        }
         let mods = keyboard::modifiers(event, is_mac);
-        let _ = session.runtime.native_modifiers(mods);
+        if let Err(error) = session.runtime.native_modifiers(mods) {
+            log_error("native_modifiers", &error);
+        }
         let action = if pressed {
             if event.repeat() {
                 KeyAction::Repeat
@@ -995,6 +1125,80 @@ fn on_key<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &KeyboardEven
     schedule_if_needed(state);
 }
 
+fn on_paste<S: 'static>(
+    state: &Rc<RefCell<SessionState<S>>>,
+    canvas_node: &web_sys::Node,
+    ime_node: Option<&web_sys::Node>,
+    event: &ClipboardEvent,
+) {
+    // Only intercept paste when DOM focus belongs to this web session.
+    let active_in_session = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.active_element())
+        .is_some_and(|active| {
+            active.is_same_node(Some(canvas_node))
+                || ime_node.is_some_and(|ime| active.is_same_node(Some(ime)))
+        });
+    if !active_in_session {
+        return;
+    }
+    event.prevent_default();
+    let pasted = event
+        .clipboard_data()
+        .and_then(|data| data.get_data("text/plain").ok())
+        .filter(|text| !text.is_empty());
+    let focus_target = {
+        let Ok(mut session) = state.try_borrow_mut() else {
+            return;
+        };
+        if session.shutdown {
+            return;
+        }
+        if let Some(text) = pasted {
+            session.clipboard.set_from_paste(text);
+        }
+        let now = session.runtime_now();
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows (paste)", &error);
+        }
+        // Synthesize `Primary+V` press+release so every focused widget
+        // (TextField, TextArea, Document, Table, etc.) runs its own paste path.
+        let prev_mods = session.runtime.keyboard().modifiers();
+        let paste_mods = Modifiers {
+            control: true,
+            ..Modifiers::default()
+        };
+        if let Err(error) = session.runtime.native_modifiers(paste_mods) {
+            log_error("native_modifiers (paste)", &error);
+        }
+        let press = CommandKeyInput {
+            physical: KeyCode::KeyV,
+            action: KeyAction::Press,
+            base: Some(CommandKey::Character('v')),
+            logical: Some(CommandKey::Character('v')),
+            has_text: false,
+            composing: false,
+        };
+        let release = CommandKeyInput {
+            action: KeyAction::Release,
+            ..press
+        };
+        if let Err(error) = session.runtime.command_key_input(press) {
+            log_error("command_key_input (paste press)", &error);
+        }
+        if let Err(error) = session.runtime.command_key_input(release) {
+            log_error("command_key_input (paste release)", &error);
+        }
+        if let Err(error) = session.runtime.native_modifiers(prev_mods) {
+            log_error("native_modifiers (paste restore)", &error);
+        }
+        session.sync_cursor();
+        session.sync_ime()
+    };
+    focus_after_borrow(focus_target);
+    schedule_if_needed(state);
+}
+
 fn on_composition_start<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     if let Ok(mut session) = state.try_borrow_mut()
         && !session.shutdown
@@ -1013,7 +1217,9 @@ fn on_composition_update<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, data:
             return;
         }
         let now = session.runtime_now();
-        let _ = session.runtime.flush_windows(now);
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows (compositionupdate)", &error);
+        }
         let SessionState { runtime, ime, .. } = &mut *session;
         if let Err(error) = ime.composition_update(runtime, data) {
             log_error("ime.composition_update", &error);
@@ -1031,7 +1237,9 @@ fn on_composition_end<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, data: &s
             return;
         }
         let now = session.runtime_now();
-        let _ = session.runtime.flush_windows(now);
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows (compositionend)", &error);
+        }
         let SessionState { runtime, ime, .. } = &mut *session;
         if let Err(error) = ime.composition_end(runtime, data) {
             log_error("ime.composition_end", &error);
@@ -1051,7 +1259,9 @@ fn on_ime_fallback_input<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
             return;
         }
         let now = session.runtime_now();
-        let _ = session.runtime.flush_windows(now);
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows (input)", &error);
+        }
         let SessionState { runtime, ime, .. } = &mut *session;
         if let Err(error) = ime.fallback_input(runtime) {
             log_error("ime.fallback_input", &error);
@@ -1090,9 +1300,51 @@ fn handle_resize<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     request_raf(state);
 }
 
+/// Switches a session from a lost WebGPU context to CPU Canvas 2D rendering,
+/// rebinding DOM listeners to the replacement canvas element.
+fn recover_with_cpu_fallback<S: 'static>(
+    state: &Rc<RefCell<SessionState<S>>>,
+    scene: DisplayList,
+) -> bool {
+    let Ok(mut session) = state.try_borrow_mut() else {
+        return false;
+    };
+    if session.shutdown || session.preference == RendererPreference::WebGpu {
+        return false;
+    }
+    let old_canvas = session.canvas.clone();
+    match session.presenter.fallback_to_cpu(&old_canvas) {
+        Ok(fresh_canvas) => {
+            console::warn_1(&JsValue::from_str(
+                "pert-ui-web: WebGPU device lost; recovered by falling back to CPU rendering",
+            ));
+            let extent = scene.viewport().frame_extent();
+            apply_canvas_buffer_size(&fresh_canvas, extent);
+            let _ = fresh_canvas.set_attribute("tabindex", "0");
+            session.canvas = fresh_canvas.clone();
+            session.active_renderer.set(ActiveRenderer::Cpu);
+            let ime_input = session.ime.element().cloned();
+            let window = session.window.clone();
+            let captured = session.pointer_captured.clone();
+            if let Ok(listeners) =
+                attach_listeners(&fresh_canvas, ime_input.as_ref(), &window, &captured, state)
+            {
+                session.listeners = listeners;
+            }
+            session.pending_scene = Some(scene);
+            true
+        }
+        Err(error) => {
+            log_error("cpu fallback after device loss", &error);
+            false
+        }
+    }
+}
+
 fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     let mut emitted_stats: Option<(Rc<RefCell<Option<StatsCallback>>>, FrameStats)> = None;
     let mut retry_next_frame = false;
+    let mut lost_scene: Option<DisplayList> = None;
 
     let focus_target = {
         let Ok(mut session) = state.try_borrow_mut() else {
@@ -1168,10 +1420,14 @@ fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
                     let canvas = session.canvas.clone();
                     if let Err(error) = session.presenter.recreate(canvas) {
                         log_error("presenter.recreate", &error);
+                        lost_scene = Some(scene);
                     } else {
                         session.pending_scene = Some(scene);
                         retry_next_frame = true;
                     }
+                }
+                Ok(PresentOutcome::DeviceLost) => {
+                    lost_scene = Some(scene);
                 }
                 Ok(PresentOutcome::Occluded) => {}
                 Err(error) => log_error("present", &error),
@@ -1179,6 +1435,12 @@ fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
         }
         focus_target
     };
+
+    if let Some(scene) = lost_scene
+        && recover_with_cpu_fallback(state, scene)
+    {
+        retry_next_frame = true;
+    }
 
     focus_after_borrow(focus_target);
 
@@ -1224,7 +1486,9 @@ fn handle_presentation_requests<S>(session: &mut SessionState<S>) -> bool {
             }
             PresentationAction::Redock(_) => PresentationStatus::Failed(WindowError::Cancelled),
         };
-        let _ = request.complete(status);
+        if let Err(error) = request.complete(status) {
+            log_error("presentation_request.complete", &error);
+        }
     }
     true
 }

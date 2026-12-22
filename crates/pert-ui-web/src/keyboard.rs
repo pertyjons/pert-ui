@@ -19,15 +19,24 @@ pub(crate) fn is_macos_browser(window: &web_sys::Window) -> bool {
 
 /// Extracts `pert-ui` modifier state from a DOM keyboard event.
 ///
-/// On macOS browsers, `Cmd` (`metaKey`) is mapped to `control` so standard
-/// `KeyChord::primary(...)` bindings (which use `Control` on `wasm32`) respond
-/// to `Cmd+C`, `Cmd+V`, `Cmd+K`, `Cmd+Z`, etc.
+/// On macOS browsers, `Cmd` (`metaKey`) maps to `control` (which is
+/// `Modifiers::PRIMARY` on `wasm32`) and physical `Control` maps to
+/// `super_key`, keeping `Cmd` and `Ctrl` distinct while matching macOS
+/// shortcut expectations (`Cmd+C`, `Cmd+V`, `Cmd+K`, `Cmd+Z`).
 pub(crate) fn modifiers(event: &web_sys::KeyboardEvent, is_mac: bool) -> Modifiers {
     Modifiers {
         shift: event.shift_key(),
-        control: event.ctrl_key() || (is_mac && event.meta_key()),
+        control: if is_mac {
+            event.meta_key()
+        } else {
+            event.ctrl_key()
+        },
         alt: event.alt_key(),
-        super_key: !is_mac && event.meta_key(),
+        super_key: if is_mac {
+            event.ctrl_key()
+        } else {
+            event.meta_key()
+        },
     }
 }
 
@@ -35,10 +44,30 @@ pub(crate) fn modifiers(event: &web_sys::KeyboardEvent, is_mac: bool) -> Modifie
 pub(crate) fn pointer_modifiers(event: &web_sys::MouseEvent, is_mac: bool) -> Modifiers {
     Modifiers {
         shift: event.shift_key(),
-        control: event.ctrl_key() || (is_mac && event.meta_key()),
+        control: if is_mac {
+            event.meta_key()
+        } else {
+            event.ctrl_key()
+        },
         alt: event.alt_key(),
-        super_key: !is_mac && event.meta_key(),
+        super_key: if is_mac {
+            event.ctrl_key()
+        } else {
+            event.meta_key()
+        },
     }
+}
+
+/// Whether `event` is the platform's primary paste chord (`Cmd+V` on macOS,
+/// `Ctrl+V` elsewhere), which is handled through the browser's `paste` event
+/// so external system clipboard contents are admitted.
+pub(crate) fn is_primary_paste(event: &web_sys::KeyboardEvent, is_mac: bool) -> bool {
+    let primary = if is_mac {
+        event.meta_key() && !event.ctrl_key()
+    } else {
+        event.ctrl_key() && !event.meta_key()
+    };
+    primary && !event.alt_key() && !event.shift_key() && event.key().eq_ignore_ascii_case("v")
 }
 
 /// Translates a DOM `KeyboardEvent.code` physical key identifier.
@@ -263,6 +292,8 @@ pub(crate) fn should_prevent_default(event: &web_sys::KeyboardEvent, is_mac: boo
         {
             return false;
         }
+        // Leave paste (`v`) to the browser so the DOM `paste` event delivers
+        // external system clipboard contents before dispatching `Primary+V`.
         return matches!(
             lower.as_str(),
             "a" | "b"
@@ -271,7 +302,6 @@ pub(crate) fn should_prevent_default(event: &web_sys::KeyboardEvent, is_mac: boo
                 | "f"
                 | "k"
                 | "p"
-                | "v"
                 | "x"
                 | "y"
                 | "z"

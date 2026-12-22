@@ -7,14 +7,21 @@ script_dir="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$script_dir/../.." && pwd)"
 cd "$script_dir"
 
+expected_bindgen="0.2.130"
 if ! command -v wasm-bindgen >/dev/null 2>&1; then
     echo "error: wasm-bindgen CLI not found on PATH." >&2
-    echo "Install matching version: cargo install --locked wasm-bindgen-cli --version 0.2.130" >&2
+    echo "Install matching version: cargo install --locked wasm-bindgen-cli --version $expected_bindgen" >&2
+    exit 1
+fi
+actual_bindgen="$(wasm-bindgen --version | awk '{print $2}')"
+if [ "$actual_bindgen" != "$expected_bindgen" ]; then
+    echo "error: wasm-bindgen $actual_bindgen found, expected $expected_bindgen." >&2
+    echo "Install matching version: cargo install --locked wasm-bindgen-cli --version $expected_bindgen" >&2
     exit 1
 fi
 
 echo "==> Building pert-ui-web-gallery (wasm32-unknown-unknown, release)..."
-cargo build --target wasm32-unknown-unknown --release
+cargo build --locked --target wasm32-unknown-unknown --release
 
 wasm_file="target/wasm32-unknown-unknown/release/pert_ui_web_gallery.wasm"
 dist_dir="$script_dir/dist"

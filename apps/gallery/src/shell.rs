@@ -333,7 +333,7 @@ impl Component for Frame {
 }
 
 /// The mounted row of a page or category in the page list below `list`.
-#[cfg(any(test, feature = "native"))]
+#[cfg(feature = "native")]
 pub(crate) fn list_row(
     ui: &Runtime,
     list: &WidgetId,

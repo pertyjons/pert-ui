@@ -31,7 +31,7 @@ impl Source {
 }
 
 /// Both positions of two switches.
-#[cfg(test)]
+#[cfg(all(test, feature = "native"))]
 const SWITCHES: [[bool; 2]; 4] = [[false, false], [false, true], [true, false], [true, true]];
 
 /// The tile that the layouts arrange, as the listings make it.
@@ -103,7 +103,7 @@ impl ButtonOptions {
         }
         button.key("save")
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (icon, _) in ICON_PLACES {
@@ -239,7 +239,7 @@ impl OnOffOptions {
             _ => control!(Checkbox),
         }
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (control, _) in ON_OFF {
@@ -344,7 +344,7 @@ let choices = [
             _ => finish!(Select::new(ui, wave, choices)?),
         }
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (control, _) in CHOICES {
@@ -473,7 +473,7 @@ impl TextOptions {
             }
         }
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (kind, _) in TEXT_KINDS {
@@ -586,7 +586,7 @@ impl NumberOptions {
             _ => finish!(IntegerInput::new(whole).range(0, 10)?.step(1)?),
         }
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (kind, _) in NUMBER_KINDS {
@@ -725,7 +725,7 @@ let control = {component}::new(level)"
             _ => finish!(Knob::new(level).diameter(Length::from(112))),
         }
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (control, _) in DIALS {
@@ -833,7 +833,7 @@ impl ProgressOptions {
             _ => ProgressStatus::Idle,
         }
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (status, _) in STATUSES {
@@ -958,7 +958,7 @@ Container::new(text.key(\"message\"))
             .border_role(ColorRole::Outline)
             .key("narrow"))
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (style, _) in STYLES {
@@ -1123,7 +1123,7 @@ Container::new(items.key(\"items\"))
             .size_limits(SizeLimits::at_least(Size::from([0, 220])))
             .key("area")
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (container, _) in FLOWS {
@@ -1266,7 +1266,7 @@ Container::new(panes.key(\"panes\"))
             .preferred_size(Size::from([480, 220]))
             .key("area"))
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "native"))]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (axis, _) in AXES {
@@ -1316,7 +1316,7 @@ pub(crate) fn split(ui: &Runtime) -> Result<Element, RuntimeError> {
 }
 
 /// A workbench's code and what it shows, for one combination of its options.
-#[cfg(test)]
+#[cfg(all(test, feature = "native"))]
 pub(crate) struct Recipe {
     pub(crate) name: String,
     pub(crate) code: String,
@@ -1324,12 +1324,12 @@ pub(crate) struct Recipe {
     /// their own. Options without an effect on each other share their code.
     pub(crate) previews: Vec<Preview>,
 }
-#[cfg(test)]
+#[cfg(all(test, feature = "native"))]
 type Preview = Box<dyn Fn(&mut Runtime) -> Result<Element, crate::GalleryError>>;
 
 /// Every workbench's recipes: the combinations of its options. A layout's gap,
 /// which nothing else depends on, is only combined with the defaults.
-#[cfg(test)]
+#[cfg(all(test, feature = "native"))]
 pub(crate) fn recipes() -> Vec<Recipe> {
     fn named<T: Clone + 'static>(
         name: &str,

@@ -66,7 +66,7 @@ pub(crate) struct ReadyMade {
 
 impl ReadyMade {
     /// Replaces `theme`'s look in this theme's mode and switches to it.
-    #[cfg(any(test, feature = "native"))]
+    #[cfg(feature = "native")]
     pub(crate) fn install(&self, theme: &ThemeManager) -> Result<(), RuntimeError> {
         install(theme, self.mode, self.palette, self.finish.as_ref())
     }

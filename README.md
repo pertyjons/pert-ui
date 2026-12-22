@@ -2,12 +2,14 @@
 
 ![pert-ui logo](assets/brand/pert-ui-logo.svg)
 
-**Build a capable desktop and web UI without building the UI framework around it.**
+**Build a capable desktop UI (with experimental WebAssembly browser support) without building the UI framework around it.**
 
-> **Try it live in your browser:** Explore the interactive component gallery on
-> [**pert-ui Pages**](https://pertyjons.github.io/pert-ui/) (WebAssembly with
-> hardware WebGPU and automatic CPU fallback) — or see the
-> [web guide](docs/web-guide.md) to build your own browser UI with `pert-ui-web`.
+> **Try it in your browser:** Explore the interactive component gallery on
+> [**pert-ui Pages**](https://pertyjons.github.io/pert-ui/) (built from
+> [`apps/web-gallery`](apps/web-gallery/) using WebAssembly + WebGPU with
+> automatic CPU fallback; preview locally with `./apps/web-gallery/build.sh`
+> until published) — or see the [web guide](docs/web-guide.md) to build your
+> own browser UI with `pert-ui-web`.
 
 pert-ui is an opinionated Rust GUI library for dense, interactive applications.
 Its default path brings windows, layout, text, controls, input and rendering
