@@ -1,0 +1,406 @@
+//! Resizing, frame steps and their scheduling.
+
+use crate::{
+    ActiveRenderer, FrameStats, RendererPreference,
+    app::StatsCallback,
+    dom::{apply_canvas_buffer_size, log_error, measure_canvas, performance_now},
+    events::{attach_listeners, focus_after_borrow},
+    renderer::PresentOutcome,
+    session::SessionState,
+};
+use pert_ui::host::{
+    DisplayList, HostIntegration, PresentationAction, PresentationStatus, WindowError,
+};
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+    time::Duration,
+};
+use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use web_sys::{MediaQueryList, console};
+
+/// Watches `window.matchMedia("(resolution: {dpr}dppx)")` for monitor DPI and
+/// browser-zoom changes.
+pub(crate) struct DprWatcher {
+    media: MediaQueryList,
+    function: js_sys::Function,
+    _closure: Closure<dyn FnMut()>,
+}
+
+impl Drop for DprWatcher {
+    fn drop(&mut self) {
+        let _ = self
+            .media
+            .remove_event_listener_with_callback("change", &self.function);
+    }
+}
+
+pub(crate) fn arm_dpr_watcher<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
+    let Ok(mut session) = state.try_borrow_mut() else {
+        return;
+    };
+    if session.shutdown {
+        return;
+    }
+    session.dpr_watcher = None;
+    let dpr = session.window.device_pixel_ratio();
+    if !dpr.is_finite() || dpr <= 0.0 {
+        return;
+    }
+    let query = format!("(resolution: {dpr}dppx)");
+    let Ok(Some(media)) = session.window.match_media(&query) else {
+        return;
+    };
+    let weak = Rc::downgrade(state);
+    let closure = Closure::once(move || {
+        let Some(state) = weak.upgrade() else { return };
+        handle_resize(&state);
+        arm_dpr_watcher(&state);
+    });
+    let function: js_sys::Function = closure.as_ref().unchecked_ref::<js_sys::Function>().clone();
+    if media
+        .add_event_listener_with_callback("change", &function)
+        .is_ok()
+    {
+        session.dpr_watcher = Some(DprWatcher {
+            media,
+            function,
+            _closure: closure,
+        });
+    }
+}
+
+pub(crate) fn handle_resize<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
+    {
+        let Ok(mut session) = state.try_borrow_mut() else {
+            return;
+        };
+        if session.shutdown {
+            return;
+        }
+        let Ok((viewport, extent)) = measure_canvas(&session.window, &session.canvas) else {
+            return;
+        };
+        if session.canvas.width() == extent.width()
+            && session.canvas.height() == extent.height()
+            && session.runtime.viewport() == viewport
+        {
+            return;
+        }
+        apply_canvas_buffer_size(&session.canvas, extent);
+        if let Err(error) = session.presenter.resize(extent) {
+            log_error("presenter.resize", &error);
+        }
+        if let Err(error) = session.runtime.set_viewport(viewport) {
+            log_error("runtime.set_viewport", &error);
+        }
+    }
+    request_raf(state);
+}
+
+/// Switches a session from a lost WebGPU context to CPU Canvas 2D rendering,
+/// rebinding DOM listeners to the replacement canvas element.
+fn recover_with_cpu_fallback<S: 'static>(
+    state: &Rc<RefCell<SessionState<S>>>,
+    scene: DisplayList,
+) -> bool {
+    let Ok(mut session) = state.try_borrow_mut() else {
+        return false;
+    };
+    if session.shutdown || session.preference == RendererPreference::WebGpu {
+        return false;
+    }
+    let old_canvas = session.canvas.clone();
+    match session.presenter.fallback_to_cpu(&old_canvas) {
+        Ok(fresh_canvas) => {
+            console::warn_1(&JsValue::from_str(
+                "pert-ui-web: WebGPU device lost; recovered by falling back to CPU rendering",
+            ));
+            let extent = scene.viewport().frame_extent();
+            apply_canvas_buffer_size(&fresh_canvas, extent);
+            let _ = fresh_canvas.set_attribute("tabindex", "0");
+            session.canvas = fresh_canvas.clone();
+            session.active_renderer.set(ActiveRenderer::Cpu);
+            let ime_input = session.ime.element().cloned();
+            let window = session.window.clone();
+            let captured = session.pointer_captured.clone();
+            if let Ok(listeners) =
+                attach_listeners(&fresh_canvas, ime_input.as_ref(), &window, &captured, state)
+            {
+                session.listeners = listeners;
+            }
+            session.pending_scene = Some(scene);
+            true
+        }
+        Err(error) => {
+            log_error("cpu fallback after device loss", &error);
+            false
+        }
+    }
+}
+
+pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
+    let mut emitted_stats: Option<(Rc<RefCell<Option<StatsCallback>>>, FrameStats)> = None;
+    let mut retry_next_frame = false;
+    let mut lost_scene: Option<DisplayList> = None;
+
+    let focus_target = {
+        let Ok(mut session) = state.try_borrow_mut() else {
+            return;
+        };
+        if session.shutdown || !session.visible {
+            return;
+        }
+        let frame_start = performance_now(&session.window);
+        let delta_ms = (frame_start - session.last_tick_ms).clamp(0.0, 250.0);
+        session.last_tick_ms = frame_start;
+        let delta = Duration::from_secs_f64(delta_ms / 1000.0);
+        let now = session.runtime_now();
+
+        {
+            let SessionState {
+                runtime,
+                app_state,
+                on_frame,
+                ..
+            } = &mut *session;
+            if let Some(hook) = on_frame.as_mut() {
+                hook(runtime, app_state, delta);
+            }
+        }
+
+        if let Err(error) = session.runtime.flush_windows(now) {
+            log_error("flush_windows", &error);
+        }
+        if handle_presentation_requests(&mut session)
+            && let Err(error) = session.runtime.flush_windows(now)
+        {
+            log_error("flush_windows (post-presentation)", &error);
+        }
+        session.sync_cursor();
+        let focus_target = session.sync_ime();
+
+        let scene = if session.runtime.needs_paint() {
+            session.pending_scene = None;
+            match session.runtime.paint() {
+                Ok(scene) => Some(scene),
+                Err(error) => {
+                    log_error("paint", &error);
+                    None
+                }
+            }
+        } else {
+            session.pending_scene.take()
+        };
+
+        if let Some(scene) = scene {
+            let extent = scene.viewport().frame_extent();
+            let scale = scene.viewport().scale();
+            let render_start = performance_now(&session.window);
+            match session.presenter.present(scene.clone()) {
+                Ok(PresentOutcome::Presented) => {
+                    let render_end = performance_now(&session.window);
+                    let stats = FrameStats {
+                        renderer: session.presenter.kind(),
+                        frame_ms: (render_end - frame_start).max(0.0),
+                        render_ms: (render_end - render_start).max(0.0),
+                        width: extent.width(),
+                        height: extent.height(),
+                        scale,
+                    };
+                    emitted_stats = Some((session.on_stats.clone(), stats));
+                }
+                Ok(PresentOutcome::Retry) => {
+                    session.pending_scene = Some(scene);
+                    retry_next_frame = true;
+                }
+                Ok(PresentOutcome::Recreate) => {
+                    let canvas = session.canvas.clone();
+                    if let Err(error) = session.presenter.recreate(canvas) {
+                        log_error("presenter.recreate", &error);
+                        lost_scene = Some(scene);
+                    } else {
+                        session.pending_scene = Some(scene);
+                        retry_next_frame = true;
+                    }
+                }
+                Ok(PresentOutcome::DeviceLost) => {
+                    lost_scene = Some(scene);
+                }
+                Ok(PresentOutcome::Occluded) => {}
+                Err(error) => log_error("present", &error),
+            }
+        }
+        focus_target
+    };
+
+    if let Some(scene) = lost_scene
+        && recover_with_cpu_fallback(state, scene)
+    {
+        retry_next_frame = true;
+    }
+
+    focus_after_borrow(focus_target);
+
+    // Invoke user stats callback AFTER releasing the `SessionState` borrow to
+    // prevent RefCell re-entrancy panics if the callback queries `WebSession`.
+    if let Some((callback_slot, stats)) = emitted_stats
+        && let Ok(mut slot) = callback_slot.try_borrow_mut()
+        && let Some(callback) = slot.as_mut()
+    {
+        callback(stats);
+    }
+
+    if retry_next_frame {
+        request_raf(state);
+    } else {
+        schedule_if_needed(state);
+    }
+}
+
+/// Processes queued presentation requests; returns `true` if any were handled.
+fn handle_presentation_requests<S>(session: &mut SessionState<S>) -> bool {
+    let Ok(requests) = session.runtime.take_presentation_requests() else {
+        return false;
+    };
+    if requests.is_empty() {
+        return false;
+    }
+    let primary = session.runtime.primary_window();
+    for request in requests {
+        let status = match request.action() {
+            PresentationAction::Detach { .. } => PresentationStatus::Failed(WindowError::Creation(
+                "Separate OS windows are disabled in the browser.".into(),
+            )),
+            PresentationAction::Retitle { title, .. } => {
+                if let Some(document) = session.window.document() {
+                    document.set_title(title);
+                }
+                PresentationStatus::Presented(primary.clone())
+            }
+            PresentationAction::Close(_) => PresentationStatus::CloseRejected,
+            PresentationAction::Activate(window) => {
+                PresentationStatus::ActivationUnsupported(window.clone())
+            }
+            PresentationAction::Redock(_) => PresentationStatus::Failed(WindowError::Cancelled),
+        };
+        if let Err(error) = request.complete(status) {
+            log_error("presentation_request.complete", &error);
+        }
+    }
+    true
+}
+
+pub(crate) fn schedule_if_needed<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
+    let (needs_raf, target_ms) = {
+        let Ok(session) = state.try_borrow() else {
+            return;
+        };
+        if session.shutdown || !session.visible {
+            return;
+        }
+        let external_active = session
+            .has_active_work
+            .as_ref()
+            .is_some_and(|predicate| predicate(&session.runtime, &session.app_state));
+        if session.runtime.needs_paint()
+            || session.pending_scene.is_some()
+            || session.runtime.has_command_requests()
+            || session.runtime.has_presentation_requests()
+            || external_active
+        {
+            (true, None)
+        } else if let Some(deadline) = session.runtime.application_deadline() {
+            let now = session.runtime_now();
+            if deadline <= now {
+                (true, None)
+            } else {
+                let remaining = deadline.saturating_sub(now);
+                let target = performance_now(&session.window) + remaining.as_secs_f64() * 1000.0;
+                (false, Some(target))
+            }
+        } else {
+            (false, None)
+        }
+    };
+
+    if needs_raf {
+        request_raf(state);
+    } else if let Some(target) = target_ms {
+        schedule_timeout(state, target);
+    }
+}
+
+pub(crate) fn request_raf<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
+    let Ok(mut session) = state.try_borrow_mut() else {
+        return;
+    };
+    if session.shutdown || !session.visible || session.raf_id.is_some() {
+        return;
+    }
+    if let Some(id) = session.timeout_id.take() {
+        session.window.clear_timeout_with_handle(id);
+        session.timeout_target_ms = None;
+        session.timeout_closure = None;
+    }
+    let weak: Weak<RefCell<SessionState<S>>> = Rc::downgrade(state);
+    let closure = Closure::once(move |_timestamp: f64| {
+        let Some(state) = weak.upgrade() else { return };
+        if let Ok(mut session) = state.try_borrow_mut() {
+            session.raf_id = None;
+            session.raf_closure = None;
+        }
+        step_frame(&state);
+    });
+    if let Ok(id) = session
+        .window
+        .request_animation_frame(closure.as_ref().unchecked_ref())
+    {
+        session.raf_id = Some(id);
+        session.raf_closure = Some(closure);
+    }
+}
+
+fn schedule_timeout<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, target_ms: f64) {
+    let Ok(mut session) = state.try_borrow_mut() else {
+        return;
+    };
+    if session.shutdown || !session.visible || session.raf_id.is_some() {
+        return;
+    }
+    // Keep an already-armed timer if it fires at or before the newly requested deadline.
+    if let Some(existing) = session.timeout_target_ms
+        && existing <= target_ms + 1.0
+    {
+        return;
+    }
+    if let Some(id) = session.timeout_id.take() {
+        session.window.clear_timeout_with_handle(id);
+        session.timeout_target_ms = None;
+        session.timeout_closure = None;
+    }
+    let delay_ms = (target_ms - performance_now(&session.window))
+        .ceil()
+        .clamp(1.0, f64::from(i32::MAX)) as i32;
+    let weak: Weak<RefCell<SessionState<S>>> = Rc::downgrade(state);
+    let closure = Closure::once(move || {
+        let Some(state) = weak.upgrade() else { return };
+        if let Ok(mut session) = state.try_borrow_mut() {
+            session.timeout_id = None;
+            session.timeout_target_ms = None;
+            session.timeout_closure = None;
+        }
+        request_raf(&state);
+    });
+    if let Ok(id) = session
+        .window
+        .set_timeout_with_callback_and_timeout_and_arguments_0(
+            closure.as_ref().unchecked_ref(),
+            delay_ms,
+        )
+    {
+        session.timeout_id = Some(id);
+        session.timeout_target_ms = Some(target_ms);
+        session.timeout_closure = Some(closure);
+    }
+}
