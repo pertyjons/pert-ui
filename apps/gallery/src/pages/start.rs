@@ -9,6 +9,7 @@ use pert_ui::component::*;
 use pert_ui::prelude::*;
 
 mod artwork;
+mod intro;
 use artwork::Illustration;
 
 const SOURCE: &str = include_str!("start.rs");
@@ -66,7 +67,7 @@ const GOALS: &[(Illustration, &str, &str, &[Page])] = &[
     ),
 ];
 
-pub(crate) fn welcome(places: &GalleryHistory) -> Result<Element, RuntimeError> {
+pub(crate) fn welcome(ui: &Runtime, places: &GalleryHistory) -> Result<Element, RuntimeError> {
     let mut cards = Vec::new();
     for &(art, title, about, pages) in GOALS {
         let links = pages.iter().filter_map(|&target| {
@@ -106,6 +107,7 @@ pub(crate) fn welcome(places: &GalleryHistory) -> Result<Element, RuntimeError> 
         );
     }
     let goals = Column::new([
+        intro::banner(ui)?,
         Label::new("What do you want to build?")
             .style(TextStyle::Heading)
             .key("goals-title"),

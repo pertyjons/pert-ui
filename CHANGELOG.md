@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added an animated tube scroller to the gallery Welcome page with a static
+  title for reduced motion.
+
 - Added experimental WebAssembly browser support:
   - Added `pert_ui_wgpu::Renderer::new_web` (`wasm32` only) targeting WebGPU
     with sRGB `view_formats` over linear browser canvas swapchains and

@@ -56,7 +56,10 @@ Compare them with the peak meter above it.
 ## Finding your way
 
 **Start here** is for a first visit. *Welcome* asks what you want to build and
-leads to the pages that show it. *Compose a view* shades changed lines and
+leads to the pages that show it. A tube scroller above the cards starts
+automatically and stops requesting frames when out of view. Select
+**Settings › Motion › Reduced** for a still star field and PERT-UI title.
+*Compose a view* shades changed lines and
 marks them in the margin as you switch steps. *Give it state* compares APIs
 by use case under **Which one do I use?** In *Build your own*, change the
 star rating and step through the methods to see how each one contributes

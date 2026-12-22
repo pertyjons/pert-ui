@@ -3,6 +3,7 @@
 //! share stay in `crate::gallery`.
 pub(crate) mod animation;
 pub(crate) mod bench;
+mod bitmap_font;
 pub(crate) mod chips;
 pub(crate) mod controls;
 pub(crate) mod data;

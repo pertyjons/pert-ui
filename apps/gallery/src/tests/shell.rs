@@ -66,7 +66,11 @@ fn every_gallery_page_paints_at_desktop_and_narrow_fractional_scale() {
                 "page {key}: {:?}",
                 ui.validation_report().issues
             );
-            assert!(ui.next_deadline().is_none(), "idle page {key}");
+            assert_eq!(
+                ui.next_deadline().is_some(),
+                key == "welcome",
+                "animation on {key}"
+            );
         }
     }
 }

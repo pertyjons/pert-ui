@@ -299,7 +299,7 @@ impl Gallery {
             for entry in category.pages {
                 use crate::catalogue::Page;
                 let content = match entry.page {
-                    Page::Welcome => crate::pages::start::welcome(&places)?,
+                    Page::Welcome => crate::pages::start::welcome(ui, &places)?,
                     Page::Compose => crate::pages::start::compose(ui)?,
                     Page::Remember => crate::pages::start::remember(ui)?,
                     Page::Build => crate::pages::start::build(ui)?,
@@ -492,7 +492,10 @@ impl Gallery {
         *guarded_view.borrow_mut() = Some(view_of(ui, &root, "guarded-view")?);
         navigation_targets.resolve(ui, &root)?;
         places.start(ui, &root)?;
-        ui.focus_next(FocusDirection::Forward)?;
+        // Revealing focus before the native viewport exists can scroll past the intro.
+        if ui.viewport().width() > 0. && ui.viewport().height() > 0. {
+            ui.focus_next(FocusDirection::Forward)?;
+        }
         Ok(root)
     }
 }

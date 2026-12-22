@@ -244,3 +244,38 @@ fn welcome_link_opens_a_still_wave_and_only_the_playing_preview_ticks() {
     open(&mut ui, &root, "welcome");
     assert!(ui.next_deadline().is_none());
 }
+
+#[test]
+fn welcome_scroll_starts_without_input_and_respects_motion_and_visibility() {
+    fn banner(ui: &mut Runtime) -> Vec<u8> {
+        ui.paint()
+            .unwrap()
+            .images()
+            .iter()
+            .find(|image| image.height() == 96 && image.width() > 320)
+            .unwrap()
+            .pixels()
+            .to_vec()
+    }
+    let (mut ui, root) = mounted();
+    let first = banner(&mut ui);
+    let frame = ui.flush(Duration::from_millis(50)).unwrap();
+    assert_eq!(frame.components_updated, 1);
+    assert!(first != banner(&mut ui));
+    ui.ui_settings()
+        .set_motion(pert_ui::MotionPreference::Reduced)
+        .unwrap();
+    settle(&mut ui);
+    assert!(ui.next_deadline().is_none());
+    let still = banner(&mut ui);
+    ui.flush(ui.now() + Duration::from_secs(1)).unwrap();
+    assert!(still == banner(&mut ui));
+    ui.ui_settings()
+        .set_motion(pert_ui::MotionPreference::Full)
+        .unwrap();
+    settle(&mut ui);
+    assert!(ui.next_deadline().is_some());
+    assert!(first == banner(&mut ui));
+    open(&mut ui, &root, "layout");
+    assert!(ui.next_deadline().is_none());
+}
