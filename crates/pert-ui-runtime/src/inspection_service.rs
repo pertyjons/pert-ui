@@ -621,23 +621,34 @@ impl<T> Pending<T> {
     /// capture, from the host rendering the frame after it. There, take the
     /// reply with [`Self::try_reply`] after the flush that serves the request
     /// (and for a capture after the host has served it), which reports
-    /// [`WaitError::Timeout`] instead of blocking if it has not arrived.
+    /// [`WaitError::Timeout`] instead of blocking if it has not arrived. On
+    /// single-threaded `wasm32` targets this never blocks and behaves like
+    /// [`Self::try_reply`].
     ///
     /// # Errors
-    /// [`WaitError::Cancelled`] when the service or runtime closed first, and
-    /// [`WaitError::Taken`] when the reply was already taken.
+    /// [`WaitError::Cancelled`] when the service or runtime closed first,
+    /// [`WaitError::Taken`] when the reply was already taken, and on `wasm32`
+    /// [`WaitError::Timeout`] when no reply is ready yet.
     pub fn wait(self) -> Result<InspectionReply<T>, WaitError> {
-        let mut guard = self.slot.lock();
-        loop {
-            match Slot::take(&mut guard) {
-                Err(WaitError::Timeout) => {
-                    guard = self
-                        .slot
-                        .ready
-                        .wait(guard)
-                        .unwrap_or_else(PoisonError::into_inner);
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut guard = self.slot.lock();
+            Slot::take(&mut guard)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut guard = self.slot.lock();
+            loop {
+                match Slot::take(&mut guard) {
+                    Err(WaitError::Timeout) => {
+                        guard = self
+                            .slot
+                            .ready
+                            .wait(guard)
+                            .unwrap_or_else(PoisonError::into_inner);
+                    }
+                    outcome => return outcome,
                 }
-                outcome => return outcome,
             }
         }
     }
@@ -645,29 +656,40 @@ impl<T> Pending<T> {
     /// Blocks for at most `timeout`. On [`WaitError::Timeout`] the request
     /// stays queued and this value can be waited for again; the timeout does
     /// not withdraw it. A timeout too large to represent waits without bound.
+    /// On single-threaded `wasm32` targets this checks immediately without
+    /// blocking.
     ///
     /// # Errors
     /// [`WaitError::Timeout`], [`WaitError::Cancelled`] or [`WaitError::Taken`].
     pub fn wait_timeout(&self, timeout: Duration) -> Result<InspectionReply<T>, WaitError> {
-        let started = std::time::Instant::now();
-        let mut guard = self.slot.lock();
-        loop {
-            match Slot::take(&mut guard) {
-                Err(WaitError::Timeout) => {
-                    let Some(remaining) = timeout.checked_sub(started.elapsed()) else {
-                        return Err(WaitError::Timeout);
-                    };
-                    if remaining.is_zero() {
-                        return Err(WaitError::Timeout);
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = timeout;
+            let mut guard = self.slot.lock();
+            Slot::take(&mut guard)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let started = std::time::Instant::now();
+            let mut guard = self.slot.lock();
+            loop {
+                match Slot::take(&mut guard) {
+                    Err(WaitError::Timeout) => {
+                        let Some(remaining) = timeout.checked_sub(started.elapsed()) else {
+                            return Err(WaitError::Timeout);
+                        };
+                        if remaining.is_zero() {
+                            return Err(WaitError::Timeout);
+                        }
+                        guard = self
+                            .slot
+                            .ready
+                            .wait_timeout(guard, remaining)
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .0;
                     }
-                    guard = self
-                        .slot
-                        .ready
-                        .wait_timeout(guard, remaining)
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .0;
+                    outcome => return outcome,
                 }
-                outcome => return outcome,
             }
         }
     }

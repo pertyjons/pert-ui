@@ -15,8 +15,10 @@ include = ["/src/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 [dependencies]
 pert-ui-scene.workspace = true
 thiserror.workspace = true
-pollster.workspace = true
 wgpu = { workspace = true, features = ["std", "wgsl"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 wgpu = { workspace = true, features = ["vulkan"] }
@@ -24,6 +26,8 @@ wgpu = { workspace = true, features = ["vulkan"] }
 wgpu = { workspace = true, features = ["dx12"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { workspace = true, features = ["metal"] }
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { workspace = true, features = ["webgpu"] }
 
 [dev-dependencies]
 # The CPU renderer, Noto reference fonts and runtime, for unit tests and the CPU/GPU parity check.
