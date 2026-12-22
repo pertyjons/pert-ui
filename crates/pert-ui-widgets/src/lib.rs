@@ -37,157 +37,113 @@ macro_rules! description_debug {
 #[doc(no_inline)]
 pub use pert_ui_runtime::*;
 
-mod badged;
-pub use badged::Badged;
-mod support;
-pub(crate) use support::Caption;
-
-mod axis_mapping;
-pub use axis_mapping::AxisMapping;
-mod breadcrumb;
-pub use breadcrumb::{Breadcrumb, BreadcrumbSegment};
-mod chip;
-pub use chip::Chip;
-mod choice_controls;
-pub use choice_controls::{
-    Checkbox, Choice, ChoiceGroup, InlineChoice, RadioGroup, SegmentedControl, Toggle,
-};
-mod collapsible;
-pub use collapsible::{Accordion, Collapsible, ExpandMode, ExpansionChange, Section};
-mod collection_filter;
-pub use collection_filter::{
-    CollectionFilter, FilterCounts, FilterMatcher, FilterOutcome, FilterTarget, HiddenActive,
-    ListFilter,
-};
-mod color_picker;
-pub use color_picker::ColorPicker;
-mod color_swatch;
-pub use color_swatch::ColorSwatch;
-mod command_palette;
-pub use command_palette::{
-    CommandMatcher, CommandPalette, CommandPaletteController, CommandPaletteStatus,
-};
-mod containers;
-pub use containers::{Align, Column, ColumnMinimum, Container, Grid, Justify, Row, Track, Wrap};
-mod control_binding;
+mod collections;
 mod controls;
-pub use controls::{Button, Label};
-mod described;
-pub use described::{Dynamic, Each, Show};
-mod dialog;
-pub use dialog::{AlertDialog, Dialog, DialogController, DialogOutcome, DialogStatus};
-mod field_status;
-pub use field_status::{Field, FieldHandle, FieldStatus, FormFields, FormSummary};
-mod file_browser;
-pub use file_browser::{
+mod files;
+mod layout;
+mod navigation;
+mod overlays;
+mod shared;
+mod text;
+mod windows;
+
+pub use controls::badged::Badged;
+pub(crate) use shared::caption::Caption;
+
+pub use collections::collection_filter::{CollectionFilter, FilterTarget, ListFilter};
+pub use collections::filtering::{FilterCounts, FilterMatcher, FilterOutcome, HiddenActive};
+pub use collections::list_drag::{ListDragItems, ListDrop, ListDropPosition};
+pub use collections::list_selection::{ListSelection, ListSelectionChange, SelectionMode};
+pub use collections::list_source::{ListItems, ListSource};
+pub use collections::property_grid::{Property, PropertyGrid};
+pub use collections::rows::{DataSource, DataTreeError};
+pub use collections::sort::SortDirection;
+pub use collections::table::{
+    CellEdit, CellEditEnd, CellEditEndReason, EnterAdvance, Table, TableCellPosition,
+    TableCellRange, TableColumn, TableController, TableItems, TableSort, TableSource,
+};
+pub use collections::tree::{Tree, TreeController, TreeItems, TreeSource};
+pub use collections::virtual_axis::{RevealAlignment, VirtualAxis};
+pub use collections::virtual_list::{
+    ListController, ListDropMark, ListDropPlacement, ListDropPoint, ListFollow, ListScroll,
+    RowHeight, VirtualList,
+};
+pub use controls::button::Button;
+pub use controls::chip::Chip;
+pub use controls::choice::{Choice, ChoiceGroup};
+pub use controls::choice_controls::{Checkbox, InlineChoice, RadioGroup, SegmentedControl, Toggle};
+pub use controls::color_picker::ColorPicker;
+pub use controls::color_swatch::ColorSwatch;
+pub use controls::image::{Image, ImageFit};
+pub use controls::inline_controls::{InlineReadout, InlineToggle};
+pub use controls::label::Label;
+pub use controls::link::{Link, LinkUnderline};
+pub use controls::live_widgets::{LevelMeter, Trace};
+pub use controls::multi_select::{MultiSelect, MultiSelectCommit};
+pub use controls::numeric_controls::{
+    DragControl, DragFace, DragFaceState, DragValue, InlineSlider, Slider,
+};
+pub use controls::progress::{ProgressBar, ProgressStatus, Spinner};
+pub use controls::select::{InlineSelect, Select};
+pub use files::browser::{
     CurrentListing, DirectoryEntry, DirectoryRequest, DirectoryResponse, EntryColumn, EntryKind,
     EntryList, EntrySort, FileBrowser, FileBrowserController, FileBrowserError, LinkTarget,
     ListingDelivery, ListingError, ListingErrorKind, list_directory,
 };
-mod file_dialog;
-pub use file_dialog::{
+pub use files::dialog::{
     FileDialog, FileDialogController, FileDialogError, FileDialogFailure, FileDialogMemory,
     FileDialogMemoryError, FileDialogMode, FileDialogOutcome, FileDialogRequest,
     FileDialogSelection, FileDialogStatus, FileFilter, FileOperation, FileOperationError,
     FileOperationErrorKind, FileOperationRequest, FileOperationResponse, FilePlace,
     OperationDelivery,
 };
-mod form;
-pub use form::Form;
-mod geometry_report;
-mod history_navigator;
-pub use history_navigator::{HistoryButtons, HistoryNavigator};
-mod image;
-pub use image::{Image, ImageFit};
-mod inline_controls;
-pub use inline_controls::{InlineReadout, InlineToggle};
-mod link;
-pub use link::{Link, LinkUnderline};
-mod list_drag;
-pub use list_drag::{ListDragItems, ListDrop, ListDropPosition};
-mod list_selection;
-pub use list_selection::{ListSelection, ListSelectionChange, SelectionMode};
-mod live_widgets;
-pub use live_widgets::{LevelMeter, Trace};
-mod manipulation;
-pub use manipulation::{EdgeScroll, ResizeHandle, SnapGuides};
-mod menu;
-pub use menu::{ContextMenu, ContextMenuController, Menu, MenuItem, SubmenuOpening};
-mod menu_bar;
-pub use menu_bar::MenuBar;
-mod multi_select;
-pub use multi_select::{MultiSelect, MultiSelectCommit};
-mod navigation_history;
-pub use navigation_history::{HistoryEntry, HistoryEntryId, HistorySnapshot, NavigationHistory};
-mod notifications;
-pub use notifications::{Banner, Toast, ToastController, ToastHost, ToastReceipt, ToastStatus};
-mod number_format;
-pub use number_format::{NumberFormat, NumberLocale, NumberLocaleError};
-mod numeric_controls;
-pub use numeric_controls::{DragControl, DragFace, DragFaceState, DragValue, InlineSlider, Slider};
-mod popover;
-pub use popover::{DragTooltip, PartTooltip, Popover, Tooltip};
-mod progress;
-pub use progress::{ProgressBar, ProgressStatus, Spinner};
-mod property_grid;
-pub use property_grid::{Property, PropertyGrid};
-mod quick_pick;
-pub use quick_pick::{
+pub use layout::collapsible::{Accordion, Collapsible, ExpandMode, ExpansionChange, Section};
+pub use layout::container::Container;
+pub use layout::described::{Dynamic, Each, Show};
+pub use layout::flow::{Align, Column, Justify, Row, Wrap};
+pub use layout::grid::{ColumnMinimum, Grid, Track};
+pub use layout::region_layout::{RegionEdge, RegionLayout};
+pub use layout::split::{SplitAxis, SplitPane, SplitRule, SplitSizing};
+pub use layout::tabs::{Tab, Tabs};
+pub use layout::toolbar::{ToolGroup, Toolbar, ToolbarOverflow};
+pub use layout::views::{Divider, Group, ScrollArea, ScrollAxes, View};
+pub use layout::zoom_view::{ScaleLimits, WheelGesture, ZoomController, ZoomView};
+pub use navigation::breadcrumb::{Breadcrumb, BreadcrumbSegment};
+pub use navigation::history::{HistoryEntry, HistoryEntryId, HistorySnapshot, NavigationHistory};
+pub use navigation::history_navigator::{HistoryButtons, HistoryNavigator};
+pub use overlays::command_palette::{
+    CommandMatcher, CommandPalette, CommandPaletteController, CommandPaletteStatus,
+};
+pub use overlays::dialog::{AlertDialog, Dialog, DialogController, DialogOutcome, DialogStatus};
+pub use overlays::menu::{ContextMenu, ContextMenuController, Menu, MenuItem};
+pub use overlays::menu_bar::MenuBar;
+pub use overlays::notifications::{
+    Banner, Toast, ToastController, ToastHost, ToastReceipt, ToastStatus,
+};
+pub use overlays::option_list::SubmenuOpening;
+pub use overlays::popover::{DragTooltip, PartTooltip, Popover, Tooltip};
+pub use overlays::quick_pick::{
     PickChoice, PickItem, PickMatcher, PickPending, PickStatus, QuickPick, QuickPickController,
 };
-mod region_layout;
-pub use region_layout::{RegionEdge, RegionLayout};
-mod resize_grip;
-mod rows;
-pub use rows::{DataSource, DataTreeError};
-mod scrollbar;
-pub use scrollbar::{ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics};
-mod select;
-pub use select::{InlineSelect, Select};
-mod selectable_text;
-pub use selectable_text::SelectableText;
-mod sort;
-pub use sort::SortDirection;
-mod split;
-pub use split::{SplitAxis, SplitPane, SplitRule, SplitSizing};
-mod table;
-pub use table::{
-    CellEdit, CellEditEnd, CellEditEndReason, EnterAdvance, Table, TableCellPosition,
-    TableCellRange, TableColumn, TableController, TableItems, TableSort, TableSource,
-};
-mod tabs;
-pub use tabs::{Tab, Tabs};
-mod text_fields;
-pub use text_fields::{
+pub use shared::axis_mapping::AxisMapping;
+pub use shared::manipulation::{EdgeScroll, ResizeHandle, SnapGuides};
+pub use shared::number_format::{NumberFormat, NumberLocale, NumberLocaleError};
+pub use shared::scrollbar::{ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics};
+pub use text::field_status::{Field, FieldHandle, FieldStatus, FormFields, FormSummary};
+pub use text::form::Form;
+pub use text::selectable_text::SelectableText;
+pub use text::text_fields::{
     DecimalInput, DraftAlign, DraftEditor, DraftEditorController, DraftSelection, InlineDecimal,
     InlineInteger, InlineText, InputRejection, IntegerInput, SearchField, SearchKey, TextArea,
     TextClipboardMenu, TextField,
 };
-mod tool_windows;
-pub use tool_windows::{
+pub use windows::layer::{
+    FloatingWindow, WindowCloseAction, WindowController, WindowLayer, WindowPlacement, WindowStatus,
+};
+pub use windows::tool_windows::{
     EdgeMode, Expansion, StripeGroup, ToolEdge, ToolWindow, ToolWindowChange, ToolWindowChangeKind,
     ToolWindowController, ToolWindowLayout, ToolWindowMode,
 };
-mod toolbar;
-pub use toolbar::{ToolGroup, Toolbar, ToolbarOverflow};
-mod tree;
-pub use tree::{Tree, TreeController, TreeItems, TreeSource};
-mod views;
-pub use views::{Divider, Group, ScrollArea, ScrollAxes, View};
-mod virtual_axis;
-pub use virtual_axis::{RevealAlignment, VirtualAxis};
-mod virtual_list;
-pub use virtual_list::{
-    ListController, ListDropMark, ListDropPlacement, ListDropPoint, ListFollow, ListItems,
-    ListScroll, ListSource, RowHeight, VirtualList,
-};
-mod window_titles;
-mod windows;
-pub use windows::{
-    FloatingWindow, WindowCloseAction, WindowController, WindowLayer, WindowPlacement, WindowStatus,
-};
-mod zoom_view;
-pub use zoom_view::{ScaleLimits, WheelGesture, ZoomController, ZoomView};
 
 /// The names an application's first program writes, for
 /// `use pert_ui_widgets::prelude::*`.

@@ -15,6 +15,16 @@ before changing a component family:
 - Draft editing, forms and table cell edits:
   [text and draft editing](../../docs/contracts/text-drafts.md)
 
+## Source layout
+
+- Families have a directory each: `layout/`, `controls/`, `text/`,
+  `collections/`, `overlays/`, `windows/`, `navigation/` and `files/`. The
+  crate root re-exports every public name; module paths are private.
+- What several families use belongs in `shared/`, which depends on no family.
+  Modules have no dependency cycles: when two would need each other, move the
+  common part to `shared/` or to a module of its own, as `option_list` serves
+  both menus and `Select`.
+
 ## Component API conventions
 
 - Required state owners lead constructor arguments. Choice controls select

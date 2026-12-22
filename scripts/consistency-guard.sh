@@ -98,7 +98,7 @@ check_allowlist \
     '$C.metric(MetricRole::ControlPaddingY) * 2.0' \
     -- \
     "$runtime_src/painting/control_box.rs" \
-    "$widgets_src/select.rs"
+    "$widgets_src/overlays/option_list.rs"
 
 # 2. No new direct FocusRing references outside the shared focus primitives,
 #    border-replacing controls, thin divider marks and theme table.
@@ -109,15 +109,13 @@ check_allowlist \
     -- \
     "$runtime_src/painting/shapes.rs" \
     "$runtime_src/painting/shapes/tests.rs" \
-    "$widgets_src/choice_controls.rs" \
-    "$widgets_src/controls.rs" \
-    "$widgets_src/link.rs" \
-    "$widgets_src/chip.rs" \
-    "$widgets_src/select.rs" \
-    "$widgets_src/select/paint_failure_tests.rs" \
-    "$widgets_src/split.rs" \
-    "$widgets_src/tool_windows/divider.rs" \
-    "$widgets_src/property_grid.rs" \
+    "$widgets_src/shared/chrome.rs" \
+    "$widgets_src/controls/link.rs" \
+    "$widgets_src/controls/chip.rs" \
+    "$widgets_src/controls/select/paint_failure_tests.rs" \
+    "$widgets_src/layout/split.rs" \
+    "$widgets_src/windows/tool_windows/divider.rs" \
+    "$widgets_src/collections/property_grid.rs" \
     "$runtime_src/theme/palette.rs"
 
 # Inner contrast strokes are opt-in artwork. Shared controls and examples
@@ -141,13 +139,12 @@ check_allowlist \
     'crate::ColorRole::OnButton' \
     -- \
     "$runtime_src/painting/control_box.rs" \
-    "$widgets_src/controls.rs" \
-    "$widgets_src/notifications.rs" \
-    "$widgets_src/select.rs" \
-    "$widgets_src/multi_select.rs" \
-    "$widgets_src/text_fields.rs" \
-    "$widgets_src/text_fields/search.rs" \
-    "$widgets_src/text_fields/inline.rs" \
+    "$widgets_src/overlays/notifications.rs" \
+    "$widgets_src/controls/select/anchor.rs" \
+    "$widgets_src/controls/multi_select.rs" \
+    "$widgets_src/text/text_fields/view.rs" \
+    "$widgets_src/text/text_fields/search.rs" \
+    "$widgets_src/text/text_fields/inline.rs" \
     "$runtime_src/theme/palette.rs"
 
 # 4. No new ad-hoc Shadow::new(...) elevation literals in runtime/widget components

@@ -54,7 +54,7 @@ the fader convention and test default, endpoint and duplicate marks at
 small sizes. An update should only repaint. No snapping, extra hit regions
 or new layout. Skip a slider builder until a horizontal use case needs it.
 
-[`NumericControl`](../../crates/pert-ui-widgets/src/numeric_controls.rs) reads the
+[`NumericControl`](../../crates/pert-ui-widgets/src/controls/numeric_controls.rs) reads the
 snapshot and paints preview or base. Its `DragFaceState` supplies the snapped
 and default positions to custom faces. The [gallery](../../apps/gallery/src/pages/controls.rs)
 already toggles an effective overlay. Try a target of 60 and a measured
@@ -80,7 +80,7 @@ A warning can be painted without changing the mapping. A narrower working
 range that fills the entire dial also changes how motion maps to values.
 
 1. Give the parameter a valid domain of 0–120 and a preferred interval
-   of 0–100. Bind [`InlineDecimal`](../../crates/pert-ui-widgets/src/text_fields/number_inputs.rs)
+   of 0–100. Bind [`InlineDecimal`](../../crates/pert-ui-widgets/src/text/text_fields/number_inputs.rs)
    to the same parameter. Enter 110. Preserve the canonical 110 through
    formatting, inspection, a press without motion and cancellation. Reject
    121. Repeat below a preferred lower bound and with a stepped integer.
@@ -112,7 +112,7 @@ still only one authoritative domain. See the [draft contract](../../docs/contrac
 The [native adapter](../../crates/pert-ui/src/platform.rs) converts lines
 to 40 logical pixels per line and physical pixels by viewport scale before
 dispatching `Scroll(Point)`. The widget cannot identify the device from
-this event. The [numeric controls](../../crates/pert-ui-widgets/src/numeric_controls.rs)
+this event. The [numeric controls](../../crates/pert-ui-widgets/src/controls/numeric_controls.rs)
 step once per eligible nonzero vertical event while focused. Preserve that
 focus requirement in both trials. A wheel over an unfocused control should
 still scroll its parent. A focused number editor can
@@ -129,7 +129,7 @@ verify arithmetic alone. Keep this experiment outside the default controls.
 
 ### 12 — Decorations
 
-[`Container`](../../crates/pert-ui-widgets/src/containers.rs) already provides
+[`Container`](../../crates/pert-ui-widgets/src/layout/container.rs) already provides
 padding and styling. [`paint_foreground` and `hit_test_foreground`](../../crates/pert-ui-runtime/src/runtime.rs)
 let a wrapper paint over its child and optionally intercept hits. Start
 with a passive mark inside the allocation. Compare two corner marks on
@@ -158,7 +158,7 @@ both endpoints and the active part. Reuse `DragTooltip` for feedback.
 
 ### 14 — Peak level or latest reading?
 
-[`LevelMeter`](../../crates/pert-ui-widgets/src/live_widgets.rs) folds peaks
+[`LevelMeter`](../../crates/pert-ui-widgets/src/controls/live_widgets.rs) folds peaks
 over retained arrivals and can hold a peak marker. A quiet connected source
 retains its last level. A disconnected source returns to a muted default.
 The [live mixer](../../examples/live-mixer/src/main.rs) exercises the existing path.

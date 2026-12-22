@@ -356,7 +356,7 @@ Page keys work with `--page`.
 - The [shadow editor](../../apps/gallery/src/pages/shadow_editor.rs) already
   pairs options with the preview. Images compares fit modes. Gradients opens
   on Horizon. The theme editor includes glyph tiles and a live sample.
-- The [tool stripe](../../crates/pert-ui-widgets/src/tool_windows/stripe.rs)
+- The [tool stripe](../../crates/pert-ui-widgets/src/windows/tool_windows/stripe.rs)
   supplies delayed help for unnamed buttons. The Debug overlay page already
   has its own mode selector and changes the explanation with the sample.
 

@@ -12,7 +12,7 @@ help: the trait `EachItem` is implemented for `pert_ui::Element`
   | impl EachItem for Element {}
   | ^^^^^^^^^^^^^^^^^^^^^^^^^
 note: required by a bound in `pert_ui::Each::<T>::new`
- --> $WORKSPACE/crates/pert-ui-widgets/src/described.rs
+ --> $WORKSPACE/crates/pert-ui-widgets/src/layout/described.rs
   |
   | impl<T: Clone + 'static> Each<T> {
 ...

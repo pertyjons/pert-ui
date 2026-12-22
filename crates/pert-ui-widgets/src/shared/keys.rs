@@ -1,0 +1,88 @@
+//! Keyboard and pointer conventions shared by controls.
+
+use pert_ui_runtime::{InputOutcome, KeyCode, Modifiers, PointerButton, PointerKind};
+
+/// Coarse, normal and fine normalized steps for keyboard-driven value controls.
+pub(crate) const VALUE_STEP: f32 = 0.01;
+pub(crate) const VALUE_FINE_STEP: f32 = 0.001;
+pub(crate) const VALUE_PAGE_STEP: f32 = 0.1;
+
+/// Whether a key event reaching an activatable control belongs to it.
+pub(crate) fn key_result(code: KeyCode, armed: bool, modifiers: Modifiers) -> InputOutcome {
+    if armed || (code != KeyCode::Escape && modifiers == Modifiers::default()) {
+        InputOutcome::Handled
+    } else {
+        InputOutcome::Ignored
+    }
+}
+
+/// Whether a navigation key with `modifiers` steps a value control: plain or
+/// with Shift, the fine step. Control, Alt and Super chords belong to command
+/// bindings.
+pub(crate) fn steps_with(modifiers: Modifiers) -> bool {
+    !modifiers.control && !modifiers.alt && !modifiers.super_key
+}
+
+/// The arrow a divider's resize key acts as, and whether it is the coarse
+/// page step.
+pub(crate) fn divider_key(code: KeyCode, sideways: bool) -> (KeyCode, bool) {
+    match (code, sideways) {
+        (KeyCode::PageUp, true) => (KeyCode::ArrowLeft, true),
+        (KeyCode::PageDown, true) => (KeyCode::ArrowRight, true),
+        (KeyCode::PageUp, false) => (KeyCode::ArrowUp, true),
+        (KeyCode::PageDown, false) => (KeyCode::ArrowDown, true),
+        _ => (code, false),
+    }
+}
+
+/// Whether a divider handles its resize key with these modifiers.
+pub(crate) fn divider_chord(coarse: bool, modifiers: Modifiers) -> bool {
+    steps_with(modifiers) && !(coarse && modifiers.shift)
+}
+
+/// Logical pixels one key press moves a divider.
+pub(crate) fn divider_step(coarse: bool, modifiers: Modifiers) -> f32 {
+    if coarse {
+        32.0
+    } else if modifiers.shift {
+        1.0
+    } else {
+        8.0
+    }
+}
+
+/// The index one place after or before `current` in a short closed set of
+/// `len` items, wrapping past either end. `len` must not be zero.
+pub(crate) fn wrapping_step(current: usize, len: usize, forward: bool) -> usize {
+    if forward {
+        (current + 1) % len
+    } else {
+        (current + len - 1) % len
+    }
+}
+
+/// Whether `modifiers` are Alt alone, the documented reorder chord of lists,
+/// trees, tables and tabs.
+pub(crate) fn alt_only(modifiers: Modifiers) -> bool {
+    modifiers.alt && !modifiers.shift && !modifiers.control && !modifiers.super_key
+}
+
+/// Whether `code` is one of the keys [`pert_ui_runtime::ActivationState::keyboard`] handles.
+pub(crate) fn activation_key(code: KeyCode) -> bool {
+    matches!(code, KeyCode::Enter | KeyCode::Space | KeyCode::Escape)
+}
+
+/// Whether a pointer event reaching an enabled activatable control belongs to it.
+pub(crate) const fn pointer_result(kind: PointerKind) -> InputOutcome {
+    if matches!(
+        kind,
+        PointerKind::Press(PointerButton::Primary)
+            | PointerKind::Release(PointerButton::Primary)
+            | PointerKind::Move
+            | PointerKind::Leave
+    ) {
+        InputOutcome::Handled
+    } else {
+        InputOutcome::Ignored
+    }
+}

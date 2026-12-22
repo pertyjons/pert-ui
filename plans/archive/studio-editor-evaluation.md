@@ -89,10 +89,10 @@ the validation targets (`examples/diagram-editor`, `examples/interval-editor`,
 #### #8. Controlled `InlineToggle` — done (`bool` only)
 
 - **Current code:** `Checkbox::controlled` and `Toggle::controlled` in
-  [choice_controls.rs](../../crates/pert-ui-widgets/src/choice_controls.rs) use
+  [choice_controls.rs](../../crates/pert-ui-widgets/src/controls/choice_controls.rs) use
   `control_binding::Controlled(bool)` in
-  [control_binding.rs](../../crates/pert-ui-widgets/src/control_binding.rs).
-  [inline_controls.rs](../../crates/pert-ui-widgets/src/inline_controls.rs) already
+  [control_binding.rs](../../crates/pert-ui-widgets/src/shared/control_binding.rs).
+  [inline_controls.rs](../../crates/pert-ui-widgets/src/controls/inline_controls.rs) already
   uses the same `Rc<dyn ValueBinding<bool>>` seam.
 - **Contract boundary:** Per [contracts.md](../../docs/contracts/data-ownership.md#controlled-controls),
   a controlled control's displayed value changes *only* through redescription. Adding
@@ -121,7 +121,7 @@ for small complementary operations and the order of the probes.
 - **Current code:** The library already has `ActivationState`
   ([activation.rs](../../crates/pert-ui-runtime/src/input/activation.rs)), `ClickCounter`,
   `DRAG_THRESHOLD`, public `ScrollbarGeometry`/`ScrollbarGrab`
-  ([scrollbar.rs](../../crates/pert-ui-widgets/src/scrollbar.rs)), and internal drags in
+  ([scrollbar.rs](../../crates/pert-ui-widgets/src/shared/scrollbar.rs)), and internal drags in
   `SplitPane`, `Table` dividers and `ColorPicker`. Both editors use `DRAG_THRESHOLD`.
   The diagram canvas does not use `Permission`. The
   [interval editor](../../examples/interval-editor/src/main.rs)
@@ -142,7 +142,7 @@ for small complementary operations and the order of the probes.
 
 ##### #2. Live value feedback during drags
 
-**Result.** [`DragTooltip`](../../crates/pert-ui-widgets/src/popover/drag.rs)
+**Result.** [`DragTooltip`](../../crates/pert-ui-widgets/src/overlays/popover/drag.rs)
 shares the existing tooltip surface, panel and placement. The gallery
 replaces its manual panel with this helper. It exercises both a fixed
 point and a moving pointer. The owner still handles Escape and capture.
@@ -153,7 +153,7 @@ point and a moving pointer. The owner still handles Escape and capture.
   therefore already show a `SurfaceKind::Tooltip` child on the first drag move and
   position it with `ArrangeContext::set_help_anchor`.
 - **Actual gaps in current code:**
-  1. `PartTooltip` ([popover.rs](../../crates/pert-ui-widgets/src/popover.rs)) enforces
+  1. `PartTooltip` ([popover.rs](../../crates/pert-ui-widgets/src/overlays/popover.rs)) enforces
      a 500 ms `HelpTimer` and hides help while `busy == true`.
   2. **Escape interception:** [commands.rs](../../crates/pert-ui-runtime/src/runtime/commands.rs)
      lets shown `SurfaceKind::Tooltip` consume an unmodified `Escape` *before* the
@@ -187,7 +187,7 @@ point and a moving pointer. The owner still handles Escape and capture.
 
 - **Current code:** `AUTOSCROLL_ZONE`, `AUTOSCROLL_STEP` and `AUTOSCROLL_INTERVAL`
   are already shared constants from
-  [virtual_list.rs](../../crates/pert-ui-widgets/src/virtual_list.rs). Three widgets
+  [virtual_list.rs](../../crates/pert-ui-widgets/src/collections/virtual_list.rs). Three widgets
   (`VirtualList`, `Table`, `tool_windows/stripe`) repeat the depth ramp while `Tabs`
   uses constant speed, and all four tick *only* while `cx.drag_active()` (drag and
   drop).
@@ -200,7 +200,7 @@ point and a moving pointer. The owner still handles Escape and capture.
 ##### #4. Rectangular selection (marquee)
 
 - **Current code:** [examples/diagram-editor/src/canvas.rs](../../examples/diagram-editor/src/canvas.rs)
-  implements a local rubber band; [list_selection.rs](../../crates/pert-ui-widgets/src/list_selection.rs)
+  implements a local rubber band; [list_selection.rs](../../crates/pert-ui-widgets/src/collections/list_selection.rs)
   covers ordered 1D collections only.
 - **Action:** Probe alongside #1 and #3 in two consumers. Because the core is a
   normalized rectangle, an overlap/containment check and a set operation, retain it
@@ -212,7 +212,7 @@ point and a moving pointer. The owner still handles Escape and capture.
 
 #### #7. Numeric controls — split into four independent items
 
-`DragControl` ([numeric_controls.rs](../../crates/pert-ui-widgets/src/numeric_controls.rs))
+`DragControl` ([numeric_controls.rs](../../crates/pert-ui-widgets/src/controls/numeric_controls.rs))
 uses one normalized position from `ParameterSpec` across dragging, keyboard steps,
 wheel steps, painting and inspection. Meanwhile,
 [parameter_binding.rs](../../crates/pert-ui-runtime/src/parameter_binding.rs) already
@@ -253,7 +253,7 @@ that may lie outside the editable domain.
 #### #14. Meter extensions
 
 - **Current code:** `LevelMeter` in
-  [live_widgets.rs](../../crates/pert-ui-widgets/src/live_widgets.rs) stays intentionally
+  [live_widgets.rs](../../crates/pert-ui-widgets/src/controls/live_widgets.rs) stays intentionally
   minimal.
 - **Domain boundary:** Threshold bands (`ColorRole` ranges), reference marks and a
   secondary reading are general telemetry concepts (temperature, CPU load, battery).
@@ -264,8 +264,8 @@ that may lie outside the editable domain.
 
 ### Phase 2B — Major tracks requiring separate scoped designs (per `follow-ups.md`)
 
-1. **#9. Table editing** ([table.rs](../../crates/pert-ui-widgets/src/table.rs),
-   [table/editing.rs](../../crates/pert-ui-widgets/src/table/editing.rs)):
+1. **#9. Table editing** ([table.rs](../../crates/pert-ui-widgets/src/collections/table.rs),
+   [table/editing.rs](../../crates/pert-ui-widgets/src/collections/table/editing.rs)):
    - **9a implemented:** `Table::enter_advance` shares Tab traversal or stays
      in one column, using the edited key after sorting. List, tree and table
      controllers share `set_row_markers`. The gallery demonstrates both.
@@ -331,7 +331,7 @@ that may lie outside the editable domain.
   `Bool(bool)`. An indeterminate `Checkbox` therefore requires a versioned inspection
   schema change and a defined rule for what activating a mixed checkbox proposes.
   Probe in a multi-object inspector first; keep `PropertyGrid`
-  ([property_grid.rs](../../crates/pert-ui-widgets/src/property_grid.rs)) model-free.
+  ([property_grid.rs](../../crates/pert-ui-widgets/src/collections/property_grid.rs)) model-free.
 - **#20. Overview navigator (minimap).** The [overview probe](editor-primitives.md#overview-probe)
   is complete. In the [gallery](../../apps/gallery/src/pages/layout/composition.rs),
   two `ViewTransform`s map the sheet and visible rectangle. Click to center,
@@ -394,7 +394,7 @@ Keep the traits for indexed or generated collections, where a
 linear reverse lookup would lose the benefit of the application's index.
 
 - **Current code:** Every small list implements `ListItems`
-  ([virtual_list.rs](../../crates/pert-ui-widgets/src/virtual_list.rs)) with the same
+  ([virtual_list.rs](../../crates/pert-ui-widgets/src/collections/virtual_list.rs)) with the same
   `len`, `key`, `build` and `text` over a vector, as the diagram editor's `Outline` and
   several gallery lists do.
 - **Action:** Try an adapter built from the items, a key function and a row function,

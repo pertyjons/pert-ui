@@ -49,9 +49,9 @@ Press at (16, 464), flush, then release at the same point.
   pointer and the same incarnation.
 - [Pointer dispatch](../crates/pert-ui-runtime/src/runtime/pointer.rs) already
   focuses the nearest focusable target without scrolling. The primary press
-  in [stripe.rs](../crates/pert-ui-widgets/src/tool_windows/stripe.rs) queues
+  in [stripe.rs](../crates/pert-ui-widgets/src/windows/tool_windows/stripe.rs) queues
   explicit focus again. That path reveals the whole oversized stripe to
-  [ScrollArea](../crates/pert-ui-widgets/src/views.rs).
+  [ScrollArea](../crates/pert-ui-widgets/src/layout/views.rs).
 - With just that extra request temporarily removed, the top stayed at −420
   and the tool opened. The temporary test and existing stripe audits passed
   together with `cargo test --locked -p pert-ui --no-default-features --test audit audit_tool_stripe`.
@@ -84,7 +84,7 @@ repeated gallery changes before claiming a speedup.
 
 ### Grid contrast
 
-[ZoomView](../crates/pert-ui-widgets/src/zoom_view.rs) already maps grid
+[ZoomView](../crates/pert-ui-widgets/src/layout/zoom_view.rs) already maps grid
 spacing and draws one physical pixel using `ColorRole::Outline`. Prefer
 `grid_opacity(Opacity)` over another global theme role. Default to opaque,
 scale the resolved color's alpha and skip a zero-opacity grid. Keep spacing,
@@ -96,7 +96,7 @@ if changing hue becomes a separate requirement.
 
 ### Mounted rows
 
-[VirtualList](../crates/pert-ui-widgets/src/virtual_list.rs) already exposes
+[VirtualList](../crates/pert-ui-widgets/src/collections/virtual_list.rs) already exposes
 `mounted` in inspection. Tests can use `Runtime::children`. A reactive label
 in [the gallery](../apps/gallery/src/pages/data.rs) currently needs
 `CountedRow`, `MountCount` and `MountReport`. Recommend
@@ -133,7 +133,7 @@ operation without the optional pack.
 Replace the [matrix's mirror parameter](../apps/gallery/src/pages/matrix.rs)
 with the existing parameter and a local restriction. Follow the choice
 controls' `editable(impl Into<Permission>)` and `read_only()` convention in
-[numeric_controls.rs](../crates/pert-ui-widgets/src/numeric_controls.rs)
+[numeric_controls.rs](../crates/pert-ui-widgets/src/controls/numeric_controls.rs)
 and forward it through the extras `drag_widget!` wrappers. Combine repeated
 permissions and replace them on redescription. Keep availability, faults,
 authority and enablement checks. A reachable, enabled control is editable
@@ -149,10 +149,10 @@ real-time delivery path.
 
 ### File browser
 
-[FileBrowser::parts](../crates/pert-ui-widgets/src/file_browser/view.rs)
+[FileBrowser::parts](../crates/pert-ui-widgets/src/files/browser/view.rs)
 places `bar/filter` above both panes. The optional folder filter belongs to
 the left tree. First expose `FileBrowser::sizing(SplitSizing)` and forward
-it to [SplitPane](../crates/pert-ui-widgets/src/split.rs). Keep equal shares
+it to [SplitPane](../crates/pert-ui-widgets/src/layout/split.rs). Keep equal shares
 by default. Use `SplitSizing::first` for a logical width or `ratio` for a
 proportion. Rebuild parts on sizing changes even without a folder filter.
 The current reconciliation returns early in that case. An unchanged rule
