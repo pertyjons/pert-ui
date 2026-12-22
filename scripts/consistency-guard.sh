@@ -108,11 +108,13 @@ check_allowlist \
     'crate::ColorRole::FocusRing' \
     -- \
     "$runtime_src/shapes.rs" \
+    "$runtime_src/shapes/tests.rs" \
     "$widgets_src/choice_controls.rs" \
     "$widgets_src/controls.rs" \
     "$widgets_src/link.rs" \
     "$widgets_src/chip.rs" \
     "$widgets_src/select.rs" \
+    "$widgets_src/select/paint_failure_tests.rs" \
     "$widgets_src/split.rs" \
     "$widgets_src/tool_windows/divider.rs" \
     "$widgets_src/property_grid.rs" \
@@ -149,13 +151,14 @@ check_allowlist \
     "$runtime_src/runtime/theme.rs"
 
 # 4. No new ad-hoc Shadow::new(...) elevation literals in runtime/widget components
-#    outside Shadow's own definition module (`Shadow::POPUP`/`DIALOG`).
+#    outside Shadow's own definition module (`Shadow::POPUP`/`DIALOG`) and its tests.
 check_allowlist \
     "shared-box-shadow-presets" \
     'Shadow::new($$$)' \
     'crate::Shadow::new($$$)' \
     -- \
-    "$scene_src/shapes/shadow.rs"
+    "$scene_src/shapes/shadow.rs" \
+    "$scene_src/shapes/shadow/tests.rs"
 
 # run_inline_rule <rule-yaml> <paths...>
 # Prints matching files; fails immediately on ast-grep error.
