@@ -10,7 +10,8 @@ const MESSAGE: &str = concat!(
     "Hook a knob up to a signal and watch the meters dance. ",
     "Draw your own controls with the same tools we use for ours. ",
     "One gallery, on the desktop and in your browser... ",
-    "Greetings to Sunbuzz and Icepic! Keep the scene alive! ***",
+    "Greetings to Sunbuzz and Icepic! ",
+    "Thanx to Budwizer for testing on Mac! Keep the scene alive! ***",
 );
 
 pub(super) fn banner(ui: &Runtime) -> Result<Element, RuntimeError> {
