@@ -1,7 +1,11 @@
 //! Profiling, development validation and the debug overlay.
 
-use super::{Runtime, error::RuntimeError, flush::FlushReport, node::WidgetId, overlay};
-use std::rc::{Rc, Weak};
+use super::{Runtime, error::RuntimeError, node::WidgetId};
+#[cfg(debug_assertions)]
+use super::{flush::FlushReport, overlay};
+use std::rc::Rc;
+#[cfg(debug_assertions)]
+use std::rc::Weak;
 
 impl Runtime {
     pub(super) fn profile_target(

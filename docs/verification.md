@@ -279,14 +279,21 @@ same Fedora 45 GNOME/Wayland setup with rustc 1.100.0. All entries applied
 and the restored document matched the saved capture. The check did not
 report the adapter.
 
-The latest full run passed **all 19 checks** of `cargo run --locked -p
+The latest full run, on 2026-12-22 at 6ec8a5a7 (0.3.190), passed **all 20
+checks** of `cargo run --locked -p pert-ui-native-checks`, the clipboard check
+and the workspace restart included: Fedora 45, kernel 7.3.9-300.fc45.x86_64,
+GNOME Shell 51.2 on Wayland, Intel UHD Graphics 770 (ADL-S GT1) with Mesa
+26.3.2 on Vulkan, rustc 1.100.0, winit 0.30.13 and wgpu 31.0.1. Both
+interaction checks passed their 43 steps.
+
+An earlier full run passed **all 19 checks** of `cargo run --locked -p
 pert-ui-native-checks` on 2026-11-05 at 9655e56 (0.3.101): Fedora 44, kernel
 7.2.15-200.fc44.x86_64, GNOME Shell and Mutter 50.6 on Wayland, Intel UHD
 Graphics 770 (ADL-S GT1) with Mesa 26.2.6 on Vulkan, rustc 1.99.1, winit
 0.30.13 and wgpu 30.0.1, the clipboard check and the workspace restart
 included. Earlier runs also used an Intel Iris Xe (RPL-P) and an Intel Arc
-A370M on Fedora 44; their environments were recorded incompletely. Every row
-below is Fedora 44 GNOME/Wayland/Vulkan only; Windows and macOS have no
+A370M on Fedora 44; their environments were recorded incompletely. Unless
+a row names another system, it is Fedora 44 GNOME/Wayland/Vulkan only; Windows and macOS have no
 evidence for any of them.
 
 | Contract or check | Fedora GNOME/Wayland/Vulkan evidence |

@@ -9,12 +9,9 @@ use super::{
     notify,
     shared::{Phase, Shared},
 };
-use std::{
-    cell::{Cell, RefCell},
-    collections::BTreeMap,
-    rc::Rc,
-    time::Duration,
-};
+use std::{cell::Cell, rc::Rc, time::Duration};
+#[cfg(debug_assertions)]
+use std::{cell::RefCell, collections::BTreeMap};
 
 /// Observable work count and the earliest pending headless wake after a flush.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -49,6 +49,7 @@ Package boundaries stay as they are until slice 7. File names below may be adjus
 
 ## Risks
 
+- Debug gates miss imports that only `cfg(debug_assertions)` code uses: slice 3a broke the release build until 0.3.191. Run `workspace-release` after dividing a file with such code.
 - Large moves conflict with parallel work: land each slice before starting other work in the same crate.
 - Moved modules can need wider visibility: prefer `pub(super)` or `pub(crate)`, and never export an item to make a move compile.
 - Cycles may prove real rather than misplaced code: report them and do not add abstractions only to hide them.
