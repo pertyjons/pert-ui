@@ -164,7 +164,7 @@ fn scroll(width: usize, time: f64, still: bool, pixels: &mut [u8]) {
             continue;
         }
         let center = 48. + 12. * (x as f32 * TAU / 480. + spin).sin();
-        let phase = (x as f32 - 430.) * TAU / 1440. + spin;
+        let phase = (x as f32 - 430.) * TAU / 1200. + spin;
         // Slow the twist on the near side to leave a broad readable face.
         let angle = if still { 0. } else { phase - 0.9 * phase.sin() };
 
