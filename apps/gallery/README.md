@@ -56,7 +56,7 @@ Compare them with the peak meter above it.
 ## Finding your way
 
 **Start here** is for a first visit. *Welcome* asks what you want to build and
-leads to the pages that show it. A tube scroller above the cards starts
+leads to the pages that show it. A tube scroller with a rippling reflection starts
 automatically and stops requesting frames when out of view. Select
 **Settings › Motion › Reduced** for a still star field and PERT-UI title.
 *Compose a view* shades changed lines and

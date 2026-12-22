@@ -252,7 +252,7 @@ fn welcome_scroll_starts_without_input_and_respects_motion_and_visibility() {
             .unwrap()
             .images()
             .iter()
-            .find(|image| image.height() == 96 && image.width() > 320)
+            .find(|image| image.height() == 132 && image.width() > 320)
             .unwrap()
             .pixels()
             .to_vec()

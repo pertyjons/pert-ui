@@ -3,7 +3,9 @@ use crate::pages::bitmap_font::glyph;
 use pert_ui::{MotionPreference, component::*, prelude::*};
 use std::{f32::consts::TAU, time::Duration};
 
-const HEIGHT: usize = 96;
+const SKY_HEIGHT: usize = 96;
+const WATER_HEIGHT: usize = 36;
+const HEIGHT: usize = SKY_HEIGHT + WATER_HEIGHT;
 const MESSAGE: &str = concat!(
     "  DeadZone presents pert-ui... ",
     "From a single slider to a whole studio, built in Rust. ",
@@ -80,20 +82,59 @@ fn render(width: usize, time: f64, still: bool) -> Vec<u8> {
         [16, 27, 70],
         [3, 4, 16],
     ];
-    for (y, line) in pixels.chunks_exact_mut(width * 4).enumerate() {
+    for (y, line) in pixels
+        .chunks_exact_mut(width * 4)
+        .take(SKY_HEIGHT)
+        .enumerate()
+    {
         let i = y / 24;
         let [r, g, b] = mix(sky[i], sky[i + 1], (y % 24) as f32 / 24.);
         line.as_chunks_mut::<4>().0.fill([r, g, b, 255]);
     }
     let mut dot = |x: usize, y: usize, rgb: Rgb| {
-        if x < width && y < HEIGHT {
+        if x < width && y < SKY_HEIGHT {
             let offset = 4 * (y * width + x);
             pixels[offset..offset + 3].copy_from_slice(&rgb);
         }
     };
     stars(width, time, &mut dot);
     scroll(width, time, still, &mut pixels);
+    reflect(width, time, &mut pixels);
     pixels
+}
+
+// Amiga-style raster effect. Each water scanline samples the finished sky
+// backwards, with wider ripples and less reflected light towards the viewer.
+fn reflect(width: usize, time: f64, pixels: &mut [u8]) {
+    let stride = width * 4;
+    let (sky, water) = pixels.split_at_mut(SKY_HEIGHT * stride);
+    let phase = (time % 8.) as f32 * TAU / 8.;
+    for (row, line) in water.chunks_exact_mut(stride).enumerate() {
+        let d = (row as f32 + 0.5) / WATER_HEIGHT as f32;
+        let wave = (TAU * (8. * d - 2.5 * d * d) - 3. * phase).sin();
+        let ripple = (TAU * 12. * d + 2. * phase).sin();
+        let shift = ((1. + 6. * d) * (wave + 0.45 * ripple)).round() as isize;
+        let y =
+            ((1. - d) * (SKY_HEIGHT - 1) as f32 + 1.6 * wave).clamp(0., (SKY_HEIGHT - 1) as f32);
+        let upper = &sky[y.floor() as usize * stride..];
+        let lower = &sky[y.ceil() as usize * stride..];
+        let light = (0.78 - 0.52 * d) * (0.9 + 0.1 * ripple);
+        let base = mix([20, 42, 87], [3, 5, 25], d.sqrt());
+        for (x, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let i = x.saturating_add_signed(shift).min(width - 1) * 4;
+            let [r, g, b] = mix(
+                [upper[i], upper[i + 1], upper[i + 2]],
+                [lower[i], lower[i + 1], lower[i + 2]],
+                y.fract(),
+            );
+            *pixel = [
+                (base[0] as f32 + r as f32 * light * 0.75) as u8,
+                (base[1] as f32 + g as f32 * light) as u8,
+                (base[2] as f32 + b as f32 * light) as u8,
+                255,
+            ];
+        }
+    }
 }
 
 fn stars(width: usize, time: f64, mut dot: impl FnMut(usize, usize, Rgb)) {
@@ -111,7 +152,7 @@ fn stars(width: usize, time: f64, mut dot: impl FnMut(usize, usize, Rgb)) {
     ] {
         for _ in 0..width.div_ceil(spacing) {
             let x = (random() as f64 + speed * time).rem_euclid(width as f64) as usize;
-            let y = random() % HEIGHT;
+            let y = random() % SKY_HEIGHT;
             let pulse = 0.84 + 0.16 * (time * 2. + random() as f64).sin() as f32;
             let rgb = mix([0; 3], color, pulse);
             let next = (x + 1) % width;
@@ -177,7 +218,7 @@ fn scroll(width: usize, time: f64, still: bool, pixels: &mut [u8]) {
             let (height, depth) = (angle + if reverse { -v } else { v } / 29.).sin_cos();
             (center + 29. * height, depth)
         };
-        let mut samples = [([0_f32; 3], 0_f32); HEIGHT];
+        let mut samples = [([0_f32; 3], 0_f32); SKY_HEIGHT];
         let (mut y0, mut z0) = project(0);
         for edge in 1..=42 {
             let row = if reverse { 42 - edge } else { edge - 1 };
@@ -269,4 +310,21 @@ fn star_layers_travel_right_and_wrap_without_changing_height() {
         distances.insert((next_x + 960 - x) % 960);
     }
     assert_eq!(distances, [12, 30, 65, 120].into());
+}
+
+#[test]
+fn ripples_move_the_reflection_without_touching_the_sky() {
+    // A bright band near the top should appear only in the lower half of the water.
+    let mut pixels = vec![0; HEIGHT * 4];
+    pixels[12 * 4..24 * 4].fill(255);
+    let horizon = SKY_HEIGHT * 4;
+    let sky = pixels[..horizon].to_vec();
+    reflect(1, 0., &mut pixels);
+    let first = pixels[horizon..].to_vec();
+    let (near_horizon, foreground) = first.split_at(WATER_HEIGHT * 2);
+    assert!(near_horizon.iter().step_by(4).all(|&r| r <= 20));
+    assert!(foreground.iter().step_by(4).any(|&r| r > 20));
+    reflect(1, 0.5, &mut pixels);
+    assert_ne!(pixels[horizon..], first);
+    assert_eq!(pixels[..horizon], sky);
 }
