@@ -1621,74 +1621,7 @@ impl Component for Tree {
 }
 
 #[cfg(test)]
-mod forwarding {
-    /// The names of the methods in the first `impl Component for <name>` block.
-    fn overrides(source: &str, name: &str) -> Vec<String> {
-        let header = format!("impl Component for {name} {{");
-        let start = source
-            .find(&header)
-            .unwrap_or_else(|| panic!("no `{header}` block"));
-        // Methods of the block are indented once; its closing brace is not.
-        let body = &source[start + header.len()..];
-        let end = body.find("\n}").expect("the block closes");
-        body[..end]
-            .lines()
-            .filter_map(|line| line.strip_prefix("    fn "))
-            .filter_map(|rest| rest.split(['(', '<']).next())
-            .map(str::to_owned)
-            .collect()
-    }
+mod forwarding;
 
-    // `Tree` embeds a `VirtualList` and forwards by hand. A method the list
-    // overrides and the tree does not forward silently loses that behavior,
-    // which is how drag and drop first went missing here.
-    #[test]
-    fn every_list_override_is_forwarded() {
-        let list = overrides(include_str!("virtual_list.rs"), "VirtualList");
-        assert!(
-            list.iter().any(|name| name == "drag_event"),
-            "the list's overrides were not found: {list:?}"
-        );
-        let tree = include_str!("tree.rs");
-        let header = "impl Component for Tree {";
-        let block = &tree[tree.find(header).expect("the tree's block")..];
-        let block = &block[..block.find("\n}").expect("the block closes")];
-        let missing: Vec<_> = list
-            .iter()
-            .filter(|name| !block.contains(&format!("self.list.{name}(")))
-            .collect();
-        assert!(
-            missing.is_empty(),
-            "`Tree` does not forward these `VirtualList` overrides: {missing:?}"
-        );
-    }
-}
-
-#[test]
-fn tree_rows_resolve_sorted_keys_in_the_filtered_view() {
-    let records = crate::DataSource::new([
-        ("a", Some("p")),
-        ("x", None),
-        ("p", None),
-        ("b", Some("p")),
-        ("q", None),
-    ])
-    .search_text(|row| format!("node {}", row.0));
-    let tree = |view: crate::DataSource<(&'static str, Option<&'static str>)>| {
-        view.tree_rows(
-            |row| row.0.to_owned(),
-            |row| row.1.map(str::to_owned),
-            |_| -> crate::Label { panic!("built a node") },
-        )
-    };
-    let sorted = records
-        .filtered(|row| row.0 != "x")
-        .sorted_by(crate::SortDirection::Descending, |a, b| a.0.cmp(b.0));
-    let source = tree(sorted.clone()).unwrap();
-    assert_eq!(source.0.roots(), ["q", "p"]);
-    assert_eq!(source.0.children("p"), ["b", "a"]);
-    assert_eq!(source.0.text("b").as_deref(), Some("node b"));
-    assert!(
-        matches!(tree(sorted.filtered(|row| row.0 != "p")), Err(crate::DataTreeError::Key(crate::LayoutError::UnknownKey(k))) if k == "p")
-    );
-}
+#[cfg(test)]
+mod tests;
