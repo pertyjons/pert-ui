@@ -692,7 +692,7 @@ fn resuming_follow_after_a_layout_error_discards_unapplied_alignment() -> TestRe
 }
 
 #[test]
-fn navigation_supersedes_a_reveal_interrupted_by_a_row_error() -> TestResult {
+fn newer_navigation_wins_after_a_row_build_error() -> TestResult {
     struct Broken(Rows);
     impl ListItems for Broken {
         fn len(&self) -> usize {
@@ -709,7 +709,7 @@ fn navigation_supersedes_a_reveal_interrupted_by_a_row_error() -> TestResult {
             }
         }
     }
-    for follow in [true, false] {
+    for target in [None, Some("row-99"), Some("row-52")] {
         let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
         let items = ui.signal(rows(100));
@@ -727,19 +727,31 @@ fn navigation_supersedes_a_reveal_interrupted_by_a_row_error() -> TestResult {
             count: 100,
             generation: 0,
         })))?;
-        let receipt = controller.reveal("row-50")?;
+        let receipt = if target == Some("row-52") {
+            controller.reveal_aligned("row-50", RevealAlignment::End)?
+        } else {
+            controller.reveal("row-50")?
+        };
         assert!(ui.flush(ui.now()).is_err());
         assert_eq!(receipt.status(), ListRevealStatus::Pending);
         assert_eq!(controller.mounted_count().get()?, before);
         items.set(rows(100))?;
-        if follow {
-            controller.set_follow_end(true)?;
+        if let Some(key) = target {
+            selection.set_active(Some(key.into()))?;
         } else {
-            selection.set_active(Some("row-99".into()))?;
+            controller.set_follow_end(true)?;
         }
         ui.flush(ui.now())?;
-        assert_eq!(receipt.status(), ListRevealStatus::Superseded);
-        assert!(controller.scroll_position().get()?.unwrap().at_end());
+        let position = controller.scroll_position().get()?.unwrap();
+        if target == Some("row-52") {
+            // Row 50 still mounts, but its delayed alignment must not push
+            // the newly active row 52 below the viewport.
+            assert!(matches!(receipt.status(), ListRevealStatus::Mounted(_)));
+            assert_eq!(position.offset, f64::from(53. * ROW - 200.));
+        } else {
+            assert_eq!(receipt.status(), ListRevealStatus::Superseded);
+            assert!(position.at_end());
+        }
     }
     Ok(())
 }

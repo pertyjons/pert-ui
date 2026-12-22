@@ -555,7 +555,8 @@ by default uses the previous offset to minimize movement. Explicit
 `RevealAlignment` applies once to the whole line, even when it is already
 visible. Estimated lists recompute placement as newly mounted lines are
 measured until the requested range stabilizes. Later viewport changes
-do not replay the request.
+do not replay the request. Newer navigation cancels outstanding placement
+even when the old target still mounts and its receipt reports success.
 The table aligns in the body below the header, preserving horizontal scroll,
 active edits, focus and selection. A later request to follow supersedes a
 pending reveal, as does following past the target's mounted range. Resuming

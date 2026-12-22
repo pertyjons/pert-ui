@@ -580,6 +580,8 @@ impl ListController {
     /// Explicit alignment moves even a visible line, within scroll limits.
     /// Grids align the whole line and horizontal lists align along the x axis.
     /// Estimated lists keep aligning while newly mounted lines are measured.
+    /// Later navigation cancels outstanding alignment even when the row
+    /// stays in the mounted range and the receipt reports a successful mount.
     /// The request is one-shot. It leaves focus and selection unchanged and
     /// follows the same receipt and supersession rules as [`Self::reveal`].
     ///
@@ -2175,13 +2177,21 @@ impl VirtualList {
         let next = self
             .axis()
             .reveal_aligned(index, self.offset.get(), self.main(), alignment);
-        self.navigate(next, ChangeOrigin::Reveal);
+        self.apply_navigation(next, ChangeOrigin::Reveal);
     }
 
-    // A reveal takes priority even when the row is already visible. Before
-    // the first layout its position is provisional until the viewport is known.
     fn navigate(&self, next: f64, origin: ChangeOrigin) -> bool {
+        // A newer navigation owns the offset even if the earlier target
+        // still mounts and its receipt can complete successfully.
+        if let Some(pending) = &self.revealing.0 {
+            pending.alignment.set(None);
+        }
         self.placement.set(None);
+        self.apply_navigation(next, origin)
+    }
+
+    // Before the first layout the position is provisional until the viewport is known.
+    fn apply_navigation(&self, next: f64, origin: ChangeOrigin) -> bool {
         let moved = self.offset.replace(next) != next;
         let Some(state) = &self.scroll_state else {
             return moved;
@@ -2495,10 +2505,16 @@ impl VirtualList {
     }
 }
 
-/// The served reveal request whose row is not mounted yet. A list removed
-/// before mounting it cancels the receipt.
+/// A served reveal can still report its row after navigation cancels its alignment.
+struct PendingReveal {
+    key: String,
+    receipt: ListRevealReceipt,
+    alignment: Cell<Option<RevealAlignment>>,
+}
+
+/// A list removed before mounting the requested row cancels the receipt.
 #[derive(Default)]
-struct Revealing(Option<RevealRequest>);
+struct Revealing(Option<PendingReveal>);
 impl Drop for Revealing {
     fn drop(&mut self) {
         if let Some(request) = self.0.take() {
@@ -2782,9 +2798,14 @@ impl Component for VirtualList {
                 older.receipt.finish(ListRevealStatus::Superseded);
             }
             if let Some(index) = items.index_of(&request.key) {
+                self.placement.set(None);
                 self.aim(index, request.alignment);
                 cx.request_layout();
-                self.revealing.0 = Some(request);
+                self.revealing.0 = Some(PendingReveal {
+                    key: request.key,
+                    receipt: request.receipt,
+                    alignment: Cell::new(Some(request.alignment)),
+                });
             } else {
                 request.receipt.finish(ListRevealStatus::NotFound);
             }
@@ -2792,9 +2813,10 @@ impl Component for VirtualList {
         // A reveal aimed with the earlier row height is aimed again.
         if self.extent_changed.take()
             && let Some(request) = &self.revealing.0
+            && let Some(alignment) = request.alignment.get()
             && let Some(index) = items.index_of(&request.key)
         {
-            self.aim(index, request.alignment);
+            self.aim(index, alignment);
             cx.request_layout();
         }
         // Resolve navigation against the prior viewport before following.
@@ -2853,11 +2875,10 @@ impl Component for VirtualList {
         self.range = (start, end);
         // A requested row completes its receipt once it is mounted and stays
         // wanted; mounting it schedules the next update, which finds it.
-        if let Some(RevealRequest {
+        if let Some(PendingReveal {
             key,
             receipt,
             alignment,
-            ..
         }) = &self.revealing.0
         {
             let wanted = self.mounted.iter().any(|(_, wanted)| wanted == key);
@@ -2874,10 +2895,12 @@ impl Component for VirtualList {
                 && let Some(child) = cx.children().iter().find(|child| child.key() == key)
             {
                 receipt.finish(ListRevealStatus::Mounted(child.id().clone()));
-                if *alignment != RevealAlignment::Nearest {
+                if let Some(alignment) = alignment.get()
+                    && alignment != RevealAlignment::Nearest
+                {
                     // The initial offset may have used estimates or an empty
                     // viewport. Finish placement with the adopted row's size.
-                    self.placement.set(index.map(|index| (index, *alignment)));
+                    self.placement.set(index.map(|index| (index, alignment)));
                     cx.request_layout();
                 }
                 self.revealing.0 = None;
