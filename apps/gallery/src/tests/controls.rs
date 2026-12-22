@@ -1183,20 +1183,36 @@ fn preview_corner_actions_share_grid_values_and_keep_their_hit_areas() {
     let eye = find(&ui, &page, "preview-visible");
     let enabled = find(&ui, &page, "enabled-input");
     let title = find(&ui, &page, "preview-name");
+    let input = find(&ui, &page, "name-input");
+    let long_name = "Channel with a long name ".repeat(8);
+    pert_ui::testing::Driver::new(&mut ui)
+        .replace_text(&input, &long_name)
+        .unwrap();
     for width in [1208., 680.] {
         ui.set_viewport(Viewport::new(width, 800., 1.25).unwrap())
             .unwrap();
         ui.reveal(&power).unwrap();
         settle(&mut ui);
         let bounds = |ui: &Runtime, id| ui.bounds(id).unwrap().unwrap();
+        let caption = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|item| item.key == "preview-name")
+            .unwrap();
+        assert_eq!(
+            caption.details.properties["truncated"],
+            InspectValue::Bool(true)
+        );
+        assert!(
+            matches!(&caption.details.properties["shown"], InspectValue::Text(shown) if shown.ends_with('…'))
+        );
         let left = bounds(&ui, &power);
         let right = bounds(&ui, &eye);
         let name = bounds(&ui, &title);
         assert!(left.x() + left.width() <= name.x());
         assert!(name.x() + name.width() <= right.x());
-        let (x, y) = center_of(&ui, &power);
-        pointer_at(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-        pointer_at(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+        pointer_click(&mut ui, left.center());
         assert_eq!(text(&ui, "preview-summary"), ["Audio processing off"]);
         press(&mut ui, KeyCode::Tab);
         press(&mut ui, KeyCode::Enter);
@@ -1206,7 +1222,12 @@ fn preview_corner_actions_share_grid_values_and_keep_their_hit_areas() {
         );
         assert_eq!(bounds(&ui, &power), left);
         assert_eq!(bounds(&ui, &eye), right);
-        press(&mut ui, KeyCode::Enter);
+        pointer_click(&mut ui, right.center());
+        assert_eq!(text(&ui, "preview-summary"), ["Audio processing off"]);
+        click(&mut ui, &power);
+        assert!(text(&ui, "preview-summary")[0].contains("4 voices"));
+        click(&mut ui, &enabled);
+        assert_eq!(text(&ui, "preview-summary"), ["Audio processing off"]);
         click(&mut ui, &enabled);
         assert!(text(&ui, "preview-summary")[0].contains("4 voices"));
     }
