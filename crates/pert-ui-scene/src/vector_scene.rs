@@ -266,7 +266,7 @@ fn fill_key(
     }
     // Only the visible part of the coverage matters, so a clip change that
     // leaves it whole (a window resize) still hits.
-    let clip = crate::geometry::coverage_bounds(vector.path(), raster_scale)
+    let clip = crate::path::coverage_bounds(vector.path(), raster_scale)
         .map_or(local, |bounds| local.intersection(bounds));
     Ok((
         Key::Fill {
@@ -290,7 +290,7 @@ fn rasterize_fill_key(key: &Key, rule: FillRule) -> Result<Coverage, SceneError>
     else {
         return Ok(None);
     };
-    Ok(crate::geometry::rasterize_fill(
+    Ok(crate::path::rasterize_fill(
         vector.path(),
         rule,
         *scale,
@@ -448,7 +448,7 @@ impl VectorRasterizer {
     /// 0.2-pixel tolerance is rejected with [`SceneError::Path`] holding
     /// [`PathError::TooLarge`](crate::PathError::TooLarge) rather than
     /// flattened more coarsely.
-    pub const MAX_FLATTENED_POINTS: usize = crate::geometry::MAX_EDGES;
+    pub const MAX_FLATTENED_POINTS: usize = crate::path::MAX_EDGES;
     /// The most sub-scanline steps covering one fill may take: 16,777,216
     /// (2^24). Coverage is sampled on four sub-scanlines per physical pixel
     /// row, and each edge of a fill's outline costs one step for every

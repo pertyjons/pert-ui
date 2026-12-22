@@ -777,7 +777,7 @@ impl Gradient {
                 GradientSpace::Oklab => from_lab(rgb),
                 GradientSpace::Linear => rgb,
                 GradientSpace::Srgb => {
-                    rgb.map(|v| crate::display_list::srgb_decode(f64::from(v.clamp(0., 1.))))
+                    rgb.map(|v| crate::color::srgb_decode(f64::from(v.clamp(0., 1.))))
                 }
             };
             [r, g, b, alpha]
@@ -800,8 +800,8 @@ fn dither(rank: usize) -> f64 {
 }
 
 fn dithered(v: f32, d: f64) -> f32 {
-    crate::display_list::srgb_decode(
-        (crate::display_list::srgb_encode(f64::from(v.clamp(0., 1.))) + d).clamp(0., 1.),
+    crate::color::srgb_decode(
+        (crate::color::srgb_encode(f64::from(v.clamp(0., 1.))) + d).clamp(0., 1.),
     )
 }
 
@@ -833,8 +833,8 @@ fn thresholds(phase: usize) -> &'static [f32; 256] {
                 return f32::INFINITY;
             }
             let midpoint = (i as f64 + 0.5) / 255.;
-            let target = crate::display_list::srgb_decode(midpoint);
-            let mut first = crate::display_list::srgb_decode(midpoint - d);
+            let target = crate::color::srgb_decode(midpoint);
+            let mut first = crate::color::srgb_decode(midpoint - d);
             while dithered(first, d) < target {
                 first = first.next_up();
             }

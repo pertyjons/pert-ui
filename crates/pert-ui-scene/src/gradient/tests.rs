@@ -4,7 +4,7 @@ fn quantization_matches_both_sides_of_every_dithered_byte_boundary() {
     for phase in 0..64 {
         let cuts = thresholds(phase);
         for (i, &first) in cuts[..255].iter().enumerate() {
-            let target = crate::display_list::srgb_decode((i as f64 + 0.5) / 255.);
+            let target = crate::color::srgb_decode((i as f64 + 0.5) / 255.);
             assert!(dithered(first.next_down(), dither(phase)) < target);
             assert!(dithered(first, dither(phase)) >= target);
             assert_eq!(quantize(first.next_down(), cuts), i as u8);

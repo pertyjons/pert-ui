@@ -1,5 +1,6 @@
 //! Scene-local immutable resources: content identity, the deduplicating arena a
-//! [`DisplayList`](crate::DisplayList) keeps them in, and color raster images.
+//! [`DisplayList`](crate::DisplayList) keeps them in, and the coverage mask and
+//! color raster images.
 //!
 //! Pixels are shared through `Arc`, so a resource is never copied between
 //! components, scenes or windows. What this module adds is identity: every
@@ -241,6 +242,116 @@ impl std::hash::Hash for RasterImage {
 }
 impl SceneResource for RasterImage {
     fn content_key(&self) -> u64 {
+        self.key
+    }
+}
+
+/// Opaque index into one owned display list's coverage resources.
+///
+/// Resolve through [`DisplayList::mask`]. Equal coverage recorded several times in
+/// one scene shares one ID, whichever allocation each use came from. Never persist
+/// an ID or reuse it in another scene.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct MaskId(pub(crate) usize);
+impl MaskId {
+    /// Position of the mask in [`DisplayList::masks`] of the scene that issued
+    /// this ID, for an adapter keeping per-resource data in a parallel table.
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self.0
+    }
+}
+
+/// Owned immutable row-major 8-bit mask, shared cheaply between scenes.
+///
+/// Each byte is linear coverage from 0 to 255 by default. A draw command's
+/// [`MaskBlend`] determines how the filtered sample becomes alpha coverage.
+/// No padding or color channels exist.
+/// Construction admits at most [`MaskImage::MAX_PIXELS`] pixels, computes a content key once in time linear
+/// in the pixel count, and clones share storage. Two masks are equal when their
+/// dimensions and coverage are, whether or not they share an allocation, and a
+/// scene stores equal masks once. This is not a callback-safe endpoint;
+/// allocations and final deallocation belong outside time-critical callbacks.
+#[derive(Clone, Debug)]
+pub struct MaskImage {
+    width: u32,
+    height: u32,
+    key: u64,
+    pixels: std::sync::Arc<[u8]>,
+}
+impl PartialEq for MaskImage {
+    fn eq(&self, other: &Self) -> bool {
+        self.width == other.width
+            && self.height == other.height
+            && self.key == other.key
+            && (std::sync::Arc::ptr_eq(&self.pixels, &other.pixels) || self.pixels == other.pixels)
+    }
+}
+impl Eq for MaskImage {}
+impl std::hash::Hash for MaskImage {
+    /// Hashes the content key computed at construction, in constant time.
+    /// Equal masks have equal keys, so the hash agrees with `==`.
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.key.hash(state);
+    }
+}
+impl SceneResource for MaskImage {
+    fn content_key(&self) -> u64 {
+        self.key
+    }
+}
+impl MaskImage {
+    /// The largest mask, in pixels (one byte each): 16 MiB. Code that builds a
+    /// mask checks against this before allocating one.
+    pub const MAX_PIXELS: usize = 16 * 1024 * 1024;
+    /// Validates nonzero dimensions, byte count and the [`Self::MAX_PIXELS`]
+    /// image limit.
+    ///
+    /// # Errors
+    /// Returns [`SceneError::InvalidImage`], holding the dimensions and byte
+    /// count, for a zero dimension, a byte count other than `width * height`,
+    /// or more than [`MaskImage::MAX_PIXELS`].
+    pub fn new(width: u32, height: u32, pixels: Vec<u8>) -> Result<Self, SceneError> {
+        let count = u64::from(width) * u64::from(height);
+        if count == 0 || count > Self::MAX_PIXELS as u64 || count != pixels.len() as u64 {
+            return Err(SceneError::InvalidImage {
+                width,
+                height,
+                bytes: pixels.len(),
+            });
+        }
+        Ok(Self {
+            width,
+            height,
+            key: content_key(width, height, &pixels),
+            pixels: pixels.into(),
+        })
+    }
+    /// Source width in physical raster pixels.
+    #[must_use]
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+    /// Source height in physical raster pixels.
+    #[must_use]
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+    /// Borrowed immutable coverage bytes, row-major without padding.
+    #[must_use]
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
+    /// A 64-bit digest of the dimensions and coverage, computed at construction.
+    ///
+    /// Equal masks always have equal keys, so an adapter can cache an upload
+    /// under this key instead of an allocation address and find it again for
+    /// equal content from another allocation, scene or window. Different masks
+    /// can share a key, rarely, so confirm a cache hit with `==`, which compares
+    /// the pixels only when the allocations differ. The value is stable within
+    /// one process and not across versions; never persist it.
+    #[must_use]
+    pub const fn content_key(&self) -> u64 {
         self.key
     }
 }

@@ -324,6 +324,342 @@ impl From<UiZoom> for f64 {
     }
 }
 
+// TwoSum represents an edge as its rounded value and signed residual.
+// Even f64 can lose a small width at a large f32 origin. Both parts
+// are finite and compare lexicographically for finite f32 inputs.
+fn edge(origin: f64, extent: f64) -> (f64, f64) {
+    let sum = origin + extent;
+    let added = sum - origin;
+    (sum, (origin - (sum - added)) + (extent - added))
+}
+
+fn remaining(origin: f64, extent: f64, start: f64) -> f64 {
+    let (end, residual) = edge(origin, extent);
+    (end - start) + residual
+}
+
+/// Finite rectangle in logical pixels, with nonnegative width and height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect([f32; 4]);
+impl Rect {
+    /// Creates `[x, y, width, height]`; negative coordinates are permitted.
+    ///
+    /// # Errors
+    /// Returns [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) for
+    /// non-finite data and [`GeometryError::Negative`](crate::GeometryError::Negative)
+    /// for a negative size.
+    pub fn new(x: f32, y: f32, width: f32, height: f32) -> Result<Self, crate::GeometryError> {
+        let values = [x, y, width, height];
+        if !values.iter().all(|v| v.is_finite()) {
+            return Err(crate::GeometryError::NonFinite);
+        }
+        if width < 0.0 || height < 0.0 {
+            return Err(crate::GeometryError::Negative);
+        }
+        Ok(Self(values))
+    }
+    /// The rectangle a validated size occupies at its own origin.
+    ///
+    /// This is the allocation a component paints into, so it is the usual argument
+    /// to `Painter::fill_rect` and to `ArrangeContext::place`
+    /// for a child that fills its parent. A [`Size`](crate::Size) is already finite
+    /// and nonnegative, so no geometry can be rejected here.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::{Rect, Size};
+    /// let size = Size::new(80.0, 24.0)?;
+    /// assert_eq!(Rect::from_size(size).values(), [0.0, 0.0, 80.0, 24.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub const fn from_size(size: crate::Size) -> Self {
+        Self([0.0, 0.0, size.width(), size.height()])
+    }
+    /// The rectangle a validated size occupies at a validated origin.
+    ///
+    /// A [`Point`](crate::Point) is finite and a [`Size`](crate::Size) is finite and
+    /// nonnegative, so the result is always valid geometry; negative coordinates are
+    /// permitted, as in [`Rect::new`].
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::{Point, Rect, Size};
+    /// let rect = Rect::from_origin_size(Point::new(-4.0, 8.0)?, Size::new(80.0, 24.0)?);
+    /// assert_eq!(rect.values(), [-4.0, 8.0, 80.0, 24.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub const fn from_origin_size(origin: crate::Point, size: crate::Size) -> Self {
+        Self([origin.x(), origin.y(), size.width(), size.height()])
+    }
+    /// The rectangle between two opposite corners, in any order.
+    ///
+    /// For a selection band or another rectangle dragged out from one point to
+    /// another. Points on one line give a rectangle of zero width or height.
+    ///
+    /// # Errors
+    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) when the
+    /// corners lie farther apart than `f32` can represent.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::{Point, Rect};
+    /// let (press, now) = (Point::new(50.0, 10.0)?, Point::new(20.0, 30.0)?);
+    /// assert_eq!(Rect::from_corners(press, now)?.values(), [20.0, 10.0, 30.0, 20.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    pub fn from_corners(a: crate::Point, b: crate::Point) -> Result<Self, crate::GeometryError> {
+        Self::new(
+            a.x().min(b.x()),
+            a.y().min(b.y()),
+            (a.x() - b.x()).abs(),
+            (a.y() - b.y()).abs(),
+        )
+    }
+    /// Whether a point lies inside this rectangle.
+    ///
+    /// Containment is half-open on both axes: the left and top edges belong to the
+    /// rectangle and the right and bottom edges do not, so adjacent rectangles
+    /// tile a surface without a shared pixel column or row and without a gap. A
+    /// zero-width or zero-height rectangle therefore contains nothing. The
+    /// comparison is performed in double precision, so a far-off origin does not
+    /// lose the extent to rounding.
+    ///
+    /// Both values must be in the same space. Pointer events carry logical window
+    /// coordinates, while a component's retained geometry is usually local to its
+    /// own allocation; convert the point with
+    /// `EventContext::to_local` first.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::{Point, Rect};
+    /// let rect = Rect::new(10.0, 10.0, 20.0, 20.0)?;
+    /// assert!(rect.contains(Point::new(10.0, 10.0)?));
+    /// assert!(!rect.contains(Point::new(30.0, 20.0)?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn contains(self, point: crate::Point) -> bool {
+        let [x, y, width, height] = self.0.map(f64::from);
+        let px = f64::from(point.x());
+        let py = f64::from(point.y());
+        px >= x && py >= y && px < x + width && py < y + height
+    }
+    /// Whether the rectangle covers no pixels.
+    ///
+    /// A zero-width or zero-height rectangle produces nothing when filled and
+    /// hides everything it clips, so composition and backends can drop such work
+    /// instead of encoding it. [`Rect::intersection`] returns zero area for
+    /// disjoint rectangles, which makes this the test for "the clip removed it".
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::Rect;
+    /// let visible = Rect::new(0.0, 0.0, 10.0, 10.0)?;
+    /// assert!(!visible.is_empty());
+    /// assert!(visible.intersection(Rect::new(20.0, 0.0, 10.0, 10.0)?).is_empty());
+    /// # Ok::<(), pert_ui::SceneError>(())
+    /// ```
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        let [_, _, width, height] = self.0;
+        width <= 0.0 || height <= 0.0
+    }
+    /// The point halfway along both axes.
+    ///
+    /// The middle of finite geometry is finite: one that would lie beyond the
+    /// range of `f32`, which needs both a position and an extent near
+    /// [`f32::MAX`], is held at that limit.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::{Point, Rect, Size};
+    /// let rect = Rect::new(10.0, -4.0, 80.0, 24.0)?;
+    /// assert_eq!(rect.center(), Point::new(50.0, 8.0)?);
+    /// assert_eq!(Rect::from_size(Size::new(80.0, 24.0)?).center(), Point::new(40.0, 12.0)?);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub fn center(self) -> crate::Point {
+        let [x, y, width, height] = self.0;
+        crate::Point::trusted(
+            (x + width / 2.0).min(f32::MAX),
+            (y + height / 2.0).min(f32::MAX),
+        )
+    }
+    /// This rectangle with every side moved `by` inwards, around the same
+    /// [center](Self::center).
+    ///
+    /// An axis shorter than twice `by` has no room left: it gets zero extent
+    /// at the center, so the result never reaches outside this rectangle and
+    /// [`Self::is_empty`] tells that nothing remains.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::Rect;
+    /// let rect = Rect::new(10.0, 10.0, 40.0, 6.0)?;
+    /// assert_eq!(rect.inset(2.into()).values(), [12.0, 12.0, 36.0, 2.0]);
+    /// assert_eq!(rect.inset(5.into()).values(), [15.0, 13.0, 30.0, 0.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub fn inset(self, by: crate::Length) -> Self {
+        let [x, y, width, height] = self.0;
+        let axis = |start: f32, extent: f32| {
+            let by = by.get();
+            if by >= extent - by {
+                ((start + extent / 2.0).min(f32::MAX), 0.0)
+            } else {
+                ((start + by).min(f32::MAX), extent - 2.0 * by)
+            }
+        };
+        let ((x, width), (y, height)) = (axis(x, width), axis(y, height));
+        Self([x, y, width, height])
+    }
+    /// This rectangle moved by `x` and `y` logical pixels, its size unchanged.
+    ///
+    /// # Errors
+    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) when a
+    /// distance or the resulting position is NaN or infinite.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::Rect;
+    /// let rect = Rect::new(10.0, 10.0, 40.0, 6.0)?;
+    /// assert_eq!(rect.offset(-12.0, 1.0)?.values(), [-2.0, 11.0, 40.0, 6.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    pub fn offset(self, x: f32, y: f32) -> Result<Self, crate::GeometryError> {
+        let [left, top, width, height] = self.0;
+        Self::new(left + x, top + y, width, height)
+    }
+    /// The smallest rectangle that holds both rectangles.
+    ///
+    /// A rectangle without area still counts, with its position and any extent
+    /// it has, so the union with one elsewhere reaches there. Start from the
+    /// first rectangle of a collection rather than from an empty one at the
+    /// origin.
+    ///
+    /// # Errors
+    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) when the
+    /// rectangles lie farther apart than `f32` can represent.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::Rect;
+    /// let nodes = [
+    ///     Rect::new(10.0, 10.0, 20.0, 20.0)?,
+    ///     Rect::new(50.0, 0.0, 10.0, 10.0)?,
+    /// ];
+    /// assert_eq!(nodes[0].union(nodes[1])?.values(), [10.0, 0.0, 50.0, 30.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    pub fn union(self, other: Self) -> Result<Self, crate::GeometryError> {
+        let [ax, ay, aw, ah] = self.0.map(f64::from);
+        let [bx, by, bw, bh] = other.0.map(f64::from);
+        let (x, y) = (ax.min(bx), ay.min(by));
+        // An extent `f32` cannot hold exactly rounds up, so that neither
+        // rectangle reaches outside the union.
+        let cover = |extent: f64| {
+            let rounded = extent as f32;
+            if f64::from(rounded) < extent {
+                rounded.next_up()
+            } else {
+                rounded
+            }
+        };
+        Self::new(
+            x as f32,
+            y as f32,
+            cover((ax + aw).max(bx + bw) - x),
+            cover((ay + ah).max(by + bh) - y),
+        )
+    }
+    /// Whether the rectangles overlap with positive area in logical pixels.
+    /// Empty rectangles and rectangles touching only at an edge or corner
+    /// never intersect. Use [`Self::intersection`] to obtain the overlap.
+    #[must_use]
+    pub fn intersects(self, other: Self) -> bool {
+        !self.intersection(other).is_empty()
+    }
+
+    /// Whether all edges of `other` lie within or on this rectangle.
+    /// Empty rectangles are tested at their actual position, so a zero-size
+    /// rectangle at the bottom right is included even though [`Self::contains`]
+    /// excludes a pointer on that boundary.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// use pert_ui::Rect;
+    /// let band = Rect::new(0.0, 0.0, 20.0, 20.0)?;
+    /// let item = Rect::new(10.0, 5.0, 12.0, 8.0)?;
+    /// assert!(band.intersects(item));
+    /// assert!(!band.contains_rect(item));
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub fn contains_rect(self, other: Self) -> bool {
+        let [x, y, w, h] = self.0.map(f64::from);
+        let [a, b, u, v] = other.0.map(f64::from);
+        x <= a && y <= b && edge(a, u) <= edge(x, w) && edge(b, v) <= edge(y, h)
+    }
+
+    /// Intersects two logical rectangles; disjoint rectangles return zero area.
+    #[must_use]
+    pub fn intersection(self, other: Self) -> Self {
+        let [ax, ay, aw, ah] = self.0.map(f64::from);
+        let [bx, by, bw, bh] = other.0.map(f64::from);
+        let x = ax.max(bx);
+        let y = ay.max(by);
+        Self([
+            x as f32,
+            y as f32,
+            remaining(ax, aw, x).min(remaining(bx, bw, x)).max(0.0) as f32,
+            remaining(ay, ah, y).min(remaining(by, bh, y)).max(0.0) as f32,
+        ])
+    }
+    /// Horizontal position of the left edge in logical pixels; may be negative.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::Rect;
+    /// let rect = Rect::new(-4.0, 8.0, 80.0, 24.0)?;
+    /// assert_eq!((rect.x(), rect.y()), (-4.0, 8.0));
+    /// assert_eq!((rect.width(), rect.height()), (80.0, 24.0));
+    /// # Ok::<(), pert_ui::SceneError>(())
+    /// ```
+    #[must_use]
+    pub const fn x(self) -> f32 {
+        self.0[0]
+    }
+    /// Vertical position of the top edge in logical pixels; may be negative.
+    #[must_use]
+    pub const fn y(self) -> f32 {
+        self.0[1]
+    }
+    /// Finite, nonnegative width in logical pixels.
+    #[must_use]
+    pub const fn width(self) -> f32 {
+        self.0[2]
+    }
+    /// Finite, nonnegative height in logical pixels.
+    #[must_use]
+    pub const fn height(self) -> f32 {
+        self.0[3]
+    }
+    /// Returns `[x, y, width, height]` in logical pixels, for destructuring all
+    /// four at once or uploading them to a backend.
+    ///
+    /// Read a single component through [`Rect::x`], [`Rect::y`], [`Rect::width`]
+    /// or [`Rect::height`] instead of indexing this array, so the call site names
+    /// what it reads.
+    #[must_use]
+    pub const fn values(self) -> [f32; 4] {
+        self.0
+    }
+}
+
 // The serde representation; the public type documents it.
 #[cfg(feature = "serde")]
 mod serde_impls {
@@ -343,3 +679,6 @@ mod serde_impls {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

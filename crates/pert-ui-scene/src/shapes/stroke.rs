@@ -515,7 +515,7 @@ fn chord(a: V, b: V, d: V, rect: [f64; 4]) -> Option<(V, V)> {
     };
     if a[1] != b[1] {
         for y in [rect[1], rect[3]] {
-            let x = crate::geometry::line_x((a[0], a[1]), (b[0], b[1]), y);
+            let x = crate::path::line_x((a[0], a[1]), (b[0], b[1]), y);
             if x >= rect[0] && x <= rect[2] {
                 crossing([x, y]);
             }
@@ -523,7 +523,7 @@ fn chord(a: V, b: V, d: V, rect: [f64; 4]) -> Option<(V, V)> {
     }
     if a[0] != b[0] {
         for x in [rect[0], rect[2]] {
-            let y = crate::geometry::line_x((a[1], a[0]), (b[1], b[0]), x);
+            let y = crate::path::line_x((a[1], a[0]), (b[1], b[0]), x);
             if y >= rect[1] && y <= rect[3] {
                 crossing([x, y]);
             }
@@ -650,9 +650,9 @@ impl PreparedStroke {
         }
         // Curves become chords within the tolerance in pixels, on the axis
         // that maps a unit to the most of them.
-        let subpaths = crate::geometry::stroke_subpaths(
+        let subpaths = crate::path::stroke_subpaths(
             vector.path(),
-            crate::geometry::CHORD_TOLERANCE / (mapping.sx.max(mapping.sy) * scale),
+            crate::path::CHORD_TOLERANCE / (mapping.sx.max(mapping.sy) * scale),
         )?;
 
         // Steps 2 and 3, and the largest miter ratio.

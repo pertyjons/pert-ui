@@ -467,11 +467,11 @@ fn coverage_bounds_crop_matches_the_plain_clip() {
         for scale in [1.0, 1.5, 2.0] {
             for phase in [(0.0, 0.0), (0.3, 0.75), (0.999, 0.001)] {
                 let fill = |clip| {
-                    crate::geometry::rasterize_fill(&path, rule, scale, clip, phase)
+                    crate::path::rasterize_fill(&path, rule, scale, clip, phase)
                         .unwrap()
                         .map(|(mask, rect, _)| (mask, rect))
                 };
-                let bounds = crate::geometry::coverage_bounds(&path, scale).unwrap();
+                let bounds = crate::path::coverage_bounds(&path, scale).unwrap();
                 let whole = fill(None);
                 assert_eq!(fill(Some(bounds)), whole, "the bounds contain all coverage");
                 for clip in clips {
