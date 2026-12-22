@@ -16,7 +16,7 @@ error[E0599]: `Panel` is not a pert-ui component
   = note: a component type implements `Component`, where only `update` is required, and owns its data (`'static`)
   = note: if this value is an `Element`, from `.key(..)` or `Element::new`, it is already described: pass it as a child instead of describing it again
 note: the trait `pert_ui::Component` must be implemented
- --> $WORKSPACE/crates/pert-ui-runtime/src/runtime.rs
+ --> $WORKSPACE/crates/pert-ui-runtime/src/runtime/component.rs
   |
   | pub trait Component: std::any::Any {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
