@@ -9,10 +9,13 @@ fn text_mask_shader_matches_runtime_contrast_constant() {
     let expected_literal = format!("{expected_k:.2}");
     let expected_expr = format!("let k = {expected_literal} * (1.0 - 2.0 * l);");
     for (name, shader) in [
-        ("shaders/masks.wgsl", include_str!("shaders/masks.wgsl")),
         (
-            "shaders/gradient_masks.wgsl",
-            include_str!("shaders/gradient_masks.wgsl"),
+            "../shaders/masks.wgsl",
+            include_str!("../shaders/masks.wgsl"),
+        ),
+        (
+            "../shaders/gradient_masks.wgsl",
+            include_str!("../shaders/gradient_masks.wgsl"),
         ),
     ] {
         assert!(

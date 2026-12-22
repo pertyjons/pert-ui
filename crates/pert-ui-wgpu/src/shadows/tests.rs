@@ -1,4 +1,8 @@
 use super::*;
+use crate::{
+    geometry::{Source, frame_mapping},
+    retained::RetainedGeometry,
+};
 use pert_ui_runtime::{
     Component, DrawError, Element, Length, Painter, ReadSignal, RuntimeError, UpdateContext,
     Viewport,

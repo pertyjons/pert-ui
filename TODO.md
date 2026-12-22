@@ -83,7 +83,7 @@ the [native evidence](docs/verification.md#native-evidence) record.
   system-fonts tests and native gallery (`pert-ui-gallery`) on both platforms
   and record results in `docs/verification.md`.
 
-- [ ] 2026-12-09 `crates/pert-ui-wgpu/src/cpu_parity.rs` — Verification and
+- [ ] 2026-12-09 `crates/pert-ui-wgpu/src/tests/cpu_parity.rs` — Verification and
   review: Phase 2 (sweep gradients, gradient masks/vectors, alpha strip) and
   Phase 4 (isolated layers, rounded/cut clips, group opacity) CPU/GPU parity
   passed on Linux Vulkan (Intel UHD Graphics 770), but Windows (DX12) and macOS

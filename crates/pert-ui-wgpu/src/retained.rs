@@ -1,6 +1,11 @@
 //! CPU encoding retention; unchanged command slots retain their encoded quad,
 //! shape records or prepared stroke.
-use super::*;
+use crate::{
+    RenderError,
+    geometry::{Batch, Source, geometry_commands, push_batch, validate_command_gradients},
+    layers, shadows, shapes, strokes,
+};
+use pert_ui_scene::{DisplayList, DrawCommand, LimitError};
 
 // One command's encoding: where its vertices and its shape records lie in the
 // frame's bytes and records, and their batches in draw order, counted from
@@ -70,7 +75,7 @@ impl RetainedGeometry {
     pub(super) fn prepare(&self, scene: &DisplayList) -> Result<Self, RenderError> {
         self.prepare_for(
             scene,
-            frame_mapping(scene, scene.viewport().frame_extent()),
+            crate::geometry::frame_mapping(scene, scene.viewport().frame_extent()),
             u64::MAX,
         )
     }
@@ -118,7 +123,7 @@ impl RetainedGeometry {
         let mut batches = Vec::with_capacity(2);
         let same_frame = self.viewport == next.viewport && self.mapping == next.mapping;
         for (index, command) in scene.commands().iter().enumerate() {
-            crate::validate_command_gradients(scene, command)?;
+            validate_command_gradients(scene, command)?;
             let cmd_target = if plan.has_layers() {
                 plan.command_targets[index]
             } else {

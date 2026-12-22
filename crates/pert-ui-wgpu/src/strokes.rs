@@ -17,8 +17,14 @@
 //! `m`, the flags and the stroke's index in the frame, both `u32`. A stroke record is two groups: the half width, the thin-stroke
 //! factor and the place of the span's origin in its page; and two over the
 //! page's width and height.
-use super::*;
+use crate::{
+    RenderError,
+    geometry::{GRADIENT_QUAD_ATTRIBUTES, push_gradient_quad, push_quad},
+    layers,
+    renderer::upload_retained_buffer,
+};
 use pert_ui_scene::{FrameMapping, Point, PreparedStroke, Rect, StrokeSegment, VectorGeometry};
+use pert_ui_scene::{LimitError, ResourceKind};
 
 /// The size of one segment record in the storage buffer.
 pub(super) const SEGMENT_BYTES: usize = 64;

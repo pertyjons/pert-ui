@@ -28,7 +28,8 @@
 //! | 6 | inner edges | 0 | 0 |
 //! | 7 | inner corner sizes | 0 | 0 |
 //! | 8 (`u32`) | 0; inner (0 no border, 1 all border, 2 inner area); corner kinds, two bits each (1 round, 2 cut); 0 | 1; 1 for a full circle; 0; 0 | 2; 0; 0; 0 |
-use super::*;
+use crate::{RenderError, geometry::pack_corner_kinds, layers};
+use pert_ui_scene::LimitError;
 use pert_ui_scene::{
     Border, FrameMapping, Inner, Paint, PreparedShape, Rect, ShapeGeometry, ShapeParameters,
 };

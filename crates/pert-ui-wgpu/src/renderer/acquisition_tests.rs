@@ -1,4 +1,4 @@
-use super::*;
+use crate::{Frame, renderer::acquired};
 
 #[test]
 fn acquisition_device_error_allows_notification_before_retry() {

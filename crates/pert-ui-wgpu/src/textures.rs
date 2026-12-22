@@ -394,7 +394,7 @@ impl<T: Pixels> Textures<T> {
                                 buffers: &[Some(wgpu::VertexBufferLayout {
                                     array_stride: 32,
                                     step_mode: wgpu::VertexStepMode::Vertex,
-                                    attributes: &crate::GRADIENT_QUAD_ATTRIBUTES,
+                                    attributes: &crate::geometry::GRADIENT_QUAD_ATTRIBUTES,
                                 })],
                             },
                             fragment: Some(wgpu::FragmentState {

@@ -1,8 +1,10 @@
 use super::*;
+use crate::geometry::{Batch, Source, frame_mapping};
 use pert_ui_runtime::{
     Component, DrawError, Element, Length, LineCap, LineJoin, Painter, RuntimeError, StrokeStyle,
     UpdateContext, Viewport,
 };
+use pert_ui_scene::{Color, DisplayList, DrawCommand};
 
 struct Lines(LineCap, LineJoin);
 impl Component for Lines {

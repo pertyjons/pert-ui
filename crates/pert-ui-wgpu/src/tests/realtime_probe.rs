@@ -2,11 +2,14 @@
 //! Test evidence only: it motivates or rejects renderer work such as a GPU line
 //! primitive or streamed images, and sets no pass/fail performance threshold.
 use super::*;
+use crate::Notice;
 use pert_ui_runtime::Element;
 use pert_ui_runtime::{
     ColorRole, Component, DrawError, ImageSampling, Length, LineJoin, Painter, Point, ReadSignal,
     Rect, RuntimeError, StrokeStyle, UpdateContext, Viewport,
 };
+use pert_ui_scene::{DisplayList, PhysicalExtent};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::{
     application::ApplicationHandler,
@@ -61,7 +64,7 @@ struct Content {
     rows: std::collections::VecDeque<Vec<u8>>,
 }
 impl Content {
-    fn new(signal: ReadSignal<u64>, workload: Workload) -> Self {
+    pub(crate) fn new(signal: ReadSignal<u64>, workload: Workload) -> Self {
         Self {
             signal,
             workload,

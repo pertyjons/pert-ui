@@ -19,7 +19,8 @@
 //! | 4 | corner sizes clockwise from top-left |
 //! | 5, 6 | stationary inner receiver edges and corner sizes |
 //! | 7 (`u32`) | packed corner kinds (2 bits each: 1 round, 2 cut), receiver kinds, inner flag, 0 |
-use super::*;
+use crate::{RenderError, geometry::pack_corner_kinds, layers, shapes};
+use pert_ui_scene::{Color, LimitError};
 use pert_ui_scene::{FrameMapping, PreparedShadow, Rect, Shadow, Shape};
 
 /// Size of one shadow record in the storage buffer.

@@ -8,7 +8,7 @@ struct Fake {
     pixels: Vec<u8>,
 }
 impl Fake {
-    fn new(key: u64, size: u32, fill: u8) -> Self {
+    pub(crate) fn new(key: u64, size: u32, fill: u8) -> Self {
         Self {
             key,
             size,

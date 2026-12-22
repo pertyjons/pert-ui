@@ -1,4 +1,9 @@
 use super::*;
+use crate::{
+    geometry::geometry,
+    retained::{RetainedGeometry, changed_bytes},
+};
+use pert_ui_scene::Color;
 use pert_ui_widgets::*;
 use std::time::Duration;
 struct Scene {
@@ -193,7 +198,7 @@ fn retained_shape_validates_gradient_references() -> Result<(), Box<dyn std::err
     empty.set_viewport(viewport)?;
     let empty_scene = empty.paint()?;
     assert!(empty_scene.gradients().is_empty());
-    let err = crate::validate_command_gradients(&empty_scene, &scene.commands()[0])
+    let err = crate::geometry::validate_command_gradients(&empty_scene, &scene.commands()[0])
         .expect_err("dangling gradient reference must be rejected");
     assert!(matches!(err, RenderError::Graphics(_)), "{err:?}");
     Ok(())

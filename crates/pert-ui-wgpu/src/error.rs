@@ -1,0 +1,43 @@
+//! Why a frame could not be prepared or presented.
+
+use pert_ui_scene::LimitError;
+
+/// Failure in hardware setup, scene preparation, command submission or surface
+/// recovery.
+///
+/// [`RenderError::Limit`] and [`RenderError::Unconfigured`] are fixable by the
+/// host or its content and leave the renderer usable; the other variants report
+/// missing capabilities or genuine GPU failures.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[non_exhaustive]
+pub enum RenderError {
+    /// Vector fallback could not flatten or rasterize the supplied geometry,
+    /// or a stroke could not be prepared, with the errors of [`pert_ui_scene::PreparedStroke::new`].
+    #[error(transparent)]
+    Drawing(#[from] pert_ui_scene::SceneError),
+    /// A surface, capture or scene exceeds a documented budget or a device limit.
+    ///
+    /// The renderer stays usable: resize to a smaller extent or submit a smaller
+    /// scene. The next successful scene is prepared from scratch.
+    #[error(transparent)]
+    Limit(#[from] LimitError),
+    /// A shape command could not be prepared for the frame: its geometry
+    /// lies outside the range a renderer evaluates, or it is malformed.
+    #[error(transparent)]
+    Shape(#[from] pert_ui_scene::ShapePrepareError),
+    /// The renderer has no nonzero surface extent: it was created at zero size
+    /// or last resized to zero. A nonzero [`Renderer::resize`](crate::Renderer::resize) configures it.
+    #[error("the surface has no nonzero extent to render into")]
+    Unconfigured,
+    /// The required hardware adapter, format or capability is unavailable, or a
+    /// scene uses a drawing command or sampling mode this adapter does not know.
+    #[error("unsupported graphics configuration: {0}")]
+    UnsupportedGraphics(String),
+    /// Device creation, pipeline validation, read-back or an internal scene
+    /// invariant failed.
+    #[error("graphics operation failed: {0}")]
+    Graphics(String),
+    /// Native presentation surface creation or recovery failed.
+    #[error("presentation surface failed: {0}")]
+    Surface(String),
+}

@@ -1,10 +1,13 @@
 //! Native GPU smoke checks: pixel read-back from a real hardware surface.
 //! Test evidence only, not a screenshot API; run through `pert-ui-native-checks`.
 use super::*;
+use crate::{Frame, Notice, pipelines::PassState, renderer::acquired};
 use pert_ui_runtime::Element;
 use pert_ui_runtime::{
     Component, DrawError, Painter, Rect, Runtime, RuntimeError, UpdateContext, Viewport,
 };
+use pert_ui_scene::{DisplayList, LimitError, PhysicalExtent, ResourceKind};
+use std::{sync::Arc, time::Duration};
 use winit::{
     application::ApplicationHandler,
     event::WindowEvent,

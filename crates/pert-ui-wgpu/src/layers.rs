@@ -1,6 +1,7 @@
 //! Depth-stratified, content-tight, non-PoT sRGB layer atlases and composite
 //! pipeline for [`DrawCommand::PushLayer`] / [`DrawCommand::PopLayer`].
-use super::*;
+use crate::{RenderError, geometry::pack_corner_kinds};
+use pert_ui_scene::{DisplayList, DrawCommand, LimitError};
 use pert_ui_scene::{FrameMapping, Opacity, PreparedShape, Rect, SceneError, ShapeParameters};
 
 /// Size of one `LayerRecord` in bytes (6 × `vec4`, matching `layer_composite.wgsl`).

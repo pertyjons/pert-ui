@@ -26,10 +26,13 @@
 //! and gradient shapes count as one kind although they are two pipelines,
 //! and text batches keep their order, so their mask bindings still change.
 use super::*;
+use crate::{Notice, pipelines::PassState};
+use pert_ui_scene::{DisplayList, PhysicalExtent};
 use pert_ui_widgets::{
     Button, Checkbox, ColorRole, Column, Container, Element, Label, Length, Point, Runtime,
     TextField, TextStyle, ViewScale, ViewTransform, Viewport, ZoomController, ZoomView,
 };
+use std::sync::Arc;
 use std::time::Duration;
 use winit::{
     application::ApplicationHandler,
@@ -120,7 +123,7 @@ struct Timer {
 impl Timer {
     const BYTES: u64 = 2 * size_of::<u64>() as u64;
 
-    fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
+    pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
         let buffer = |label, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),

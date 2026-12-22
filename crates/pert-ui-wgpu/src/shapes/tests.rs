@@ -1,9 +1,13 @@
 use super::*;
-use crate::retained::RetainedGeometry;
+use crate::{
+    geometry::{Source, frame_mapping, geometry_commands, prepared_for},
+    retained::RetainedGeometry,
+};
 use pert_ui_runtime::{
     Component, Corner, CornerPosition, DrawError, Element, Length, Painter, Point, RuntimeError,
     Shape, ShapePrepareError, ShapeStyle, UpdateContext, Viewport,
 };
+use pert_ui_scene::{Color, DisplayList, DrawCommand, PhysicalExtent};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 type Paints = Box<dyn Fn(&mut Painter) -> Result<(), DrawError>>;

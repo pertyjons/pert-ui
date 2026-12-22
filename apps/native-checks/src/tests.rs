@@ -6,19 +6,19 @@ use super::*;
 #[test]
 fn markers_match_the_texts_the_checks_print() {
     let facade = include_str!("../../../crates/pert-ui/src/platform/smoke.rs");
-    let renderer = include_str!("../../../crates/pert-ui-wgpu/src/native_smoke.rs");
+    let renderer = include_str!("../../../crates/pert-ui-wgpu/src/tests/native_smoke.rs");
     for (file, source) in [("smoke.rs", facade), ("native_smoke.rs", renderer)] {
         assert!(
             source.contains(MAIN_THREAD_REQUIRED),
             "{file} no longer prints {MAIN_THREAD_REQUIRED:?}"
         );
     }
-    let timing = include_str!("../../../crates/pert-ui-wgpu/src/pass_timing_probe.rs");
+    let timing = include_str!("../../../crates/pert-ui-wgpu/src/tests/pass_timing_probe.rs");
     assert!(
         timing.contains(TIMESTAMPS_REQUIRED),
         "pass_timing_probe.rs no longer prints {TIMESTAMPS_REQUIRED:?}"
     );
-    let text_modes = include_str!("../../../crates/pert-ui-wgpu/src/cpu_parity.rs");
+    let text_modes = include_str!("../../../crates/pert-ui-wgpu/src/tests/cpu_parity.rs");
     for (file, source) in [("native_smoke.rs", renderer), ("cpu_parity.rs", text_modes)] {
         assert!(
             source.contains(&format!("\"{HARDWARE}{{:?}}; ")),

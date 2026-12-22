@@ -1,5 +1,6 @@
 //! The side buffer bound only for shapes with spatial paint.
-use super::*;
+use crate::{RenderError, renderer::upload_retained_buffer};
+use pert_ui_scene::LimitError;
 use pert_ui_scene::{FrameMapping, Gradient, GradientExtend, GradientGeometry, GradientSpace};
 
 #[derive(Default)]

@@ -1,5 +1,16 @@
-use super::*;
+mod cpu_parity;
+mod native_smoke;
+mod pass_timing_probe;
+mod realtime_probe;
+mod text_mask_tests;
+
+use crate::{
+    RenderError, Renderer,
+    geometry::{Source, geometry, vertices},
+    renderer::{Destination, readback_row_bytes, surface_alpha, unpack_readback},
+};
 use pert_ui_runtime::Element;
+use pert_ui_scene::{Color, MaskImage};
 
 #[test]
 fn coverage_shadows_are_refused_until_lowered() -> Result<(), Box<dyn std::error::Error>> {

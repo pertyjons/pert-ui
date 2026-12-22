@@ -41,6 +41,8 @@
 //! is in question; `docs/rendering-platform.md` states the tiers.
 use super::native_smoke::native_test_event_loop;
 use super::*;
+use crate::Notice;
+use pert_ui_scene::{DisplayList, DrawCommand, LimitError, PhysicalExtent};
 use pert_ui_widgets::{
     Column, Component, DrawError, Element, FillRule, Icon, ImageSampling, Label, Length, MaskImage,
     Painter, Path, Point, PointerEvent, PointerKind, QuarterTurn, RasterImage, ReadSignal, Rect,
@@ -52,6 +54,7 @@ use pert_ui_widgets::{
     PreparedShape, PreparedStroke, Shadow, ShapeGeometry, ShapeStyle, Size, ViewScale,
     ViewTransform, ZoomController, ZoomView,
 };
+use std::sync::Arc;
 use winit::{
     application::ApplicationHandler,
     event::WindowEvent,

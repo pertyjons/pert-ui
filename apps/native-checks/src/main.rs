@@ -87,18 +87,18 @@ const INTERACTIONS: &str = "pert-ui-gallery::interaction_check";
 const SOFTWARE_INTERACTIONS: &str = "pert-ui-gallery::interaction_check_cpu";
 /// The error text of the libtest window checks when they are denied the main
 /// thread, which happens on macOS only. The checks print it from
-/// `pert-ui/src/platform/smoke.rs` and `pert-ui-wgpu/src/native_smoke.rs`;
+/// `pert-ui/src/platform/smoke.rs` and `pert-ui-wgpu/src/tests/native_smoke.rs`;
 /// `markers_match_the_texts_the_checks_print` pins it to both.
 const MAIN_THREAD_REQUIRED: &str = "macOS native tests need the process main thread";
 /// The error text of the pass timing probe on an adapter without timestamp
 /// queries, an optional GPU feature. The probe prints it from
-/// `pert-ui-wgpu/src/pass_timing_probe.rs`;
+/// `pert-ui-wgpu/src/tests/pass_timing_probe.rs`;
 /// `markers_match_the_texts_the_checks_print` pins it.
 const TIMESTAMPS_REQUIRED: &str = "this adapter has no timestamp queries";
 /// Prefix of the line on which a check reports the GPU adapter it used, as
 /// `Hardware: ADAPTER` optionally followed by `; details`. The pixel readback
-/// check in `pert-ui-wgpu/src/native_smoke.rs` and the text-mode probe in
-/// `pert-ui-wgpu/src/cpu_parity.rs` print it;
+/// check in `pert-ui-wgpu/src/tests/native_smoke.rs` and the text-mode probe in
+/// `pert-ui-wgpu/src/tests/cpu_parity.rs` print it;
 /// `markers_match_the_texts_the_checks_print` pins it in both.
 const HARDWARE: &str = "Hardware: ";
 /// Gallery probes print one of these lines when native visibility interrupts them.
