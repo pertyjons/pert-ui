@@ -33,6 +33,13 @@ without instruction.
 
 ## Open on the development platform
 
+- [ ] 2026-12-22 `crates/pert-ui/tests/collections/virtual_collections.rs`
+  and `virtual_list.rs` — Extend explicit reveal coverage beyond fixed
+  horizontal grids and estimated vertical lists. Check a horizontal grid
+  with estimated widths and unequal items in each line. Verify that the
+  widest item determines placement and that a later wheel movement or
+  density change cannot replay a cancelled alignment after a row error.
+
 ## Needs another platform
 
 Native evidence that cannot be produced on the development machine. Each
