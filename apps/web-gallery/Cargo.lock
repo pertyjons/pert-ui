@@ -1013,6 +1013,66 @@ dependencies = [
 ]
 
 [[package]]
+name = "pert-ui-example-diagram-editor"
+version = "0.3.183"
+dependencies = [
+ "pert-ui",
+]
+
+[[package]]
+name = "pert-ui-example-interval-editor"
+version = "0.3.183"
+dependencies = [
+ "pert-ui",
+ "pert-ui-material-icons",
+]
+
+[[package]]
+name = "pert-ui-example-inventory"
+version = "0.3.183"
+dependencies = [
+ "pert-ui",
+]
+
+[[package]]
+name = "pert-ui-example-live-mixer"
+version = "0.3.183"
+dependencies = [
+ "pert-ui",
+]
+
+[[package]]
+name = "pert-ui-example-log-explorer"
+version = "0.3.183"
+dependencies = [
+ "pert-ui",
+]
+
+[[package]]
+name = "pert-ui-example-plot-records"
+version = "0.3.183"
+dependencies = [
+ "pert-ui",
+ "pert-ui-extras",
+]
+
+[[package]]
+name = "pert-ui-example-text-editor"
+version = "0.3.183"
+dependencies = [
+ "pert-ui",
+ "pert-ui-extras",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "pert-ui-example-tone-curve"
+version = "0.3.183"
+dependencies = [
+ "pert-ui",
+]
+
+[[package]]
 name = "pert-ui-extras"
 version = "0.3.183"
 dependencies = [
@@ -1087,6 +1147,14 @@ version = "0.3.183"
 dependencies = [
  "js-sys",
  "pert-ui",
+ "pert-ui-example-diagram-editor",
+ "pert-ui-example-interval-editor",
+ "pert-ui-example-inventory",
+ "pert-ui-example-live-mixer",
+ "pert-ui-example-log-explorer",
+ "pert-ui-example-plot-records",
+ "pert-ui-example-text-editor",
+ "pert-ui-example-tone-curve",
  "pert-ui-gallery",
  "pert-ui-web",
  "wasm-bindgen",

@@ -61,6 +61,10 @@ pub struct Inspector {
     pub height: Signal<f64>,
     pub shape: Signal<NodeShape>,
     pub fill: Signal<Color>,
+    #[cfg_attr(
+        not(feature = "native"),
+        expect(dead_code, reason = "inspected by native close admission and tests")
+    )]
     pub form: FormFields,
     pub label_field: FieldHandle,
     pub width_field: FieldHandle,

@@ -4,12 +4,21 @@
 
 **Build a capable desktop UI (with experimental WebAssembly browser support) without building the UI framework around it.**
 
-> **Try it in your browser:** Explore the interactive component gallery on
-> [**pert-ui Pages**](https://pertyjons.github.io/pert-ui/) (built from
-> [`apps/web-gallery`](apps/web-gallery/) using WebAssembly + WebGPU with
-> automatic CPU fallback; also previewable locally with
-> `./apps/web-gallery/build.sh`) — or see the [web guide](docs/web-guide.md)
-> to build your own browser UI with `pert-ui-web`.
+> **Try it in your browser:** Launch the live WebAssembly showcase on
+> [**pert-ui Pages**](https://pertyjons.github.io/pert-ui/) — switch directly
+> between the [**Component gallery**](https://pertyjons.github.io/pert-ui/gallery/),
+> [**Interval editor**](https://pertyjons.github.io/pert-ui/gallery/?app=interval-editor),
+> [**Diagram editor**](https://pertyjons.github.io/pert-ui/gallery/?app=diagram-editor),
+> [**Text editor**](https://pertyjons.github.io/pert-ui/gallery/?app=text-editor),
+> [**Tone curve**](https://pertyjons.github.io/pert-ui/gallery/?app=tone-curve),
+> [**Plot records**](https://pertyjons.github.io/pert-ui/gallery/?app=plot-records),
+> [**Inventory table**](https://pertyjons.github.io/pert-ui/gallery/?app=inventory),
+> [**Live mixer**](https://pertyjons.github.io/pert-ui/gallery/?app=live-mixer) and
+> [**Log explorer**](https://pertyjons.github.io/pert-ui/gallery/?app=log-explorer)
+> from the top bar (built from [`apps/web-gallery`](apps/web-gallery/) using
+> WebGPU with automatic CPU fallback; preview locally with
+> `./apps/web-gallery/build.sh`). See the [web guide](docs/web-guide.md) to
+> build your own browser UI with `pert-ui-web`.
 
 pert-ui is an opinionated Rust GUI library for dense, interactive applications.
 Its default path brings windows, layout, text, controls, input and rendering
@@ -47,6 +56,25 @@ gallery screenshots below.
 platform accessibility integration or X11 support. Native multi-window support
 and WebAssembly/WebGPU browser presentation are experimental, and native/browser
 behavior has not yet been verified across the full target matrix.
+
+## Interactive web showcase
+
+Every workspace example application and the component gallery run directly in
+the browser on [**pert-ui Pages**](https://pertyjons.github.io/pert-ui/) via
+WebAssembly + WebGPU (with automatic Canvas 2D CPU fallback). Use the **Example**
+selector in the top bar or jump straight to an app:
+
+| Application | Live browser demo | Native source |
+|---|---|---|
+| **Component gallery** | [Open in browser](https://pertyjons.github.io/pert-ui/gallery/) | [`apps/gallery`](apps/gallery/) |
+| **Interval editor** | [Open in browser](https://pertyjons.github.io/pert-ui/gallery/?app=interval-editor) | [`examples/interval-editor`](examples/interval-editor/) |
+| **Diagram editor** | [Open in browser](https://pertyjons.github.io/pert-ui/gallery/?app=diagram-editor) | [`examples/diagram-editor`](examples/diagram-editor/) |
+| **Text editor** | [Open in browser](https://pertyjons.github.io/pert-ui/gallery/?app=text-editor) | [`examples/text-editor`](examples/text-editor/) |
+| **Tone curve** | [Open in browser](https://pertyjons.github.io/pert-ui/gallery/?app=tone-curve) | [`examples/tone-curve`](examples/tone-curve/) |
+| **Plot records** | [Open in browser](https://pertyjons.github.io/pert-ui/gallery/?app=plot-records) | [`examples/plot-records`](examples/plot-records/) |
+| **Inventory table** | [Open in browser](https://pertyjons.github.io/pert-ui/gallery/?app=inventory) | [`examples/inventory`](examples/inventory/) |
+| **Live mixer** | [Open in browser](https://pertyjons.github.io/pert-ui/gallery/?app=live-mixer) | [`examples/live-mixer`](examples/live-mixer/) |
+| **Log explorer** | [Open in browser](https://pertyjons.github.io/pert-ui/gallery/?app=log-explorer) | [`examples/log-explorer`](examples/log-explorer/) |
 
 ## Gallery screenshots
 
@@ -162,6 +190,7 @@ notices, keep the root and package copies synchronized.
 ## Documentation
 
 - [Manual](docs/manual.md) — quick start, the rustdoc guide's chapters and the example applications.
+- [Web guide](docs/web-guide.md) — building browser GUIs with `pert-ui-web` (WebGPU + CPU fallback).
 - [Architecture](docs/architecture.md) — scope, boundaries and direction.
 - [Contracts](docs/contracts.md) — state, editing, input and persistence.
 - [Rendering and platform](docs/rendering-platform.md) — display and native behavior.

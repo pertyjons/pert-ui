@@ -43,10 +43,15 @@ pub struct Files {
     /// Delivers directory listings made on worker threads.
     _listings: Mailbox<DirectoryResponse>,
     /// Advances with every open, so only the latest one is applied.
+    #[cfg(not(target_arch = "wasm32"))]
     opening: std::cell::Cell<u64>,
     /// Whether a save is running: saves run one at a time, so a file never
     /// receives an older snapshot after a newer one.
+    #[cfg(not(target_arch = "wasm32"))]
     saving: std::cell::Cell<bool>,
+    #[cfg(target_arch = "wasm32")]
+    memory: std::rc::Rc<std::cell::RefCell<std::collections::BTreeMap<PathBuf, String>>>,
+    export_fonts: Option<pert_ui::FontSource>,
 }
 
 impl Files {
@@ -59,38 +64,50 @@ impl Files {
     /// finishes after another document was opened or created records
     /// nothing for that one.
     pub fn save_to(self: &Rc<Self>, ui: &mut Runtime, path: PathBuf) -> Result<(), RuntimeError> {
-        if self.saving.replace(true) {
-            return self.status("A save is still running; try again when it has finished");
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = ui;
+            let doc = self.editor.diagram()?;
+            let text = doc.encode();
+            self.memory.borrow_mut().insert(path.clone(), text);
+            self.editor.mark_saved(doc, path.clone())?;
+            self.status(format!("Saved {} (in memory)", path.display()))
         }
-        let doc = self.editor.diagram()?;
-        let incarnation = self.editor.incarnation()?;
-        let text = doc.encode();
-        let (files, target) = (self.clone(), path.clone());
-        self.status(format!("Saving {}", path.display()))?;
-        let started = ui.spawn(
-            move || std::fs::write(&target, text),
-            move |written| {
-                files.saving.set(false);
-                match written {
-                    Ok(()) if files.editor.incarnation()? == incarnation => {
-                        files.editor.mark_saved(doc, path.clone())?;
-                        files.status(format!("Saved {}", path.display()))
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if self.saving.replace(true) {
+                return self.status("A save is still running; try again when it has finished");
+            }
+            let doc = self.editor.diagram()?;
+            let incarnation = self.editor.incarnation()?;
+            let text = doc.encode();
+            let (files, target) = (self.clone(), path.clone());
+            self.status(format!("Saving {}", path.display()))?;
+            let started = ui.spawn(
+                move || std::fs::write(&target, text),
+                move |written| {
+                    files.saving.set(false);
+                    match written {
+                        Ok(()) if files.editor.incarnation()? == incarnation => {
+                            files.editor.mark_saved(doc, path.clone())?;
+                            files.status(format!("Saved {}", path.display()))
+                        }
+                        Ok(()) => files.status(format!("Saved {}", path.display())),
+                        Err(error) => {
+                            // The status line keeps the message after the toast.
+                            files
+                                .toasts
+                                .push(Toast::new(format!("Could not save: {error}")))?;
+                            files.status(format!("Save failed: {error}"))
+                        }
                     }
-                    Ok(()) => files.status(format!("Saved {}", path.display())),
-                    Err(error) => {
-                        // The status line keeps the message after the toast.
-                        files
-                            .toasts
-                            .push(Toast::new(format!("Could not save: {error}")))?;
-                        files.status(format!("Save failed: {error}"))
-                    }
-                }
-            },
-        );
-        if started.is_err() {
-            self.saving.set(false);
+                },
+            );
+            if started.is_err() {
+                self.saving.set(false);
+            }
+            started.map(|_| ())
         }
-        started.map(|_| ())
     }
 
     /// Reads and decodes on a background thread. Only the latest open
@@ -98,40 +115,65 @@ impl Files {
     /// edit, a new document or another open meanwhile wins over it. A
     /// damaged file is reported and leaves the document as it was.
     pub fn open_path(self: &Rc<Self>, ui: &mut Runtime, path: PathBuf) -> Result<(), RuntimeError> {
-        let generation = self.opening.get().wrapping_add(1);
-        self.opening.set(generation);
-        let (incarnation, revision) = (self.editor.incarnation()?, self.editor.doc.revision());
-        let (files, source) = (self.clone(), path.clone());
-        self.status(format!("Opening {}", path.display()))?;
-        ui.spawn(
-            move || {
-                std::fs::read_to_string(&source)
-                    .map_err(|error| error.to_string())
-                    .and_then(|text| Diagram::decode(&text).map_err(|error| error.to_string()))
-            },
-            move |read| {
-                let current = files.opening.get() == generation
-                    && files.editor.incarnation()? == incarnation
-                    && files.editor.doc.revision() == revision;
-                match read {
-                    Ok(_) if !current => files.status(format!(
-                        "Did not open {}: the diagram changed while it was loading",
-                        path.display()
-                    )),
-                    Ok(diagram) => {
-                        files.editor.replace(diagram, Some(path.clone()))?;
-                        files.status(format!("Opened {}", path.display()))
-                    }
-                    Err(error) => {
-                        files
-                            .toasts
-                            .push(Toast::new(format!("Could not open: {error}")))?;
-                        files.status(format!("Open failed: {error}"))
-                    }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = ui;
+            let read = self
+                .memory
+                .borrow()
+                .get(&path)
+                .cloned()
+                .ok_or_else(|| "file not found".to_owned())
+                .and_then(|text| Diagram::decode(&text).map_err(|error| error.to_string()));
+            match read {
+                Ok(diagram) => {
+                    self.editor.replace(diagram, Some(path.clone()))?;
+                    self.status(format!("Opened {}", path.display()))
                 }
-            },
-        )?;
-        Ok(())
+                Err(error) => {
+                    self.toasts
+                        .push(Toast::new(format!("Could not open: {error}")))?;
+                    self.status(format!("Open failed: {error}"))
+                }
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let generation = self.opening.get().wrapping_add(1);
+            self.opening.set(generation);
+            let (incarnation, revision) = (self.editor.incarnation()?, self.editor.doc.revision());
+            let (files, source) = (self.clone(), path.clone());
+            self.status(format!("Opening {}", path.display()))?;
+            ui.spawn(
+                move || {
+                    std::fs::read_to_string(&source)
+                        .map_err(|error| error.to_string())
+                        .and_then(|text| Diagram::decode(&text).map_err(|error| error.to_string()))
+                },
+                move |read| {
+                    let current = files.opening.get() == generation
+                        && files.editor.incarnation()? == incarnation
+                        && files.editor.doc.revision() == revision;
+                    match read {
+                        Ok(_) if !current => files.status(format!(
+                            "Did not open {}: the diagram changed while it was loading",
+                            path.display()
+                        )),
+                        Ok(diagram) => {
+                            files.editor.replace(diagram, Some(path.clone()))?;
+                            files.status(format!("Opened {}", path.display()))
+                        }
+                        Err(error) => {
+                            files
+                                .toasts
+                                .push(Toast::new(format!("Could not open: {error}")))?;
+                            files.status(format!("Open failed: {error}"))
+                        }
+                    }
+                },
+            )?;
+            Ok(())
+        }
     }
 
     fn layout_path(&self) -> PathBuf {
@@ -144,6 +186,12 @@ impl Files {
             Ok(workspace) => workspace.encode(),
             Err(error) => return self.status(format!("Layout not captured: {error}")),
         };
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.memory.borrow_mut().insert(self.layout_path(), text);
+            self.status("Layout saved (in memory)")
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         match std::fs::write(self.layout_path(), text) {
             Ok(()) => self.status("Layout saved"),
             Err(error) => self.status(format!("Layout not saved: {error}")),
@@ -152,6 +200,12 @@ impl Files {
 
     /// Restores a saved arrangement, reporting what could not be applied.
     pub fn restore_layout(&self, ui: &mut Runtime) -> Result<(), RuntimeError> {
+        #[cfg(target_arch = "wasm32")]
+        let text = match self.memory.borrow().get(&self.layout_path()).cloned() {
+            Some(text) => text,
+            None => return Ok(()),
+        };
+        #[cfg(not(target_arch = "wasm32"))]
         let text = match std::fs::read_to_string(self.layout_path()) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -190,6 +244,13 @@ pub struct Commands {
     pub save_layout: CommandId,
 }
 
+#[cfg_attr(
+    not(feature = "native"),
+    expect(
+        dead_code,
+        reason = "fields are kept alive for runtime callbacks and inspected on native"
+    )
+)]
 pub struct DiagramApp {
     pub editor: Rc<Editor>,
     pub shared: Rc<Shared>,
@@ -202,12 +263,15 @@ pub struct DiagramApp {
 
 /// Renders the document by itself, sized to its content, on a second
 /// runtime with a light theme and the CPU renderer, and returns PNG bytes.
-pub fn export_png(diagram: &Diagram) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+pub fn export_png_with_fonts(
+    diagram: &Diagram,
+    fonts: pert_ui::FontSource,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     use pert_ui::cpu::CpuRenderer;
     use pert_ui::{CaptureRequest, CaptureTarget, ThemeMode, Viewport};
     let bounds = diagram.bounds().ok_or("the diagram is empty")?;
     let margin = 16.0;
-    let mut ui = Runtime::with_fonts(crate::noto_fonts());
+    let mut ui = Runtime::with_fonts(fonts);
     ui.theme().set_mode(ThemeMode::Light)?;
     ui.set_viewport(Viewport::new(
         bounds.width() + 2.0 * margin,
@@ -229,6 +293,11 @@ pub fn export_png(diagram: &Diagram) -> Result<Vec<u8>, Box<dyn std::error::Erro
     ui.flush(std::time::Duration::ZERO)?;
     CpuRenderer::new().serve_captures(&mut ui);
     Ok(pending.wait()?.value?.image.encode_png())
+}
+
+#[cfg(feature = "native")]
+pub fn export_png(diagram: &Diagram) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    export_png_with_fonts(diagram, crate::noto_fonts())
 }
 
 /// Zooms so that every node is visible in the canvas.
@@ -300,13 +369,40 @@ fn register(
         vec![primary('e')],
         move |_, _| {
             let path = f.dir.join("export.png");
-            let written = export_png(&*e.diagram()?)
-                .map_err(|error| error.to_string())
-                .and_then(|png| std::fs::write(&path, png).map_err(|error| error.to_string()));
-            e.status.set(match written {
+            let fonts = match f.export_fonts.clone() {
+                Some(fonts) => Ok(fonts),
+                None => {
+                    #[cfg(feature = "native")]
+                    {
+                        Ok(crate::noto_fonts())
+                    }
+                    #[cfg(not(feature = "native"))]
+                    {
+                        Err("no export fonts configured".to_owned())
+                    }
+                }
+            };
+            let diagram = e.diagram()?;
+            let rendered = fonts.and_then(|fonts| {
+                export_png_with_fonts(&diagram, fonts).map_err(|error| error.to_string())
+            });
+            #[cfg(target_arch = "wasm32")]
+            let message = match rendered {
+                Ok(png) => format!(
+                    "Rendered {} ({} KiB PNG on CPU)",
+                    path.display(),
+                    png.len().div_ceil(1024)
+                ),
+                Err(error) => format!("Export failed: {error}"),
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            let message = match rendered
+                .and_then(|png| std::fs::write(&path, png).map_err(|error| error.to_string()))
+            {
                 Ok(()) => format!("Exported {}", path.display()),
                 Err(error) => format!("Export failed: {error}"),
-            })
+            };
+            e.status.set(message)
         },
     )?;
     let e = editor.clone();
@@ -628,6 +724,7 @@ fn files(
     ui: &mut Runtime,
     editor: &Rc<Editor>,
     dir: PathBuf,
+    export_fonts: Option<pert_ui::FontSource>,
 ) -> Result<Rc<Files>, Box<dyn std::error::Error>> {
     // Listings run on worker threads and come back through a mailbox. The
     // browser's request callback must not block or perform I/O itself.
@@ -642,23 +739,48 @@ fn files(
             },
         )?;
     let sender = listings.sender();
+    #[cfg(target_arch = "wasm32")]
+    let memory = {
+        let mut initial = std::collections::BTreeMap::new();
+        initial.insert(dir.join("sample.txt"), sample().encode());
+        std::rc::Rc::new(std::cell::RefCell::new(initial))
+    };
+    #[cfg(target_arch = "wasm32")]
+    let listing_memory = memory.clone();
     let browser = FileBrowserController::new(
         ui,
         ListSelection::new(ui, SelectionMode::Single),
         [dir.clone()],
         move |request| {
-            let sender = sender.clone();
-            std::thread::spawn(move || {
-                let listing = pert_ui::list_directory(request.directory());
-                // A full mailbox drains as the window runs: try again, so the
-                // folder does not stay loading. A closed one means the window
-                // is gone and nobody waits for the listing.
-                let mut sent = sender.send(request.respond(listing));
-                while let Err(pert_ui::SendError::Full(response)) = sent {
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                    sent = sender.send(response);
-                }
-            });
+            #[cfg(target_arch = "wasm32")]
+            {
+                let target_dir = request.directory().to_path_buf();
+                let entries: Vec<DirectoryEntry> = listing_memory
+                    .borrow()
+                    .iter()
+                    .filter(|(path, _)| path.parent() == Some(target_dir.as_path()))
+                    .map(|(path, body)| {
+                        DirectoryEntry::new(path.clone(), pert_ui::EntryKind::File)
+                            .with_size(body.len() as u64)
+                    })
+                    .collect();
+                let _ = sender.send(request.respond(Ok(entries)));
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let sender = sender.clone();
+                std::thread::spawn(move || {
+                    let listing = pert_ui::list_directory(request.directory());
+                    // A full mailbox drains as the window runs: try again, so the
+                    // folder does not stay loading. A closed one means the window
+                    // is gone and nobody waits for the listing.
+                    let mut sent = sender.send(request.respond(listing));
+                    while let Err(pert_ui::SendError::Full(response)) = sent {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                        sent = sender.send(response);
+                    }
+                });
+            }
         },
     )?;
     // The mailbox exists before the browser it delivers to.
@@ -673,15 +795,24 @@ fn files(
         save_name: ui.signal("diagram.txt".to_owned()),
         toasts: ToastController::new(ui),
         _listings: listings,
+        #[cfg(not(target_arch = "wasm32"))]
         opening: std::cell::Cell::new(0),
+        #[cfg(not(target_arch = "wasm32"))]
         saving: std::cell::Cell::new(false),
+        #[cfg(target_arch = "wasm32")]
+        memory,
+        export_fonts,
     }))
 }
 
-pub fn build(ui: &mut Runtime, dir: PathBuf) -> Result<Rc<DiagramApp>, Box<dyn std::error::Error>> {
+pub fn build_with_fonts(
+    ui: &mut Runtime,
+    dir: PathBuf,
+    export_fonts: Option<pert_ui::FontSource>,
+) -> Result<Rc<DiagramApp>, Box<dyn std::error::Error>> {
     let editor = Editor::new(ui, sample())?;
     let shared: Rc<Shared> = Rc::default();
-    let files = files(ui, &editor, dir)?;
+    let files = files(ui, &editor, dir, export_fonts)?;
     let palette = CommandPaletteController::new(ui);
     let commands = register(ui, &editor, &files, &shared, &palette)?;
 
@@ -992,6 +1123,12 @@ fn mount(
 /// refuses stays unsaved, and the inspector's form counts it. The layout is
 /// saved, and with unsaved changes, in the diagram or a draft the inspector
 /// keeps, the user is asked before they are discarded.
+#[cfg(feature = "native")]
+pub fn build(ui: &mut Runtime, dir: PathBuf) -> Result<Rc<DiagramApp>, Box<dyn std::error::Error>> {
+    build_with_fonts(ui, dir, None)
+}
+
+#[cfg(feature = "native")]
 pub fn close_requested(
     app: &DiagramApp,
     ui: &mut Runtime,

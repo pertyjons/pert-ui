@@ -34,14 +34,57 @@
           CPU fallback).
         </p>
         <div class="actions">
-          <a class="btn btn-primary" href="./gallery/">Try the Interactive Gallery</a>
-          <a class="btn btn-secondary" href="./gallery/?renderer=cpu">Try CPU Renderer</a>
+          <a class="btn btn-primary" href="./gallery/">Try the Component Gallery</a>
+          <a class="btn btn-secondary" href="./gallery/?app=interval-editor">Try Interval Editor</a>
           <a class="btn btn-ghost" href="https://github.com/pertyjons/pert-ui">View Source</a>
         </div>
         <p class="subnote">
           Runs live in your browser via WebAssembly + WebGPU (automatic Canvas 2D CPU fallback).
           Separate OS windows are desktop-only; in-view floating windows, tool windows, themes and live editors work right here.
         </p>
+      </section>
+
+      <section class="section">
+        <h2>Interactive example applications</h2>
+        <p class="section-lead">
+          Switch between the component gallery and all eight example applications
+          instantly from the top bar — built from the exact same Rust sources as
+          the native desktop binaries.
+        </p>
+        <div class="card-grid">
+          <a class="card" href="./gallery/?app=interval-editor">
+            <h3>Interval Editor</h3>
+            <p>Multi-lane pattern timeline and linked note/velocity editor with snap, zoom, undo/redo and playhead playback.</p>
+          </a>
+          <a class="card" href="./gallery/?app=diagram-editor">
+            <h3>Diagram Editor</h3>
+            <p>Custom pan/zoom node-and-edge canvas with inspector, color picker, command palette, tool windows and CPU PNG export.</p>
+          </a>
+          <a class="card" href="./gallery/?app=text-editor">
+            <h3>Text Editor</h3>
+            <p>Plain-text editor with find, go-to-line, word completions, line numbers, wrap toggle and in-memory file dialog.</p>
+          </a>
+          <a class="card" href="./gallery/?app=tone-curve">
+            <h3>Tone Curve</h3>
+            <p>Interactive piecewise-linear contrast curve with draggable control points, snap guides and Escape cancellation.</p>
+          </a>
+          <a class="card" href="./gallery/?app=plot-records">
+            <h3>Plot Records</h3>
+            <p>Synchronized line plot, sortable inline-editable table and virtual list sharing one selection.</p>
+          </a>
+          <a class="card" href="./gallery/?app=inventory">
+            <h3>Inventory Table</h3>
+            <p>Spreadsheet-style editable table over 2,000 items with toolbar commands, live filtering, VAT total and undo/redo.</p>
+          </a>
+          <a class="card" href="./gallery/?app=live-mixer">
+            <h3>Live Mixer</h3>
+            <p>Multi-channel mixer panel with live level meters, fader auditioning, undo/redo and workspace save/restore.</p>
+          </a>
+          <a class="card" href="./gallery/?app=log-explorer">
+            <h3>Log Explorer</h3>
+            <p>10,000-line virtualized log explorer with live tailing, source tree, level filters and copyable detail pane.</p>
+          </a>
+        </div>
       </section>
 
       <section class="section">

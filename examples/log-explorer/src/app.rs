@@ -171,10 +171,12 @@ impl View {
             order: RefCell::default(),
         })
     }
+    #[cfg(feature = "native")]
     pub fn shown(&self) -> usize {
         self.order.borrow().len()
     }
     /// The key of the last row this table shows.
+    #[cfg(feature = "native")]
     pub fn last_key(&self, store: &Store) -> Option<String> {
         let last = *self.order.borrow().last()?;
         store.entries.get(last as usize).map(|entry| entry.id.key())
@@ -225,6 +227,10 @@ fn compare(sort: Option<&TableSort>, a: &Entry, b: &Entry) -> Ordering {
 
 /// Why a file could not be loaded.
 #[derive(Debug)]
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(dead_code, reason = "filesystem errors occur only on native")
+)]
 pub enum LoadError {
     Open(PathBuf, std::io::Error),
     Read { line: u64, error: std::io::Error },
@@ -248,14 +254,12 @@ pub enum Message {
         progress: f32,
     },
     /// Load `load` read `lines` lines.
-    Loaded {
-        load: u64,
-        lines: u64,
-    },
-    Failed {
-        load: u64,
-        error: LoadError,
-    },
+    Loaded { load: u64, lines: u64 },
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(dead_code, reason = "filesystem load failures occur only on native")
+    )]
+    Failed { load: u64, error: LoadError },
     /// Lines from tail worker `generation`, started during load `load`.
     Tail {
         load: u64,
@@ -320,6 +324,10 @@ pub struct Explorer {
     /// Delay between simulated batches. The headless follow checks use
     /// None for a single batch so the worker cannot refill a slow flush.
     pub tail_interval: Cell<Option<Duration>>,
+    #[cfg(target_arch = "wasm32")]
+    tail_active: Cell<bool>,
+    #[cfg(target_arch = "wasm32")]
+    tail_elapsed: Cell<Duration>,
 }
 
 impl Explorer {
@@ -374,6 +382,10 @@ impl Explorer {
             _mailbox: mailbox,
             commands: RefCell::default(),
             tail_interval: Cell::new(Some(Duration::from_millis(100))),
+            #[cfg(target_arch = "wasm32")]
+            tail_active: Cell::new(false),
+            #[cfg(target_arch = "wasm32")]
+            tail_elapsed: Cell::new(Duration::ZERO),
             store,
         });
         *slot.borrow_mut() = Some(Rc::downgrade(&explorer));
@@ -629,76 +641,107 @@ impl Explorer {
         self.publish()?;
         self.progress.set(ProgressStatus::Indeterminate)?;
         self.status.set(format!("Loading {}", path.display()))?;
-        let sender = self.sender.clone();
-        std::thread::spawn(move || {
-            // The loader waits for room rather than dropping lines: a load
-            // is complete or reports why not.
-            let send = |mut message: Message| -> bool {
-                loop {
-                    match sender.send(message) {
-                        Ok(()) => return true,
-                        Err(SendError::Full(back)) => {
-                            message = back;
-                            std::thread::sleep(Duration::from_millis(2));
-                        }
-                        Err(SendError::Closed(_)) => return false,
-                    }
-                }
-            };
-            let file = match std::fs::File::open(&path) {
-                Ok(file) => file,
-                Err(error) => {
-                    send(Message::Failed {
-                        load,
-                        error: LoadError::Open(path, error),
-                    });
-                    return;
-                }
-            };
-            let total = file.metadata().map_or(1, |m| m.len()).max(1);
-            let (mut read, mut index, mut skipped) = (0u64, 0u64, 0u64);
-            let mut lines = Vec::new();
-            use std::io::BufRead;
-            for line in std::io::BufReader::new(file).lines() {
-                let line = match line {
-                    Ok(line) => line,
-                    Err(error) => {
-                        send(Message::Failed {
-                            load,
-                            error: LoadError::Read { line: index, error },
-                        });
-                        return;
-                    }
+        #[cfg(target_arch = "wasm32")]
+        {
+            const WEB_LINES: u64 = 10_000;
+            let mut lines = Vec::with_capacity(WEB_LINES as usize);
+            let mut skipped = 0u64;
+            for index in 0..WEB_LINES {
+                let raw = if index % model::MALFORMED_EVERY == model::MALFORMED_EVERY - 1 {
+                    "    at continuation of the previous line".to_owned()
+                } else {
+                    model::sample_line(index)
                 };
-                read += line.len() as u64 + 1;
-                match model::parse(LineId(index), &line) {
+                match model::parse(LineId(index), &raw) {
                     Some(parsed) => lines.push(parsed),
                     None => skipped += 1,
                 }
-                index += 1;
-                if lines.len() == 5000 {
-                    let message = Message::Lines {
-                        load,
-                        lines: std::mem::take(&mut lines),
-                        skipped: std::mem::take(&mut skipped),
-                        progress: read as f32 / total as f32,
-                    };
-                    if !send(message) {
-                        return;
-                    }
-                }
             }
-            let last = Message::Lines {
+            let _ = self.sender.send(Message::Lines {
                 load,
                 lines,
                 skipped,
                 progress: 1.0,
-            };
-            if send(last) {
-                send(Message::Loaded { load, lines: index });
-            }
-        });
-        Ok(())
+            });
+            let _ = self.sender.send(Message::Loaded {
+                load,
+                lines: WEB_LINES,
+            });
+            Ok(())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let sender = self.sender.clone();
+            std::thread::spawn(move || {
+                // The loader waits for room rather than dropping lines: a load
+                // is complete or reports why not.
+                let send = |mut message: Message| -> bool {
+                    loop {
+                        match sender.send(message) {
+                            Ok(()) => return true,
+                            Err(SendError::Full(back)) => {
+                                message = back;
+                                std::thread::sleep(Duration::from_millis(2));
+                            }
+                            Err(SendError::Closed(_)) => return false,
+                        }
+                    }
+                };
+                let file = match std::fs::File::open(&path) {
+                    Ok(file) => file,
+                    Err(error) => {
+                        send(Message::Failed {
+                            load,
+                            error: LoadError::Open(path, error),
+                        });
+                        return;
+                    }
+                };
+                let total = file.metadata().map_or(1, |m| m.len()).max(1);
+                let (mut read, mut index, mut skipped) = (0u64, 0u64, 0u64);
+                let mut lines = Vec::new();
+                use std::io::BufRead;
+                for line in std::io::BufReader::new(file).lines() {
+                    let line = match line {
+                        Ok(line) => line,
+                        Err(error) => {
+                            send(Message::Failed {
+                                load,
+                                error: LoadError::Read { line: index, error },
+                            });
+                            return;
+                        }
+                    };
+                    read += line.len() as u64 + 1;
+                    match model::parse(LineId(index), &line) {
+                        Some(parsed) => lines.push(parsed),
+                        None => skipped += 1,
+                    }
+                    index += 1;
+                    if lines.len() == 5000 {
+                        let message = Message::Lines {
+                            load,
+                            lines: std::mem::take(&mut lines),
+                            skipped: std::mem::take(&mut skipped),
+                            progress: read as f32 / total as f32,
+                        };
+                        if !send(message) {
+                            return;
+                        }
+                    }
+                }
+                let last = Message::Lines {
+                    load,
+                    lines,
+                    skipped,
+                    progress: 1.0,
+                };
+                if send(last) {
+                    send(Message::Loaded { load, lines: index });
+                }
+            });
+            Ok(())
+        }
     }
 
     /// Starts or stops appending generated lines, as a live tail does. A
@@ -711,37 +754,82 @@ impl Explorer {
         if !on || self.progress.get()? != ProgressStatus::Succeeded {
             return Ok(());
         }
-        let generation = self.tail.load(Atomic::Acquire);
-        let (sender, current) = (self.sender.clone(), self.tail.clone());
-        let (next, lost, load) = (self.next_id.clone(), self.lost.clone(), self.load.get());
-        let interval = self.tail_interval.get();
-        std::thread::spawn(move || {
-            while current.load(Atomic::Acquire) == generation {
-                let first = next.fetch_add(5, Atomic::AcqRel);
-                let lines: Vec<Parsed> = (first..first + 5)
-                    .filter_map(|index| model::parse(LineId(index), &model::sample_line(index)))
-                    .collect();
-                let count = lines.len() as u64;
-                match sender.send(Message::Tail {
-                    load,
-                    generation,
-                    lines,
-                }) {
-                    Ok(()) => {}
-                    Err(SendError::Full(_)) => {
-                        lost.fetch_add(count, Atomic::AcqRel);
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.tail_active.set(true);
+            self.tail_elapsed.set(Duration::ZERO);
+            Ok(())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let generation = self.tail.load(Atomic::Acquire);
+            let (sender, current) = (self.sender.clone(), self.tail.clone());
+            let (next, lost, load) = (self.next_id.clone(), self.lost.clone(), self.load.get());
+            let interval = self.tail_interval.get();
+            std::thread::spawn(move || {
+                while current.load(Atomic::Acquire) == generation {
+                    let first = next.fetch_add(5, Atomic::AcqRel);
+                    let lines: Vec<Parsed> = (first..first + 5)
+                        .filter_map(|index| model::parse(LineId(index), &model::sample_line(index)))
+                        .collect();
+                    let count = lines.len() as u64;
+                    match sender.send(Message::Tail {
+                        load,
+                        generation,
+                        lines,
+                    }) {
+                        Ok(()) => {}
+                        Err(SendError::Full(_)) => {
+                            lost.fetch_add(count, Atomic::AcqRel);
+                        }
+                        Err(SendError::Closed(_)) => return,
                     }
-                    Err(SendError::Closed(_)) => return,
+                    let Some(interval) = interval else { break };
+                    std::thread::sleep(interval);
                 }
-                let Some(interval) = interval else { break };
-                std::thread::sleep(interval);
-            }
-        });
-        Ok(())
+            });
+            Ok(())
+        }
     }
     /// Makes any running tail worker stale.
     fn stop_tail(&self) {
         self.tail.fetch_add(1, Atomic::AcqRel);
+        #[cfg(target_arch = "wasm32")]
+        self.tail_active.set(false);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn is_tailing(&self) -> bool {
+        self.tail_active.get()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn tick_tail(&self, delta: Duration) {
+        if !self.tail_active.get() {
+            return;
+        }
+        let Some(interval) = self.tail_interval.get() else {
+            return;
+        };
+        let elapsed = self.tail_elapsed.get().saturating_add(delta);
+        if elapsed < interval {
+            self.tail_elapsed.set(elapsed);
+            return;
+        }
+        self.tail_elapsed.set(Duration::ZERO);
+        let generation = self.tail.load(Atomic::Acquire);
+        let first = self.next_id.fetch_add(5, Atomic::AcqRel);
+        let lines: Vec<Parsed> = (first..first + 5)
+            .filter_map(|index| model::parse(LineId(index), &model::sample_line(index)))
+            .collect();
+        let count = lines.len() as u64;
+        if let Err(SendError::Full(_)) = self.sender.send(Message::Tail {
+            load: self.load.get(),
+            generation,
+            lines,
+        }) {
+            self.lost.fetch_add(count, Atomic::AcqRel);
+        }
     }
 }
 
@@ -791,7 +879,7 @@ pub fn build(ui: &mut Runtime, path: PathBuf) -> Result<(Rc<Explorer>, WidgetId)
         )
         .fixed(),
     ])
-    .detachable(true);
+    .detachable(!cfg!(target_arch = "wasm32"));
 
     let picking = explorer.clone();
     let tree = Tree::new(&explorer.tree, 22.0)?.on_selection_change(move |_, change| {

@@ -25,8 +25,10 @@ history (this file at commit f5fde76).
     automatic `pert-ui-cpu` Canvas 2D fallback including WebGPU device-loss
     fallback, hidden-textarea IME, DOM `paste` support, macOS `Cmd` shortcut
     mapping and `devicePixelRatio` tracking), the `apps/web-gallery`
-    GitHub Pages site, `scripts/gate.sh web` (wired into CI),
-    `.github/workflows/pages.yml`, and [docs/web-guide.md](docs/web-guide.md).
+    GitHub Pages showcase (hosting the component gallery and all workspace
+    example applications behind a top-bar selector and `?app=<id>` URLs),
+    `scripts/gate.sh web` (wired into CI), `.github/workflows/pages.yml`, and
+    [docs/web-guide.md](docs/web-guide.md).
 
 - Added `RangeSlider::on_change` to report changed intervals on release
   and keyboard steps. Menu captions align across rows with and without

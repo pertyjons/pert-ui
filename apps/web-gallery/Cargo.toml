@@ -13,6 +13,14 @@ crate-type = ["cdylib"]
 
 [dependencies]
 pert-ui = { path = "../../crates/pert-ui", default-features = false, features = ["cpu", "png", "svg"] }
+pert-ui-example-diagram-editor = { path = "../../examples/diagram-editor", default-features = false }
+pert-ui-example-interval-editor = { path = "../../examples/interval-editor", default-features = false }
+pert-ui-example-inventory = { path = "../../examples/inventory", default-features = false }
+pert-ui-example-live-mixer = { path = "../../examples/live-mixer", default-features = false }
+pert-ui-example-log-explorer = { path = "../../examples/log-explorer", default-features = false }
+pert-ui-example-plot-records = { path = "../../examples/plot-records", default-features = false }
+pert-ui-example-text-editor = { path = "../../examples/text-editor", default-features = false }
+pert-ui-example-tone-curve = { path = "../../examples/tone-curve", default-features = false }
 pert-ui-gallery = { path = "../gallery", default-features = false }
 pert-ui-web = { path = "../../crates/pert-ui-web" }
 js-sys = "0.3.107"

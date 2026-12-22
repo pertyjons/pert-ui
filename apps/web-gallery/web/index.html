@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>pert-ui — Component gallery (Web)</title>
+    <title>pert-ui — Interactive Showcase (Web)</title>
     <link rel="icon" type="image/svg+xml" href="../assets/brand/pert-ui-icon.svg" />
     <link rel="stylesheet" href="./style.css" />
   </head>
@@ -13,6 +13,20 @@
         <a class="brand brand-link" href="../" title="Back to pert-ui home">
           <img src="../assets/brand/pert-ui-logo-dark.svg" alt="pert-ui" height="20" />
         </a>
+        <label class="switcher app-switcher" for="app-select">
+          Example
+          <select id="app-select" aria-label="Choose example application">
+            <option value="gallery">Component gallery</option>
+            <option value="interval-editor">Interval editor</option>
+            <option value="diagram-editor">Diagram editor</option>
+            <option value="text-editor">Text editor</option>
+            <option value="tone-curve">Tone curve</option>
+            <option value="plot-records">Plot records</option>
+            <option value="inventory">Inventory table</option>
+            <option value="live-mixer">Live mixer</option>
+            <option value="log-explorer">Log explorer</option>
+          </select>
+        </label>
         <span class="pill" id="renderer-pill">Initializing…</span>
         <span class="stats" id="frame-stats"></span>
       </div>
@@ -30,11 +44,11 @@
     </header>
 
     <main id="stage" class="stage">
-      <canvas id="pert-canvas" tabindex="0" aria-label="pert-ui component gallery"></canvas>
+      <canvas id="pert-canvas" tabindex="0" aria-label="pert-ui interactive showcase"></canvas>
       <div id="overlay" class="overlay">
         <div class="overlay-card">
           <div class="spinner" id="spinner"></div>
-          <h1 id="overlay-title">Loading pert-ui gallery…</h1>
+          <h1 id="overlay-title">Loading pert-ui showcase…</h1>
           <p id="overlay-detail">Downloading WebAssembly module and Noto fonts.</p>
         </div>
       </div>

@@ -229,6 +229,15 @@ run_web() {
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-runtime -p pert-ui-wgpu -- -D warnings
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui --no-default-features --features cpu,png,svg,serde -- -D warnings
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-gallery --no-default-features -- -D warnings
+    cargo clippy --locked --target wasm32-unknown-unknown --no-default-features \
+        -p pert-ui-example-diagram-editor \
+        -p pert-ui-example-interval-editor \
+        -p pert-ui-example-inventory \
+        -p pert-ui-example-live-mixer \
+        -p pert-ui-example-log-explorer \
+        -p pert-ui-example-plot-records \
+        -p pert-ui-example-text-editor \
+        -p pert-ui-example-tone-curve -- -D warnings
     cargo clippy --locked --manifest-path crates/pert-ui-web/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked --manifest-path crates/pert-ui-web/Cargo.toml --target wasm32-unknown-unknown --no-deps
     cargo clippy --locked --manifest-path apps/web-gallery/Cargo.toml --target wasm32-unknown-unknown -- -D warnings

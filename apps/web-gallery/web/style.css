@@ -136,6 +136,11 @@ body.embed .topbar {
   font: inherit;
 }
 
+.app-switcher select {
+  font-weight: 600;
+  border-color: #3a4052;
+}
+
 .stage {
   position: relative;
   flex: 1 1 auto;

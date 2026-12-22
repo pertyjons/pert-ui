@@ -262,6 +262,7 @@ pub const MALFORMED_EVERY: u64 = 997;
 
 /// Writes `lines` sample lines to `path`, every [`MALFORMED_EVERY`]th of them
 /// malformed.
+#[cfg(feature = "native")]
 pub fn generate(path: &std::path::Path, lines: u64) -> std::io::Result<()> {
     use std::io::Write;
     let mut file = std::io::BufWriter::new(std::fs::File::create(path)?);

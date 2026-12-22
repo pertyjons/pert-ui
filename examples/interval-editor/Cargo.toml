@@ -8,10 +8,22 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+default = ["native"]
+native = ["pert-ui/desktop", "dep:pert-ui-noto"]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "pert-ui-example-interval-editor"
+path = "src/main.rs"
+required-features = ["native"]
+
 [dependencies]
-pert-ui = { workspace = true, features = ["desktop"] }
+pert-ui = { workspace = true, default-features = false }
 pert-ui-material-icons.workspace = true
-pert-ui-noto.workspace = true
+pert-ui-noto = { workspace = true, optional = true }
 
 [lints]
 workspace = true
