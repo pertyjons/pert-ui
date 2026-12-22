@@ -422,7 +422,27 @@ fn load_face_from_path(
 ) -> Result<sfnt::FaceLoad, FontDiscoveryError> {
     let mut file = match File::open(path) {
         Ok(file) => file,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(sfnt::FaceLoad::Skipped),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            // On Windows, `File::open` on a directory path ending with a
+            // separator (such as `std::env::temp_dir()`) reports
+            // `ErrorKind::NotFound` (`ERROR_PATH_NOT_FOUND`). Distinguish a
+            // genuinely missing file from an existing non-regular path.
+            match std::fs::metadata(path) {
+                Ok(meta) if !meta.is_file() => {
+                    return Err(FontDiscoveryError::io(
+                        path,
+                        &io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            "font path is not a regular file",
+                        ),
+                    ));
+                }
+                Err(meta_err) if meta_err.kind() != io::ErrorKind::NotFound => {
+                    return Err(FontDiscoveryError::io(path, &meta_err));
+                }
+                _ => return Ok(sfnt::FaceLoad::Skipped),
+            }
+        }
         Err(err) => return Err(FontDiscoveryError::io(path, &err)),
     };
     let metadata = file
@@ -663,13 +683,20 @@ mod tests {
             load_face_from_path(&missing, 0, FontSource::MAX_DISCOVERED_FACE_BYTES).unwrap(),
             sfnt::FaceLoad::Skipped
         ));
-        // Passing a directory surfaces a typed `FontDiscoveryError::Io` rather than silently skipping.
-        let dir = std::env::temp_dir();
-        let err = load_face_from_path(&dir, 0, FontSource::MAX_DISCOVERED_FACE_BYTES).unwrap_err();
-        assert!(
-            matches!(err, FontDiscoveryError::Io { ref path, .. } if path == &dir),
-            "expected FontDiscoveryError::Io for directory path, got {err:?}"
-        );
+        // Passing a directory (with or without a trailing separator, such as
+        // `std::env::temp_dir()` on Windows) surfaces a typed
+        // `FontDiscoveryError::Io` rather than silently skipping.
+        for dir in [
+            std::env::temp_dir(),
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        ] {
+            let err =
+                load_face_from_path(&dir, 0, FontSource::MAX_DISCOVERED_FACE_BYTES).unwrap_err();
+            assert!(
+                matches!(err, FontDiscoveryError::Io { ref path, .. } if path == &dir),
+                "expected FontDiscoveryError::Io for directory path {dir:?}, got {err:?}"
+            );
+        }
     }
 
     #[test]

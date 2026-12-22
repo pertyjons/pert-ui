@@ -4,7 +4,7 @@
 
 use pert_ui::host::{FontDiscoveryError, Viewport};
 use pert_ui::prelude::*;
-use pert_ui::{FontData, FontError, FontRole, FontSource, TextError};
+use pert_ui::{FontData, FontError, FontRole, FontSource};
 use std::process::Command;
 use std::time::Duration;
 
@@ -136,6 +136,7 @@ fn system_fonts_tripwire_positive_control_fires_typed_error() {
 #[cfg(target_os = "linux")]
 #[test]
 fn empty_fontconfig_yields_no_font_cleanly_in_runtime_and_app() {
+    use pert_ui::TextError;
     if !is_subprocess_child() {
         let path = std::env::temp_dir().join(format!(
             "pert-ui-empty-fontconfig-{}.conf",
@@ -191,6 +192,7 @@ fn empty_fontconfig_yields_no_font_cleanly_in_runtime_and_app() {
 #[cfg(feature = "native")]
 #[test]
 fn headless_app_with_system_fonts_renders_bold_italic_oblique_and_fallback() {
+    use pert_ui::TextError;
     let started = App::new("System Fonts Smoke", |ui| {
         let draft = ui.signal("Editable 世界 مرحبا ❤️ 😀".to_owned());
         ui.mount_tree(Element::new(
@@ -238,6 +240,7 @@ fn headless_app_with_system_fonts_renders_bold_italic_oblique_and_fallback() {
 #[cfg(feature = "cpu")]
 #[test]
 fn system_fonts_cpu_render_produces_visible_ink_pixels() {
+    use pert_ui::TextError;
     fn render_sample(text: &str, style: TextStyle, weight: FontWeight) -> Option<Vec<u8>> {
         let mut ui = Runtime::with_fonts(pert_ui::system_fonts());
         match (
