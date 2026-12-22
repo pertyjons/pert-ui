@@ -7,6 +7,12 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `RangeSlider::on_change` to report changed intervals on release
+  and keyboard steps. Menu captions align across rows with and without
+  `MenuItem::leading_icon`. A `FileBrowser` mounted with `folder_filter`
+  places each search above its pane. Look up the entry field under
+  `files/filter` instead of `bar/filter` in that configuration.
+
 - Added `Gradient::sample_opaque_srgba8` for direct, dithered sRGB output.
   The CPU renderer skips hidden fills under opaque borders, repeats encoded
   rows or columns for axis-aligned ramps and reuses up to 8 MiB of opaque

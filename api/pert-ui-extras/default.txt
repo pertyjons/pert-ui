@@ -182,6 +182,7 @@ pub fn pert_ui_extras::RangeSlider::disabled(self) -> Self
 pub fn pert_ui_extras::RangeSlider::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_extras::RangeSlider::format(self, impl core::ops::function::Fn(&pert_ui_extras::SliderRange) -> alloc::string::String + 'static) -> Self
 pub fn pert_ui_extras::RangeSlider::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_runtime::signal::Signal<pert_ui_extras::SliderRange>, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_runtime::layout::LayoutError>
+pub fn pert_ui_extras::RangeSlider::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, pert_ui_extras::SliderRange) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 impl core::fmt::Debug for pert_ui_extras::RangeSlider
 pub fn pert_ui_extras::RangeSlider::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_extras::RangeSlider

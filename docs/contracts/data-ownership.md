@@ -139,6 +139,11 @@ its starting interval, travel, part and signal revision. A different
 binding or revision, loss of input, Escape or revoked permission cancels
 the preview. Release writes both endpoints together. The retained tooltip
 and focus survive same-source redescription. Each arrow step writes once.
+`RangeSlider::on_change` runs [in the input](callback-timing.md#in-the-input)
+after a release or key step (including repeat) writes a changed interval.
+Previews, cancellations and external writes are silent. Errors propagate
+without rollback or replay. Same-key redescription replaces or removes
+the handler.
 The slider has one tab stop. Space switches ends and Shift moves both.
 Its track, handles and hover follow the standard slider theme.
 `SliderRange::with_endpoints` validates an external replacement against

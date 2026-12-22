@@ -57,7 +57,9 @@ use std::rc::Rc;
 /// above it: a [`CollectionFilter`](crate::CollectionFilter) under the key
 /// `folders`, holding the tree under the key `tree`, that edits
 /// [`FileBrowserController::folder_filter`]. It searches only folders already
-/// listed and never asks the host for a listing.
+/// listed and never asks the host for a listing. The entry search then
+/// lives under `files` above the column titles. Without this option it
+/// lives under `bar` below the path.
 ///
 /// The tree and the titles with the list (key `files`) sit in a
 /// [`SplitPane`] (key `panes`), which the user can resize and the workspace
@@ -163,6 +165,11 @@ impl FileBrowser {
     /// listed. Whether the field exists is fixed when the browser mounts; on a
     /// browser mounted with it, a later description's permission replaces this
     /// one, and a description without it hides the field.
+    ///
+    /// Mounting with this option places the entry search above the files
+    /// pane, even while the folder field is hidden. Otherwise the entry
+    /// search stays below the path in the shared bar.
+    ///
     /// Repeated calls combine restrictions; a fixed denial cannot be lifted
     /// by a later permission on the same description.
     pub fn folder_filter(mut self, offered: impl Into<crate::Permission>) -> Self {
@@ -196,28 +203,34 @@ impl FileBrowser {
         let list = VirtualList::new(controller.entries(), row_height)?
             .selection(controller.selection())
             .on_activate(move |cx, key| activate.activate(cx, key));
-        let bar = Column::new([
-            Element::new("path", PathBar::new(controller)),
-            Element::new(
-                "filter",
-                SearchField::new(controller.filter())
-                    .placeholder(strings.text(StringRole::FileBrowserFilter)),
-            )
-            .with_label(strings.text(StringRole::FileBrowserFilter)),
-        ]);
-        // The titles above the list, which takes the rest of the pane.
-        let files = Column::new([
-            Element::new("columns", EntryColumns::new(controller, row_height)),
+        let mut bar = vec![Element::new("path", PathBar::new(controller))];
+        let filter = Element::new(
+            "filter",
+            SearchField::new(controller.filter())
+                .placeholder(strings.text(StringRole::FileBrowserFilter)),
+        )
+        .with_label(strings.text(StringRole::FileBrowserFilter));
+        let mut files = Vec::new();
+        if self.folder_filter.is_some() {
+            files.push(filter);
+        } else {
+            bar.push(filter);
+        }
+        files.push(Element::new(
+            "columns",
+            EntryColumns::new(controller, row_height),
+        ));
+        files.push(
             Element::new("entries", list)
                 .with_label(strings.text(StringRole::FileBrowserEntries))
                 .with_grow(1),
-        ])
-        .align(crate::Align::Stretch);
+        );
+        let files = Column::new(files).align(crate::Align::Stretch);
         let panes = SplitPane::new(SplitAxis::LeftRight, folders, Element::new("files", files))
             .sizing(self.sizing);
         let layout = RegionLayout::new()
             .fixed()
-            .top(Element::new("bar", bar))
+            .top(Element::new("bar", Column::new(bar)))
             .center(Element::new("panes", panes));
         Ok(Element::new("layout", layout))
     }

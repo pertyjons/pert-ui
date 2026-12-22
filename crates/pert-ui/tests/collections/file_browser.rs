@@ -2100,6 +2100,8 @@ fn browser_sizing_changes_preserve_user_and_restored_splits_until_rule_changes()
         settle(&mut ui);
         let folders = widget(&ui, &root, "folders");
         let panes = widget(&ui, &root, "panes");
+        let search_parent = widget(&ui, &root, if filter { "files" } else { "bar" });
+        let search = widget(&ui, &search_parent, "filter");
         let width = |ui: &Runtime| ui.bounds(&folders).unwrap().unwrap().width();
         assert_eq!(width(&ui), 200.);
         ui.focus(&panes)?;
@@ -2130,6 +2132,56 @@ fn browser_sizing_changes_preserve_user_and_restored_splits_until_rule_changes()
         ui.reconcile_children(&root, vec![describe(250, false)?])?;
         settle(&mut ui);
         assert_eq!(width(&ui), moved);
+        assert_eq!(widget(&ui, &search_parent, "filter"), search);
+        let field = ui.bounds(&search)?.unwrap();
+        let parent = ui.bounds(&search_parent)?.unwrap();
+        assert_eq!(field.x(), parent.x());
+        if filter {
+            assert_eq!(field.width(), parent.width());
+        } else {
+            assert!(field.y() + field.height() <= ui.bounds(&panes)?.unwrap().y());
+        }
     }
+    Ok(())
+}
+
+#[test]
+fn browser_filters_follow_their_panes_and_edit_separate_queries() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    let controller = FileBrowserController::new(
+        &ui,
+        ListSelection::new(&ui, SelectionMode::Single),
+        ["/r"],
+        |_| {},
+    )?;
+    let browser = FileBrowser::new(&controller, 24.)?
+        .folder_filter(true)
+        .sizing(SplitSizing::ratio(0.35)?);
+    let root = ui.mount_tree(browser.key("browser"))?;
+    for width in [800., 360.] {
+        ui.set_viewport(Viewport::new(width, 500., 1.)?)?;
+        settle(&mut ui);
+        let folders = widget(&ui, &root, "folders");
+        let files = widget(&ui, &root, "files");
+        let left = widget(&ui, &folders, "filter");
+        let right = widget(&ui, &files, "filter");
+        for (pane, field) in [(&folders, &left), (&files, &right)] {
+            let bounds = ui.bounds(pane)?.unwrap();
+            let search = ui.bounds(field)?.unwrap();
+            assert_eq!(search.x(), bounds.x());
+            assert_eq!(search.y(), bounds.y());
+            assert_eq!(search.width(), bounds.width());
+        }
+    }
+    for (pane, text) in [("folders", "music"), ("files", "wav")] {
+        let parent = widget(&ui, &root, pane);
+        let field = widget(&ui, &parent, "filter");
+        ui.focus(&field)?;
+        settle(&mut ui);
+        ui.text_input(text)?;
+        settle(&mut ui);
+    }
+    assert_eq!(controller.folder_filter().get()?, "music");
+    assert_eq!(controller.filter().get()?, "wav");
     Ok(())
 }

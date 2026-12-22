@@ -96,8 +96,10 @@ pub(crate) enum Shortcut {
     Fixed(KeyChord),
     Live(ReadSignal<Vec<KeyChord>>),
 }
-/// Per-row presentation a menu adds to an option: its shortcut and mark.
+/// Per-row presentation beyond the rich label.
 pub(crate) struct RowExtras {
+    /// Reserve the space other rows already include in their rich labels.
+    pub(crate) reserve_icon: bool,
     pub(crate) shortcut: Option<Shortcut>,
     pub(crate) shown: Option<String>,
     pub(crate) mark: Option<Mark>,
@@ -132,7 +134,13 @@ impl MenuRows {
             extras,
             shortcut_text: _,
         } = next;
-        let changed = self.keys != keys || self.branches != branches;
+        let changed = self.keys != keys
+            || self.branches != branches
+            || self
+                .extras
+                .iter()
+                .zip(&extras)
+                .any(|(a, b)| a.reserve_icon != b.reserve_icon);
         self.keys = keys;
         self.branches = branches;
         self.extras = extras;
@@ -558,7 +566,9 @@ impl MenuItem {
         self
     }
     /// Replaces the leading icon slot, independently of the label. A
-    /// submenu's chevron is kept.
+    /// submenu's chevron is kept. When any row at this menu level uses
+    /// this slot, rows without it reserve the same icon and gap before
+    /// their captions. Icons inside rich text stay part of the caption.
     pub fn leading_icon(mut self, icon: impl Into<IconSource>) -> Self {
         self.caption.leading = Some(icon.into());
         self
@@ -1162,6 +1172,7 @@ impl MenuBranch {
         let keys: Vec<String> = rows.iter().map(|i| i.key.clone()).collect();
         let mut enablement = Vec::new();
         let mut labels = Vec::new();
+        let has_icons = rows.iter().any(|item| item.caption.leading.is_some());
         for mut item in rows {
             let content = if item.submenu.is_some() {
                 item.presented_content().trailing_icon(Icon::ChevronRight)
@@ -1189,6 +1200,7 @@ impl MenuBranch {
                 choice.disabled()
             });
             extras.push(RowExtras {
+                reserve_icon: has_icons && item.caption.leading.is_none(),
                 shortcut: item.shortcut.take(),
                 shown: None,
                 mark: item.mark.take(),

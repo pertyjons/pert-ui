@@ -601,3 +601,89 @@ fn shared_control_height_tracks_a_button_in_every_density() -> Result<(), Box<dy
     }
     Ok(())
 }
+
+#[test]
+fn on_change_reports_only_committed_user_intervals() -> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(216., 50., 1.)?)?;
+    let value = ui.signal(prices(20, 60));
+    let observed = value.clone();
+    let writes = ui.signal(Vec::new());
+    let log = writes.clone();
+    let slider = RangeSlider::new(&ui, value.clone(), "Prices")?.on_change(move |_, written| {
+        assert_eq!(observed.get()?, written);
+        let mut history = log.get()?;
+        history.push(written);
+        log.set(history)
+    });
+    let root = ui.mount_tree(slider.key("prices"))?;
+    ui.flush(Duration::ZERO)?;
+    let mut driver = Driver::new(&mut ui);
+    let mut drag = driver.begin_drag(at(88.))?;
+    drag.move_to(at(200.))?;
+    assert!(writes.get()?.is_empty());
+    drag.cancel()?;
+    driver.drag(at(88.), at(200.))?;
+    assert_eq!(writes.get()?, [prices(60, 100)]);
+    value.set(prices(0, 60))?;
+    driver.settle()?;
+    ui.focus(&root)?;
+    ui.key_input(KeyCode::Home, KeyAction::Press)?;
+    ui.key_input(KeyCode::Home, KeyAction::Release)?;
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Press)?;
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Repeat)?;
+    assert_eq!(
+        writes.get()?,
+        [prices(60, 100), prices(1, 60), prices(2, 60)]
+    );
+    Ok(())
+}
+
+#[test]
+fn on_change_follows_redescription_and_does_not_replay_errors()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(216., 50., 1.)?)?;
+    let value = ui.signal(prices(20, 60));
+    let slider = |ui: &Runtime| RangeSlider::new(ui, value.clone(), "Prices").unwrap();
+    let root = ui.mount_tree(
+        Column::new([slider(&ui)
+            .on_change(|_, _| panic!("old handler"))
+            .key("range")])
+        .key("root"),
+    )?;
+    ui.flush(Duration::ZERO)?;
+    let id = ui.find_descendant(&root, "range")?.unwrap();
+    ui.focus(&id)?;
+    let calls = ui.signal(0);
+    let count = calls.clone();
+    let binding = value.clone();
+    let changed = slider(&ui).on_change(move |_, _| {
+        count.set(count.get()? + 1)?;
+        if count.get()? == 1 {
+            return Err(RuntimeError::StaleCommand);
+        }
+        binding.set(prices(10, 50))
+    });
+    ui.reconcile_children(&root, vec![changed.key("range")])?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(
+        ui.key_input(KeyCode::ArrowRight, KeyAction::Press)
+            .unwrap_err(),
+        RuntimeError::StaleCommand
+    );
+    assert_eq!(value.get()?, prices(21, 60));
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(calls.get()?, 1);
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Release)?;
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Press)?;
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Release)?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(value.get()?, prices(10, 50));
+    ui.reconcile_children(&root, vec![slider(&ui).key("range")])?;
+    ui.flush(Duration::ZERO)?;
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Press)?;
+    assert_eq!(value.get()?, prices(11, 50));
+    assert_eq!(calls.get()?, 2);
+    Ok(())
+}

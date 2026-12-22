@@ -468,7 +468,8 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
                 .as_ref()
                 .and_then(|all| all.get(i))
                 .and_then(|s| s.as_ref());
-            let label_x = pad + lead;
+            let extra = self.menu.as_ref().and_then(|menu| menu.extras.get(i));
+            let label_x = pad + lead + Self::icon_indent(extra, p);
             let label_right = match shortcut {
                 Some(shortcut) => {
                     (size.width() - pad - shortcut.size().width() - p.metric(MetricRole::IconGap))
@@ -486,7 +487,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
                     )
                 },
             )?;
-            if let Some(extra) = self.menu.as_ref().and_then(|menu| menu.extras.get(i))
+            if let Some(extra) = extra
                 && extra.checked
                 && let Some(mark) = &extra.mark
             {
@@ -564,6 +565,16 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             .get(index)
             .filter(|o| o.is_enabled())
             .map(|o| o.value().clone())
+    }
+    fn icon_indent(
+        extra: Option<&crate::menu::RowExtras>,
+        metrics: &impl crate::MetricSource,
+    ) -> f32 {
+        if extra.is_some_and(|row| row.reserve_icon) {
+            metrics.metric(MetricRole::IconSize) + metrics.metric(MetricRole::IconGap)
+        } else {
+            0.0
+        }
     }
     /// Widths a menu adds around its labels: the mark column before them and the
     /// shortcut column, with its separating gap, after them.
@@ -935,9 +946,10 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         let mut label: f32 = 0.0;
         let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
         let mut h = control.minimum_height();
-        for c in &self.options {
+        for (i, c) in self.options.iter().enumerate() {
             let t = cx.rich_text(c.content(), None, TextStyle::Body)?;
-            label = label.max(t.size().width());
+            let extra = self.menu.as_ref().and_then(|menu| menu.extras.get(i));
+            label = label.max(Self::icon_indent(extra, cx) + t.size().width());
             h = h.max(control.height(t.size().height()));
         }
         // The preferred height holds the first eight rows, or fewer, with the

@@ -43,6 +43,9 @@ sizing.
 pane is first and equal shares are the default. A changed rule reaches the
 retained split at the browser's next update. An unchanged rule preserves a
 dragged or restored preference, independently of the folder filter offer.
+When mounted with `folder_filter`, the browser places each search above
+its own pane. Hiding the folder search keeps the entry search in place.
+Without that option at mount, the entry search stays in the shared bar.
 
 ## Element trees and identity
 
@@ -187,7 +190,9 @@ the active segment, rounding only the corners on the outside of the group.
 
 Toolbar separators appear once between visible groups on the same
 surface and follow their preceding group. Menu check and radio marks
-share a column. A leading icon is part of the row's rich label.
+share a column. At each menu level, a `MenuItem::leading_icon` reserves
+an icon and gap before every caption, after any mark column. Icons composed
+inside a rich caption do not reserve space on other rows.
 
 An icon-only `Button` is the exception inside the framed variant: with no
 caption to pad it measures a `ControlHeight` square, and takes the horizontal

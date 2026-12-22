@@ -2305,3 +2305,52 @@ fn a_dynamic_unfocused_recipient_can_leave_keys_to_application_bindings()
     assert_eq!(runs.get()?, 3);
     Ok(())
 }
+
+#[test]
+fn mixed_menu_icons_align_live_captions_across_separators() -> Result<(), Box<dyn std::error::Error>>
+{
+    for (mode, width) in [(ThemeMode::Light, 600.), (ThemeMode::Dark, 165.)] {
+        let mut ui = ui();
+        ui.theme().set_mode(mode)?;
+        ui.set_viewport(Viewport::new(width, 400., 1.)?)?;
+        let label = ui.signal("Before".to_owned());
+        let menu = Menu::new(
+            &ui,
+            "Recent notes",
+            vec![
+                MenuItem::new("icon", "XYZ", |_| Ok(())).leading_icon(Icon::Refresh),
+                MenuItem::separator(),
+                MenuItem::toggle("plain", ui.signal(true), "")
+                    .label(label.read_only())
+                    .shortcut(ctrl('n')),
+                MenuItem::submenu(
+                    "branch",
+                    "XYZ",
+                    vec![MenuItem::new("child", "More", |_| Ok(()))],
+                ),
+            ],
+        )?;
+        open_menu(&mut ui, menu);
+        label.set("XYZ".into())?;
+        press(&mut ui, KeyCode::ArrowDown);
+        ui.flush(ui.now())?;
+        let scene = ui.paint()?;
+        let masks: Vec<_> = scene
+            .commands()
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::DrawMask { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .collect();
+        let [_, icon, first, plain, check, shortcut, branch, chevron] = masks.as_slice() else {
+            panic!("expected trigger and three decorated rows, got {masks:?}");
+        };
+        assert_eq!(first.x(), plain.x());
+        assert_eq!(first.x(), branch.x());
+        assert!(check.x() < icon.x() && icon.x() < first.x());
+        assert!(plain.x() + plain.width() <= shortcut.x());
+        assert!(branch.x() + branch.width() <= chevron.x());
+    }
+    Ok(())
+}

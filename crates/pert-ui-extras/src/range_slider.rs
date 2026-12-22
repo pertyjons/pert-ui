@@ -269,6 +269,7 @@ impl Track {
     }
 }
 
+type RangeChange = Box<dyn FnMut(&mut EventContext, SliderRange) -> Result<(), RuntimeError>>;
 type RangeFormat = Box<dyn Fn(&SliderRange) -> String>;
 
 /// A horizontal two-handle slider for one local [`SliderRange`] signal.
@@ -320,6 +321,7 @@ pub struct RangeSlider {
     drag: Option<Drag>,
     tip: DragTooltip,
     format: Option<RangeFormat>,
+    on_change: Option<RangeChange>,
     rebound: bool,
 }
 impl std::fmt::Debug for RangeSlider {
@@ -361,6 +363,7 @@ impl RangeSlider {
             drag: None,
             tip: DragTooltip::new(ui),
             format: None,
+            on_change: None,
             rebound: false,
         })
     }
@@ -398,6 +401,41 @@ impl RangeSlider {
         self.format = Some(Box::new(format));
         self
     }
+    /// Reports each changed interval written by the user. By default there is
+    /// no handler. A new handler replaces the previous one. A same-key
+    /// description without a handler removes it.
+    ///
+    /// Runs [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input)
+    /// on the UI thread after release or each key step, including repeats.
+    /// Previews, cancellations, unchanged values and application writes are
+    /// silent. The handler may replace the bound value. Errors propagate
+    /// from the input call without rolling back or replaying the write.
+    ///
+    /// ```
+    /// use pert_ui::{Element, KeyAction, KeyCode, Runtime, Viewport};
+    /// use pert_ui_extras::{RangeSlider, SliderRange};
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
+    /// ui.set_viewport(Viewport::new(240., 48., 1.)?)?;
+    /// let range = ui.signal(SliderRange::continuous(0., 100., 20., 60.)?);
+    /// let saved = ui.signal(None);
+    /// let output = saved.clone();
+    /// let slider = RangeSlider::new(&ui, range.clone(), "Price")?
+    ///     .on_change(move |_, written| output.set(Some(written)));
+    /// let id = ui.mount_tree(Element::new("price", slider))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// ui.focus(&id)?;
+    /// ui.key_input(KeyCode::ArrowRight, KeyAction::Press)?;
+    /// assert_eq!(saved.get()?, Some(range.get()?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn on_change(
+        mut self,
+        handler: impl FnMut(&mut EventContext, SliderRange) -> Result<(), RuntimeError> + 'static,
+    ) -> Self {
+        self.on_change = Some(Box::new(handler));
+        self
+    }
+
     fn readout(&self, value: SliderRange) -> String {
         self.format
             .as_ref()
@@ -424,11 +462,14 @@ impl RangeSlider {
             cx.invalidate(Invalidation::Paint);
         }
     }
-    fn commit(&mut self, next: SliderRange) -> Result<(), RuntimeError> {
+    fn commit(&mut self, cx: &mut EventContext, next: SliderRange) -> Result<(), RuntimeError> {
         if self.value != Some(next) {
             self.source.set(next)?;
             self.value = Some(next);
             self.revision = self.source.revision();
+            if let Some(handler) = &mut self.on_change {
+                handler(cx, next)?;
+            }
         }
         Ok(())
     }
@@ -471,6 +512,7 @@ impl Component for RangeSlider {
             .same_source(&next.source.read_only());
         let refresh = self.tip.is_visible() && (self.format.is_some() || next.format.is_some());
         self.format = next.format;
+        self.on_change = next.on_change;
         if refresh && let Some(drag) = &mut self.drag {
             drag.refresh_tip = true;
         }
@@ -605,7 +647,7 @@ impl Component for RangeSlider {
                 let next = value.shifted(drag.part, delta);
                 if matches!(e.kind(), PointerKind::Release(_)) {
                     self.stop(cx);
-                    self.commit(next)?;
+                    self.commit(cx, next)?;
                 } else if !e.is_refresh()
                     && (self.tip.is_visible() || next != drag.preview || p.x() != drag.x)
                 {
@@ -672,7 +714,7 @@ impl Component for RangeSlider {
             _ => return Ok(InputOutcome::Ignored),
         };
         let part = if mods.shift { Part::Band } else { self.active };
-        self.commit(value.shifted(part, delta))?;
+        self.commit(cx, value.shifted(part, delta))?;
         Ok(InputOutcome::Handled)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
