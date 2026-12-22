@@ -42,4 +42,12 @@ gradients, shadows, text editing, IME and live-data pages work in the browser.
 - `?page=<key>`: open a specific gallery page directly (for example `?page=gradients`, `?page=windows`, `?page=matrix`).
 - `?embed=1`: hide the top preview bar for a full-viewport canvas.
 
+## GitHub Pages deployment
+
+[`.github/workflows/pages.yml`](../../.github/workflows/pages.yml) runs
+`./apps/web-gallery/build.sh` and deploys `apps/web-gallery/dist/` via
+`actions/deploy-pages` on every push to `main` (and on manual
+`workflow_dispatch`). In repository settings on GitHub, set **Settings → Pages
+→ Source** to **GitHub Actions**.
+
 See [docs/web-guide.md](../../docs/web-guide.md) for building your own web GUI with `pert-ui-web`.

@@ -21,8 +21,9 @@ history (this file at commit f5fde76).
   - Added the reusable `crates/pert-ui-web` browser host (WebGPU with
     automatic `pert-ui-cpu` Canvas 2D fallback including WebGPU device-loss
     fallback, hidden-textarea IME, DOM `paste` support, macOS `Cmd` shortcut
-    mapping and `devicePixelRatio` tracking), the local `apps/web-gallery`
-    Pages preview site, `scripts/gate.sh web`, and [docs/web-guide.md](docs/web-guide.md).
+    mapping and `devicePixelRatio` tracking), the `apps/web-gallery`
+    GitHub Pages site, `scripts/gate.sh web` (wired into CI),
+    `.github/workflows/pages.yml`, and [docs/web-guide.md](docs/web-guide.md).
 
 - Added `Gradient::sample_opaque_srgba8` for direct, dithered sRGB output.
   The CPU renderer skips hidden fills under opaque borders, repeats encoded

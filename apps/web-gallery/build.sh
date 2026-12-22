@@ -41,10 +41,19 @@ wasm-bindgen \
 
 if command -v wasm-opt >/dev/null 2>&1; then
     echo "==> Running wasm-opt -Os..."
-    wasm-opt -Os "$dist_dir/gallery/pkg/pert_ui_web_gallery_bg.wasm" -o "$dist_dir/gallery/pkg/pert_ui_web_gallery_bg.wasm"
+    opt_tmp="$dist_dir/gallery/pkg/pert_ui_web_gallery_bg.opt.wasm"
+    if wasm-opt -Os --all-features "$dist_dir/gallery/pkg/pert_ui_web_gallery_bg.wasm" -o "$opt_tmp"; then
+        mv "$opt_tmp" "$dist_dir/gallery/pkg/pert_ui_web_gallery_bg.wasm"
+    else
+        rm -f "$opt_tmp"
+        echo "warning: wasm-opt failed; keeping unoptimized wasm-bindgen output." >&2
+    fi
 else
     echo "note: wasm-opt not found; skipping binaryen size optimization."
 fi
+
+# Prevent GitHub Pages Jekyll processing of static assets
+touch "$dist_dir/.nojekyll"
 
 # Landing page at dist/ and interactive gallery at dist/gallery/
 cp site/index.html site/style.css "$dist_dir/"

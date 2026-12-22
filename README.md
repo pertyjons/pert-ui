@@ -7,9 +7,9 @@
 > **Try it in your browser:** Explore the interactive component gallery on
 > [**pert-ui Pages**](https://pertyjons.github.io/pert-ui/) (built from
 > [`apps/web-gallery`](apps/web-gallery/) using WebAssembly + WebGPU with
-> automatic CPU fallback; preview locally with `./apps/web-gallery/build.sh`
-> until published) — or see the [web guide](docs/web-guide.md) to build your
-> own browser UI with `pert-ui-web`.
+> automatic CPU fallback; also previewable locally with
+> `./apps/web-gallery/build.sh`) — or see the [web guide](docs/web-guide.md)
+> to build your own browser UI with `pert-ui-web`.
 
 pert-ui is an opinionated Rust GUI library for dense, interactive applications.
 Its default path brings windows, layout, text, controls, input and rendering

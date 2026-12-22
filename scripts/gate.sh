@@ -224,6 +224,8 @@ run_web() {
     local rustdocflags="-D warnings"
 
     section_start "wasm32-unknown-unknown (workspace crates + pert-ui-web + web-gallery)"
+    cargo fmt --manifest-path crates/pert-ui-web/Cargo.toml --check
+    cargo fmt --manifest-path apps/web-gallery/Cargo.toml --check
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-runtime -p pert-ui-wgpu -- -D warnings
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui --no-default-features --features cpu,png,svg,serde -- -D warnings
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-gallery --no-default-features -- -D warnings
