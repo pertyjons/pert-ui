@@ -521,8 +521,10 @@ impl ListController {
     /// Scrolling or navigating away pauses it. Navigating back to the end
     /// resumes it. A layout clamp alone never resumes a pause. A keyed reveal
     /// in the same update takes priority. A later follow request supersedes a
-    /// pending reveal, as does following past its mounted range. A horizontal
-    /// list follows the right edge.
+    /// pending reveal, as does following past its mounted range. Resuming
+    /// also discards any alignment left unapplied by a failed layout without
+    /// changing an already completed receipt. A horizontal list follows the
+    /// right edge.
     ///
     /// ```
     /// # use pert_ui_widgets as pert_ui;
@@ -2688,8 +2690,13 @@ impl Component for VirtualList {
                 } else {
                     ListFollow::Off
                 });
-                if enabled && let Some(request) = self.revealing.0.take() {
-                    request.receipt.finish(ListRevealStatus::Superseded);
+                if enabled {
+                    // A parent layout error can leave placement pending even
+                    // after the row's mount receipt has completed.
+                    self.placement.set(None);
+                    if let Some(request) = self.revealing.0.take() {
+                        request.receipt.finish(ListRevealStatus::Superseded);
+                    }
                 }
                 if serial != 0 {
                     state.origin.set(Some(ChangeOrigin::Application));

@@ -640,6 +640,58 @@ fn following_defers_the_initial_end_check_until_layout() -> TestResult {
 }
 
 #[test]
+fn resuming_follow_after_a_layout_error_discards_unapplied_alignment() -> TestResult {
+    use std::{cell::Cell, rc::Rc};
+
+    struct Frame {
+        fail_once: Rc<Cell<bool>>,
+    }
+    impl Component for Frame {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+
+        fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+            if self.fail_once.replace(false) {
+                return Err(RuntimeError::BorrowConflict);
+            }
+            cx.place(0, Rect::from_size(size))
+        }
+    }
+
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+    let fail_once = Rc::new(Cell::new(false));
+    let frame = Frame {
+        fail_once: fail_once.clone(),
+    };
+    let controller = ListController::new(&ui);
+    let list =
+        VirtualList::new(ui.signal(rows(100)).read_only(), ROW)?.controller(controller.clone());
+    ui.mount_tree(Element::new("root", frame).children([Element::new("list", list)]))?;
+    ui.flush(ui.now())?;
+
+    // Row 3 is already mounted, so its receipt completes before arrangement.
+    fail_once.set(true);
+    let receipt = controller.reveal_aligned("row-3", RevealAlignment::Center)?;
+    assert!(matches!(
+        ui.flush(ui.now()),
+        Err(RuntimeError::BorrowConflict)
+    ));
+    let mounted = receipt.status();
+    assert!(matches!(mounted, ListRevealStatus::Mounted(_)));
+
+    controller.set_follow_end(true)?;
+    ui.flush(ui.now())?;
+    let position = controller.scroll_position().get()?.unwrap();
+    assert!(position.at_end());
+    assert_eq!(position.follow, ListFollow::Following);
+    assert_eq!(position.origin, ChangeOrigin::Application);
+    assert_eq!(receipt.status(), mounted);
+    Ok(())
+}
+
+#[test]
 fn navigation_supersedes_a_reveal_interrupted_by_a_row_error() -> TestResult {
     struct Broken(Rows);
     impl ListItems for Broken {
