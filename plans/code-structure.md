@@ -8,25 +8,25 @@ Package boundaries stay as they are until slice 7. File names below may be adjus
 ## Rules for every slice
 
 - Move code only: no behavior, visibility or rustdoc changes beyond what a move needs. Record other findings in `TODO.md`.
-- Regenerating `api/` must give no diff. Compare the test names before and after each move; none may be lost.
+- The public API must not change. `api/` listings print the private module path of types from other crates, so a move may change those paths and nothing else; commit the regenerated listings. Compare the test names before and after each move; none may be lost.
 - Update `scripts/consistency-guard.sh` allowlists, Markdown links and design notes in the same commit.
-- Give a directory to one responsibility with at least three or four files. Use `foo.rs` with `foo/`, never `mod.rs`.
+- Give a directory to one responsibility with at least three or four files. Use `foo.rs` with `foo/`, never `mod.rs`. New modules import explicitly, not with `use super::*`.
 - One commit per crate and slice, with a workspace patch version bump per slice.
-- Run formatting, Clippy, package tests, `consistency`, `doc-hygiene` and `api`; run `dev-local` at the end of each slice.
+- Run formatting, Clippy, package tests, `consistency`, `doc-hygiene` and `api`; run `dev-local` at the end of each slice, and `web` when a slice touches code built for `wasm32`. Run `feature-matrix` once, before the branch is merged.
 
 ## Slices
 
-1. **Inline tests.** Move every inline test module in `crates/`, `apps/` and `examples/` to its own file, whatever its size. Start with `text.rs`, `text/tabs.rs` and `vector_scene.rs`.
+1. **Inline tests (done, 0.3.184).** Move every inline test module in `crates/`, `apps/` and `examples/` to its own file, whatever its size. Start with `text.rs`, `text/tabs.rs` and `vector_scene.rs`.
    - `foo.rs` gets `foo/tests.rs`; `lib.rs` and `main.rs` get `tests.rs` beside them. Several modules in one file keep their module names (`foo/rich_tests.rs`), so test paths do not change.
    - Doctests stay in the documentation. `#[cfg(test)]` helpers that production code calls, such as fault injection, stay beside that code.
    - Add a gate that rejects a `#[cfg(test)]` module with an inline body when it contains tests, including `cfg(all(test, ...))`. Give it a self-test with good and bad samples, and run it from `scripts/gate.sh consistency` and CI.
    - Enable the gate in the last commit of the slice, with no allowlist, and state the rule in `AGENTS.md`.
-2. **Scene, renderers and platform.**
-   - `scene`: extract `color.rs`, move `Rect` to `primitives.rs` and `MaskImage` to `resources.rs`, rename `geometry.rs` to `path.rs`.
-   - `wgpu`: split `lib.rs` into `renderer`, `pipelines` and `geometry`; gather parity, smoke and probe modules under `src/tests/`.
-   - `cpu`: split `lib.rs` into `renderer`, `layers`, `sampling` and `blend`.
-   - `web`: split `lib.rs` into `app`, `session`, `events` and `error`.
-   - `pert-ui`: gather the `*_smoke.rs` files under `platform/smoke/`.
+2. **Scene, renderers and platform (done, 0.3.185).**
+   - `scene`: `color.rs` and `viewport.rs` left `display_list.rs`, `Rect` moved to `primitives.rs`, the mask types to `resources.rs`, and `geometry.rs` became `path.rs`.
+   - `wgpu`: `lib.rs` became `renderer`, `pipelines`, `geometry` and `error`; parity, smoke and probe modules are under `src/tests/`.
+   - `cpu`: `lib.rs` became `renderer`, `prepare`, `frame`, `blend` and `sampling`.
+   - `web`: `lib.rs` became `app`, `session`, `events`, `frame`, `dom` and `error`.
+   - `pert-ui`: the smoke modules are under `platform/smoke/` and keep their names. `platform/mod.rs` and `core`'s `live/mod.rs` became `platform.rs` and `live.rs`.
 3. **Runtime.** First split `runtime.rs` (`component`, `context`, `error`, `node`, `flush`) and `text.rs` (`layout`, `cache`, `service`).
    - Then group modules: `runtime/`, `theme/`, `text/`, `painting/`, `input/`, `layout/`, `parameters/`, `live/`, `inspection/`, `workspace/`.
    - Move theme roles out of `runtime/theme.rs` and vector path drawing from `geometry.rs` to `painting/paths.rs`.
@@ -40,7 +40,7 @@ Package boundaries stay as they are until slice 7. File names below may be adjus
 
 ## Unchanged
 
-`core` (except `live/mod.rs`), `extras`, `system-fonts`, `noto`, the icon packs, `native-checks` and the example applications keep their layout, apart from the test moves in slice 1.
+`core`, `extras`, `system-fonts`, `noto`, the icon packs, `native-checks` and the example applications keep their layout, apart from the test moves in slice 1.
 
 ## Risks
 

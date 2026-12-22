@@ -264,7 +264,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::Document
 pub struct pert_ui_extras::document::DocumentLayout(_)
 impl pert_ui_extras::document::DocumentLayout
 pub fn pert_ui_extras::document::DocumentLayout::arrange(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_extras::document::DocumentLayout::caret(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_extras::document::DocumentLayout::caret(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_extras::document::DocumentLayout::highlight_caret_line(self, bool) -> Self
 pub fn pert_ui_extras::document::DocumentLayout::horizontal_offset(&self) -> f32
 pub fn pert_ui_extras::document::DocumentLayout::line_numbers(self, bool) -> Self
@@ -276,7 +276,7 @@ pub fn pert_ui_extras::document::DocumentLayout::replace_selection(&mut self, &s
 pub fn pert_ui_extras::document::DocumentLayout::scroll_by(&mut self, f64) -> core::result::Result<(), pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_extras::document::DocumentLayout::scroll_horizontal_by(&mut self, f32) -> core::result::Result<(), pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_extras::document::DocumentLayout::scroll_offset(&self) -> f64
-pub fn pert_ui_extras::document::DocumentLayout::scrollbar_thumb(&self) -> core::result::Result<core::option::Option<pert_ui_scene::display_list::Rect>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_extras::document::DocumentLayout::scrollbar_thumb(&self) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_extras::document::DocumentLayout::select(&mut self, usize, usize) -> core::result::Result<(), pert_ui_runtime::text_input::TextEditError>
 pub fn pert_ui_extras::document::DocumentLayout::selection(&self) -> pert_ui_extras::document::DocumentSelection
 pub fn pert_ui_extras::document::DocumentLayout::style(self, pert_ui_runtime::text::TextStyle) -> Self

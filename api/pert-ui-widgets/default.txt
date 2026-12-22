@@ -154,9 +154,9 @@ pub pert_ui_widgets::component::ResizeHandle::TopRight
 impl pert_ui_widgets::ResizeHandle
 pub const pert_ui_widgets::ResizeHandle::ALL: [Self; 8]
 pub const fn pert_ui_widgets::ResizeHandle::cursor_icon(self) -> pert_ui_runtime::pointer::CursorIcon
-pub fn pert_ui_widgets::ResizeHandle::pick(pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Length) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
-pub fn pert_ui_widgets::ResizeHandle::position(self, pert_ui_scene::display_list::Rect) -> core::result::Result<pert_ui_scene::primitives::Point, pert_ui_scene::primitives::GeometryError>
-pub fn pert_ui_widgets::ResizeHandle::resize(self, pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::Point, pert_ui_runtime::layout::SizeLimits) -> core::result::Result<pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ResizeHandle::pick(pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Length) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ResizeHandle::position(self, pert_ui_scene::primitives::Rect) -> core::result::Result<pert_ui_scene::primitives::Point, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ResizeHandle::resize(self, pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::Point, pert_ui_runtime::layout::SizeLimits) -> core::result::Result<pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::GeometryError>
 impl core::clone::Clone for pert_ui_widgets::ResizeHandle
 pub fn pert_ui_widgets::ResizeHandle::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_widgets::ResizeHandle
@@ -242,7 +242,7 @@ pub fn pert_ui_widgets::DragTooltip::is_visible(&self) -> bool
 pub fn pert_ui_widgets::DragTooltip::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
 pub fn pert_ui_widgets::DragTooltip::panel(&self) -> pert_ui_runtime::layout::Element
 pub fn pert_ui_widgets::DragTooltip::reset(&mut self)
-pub fn pert_ui_widgets::DragTooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::DragTooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::DragTooltip::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::DragTooltip::show(&mut self, &pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Point, impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 impl core::fmt::Debug for pert_ui_widgets::DragTooltip
@@ -282,9 +282,9 @@ pub fn pert_ui_widgets::PartTooltip<K>::hovered(&self) -> core::option::Option<&
 pub fn pert_ui_widgets::PartTooltip<K>::new() -> Self
 pub fn pert_ui_widgets::PartTooltip<K>::panel(&self) -> core::option::Option<pert_ui_runtime::layout::Element>
 pub fn pert_ui_widgets::PartTooltip<K>::point(&mut self, &pert_ui_runtime::runtime::EventContext, core::option::Option<K>)
-pub fn pert_ui_widgets::PartTooltip<K>::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::PartTooltip<K>::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::PartTooltip<K>::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
-pub fn pert_ui_widgets::PartTooltip<K>::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext, core::option::Option<(K, pert_ui_scene::display_list::Rect)>, bool, impl core::ops::function::FnOnce(&K) -> alloc::string::String) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::PartTooltip<K>::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext, core::option::Option<(K, pert_ui_scene::primitives::Rect)>, bool, impl core::ops::function::FnOnce(&K) -> alloc::string::String) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 impl<K> core::default::Default for pert_ui_widgets::PartTooltip<K>
 pub fn pert_ui_widgets::PartTooltip<K>::default() -> Self
 impl<K> core::fmt::Debug for pert_ui_widgets::PartTooltip<K>
@@ -299,11 +299,11 @@ impl<K> core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::PartTooltip<K>
 pub struct pert_ui_widgets::component::ScrollbarGeometry
 impl pert_ui_widgets::ScrollbarGeometry
 pub fn pert_ui_widgets::ScrollbarGeometry::grab(&self, pert_ui_scene::primitives::Point) -> pert_ui_widgets::ScrollbarGrab
-pub fn pert_ui_widgets::ScrollbarGeometry::new(pert_ui_widgets::ScrollbarMetrics, pert_ui_scene::display_list::Rect, pert_ui_runtime::layout::Orientation, f64, f64, f32) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ScrollbarGeometry::new(pert_ui_widgets::ScrollbarMetrics, pert_ui_scene::primitives::Rect, pert_ui_runtime::layout::Orientation, f64, f64, f32) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::ScrollbarGeometry::offset_for_pointer(&self, pert_ui_scene::primitives::Point, pert_ui_widgets::ScrollbarGrab) -> core::option::Option<f64>
 pub fn pert_ui_widgets::ScrollbarGeometry::paint(&self, &mut pert_ui_runtime::drawing::Painter, bool)
-pub const fn pert_ui_widgets::ScrollbarGeometry::thumb(self) -> pert_ui_scene::display_list::Rect
-pub const fn pert_ui_widgets::ScrollbarGeometry::track(self) -> pert_ui_scene::display_list::Rect
+pub const fn pert_ui_widgets::ScrollbarGeometry::thumb(self) -> pert_ui_scene::primitives::Rect
+pub const fn pert_ui_widgets::ScrollbarGeometry::track(self) -> pert_ui_scene::primitives::Rect
 impl core::clone::Clone for pert_ui_widgets::ScrollbarGeometry
 pub fn pert_ui_widgets::ScrollbarGeometry::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_widgets::ScrollbarGeometry
@@ -476,7 +476,7 @@ impl<T, F> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DragCon
 impl<T, F> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DragControl<T, F>
 #[non_exhaustive] pub struct pert_ui_widgets::parameter::DragFaceState
 pub pert_ui_widgets::parameter::DragFaceState::accent: pert_ui_runtime::runtime::theme::ColorRole
-pub pert_ui_widgets::parameter::DragFaceState::bounds: pert_ui_scene::display_list::Rect
+pub pert_ui_widgets::parameter::DragFaceState::bounds: pert_ui_scene::primitives::Rect
 pub pert_ui_widgets::parameter::DragFaceState::default_position: f32
 pub pert_ui_widgets::parameter::DragFaceState::density: pert_ui_runtime::runtime::theme::Density
 pub pert_ui_widgets::parameter::DragFaceState::dragging: bool
@@ -1962,8 +1962,8 @@ pub fn pert_ui_widgets::ColorPicker::disabled(self) -> Self
 pub fn pert_ui_widgets::ColorPicker::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ColorPicker::into_popover(self) -> pert_ui_widgets::Popover
 pub fn pert_ui_widgets::ColorPicker::name(self, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
-pub fn pert_ui_widgets::ColorPicker::new(impl core::convert::Into<pert_ui_runtime::signal::Signal<pert_ui_scene::display_list::Color>>) -> Self
-pub fn pert_ui_widgets::ColorPicker::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::ColorPicker::new(impl core::convert::Into<pert_ui_runtime::signal::Signal<pert_ui_scene::color::Color>>) -> Self
+pub fn pert_ui_widgets::ColorPicker::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::ColorPicker::text_entry(self, bool) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ColorPicker
 pub fn pert_ui_widgets::ColorPicker::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -1982,11 +1982,11 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ColorPicker
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ColorPicker
 pub struct pert_ui_widgets::prelude::ColorSwatch
 impl pert_ui_widgets::ColorSwatch
-pub fn pert_ui_widgets::ColorSwatch::bound(impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<pert_ui_scene::display_list::Color>>) -> Self
+pub fn pert_ui_widgets::ColorSwatch::bound(impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<pert_ui_scene::color::Color>>) -> Self
 pub fn pert_ui_widgets::ColorSwatch::disabled(self) -> Self
 pub fn pert_ui_widgets::ColorSwatch::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ColorSwatch::name(self, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
-pub fn pert_ui_widgets::ColorSwatch::new(pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::ColorSwatch::new(pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::ColorSwatch::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ColorSwatch
 pub fn pert_ui_widgets::ColorSwatch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -2065,7 +2065,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ColumnMinimum
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ColumnMinimum
 pub struct pert_ui_widgets::prelude::Container
 impl pert_ui_widgets::Container
-pub fn pert_ui_widgets::Container::background(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Container::background(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Container::background_paint(self, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> Self
 pub fn pert_ui_widgets::Container::background_paint_role(self, pert_ui_runtime::theme_paint::PaintRole) -> Self
 pub fn pert_ui_widgets::Container::background_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
@@ -2084,7 +2084,7 @@ pub fn pert_ui_widgets::Container::padding_x(self, impl core::convert::Into<pert
 pub fn pert_ui_widgets::Container::padding_y(self, impl core::convert::Into<pert_ui_runtime::runtime::theme::Spacing>) -> Self
 pub fn pert_ui_widgets::Container::page(pert_ui_runtime::layout::Element) -> Self
 pub fn pert_ui_widgets::Container::preferred_size(self, pert_ui_scene::primitives::Size) -> Self
-pub fn pert_ui_widgets::Container::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Container::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Container::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::Container::size_limits(self, pert_ui_runtime::layout::SizeLimits) -> Self
 pub fn pert_ui_widgets::Container::transient_panel(pert_ui_runtime::layout::Element) -> Self
@@ -3512,23 +3512,23 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::IntegerInput
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::IntegerInput
 pub struct pert_ui_widgets::prelude::Label
 impl pert_ui_widgets::Label
-pub fn pert_ui_widgets::Label::color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Label::color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Label::color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::Label::font_style(self, pert_ui_runtime::text::format::FontStyle) -> Self
 pub fn pert_ui_widgets::Label::format(self, impl core::convert::Into<pert_ui_runtime::text::format::TextFormat>) -> Self
 pub fn pert_ui_widgets::Label::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Label::new(impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
 pub fn pert_ui_widgets::Label::overflow(self, pert_ui_runtime::text::fit::TextOverflow) -> Self
-pub fn pert_ui_widgets::Label::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Label::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Label::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::Label::strikethrough(self, bool) -> Self
-pub fn pert_ui_widgets::Label::strikethrough_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Label::strikethrough_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Label::strikethrough_color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::Label::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_widgets::Label::trailing_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Label::turned(self, pert_ui_scene::transform::QuarterTurn) -> Self
 pub fn pert_ui_widgets::Label::underline(self, bool) -> Self
-pub fn pert_ui_widgets::Label::underline_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Label::underline_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Label::underline_color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::Label::weight(self, pert_ui_runtime::text::format::FontWeight) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Label
@@ -4290,7 +4290,7 @@ pub fn pert_ui_widgets::ScrollArea::paint_foreground(&self, &mut pert_ui_runtime
 pub fn pert_ui_widgets::ScrollArea::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ScrollArea::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
 pub fn pert_ui_widgets::ScrollArea::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::Invalidation, pert_ui_runtime::workspace::RestoreRejection>
-pub fn pert_ui_widgets::ScrollArea::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ScrollArea::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ScrollArea::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::Element>
 pub fn pert_ui_widgets::ScrollArea::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ScrollArea::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::workspace::ViewState>, pert_ui_runtime::workspace::WorkspaceError>
@@ -4440,11 +4440,11 @@ pub fn pert_ui_widgets::SelectableText::font_style(self, pert_ui_runtime::text::
 pub fn pert_ui_widgets::SelectableText::format(self, impl core::convert::Into<pert_ui_runtime::text::format::TextFormat>) -> Self
 pub fn pert_ui_widgets::SelectableText::new(impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
 pub fn pert_ui_widgets::SelectableText::strikethrough(self, bool) -> Self
-pub fn pert_ui_widgets::SelectableText::strikethrough_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::SelectableText::strikethrough_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::SelectableText::strikethrough_color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::SelectableText::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_widgets::SelectableText::underline(self, bool) -> Self
-pub fn pert_ui_widgets::SelectableText::underline_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::SelectableText::underline_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::SelectableText::underline_color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::SelectableText::weight(self, pert_ui_runtime::text::format::FontWeight) -> Self
 pub fn pert_ui_widgets::SelectableText::wrap(self, bool) -> Self
@@ -4566,7 +4566,7 @@ pub fn pert_ui_widgets::Table::paint_foreground(&self, &mut pert_ui_runtime::dra
 pub fn pert_ui_widgets::Table::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Table::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
 pub fn pert_ui_widgets::Table::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::Invalidation, pert_ui_runtime::workspace::RestoreRejection>
-pub fn pert_ui_widgets::Table::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::Table::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Table::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::Element>
 pub fn pert_ui_widgets::Table::timer_elapsed(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Table::unmounted(&mut self)
@@ -5034,7 +5034,7 @@ pub struct pert_ui_widgets::prelude::Tooltip
 impl pert_ui_widgets::Tooltip
 pub fn pert_ui_widgets::Tooltip::command(&pert_ui_runtime::runtime::Runtime, pert_ui_runtime::layout::Element, &pert_ui_runtime::runtime::commands::CommandId) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::new(pert_ui_runtime::layout::Element, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
-pub fn pert_ui_widgets::Tooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Tooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Tooltip::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Tooltip
 pub fn pert_ui_widgets::Tooltip::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -5108,7 +5108,7 @@ pub fn pert_ui_widgets::Tree::paint(&self, &mut pert_ui_runtime::drawing::Painte
 pub fn pert_ui_widgets::Tree::paint_foreground(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
 pub fn pert_ui_widgets::Tree::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tree::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
-pub fn pert_ui_widgets::Tree::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::Tree::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tree::text_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tree::timer_elapsed(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tree::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::content_search::ContentRows>>, pert_ui_runtime::runtime::RuntimeError>
@@ -5231,7 +5231,7 @@ pub fn pert_ui_widgets::VirtualList::paint(&self, &mut pert_ui_runtime::drawing:
 pub fn pert_ui_widgets::VirtualList::paint_foreground(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
 pub fn pert_ui_widgets::VirtualList::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::VirtualList::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
-pub fn pert_ui_widgets::VirtualList::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::VirtualList::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::VirtualList::text_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::VirtualList::timer_elapsed(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::VirtualList::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::content_search::ContentRows>>, pert_ui_runtime::runtime::RuntimeError>
@@ -5313,7 +5313,7 @@ pub fn pert_ui_widgets::ZoomView::paint_foreground(&self, &mut pert_ui_runtime::
 pub fn pert_ui_widgets::ZoomView::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ZoomView::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
 pub fn pert_ui_widgets::ZoomView::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::Invalidation, pert_ui_runtime::workspace::RestoreRejection>
-pub fn pert_ui_widgets::ZoomView::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ZoomView::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ZoomView::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::Element>
 pub fn pert_ui_widgets::ZoomView::unmounted(&mut self)
 pub fn pert_ui_widgets::ZoomView::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
@@ -5762,7 +5762,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ToolWindow
 pub pert_ui_widgets::windowing::ToolWindowChange::edge: pert_ui_widgets::ToolEdge
 pub pert_ui_widgets::windowing::ToolWindowChange::expanded: bool
 pub pert_ui_widgets::windowing::ToolWindowChange::extent: core::option::Option<f32>
-pub pert_ui_widgets::windowing::ToolWindowChange::floating: core::option::Option<pert_ui_scene::display_list::Rect>
+pub pert_ui_widgets::windowing::ToolWindowChange::floating: core::option::Option<pert_ui_scene::primitives::Rect>
 pub pert_ui_widgets::windowing::ToolWindowChange::group: pert_ui_widgets::StripeGroup
 pub pert_ui_widgets::windowing::ToolWindowChange::group_split: core::option::Option<pert_ui_core::normalized::NormalizedValue>
 pub pert_ui_widgets::windowing::ToolWindowChange::key: alloc::string::String
@@ -5772,7 +5772,7 @@ pub pert_ui_widgets::windowing::ToolWindowChange::origin: pert_ui_runtime::runti
 pub pert_ui_widgets::windowing::ToolWindowChange::overlay: bool
 impl pert_ui_widgets::ToolWindowChange
 pub fn pert_ui_widgets::ToolWindowChange::new(alloc::string::String, pert_ui_widgets::Expansion, pert_ui_runtime::runtime::notify::ChangeOrigin) -> Self
-pub fn pert_ui_widgets::ToolWindowChange::with_geometry(self, core::option::Option<f32>, core::option::Option<pert_ui_scene::display_list::Rect>) -> Self
+pub fn pert_ui_widgets::ToolWindowChange::with_geometry(self, core::option::Option<f32>, core::option::Option<pert_ui_scene::primitives::Rect>) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_group_split(self, core::option::Option<pert_ui_core::normalized::NormalizedValue>) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_kind(self, pert_ui_widgets::ToolWindowChangeKind) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_mode(self, pert_ui_widgets::ToolWindowMode) -> Self
@@ -5798,7 +5798,7 @@ pub fn pert_ui_widgets::ToolWindowController::collapse(&self, &str) -> core::res
 pub fn pert_ui_widgets::ToolWindowController::expand(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::expanded_binding(&self, &impl pert_ui_runtime::signal::StateOwner, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::signal::ReadSignal<bool>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::extent(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Length>, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_widgets::ToolWindowController::floating_frame(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::display_list::Rect>, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ToolWindowController::floating_frame(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::group_split(&self, pert_ui_widgets::ToolEdge) -> core::result::Result<core::option::Option<pert_ui_core::normalized::NormalizedValue>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::is_expanded(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::is_overlay(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
@@ -5811,7 +5811,7 @@ pub fn pert_ui_widgets::ToolWindowController::reset_extent(&self, &str) -> core:
 pub fn pert_ui_widgets::ToolWindowController::reset_floating_frame(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::reset_group_split(&self, pert_ui_widgets::ToolEdge) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_extent(&self, &str, pert_ui_scene::primitives::Length) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_widgets::ToolWindowController::set_floating_frame(&self, &str, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ToolWindowController::set_floating_frame(&self, &str, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_group_split(&self, pert_ui_widgets::ToolEdge, pert_ui_core::normalized::NormalizedValue) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_mode(&self, &str, pert_ui_widgets::ToolWindowMode) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_overlay(&self, &str, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
@@ -6928,9 +6928,9 @@ pub pert_ui_widgets::ResizeHandle::TopRight
 impl pert_ui_widgets::ResizeHandle
 pub const pert_ui_widgets::ResizeHandle::ALL: [Self; 8]
 pub const fn pert_ui_widgets::ResizeHandle::cursor_icon(self) -> pert_ui_runtime::pointer::CursorIcon
-pub fn pert_ui_widgets::ResizeHandle::pick(pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Length) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
-pub fn pert_ui_widgets::ResizeHandle::position(self, pert_ui_scene::display_list::Rect) -> core::result::Result<pert_ui_scene::primitives::Point, pert_ui_scene::primitives::GeometryError>
-pub fn pert_ui_widgets::ResizeHandle::resize(self, pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::Point, pert_ui_runtime::layout::SizeLimits) -> core::result::Result<pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ResizeHandle::pick(pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Length) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ResizeHandle::position(self, pert_ui_scene::primitives::Rect) -> core::result::Result<pert_ui_scene::primitives::Point, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ResizeHandle::resize(self, pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::Point, pert_ui_runtime::layout::SizeLimits) -> core::result::Result<pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::GeometryError>
 impl core::clone::Clone for pert_ui_widgets::ResizeHandle
 pub fn pert_ui_widgets::ResizeHandle::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_widgets::ResizeHandle
@@ -7802,8 +7802,8 @@ pub fn pert_ui_widgets::ColorPicker::disabled(self) -> Self
 pub fn pert_ui_widgets::ColorPicker::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ColorPicker::into_popover(self) -> pert_ui_widgets::Popover
 pub fn pert_ui_widgets::ColorPicker::name(self, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
-pub fn pert_ui_widgets::ColorPicker::new(impl core::convert::Into<pert_ui_runtime::signal::Signal<pert_ui_scene::display_list::Color>>) -> Self
-pub fn pert_ui_widgets::ColorPicker::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::ColorPicker::new(impl core::convert::Into<pert_ui_runtime::signal::Signal<pert_ui_scene::color::Color>>) -> Self
+pub fn pert_ui_widgets::ColorPicker::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::ColorPicker::text_entry(self, bool) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ColorPicker
 pub fn pert_ui_widgets::ColorPicker::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -7822,11 +7822,11 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ColorPicker
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ColorPicker
 pub struct pert_ui_widgets::ColorSwatch
 impl pert_ui_widgets::ColorSwatch
-pub fn pert_ui_widgets::ColorSwatch::bound(impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<pert_ui_scene::display_list::Color>>) -> Self
+pub fn pert_ui_widgets::ColorSwatch::bound(impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<pert_ui_scene::color::Color>>) -> Self
 pub fn pert_ui_widgets::ColorSwatch::disabled(self) -> Self
 pub fn pert_ui_widgets::ColorSwatch::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ColorSwatch::name(self, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
-pub fn pert_ui_widgets::ColorSwatch::new(pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::ColorSwatch::new(pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::ColorSwatch::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ColorSwatch
 pub fn pert_ui_widgets::ColorSwatch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -7978,7 +7978,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::CommandPalett
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::CommandPaletteController
 pub struct pert_ui_widgets::Container
 impl pert_ui_widgets::Container
-pub fn pert_ui_widgets::Container::background(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Container::background(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Container::background_paint(self, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> Self
 pub fn pert_ui_widgets::Container::background_paint_role(self, pert_ui_runtime::theme_paint::PaintRole) -> Self
 pub fn pert_ui_widgets::Container::background_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
@@ -7997,7 +7997,7 @@ pub fn pert_ui_widgets::Container::padding_x(self, impl core::convert::Into<pert
 pub fn pert_ui_widgets::Container::padding_y(self, impl core::convert::Into<pert_ui_runtime::runtime::theme::Spacing>) -> Self
 pub fn pert_ui_widgets::Container::page(pert_ui_runtime::layout::Element) -> Self
 pub fn pert_ui_widgets::Container::preferred_size(self, pert_ui_scene::primitives::Size) -> Self
-pub fn pert_ui_widgets::Container::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Container::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Container::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::Container::size_limits(self, pert_ui_runtime::layout::SizeLimits) -> Self
 pub fn pert_ui_widgets::Container::transient_panel(pert_ui_runtime::layout::Element) -> Self
@@ -8414,7 +8414,7 @@ impl<T, F> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DragCon
 impl<T, F> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DragControl<T, F>
 #[non_exhaustive] pub struct pert_ui_widgets::DragFaceState
 pub pert_ui_widgets::DragFaceState::accent: pert_ui_runtime::runtime::theme::ColorRole
-pub pert_ui_widgets::DragFaceState::bounds: pert_ui_scene::display_list::Rect
+pub pert_ui_widgets::DragFaceState::bounds: pert_ui_scene::primitives::Rect
 pub pert_ui_widgets::DragFaceState::default_position: f32
 pub pert_ui_widgets::DragFaceState::density: pert_ui_runtime::runtime::theme::Density
 pub pert_ui_widgets::DragFaceState::dragging: bool
@@ -8443,7 +8443,7 @@ pub fn pert_ui_widgets::DragTooltip::is_visible(&self) -> bool
 pub fn pert_ui_widgets::DragTooltip::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
 pub fn pert_ui_widgets::DragTooltip::panel(&self) -> pert_ui_runtime::layout::Element
 pub fn pert_ui_widgets::DragTooltip::reset(&mut self)
-pub fn pert_ui_widgets::DragTooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::DragTooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::DragTooltip::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::DragTooltip::show(&mut self, &pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Point, impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 impl core::fmt::Debug for pert_ui_widgets::DragTooltip
@@ -9710,23 +9710,23 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::IntegerInput
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::IntegerInput
 pub struct pert_ui_widgets::Label
 impl pert_ui_widgets::Label
-pub fn pert_ui_widgets::Label::color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Label::color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Label::color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::Label::font_style(self, pert_ui_runtime::text::format::FontStyle) -> Self
 pub fn pert_ui_widgets::Label::format(self, impl core::convert::Into<pert_ui_runtime::text::format::TextFormat>) -> Self
 pub fn pert_ui_widgets::Label::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Label::new(impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
 pub fn pert_ui_widgets::Label::overflow(self, pert_ui_runtime::text::fit::TextOverflow) -> Self
-pub fn pert_ui_widgets::Label::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Label::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Label::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::Label::strikethrough(self, bool) -> Self
-pub fn pert_ui_widgets::Label::strikethrough_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Label::strikethrough_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Label::strikethrough_color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::Label::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_widgets::Label::trailing_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Label::turned(self, pert_ui_scene::transform::QuarterTurn) -> Self
 pub fn pert_ui_widgets::Label::underline(self, bool) -> Self
-pub fn pert_ui_widgets::Label::underline_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Label::underline_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Label::underline_color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::Label::weight(self, pert_ui_runtime::text::format::FontWeight) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Label
@@ -10229,9 +10229,9 @@ pub fn pert_ui_widgets::PartTooltip<K>::hovered(&self) -> core::option::Option<&
 pub fn pert_ui_widgets::PartTooltip<K>::new() -> Self
 pub fn pert_ui_widgets::PartTooltip<K>::panel(&self) -> core::option::Option<pert_ui_runtime::layout::Element>
 pub fn pert_ui_widgets::PartTooltip<K>::point(&mut self, &pert_ui_runtime::runtime::EventContext, core::option::Option<K>)
-pub fn pert_ui_widgets::PartTooltip<K>::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::PartTooltip<K>::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::PartTooltip<K>::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
-pub fn pert_ui_widgets::PartTooltip<K>::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext, core::option::Option<(K, pert_ui_scene::display_list::Rect)>, bool, impl core::ops::function::FnOnce(&K) -> alloc::string::String) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::PartTooltip<K>::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext, core::option::Option<(K, pert_ui_scene::primitives::Rect)>, bool, impl core::ops::function::FnOnce(&K) -> alloc::string::String) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 impl<K> core::default::Default for pert_ui_widgets::PartTooltip<K>
 pub fn pert_ui_widgets::PartTooltip<K>::default() -> Self
 impl<K> core::fmt::Debug for pert_ui_widgets::PartTooltip<K>
@@ -10615,7 +10615,7 @@ pub fn pert_ui_widgets::ScrollArea::paint_foreground(&self, &mut pert_ui_runtime
 pub fn pert_ui_widgets::ScrollArea::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ScrollArea::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
 pub fn pert_ui_widgets::ScrollArea::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::Invalidation, pert_ui_runtime::workspace::RestoreRejection>
-pub fn pert_ui_widgets::ScrollArea::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ScrollArea::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ScrollArea::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::Element>
 pub fn pert_ui_widgets::ScrollArea::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ScrollArea::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::workspace::ViewState>, pert_ui_runtime::workspace::WorkspaceError>
@@ -10629,11 +10629,11 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScrollArea
 pub struct pert_ui_widgets::ScrollbarGeometry
 impl pert_ui_widgets::ScrollbarGeometry
 pub fn pert_ui_widgets::ScrollbarGeometry::grab(&self, pert_ui_scene::primitives::Point) -> pert_ui_widgets::ScrollbarGrab
-pub fn pert_ui_widgets::ScrollbarGeometry::new(pert_ui_widgets::ScrollbarMetrics, pert_ui_scene::display_list::Rect, pert_ui_runtime::layout::Orientation, f64, f64, f32) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ScrollbarGeometry::new(pert_ui_widgets::ScrollbarMetrics, pert_ui_scene::primitives::Rect, pert_ui_runtime::layout::Orientation, f64, f64, f32) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::ScrollbarGeometry::offset_for_pointer(&self, pert_ui_scene::primitives::Point, pert_ui_widgets::ScrollbarGrab) -> core::option::Option<f64>
 pub fn pert_ui_widgets::ScrollbarGeometry::paint(&self, &mut pert_ui_runtime::drawing::Painter, bool)
-pub const fn pert_ui_widgets::ScrollbarGeometry::thumb(self) -> pert_ui_scene::display_list::Rect
-pub const fn pert_ui_widgets::ScrollbarGeometry::track(self) -> pert_ui_scene::display_list::Rect
+pub const fn pert_ui_widgets::ScrollbarGeometry::thumb(self) -> pert_ui_scene::primitives::Rect
+pub const fn pert_ui_widgets::ScrollbarGeometry::track(self) -> pert_ui_scene::primitives::Rect
 impl core::clone::Clone for pert_ui_widgets::ScrollbarGeometry
 pub fn pert_ui_widgets::ScrollbarGeometry::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_widgets::ScrollbarGeometry
@@ -10824,11 +10824,11 @@ pub fn pert_ui_widgets::SelectableText::font_style(self, pert_ui_runtime::text::
 pub fn pert_ui_widgets::SelectableText::format(self, impl core::convert::Into<pert_ui_runtime::text::format::TextFormat>) -> Self
 pub fn pert_ui_widgets::SelectableText::new(impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
 pub fn pert_ui_widgets::SelectableText::strikethrough(self, bool) -> Self
-pub fn pert_ui_widgets::SelectableText::strikethrough_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::SelectableText::strikethrough_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::SelectableText::strikethrough_color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::SelectableText::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_widgets::SelectableText::underline(self, bool) -> Self
-pub fn pert_ui_widgets::SelectableText::underline_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::SelectableText::underline_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::SelectableText::underline_color_role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 pub fn pert_ui_widgets::SelectableText::weight(self, pert_ui_runtime::text::format::FontWeight) -> Self
 pub fn pert_ui_widgets::SelectableText::wrap(self, bool) -> Self
@@ -11080,7 +11080,7 @@ pub fn pert_ui_widgets::Table::paint_foreground(&self, &mut pert_ui_runtime::dra
 pub fn pert_ui_widgets::Table::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Table::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
 pub fn pert_ui_widgets::Table::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::Invalidation, pert_ui_runtime::workspace::RestoreRejection>
-pub fn pert_ui_widgets::Table::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::Table::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Table::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::Element>
 pub fn pert_ui_widgets::Table::timer_elapsed(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Table::unmounted(&mut self)
@@ -11566,7 +11566,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ToolWindow
 pub pert_ui_widgets::ToolWindowChange::edge: pert_ui_widgets::ToolEdge
 pub pert_ui_widgets::ToolWindowChange::expanded: bool
 pub pert_ui_widgets::ToolWindowChange::extent: core::option::Option<f32>
-pub pert_ui_widgets::ToolWindowChange::floating: core::option::Option<pert_ui_scene::display_list::Rect>
+pub pert_ui_widgets::ToolWindowChange::floating: core::option::Option<pert_ui_scene::primitives::Rect>
 pub pert_ui_widgets::ToolWindowChange::group: pert_ui_widgets::StripeGroup
 pub pert_ui_widgets::ToolWindowChange::group_split: core::option::Option<pert_ui_core::normalized::NormalizedValue>
 pub pert_ui_widgets::ToolWindowChange::key: alloc::string::String
@@ -11576,7 +11576,7 @@ pub pert_ui_widgets::ToolWindowChange::origin: pert_ui_runtime::runtime::notify:
 pub pert_ui_widgets::ToolWindowChange::overlay: bool
 impl pert_ui_widgets::ToolWindowChange
 pub fn pert_ui_widgets::ToolWindowChange::new(alloc::string::String, pert_ui_widgets::Expansion, pert_ui_runtime::runtime::notify::ChangeOrigin) -> Self
-pub fn pert_ui_widgets::ToolWindowChange::with_geometry(self, core::option::Option<f32>, core::option::Option<pert_ui_scene::display_list::Rect>) -> Self
+pub fn pert_ui_widgets::ToolWindowChange::with_geometry(self, core::option::Option<f32>, core::option::Option<pert_ui_scene::primitives::Rect>) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_group_split(self, core::option::Option<pert_ui_core::normalized::NormalizedValue>) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_kind(self, pert_ui_widgets::ToolWindowChangeKind) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_mode(self, pert_ui_widgets::ToolWindowMode) -> Self
@@ -11602,7 +11602,7 @@ pub fn pert_ui_widgets::ToolWindowController::collapse(&self, &str) -> core::res
 pub fn pert_ui_widgets::ToolWindowController::expand(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::expanded_binding(&self, &impl pert_ui_runtime::signal::StateOwner, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::signal::ReadSignal<bool>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::extent(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Length>, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_widgets::ToolWindowController::floating_frame(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::display_list::Rect>, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ToolWindowController::floating_frame(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::group_split(&self, pert_ui_widgets::ToolEdge) -> core::result::Result<core::option::Option<pert_ui_core::normalized::NormalizedValue>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::is_expanded(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::is_overlay(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
@@ -11615,7 +11615,7 @@ pub fn pert_ui_widgets::ToolWindowController::reset_extent(&self, &str) -> core:
 pub fn pert_ui_widgets::ToolWindowController::reset_floating_frame(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::reset_group_split(&self, pert_ui_widgets::ToolEdge) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_extent(&self, &str, pert_ui_scene::primitives::Length) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_widgets::ToolWindowController::set_floating_frame(&self, &str, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ToolWindowController::set_floating_frame(&self, &str, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_group_split(&self, pert_ui_widgets::ToolEdge, pert_ui_core::normalized::NormalizedValue) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_mode(&self, &str, pert_ui_widgets::ToolWindowMode) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_overlay(&self, &str, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
@@ -11719,7 +11719,7 @@ pub struct pert_ui_widgets::Tooltip
 impl pert_ui_widgets::Tooltip
 pub fn pert_ui_widgets::Tooltip::command(&pert_ui_runtime::runtime::Runtime, pert_ui_runtime::layout::Element, &pert_ui_runtime::runtime::commands::CommandId) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::new(pert_ui_runtime::layout::Element, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
-pub fn pert_ui_widgets::Tooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Tooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Tooltip::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Tooltip
 pub fn pert_ui_widgets::Tooltip::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -11815,7 +11815,7 @@ pub fn pert_ui_widgets::Tree::paint(&self, &mut pert_ui_runtime::drawing::Painte
 pub fn pert_ui_widgets::Tree::paint_foreground(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
 pub fn pert_ui_widgets::Tree::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tree::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
-pub fn pert_ui_widgets::Tree::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::Tree::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tree::text_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tree::timer_elapsed(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tree::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::content_search::ContentRows>>, pert_ui_runtime::runtime::RuntimeError>
@@ -11979,7 +11979,7 @@ pub fn pert_ui_widgets::VirtualList::paint(&self, &mut pert_ui_runtime::drawing:
 pub fn pert_ui_widgets::VirtualList::paint_foreground(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
 pub fn pert_ui_widgets::VirtualList::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::VirtualList::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
-pub fn pert_ui_widgets::VirtualList::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::VirtualList::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::VirtualList::text_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::VirtualList::timer_elapsed(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::VirtualList::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::content_search::ContentRows>>, pert_ui_runtime::runtime::RuntimeError>
@@ -12117,7 +12117,7 @@ pub fn pert_ui_widgets::ZoomView::paint_foreground(&self, &mut pert_ui_runtime::
 pub fn pert_ui_widgets::ZoomView::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ZoomView::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
 pub fn pert_ui_widgets::ZoomView::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::Invalidation, pert_ui_runtime::workspace::RestoreRejection>
-pub fn pert_ui_widgets::ZoomView::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ZoomView::reveal(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ZoomView::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::Element>
 pub fn pert_ui_widgets::ZoomView::unmounted(&mut self)
 pub fn pert_ui_widgets::ZoomView::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>

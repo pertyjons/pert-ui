@@ -993,12 +993,12 @@ impl core::convert::From<pert_ui_runtime::ThemePaintError> for pert_ui_runtime::
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::ThemePaintError) -> Self
 impl core::convert::From<pert_ui_scene::error::SceneError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::error::SceneError) -> Self
-impl core::convert::From<pert_ui_scene::geometry::PathError> for pert_ui_runtime::DrawError
-pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::geometry::PathError) -> Self
 impl core::convert::From<pert_ui_scene::gradient::GradientError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::gradient::GradientError) -> Self
 impl core::convert::From<pert_ui_scene::layers::OpacityError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::layers::OpacityError) -> Self
+impl core::convert::From<pert_ui_scene::path::PathError> for pert_ui_runtime::DrawError
+pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::path::PathError) -> Self
 impl core::convert::From<pert_ui_scene::primitives::GeometryError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::primitives::GeometryError) -> Self
 impl core::convert::From<pert_ui_scene::shapes::stroke::StrokePrepareError> for pert_ui_runtime::DrawError
@@ -1636,8 +1636,8 @@ impl core::cmp::PartialEq for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::eq(&self, &Self) -> bool
 impl core::convert::From<&pert_ui_scene::shapes::prepare::Paint> for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::from(&pert_ui_scene::shapes::prepare::Paint) -> Self
-impl core::convert::From<pert_ui_scene::display_list::Color> for pert_ui_runtime::PaintInspection
-pub fn pert_ui_runtime::PaintInspection::from(pert_ui_scene::display_list::Color) -> Self
+impl core::convert::From<pert_ui_scene::color::Color> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(pert_ui_scene::color::Color) -> Self
 impl core::fmt::Debug for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintInspection
@@ -2482,12 +2482,12 @@ pub fn pert_ui_runtime::ArrangeContext<'_>::is_empty(&self) -> bool
 pub fn pert_ui_runtime::ArrangeContext<'_>::len(&self) -> usize
 pub fn pert_ui_runtime::ArrangeContext<'_>::measure(&self, usize, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ArrangeContext<'_>::measurement(&self) -> &pert_ui_runtime::MeasureContext<'_>
-pub fn pert_ui_runtime::ArrangeContext<'_>::place(&mut self, usize, pert_ui_scene::display_list::Rect) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::ArrangeContext<'_>::place_clipped(&mut self, usize, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Rect) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::ArrangeContext<'_>::place_fixed_slot(&mut self, usize, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Rect, pert_ui_runtime::Orientation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ArrangeContext<'_>::place(&mut self, usize, pert_ui_scene::primitives::Rect) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ArrangeContext<'_>::place_clipped(&mut self, usize, pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::Rect) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ArrangeContext<'_>::place_fixed_slot(&mut self, usize, pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::Rect, pert_ui_runtime::Orientation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ArrangeContext<'_>::refresh_forwarded(&self, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ArrangeContext<'_>::request_update(&self)
-pub fn pert_ui_runtime::ArrangeContext<'_>::set_help_anchor(&mut self, pert_ui_scene::display_list::Rect)
+pub fn pert_ui_runtime::ArrangeContext<'_>::set_help_anchor(&mut self, pert_ui_scene::primitives::Rect)
 impl core::fmt::Debug for pert_ui_runtime::ArrangeContext<'_>
 pub fn pert_ui_runtime::ArrangeContext<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::ArrangeContext<'_>
@@ -2735,7 +2735,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Constraints
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Constraints
 pub struct pert_ui_runtime::component::ControlBox
 impl pert_ui_runtime::ControlBox
-pub fn pert_ui_runtime::ControlBox::content_rect(&self, pert_ui_scene::primitives::Size) -> core::result::Result<pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::ControlBox::content_rect(&self, pert_ui_scene::primitives::Size) -> core::result::Result<pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_runtime::ControlBox::height(&self, f32) -> f32
 pub fn pert_ui_runtime::ControlBox::min_height(self, pert_ui_scene::primitives::Length) -> Self
 pub const fn pert_ui_runtime::ControlBox::minimum_height(&self) -> f32
@@ -2987,7 +2987,7 @@ pub fn pert_ui_runtime::EventContext::native_window(&self) -> pert_ui_runtime::N
 pub fn pert_ui_runtime::EventContext::redock_window(&self) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::set_window_title(&self, &pert_ui_runtime::NativeWindowId, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::EventContext
-pub fn pert_ui_runtime::EventContext::bounds(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::EventContext::bounds(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::EventContext::cancel_timer(&self)
 pub fn pert_ui_runtime::EventContext::capture_pointer(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::clear_profile(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -3000,7 +3000,7 @@ pub fn pert_ui_runtime::EventContext::notifier(&self) -> pert_ui_runtime::Notifi
 pub fn pert_ui_runtime::EventContext::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::EventContext::owns_signal<T>(&self, &pert_ui_runtime::Signal<T>) -> bool
 pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::EventContext::parent_size(&self) -> core::option::Option<pert_ui_scene::primitives::Size>
 pub fn pert_ui_runtime::EventContext::pointer_inside(&self) -> bool
 pub fn pert_ui_runtime::EventContext::pointer_position(&self) -> core::option::Option<pert_ui_scene::primitives::Point>
@@ -3019,7 +3019,7 @@ pub fn pert_ui_runtime::EventContext::size(&self) -> core::option::Option<pert_u
 pub fn pert_ui_runtime::EventContext::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::to_local(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_scene::primitives::Point>
 pub fn pert_ui_runtime::EventContext::to_local_delta(&self, pert_ui_scene::primitives::Point) -> pert_ui_scene::primitives::Point
-pub fn pert_ui_runtime::EventContext::to_local_rect(&self, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::EventContext::to_local_rect(&self, pert_ui_scene::primitives::Rect) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::EventContext::view_scale(&self) -> f32
 impl pert_ui_runtime::EventContext
 pub fn pert_ui_runtime::EventContext::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
@@ -3207,7 +3207,7 @@ pub fn pert_ui_runtime::MeasureContext<'_>::position(&self, usize) -> core::resu
 pub fn pert_ui_runtime::MeasureContext<'_>::raster_scale(&self) -> f64
 pub fn pert_ui_runtime::MeasureContext<'_>::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::MeasureContext<'_>::viewport(&self) -> pert_ui_scene::display_list::Viewport
+pub fn pert_ui_runtime::MeasureContext<'_>::viewport(&self) -> pert_ui_scene::viewport::Viewport
 impl core::fmt::Debug for pert_ui_runtime::MeasureContext<'_>
 pub fn pert_ui_runtime::MeasureContext<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::MeasureContext<'_>
@@ -3307,53 +3307,53 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Notifier
 pub struct pert_ui_runtime::component::Painter
 impl pert_ui_runtime::Painter
 pub const pert_ui_runtime::Painter::FOCUS_CONTRAST_WIDTH: f32
-pub fn pert_ui_runtime::Painter::control_frame(&mut self, pert_ui_scene::display_list::Rect, pert_ui_runtime::PaintRole, bool) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::prepare::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::field_frame(&mut self, pert_ui_scene::display_list::Rect, pert_ui_runtime::ControlState) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::control_frame(&mut self, pert_ui_scene::primitives::Rect, pert_ui_runtime::PaintRole, bool) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::prepare::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::field_frame(&mut self, pert_ui_scene::primitives::Rect, pert_ui_runtime::ControlState) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_scene::primitives::Point; 3], impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::focus_contrast(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::focus_contrast_on(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, &pert_ui_scene::shapes::prepare::Paint) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::inner_shadow_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color)
-pub fn pert_ui_runtime::Painter::shadow_mask(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color)
-pub fn pert_ui_runtime::Painter::shadow_mask_turned(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color, pert_ui_scene::transform::QuarterTurn)
-pub fn pert_ui_runtime::Painter::shadow_path(&mut self, &pert_ui_scene::geometry::Path, pert_ui_scene::vector_scene::VectorStyle, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::shadow_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color)
+pub fn pert_ui_runtime::Painter::focus_contrast(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::focus_contrast_on(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, &pert_ui_scene::shapes::prepare::Paint) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::inner_shadow_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color)
+pub fn pert_ui_runtime::Painter::shadow_mask(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color)
+pub fn pert_ui_runtime::Painter::shadow_mask_turned(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn)
+pub fn pert_ui_runtime::Painter::shadow_path(&mut self, &pert_ui_scene::path::Path, pert_ui_scene::vector_scene::VectorStyle, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::shadow_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color)
 pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Length, f32, f32, pert_ui_scene::primitives::Length, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::primitives::Length, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::primitives::Length, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::clip_children_shape(&mut self, pert_ui_scene::layers::LayerClip)
-pub const fn pert_ui_runtime::Painter::clip_rect(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
-pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::display_list::Color
-pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::display_list::Rect, pert_ui_scene::resources::ImageSampling)
-pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::display_list::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::display_list::Color)
-pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::display_list::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::display_list::Color, pert_ui_scene::transform::QuarterTurn)
-pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
-pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::display_list::MaskBlend)
-pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn)
-pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Color)
-pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_scene::display_list::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
+pub const fn pert_ui_runtime::Painter::clip_rect(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
+pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::color::Color
+pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling)
+pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::color::Color)
+pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn)
+pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
+pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::display_list::MaskBlend)
+pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn)
+pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color)
+pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
 pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
-pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub const fn pert_ui_runtime::Painter::pixel_scale(&self) -> f64
-pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
+pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_scene::primitives::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
 pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::Painter::size(&self) -> pert_ui_scene::primitives::Size
 pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
-pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_scene::display_list::Viewport
-pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_scene::display_list::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
+pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_scene::viewport::Viewport
+pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_scene::primitives::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
 pub fn pert_ui_runtime::Painter::with_opacity<T>(&mut self, pert_ui_scene::layers::Opacity, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
-pub fn pert_ui_runtime::Painter::with_shape_clip<T>(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
+pub fn pert_ui_runtime::Painter::with_shape_clip<T>(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
 impl pert_ui_runtime::Painter
-pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_scene::display_list::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_scene::geometry::Path, pert_ui_scene::geometry::FillRule, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_ellipse(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::geometry::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_scene::geometry::Path, pert_ui_scene::geometry::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_scene::primitives::Point], pert_ui_scene::geometry::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_scene::path::Path, pert_ui_scene::path::FillRule, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_ellipse(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_scene::path::Path, pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_scene::primitives::Point], pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl core::fmt::Debug for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
@@ -3542,11 +3542,11 @@ pub fn pert_ui_runtime::SemanticItem::action(self, pert_ui_runtime::SemanticActi
 pub const fn pert_ui_runtime::SemanticItem::checked(self, bool) -> Self
 pub fn pert_ui_runtime::SemanticItem::disabled(self, bool) -> Self
 pub const fn pert_ui_runtime::SemanticItem::expanded(self, bool) -> Self
-pub const fn pert_ui_runtime::SemanticItem::local_bounds(self, pert_ui_scene::display_list::Rect) -> Self
+pub const fn pert_ui_runtime::SemanticItem::local_bounds(self, pert_ui_scene::primitives::Rect) -> Self
 pub fn pert_ui_runtime::SemanticItem::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub const fn pert_ui_runtime::SemanticItem::selected(self, bool) -> Self
 pub fn pert_ui_runtime::SemanticItem::shortcut(self, impl core::convert::Into<alloc::string::String>) -> Self
-pub fn pert_ui_runtime::SemanticItem::take_local(&mut self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::SemanticItem::take_local(&mut self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 impl core::clone::Clone for pert_ui_runtime::SemanticItem
 pub fn pert_ui_runtime::SemanticItem::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::SemanticItem
@@ -3780,7 +3780,7 @@ impl core::marker::UnsafeUnpin for pert_ui_runtime::TextFormat
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextFormat
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextFormat
 pub struct pert_ui_runtime::component::TextInputState
-pub pert_ui_runtime::component::TextInputState::caret: pert_ui_scene::display_list::Rect
+pub pert_ui_runtime::component::TextInputState::caret: pert_ui_scene::primitives::Rect
 pub pert_ui_runtime::component::TextInputState::session: u64
 impl core::clone::Clone for pert_ui_runtime::TextInputState
 pub fn pert_ui_runtime::TextInputState::clone(&self) -> Self
@@ -3803,10 +3803,10 @@ pub fn pert_ui_runtime::TextLayout::advance_width(&self) -> f32
 pub fn pert_ui_runtime::TextLayout::blank_advance(&self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::TextLayout::first_baseline(&self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::TextLayout::first_line_box(&self) -> core::option::Option<(f32, f32)>
-pub fn pert_ui_runtime::TextLayout::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::TextLayout::paint_shadow(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::TextLayout::paint_shadow_turned(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::TextLayout::paint_turned(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::TextLayout::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::TextLayout::paint_shadow(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::TextLayout::paint_shadow_turned(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::TextLayout::paint_turned(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::TextLayout::size(&self) -> pert_ui_scene::primitives::Size
 impl core::clone::Clone for pert_ui_runtime::TextLayout
 pub fn pert_ui_runtime::TextLayout::clone(&self) -> Self
@@ -3884,7 +3884,7 @@ pub fn pert_ui_runtime::UpdateContext::request_layout(&mut self)
 pub fn pert_ui_runtime::UpdateContext::request_reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::UpdateContext::request_unmount(&mut self)
 pub fn pert_ui_runtime::UpdateContext::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
-pub fn pert_ui_runtime::UpdateContext::viewport(&self) -> pert_ui_scene::display_list::Viewport
+pub fn pert_ui_runtime::UpdateContext::viewport(&self) -> pert_ui_scene::viewport::Viewport
 pub fn pert_ui_runtime::UpdateContext::wake_after(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::UpdateContext
 pub fn pert_ui_runtime::UpdateContext::motion(&self) -> pert_ui_runtime::MotionPreference
@@ -4069,9 +4069,9 @@ pub fn pert_ui_runtime::component::Component::reconcile(&mut self, Self) -> core
 pub fn pert_ui_runtime::component::Component::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
 pub fn pert_ui_runtime::component::Component::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::ViewState, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
 pub fn pert_ui_runtime::component::Component::retain_initial_children(&self) -> bool
-pub fn pert_ui_runtime::component::Component::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::component::Component::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::component::Component::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::component::Component::reveal_through(&mut self, &mut pert_ui_runtime::EventContext, &str, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::component::Component::reveal_through(&mut self, &mut pert_ui_runtime::EventContext, &str, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::component::Component::size_limits(&self) -> pert_ui_runtime::SizeLimits
 pub fn pert_ui_runtime::component::Component::stacks_children(&self) -> bool
 pub fn pert_ui_runtime::component::Component::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
@@ -4295,12 +4295,12 @@ impl core::convert::From<pert_ui_runtime::ThemePaintError> for pert_ui_runtime::
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::ThemePaintError) -> Self
 impl core::convert::From<pert_ui_scene::error::SceneError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::error::SceneError) -> Self
-impl core::convert::From<pert_ui_scene::geometry::PathError> for pert_ui_runtime::DrawError
-pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::geometry::PathError) -> Self
 impl core::convert::From<pert_ui_scene::gradient::GradientError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::gradient::GradientError) -> Self
 impl core::convert::From<pert_ui_scene::layers::OpacityError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::layers::OpacityError) -> Self
+impl core::convert::From<pert_ui_scene::path::PathError> for pert_ui_runtime::DrawError
+pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::path::PathError) -> Self
 impl core::convert::From<pert_ui_scene::primitives::GeometryError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::primitives::GeometryError) -> Self
 impl core::convert::From<pert_ui_scene::shapes::stroke::StrokePrepareError> for pert_ui_runtime::DrawError
@@ -5360,7 +5360,7 @@ pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result
 pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMode)
 pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
 pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::display_list::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::viewport::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
@@ -5391,7 +5391,7 @@ pub fn pert_ui_runtime::Runtime::request_detach(&self, &pert_ui_runtime::WidgetI
 pub fn pert_ui_runtime::Runtime::request_redock(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_window_title(&self, &pert_ui_runtime::NativeWindowId, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::bounds(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_scene::display_list::Rect>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::bounds(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::children(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find_descendant(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
@@ -5467,7 +5467,7 @@ impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::theme(&self) -> pert_ui_runtime::ThemeManager
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::ui_settings(&self) -> pert_ui_runtime::UiSettings
-pub fn pert_ui_runtime::Runtime::viewport(&self) -> pert_ui_scene::display_list::Viewport
+pub fn pert_ui_runtime::Runtime::viewport(&self) -> pert_ui_scene::viewport::Viewport
 impl core::fmt::Debug for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for pert_ui_runtime::Runtime
@@ -5523,7 +5523,7 @@ impl core::marker::UnsafeUnpin for pert_ui_runtime::Runtime
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Runtime
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Runtime
 pub struct pert_ui_runtime::host::TextInputState
-pub pert_ui_runtime::host::TextInputState::caret: pert_ui_scene::display_list::Rect
+pub pert_ui_runtime::host::TextInputState::caret: pert_ui_scene::primitives::Rect
 pub pert_ui_runtime::host::TextInputState::session: u64
 impl core::clone::Clone for pert_ui_runtime::TextInputState
 pub fn pert_ui_runtime::TextInputState::clone(&self) -> Self
@@ -5720,7 +5720,7 @@ pub pert_ui_runtime::inspection::CaptureTarget::Region::x: f32
 pub pert_ui_runtime::inspection::CaptureTarget::Region::y: f32
 pub pert_ui_runtime::inspection::CaptureTarget::Window(u64)
 impl pert_ui_runtime::CaptureTarget
-pub fn pert_ui_runtime::CaptureTarget::region(&pert_ui_runtime::NativeWindowId, pert_ui_scene::display_list::Rect) -> Self
+pub fn pert_ui_runtime::CaptureTarget::region(&pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Rect) -> Self
 pub fn pert_ui_runtime::CaptureTarget::window(&pert_ui_runtime::NativeWindowId) -> Self
 impl core::clone::Clone for pert_ui_runtime::CaptureTarget
 pub fn pert_ui_runtime::CaptureTarget::clone(&self) -> Self
@@ -6022,8 +6022,8 @@ impl core::cmp::PartialEq for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::eq(&self, &Self) -> bool
 impl core::convert::From<&pert_ui_scene::shapes::prepare::Paint> for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::from(&pert_ui_scene::shapes::prepare::Paint) -> Self
-impl core::convert::From<pert_ui_scene::display_list::Color> for pert_ui_runtime::PaintInspection
-pub fn pert_ui_runtime::PaintInspection::from(pert_ui_scene::display_list::Color) -> Self
+impl core::convert::From<pert_ui_scene::color::Color> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(pert_ui_scene::color::Color) -> Self
 impl core::fmt::Debug for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintInspection
@@ -6952,11 +6952,11 @@ pub fn pert_ui_runtime::SemanticItem::action(self, pert_ui_runtime::SemanticActi
 pub const fn pert_ui_runtime::SemanticItem::checked(self, bool) -> Self
 pub fn pert_ui_runtime::SemanticItem::disabled(self, bool) -> Self
 pub const fn pert_ui_runtime::SemanticItem::expanded(self, bool) -> Self
-pub const fn pert_ui_runtime::SemanticItem::local_bounds(self, pert_ui_scene::display_list::Rect) -> Self
+pub const fn pert_ui_runtime::SemanticItem::local_bounds(self, pert_ui_scene::primitives::Rect) -> Self
 pub fn pert_ui_runtime::SemanticItem::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub const fn pert_ui_runtime::SemanticItem::selected(self, bool) -> Self
 pub fn pert_ui_runtime::SemanticItem::shortcut(self, impl core::convert::Into<alloc::string::String>) -> Self
-pub fn pert_ui_runtime::SemanticItem::take_local(&mut self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::SemanticItem::take_local(&mut self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 impl core::clone::Clone for pert_ui_runtime::SemanticItem
 pub fn pert_ui_runtime::SemanticItem::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::SemanticItem
@@ -7164,7 +7164,7 @@ pub pert_ui_runtime::inspection::WindowInspection::focused: core::option::Option
 pub pert_ui_runtime::inspection::WindowInspection::id: u64
 pub pert_ui_runtime::inspection::WindowInspection::next_deadline: core::option::Option<core::time::Duration>
 pub pert_ui_runtime::inspection::WindowInspection::presentable: bool
-pub pert_ui_runtime::inspection::WindowInspection::viewport: pert_ui_scene::display_list::Viewport
+pub pert_ui_runtime::inspection::WindowInspection::viewport: pert_ui_scene::viewport::Viewport
 impl core::clone::Clone for pert_ui_runtime::WindowInspection
 pub fn pert_ui_runtime::WindowInspection::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::WindowInspection
@@ -8789,7 +8789,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::SurfaceDismiss
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SurfaceDismissal
 pub enum pert_ui_runtime::prelude::TextColor
 pub pert_ui_runtime::prelude::TextColor::Inherit
-pub pert_ui_runtime::prelude::TextColor::Literal(pert_ui_scene::display_list::Color)
+pub pert_ui_runtime::prelude::TextColor::Literal(pert_ui_scene::color::Color)
 pub pert_ui_runtime::prelude::TextColor::Role(pert_ui_runtime::ColorRole)
 impl core::clone::Clone for pert_ui_runtime::TextColor
 pub fn pert_ui_runtime::TextColor::clone(&self) -> Self
@@ -9078,7 +9078,7 @@ pub fn pert_ui_runtime::EventContext::native_window(&self) -> pert_ui_runtime::N
 pub fn pert_ui_runtime::EventContext::redock_window(&self) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::set_window_title(&self, &pert_ui_runtime::NativeWindowId, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::EventContext
-pub fn pert_ui_runtime::EventContext::bounds(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::EventContext::bounds(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::EventContext::cancel_timer(&self)
 pub fn pert_ui_runtime::EventContext::capture_pointer(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::clear_profile(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -9091,7 +9091,7 @@ pub fn pert_ui_runtime::EventContext::notifier(&self) -> pert_ui_runtime::Notifi
 pub fn pert_ui_runtime::EventContext::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::EventContext::owns_signal<T>(&self, &pert_ui_runtime::Signal<T>) -> bool
 pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::EventContext::parent_size(&self) -> core::option::Option<pert_ui_scene::primitives::Size>
 pub fn pert_ui_runtime::EventContext::pointer_inside(&self) -> bool
 pub fn pert_ui_runtime::EventContext::pointer_position(&self) -> core::option::Option<pert_ui_scene::primitives::Point>
@@ -9110,7 +9110,7 @@ pub fn pert_ui_runtime::EventContext::size(&self) -> core::option::Option<pert_u
 pub fn pert_ui_runtime::EventContext::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::to_local(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_scene::primitives::Point>
 pub fn pert_ui_runtime::EventContext::to_local_delta(&self, pert_ui_scene::primitives::Point) -> pert_ui_scene::primitives::Point
-pub fn pert_ui_runtime::EventContext::to_local_rect(&self, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::EventContext::to_local_rect(&self, pert_ui_scene::primitives::Rect) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::EventContext::view_scale(&self) -> f32
 impl pert_ui_runtime::EventContext
 pub fn pert_ui_runtime::EventContext::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
@@ -9472,7 +9472,7 @@ pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result
 pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMode)
 pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
 pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::display_list::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::viewport::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
@@ -9503,7 +9503,7 @@ pub fn pert_ui_runtime::Runtime::request_detach(&self, &pert_ui_runtime::WidgetI
 pub fn pert_ui_runtime::Runtime::request_redock(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_window_title(&self, &pert_ui_runtime::NativeWindowId, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::bounds(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_scene::display_list::Rect>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::bounds(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::children(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find_descendant(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
@@ -9579,7 +9579,7 @@ impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::theme(&self) -> pert_ui_runtime::ThemeManager
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::ui_settings(&self) -> pert_ui_runtime::UiSettings
-pub fn pert_ui_runtime::Runtime::viewport(&self) -> pert_ui_scene::display_list::Viewport
+pub fn pert_ui_runtime::Runtime::viewport(&self) -> pert_ui_scene::viewport::Viewport
 impl core::fmt::Debug for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for pert_ui_runtime::Runtime
@@ -9769,7 +9769,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextFormat
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextFormat
 pub struct pert_ui_runtime::prelude::TextSpan
 impl pert_ui_runtime::TextSpan
-pub fn pert_ui_runtime::TextSpan::color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::TextSpan::color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_runtime::TextSpan::color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::font(self, pert_ui_runtime::FontId) -> Self
 pub fn pert_ui_runtime::TextSpan::font_family(self, pert_ui_runtime::FontFamilyId) -> Self
@@ -9778,11 +9778,11 @@ pub fn pert_ui_runtime::TextSpan::font_style(self, pert_ui_runtime::FontStyle) -
 pub fn pert_ui_runtime::TextSpan::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::TextSpan::size(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_runtime::TextSpan::strikethrough(self, bool) -> Self
-pub fn pert_ui_runtime::TextSpan::strikethrough_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::TextSpan::strikethrough_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_runtime::TextSpan::strikethrough_color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::style(self, pert_ui_runtime::TextStyle) -> Self
 pub fn pert_ui_runtime::TextSpan::underline(self, bool) -> Self
-pub fn pert_ui_runtime::TextSpan::underline_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::TextSpan::underline_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_runtime::TextSpan::underline_color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::weight(self, pert_ui_runtime::FontWeight) -> Self
 impl core::clone::Clone for pert_ui_runtime::TextSpan
@@ -9907,7 +9907,7 @@ pub pert_ui_runtime::testing::CaptureTarget::Region::x: f32
 pub pert_ui_runtime::testing::CaptureTarget::Region::y: f32
 pub pert_ui_runtime::testing::CaptureTarget::Window(u64)
 impl pert_ui_runtime::CaptureTarget
-pub fn pert_ui_runtime::CaptureTarget::region(&pert_ui_runtime::NativeWindowId, pert_ui_scene::display_list::Rect) -> Self
+pub fn pert_ui_runtime::CaptureTarget::region(&pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Rect) -> Self
 pub fn pert_ui_runtime::CaptureTarget::window(&pert_ui_runtime::NativeWindowId) -> Self
 impl core::clone::Clone for pert_ui_runtime::CaptureTarget
 pub fn pert_ui_runtime::CaptureTarget::clone(&self) -> Self
@@ -10024,12 +10024,12 @@ impl core::convert::From<pert_ui_runtime::ThemePaintError> for pert_ui_runtime::
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::ThemePaintError) -> Self
 impl core::convert::From<pert_ui_scene::error::SceneError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::error::SceneError) -> Self
-impl core::convert::From<pert_ui_scene::geometry::PathError> for pert_ui_runtime::DrawError
-pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::geometry::PathError) -> Self
 impl core::convert::From<pert_ui_scene::gradient::GradientError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::gradient::GradientError) -> Self
 impl core::convert::From<pert_ui_scene::layers::OpacityError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::layers::OpacityError) -> Self
+impl core::convert::From<pert_ui_scene::path::PathError> for pert_ui_runtime::DrawError
+pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::path::PathError) -> Self
 impl core::convert::From<pert_ui_scene::primitives::GeometryError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::primitives::GeometryError) -> Self
 impl core::convert::From<pert_ui_scene::shapes::stroke::StrokePrepareError> for pert_ui_runtime::DrawError
@@ -10977,11 +10977,11 @@ pub fn pert_ui_runtime::SemanticItem::action(self, pert_ui_runtime::SemanticActi
 pub const fn pert_ui_runtime::SemanticItem::checked(self, bool) -> Self
 pub fn pert_ui_runtime::SemanticItem::disabled(self, bool) -> Self
 pub const fn pert_ui_runtime::SemanticItem::expanded(self, bool) -> Self
-pub const fn pert_ui_runtime::SemanticItem::local_bounds(self, pert_ui_scene::display_list::Rect) -> Self
+pub const fn pert_ui_runtime::SemanticItem::local_bounds(self, pert_ui_scene::primitives::Rect) -> Self
 pub fn pert_ui_runtime::SemanticItem::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub const fn pert_ui_runtime::SemanticItem::selected(self, bool) -> Self
 pub fn pert_ui_runtime::SemanticItem::shortcut(self, impl core::convert::Into<alloc::string::String>) -> Self
-pub fn pert_ui_runtime::SemanticItem::take_local(&mut self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::SemanticItem::take_local(&mut self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 impl core::clone::Clone for pert_ui_runtime::SemanticItem
 pub fn pert_ui_runtime::SemanticItem::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::SemanticItem
@@ -11594,7 +11594,7 @@ pub pert_ui_runtime::CaptureTarget::Region::x: f32
 pub pert_ui_runtime::CaptureTarget::Region::y: f32
 pub pert_ui_runtime::CaptureTarget::Window(u64)
 impl pert_ui_runtime::CaptureTarget
-pub fn pert_ui_runtime::CaptureTarget::region(&pert_ui_runtime::NativeWindowId, pert_ui_scene::display_list::Rect) -> Self
+pub fn pert_ui_runtime::CaptureTarget::region(&pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Rect) -> Self
 pub fn pert_ui_runtime::CaptureTarget::window(&pert_ui_runtime::NativeWindowId) -> Self
 impl core::clone::Clone for pert_ui_runtime::CaptureTarget
 pub fn pert_ui_runtime::CaptureTarget::clone(&self) -> Self
@@ -12472,12 +12472,12 @@ impl core::convert::From<pert_ui_runtime::ThemePaintError> for pert_ui_runtime::
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::ThemePaintError) -> Self
 impl core::convert::From<pert_ui_scene::error::SceneError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::error::SceneError) -> Self
-impl core::convert::From<pert_ui_scene::geometry::PathError> for pert_ui_runtime::DrawError
-pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::geometry::PathError) -> Self
 impl core::convert::From<pert_ui_scene::gradient::GradientError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::gradient::GradientError) -> Self
 impl core::convert::From<pert_ui_scene::layers::OpacityError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::layers::OpacityError) -> Self
+impl core::convert::From<pert_ui_scene::path::PathError> for pert_ui_runtime::DrawError
+pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::path::PathError) -> Self
 impl core::convert::From<pert_ui_scene::primitives::GeometryError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_scene::primitives::GeometryError) -> Self
 impl core::convert::From<pert_ui_scene::shapes::stroke::StrokePrepareError> for pert_ui_runtime::DrawError
@@ -13529,8 +13529,8 @@ impl core::cmp::PartialEq for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::eq(&self, &Self) -> bool
 impl core::convert::From<&pert_ui_scene::shapes::prepare::Paint> for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::from(&pert_ui_scene::shapes::prepare::Paint) -> Self
-impl core::convert::From<pert_ui_scene::display_list::Color> for pert_ui_runtime::PaintInspection
-pub fn pert_ui_runtime::PaintInspection::from(pert_ui_scene::display_list::Color) -> Self
+impl core::convert::From<pert_ui_scene::color::Color> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(pert_ui_scene::color::Color) -> Self
 impl core::fmt::Debug for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintInspection
@@ -14581,7 +14581,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TaskStatus
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TaskStatus
 pub enum pert_ui_runtime::TextColor
 pub pert_ui_runtime::TextColor::Inherit
-pub pert_ui_runtime::TextColor::Literal(pert_ui_scene::display_list::Color)
+pub pert_ui_runtime::TextColor::Literal(pert_ui_scene::color::Color)
 pub pert_ui_runtime::TextColor::Role(pert_ui_runtime::ColorRole)
 impl core::clone::Clone for pert_ui_runtime::TextColor
 pub fn pert_ui_runtime::TextColor::clone(&self) -> Self
@@ -14945,7 +14945,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemePaintGeom
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemePaintGeometry
 #[non_exhaustive] pub enum pert_ui_runtime::ThemeSourceKind
 pub pert_ui_runtime::ThemeSourceKind::Base(f32)
-pub pert_ui_runtime::ThemeSourceKind::Literal(pert_ui_scene::display_list::Color)
+pub pert_ui_runtime::ThemeSourceKind::Literal(pert_ui_scene::color::Color)
 pub pert_ui_runtime::ThemeSourceKind::Role(pert_ui_runtime::ColorRole)
 impl core::clone::Clone for pert_ui_runtime::ThemeSourceKind
 pub fn pert_ui_runtime::ThemeSourceKind::clone(&self) -> Self
@@ -15400,12 +15400,12 @@ pub fn pert_ui_runtime::ArrangeContext<'_>::is_empty(&self) -> bool
 pub fn pert_ui_runtime::ArrangeContext<'_>::len(&self) -> usize
 pub fn pert_ui_runtime::ArrangeContext<'_>::measure(&self, usize, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ArrangeContext<'_>::measurement(&self) -> &pert_ui_runtime::MeasureContext<'_>
-pub fn pert_ui_runtime::ArrangeContext<'_>::place(&mut self, usize, pert_ui_scene::display_list::Rect) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::ArrangeContext<'_>::place_clipped(&mut self, usize, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Rect) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::ArrangeContext<'_>::place_fixed_slot(&mut self, usize, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Rect, pert_ui_runtime::Orientation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ArrangeContext<'_>::place(&mut self, usize, pert_ui_scene::primitives::Rect) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ArrangeContext<'_>::place_clipped(&mut self, usize, pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::Rect) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ArrangeContext<'_>::place_fixed_slot(&mut self, usize, pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::Rect, pert_ui_runtime::Orientation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ArrangeContext<'_>::refresh_forwarded(&self, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ArrangeContext<'_>::request_update(&self)
-pub fn pert_ui_runtime::ArrangeContext<'_>::set_help_anchor(&mut self, pert_ui_scene::display_list::Rect)
+pub fn pert_ui_runtime::ArrangeContext<'_>::set_help_anchor(&mut self, pert_ui_scene::primitives::Rect)
 impl core::fmt::Debug for pert_ui_runtime::ArrangeContext<'_>
 pub fn pert_ui_runtime::ArrangeContext<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::ArrangeContext<'_>
@@ -15903,7 +15903,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ContentStep
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ContentStep
 pub struct pert_ui_runtime::ControlBox
 impl pert_ui_runtime::ControlBox
-pub fn pert_ui_runtime::ControlBox::content_rect(&self, pert_ui_scene::primitives::Size) -> core::result::Result<pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::ControlBox::content_rect(&self, pert_ui_scene::primitives::Size) -> core::result::Result<pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_runtime::ControlBox::height(&self, f32) -> f32
 pub fn pert_ui_runtime::ControlBox::min_height(self, pert_ui_scene::primitives::Length) -> Self
 pub const fn pert_ui_runtime::ControlBox::minimum_height(&self) -> f32
@@ -16282,7 +16282,7 @@ pub fn pert_ui_runtime::EventContext::native_window(&self) -> pert_ui_runtime::N
 pub fn pert_ui_runtime::EventContext::redock_window(&self) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::set_window_title(&self, &pert_ui_runtime::NativeWindowId, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::EventContext
-pub fn pert_ui_runtime::EventContext::bounds(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::EventContext::bounds(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::EventContext::cancel_timer(&self)
 pub fn pert_ui_runtime::EventContext::capture_pointer(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::clear_profile(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -16295,7 +16295,7 @@ pub fn pert_ui_runtime::EventContext::notifier(&self) -> pert_ui_runtime::Notifi
 pub fn pert_ui_runtime::EventContext::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::EventContext::owns_signal<T>(&self, &pert_ui_runtime::Signal<T>) -> bool
 pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::EventContext::parent_size(&self) -> core::option::Option<pert_ui_scene::primitives::Size>
 pub fn pert_ui_runtime::EventContext::pointer_inside(&self) -> bool
 pub fn pert_ui_runtime::EventContext::pointer_position(&self) -> core::option::Option<pert_ui_scene::primitives::Point>
@@ -16314,7 +16314,7 @@ pub fn pert_ui_runtime::EventContext::size(&self) -> core::option::Option<pert_u
 pub fn pert_ui_runtime::EventContext::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::to_local(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_scene::primitives::Point>
 pub fn pert_ui_runtime::EventContext::to_local_delta(&self, pert_ui_scene::primitives::Point) -> pert_ui_scene::primitives::Point
-pub fn pert_ui_runtime::EventContext::to_local_rect(&self, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::EventContext::to_local_rect(&self, pert_ui_scene::primitives::Rect) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::EventContext::view_scale(&self) -> f32
 impl pert_ui_runtime::EventContext
 pub fn pert_ui_runtime::EventContext::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
@@ -17040,7 +17040,7 @@ pub fn pert_ui_runtime::MeasureContext<'_>::position(&self, usize) -> core::resu
 pub fn pert_ui_runtime::MeasureContext<'_>::raster_scale(&self) -> f64
 pub fn pert_ui_runtime::MeasureContext<'_>::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::MeasureContext<'_>::viewport(&self) -> pert_ui_scene::display_list::Viewport
+pub fn pert_ui_runtime::MeasureContext<'_>::viewport(&self) -> pert_ui_scene::viewport::Viewport
 impl core::fmt::Debug for pert_ui_runtime::MeasureContext<'_>
 pub fn pert_ui_runtime::MeasureContext<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::MeasureContext<'_>
@@ -17140,53 +17140,53 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Notifier
 pub struct pert_ui_runtime::Painter
 impl pert_ui_runtime::Painter
 pub const pert_ui_runtime::Painter::FOCUS_CONTRAST_WIDTH: f32
-pub fn pert_ui_runtime::Painter::control_frame(&mut self, pert_ui_scene::display_list::Rect, pert_ui_runtime::PaintRole, bool) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::prepare::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::field_frame(&mut self, pert_ui_scene::display_list::Rect, pert_ui_runtime::ControlState) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::control_frame(&mut self, pert_ui_scene::primitives::Rect, pert_ui_runtime::PaintRole, bool) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::prepare::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::field_frame(&mut self, pert_ui_scene::primitives::Rect, pert_ui_runtime::ControlState) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_scene::primitives::Point; 3], impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::focus_contrast(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::focus_contrast_on(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, &pert_ui_scene::shapes::prepare::Paint) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::inner_shadow_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color)
-pub fn pert_ui_runtime::Painter::shadow_mask(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color)
-pub fn pert_ui_runtime::Painter::shadow_mask_turned(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color, pert_ui_scene::transform::QuarterTurn)
-pub fn pert_ui_runtime::Painter::shadow_path(&mut self, &pert_ui_scene::geometry::Path, pert_ui_scene::vector_scene::VectorStyle, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::shadow_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color)
+pub fn pert_ui_runtime::Painter::focus_contrast(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::focus_contrast_on(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, &pert_ui_scene::shapes::prepare::Paint) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::inner_shadow_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color)
+pub fn pert_ui_runtime::Painter::shadow_mask(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color)
+pub fn pert_ui_runtime::Painter::shadow_mask_turned(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn)
+pub fn pert_ui_runtime::Painter::shadow_path(&mut self, &pert_ui_scene::path::Path, pert_ui_scene::vector_scene::VectorStyle, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::shadow_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color)
 pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Length, f32, f32, pert_ui_scene::primitives::Length, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::primitives::Length, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::primitives::Length, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::clip_children_shape(&mut self, pert_ui_scene::layers::LayerClip)
-pub const fn pert_ui_runtime::Painter::clip_rect(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
-pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::display_list::Color
-pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::display_list::Rect, pert_ui_scene::resources::ImageSampling)
-pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::display_list::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::display_list::Color)
-pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::display_list::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::display_list::Color, pert_ui_scene::transform::QuarterTurn)
-pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
-pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::display_list::MaskBlend)
-pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn)
-pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Color)
-pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_scene::display_list::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
+pub const fn pert_ui_runtime::Painter::clip_rect(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
+pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::color::Color
+pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling)
+pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::color::Color)
+pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn)
+pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
+pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::display_list::MaskBlend)
+pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn)
+pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color)
+pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
 pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
-pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub const fn pert_ui_runtime::Painter::pixel_scale(&self) -> f64
-pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
+pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_scene::primitives::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
 pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::Painter::size(&self) -> pert_ui_scene::primitives::Size
 pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
-pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_scene::display_list::Viewport
-pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_scene::display_list::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
+pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_scene::viewport::Viewport
+pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_scene::primitives::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
 pub fn pert_ui_runtime::Painter::with_opacity<T>(&mut self, pert_ui_scene::layers::Opacity, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
-pub fn pert_ui_runtime::Painter::with_shape_clip<T>(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
+pub fn pert_ui_runtime::Painter::with_shape_clip<T>(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
 impl pert_ui_runtime::Painter
-pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_scene::display_list::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_scene::geometry::Path, pert_ui_scene::geometry::FillRule, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_ellipse(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::geometry::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_scene::geometry::Path, pert_ui_scene::geometry::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_scene::primitives::Point], pert_ui_scene::geometry::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_scene::path::Path, pert_ui_scene::path::FillRule, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_ellipse(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_scene::path::Path, pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_scene::primitives::Point], pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl core::fmt::Debug for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
@@ -17200,11 +17200,11 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Painter
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Painter
 pub struct pert_ui_runtime::Palette
 impl pert_ui_runtime::Palette
-pub const fn pert_ui_runtime::Palette::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::display_list::Color
+pub const fn pert_ui_runtime::Palette::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::color::Color
 pub const fn pert_ui_runtime::Palette::dark() -> Self
-pub fn pert_ui_runtime::Palette::from_seeds(pert_ui_runtime::ThemeMode, pert_ui_scene::display_list::OpaqueColor, core::option::Option<pert_ui_scene::display_list::OpaqueColor>) -> Self
+pub fn pert_ui_runtime::Palette::from_seeds(pert_ui_runtime::ThemeMode, pert_ui_scene::color::OpaqueColor, core::option::Option<pert_ui_scene::color::OpaqueColor>) -> Self
 pub const fn pert_ui_runtime::Palette::light() -> Self
-pub fn pert_ui_runtime::Palette::with_color(self, pert_ui_runtime::ColorRole, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::Palette::with_color(self, pert_ui_runtime::ColorRole, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_runtime::Palette::with_default_color(self, pert_ui_runtime::ColorRole) -> Self
 impl core::clone::Clone for pert_ui_runtime::Palette
 pub fn pert_ui_runtime::Palette::clone(&self) -> Self
@@ -17227,12 +17227,12 @@ pub struct pert_ui_runtime::ParagraphLayout
 impl pert_ui_runtime::ParagraphLayout
 pub fn pert_ui_runtime::ParagraphLayout::at_byte(&self, usize, pert_ui_runtime::CaretAffinity) -> core::result::Result<pert_ui_runtime::TextSelection, pert_ui_runtime::TextEditError>
 pub fn pert_ui_runtime::ParagraphLayout::at_point(&self, pert_ui_scene::primitives::Point) -> pert_ui_runtime::TextSelection
-pub fn pert_ui_runtime::ParagraphLayout::caret(&self, pert_ui_runtime::TextSelection) -> core::result::Result<pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::GeometryError>
-pub fn pert_ui_runtime::ParagraphLayout::cluster_boxes(&self, pert_ui_scene::display_list::Rect) -> core::result::Result<alloc::vec::Vec<(core::ops::range::Range<usize>, pert_ui_scene::display_list::Rect)>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::ParagraphLayout::caret(&self, pert_ui_runtime::TextSelection) -> core::result::Result<pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::ParagraphLayout::cluster_boxes(&self, pert_ui_scene::primitives::Rect) -> core::result::Result<alloc::vec::Vec<(core::ops::range::Range<usize>, pert_ui_scene::primitives::Rect)>, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_runtime::ParagraphLayout::moved(&self, pert_ui_runtime::TextSelection, pert_ui_runtime::TextMovement, pert_ui_runtime::SelectionExtension) -> pert_ui_runtime::TextSelection
-pub fn pert_ui_runtime::ParagraphLayout::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::ParagraphLayout::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::ParagraphLayout::raster_markers(&self) -> usize
-pub fn pert_ui_runtime::ParagraphLayout::rectangles(&self, pert_ui_runtime::TextSelection) -> core::result::Result<alloc::vec::Vec<pert_ui_scene::display_list::Rect>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::ParagraphLayout::rectangles(&self, pert_ui_runtime::TextSelection) -> core::result::Result<alloc::vec::Vec<pert_ui_scene::primitives::Rect>, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_runtime::ParagraphLayout::selection(&self, usize, usize) -> core::result::Result<pert_ui_runtime::TextSelection, pert_ui_runtime::TextEditError>
 pub fn pert_ui_runtime::ParagraphLayout::selection_with_affinity(&self, (usize, pert_ui_runtime::CaretAffinity), (usize, pert_ui_runtime::CaretAffinity)) -> core::result::Result<pert_ui_runtime::TextSelection, pert_ui_runtime::TextEditError>
 pub fn pert_ui_runtime::ParagraphLayout::size(&self) -> pert_ui_scene::primitives::Size
@@ -17858,7 +17858,7 @@ pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result
 pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMode)
 pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
 pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::display_list::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::viewport::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
@@ -17889,7 +17889,7 @@ pub fn pert_ui_runtime::Runtime::request_detach(&self, &pert_ui_runtime::WidgetI
 pub fn pert_ui_runtime::Runtime::request_redock(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_window_title(&self, &pert_ui_runtime::NativeWindowId, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::bounds(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_scene::display_list::Rect>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::bounds(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::children(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find_descendant(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
@@ -17965,7 +17965,7 @@ impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::theme(&self) -> pert_ui_runtime::ThemeManager
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::ui_settings(&self) -> pert_ui_runtime::UiSettings
-pub fn pert_ui_runtime::Runtime::viewport(&self) -> pert_ui_scene::display_list::Viewport
+pub fn pert_ui_runtime::Runtime::viewport(&self) -> pert_ui_scene::viewport::Viewport
 impl core::fmt::Debug for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for pert_ui_runtime::Runtime
@@ -18057,11 +18057,11 @@ pub fn pert_ui_runtime::SemanticItem::action(self, pert_ui_runtime::SemanticActi
 pub const fn pert_ui_runtime::SemanticItem::checked(self, bool) -> Self
 pub fn pert_ui_runtime::SemanticItem::disabled(self, bool) -> Self
 pub const fn pert_ui_runtime::SemanticItem::expanded(self, bool) -> Self
-pub const fn pert_ui_runtime::SemanticItem::local_bounds(self, pert_ui_scene::display_list::Rect) -> Self
+pub const fn pert_ui_runtime::SemanticItem::local_bounds(self, pert_ui_scene::primitives::Rect) -> Self
 pub fn pert_ui_runtime::SemanticItem::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub const fn pert_ui_runtime::SemanticItem::selected(self, bool) -> Self
 pub fn pert_ui_runtime::SemanticItem::shortcut(self, impl core::convert::Into<alloc::string::String>) -> Self
-pub fn pert_ui_runtime::SemanticItem::take_local(&mut self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_runtime::SemanticItem::take_local(&mut self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 impl core::clone::Clone for pert_ui_runtime::SemanticItem
 pub fn pert_ui_runtime::SemanticItem::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::SemanticItem
@@ -18407,7 +18407,7 @@ impl core::marker::UnsafeUnpin for pert_ui_runtime::TextFormat
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextFormat
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextFormat
 pub struct pert_ui_runtime::TextInputState
-pub pert_ui_runtime::TextInputState::caret: pert_ui_scene::display_list::Rect
+pub pert_ui_runtime::TextInputState::caret: pert_ui_scene::primitives::Rect
 pub pert_ui_runtime::TextInputState::session: u64
 impl core::clone::Clone for pert_ui_runtime::TextInputState
 pub fn pert_ui_runtime::TextInputState::clone(&self) -> Self
@@ -18430,10 +18430,10 @@ pub fn pert_ui_runtime::TextLayout::advance_width(&self) -> f32
 pub fn pert_ui_runtime::TextLayout::blank_advance(&self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::TextLayout::first_baseline(&self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::TextLayout::first_line_box(&self) -> core::option::Option<(f32, f32)>
-pub fn pert_ui_runtime::TextLayout::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::TextLayout::paint_shadow(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::TextLayout::paint_shadow_turned(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::TextLayout::paint_turned(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::TextLayout::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::TextLayout::paint_shadow(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::TextLayout::paint_shadow_turned(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::TextLayout::paint_turned(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::TextLayout::size(&self) -> pert_ui_scene::primitives::Size
 impl core::clone::Clone for pert_ui_runtime::TextLayout
 pub fn pert_ui_runtime::TextLayout::clone(&self) -> Self
@@ -18473,11 +18473,11 @@ pub fn pert_ui_runtime::TextSelection::anchor_affinity(self) -> pert_ui_runtime:
 pub fn pert_ui_runtime::TextSelection::anchor_byte(self) -> usize
 pub fn pert_ui_runtime::TextSelection::at_point(self, &pert_ui_runtime::TextLayout, pert_ui_scene::primitives::Point, pert_ui_runtime::SelectionExtension) -> Self
 pub fn pert_ui_runtime::TextSelection::byte_range(self) -> core::ops::range::Range<usize>
-pub fn pert_ui_runtime::TextSelection::caret(self, &pert_ui_runtime::TextLayout) -> core::result::Result<pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::TextSelection::caret(self, &pert_ui_runtime::TextLayout) -> core::result::Result<pert_ui_scene::primitives::Rect, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_runtime::TextSelection::focus_byte(self) -> usize
 pub fn pert_ui_runtime::TextSelection::moved(self, &pert_ui_runtime::TextLayout, pert_ui_runtime::TextMovement, pert_ui_runtime::SelectionExtension) -> Self
 pub fn pert_ui_runtime::TextSelection::new(&pert_ui_runtime::TextLayout, usize, usize) -> core::result::Result<Self, pert_ui_runtime::TextEditError>
-pub fn pert_ui_runtime::TextSelection::rectangles(self, &pert_ui_runtime::TextLayout) -> core::result::Result<alloc::vec::Vec<pert_ui_scene::display_list::Rect>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::TextSelection::rectangles(self, &pert_ui_runtime::TextLayout) -> core::result::Result<alloc::vec::Vec<pert_ui_scene::primitives::Rect>, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_runtime::TextSelection::snapped(&pert_ui_runtime::TextLayout, usize, usize) -> Self
 pub fn pert_ui_runtime::TextSelection::word_at_point(&pert_ui_runtime::TextLayout, pert_ui_scene::primitives::Point) -> Self
 impl core::clone::Clone for pert_ui_runtime::TextSelection
@@ -18549,7 +18549,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextSource
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextSource
 pub struct pert_ui_runtime::TextSpan
 impl pert_ui_runtime::TextSpan
-pub fn pert_ui_runtime::TextSpan::color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::TextSpan::color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_runtime::TextSpan::color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::font(self, pert_ui_runtime::FontId) -> Self
 pub fn pert_ui_runtime::TextSpan::font_family(self, pert_ui_runtime::FontFamilyId) -> Self
@@ -18558,11 +18558,11 @@ pub fn pert_ui_runtime::TextSpan::font_style(self, pert_ui_runtime::FontStyle) -
 pub fn pert_ui_runtime::TextSpan::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::TextSpan::size(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_runtime::TextSpan::strikethrough(self, bool) -> Self
-pub fn pert_ui_runtime::TextSpan::strikethrough_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::TextSpan::strikethrough_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_runtime::TextSpan::strikethrough_color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::style(self, pert_ui_runtime::TextStyle) -> Self
 pub fn pert_ui_runtime::TextSpan::underline(self, bool) -> Self
-pub fn pert_ui_runtime::TextSpan::underline_color(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_runtime::TextSpan::underline_color(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_runtime::TextSpan::underline_color_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::TextSpan::weight(self, pert_ui_runtime::FontWeight) -> Self
 impl core::clone::Clone for pert_ui_runtime::TextSpan
@@ -18614,7 +18614,7 @@ pub fn pert_ui_runtime::ThemeManager::palette(&self, pert_ui_runtime::ThemeMode)
 pub fn pert_ui_runtime::ThemeManager::palette_binding(&self) -> core::result::Result<pert_ui_runtime::ReadSignal<pert_ui_runtime::Palette>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::reset_group_paint(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintGroup) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::reset_paint(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintRole) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::ThemeManager::set_color(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::ColorRole, pert_ui_scene::display_list::Color) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::set_color(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::ColorRole, pert_ui_scene::color::Color) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_density(&self, pert_ui_runtime::Density) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_group_paint(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintGroup, pert_ui_runtime::ThemePaint) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_metrics(&self, pert_ui_runtime::Density, pert_ui_runtime::ThemeMetrics) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
@@ -18662,7 +18662,7 @@ pub fn pert_ui_runtime::ThemePaint::extend(&self) -> pert_ui_scene::gradient::Gr
 pub const fn pert_ui_runtime::ThemePaint::geometry(&self) -> pert_ui_runtime::ThemePaintGeometry
 pub fn pert_ui_runtime::ThemePaint::linear(pert_ui_runtime::ThemePoint, pert_ui_runtime::ThemePoint, impl core::convert::AsRef<[(f32, pert_ui_runtime::ThemeSource)]>) -> core::result::Result<Self, pert_ui_scene::gradient::GradientError>
 pub fn pert_ui_runtime::ThemePaint::radial(pert_ui_runtime::ThemePoint, pert_ui_runtime::ThemePoint, f32, impl core::convert::AsRef<[(f32, pert_ui_runtime::ThemeSource)]>) -> core::result::Result<Self, pert_ui_scene::gradient::GradientError>
-pub fn pert_ui_runtime::ThemePaint::resolve(&self, pert_ui_runtime::PaintRole, &pert_ui_runtime::Palette, pert_ui_scene::display_list::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
+pub fn pert_ui_runtime::ThemePaint::resolve(&self, pert_ui_runtime::PaintRole, &pert_ui_runtime::Palette, pert_ui_scene::primitives::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
 pub fn pert_ui_runtime::ThemePaint::solid(impl core::convert::Into<pert_ui_runtime::ThemeSource>) -> Self
 pub fn pert_ui_runtime::ThemePaint::space(&self) -> pert_ui_scene::gradient::GradientSpace
 pub fn pert_ui_runtime::ThemePaint::stops(&self) -> &[(f32, pert_ui_runtime::ThemeSource)]
@@ -18714,8 +18714,8 @@ impl core::cmp::PartialEq for pert_ui_runtime::ThemeSource
 pub fn pert_ui_runtime::ThemeSource::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_runtime::ColorRole> for pert_ui_runtime::ThemeSource
 pub fn pert_ui_runtime::ThemeSource::from(pert_ui_runtime::ColorRole) -> Self
-impl core::convert::From<pert_ui_scene::display_list::Color> for pert_ui_runtime::ThemeSource
-pub fn pert_ui_runtime::ThemeSource::from(pert_ui_scene::display_list::Color) -> Self
+impl core::convert::From<pert_ui_scene::color::Color> for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::from(pert_ui_scene::color::Color) -> Self
 impl core::fmt::Debug for pert_ui_runtime::ThemeSource
 pub fn pert_ui_runtime::ThemeSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_runtime::ThemeSource
@@ -18841,7 +18841,7 @@ pub fn pert_ui_runtime::UpdateContext::request_layout(&mut self)
 pub fn pert_ui_runtime::UpdateContext::request_reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::UpdateContext::request_unmount(&mut self)
 pub fn pert_ui_runtime::UpdateContext::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
-pub fn pert_ui_runtime::UpdateContext::viewport(&self) -> pert_ui_scene::display_list::Viewport
+pub fn pert_ui_runtime::UpdateContext::viewport(&self) -> pert_ui_scene::viewport::Viewport
 pub fn pert_ui_runtime::UpdateContext::wake_after(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::UpdateContext
 pub fn pert_ui_runtime::UpdateContext::motion(&self) -> pert_ui_runtime::MotionPreference
@@ -19023,7 +19023,7 @@ pub pert_ui_runtime::WindowInspection::focused: core::option::Option<u64>
 pub pert_ui_runtime::WindowInspection::id: u64
 pub pert_ui_runtime::WindowInspection::next_deadline: core::option::Option<core::time::Duration>
 pub pert_ui_runtime::WindowInspection::presentable: bool
-pub pert_ui_runtime::WindowInspection::viewport: pert_ui_scene::display_list::Viewport
+pub pert_ui_runtime::WindowInspection::viewport: pert_ui_scene::viewport::Viewport
 impl core::clone::Clone for pert_ui_runtime::WindowInspection
 pub fn pert_ui_runtime::WindowInspection::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::WindowInspection
@@ -19253,9 +19253,9 @@ pub fn pert_ui_runtime::Component::reconcile(&mut self, Self) -> core::option::O
 pub fn pert_ui_runtime::Component::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
 pub fn pert_ui_runtime::Component::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::ViewState, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
 pub fn pert_ui_runtime::Component::retain_initial_children(&self) -> bool
-pub fn pert_ui_runtime::Component::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Component::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Component::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Component::reveal_through(&mut self, &mut pert_ui_runtime::EventContext, &str, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Component::reveal_through(&mut self, &mut pert_ui_runtime::EventContext, &str, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Component::size_limits(&self) -> pert_ui_runtime::SizeLimits
 pub fn pert_ui_runtime::Component::stacks_children(&self) -> bool
 pub fn pert_ui_runtime::Component::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>

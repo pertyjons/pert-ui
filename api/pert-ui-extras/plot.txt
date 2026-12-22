@@ -162,12 +162,12 @@ pub struct pert_ui_extras::plot::PlotAnnotation
 impl pert_ui_extras::plot::PlotAnnotation
 pub fn pert_ui_extras::plot::PlotAnnotation::at(f64, f64) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
 pub fn pert_ui_extras::plot::PlotAnnotation::background(self, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> Self
-pub fn pert_ui_extras::plot::PlotAnnotation::border(self, pert_ui_scene::display_list::Color) -> Self
-pub fn pert_ui_extras::plot::PlotAnnotation::foreground(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_extras::plot::PlotAnnotation::border(self, pert_ui_scene::color::Color) -> Self
+pub fn pert_ui_extras::plot::PlotAnnotation::foreground(self, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_extras::plot::PlotAnnotation::label(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_extras::plot::PlotAnnotation::leader_line(self, bool) -> Self
 pub fn pert_ui_extras::plot::PlotAnnotation::placement(self, pert_ui_extras::plot::PlotPlacement) -> Self
-pub fn pert_ui_extras::plot::PlotAnnotation::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_extras::plot::PlotAnnotation::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_extras::plot::PlotAnnotation::value(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl core::clone::Clone for pert_ui_extras::plot::PlotAnnotation
 pub fn pert_ui_extras::plot::PlotAnnotation::clone(&self) -> Self
@@ -339,7 +339,7 @@ pub fn pert_ui_extras::plot::PlotStyle::gradient(self, pert_ui_scene::gradient::
 pub fn pert_ui_extras::plot::PlotStyle::marker(self, pert_ui_extras::plot::PlotMarker) -> Self
 pub fn pert_ui_extras::plot::PlotStyle::paint(self, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> Self
 pub fn pert_ui_extras::plot::PlotStyle::role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
-pub fn pert_ui_extras::plot::PlotStyle::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_extras::plot::PlotStyle::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_extras::plot::PlotStyle::width(self, pert_ui_scene::primitives::Length) -> Self
 impl core::clone::Clone for pert_ui_extras::plot::PlotStyle
 pub fn pert_ui_extras::plot::PlotStyle::clone(&self) -> Self

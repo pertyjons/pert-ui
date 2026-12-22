@@ -109,7 +109,7 @@ still only one authoritative domain. See the [draft contract](../../docs/contrac
 
 ### 7d — Wheel and precision scrolling
 
-The [native adapter](../../crates/pert-ui/src/platform/mod.rs) converts lines
+The [native adapter](../../crates/pert-ui/src/platform.rs) converts lines
 to 40 logical pixels per line and physical pixels by viewport scale before
 dispatching `Scroll(Point)`. The widget cannot identify the device from
 this event. The [numeric controls](../../crates/pert-ui-widgets/src/numeric_controls.rs)

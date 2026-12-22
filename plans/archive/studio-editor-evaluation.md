@@ -172,7 +172,7 @@ point and a moving pointer. The owner still handles Escape and capture.
   provides `Rect::contains` and `Rect::intersection`, and since 0.3.183 (H2)
   `center`, `inset`, `offset`, `from_corners` and `union`; `Point` has `offset` and
   `distance`. Curve flattening in
-  [geometry/raster.rs](../../crates/pert-ui-scene/src/geometry/raster.rs) is private,
+  [geometry/raster.rs](../../crates/pert-ui-scene/src/path/raster.rs) is private,
   fallible and parameterized by physical-pixel tolerance.
 - **Scoped action:** Start with picking and selection queries in logical
   coordinates:

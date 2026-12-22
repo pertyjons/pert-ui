@@ -243,7 +243,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui::svg_images::SvgError
 pub const pert_ui::svg_images::MAX_NESTING: usize
 pub fn pert_ui::svg_images::intrinsic_size(&[u8]) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui::svg_images::SvgError>
 pub fn pert_ui::svg_images::rasterize(&[u8], u32, u32) -> core::result::Result<pert_ui_scene::resources::RasterImage, pert_ui::svg_images::SvgError>
-pub fn pert_ui::svg_images::rasterize_mask(&[u8], u32, u32) -> core::result::Result<pert_ui_scene::display_list::MaskImage, pert_ui::svg_images::SvgError>
+pub fn pert_ui::svg_images::rasterize_mask(&[u8], u32, u32) -> core::result::Result<pert_ui_scene::resources::MaskImage, pert_ui::svg_images::SvgError>
 pub mod pert_ui::testing
 pub use pert_ui::testing::AddressChild
 pub use pert_ui::testing::Capture
