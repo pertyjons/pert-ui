@@ -16,7 +16,8 @@ Run the smallest gate covering the change. The change-to-gate table is in
 [`scripts/gate.sh`](../scripts/gate.sh) (local prerequisites: Bash, Python 3
 and `ast-grep`): formatting, Clippy, the workspace tests, the facade examples'
 and example applications' headless sessions, the doctests, strict rustdoc, the
-diagnostics snapshots, structural consistency (`scripts/consistency-guard.sh`),
+diagnostics snapshots, structural consistency (`scripts/consistency-guard.sh`
+and `scripts/test-placement.py`),
 documentation hygiene (`scripts/doc-hygiene.sh`) and the API listing gate
 (`scripts/gate.sh api-update` regenerates listings locally for review;
 `scripts/gate.sh api` verifies a clean committed baseline, as CI runs). The
@@ -815,7 +816,10 @@ tests only when a repeated check warrants them. `scripts/consistency-guard.sh`
 structural allowlist checks (`ControlBox` padding rules, `Painter::focus_ring`,
 paired `ColorRole::OnButton`, and shared `Shadow` presets) against
 `crates/pert-ui-scene/src`, `crates/pert-ui-runtime/src`,
-`crates/pert-ui-widgets/src` and `crates/pert-ui-extras/src`. It requires `ast-grep` and fails if it is absent;
+`crates/pert-ui-widgets/src` and `crates/pert-ui-extras/src`. The same profile runs
+`scripts/test-placement.py`, which rejects a `#[test]` under a `src` directory of
+`crates/`, `apps/` or `examples/` unless its file is compiled for tests only.
+Both require `ast-grep` and fail if it is absent;
 an ad-hoc `rg` fallback does not satisfy the consistency gate.
 
 ## Default layout reference

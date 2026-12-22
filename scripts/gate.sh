@@ -21,7 +21,8 @@ Profiles:
   workspace-release Run release-profile workspace tests.
   loom              Run pert-ui-core live-data loom models (release profile).
   diagnostics       Run ignored trybuild compiler-diagnostic snapshots.
-  consistency       Run structural consistency rules (`scripts/consistency-guard.sh`).
+  consistency       Run structural consistency rules (`scripts/consistency-guard.sh`)
+                    and require unit tests in their own files (`scripts/test-placement.py`).
   doc-hygiene       Run `scripts/doc-hygiene.sh --self-test` and repo hygiene checks.
   api-update        Regenerate `api/` listings locally and print any diff (exits 0).
   api               Regenerate `api/` listings and fail if any tracked listing differs.
@@ -104,6 +105,7 @@ run_diagnostics() {
 
 run_consistency() {
     scripts/consistency-guard.sh
+    python3 scripts/test-placement.py
 }
 
 run_doc_hygiene() {

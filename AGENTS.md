@@ -64,6 +64,9 @@ Read the governing document before changing an area:
   metadata is absent, report that limitation and review files directly; do not
   claim a clean diff or invent a commit.
 - Keep changes small enough to review and tie tests to behavior or contracts.
+- Unit tests live in their own files: `foo.rs` declares `#[cfg(test)] mod tests;`
+  and the tests are in `foo/tests.rs` (`tests.rs` beside `lib.rs` or `main.rs`).
+  `scripts/gate.sh consistency` rejects a `#[test]` in production source.
   No consumer-specific release scripts, evidence gates, tooling endpoints or
   widget conventions apply here. Updating this file does not authorize changes
   to a sibling checkout.
