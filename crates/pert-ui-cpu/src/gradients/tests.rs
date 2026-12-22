@@ -1,4 +1,6 @@
 use super::*;
+use crate::CpuRenderer;
+use pert_ui_scene::DrawCommand;
 use pert_ui_scene::{Border, Length, Point, Rect, Shape, ShapeGeometry, Viewport};
 
 #[test]

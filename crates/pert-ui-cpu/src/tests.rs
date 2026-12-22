@@ -1,4 +1,5 @@
-use super::*;
+use crate::{CpuRenderError, CpuRenderer, blend::blended, frame::Frame};
+use pert_ui_scene::{Color, DisplayList, ShapePrepareError};
 
 #[test]
 fn a_filled_run_is_the_per_pixel_blend() -> Result<(), Box<dyn std::error::Error>> {

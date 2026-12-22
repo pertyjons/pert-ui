@@ -2,8 +2,8 @@
 //! are whole pixels, so a pixel that no corner reaches is wholly outside,
 //! wholly on the border or wholly inside it: its coverages are exactly 0 or 1
 //! and need no distance. Only pixels near corners are evaluated one by one.
-use super::*;
 use pert_ui_scene::{Boundary, CornerKind, Inner, ShapeParameters};
+use pert_ui_scene::{PreparedShape, ShapeCoverage};
 use std::ops::Range;
 
 /// The columns of a row, relative to the span, that a boundary encloses

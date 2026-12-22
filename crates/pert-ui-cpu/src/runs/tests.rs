@@ -2,6 +2,7 @@ use super::*;
 use pert_ui_runtime::{
     Border, Corner, CornerPosition, Length, Paint, Rect, Shape, ShapeGeometry, Viewport,
 };
+use pert_ui_scene::{Color, FrameMapping};
 
 /// Every pixel's outer and border coverages, from the runs, in `frame`.
 fn covered(shape: &PreparedShape, frame: u32) -> Vec<Option<[u32; 2]>> {

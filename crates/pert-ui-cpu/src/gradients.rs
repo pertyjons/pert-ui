@@ -1,5 +1,14 @@
 //! Shape paints that vary across the frame. Solid-only shapes retain their run path.
-use super::*;
+use crate::{
+    CpuRenderError,
+    blend::{encoded, premultiplied},
+    frame::Frame,
+    runs,
+    sampling::sample_mask,
+};
+use pert_ui_scene::{
+    Color, DisplayList, FrameMapping, MaskImage, Paint, PreparedShape, PreparedStroke, QuarterTurn,
+};
 use pert_ui_scene::{Gradient, GradientGeometry, GradientId, GradientMapping, SceneError};
 use pert_ui_scene::{Inner, ShapeParameters};
 
