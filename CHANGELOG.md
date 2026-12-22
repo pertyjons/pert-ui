@@ -7,6 +7,24 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added experimental WebAssembly browser support:
+  - Added `pert_ui_wgpu::Renderer::new_web` (`wasm32` only) targeting WebGPU
+    with sRGB `view_formats` over linear browser canvas swapchains and
+    matching sRGB isolated-layer atlases.
+  - Guarded `pert-ui-runtime` against `wasm32-unknown-unknown` runtime panics:
+    `Profiler` spans record call counts and nesting with zero elapsed duration
+    on `wasm32`, and `Pending::wait` / `Pending::wait_timeout` check
+    immediately without blocking on `wasm32`.
+  - Exposed `pert-ui-gallery` as a library (`MountedGallery`,
+    `fonts_from_bytes`, optional `native` and `noto` features) with OS-window
+    detachment disabled and single-threaded live/timer/PNG demos on `wasm32`.
+  - Added the reusable `crates/pert-ui-web` browser host (WebGPU with
+    automatic `pert-ui-cpu` Canvas 2D fallback including WebGPU device-loss
+    fallback, hidden-textarea IME, DOM `paste` support, macOS `Cmd` shortcut
+    mapping and `devicePixelRatio` tracking), the `apps/web-gallery`
+    GitHub Pages site, `scripts/gate.sh web` (wired into CI),
+    `.github/workflows/pages.yml`, and [docs/web-guide.md](docs/web-guide.md).
+
 - Added `RangeSlider::on_change` to report changed intervals on release
   and keyboard steps. Menu captions align across rows with and without
   `MenuItem::leading_icon`. A `FileBrowser` mounted with `folder_filter`

@@ -2,9 +2,10 @@
 use super::desk::ThemeDesk;
 use super::paint_model::quick_starts;
 use super::paint_widgets::{Face, Tile};
+use crate::GalleryError;
 use crate::gallery::{intro, panel};
 use pert_ui::prelude::*;
-use pert_ui::{AppError, PaintGroup, Palette, ThemeManager, ThemePaint};
+use pert_ui::{PaintGroup, Palette, ThemeManager, ThemePaint};
 
 #[derive(Clone, Copy)]
 struct Preset {
@@ -65,6 +66,7 @@ pub(crate) struct ReadyMade {
 
 impl ReadyMade {
     /// Replaces `theme`'s look in this theme's mode and switches to it.
+    #[cfg(feature = "native")]
     pub(crate) fn install(&self, theme: &ThemeManager) -> Result<(), RuntimeError> {
         install(theme, self.mode, self.palette, self.finish.as_ref())
     }
@@ -88,7 +90,7 @@ fn install(
 }
 
 /// The themes the Presets page offers, in its order.
-pub(crate) fn ready_made() -> Result<Vec<ReadyMade>, AppError> {
+pub(crate) fn ready_made() -> Result<Vec<ReadyMade>, GalleryError> {
     let mut gloss = None;
     for (key, _, recipe) in quick_starts()? {
         if key == "quick-gloss" {
@@ -174,7 +176,7 @@ pub(crate) fn ready_made() -> Result<Vec<ReadyMade>, AppError> {
     ])
 }
 
-pub(crate) fn studio(desk: &ThemeDesk) -> Result<Element, AppError> {
+pub(crate) fn studio(desk: &ThemeDesk) -> Result<Element, GalleryError> {
     let theme = desk.theme();
     let mut tiles = Vec::new();
     for ReadyMade {

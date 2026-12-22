@@ -2,12 +2,12 @@
 mod diagrams;
 use super::desk::{Edit, Follow, ThemeDesk, built_in, cell, own_color};
 use super::paint_widgets::{Face, Tile};
+use crate::GalleryError;
 use crate::card::Beside;
 use crate::gallery::{label, panel, wide_page};
 use diagrams::Diagram;
 use pert_ui::{
-    AppError, Density, FontFamilyId, FontRole, OpaqueColor, Palette, ThemeMetrics, component::*,
-    prelude::*,
+    Density, FontFamilyId, FontRole, OpaqueColor, Palette, ThemeMetrics, component::*, prelude::*,
 };
 
 /// Splits a role's name into words: `OnSurface` reads "Text on surface".
@@ -153,7 +153,7 @@ fn detail(key: &str, text: impl Into<pert_ui::TextSource>) -> Element {
     Label::new(text).style(TextStyle::Caption).key(key)
 }
 
-pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
+pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, GalleryError> {
     let theme = desk.theme();
     let selected = ui.signal(ColorRole::Primary);
     let draft = ui.signal(theme.palette(theme.mode()?)?.color(ColorRole::Primary));
@@ -362,7 +362,7 @@ const METRIC_SECTIONS: &[(&str, Diagram, &[MetricRole])] = {
     ]
 };
 
-pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
+pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, GalleryError> {
     let theme = desk.theme();
     let active = theme.metrics_binding()?;
     let current = theme.metrics(theme.density()?)?;
@@ -635,7 +635,7 @@ pub(crate) fn typography(
     ui: &Runtime,
     status: &Signal<String>,
     material_icons: &pert_ui_material_icons::MaterialIcons,
-) -> Result<Element, AppError> {
+) -> Result<Element, GalleryError> {
     let fonts = ui.fonts();
     let sans = fonts.default_font(FontRole::Body)?;
     let mono = fonts.default_font(FontRole::Monospace)?;

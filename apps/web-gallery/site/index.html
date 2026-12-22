@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>pert-ui — Interactive Rust GUI Library</title>
+    <link rel="icon" type="image/svg+xml" href="./assets/brand/pert-ui-icon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="nav-inner">
+        <a class="nav-brand" href="./">
+          <img src="./assets/brand/pert-ui-logo-dark.svg" alt="pert-ui" height="28" />
+        </a>
+        <nav class="nav-links">
+          <a href="./gallery/">Interactive Gallery</a>
+          <a href="https://github.com/pertyjons/pert-ui/blob/main/docs/manual.md">Manual</a>
+          <a href="https://github.com/pertyjons/pert-ui/blob/main/docs/web-guide.md">Web Guide</a>
+          <a href="https://github.com/pertyjons/pert-ui">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <p class="eyebrow">Rust GUI Framework · Native Desktop &amp; WebAssembly</p>
+        <h1>Build a capable UI without building the UI framework around it.</h1>
+        <p class="lead">
+          <strong>pert-ui</strong> is an opinionated Rust GUI library for dense,
+          interactive applications. Retained invalidation, workspace components,
+          analytic shapes, shadows, gradients and crisp typography — running natively
+          on Vulkan, DX12 &amp; Metal and in the browser via WebGPU (with automatic
+          CPU fallback).
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="./gallery/">Try the Interactive Gallery</a>
+          <a class="btn btn-secondary" href="./gallery/?renderer=cpu">Try CPU Renderer</a>
+          <a class="btn btn-ghost" href="https://github.com/pertyjons/pert-ui">View Source</a>
+        </div>
+        <p class="subnote">
+          Runs live in your browser via WebAssembly + WebGPU (automatic Canvas 2D CPU fallback).
+          Separate OS windows are desktop-only; in-view floating windows, tool windows, themes and live editors work right here.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>Jump straight into the gallery</h2>
+        <p class="section-lead">
+          Open the live WebAssembly gallery directly on a featured page, inspect each widget's
+          workbench options, and unfold the Rust source code behind every example.
+        </p>
+        <div class="card-grid">
+          <a class="card" href="./gallery/?page=matrix">
+            <h3>Control Matrix</h3>
+            <p>Buttons, toggles, sliders, selects, inputs and focus states across every density and theme.</p>
+          </a>
+          <a class="card" href="./gallery/?page=presets">
+            <h3>Theme Studio &amp; Presets</h3>
+            <p>Switch live between Dark, Light, Violet, Dracula, VS Code Light Modern and Classic Aqua.</p>
+          </a>
+          <a class="card" href="./gallery/?page=gradients">
+            <h3>Oklab Gradients</h3>
+            <p>Linear, concentric radial and sweep gradients evaluated analytically on GPU and CPU.</p>
+          </a>
+          <a class="card" href="./gallery/?page=shadow-editor">
+            <h3>Analytic Box Shadows</h3>
+            <p>Outer, inner and coverage shadows with interactive blur, spread and offset controls.</p>
+          </a>
+          <a class="card" href="./gallery/?page=windows">
+            <h3>Floating Windows</h3>
+            <p>Overlapping in-view windows with nested tabs, split panes and modal dialogs.</p>
+          </a>
+          <a class="card" href="./gallery/?page=tool-windows">
+            <h3>Tool Windows</h3>
+            <p>Dockable, resizable, overlayable and floatable workspace panels with nested layouts.</p>
+          </a>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Gallery previews</h2>
+        <p class="section-lead">
+          Deterministic headless captures rendered by <code>pert-ui-cpu</code> — the exact same
+          <code>DisplayList</code> presented on hardware GPU and WebGPU.
+        </p>
+        <div class="media-grid">
+          <figure class="media-card">
+            <img src="./assets/screenshots/gallery-tour.webp" alt="Animated tour of the pert-ui component gallery" loading="lazy" />
+            <figcaption>Gallery tour: controls, layouts, drawing examples and editors.</figcaption>
+          </figure>
+          <figure class="media-card">
+            <img src="./assets/screenshots/theme-tour.webp" alt="Control matrix shown in six built-in and preset themes" loading="lazy" />
+            <figcaption>Control matrix across six themes: Dark, Light, Violet, Dracula, Code and Aqua.</figcaption>
+          </figure>
+          <figure class="media-card">
+            <img src="./assets/screenshots/floating-windows.webp" alt="Overlapping in-view floating windows" loading="lazy" />
+            <figcaption>In-view floating windows with controls, tabs and split panes.</figcaption>
+          </figure>
+          <figure class="media-card">
+            <img src="./assets/screenshots/tool-windows.webp" alt="Dockable workspace tool windows" loading="lazy" />
+            <figcaption>Workspace tool windows docked, overlaid and floated around an editor.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section highlights">
+        <h2>What makes pert-ui stand out</h2>
+        <div class="pill-grid">
+          <div class="feature">
+            <h3>Retained updates</h3>
+            <p>Fine-grained signals invalidate only their readers; an idle interface sleeps at zero frames per second.</p>
+          </div>
+          <div class="feature">
+            <h3>GPU &amp; CPU parity</h3>
+            <p>Both <code>pert-ui-wgpu</code> (Vulkan, DX12, Metal, WebGPU) and <code>pert-ui-cpu</code> consume one public <code>DisplayList</code>.</p>
+          </div>
+          <div class="feature">
+            <h3>Reusable web host</h3>
+            <p>Mount any <code>pert-ui</code> app in a browser canvas using <code>pert-ui-web</code> without changing widget code.</p>
+          </div>
+          <div class="feature">
+            <h3>Explicit state ownership</h3>
+            <p>Signals, typed parameters, edit transactions and bounded live sources stay decoupled from your domain model.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <span>pert-ui · MIT OR Apache-2.0</span>
+        <span>
+          Fonts: <a href="./assets/fonts/OFL.txt">Noto Sans</a> &amp;
+          <a href="./assets/fonts/OFL-NotoSansMono.txt">Noto Sans Mono</a> (SIL OFL 1.1)
+        </span>
+      </div>
+    </footer>
+  </body>
+</html>

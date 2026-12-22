@@ -813,7 +813,7 @@ enum FrameShape {
     Tall,
 }
 
-pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
+pub(crate) fn images(ui: &Runtime) -> Result<Element, crate::GalleryError> {
     // A captioned image in a fixed box, so the three fits can be compared.
     let framed = |key: &str, caption: &str, image: Image| {
         Element::new(
@@ -937,6 +937,7 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
         let (target, status) = (target.clone(), status.clone());
         let received = received.clone();
         status.set("Decoding…".to_owned())?;
+        #[cfg(not(target_arch = "wasm32"))]
         cx.spawn(
             || images::decode(BADGE),
             move |result| {
@@ -955,6 +956,23 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
                 }
             },
         )?;
+        #[cfg(target_arch = "wasm32")]
+        cx.defer(move |_| {
+            let result = images::decode(BADGE);
+            received.update(|count| *count += 1)?;
+            if generation != current.get() {
+                return Ok(());
+            }
+            match result {
+                Ok(image) => {
+                    target.set(Some(image))?;
+                    status.set(format!(
+                        "Decoded on the browser UI thread (request {generation})."
+                    ))
+                }
+                Err(error) => status.set(format!("Decoding failed: {error}")),
+            }
+        })?;
         Ok(())
     });
     // SVG: one monochrome mark rasterized at three sizes and tinted by the
@@ -1069,7 +1087,7 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
     ]))
 }
 
-pub(crate) fn vector_shapes() -> Result<Element, AppError> {
+pub(crate) fn vector_shapes() -> Result<Element, crate::GalleryError> {
     let drop = Shadow::new(Length::new(3.0)?).with_offset(Point::new(2.0, 2.0)?);
     let drop_color = Color::from_linear(0.0, 0.0, 0.0, 0.6)?;
     let hard = Shadow::new(Length::new(0.0)?).with_offset(Point::new(2.0, 2.0)?);

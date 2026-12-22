@@ -11,8 +11,9 @@ cargo doc --locked -p pert-ui --open
 
 and follow `pert_ui::guide`. This page tells you where to start and which
 chapter covers what. The [contracts](contracts.md) explain state and
-identity, and [rendering and platform](rendering-platform.md) explains
-display behavior.
+identity, [rendering and platform](rendering-platform.md) explains
+display behavior, and the [web guide](web-guide.md) shows how to run a
+`pert-ui` application in the browser with WebAssembly (`pert-ui-web`).
 
 ## Start in a few minutes
 
@@ -35,7 +36,10 @@ from the checkout with `cargo run -p pert-ui --example getting_started`.
 The default `desktop` feature supplies `App`, native input and GPU
 rendering. `desktop-cpu`, with `default-features = false`, supplies the same
 `App` presented by the CPU renderer and leaves wgpu out of the build, for
-tools and machines without a usable GPU. `png`, `jpeg` and the other
+tools and machines without a usable GPU. For WebAssembly browser applications,
+disable default features (`features = ["cpu"]`) and mount your UI with
+`pert-ui-web` (WebGPU with automatic CPU fallback); see the
+[web guide](web-guide.md). `png`, `jpeg` and the other
 image-format features add decoders; owned `RasterImage` pixels need none of
 them. `svg` adds SVG loading and its component, `cpu` the CPU renderer for
 headless captures, and `serde` serialization for the supported inspection

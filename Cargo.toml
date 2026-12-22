@@ -1,5 +1,9 @@
 [workspace]
 members = ["crates/pert-ui-core", "crates/pert-ui-noto", "crates/pert-ui-scene", "crates/pert-ui-runtime", "crates/pert-ui-system-fonts", "crates/pert-ui-material-icons", "crates/pert-ui-material-symbols", "crates/pert-ui-widgets", "crates/pert-ui-cpu", "crates/pert-ui-wgpu", "crates/pert-ui", "crates/pert-ui-extras", "apps/gallery", "apps/native-checks", "tests/diagnostics", "examples/text-editor", "examples/interval-editor", "examples/diagram-editor", "examples/tone-curve", "examples/live-mixer", "examples/log-explorer", "examples/inventory", "examples/plot-records"]
+# Experimental WebAssembly host and web gallery stay outside default desktop
+# workspace members until verified (`pert-ui-wgpu`'s `wasm32` `webgpu` target
+# entries are tracked in root `Cargo.lock`).
+exclude = ["crates/pert-ui-web", "apps/web-gallery"]
 # Default `cargo check`/`cargo test` builds the library crates without pulling
 # in gallery/example feature unification; `--workspace` builds every member.
 default-members = ["crates/pert-ui-core", "crates/pert-ui-noto", "crates/pert-ui-scene", "crates/pert-ui-runtime", "crates/pert-ui-system-fonts", "crates/pert-ui-material-icons", "crates/pert-ui-material-symbols", "crates/pert-ui-widgets", "crates/pert-ui-cpu", "crates/pert-ui-wgpu", "crates/pert-ui", "crates/pert-ui-extras"]

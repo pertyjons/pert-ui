@@ -9,21 +9,28 @@
 //! and is parked otherwise, so a gallery whose pages are stopped wakes nothing.
 use crate::card::frame;
 use pert_ui::component::*;
+#[cfg(any(test, feature = "native"))]
 use pert_ui::host::HostIntegration;
 use pert_ui::live::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 use pert_ui::{Gradient, ProfileOperation, ProfileSnapshot};
+#[cfg(feature = "native")]
+use std::io::Write;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::OnceLock;
+#[cfg(not(target_arch = "wasm32"))]
+use std::thread::{JoinHandle, Thread};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 use std::{
     cell::RefCell,
-    io::Write,
     rc::Rc,
     sync::{
-        Arc, OnceLock,
+        Arc,
         atomic::{AtomicBool, Ordering},
     },
-    thread::{JoinHandle, Thread},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 const CONTROL_COUNT: usize = 1_000;
@@ -52,8 +59,10 @@ enum Page {
 struct Control {
     visuals: AtomicBool,
     widgets: AtomicBool,
+    #[cfg(not(target_arch = "wasm32"))]
     stop: AtomicBool,
     /// The producer thread, once spawned; a gate before that only sets its flag.
+    #[cfg(not(target_arch = "wasm32"))]
     thread: OnceLock<Thread>,
 }
 impl Control {
@@ -67,6 +76,7 @@ impl Control {
         self.visuals.load(Ordering::Acquire) || self.widgets.load(Ordering::Acquire)
     }
     fn wake(&self) {
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(thread) = self.thread.get() {
             thread.unpark();
         }
@@ -105,6 +115,7 @@ impl Drop for ProducerGate {
 }
 
 /// Why the producer thread ended.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum ProducerEnd {
     /// [`ProducerThread::join`] asked it to.
@@ -118,16 +129,19 @@ pub(super) enum ProducerEnd {
 
 /// The running producer thread. Dropping it without joining also stops and
 /// joins it, discarding the result.
+#[cfg(not(target_arch = "wasm32"))]
 struct ProducerThread {
     control: Arc<Control>,
     handle: Option<JoinHandle<ProducerEnd>>,
 }
+#[cfg(not(target_arch = "wasm32"))]
 impl ProducerThread {
     /// Stops the thread and waits for it.
     ///
     /// # Errors
     /// Reports a panic of the thread and an endpoint that could not advance
     /// ([`PublishOutcome::Exhausted`]). A closed endpoint is a normal end.
+    #[cfg(any(test, feature = "native"))]
     fn join(mut self) -> Result<ProducerEnd, Box<dyn std::error::Error>> {
         let handle = self
             .handle
@@ -144,6 +158,7 @@ impl ProducerThread {
         }
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for ProducerThread {
     fn drop(&mut self) {
         if let Some(handle) = self.handle.take() {
@@ -155,20 +170,69 @@ impl Drop for ProducerThread {
     }
 }
 
-/// Shared, UI-thread ownership of the producer thread: the workload and every
-/// mounted gate hold it, and the host keeps a clone to join the thread after
-/// its event loop returns. When the last clone drops, the thread is stopped
-/// and joined without a report.
+/// Single-threaded producer state for `wasm32` hosts, driven via [`ProducerHandle::tick`].
+#[cfg(target_arch = "wasm32")]
+struct LocalProducer {
+    producer: Producer,
+    clock: Duration,
+}
+
+/// Shared, UI-thread ownership of the producer: on native targets it holds the
+/// background producer thread, and on `wasm32` it holds the producer directly
+/// for the host to advance through [`Self::tick`].
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Default)]
 pub(super) struct ProducerHandle(Rc<RefCell<Option<ProducerThread>>>);
+#[cfg(not(target_arch = "wasm32"))]
 impl ProducerHandle {
     /// Stops and joins the thread, if one was spawned and not joined yet.
     ///
     /// # Errors
     /// As [`ProducerThread::join`].
+    #[cfg(any(test, feature = "native"))]
     pub(super) fn join(&self) -> Result<Option<ProducerEnd>, Box<dyn std::error::Error>> {
         let thread = self.0.borrow_mut().take();
         thread.map(ProducerThread::join).transpose()
+    }
+
+    /// Whether a live-data page currently has its `Run` toggle enabled.
+    pub(super) fn is_running(&self) -> bool {
+        self.0
+            .borrow()
+            .as_ref()
+            .is_some_and(|thread| thread.control.running())
+    }
+
+    /// No-op on native targets where the background thread advances the clock.
+    pub(super) fn tick(&self, _delta: Duration) {}
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Default)]
+pub(super) struct ProducerHandle(Rc<RefCell<Option<LocalProducer>>>);
+#[cfg(target_arch = "wasm32")]
+impl ProducerHandle {
+    /// Whether a live-data page currently has its `Run` toggle enabled.
+    pub(super) fn is_running(&self) -> bool {
+        self.0
+            .borrow()
+            .as_ref()
+            .is_some_and(|local| local.producer.control.running())
+    }
+
+    /// Advances the synthetic live producer by `delta` while a live page is running.
+    pub(super) fn tick(&self, delta: Duration) {
+        let mut slot = self.0.borrow_mut();
+        let Some(local) = slot.as_mut() else {
+            return;
+        };
+        if !local.producer.control.running() {
+            return;
+        }
+        local.clock = local.clock.saturating_add(delta);
+        if local.producer.advance(local.clock).is_some() {
+            *slot = None;
+        }
     }
 }
 
@@ -209,6 +273,7 @@ impl Producer {
     /// when [`ProducerThread::join`] stops it, when an endpoint reports a
     /// terminal outcome, or once `run_for` of wall-clock time has passed, and
     /// then drops the endpoints, which the sources observe.
+    #[cfg(not(target_arch = "wasm32"))]
     fn spawn(mut self, run_for: Option<Duration>) -> Result<ProducerThread, std::io::Error> {
         let control = self.control.clone();
         let handle = std::thread::Builder::new()
@@ -322,6 +387,7 @@ fn paint_counts(profile: &ProfileSnapshot) -> String {
 
 impl Workload {
     /// Builds the UI side and returns the producer for the caller to drive.
+    #[cfg(any(test, feature = "native"))]
     pub(super) fn new(ui: &Runtime, running: bool) -> Result<(Self, Producer), LiveError> {
         Self::with_thread(ui, running, ProducerHandle::default())
     }
@@ -360,16 +426,27 @@ impl Workload {
         Ok((workload, producer))
     }
 
-    /// Runs `producer` on its own thread (see [`Producer::spawn`]) and keeps
-    /// the thread where the host and the mounted pages hold it.
+    /// Runs `producer` on its own thread on native targets, or stores it for
+    /// single-threaded ticking on `wasm32`.
     pub(super) fn spawn(
         &self,
         producer: Producer,
         run_for: Option<Duration>,
     ) -> Result<(), std::io::Error> {
-        let thread = producer.spawn(run_for)?;
-        // A thread spawned earlier is stopped and joined when replaced.
-        *self.thread.0.borrow_mut() = Some(thread);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let thread = producer.spawn(run_for)?;
+            // A thread spawned earlier is stopped and joined when replaced.
+            *self.thread.0.borrow_mut() = Some(thread);
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = run_for;
+            *self.thread.0.borrow_mut() = Some(LocalProducer {
+                producer,
+                clock: Duration::ZERO,
+            });
+        }
         Ok(())
     }
 
@@ -830,6 +907,7 @@ impl Component for LiveVisual {
     }
 }
 
+#[cfg(feature = "native")]
 pub(super) fn profile_report(profile: &ProfileSnapshot) -> String {
     let mut report = String::from("Operation            Calls    Total ms     Self ms\n");
     for operation in [
@@ -871,6 +949,7 @@ pub(super) fn profile_report(profile: &ProfileSnapshot) -> String {
 
 /// Flushes every deadline due at `now`, then paints; the headless equivalent of
 /// one host turn.
+#[cfg(any(test, feature = "native"))]
 fn settle(ui: &mut Runtime, now: Duration) -> Result<usize, Box<dyn std::error::Error>> {
     let mut updated = 0;
     loop {
@@ -883,6 +962,7 @@ fn settle(ui: &mut Runtime, now: Duration) -> Result<usize, Box<dyn std::error::
     Ok(updated)
 }
 
+#[cfg(feature = "native")]
 pub(super) fn benchmark() -> Result<(), Box<dyn std::error::Error>> {
     let mut ui = crate::noto_runtime();
     let (workload, mut producer) = Workload::new(&ui, false)?;

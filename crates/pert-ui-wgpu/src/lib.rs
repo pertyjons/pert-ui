@@ -1,7 +1,12 @@
 #![doc = include_str!("../README.md")]
-#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "macos",
+    target_arch = "wasm32"
+)))]
 compile_error!(
-    "pert-ui-wgpu supports Linux (Vulkan), Windows (DX12) and macOS (Metal) only; \
+    "pert-ui-wgpu supports Linux (Vulkan), Windows (DX12), macOS (Metal) and wasm32 (WebGPU) only; \
      there is no fallback backend for other targets"
 );
 
@@ -86,6 +91,7 @@ fn device_features(adapter: &wgpu::Adapter) -> wgpu::Features {
 /// The bytes per row of a capture read-back buffer for `width` 4-byte pixels:
 /// the pixels alone where the device copies unpadded rows, and padded to
 /// [`wgpu::COPY_BYTES_PER_ROW_ALIGNMENT`] otherwise.
+#[cfg(not(target_arch = "wasm32"))]
 fn readback_row_bytes(width: u32, unrestricted: bool) -> usize {
     let pixels = width as usize * 4;
     if unrestricted {
@@ -98,6 +104,7 @@ fn readback_row_bytes(width: u32, unrestricted: bool) -> usize {
 /// A capture's RGBA bytes from its mapped read-back buffer, whose `height`
 /// rows of `width` 4-byte pixels each start `row_bytes` apart; `swap` turns
 /// BGRA pixels into RGBA.
+#[cfg(not(target_arch = "wasm32"))]
 fn unpack_readback(
     mapped: &[u8],
     width: u32,
@@ -355,6 +362,7 @@ struct Shared {
     pipelines: RefCell<HashMap<wgpu::TextureFormat, Pipelines>>,
 }
 impl Shared {
+    #[cfg(not(target_arch = "wasm32"))]
     fn new(device: &wgpu::Device) -> Result<Self, RenderError> {
         let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let masks = Rc::new(textures::Shared::new(device, &textures::MASKS));
@@ -368,7 +376,22 @@ impl Shared {
             pipelines: RefCell::default(),
         })
     }
+    #[cfg(target_arch = "wasm32")]
+    async fn new_async(device: &wgpu::Device) -> Result<Self, RenderError> {
+        let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let masks = Rc::new(textures::Shared::new(device, &textures::MASKS));
+        let images = Rc::new(textures::Shared::new(device, &textures::IMAGES));
+        if let Some(error) = error_scope.pop().await {
+            return Err(RenderError::Graphics(error.to_string()));
+        }
+        Ok(Self {
+            masks,
+            images,
+            pipelines: RefCell::default(),
+        })
+    }
     // The pipelines of `format`, created on first use.
+    #[cfg(not(target_arch = "wasm32"))]
     fn pipelines(
         &self,
         device: &wgpu::Device,
@@ -378,6 +401,19 @@ impl Shared {
             return Ok(cached.clone());
         }
         let created = create_pipelines(device, format, self)?;
+        self.pipelines.borrow_mut().insert(format, created.clone());
+        Ok(created)
+    }
+    #[cfg(target_arch = "wasm32")]
+    async fn pipelines_async(
+        &self,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+    ) -> Result<Pipelines, RenderError> {
+        if let Some(cached) = self.pipelines.borrow().get(&format) {
+            return Ok(cached.clone());
+        }
+        let created = create_pipelines_async(device, format, self).await?;
         self.pipelines.borrow_mut().insert(format, created.clone());
         Ok(created)
     }
@@ -483,6 +519,13 @@ impl Shared {
 /// }
 /// ```
 pub struct Renderer {
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(
+            dead_code,
+            reason = "retained for multi-surface sharing on native targets"
+        )
+    )]
     shared: Rc<Shared>,
     instance: wgpu::Instance,
     surface: wgpu::Surface<'static>,
@@ -492,6 +535,10 @@ pub struct Renderer {
     // The surface's format and presentation policy; its size is the last
     // configured extent and meaningful only while `extent` is `Some`.
     config: wgpu::SurfaceConfiguration,
+    // The sRGB attachment view format rendered into (`config.format` on native
+    // surfaces; an sRGB view format on WebGPU canvases whose swapchain format
+    // is linear).
+    render_format: wgpu::TextureFormat,
     // The configured nonzero extent, `None` until the first nonzero resize and
     // after a resize to zero.
     extent: Option<PhysicalExtent>,
@@ -538,6 +585,10 @@ fn backend() -> wgpu::Backends {
     #[cfg(target_os = "macos")]
     {
         wgpu::Backends::METAL
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        wgpu::Backends::BROWSER_WEBGPU
     }
 }
 
@@ -678,6 +729,7 @@ impl Renderer {
     /// (preferred) or premultiplied compositor alpha; other alpha policies are
     /// rejected. Opaque presentation retains background RGB with alpha one;
     /// premultiplied presentation scales background RGB by its alpha.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn new(
         target: impl Into<wgpu::SurfaceTarget<'static>>,
         extent: PhysicalExtent,
@@ -707,8 +759,8 @@ impl Renderer {
                 "no compatible integrated/discrete hardware adapter on the selected backend".into(),
             )
         })?;
-        let config = surface_configuration(&surface, &adapter, extent.width(), extent.height())?;
-        let format = config.format;
+        let (config, render_format) =
+            surface_configuration(&surface, &adapter, extent.width(), extent.height())?;
         // Surfaces spanning several monitors and large images need the hardware's
         // texture dimension, not the portable 8192 default.
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -729,7 +781,7 @@ impl Renderer {
             }
         });
         let shared = Rc::new(Shared::new(&device)?);
-        let pipelines = shared.pipelines(&device, format)?;
+        let pipelines = shared.pipelines(&device, render_format)?;
         let mut renderer = Self {
             shared,
             instance,
@@ -738,6 +790,89 @@ impl Renderer {
             device,
             queue,
             config,
+            render_format,
+            extent: None,
+            pipelines,
+            vertices: None,
+            records: None,
+            shadow_records: None,
+            layer_records: None,
+            gradients: Default::default(),
+            atlas: Default::default(),
+            layer_atlas: Default::default(),
+            mapping: None,
+            scene: None,
+            rasterizer: Default::default(),
+            encoded: Default::default(),
+        };
+        renderer.resize(extent)?;
+        Ok(renderer)
+    }
+
+    /// Creates a WebGPU renderer asynchronously for a browser canvas target.
+    ///
+    /// Uses `wgpu`'s `BROWSER_WEBGPU` backend and configures an sRGB attachment
+    /// view format (`view_formats` when the canvas format itself is linear).
+    ///
+    /// # Errors
+    /// [`RenderError::UnsupportedGraphics`] when WebGPU or a compatible canvas
+    /// format is unavailable, [`RenderError::Graphics`] for device or pipeline
+    /// validation failures, and [`RenderError::Limit`] for a nonzero extent
+    /// exceeding the device's texture dimension.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn new_web(
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        extent: PhysicalExtent,
+        notify: impl Fn(Notice) + Send + Sync + 'static,
+    ) -> Result<Self, RenderError> {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: backend(),
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        });
+        let surface = instance
+            .create_surface(target)
+            .map_err(|e| RenderError::UnsupportedGraphics(e.to_string()))?;
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::LowPower,
+                compatible_surface: Some(&surface),
+                force_fallback_adapter: false,
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| RenderError::UnsupportedGraphics(e.to_string()))?;
+        let (config, render_format) =
+            surface_configuration(&surface, &adapter, extent.width(), extent.height())?;
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                label: Some("pert-ui webgpu device"),
+                required_features: device_features(&adapter),
+                required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| RenderError::Graphics(e.to_string()))?;
+        let notify = Arc::new(notify);
+        let errors = notify.clone();
+        device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+            errors(Notice::Error(error.to_string()))
+        }));
+        device.set_device_lost_callback(move |reason, message| {
+            if reason != wgpu::DeviceLostReason::Destroyed {
+                notify(Notice::Lost(message));
+            }
+        });
+        let shared = Rc::new(Shared::new_async(&device).await?);
+        let pipelines = shared.pipelines_async(&device, render_format).await?;
+        let mut renderer = Self {
+            shared,
+            instance,
+            surface,
+            adapter,
+            device,
+            queue,
+            config,
+            render_format,
             extent: None,
             pipelines,
             vertices: None,
@@ -1095,7 +1230,10 @@ impl Renderer {
             Ok(frame) => frame,
             Err(outcome) => return Ok(outcome),
         };
-        let view = frame.texture.create_view(&Default::default());
+        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(self.render_format),
+            ..Default::default()
+        });
         let encoder = self.encode(&view, self.presentation_destination())?;
         self.queue.submit([encoder.finish()]);
         self.atlas.mark_drawn(&self.encoded.strokes);
@@ -1133,110 +1271,120 @@ impl Renderer {
         &mut self,
         scene: DisplayList,
     ) -> Result<pert_ui_scene::FrameImage, RenderError> {
-        let extent = self.extent.ok_or(RenderError::Unconfigured)?;
-        let (width, height) = (extent.width(), extent.height());
-        let swap = match self.config.format {
-            wgpu::TextureFormat::Bgra8UnormSrgb => true,
-            wgpu::TextureFormat::Rgba8UnormSrgb => false,
-            other => {
-                return Err(RenderError::UnsupportedGraphics(format!(
-                    "capture needs an 8-bit sRGB surface, found {other:?}"
-                )));
-            }
-        };
-        // Refuse before allocating anything the limit forbids.
-        let bytes = u64::from(width)
-            .checked_mul(u64::from(height))
-            .and_then(|pixels| pixels.checked_mul(4));
-        if bytes.is_none_or(|bytes| bytes > pert_ui_scene::FrameImage::MAX_BYTES as u64) {
-            return Err(LimitError::FrameSize { width, height }.into());
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = scene;
+            Err(RenderError::UnsupportedGraphics(
+                "synchronous offscreen GPU read-back is not supported on WebGPU".into(),
+            ))
         }
-        // `resize` checked the extent against this device's texture dimension
-        // before configuring it, so it is not checked again here.
-        self.prepare_scene(scene)?;
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("pert-ui capture"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: self.config.format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
-        // Rows are padded to the copy alignment unless the device copies
-        // unpadded rows, and unpadded after mapping.
-        let padded = readback_row_bytes(
-            width,
-            self.device
-                .features()
-                .contains(wgpu::Features::UNRESTRICTED_BYTES_PER_ROW),
-        );
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("pert-ui capture read-back"),
-            size: (padded * height as usize) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let view = texture.create_view(&Default::default());
-        let mut encoder = self.encode(&view, Destination::Premultiplied)?;
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(padded as u32),
-                    rows_per_image: Some(height),
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let extent = self.extent.ok_or(RenderError::Unconfigured)?;
+            let (width, height) = (extent.width(), extent.height());
+            let swap = match self.config.format {
+                wgpu::TextureFormat::Bgra8UnormSrgb => true,
+                wgpu::TextureFormat::Rgba8UnormSrgb => false,
+                other => {
+                    return Err(RenderError::UnsupportedGraphics(format!(
+                        "capture needs an 8-bit sRGB surface, found {other:?}"
+                    )));
+                }
+            };
+            // Refuse before allocating anything the limit forbids.
+            let bytes = u64::from(width)
+                .checked_mul(u64::from(height))
+                .and_then(|pixels| pixels.checked_mul(4));
+            if bytes.is_none_or(|bytes| bytes > pert_ui_scene::FrameImage::MAX_BYTES as u64) {
+                return Err(LimitError::FrameSize { width, height }.into());
+            }
+            // `resize` checked the extent against this device's texture dimension
+            // before configuring it, so it is not checked again here.
+            self.prepare_scene(scene)?;
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("pert-ui capture"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
                 },
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        self.queue.submit([encoder.finish()]);
-        self.atlas.mark_drawn(&self.encoded.strokes);
-        // The deadline bounds the wait for the GPU, not the preparation above.
-        let deadline = std::time::Instant::now() + Self::READBACK_TIMEOUT;
-        let (send, receive) = std::sync::mpsc::sync_channel(1);
-        buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                let _ = send.send(result);
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.config.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
             });
-        // One deadline bounds both the GPU wait and the mapping callback.
-        let remaining = || deadline.saturating_duration_since(std::time::Instant::now());
-        self.device
-            .poll(wgpu::PollType::Wait {
-                submission_index: None,
-                timeout: Some(remaining()),
-            })
-            .map_err(|e| RenderError::Graphics(format!("capture read-back: {e}")))?;
-        receive
-            .recv_timeout(remaining())
-            .map_err(|e| RenderError::Graphics(format!("capture read-back: {e}")))?
-            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-        let mapped = buffer
-            .slice(..)
-            .get_mapped_range()
-            .map_err(|e| RenderError::Graphics(e.to_string()))?;
-        let rgba = unpack_readback(&mapped, width, height, padded, swap);
-        drop(mapped);
-        buffer.unmap();
-        pert_ui_scene::FrameImage::new(width, height, rgba)
-            .map_err(|e| RenderError::Graphics(e.to_string()))
+            // Rows are padded to the copy alignment unless the device copies
+            // unpadded rows, and unpadded after mapping.
+            let padded = readback_row_bytes(
+                width,
+                self.device
+                    .features()
+                    .contains(wgpu::Features::UNRESTRICTED_BYTES_PER_ROW),
+            );
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("pert-ui capture read-back"),
+                size: (padded * height as usize) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let view = texture.create_view(&Default::default());
+            let mut encoder = self.encode(&view, Destination::Premultiplied)?;
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(padded as u32),
+                        rows_per_image: Some(height),
+                    },
+                },
+                wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            self.queue.submit([encoder.finish()]);
+            self.atlas.mark_drawn(&self.encoded.strokes);
+            // The deadline bounds the wait for the GPU, not the preparation above.
+            let deadline = std::time::Instant::now() + Self::READBACK_TIMEOUT;
+            let (send, receive) = std::sync::mpsc::sync_channel(1);
+            buffer
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, move |result| {
+                    let _ = send.send(result);
+                });
+            // One deadline bounds both the GPU wait and the mapping callback.
+            let remaining = || deadline.saturating_duration_since(std::time::Instant::now());
+            self.device
+                .poll(wgpu::PollType::Wait {
+                    submission_index: None,
+                    timeout: Some(remaining()),
+                })
+                .map_err(|e| RenderError::Graphics(format!("capture read-back: {e}")))?;
+            receive
+                .recv_timeout(remaining())
+                .map_err(|e| RenderError::Graphics(format!("capture read-back: {e}")))?
+                .map_err(|e| RenderError::Graphics(e.to_string()))?;
+            let mapped = buffer
+                .slice(..)
+                .get_mapped_range()
+                .map_err(|e| RenderError::Graphics(e.to_string()))?;
+            let rgba = unpack_readback(&mapped, width, height, padded, swap);
+            drop(mapped);
+            buffer.unmap();
+            pert_ui_scene::FrameImage::new(width, height, rgba)
+                .map_err(|e| RenderError::Graphics(e.to_string()))
+        }
     }
     fn prepare_scene(&mut self, scene: DisplayList) -> Result<(), RenderError> {
         let scene = self.rasterizer.prepare_fills(&scene)?;
@@ -1343,7 +1491,7 @@ impl Renderer {
                 &self.device,
                 &self.pipelines.layers,
                 &layer_plan.pages,
-                self.config.format,
+                self.render_format,
             );
             self.atlas.upload(
                 &self.device,
@@ -2139,19 +2287,44 @@ mod tests {
 
 /// The presentation policy every surface shares, the first window's and each added
 /// window's: an SDR sRGB format, FIFO presentation and at most two frames queued.
+/// On WebGPU, canvas surfaces expose linear 8-bit formats and encode sRGB through
+/// an sRGB view format added to `view_formats`.
 fn surface_configuration(
     surface: &wgpu::Surface<'_>,
     adapter: &wgpu::Adapter,
     width: u32,
     height: u32,
-) -> Result<wgpu::SurfaceConfiguration, RenderError> {
+) -> Result<(wgpu::SurfaceConfiguration, wgpu::TextureFormat), RenderError> {
     let capabilities = surface.get_capabilities(adapter);
     let alpha_mode = surface_alpha(&capabilities.alpha_modes)?;
-    let format = capabilities
+    let (format, render_format, view_formats) = if let Some(srgb) = capabilities
         .formats
-        .into_iter()
+        .iter()
+        .copied()
         .find(|format| format.has_srgb_suffix())
-        .ok_or_else(|| RenderError::UnsupportedGraphics("surface has no SDR sRGB format".into()))?;
+    {
+        (srgb, srgb, Vec::new())
+    } else if cfg!(target_arch = "wasm32") {
+        let linear = capabilities
+            .formats
+            .iter()
+            .copied()
+            .find(|format| {
+                matches!(
+                    format,
+                    wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm
+                )
+            })
+            .ok_or_else(|| {
+                RenderError::UnsupportedGraphics("surface has no SDR 8-bit format".into())
+            })?;
+        let srgb = linear.add_srgb_suffix();
+        (linear, srgb, vec![srgb])
+    } else {
+        return Err(RenderError::UnsupportedGraphics(
+            "surface has no SDR sRGB format".into(),
+        ));
+    };
     let mut config = surface
         .get_default_config(adapter, width.max(1), height.max(1))
         .ok_or_else(|| {
@@ -2160,17 +2333,17 @@ fn surface_configuration(
             )
         })?;
     config.format = format;
+    config.view_formats = view_formats;
     config.alpha_mode = alpha_mode;
     config.present_mode = wgpu::PresentMode::Fifo;
     config.desired_maximum_frame_latency = 2;
-    Ok(config)
+    Ok((config, render_format))
 }
-fn create_pipelines(
+fn build_pipelines(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
     shared: &Shared,
-) -> Result<Pipelines, RenderError> {
-    let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+) -> Pipelines {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("pert-ui rectangles"),
         source: wgpu::ShaderSource::Wgsl(include_str!("shaders/rectangles.wgsl").into()),
@@ -2211,10 +2384,7 @@ fn create_pipelines(
     let shadows = shadows::Pipeline::new(device, format);
     let layers = layers::Pipeline::new(device, format);
     let strokes = strokes::Pipelines::new(device, format, &shapes.gradient_layout);
-    if let Some(error) = pollster::block_on(error_scope.pop()) {
-        return Err(RenderError::Graphics(error.to_string()));
-    }
-    Ok(Pipelines {
+    Pipelines {
         fill,
         shapes,
         shadows,
@@ -2222,7 +2392,33 @@ fn create_pipelines(
         strokes,
         masks,
         images,
-    })
+    }
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn create_pipelines(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    shared: &Shared,
+) -> Result<Pipelines, RenderError> {
+    let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let pipelines = build_pipelines(device, format, shared);
+    if let Some(error) = pollster::block_on(error_scope.pop()) {
+        return Err(RenderError::Graphics(error.to_string()));
+    }
+    Ok(pipelines)
+}
+#[cfg(target_arch = "wasm32")]
+async fn create_pipelines_async(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    shared: &Shared,
+) -> Result<Pipelines, RenderError> {
+    let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let pipelines = build_pipelines(device, format, shared);
+    if let Some(error) = error_scope.pop().await {
+        return Err(RenderError::Graphics(error.to_string()));
+    }
+    Ok(pipelines)
 }
 
 impl Renderer {
@@ -2250,6 +2446,7 @@ impl Renderer {
     /// premultiplied compositor alpha, [`RenderError::Graphics`] for
     /// pipeline validation failures, and [`RenderError::Limit`] for a size beyond
     /// the device's texture dimension.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn new_surface(
         &self,
         target: impl Into<wgpu::SurfaceTarget<'static>>,
@@ -2264,10 +2461,9 @@ impl Renderer {
                 "selected adapter does not support the new surface".into(),
             ));
         }
-        let config =
+        let (config, render_format) =
             surface_configuration(&surface, &self.adapter, extent.width(), extent.height())?;
-        let format = config.format;
-        let pipelines = self.shared.pipelines(&self.device, format)?;
+        let pipelines = self.shared.pipelines(&self.device, render_format)?;
         let mut renderer = Self {
             shared: self.shared.clone(),
             instance: self.instance.clone(),
@@ -2276,6 +2472,7 @@ impl Renderer {
             device: self.device.clone(),
             queue: self.queue.clone(),
             config,
+            render_format,
             extent: None,
             pipelines,
             vertices: None,

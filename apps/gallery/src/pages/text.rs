@@ -4,7 +4,7 @@ use crate::gallery::{intro, label, page, section, setting_segments, stage};
 use pert_ui::prelude::*;
 use pert_ui::{FontData, FontRole, GeometryError, RegionLayout, TextRenderingMode};
 
-pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, AppError> {
+pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, crate::GalleryError> {
     let settings = ui.ui_settings();
     let active = settings.text_rendering_binding()?;
     let scrolling = Column::new((0..24).map(|index| {
@@ -52,7 +52,7 @@ pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, AppError> {
     )]))
 }
 
-pub(crate) fn number_inputs(ui: &mut Runtime) -> Result<Element, AppError> {
+pub(crate) fn number_inputs(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     Ok(page([
         crate::pages::bench::number(ui)?,
         label(
@@ -851,11 +851,18 @@ fn truncation_example() -> Result<Element, GeometryError> {
 
 pub(crate) fn fonts_and_icons(
     ui: &Runtime,
+    alternate_font: Option<FontData>,
     material_icons: &pert_ui_material_icons::MaterialIcons,
     material_symbols: &pert_ui_material_symbols::MaterialSymbols,
-) -> Result<Element, AppError> {
+) -> Result<Element, crate::GalleryError> {
     let fonts = ui.fonts();
-    let alternate = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
+    let alternate = alternate_font
+        .map(|data| fonts.register(data))
+        .transpose()?;
+    let with_alt = |span: TextSpan| match &alternate {
+        Some(font) => span.font(font.clone()),
+        None => span,
+    };
     let alternate_icon = material_icons.icon("expand_circle_down")?;
     let symbol_samples = [
         (
@@ -886,11 +893,7 @@ pub(crate) fn fonts_and_icons(
         .icon(Icon::Settings)
         .gap()
         .text("Settings ")
-        .span(
-            TextSpan::new("42.00")
-                .font(alternate.clone())
-                .color_role(ColorRole::Warning),
-        );
+        .span(with_alt(TextSpan::new("42.00")).color_role(ColorRole::Warning));
     let mut examples = Vec::new();
     // Every icon the library has, so a new one is shown without listing it.
     for &icon in Icon::ALL {
@@ -924,7 +927,7 @@ pub(crate) fn fonts_and_icons(
                 Label::new(
                     RichText::new()
                         .text("Fixed    ·    ")
-                        .span(TextSpan::new("SID 6581   $D400   −6.0 dB").font(alternate.clone())),
+                        .span(with_alt(TextSpan::new("SID 6581   $D400   −6.0 dB"))),
                 )
                 .key("mono-sample"),
                 Element::new("mixed", Label::new(rich.clone())),
@@ -934,8 +937,14 @@ pub(crate) fn fonts_and_icons(
                     Wrap::new([
                         Element::new(
                             "alternate-font",
-                            Button::new("Use monospace for body text", move |_| {
-                                font_manager.set_default(FontRole::Body, alternate.clone())
+                            Button::new("Use monospace for body text", move |_| match &alternate {
+                                Some(font) => {
+                                    font_manager.set_default(FontRole::Body, font.clone())
+                                }
+                                None => {
+                                    let mono = font_manager.default_font(FontRole::Monospace)?;
+                                    font_manager.set_default(FontRole::Body, mono)
+                                }
                             })
                             .leading_icon(Icon::Settings),
                         ),
@@ -1021,11 +1030,13 @@ pub(crate) fn fonts_and_icons(
                             .tinted_icon(Icon::Settings, TextColor::Role(ColorRole::Primary))
                             .gap()
                             .text("contains ")
-                            .span(
-                                TextSpan::new("24")
-                                    .font(inline_font)
-                                    .color_role(ColorRole::Warning),
-                            )
+                            .span({
+                                let span = TextSpan::new("24").color_role(ColorRole::Warning);
+                                match inline_font {
+                                    Some(font) => span.font(font),
+                                    None => span,
+                                }
+                            })
                             .text(" saved items")
                             .gap()
                             .tinted_icon(Icon::Save, TextColor::Role(ColorRole::Success))
@@ -1269,7 +1280,7 @@ fn simulated_interrupt_trace_wraps_and_accounts_for_slow_passes() {
     );
 }
 
-pub(crate) fn documents(ui: &Runtime) -> Result<Element, AppError> {
+pub(crate) fn documents(ui: &Runtime) -> Result<Element, crate::GalleryError> {
     use pert_ui_extras::document::{
         Document, DocumentDecoration::*, DocumentDecorations, TextDocument,
     };

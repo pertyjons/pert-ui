@@ -1,7 +1,8 @@
 //! Interactive gradient controls, a layered landscape and material samples.
+use crate::GalleryError;
 use crate::gallery::{intro, page, section};
 use crate::pages::tools::desk::ThemeDesk;
-use pert_ui::{AppError, Gradient, GradientExtend, component::*, parameter::*, prelude::*};
+use pert_ui::{Gradient, GradientExtend, component::*, parameter::*, prelude::*};
 
 struct Swatch(Gradient);
 /// The shared stops along a line across the whole painted width, so that
@@ -73,7 +74,7 @@ impl Component for StopMarks {
 }
 /// Linear, radial and sweep gradients over the same stops, and a short
 /// linear one, side by side, each named and with a line on its colors.
-fn kinds() -> Result<Element, AppError> {
+fn kinds() -> Result<Element, GalleryError> {
     const TWO: std::num::NonZeroU16 = std::num::NonZeroU16::new(2).unwrap();
     let round = Gradient::radial(Point::new(155., 44.)?, Size::from([250, 92]), 0., stops())
         .map_err(DrawError::from)?;
@@ -441,7 +442,7 @@ pub(crate) fn gradients(
     ui: &mut Runtime,
     id: ParameterId,
     desk: &ThemeDesk,
-) -> Result<Element, AppError> {
+) -> Result<Element, GalleryError> {
     let palette = ui.signal(Sky::Afterglow);
     let (position, host) = ui.parameter(
         id,

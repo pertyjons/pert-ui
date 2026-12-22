@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>pert-ui — Component gallery (Web)</title>
+    <link rel="icon" type="image/svg+xml" href="../assets/brand/pert-ui-icon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header id="topbar" class="topbar">
+      <div class="topbar-left">
+        <a class="brand brand-link" href="../" title="Back to pert-ui home">
+          <img src="../assets/brand/pert-ui-logo-dark.svg" alt="pert-ui" height="20" />
+        </a>
+        <span class="pill" id="renderer-pill">Initializing…</span>
+        <span class="stats" id="frame-stats"></span>
+      </div>
+      <div class="topbar-right">
+        <span class="note">Browser preview — separate OS windows disabled</span>
+        <label class="switcher" for="renderer-select">
+          Renderer
+          <select id="renderer-select">
+            <option value="auto">Auto (WebGPU → CPU)</option>
+            <option value="webgpu">WebGPU only</option>
+            <option value="cpu">CPU (Canvas 2D)</option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <main id="stage" class="stage">
+      <canvas id="pert-canvas" tabindex="0" aria-label="pert-ui component gallery"></canvas>
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <div class="spinner" id="spinner"></div>
+          <h1 id="overlay-title">Loading pert-ui gallery…</h1>
+          <p id="overlay-detail">Downloading WebAssembly module and Noto fonts.</p>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

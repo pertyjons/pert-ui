@@ -5,11 +5,12 @@ use super::paint_model::{
     FAMILIES, Place, Recipe, STATES, Shape, Target, color_of, quick_starts, solid_color,
 };
 use super::paint_widgets::{ColorBar, Face, PaintCanvas, Tile, ToneSlider};
+use crate::GalleryError;
 use crate::card::Beside;
 use crate::gallery::{label, panel};
 use pert_ui::windowing::{FloatingWindow, WindowLayer};
 use pert_ui::{
-    AppError, Gradient, GradientExtend, GradientSpace, OpaqueColor, PaintGroup, PaintRole, Palette,
+    Gradient, GradientExtend, GradientSpace, OpaqueColor, PaintGroup, PaintRole, Palette,
     ThemePaint, ThemeSource, ThemeSourceKind, component::*, prelude::*,
 };
 use std::{
@@ -745,7 +746,7 @@ const NAME_WIDTH: u16 = 84;
 const TILE_WIDTH: u16 = 80;
 
 /// Step one: the families and the surfaces they hold.
-fn surfaces(editor: &Editor) -> Result<Element, AppError> {
+fn surfaces(editor: &Editor) -> Result<Element, GalleryError> {
     let target = editor.target();
     let mut blocks = Vec::new();
     for (group, rows) in FAMILIES {
@@ -824,7 +825,7 @@ fn surfaces(editor: &Editor) -> Result<Element, AppError> {
 }
 
 /// Working controls, so hover and press can be tried while editing.
-fn samples(ui: &Runtime) -> Result<Element, AppError> {
+fn samples(ui: &Runtime) -> Result<Element, GalleryError> {
     let choice = ui.signal(1_u8);
     let controls = Wrap::new([
         Button::new("Try me", |_| Ok(())).key("sample-button"),
@@ -877,7 +878,7 @@ fn made(
 }
 
 /// The color of the chosen stop.
-fn stop_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
+fn stop_editor(ui: &Runtime, editor: &Editor) -> Result<Element, GalleryError> {
     let fields = &editor.0.fields;
     let from = |kind| fields.color_from.map(move |from| *from == kind);
     let title = ReadSignal::combine((&editor.0.recipe, &editor.0.stop), |(recipe, stop)| {
@@ -1023,7 +1024,7 @@ fn stop_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
 }
 
 /// Exact numbers and sampling, out of the way until wanted.
-fn fine_tuning(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
+fn fine_tuning(ui: &Runtime, editor: &Editor) -> Result<Element, GalleryError> {
     let fields = &editor.0.fields;
     let mut numbers = Vec::new();
     for (number, signal) in &fields.numbers {
@@ -1100,7 +1101,7 @@ fn fine_tuning(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
 }
 
 /// Step two: the fill of the chosen surface.
-fn fill_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
+fn fill_editor(ui: &Runtime, editor: &Editor) -> Result<Element, GalleryError> {
     let fields = &editor.0.fields;
     let heading = editor.0.target.map(|target| target.title())?;
     let explanation = ReadSignal::combine((&editor.0.target, &fields.kind), |(target, kind)| {
@@ -1325,7 +1326,7 @@ fn readability(recipe: &Recipe, target: Target, palette: &Palette) -> String {
     }
 }
 
-pub(crate) fn editor(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
+pub(crate) fn editor(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, GalleryError> {
     let editor = Editor::new(ui, desk)?;
     // The live sample sits above the fill, so an edit shows where it is made.
     let columns = Beside::new(

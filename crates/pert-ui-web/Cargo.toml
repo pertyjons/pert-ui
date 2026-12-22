@@ -1,0 +1,49 @@
+[package]
+name = "pert-ui-web"
+description = "WebAssembly browser host for pert-ui with WebGPU presentation and CPU fallback"
+version = "0.3.183"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/pertyjons/pert-ui"
+publish = false
+
+[dependencies]
+pert-ui = { path = "../pert-ui", default-features = false, features = ["cpu"] }
+pert-ui-wgpu = { path = "../pert-ui-wgpu" }
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "webgpu"] }
+thiserror = "2.0.21"
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4.80"
+js-sys = "0.3.107"
+
+[dependencies.web-sys]
+version = "0.3.107"
+features = [
+    "CanvasRenderingContext2d",
+    "ClipboardEvent",
+    "CompositionEvent",
+    "CssStyleDeclaration",
+    "DataTransfer",
+    "Document",
+    "DomRect",
+    "Element",
+    "Event",
+    "EventTarget",
+    "FocusEvent",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "HtmlTextAreaElement",
+    "ImageData",
+    "InputEvent",
+    "KeyboardEvent",
+    "MediaQueryList",
+    "MouseEvent",
+    "Navigator",
+    "Node",
+    "Performance",
+    "PointerEvent",
+    "WheelEvent",
+    "Window",
+    "console",
+]

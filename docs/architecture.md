@@ -9,22 +9,25 @@ authoritative for exact constructors and errors.
 
 ## Product scope
 
-pert-ui is an opinionated desktop GUI library with general widgets. Applications
-provide content, stable identities, bindings and actions. The library provides
-layout, standard interactions, visual defaults, invalidation, scheduling and
-rendering. Application meaning stays in the host: the library does not own an
-application data model, background processor or undo history. Unit-specific
-formatting can be composed over general parameter APIs; base controls do not
-encode application units.
+pert-ui is an opinionated desktop and web GUI library with general widgets.
+Applications provide content, stable identities, bindings and actions. The
+library provides layout, standard interactions, visual defaults, invalidation,
+scheduling and rendering. Application meaning stays in the host: the library
+does not own an application data model, background processor or undo history.
+Unit-specific formatting can be composed over general parameter APIs; base
+controls do not encode application units.
 
 The default facade starts a native application with operating-system typography
 and a coherent dark or light theme. Normal applications need no renderer selection,
 repaint timer, executor, theme file or cache key. A custom host can use the
 runtime without native startup through the `host` module, whose
-`HostIntegration` trait holds the methods only a host calls. Accessibility adapters and plugin hosting are
-outside the current delivery. Native support has been exercised on one Linux
-desktop configuration; the rest of the [platform matrix](verification.md#native-evidence)
-still needs execution evidence.
+`HostIntegration` trait holds the methods only a host calls; [`pert-ui-web`](../crates/pert-ui-web/)
+builds an experimental WebAssembly browser host (WebGPU with automatic CPU
+fallback) on top of that contract (see [web-guide.md](web-guide.md)).
+Accessibility adapters and plugin hosting are outside the current delivery.
+Native support has been exercised on one Linux desktop configuration, and
+browser presentation locally in Chrome and Firefox on Linux; the rest of the
+[platform matrix](verification.md#native-evidence) still needs execution evidence.
 
 ## Package boundaries
 
@@ -38,9 +41,10 @@ still needs execution evidence.
 | `pert-ui-material-icons` | Optional standalone icon pack providing the complete unmodified Material Icons Outlined font and snake_case catalog on top of `pert-ui-runtime`'s `FontManager`. |
 | `pert-ui-material-symbols` | Optional standalone icon pack providing a static subsetted Material Symbols Outlined font (`opsz=24`, `wght=400`, `GRAD=0`, `FILL=0`) and snake_case catalog on top of `pert-ui-runtime`'s `FontManager`. |
 | `pert-ui-widgets` | Built-in desktop widgets, layout containers and controllers, implemented on the public `pert-ui-runtime` component contract. |
-| `pert-ui-wgpu` | GPU interpretation of `pert-ui-scene`'s public display list and an explicit backend interop boundary. |
+| `pert-ui-wgpu` | GPU interpretation of `pert-ui-scene`'s public display list and an explicit backend interop boundary (Vulkan on Linux, DX12 on Windows, Metal on macOS, and WebGPU on `wasm32`). |
 | `pert-ui-cpu` | CPU interpretation of `pert-ui-scene`'s public display list into `FrameImage` pixels, for rendering and serving captures without a window or GPU. The facade's optional `cpu` feature exposes it headlessly; the `desktop-cpu` feature adds native window presentation through softbuffer (`App::software_rendering` when `desktop` is also enabled, or building `App` without wgpu when `default-features = false`). |
 | `pert-ui` | Public facade re-exporting runtime and built-in widgets alongside native startup, platform event translation and optional image/SVG loaders. |
+| `pert-ui-web` | Experimental WebAssembly browser host built on `HostIntegration`, presenting with `pert-ui-wgpu` (WebGPU) and automatically falling back to `pert-ui-cpu` over Canvas 2D. Kept in root `exclude` while web support matures. |
 | `pert-ui-extras` | Optional specialized, domain-independent controls such as `Knob` and `Fader`. |
 
 Keep broadly useful desktop widgets in the base library. A specialized control

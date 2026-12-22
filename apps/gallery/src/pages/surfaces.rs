@@ -193,7 +193,7 @@ impl Component for Sketch {
 /// An application menu bar over a small document: command rows with live
 /// shortcuts and enablement, submenus, separators, check and radio settings and
 /// a title that runs an action directly.
-pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, AppError> {
+pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     let status = ui.signal("Press a title, or focus the document and press F10.".to_owned());
     let dirty = ui.signal(false);
     let grid = ui.signal(true);
@@ -696,7 +696,10 @@ impl Component for OutputTitle {
     }
 }
 
-pub(crate) fn floating_windows(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
+pub(crate) fn floating_windows(
+    ui: &Runtime,
+    desk: &ThemeDesk,
+) -> Result<Element, crate::GalleryError> {
     let message = ui.signal("Drag a title bar; resize at the bottom-right corner.".to_owned());
     let value = ui.signal(1.0_f64);
     let enabled = ui.signal(true);
@@ -876,7 +879,7 @@ pub(crate) fn floating_windows(ui: &Runtime, desk: &ThemeDesk) -> Result<Element
                     ),
                 ),
             ])
-            .detachable(true),
+            .detachable(crate::SUPPORTS_DETACH),
         ),
     )
     .position(Point::new(320.0, 140.0)?)?

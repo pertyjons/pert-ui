@@ -2,7 +2,14 @@
 
 ![pert-ui logo](assets/brand/pert-ui-logo.svg)
 
-**Build a capable desktop UI without building the UI framework around it.**
+**Build a capable desktop UI (with experimental WebAssembly browser support) without building the UI framework around it.**
+
+> **Try it in your browser:** Explore the interactive component gallery on
+> [**pert-ui Pages**](https://pertyjons.github.io/pert-ui/) (built from
+> [`apps/web-gallery`](apps/web-gallery/) using WebAssembly + WebGPU with
+> automatic CPU fallback; also previewable locally with
+> `./apps/web-gallery/build.sh`) — or see the [web guide](docs/web-guide.md)
+> to build your own browser UI with `pert-ui-web`.
 
 pert-ui is an opinionated Rust GUI library for dense, interactive applications.
 Its default path brings windows, layout, text, controls, input and rendering
@@ -29,14 +36,17 @@ The base packages work independently of extras.
 ## Is pert-ui a good fit?
 
 **Choose pert-ui** if you want cohesive defaults, retained updates and workspace
-components in one Rust library, while keeping application logic and data under
-your control. Explore the [manual](docs/manual.md) and the gallery screenshots
-below to see the current API and components.
+components in one Rust library — targeting native desktop or WebAssembly
+browsers via [`pert-ui-web`](crates/pert-ui-web/) — while keeping application
+logic and data under your control. Try the
+[live web gallery](https://pertyjons.github.io/pert-ui/), explore the
+[manual](docs/manual.md) and [web guide](docs/web-guide.md), or browse the
+gallery screenshots below.
 
 **Choose another toolkit** if you need a published, stable dependency today,
-platform accessibility integration, browser rendering or X11 support. Native
-multi-window support is experimental, and native behavior has not yet been verified
-across the full target platform matrix.
+platform accessibility integration or X11 support. Native multi-window support
+and WebAssembly/WebGPU browser presentation are experimental, and native/browser
+behavior has not yet been verified across the full target matrix.
 
 ## Gallery screenshots
 
@@ -77,9 +87,11 @@ minimum supported version. The workspace packages are:
 - `pert-ui-material-icons`: optional full Material Icons Outlined icon pack built on `pert-ui-runtime`.
 - `pert-ui-material-symbols`: optional static subsetted Material Symbols Outlined icon pack built on `pert-ui-runtime`.
 - `pert-ui-cpu`: software rendering of public drawing commands and captures.
-- `pert-ui-wgpu`: hardware GPU adapter consuming the public drawing commands.
+- `pert-ui-wgpu`: hardware GPU adapter consuming the public drawing commands (Vulkan, DX12, Metal and WebGPU on `wasm32`).
 - `pert-ui`: public facade and default native window/event-loop integration.
+- `pert-ui-web`: experimental WebAssembly browser host (WebGPU with automatic `pert-ui-cpu` Canvas 2D fallback; excluded from the default desktop workspace).
 - `pert-ui-gallery`: unpublished consumer depending only on the facade.
+- `pert-ui-web-gallery` (`apps/web-gallery`): local WebAssembly gallery and static Pages preview built on `pert-ui-web` and `pert-ui-gallery`.
 - `pert-ui-native-checks`: unpublished runner for the opt-in native checks, one
   process per check; see [verification](docs/verification.md). It also holds
   an experimental native input probe.

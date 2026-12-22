@@ -1,10 +1,38 @@
 //! Optional UI-local elapsed-time profiling with bounded owned snapshots.
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, VecDeque},
     rc::Rc,
-    time::{Duration, Instant},
+    time::Duration,
 };
+
+/// Monotonic timestamp for profiling spans; `std::time::Instant::now` panics on
+/// `wasm32-unknown-unknown`, so spans on wasm32 still track call counts and
+/// nesting with zero elapsed duration.
+#[cfg(not(target_arch = "wasm32"))]
+struct SpanStart(Instant);
+#[cfg(not(target_arch = "wasm32"))]
+impl SpanStart {
+    fn now() -> Self {
+        Self(Instant::now())
+    }
+    fn elapsed(&self) -> Duration {
+        self.0.elapsed()
+    }
+}
+#[cfg(target_arch = "wasm32")]
+struct SpanStart;
+#[cfg(target_arch = "wasm32")]
+impl SpanStart {
+    fn now() -> Self {
+        Self
+    }
+    fn elapsed(&self) -> Duration {
+        Duration::ZERO
+    }
+}
 
 /// Measured UI work. Durations include preemption/waiting; they are not CPU usage
 /// percentages or GPU execution times. Nested work is included in total time and
@@ -243,7 +271,7 @@ impl Profiler {
         Some(Span {
             profiler: self.clone(),
             epoch: state.epoch.clone(),
-            start: Instant::now(),
+            start: SpanStart::now(),
             operation,
             component,
             key: key.chars().take(ProfileStats::MAX_KEY_CHARS).collect(),
@@ -253,7 +281,7 @@ impl Profiler {
 pub(crate) struct Span {
     profiler: Profiler,
     epoch: Rc<()>,
-    start: Instant,
+    start: SpanStart,
     operation: ProfileOperation,
     component: Option<u64>,
     key: String,

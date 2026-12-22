@@ -19,7 +19,9 @@ use pert_ui::windowing::*;
 pub(crate) use sections::sections;
 use std::{cell::RefCell, num::NonZeroU16, rc::Rc};
 pub(crate) use tool_windows::tool_windows;
-pub(crate) use transforms::{transforms, zoom_benchmark};
+pub(crate) use transforms::transforms;
+#[cfg(feature = "native")]
+pub(crate) use transforms::zoom_benchmark;
 
 pub(crate) fn layout(ui: &Runtime, status: &Signal<String>) -> Result<Element, RuntimeError> {
     let marked = ui.signal(false);
@@ -522,7 +524,11 @@ pub(crate) fn state(
             [
                 intro(
                     "detach-help",
-                    "The first view moves to a window of its own, and its counter keeps counting there. Any mounted view can, not only a tab; closing the window docks it again. The second View sets Element::with_detachable(false), so the identical request is refused.",
+                    if crate::SUPPORTS_DETACH {
+                        "The first view moves to a window of its own, and its counter keeps counting there. Any mounted view can, not only a tab; closing the window docks it again. The second View sets Element::with_detachable(false), so the identical request is refused."
+                    } else {
+                        "Detaching views into separate OS windows is disabled in the browser demo. Tab reordering and in-view Floating windows remain active."
+                    },
                 ),
                 Wrap::new([
                     Element::new(
@@ -533,7 +539,8 @@ pub(crate) fn state(
                                 cx.command_context(CommandSource::Button),
                             )?;
                             invocation.set(Some(receipt))
-                        }),
+                        })
+                        .enabled(crate::SUPPORTS_DETACH),
                     ),
                     Element::new(
                         "guarded-action",
@@ -543,7 +550,8 @@ pub(crate) fn state(
                                 cx.command_context(CommandSource::Button),
                             )?;
                             guarded_invocation.set(Some(receipt))
-                        }),
+                        })
+                        .enabled(crate::SUPPORTS_DETACH),
                     ),
                 ])
                 .gap(MetricRole::ItemGap)
@@ -617,7 +625,7 @@ fn nested_tabs(ui: &Runtime) -> Result<Element, RuntimeError> {
                         counter_of(counts[i].clone(), "counter")?,
                     )
                     // The last view is excluded, so one strip shows both states.
-                    .detachable(i < 5))
+                    .detachable(crate::SUPPORTS_DETACH && i < 5))
                 })
                 .collect()
         }
@@ -626,7 +634,7 @@ fn nested_tabs(ui: &Runtime) -> Result<Element, RuntimeError> {
     Ok(Element::new(
         "nested-tabs",
         Tabs::new(tabs)
-            .detachable(true)
+            .detachable(crate::SUPPORTS_DETACH)
             .reorderable(move |cx, drop| {
                 let index = |key: &str| key.strip_prefix("view-")?.parse::<usize>().ok();
                 let Some(moved) = drop.items().first().and_then(|key| index(key)) else {
