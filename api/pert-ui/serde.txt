@@ -81,7 +81,7 @@ pub use pert_ui::prelude::WindowError
 pub use pert_ui::prelude::system_fonts
 #[non_exhaustive] pub enum pert_ui::prelude::AppError
 pub pert_ui::prelude::AppError::DeviceLost(alloc::string::String)
-pub pert_ui::prelude::AppError::Drawing(pert_ui_runtime::drawing::DrawError)
+pub pert_ui::prelude::AppError::Drawing(pert_ui_runtime::painting::painter::DrawError)
 pub pert_ui::prelude::AppError::ErrorReporting
 pub pert_ui::prelude::AppError::ErrorReporting::failure: alloc::boxed::Box<pert_ui::AppError>
 pub pert_ui::prelude::AppError::ErrorReporting::io: core::io::error::Error
@@ -104,7 +104,7 @@ impl core::fmt::Debug for pert_ui::AppError
 pub fn pert_ui::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for pert_ui::AppError
 pub fn pert_ui::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<E> core::convert::From<E> for pert_ui::AppError where pert_ui_runtime::drawing::DrawError: core::convert::From<E>
+impl<E> core::convert::From<E> for pert_ui::AppError where pert_ui_runtime::painting::painter::DrawError: core::convert::From<E>
 pub fn pert_ui::AppError::from(E) -> Self
 impl core::marker::Freeze for pert_ui::AppError
 impl core::marker::Send for pert_ui::AppError
@@ -262,7 +262,7 @@ pub mod pert_ui::windowing
 pub use pert_ui::windowing::<<pert_ui_widgets::windowing::*>>
 #[non_exhaustive] pub enum pert_ui::AppError
 pub pert_ui::AppError::DeviceLost(alloc::string::String)
-pub pert_ui::AppError::Drawing(pert_ui_runtime::drawing::DrawError)
+pub pert_ui::AppError::Drawing(pert_ui_runtime::painting::painter::DrawError)
 pub pert_ui::AppError::ErrorReporting
 pub pert_ui::AppError::ErrorReporting::failure: alloc::boxed::Box<pert_ui::AppError>
 pub pert_ui::AppError::ErrorReporting::io: core::io::error::Error
@@ -285,7 +285,7 @@ impl core::fmt::Debug for pert_ui::AppError
 pub fn pert_ui::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for pert_ui::AppError
 pub fn pert_ui::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<E> core::convert::From<E> for pert_ui::AppError where pert_ui_runtime::drawing::DrawError: core::convert::From<E>
+impl<E> core::convert::From<E> for pert_ui::AppError where pert_ui_runtime::painting::painter::DrawError: core::convert::From<E>
 pub fn pert_ui::AppError::from(E) -> Self
 impl core::marker::Freeze for pert_ui::AppError
 impl core::marker::Send for pert_ui::AppError

@@ -4097,7 +4097,7 @@ pub fn pert_ui_runtime::component::ContentRows::mounted_rows_current(&self) -> b
 pub fn pert_ui_runtime::component::ContentRows::reveal(&self, &str) -> core::result::Result<pert_ui_runtime::ListRevealReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::component::ContentRows::revision(&self) -> u64
 pub fn pert_ui_runtime::component::ContentRows::text(&self, usize) -> core::option::Option<alloc::string::String>
-pub trait pert_ui_runtime::component::MetricSource: pert_ui_runtime::control_box::sealed::Sealed
+pub trait pert_ui_runtime::component::MetricSource: pert_ui_runtime::painting::control_box::sealed::Sealed
 pub fn pert_ui_runtime::component::MetricSource::metric(&self, pert_ui_runtime::MetricRole) -> f32
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::ArrangeContext<'_>
 pub fn pert_ui_runtime::ArrangeContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
@@ -19293,7 +19293,7 @@ pub fn pert_ui_runtime::ContentRows::mounted_rows_current(&self) -> bool
 pub fn pert_ui_runtime::ContentRows::reveal(&self, &str) -> core::result::Result<pert_ui_runtime::ListRevealReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ContentRows::revision(&self) -> u64
 pub fn pert_ui_runtime::ContentRows::text(&self, usize) -> core::option::Option<alloc::string::String>
-pub trait pert_ui_runtime::EachItem: pert_ui_runtime::layout::each_sealed::EachItemSeal
+pub trait pert_ui_runtime::EachItem: pert_ui_runtime::layout::element::each_sealed::EachItemSeal
 impl pert_ui_runtime::EachItem for pert_ui_runtime::Element
 impl<C: pert_ui_runtime::Component + 'static> pert_ui_runtime::EachItem for C
 pub trait pert_ui_runtime::FontDiscovery: core::fmt::Debug
@@ -19303,7 +19303,7 @@ pub trait pert_ui_runtime::IntoElement: pert_ui_runtime::Component + core::marke
 pub fn pert_ui_runtime::IntoElement::key(self, impl core::convert::Into<alloc::string::String>) -> pert_ui_runtime::Element
 impl<C: pert_ui_runtime::Component + 'static> pert_ui_runtime::IntoElement for C
 pub fn C::key(self, impl core::convert::Into<alloc::string::String>) -> pert_ui_runtime::Element
-pub trait pert_ui_runtime::MetricSource: pert_ui_runtime::control_box::sealed::Sealed
+pub trait pert_ui_runtime::MetricSource: pert_ui_runtime::painting::control_box::sealed::Sealed
 pub fn pert_ui_runtime::MetricSource::metric(&self, pert_ui_runtime::MetricRole) -> f32
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::ArrangeContext<'_>
 pub fn pert_ui_runtime::ArrangeContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32

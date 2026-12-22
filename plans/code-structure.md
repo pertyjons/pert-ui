@@ -27,11 +27,11 @@ Package boundaries stay as they are until slice 7. File names below may be adjus
    - `cpu`: `lib.rs` became `renderer`, `prepare`, `frame`, `blend` and `sampling`.
    - `web`: `lib.rs` became `app`, `session`, `events`, `frame`, `dom` and `error`.
    - `pert-ui`: the smoke modules are under `platform/smoke/` and keep their names. `platform/mod.rs` and `core`'s `live/mod.rs` became `platform.rs` and `live.rs`.
-3. **Runtime.** The first step (3a) is done in 0.3.186; the grouping (3b) is open.
+3. **Runtime.** Done in 0.3.186 (3a) and 0.3.187 (3b).
    - 3a: `runtime.rs` keeps the `Runtime` type and its lifecycle; `component`, `context`, `error`, `node`, `shared`, `flush`, `focus`, `input` and `diagnostics` left it. `text.rs` became `layout`, `cache`, `service`, `shape`, `coverage`, `style` and `error`.
-   - 3b: group modules: `runtime/`, `theme/`, `text/`, `painting/`, `input/`, `layout/`, `parameters/`, `live/`, `inspection/`, `workspace/`.
-   - Move theme roles out of `runtime/theme.rs` and vector path drawing from `geometry.rs` to `painting/paths.rs`.
-   - Document the split between domain types and their `impl Runtime` files. Measure which module cycles remain.
+   - 3b: modules are grouped under `theme/`, `painting/`, `input/`, `text/`, `layout/`, `live_data/`, `tooling/` and `workspace/`. `live` and `inspection` are public modules, so the groups are named `live_data` and `tooling`; `parameter_binding` already was one group and keeps its name.
+   - Metrics and palettes left `runtime/theme.rs` for `theme/`, and path drawing is in `painting/paths.rs`. `layout`, `workspace` and `diagnostics` were divided by responsibility.
+   - `docs/internals.md` describes where domain types and their `impl Runtime` files live. One cycle of 15 groups remains. It is real: `Runtime`, `Component`, `Element`, `Painter` and text preparation name each other in public signatures.
 4. **Widgets.** First move shared focus, frame, caption, key and binding helpers to `shared/`, to break the 12-module cycle.
    - Then split `controls`, `text_fields`, `table`, `virtual_list` and `select` by responsibility.
    - Then group modules: `layout/`, `controls/`, `text/`, `collections/`, `overlays/`, `windows/`, `files/`.

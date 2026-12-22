@@ -154,7 +154,7 @@ counts include antialiased edges. They do not measure lost glyph area.
   This confirms the priority of the legibility fix above.
 - **F02 Link.** The inner band touches the text at every sampled scale.
   At 75% and 125% the outer band also touches it. Link reserves FocusWidth,
-  while [Painter](../../crates/pert-ui-runtime/src/shapes.rs) draws an
+  while [Painter](../../crates/pert-ui-runtime/src/painting/shapes.rs) draws an
   additional inner contrast band. The text is painted last. Compare a
   clearance allowance for both bands with the inline Breadcrumb, which
   uses the same link painter with more room.

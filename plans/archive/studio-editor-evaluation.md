@@ -119,7 +119,7 @@ for small complementary operations and the order of the probes.
 ##### #1. Drag handles (pointer-drag helper)
 
 - **Current code:** The library already has `ActivationState`
-  ([activation.rs](../../crates/pert-ui-runtime/src/activation.rs)), `ClickCounter`,
+  ([activation.rs](../../crates/pert-ui-runtime/src/input/activation.rs)), `ClickCounter`,
   `DRAG_THRESHOLD`, public `ScrollbarGeometry`/`ScrollbarGrab`
   ([scrollbar.rs](../../crates/pert-ui-widgets/src/scrollbar.rs)), and internal drags in
   `SplitPane`, `Table` dividers and `ColorPicker`. Both editors use `DRAG_THRESHOLD`.
@@ -327,7 +327,7 @@ that may lie outside the editable domain.
   [examples/diagram-editor](../../examples/diagram-editor/) (snapping and alignment
   guides do not exist there yet). Keep graph validity and routing in the host.
 - **#19. Mixed property values:** `SemanticValue` in
-  [diagnostics.rs](../../crates/pert-ui-runtime/src/diagnostics.rs) has only
+  [diagnostics.rs](../../crates/pert-ui-runtime/src/tooling/diagnostics.rs) has only
   `Bool(bool)`. An indeterminate `Checkbox` therefore requires a versioned inspection
   schema change and a defined rule for what activating a mixed checkbox proposes.
   Probe in a multi-object inspector first; keep `PropertyGrid`

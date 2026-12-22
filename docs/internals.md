@@ -8,8 +8,23 @@ contracts.md; what is here explains how the runtime keeps those guarantees
 and may change with the implementation. When a detail here becomes something
 others rely on, state it in contracts.md instead.
 
+
+## Where runtime code lives
+
+In `crates/pert-ui-runtime/src`, a domain directory (`input/`, `layout/`,
+`live_data/`, `painting/`, `text/`, `theme/`, `tooling/`, `workspace/`) holds
+the types and rules of its area. The files under `runtime/` hold the state and
+the `impl Runtime` blocks that act on the mounted tree, usually under the same
+name: `input/drag.rs` defines the drag vocabulary and `runtime/drag.rs` runs the
+session.
+
+The directories depend on each other in one cycle, because `Runtime`,
+`Component`, `Element`, `Painter` and text preparation name each other in their
+signatures. They are places to look, not boundaries that could become packages.
+
 ## Contents
 
+- [Where runtime code lives](#where-runtime-code-lives)
 - [Surface admission and command queries](#surface-admission-and-command-queries)
 - [Notification delivery](#notification-delivery)
 - [Failure provenance](#failure-provenance)
