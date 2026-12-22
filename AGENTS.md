@@ -20,12 +20,14 @@ on the public inspection contract. No library has been published. Do not
 describe proposed APIs, platforms or performance targets as verified;
 [CHANGELOG.md](CHANGELOG.md) and the design notes record what exists.
 
-Outside initial scope: AccessKit, legacy OS support, X11, browser rendering
-and plugin hosting. Earlier consumer inventories are historical research;
-their architecture and sibling-repository paths are not library requirements.
-The CPU renderer (`pert-ui-cpu`, facade `cpu` feature) is in scope and is
-presented in native windows through `softbuffer` only when opted in
-(`App::software_rendering` or `desktop-cpu`, no automatic fallback).
+Outside initial scope: AccessKit, legacy OS support, X11 and plugin hosting.
+Earlier consumer inventories are historical research; their architecture and
+sibling-repository paths are not library requirements. The CPU renderer
+(`pert-ui-cpu`, facade `cpu` feature) is in scope and is presented in native
+windows through `softbuffer` only when opted in (`App::software_rendering` or
+`desktop-cpu`, no automatic fallback). Experimental WebAssembly browser
+presentation lives in `crates/pert-ui-web` (`pert-ui-wgpu` WebGPU with
+automatic `pert-ui-cpu` Canvas 2D fallback; see [docs/web-guide.md](docs/web-guide.md)).
 
 Read the governing document before changing an area:
 
@@ -37,6 +39,7 @@ Read the governing document before changing an area:
 | Rendering, GPU/CPU parity & platform contract | [docs/rendering-platform.md](docs/rendering-platform.md) |
 | Verification, native evidence & structural searches | [docs/verification.md](docs/verification.md) |
 | Application manual | [docs/manual.md](docs/manual.md) |
+| WebAssembly & browser host guide | [docs/web-guide.md](docs/web-guide.md) |
 | Packaging, unpublished breaking changes & release | [docs/releasing.md](docs/releasing.md) |
 | Plans, evaluations & archive lifecycle | [plans/README.md](plans/README.md) |
 | Facade & platform integration | [crates/pert-ui/AGENTS.md](crates/pert-ui/AGENTS.md) |

@@ -1,11 +1,15 @@
 # Platform status
 
-The target platforms are macOS Tahoe on Apple Silicon (Metal), Windows 11 on
+The target desktop platforms are macOS Tahoe on Apple Silicon (Metal), Windows 11 on
 x86_64 (DirectX 12) and Linux on x86_64 with Wayland and Vulkan (Ubuntu 26.04
 LTS and Fedora Workstation 44, GNOME and KDE sessions). Native execution has so
 far been checked only on Fedora 44 in a GNOME Wayland session with Vulkan;
 Windows, macOS and the other Linux sessions build and run the headless tests in
-continuous integration but have no native evidence yet. The
+continuous integration but have no native evidence yet. Experimental WebAssembly
+browser presentation (`pert-ui-web`, using WebGPU with automatic `pert-ui-cpu`
+Canvas 2D fallback) has been exercised locally in Chrome and Firefox on Linux
+(see the [web guide](https://github.com/pertyjons/pert-ui/blob/main/docs/web-guide.md)).
+The
 [native evidence](https://github.com/pertyjons/pert-ui/blob/main/docs/verification.md#native-evidence)
 records the support matrix and which checks have run where. Platform
 accessibility adapters, X11 sessions and plugin hosting are outside the current

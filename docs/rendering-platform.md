@@ -183,7 +183,8 @@ it does not divide the encoded sRGB bytes directly.
 `pert-ui-cpu` interprets the same `DisplayList` as the GPU renderer, through its
 public accessors, and produces a `FrameImage`. It serves the runtime's capture
 requests headlessly, so window, region, component and path screenshots work
-without a display or GPU. Browser rendering is not implemented.
+without a display or GPU, and serves as the automatic Canvas 2D software
+fallback for browser sessions in `pert-ui-web`.
 
 At full coverage the CPU renderer writes opaque gradient fills directly as
 sRGB bytes. `Gradient::sample_opaque_srgba8` shares stop selection and
@@ -556,7 +557,13 @@ closing windows through their close button or `Runtime::request_close` runs
 `App::on_close` and full runtime shutdown normally.
 The selected native stack uses current window and GPU dependencies with Metal
 on macOS, DirectX 12 on Windows and Vulkan with Wayland on Linux. Compatible
-integrated hardware is preferred; CPU or virtual adapters are rejected. The
+integrated hardware is preferred; CPU or virtual adapters are rejected. On
+`wasm32-unknown-unknown`, `pert-ui-wgpu::Renderer::new_web` targets WebGPU
+(`BROWSER_WEBGPU`), configuring an sRGB `view_formats` attachment view over the
+browser canvas's linear 8-bit swapchain format so linear blending, isolated
+layers and sRGB output match desktop presentation; `pert-ui-web` automatically
+falls back to `pert-ui-cpu` over Canvas 2D when WebGPU is unavailable (see
+[web-guide.md](web-guide.md)). The
 renderer requests a conservative capability profile, an SDR sRGB surface and
 FIFO presentation. Surface, adapter, device-loss and size failures have typed
 outcomes and defined recovery behavior. Colors in the public drawing API are linear; the
