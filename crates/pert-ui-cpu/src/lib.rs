@@ -101,8 +101,9 @@ impl From<CpuRenderError> for CaptureRenderError {
 /// `docs/rendering-platform.md` records these rules and the tolerances against
 /// the GPU renderer.
 ///
-/// **Resources.** A frame holds at most [`FrameImage::MAX_BYTES`]; that is the
-/// whole working storage, besides the vector masks the rasterizer bounds.
+/// **Resources.** A frame holds at most [`FrameImage::MAX_BYTES`]. Besides
+/// vector masks and layer scratch, the renderer can retain up to 8 MiB of
+/// encoded pixels for one large opaque linear gradient between frames.
 ///
 /// ```
 /// # mod pert_ui { pub use pert_ui_widgets::*; pub mod cpu { pub use pert_ui_cpu::CpuRenderer; } }
@@ -134,6 +135,7 @@ impl From<CpuRenderError> for CaptureRenderError {
 #[derive(Default)]
 pub struct CpuRenderer {
     vectors: VectorRasterizer,
+    gradient: gradients::FillCache,
 }
 
 impl std::fmt::Debug for CpuRenderer {
@@ -302,6 +304,7 @@ impl CpuRenderer {
         let mut layers_iter = layers.into_iter();
         let mut ops = Vec::with_capacity(scene.len());
         let mut open_layers: Vec<usize> = Vec::new();
+        let mut largest_fill = None;
         for command in scene.commands() {
             let op = match *command {
                 DrawCommand::DrawVector {
@@ -322,7 +325,17 @@ impl CpuRenderer {
                             .map(|stroke| (stroke, paint))
                     })
                 }
-                DrawCommand::DrawShape { .. } => PreparedOp::Shape(shapes_iter.next().flatten()),
+                DrawCommand::DrawShape { .. } => {
+                    let shape = shapes_iter.next().flatten();
+                    if open_layers.is_empty()
+                        && let Some((shape, fill, _)) = shape
+                        && let Some(bytes) = gradients::cache_size(&scene, &shape, fill)
+                        && largest_fill.is_none_or(|(_, size)| bytes > size)
+                    {
+                        largest_fill = Some((ops.len(), bytes));
+                    }
+                    PreparedOp::Shape(shape)
+                }
                 DrawCommand::DrawShadow {
                     caster:
                         pert_ui_scene::ShadowCaster::Shape { .. }
@@ -391,7 +404,8 @@ impl CpuRenderer {
             mapping: &mapping,
         };
         let mut scratch = Vec::new();
-        frame.execute_range(&ctx, 0..ops.len(), 0, &mut scratch)?;
+        let cache = largest_fill.map(|(index, bytes)| (index, bytes, &mut self.gradient));
+        frame.execute_range(&ctx, 0..ops.len(), 0, &mut scratch, cache)?;
         FrameImage::new(width, height, frame.pixels).map_err(|error| match error {
             FrameError::Limit(limit) => CpuRenderError::Limit(limit),
             // The buffer has exactly the size its dimensions need.
@@ -700,6 +714,7 @@ impl Frame {
         range: std::ops::Range<usize>,
         depth: usize,
         scratch: &mut Vec<Vec<u8>>,
+        mut cache: Option<(usize, usize, &mut gradients::FillCache)>,
     ) -> Result<(), CpuRenderError> {
         let mut idx = range.start;
         while idx < range.end {
@@ -712,7 +727,12 @@ impl Frame {
                 },
                 PreparedOp::Shape(Some((shape, fill, border))) => match (*fill, *border) {
                     (ShapePaint::Solid(f), ShapePaint::Solid(b)) => self.draw_shape(shape, f, b),
-                    (f, b) => self.draw_gradient_shape(ctx.scene, shape, f, b),
+                    (f, b) => {
+                        let entry = cache
+                            .take_if(|(index, ..)| *index == idx)
+                            .map(|(_, bytes, cache)| (bytes, cache));
+                        self.draw_gradient_shape(ctx.scene, shape, f, b, entry);
+                    }
                 },
                 PreparedOp::Shadow(Some((shadow, color))) => self.draw_shadow(shadow, *color),
                 PreparedOp::PushLayer { pop_index, layer } => {
@@ -785,7 +805,7 @@ impl Frame {
             band.height = rows_here;
             let active_len = layer_w * rows_here * 4;
             band.pixels[..active_len].fill(0);
-            if let Err(err) = band.execute_range(ctx, inner.clone(), depth + 1, scratch) {
+            if let Err(err) = band.execute_range(ctx, inner.clone(), depth + 1, scratch, None) {
                 result = Err(err);
                 break;
             }

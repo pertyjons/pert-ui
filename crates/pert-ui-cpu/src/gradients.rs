@@ -107,6 +107,58 @@ impl<'a> Samples<'a> {
         }
     }
 }
+/// Pick a single large panel outside isolated layers. Smaller controls should
+/// neither evict the panel nor pay for retaining their pixels.
+pub(super) fn cache_size(
+    scene: &DisplayList,
+    shape: &PreparedShape,
+    fill: ShapePaint,
+) -> Option<usize> {
+    let ShapePaint::Gradient(id, _) = fill else {
+        return None;
+    };
+    let [left, top, right, bottom] = shape.span();
+    let bytes = (right - left) as usize * (bottom - top) as usize * 4;
+    let gradient = &scene.gradients()[id.index()];
+    ((64 * 1024..=8 * 1024 * 1024).contains(&bytes)
+        && matches!(gradient.geometry(), GradientGeometry::Linear { .. })
+        && gradient.stops().iter().all(|(_, c)| c.alpha() == 1.)
+        && shape.solid_box().is_some())
+    .then_some(bytes)
+}
+
+#[derive(Default)]
+pub(super) struct FillCache {
+    key: Option<(PreparedShape, Gradient, GradientMapping)>,
+    pixels: Vec<u8>,
+}
+
+impl FillCache {
+    // The prepared shape determines exactly which runs are populated, including
+    // clipping and the frame coordinates used for dither. IDs are scene-local.
+    fn prepare(
+        &mut self,
+        bytes: usize,
+        shape: &PreparedShape,
+        gradient: &Gradient,
+        params: GradientMapping,
+    ) -> Option<bool> {
+        if let Some((old_shape, old_gradient, old_params)) = &self.key
+            && old_shape == shape
+            && *old_params == params
+            && old_gradient == gradient
+        {
+            return Some(true);
+        }
+        self.pixels.clear();
+        self.key = None;
+        self.pixels.try_reserve_exact(bytes).ok()?;
+        self.pixels.resize(bytes, 0);
+        self.key = Some((*shape, gradient.clone(), params));
+        Some(false)
+    }
+}
+
 impl Frame {
     pub(super) fn draw_gradient_shape(
         &mut self,
@@ -114,6 +166,7 @@ impl Frame {
         shape: &PreparedShape,
         fill: ShapePaint,
         border: ShapePaint,
+        cache: Option<(usize, &mut FillCache)>,
     ) {
         let span = shape.span();
         let band_x0 = self.origin[0] as u32;
@@ -129,7 +182,21 @@ impl Frame {
         if clipped[2] <= clipped[0] || clipped[3] <= clipped[1] {
             return;
         }
-        let mut fill = Samples::new(scene, fill, clipped);
+        let mut cached = cache.and_then(|(bytes, cache)| {
+            let ShapePaint::Gradient(id, params) = fill else {
+                return None;
+            };
+            let hit = cache.prepare(bytes, shape, &scene.gradients()[id.index()], params)?;
+            Some((&mut cache.pixels, hit))
+        });
+        // On a hit only the edges need samples. Avoid rebuilding eight
+        // complete rows for a horizontal gradient.
+        let mut fill = match (&cached, fill) {
+            (Some((_, true)), ShapePaint::Gradient(id, params)) => {
+                Samples::Direct(&scene.gradients()[id.index()], params)
+            }
+            _ => Samples::new(scene, fill, clipped),
+        };
         let mut border = Samples::new(scene, border, clipped);
         runs::for_each_in_rows(shape, band_y0..band_y1, |y, columns, coverage| {
             let start = columns.start.max(band_x0);
@@ -138,6 +205,25 @@ impl Frame {
                 return;
             }
             let (outer, band) = (coverage.outer(), coverage.border());
+            // Only a fully covered opaque fill replaces the destination
+            // independently of the background and border.
+            if outer == 1.
+                && band == 0.
+                && let Some((pixels, hit)) = &mut cached
+            {
+                let offset = ((y - span[1]) * (span[2] - span[0]) + start - span[0]) as usize * 4;
+                let len = (end - start) as usize * 4;
+                let saved = &mut pixels[offset..offset + len];
+                let pos = (y as usize * self.width + start as usize) * 4;
+                let dst = &mut self.pixels[pos..pos + len];
+                if !*hit {
+                    for (x, pixel) in (start..end).zip(saved.as_chunks_mut::<4>().0) {
+                        *pixel = encoded(fill.at(x, y));
+                    }
+                }
+                dst.copy_from_slice(saved);
+                return;
+            }
             for x in start..end {
                 let f = fill.at(x, y);
                 let b = border.at(x, y);

@@ -1507,3 +1507,62 @@ fn collapsed_inset_clip_draws_nothing_and_budget_limit_applies() -> TestResult {
     ));
     Ok(())
 }
+
+#[test]
+fn repeated_gradient_panels_match_uncached_strips() -> TestResult {
+    use pert_ui_runtime::Gradient;
+    let mut renderer = CpuRenderer::new();
+    for (scale, x, width, end_y, red, alpha) in [
+        (1.25, 4., 180., 0., 40, 255),
+        (1.25, 4., 180., 120., 40, 255),
+        (1.25, 4., 180., 120., 200, 255),
+        (1.25, 7., 180., 120., 200, 255),
+        (1.25, 7., 158., 120., 200, 255),
+        (1.5, 7., 158., 120., 200, 255),
+        (1.5, 7., 158., 120., 200, 130),
+    ] {
+        for background in [Color::WHITE, Color::ACCENT] {
+            let scene = |strips| {
+                shapes(192., 144., scale, move |p| {
+                    p.fill_rect(Rect::new(0., 0., 192., 144.)?, background);
+                    let gradient = Gradient::linear(
+                        Point::new(x, 0.)?,
+                        Point::new(x + width, end_y)?,
+                        [
+                            (0., Color::from_srgb8(red, 70, 120, alpha)),
+                            (1., Color::from_srgb8(25, 130, 170, 255)),
+                        ],
+                    )?;
+                    let panel = Rect::new(x, 6., width, 132.)?;
+                    let clip = Rect::new(11., 0., 181., 144.)?;
+                    p.with_clip(clip, |p| {
+                        let draw = |p: &mut Painter| {
+                            p.draw_shape(
+                                panel,
+                                Shape::rounded(Length::from(13)),
+                                ShapeStyle::fill(gradient.clone())
+                                    .with_border(Length::from(2), background),
+                            )
+                        };
+                        if strips {
+                            // Each clipped command falls below the cache threshold.
+                            for i in 0..6 {
+                                p.with_clip(Rect::new(32. * i as f32, 0., 32., 144.)?, draw)?;
+                            }
+                            Ok(())
+                        } else {
+                            draw(p)
+                        }
+                    })
+                })
+            };
+            let expected = render(&scene(true)?)?;
+            let actual = renderer.render(&scene(false)?)?;
+            assert!(
+                actual.pixels() == expected.pixels(),
+                "scale {scale}, x {x}, width {width}, end_y {end_y}, red {red}, alpha {alpha}"
+            );
+        }
+    }
+    Ok(())
+}

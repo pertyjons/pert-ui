@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- The CPU renderer reuses fully covered pixels of a large opaque linear
+  gradient across frames, retaining up to 8 MiB per renderer.
+
 - Added `Container::control` for custom content with themed control padding.
   `Container` and `Group` gain `padding_x` and `padding_y` for independent
   axis overrides. Existing constructors keep their spacing.

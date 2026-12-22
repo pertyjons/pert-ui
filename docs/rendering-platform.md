@@ -69,8 +69,8 @@ width is not snapped, and an arc narrower than one physical pixel fades with
 its width. `PreparedShape`'s rustdoc holds the preparation steps and the
 distance and coverage formulas, which are the definition. A fill
 whose corners all have size zero stays a `FillRect`. Composition drops a
-shape its clip removes whole, as it drops a rectangle. No shape is rasterized or cached on the UI thread: a new size,
-corner, angle or width costs what a repeated one does. Both renderers draw `DrawShape` from the same prepared parameters
+shape its clip removes whole, as it drops a rectangle. Composition records shape
+geometry without rasterizing it. Both renderers draw `DrawShape` from the same prepared parameters
 (`PreparedShape`): the CPU renderer evaluates the reference per pixel, and
 the wgpu renderer evaluates the same formulas in its fragment stage from
 records in a storage buffer, which needs core wgpu features only. Both
@@ -184,6 +184,15 @@ it does not divide the encoded sRGB bytes directly.
 public accessors, and produces a `FrameImage`. It serves the runtime's capture
 requests headlessly, so window, region, component and path screenshots work
 without a display or GPU. Browser rendering is not implemented.
+
+For repeated frames, each CPU renderer can retain the encoded interior of
+one opaque linear gradient outside isolated layers. It selects the largest
+eligible rectangular shape with a solid box and a clipped RGBA span of
+64 KiB to 8 MiB. The prepared shape, gradient value and physical mapping
+must all match before reuse, preserving the frame position of the dither.
+Only fully covered runs with zero border coverage are copied. Borders and
+antialiased edges still blend against the current frame. If reservation
+fails, drawing continues without the cache.
 
 ### Software presentation
 
