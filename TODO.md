@@ -51,7 +51,7 @@ the [native evidence](docs/verification.md#native-evidence) record.
 - [ ] **NATIVE-02** 2026-09-21 `docs/verification.md` — Verification and
   review: Fedora 44 GNOME/Wayland has the injected-pointer native check and a
   hand check (2026-09-26), but Windows and macOS have no native evidence for
-  the drag session or the tab drag-out: run `platform::drag_smoke` and the
+  the drag session or the tab drag-out: run `platform::smoke::drag_smoke` and the
   hand check on the gallery's Drag & drop page there and record the results
   in the evidence record.
 - [ ] **NATIVE-03** 2026-10-05 `docs/verification.md` native evidence —

@@ -59,7 +59,7 @@ impl Driver {
             assert!(
                 frames.iter().all(|frames| *frames > 2),
                 "every surface was not presented: {frames:?} frames; {}",
-                super::smoke::WITHHELD
+                super::WITHHELD
             );
             for receipt in &self.receipts {
                 assert!(matches!(receipt.status(), PresentationStatus::Presented(_)));

@@ -278,7 +278,7 @@ fn capture_smoke(software: bool) -> Result<(), AppError> {
             first_frame.recv_timeout(DEADLINE).map_err(|error| {
                 format!(
                     "the first frame was not presented ({error}); {}",
-                    super::smoke::WITHHELD
+                    super::WITHHELD
                 )
             })?;
             for request in [

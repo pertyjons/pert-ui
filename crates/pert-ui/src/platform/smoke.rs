@@ -3,6 +3,18 @@
 //!
 //! The smoke opens an event loop, so it runs in its own process with `--exact`;
 //! see docs/verification.md §Native evidence.
+mod capture_smoke;
+mod drag_smoke;
+mod font_smoke;
+mod inline_smoke;
+mod multi_window_smoke;
+// Pacing at the monitor's rate is a property of GPU presentation: CPU frames
+// carry no interactive frame budget (docs/verification.md, CPU rendering cost).
+#[cfg(feature = "gpu")]
+mod pacing_smoke;
+mod transient_smoke;
+mod window_smoke;
+
 use super::*;
 use crate::{Color, Component, DrawError, Painter, Rect, UpdateContext};
 use std::{

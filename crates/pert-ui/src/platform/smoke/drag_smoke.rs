@@ -389,7 +389,7 @@ impl Driver {
                 state.dirty,
                 self.runner.app.host.runtime.needs_paint(),
                 state.presentable(),
-                super::smoke::WITHHELD
+                super::WITHHELD
             )
         })
     }

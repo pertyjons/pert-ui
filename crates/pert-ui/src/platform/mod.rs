@@ -1,26 +1,8 @@
 //! Native event translation and lifecycle. No application-domain actions.
 #[cfg(test)]
-mod capture_smoke;
-#[cfg(test)]
-mod drag_smoke;
-#[cfg(test)]
-mod font_smoke;
-#[cfg(test)]
-mod inline_smoke;
-#[cfg(test)]
-mod multi_window_smoke;
-// Pacing at the monitor's rate is a property of GPU presentation: CPU frames
-// carry no interactive frame budget (docs/verification.md, CPU rendering cost).
-#[cfg(all(test, feature = "gpu"))]
-mod pacing_smoke;
-#[cfg(test)]
 mod smoke;
 #[cfg(test)]
-mod transient_smoke;
-#[cfg(test)]
-mod window_smoke;
-#[cfg(test)]
-use smoke::{Smoke, native_test_event_loop};
+use smoke::Smoke;
 
 #[cfg(test)]
 pub(super) fn noto_fonts() -> crate::FontSource {
