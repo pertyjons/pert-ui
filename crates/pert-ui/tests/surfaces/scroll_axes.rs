@@ -1,7 +1,7 @@
-//! Presentation regression contracts: visibility, scroll axes and reported errors.
+//! Scroll axes, hidden regions and wheel input over tabs.
 use crate::support;
 use pert_ui::*;
-use support::{frame, key, widget};
+use support::{frame, widget};
 
 fn ui(width: f32, height: f32) -> Runtime {
     let ui = crate::support::noto_runtime();
@@ -9,6 +9,7 @@ fn ui(width: f32, height: f32) -> Runtime {
         .unwrap();
     ui
 }
+
 fn details(ui: &Runtime, key: &str) -> ComponentDetails {
     ui.inspect()
         .components
@@ -17,43 +18,17 @@ fn details(ui: &Runtime, key: &str) -> ComponentDetails {
         .unwrap()
         .details
 }
+
 fn number(ui: &Runtime, key: &str, name: &str) -> f64 {
     match details(ui, key).properties[name] {
         InspectValue::Number(value) => value,
         ref other => panic!("expected number, got {other:?}"),
     }
 }
+
 fn wheel(ui: &mut Runtime, point: Point, delta: Point) {
     support::pointer_at(ui, point, PointerKind::Scroll(delta));
     frame(ui);
-}
-
-#[test]
-fn removed_container_border_disappears_from_the_next_painted_inspection() {
-    let mut ui = ui(300.0, 200.0);
-    let root = ui
-        .mount_tree(Element::new(
-            "root",
-            Column::new([Element::new(
-                "panel",
-                Container::default()
-                    .preferred_size(Size::from([120, 40]))
-                    .border_role(ColorRole::PanelBorder),
-            )]),
-        ))
-        .unwrap();
-    frame(&mut ui);
-    assert!(details(&ui, "panel").box_model.border.is_some());
-    ui.reconcile_children(
-        &root,
-        vec![Element::new(
-            "panel",
-            Container::default().preferred_size(Size::from([120, 40])),
-        )],
-    )
-    .unwrap();
-    frame(&mut ui);
-    assert!(details(&ui, "panel").box_model.border.is_none());
 }
 
 fn oversized(axes: ScrollAxes) -> Element {
@@ -209,107 +184,4 @@ fn overflowing_tab_wheels_scroll_the_strip_and_yield_at_the_end() {
     wheel(&mut ui, over, Point::new(0.0, 50.0).unwrap());
     assert_eq!(number(&ui, "tabs", "scroll_x"), end);
     assert_eq!(number(&ui, "scroll", "scroll_y"), 50.0);
-}
-
-#[test]
-fn dynamic_readout_units_can_be_empty_and_remeasure_without_a_value_change() {
-    let mut ui = ui(600.0, 200.0);
-    let source = ui.signal(1.0_f64);
-    let format = NumberFormat::new(
-        "000",
-        |_| "100".into(),
-        |_| Err(NumberInputError::InvalidNumber),
-    )
-    .unit(|value: f64| match value as i32 {
-        0 => String::new(),
-        1 => "%".into(),
-        _ => "long unit".into(),
-    });
-    let root = ui
-        .mount_tree(Element::new(
-            "root",
-            Row::new([Element::new(
-                "readout",
-                InlineReadout::formatted(source.read_only(), format).unit("fallback"),
-            )]),
-        ))
-        .unwrap();
-    frame(&mut ui);
-    let readout = widget(&ui, &root, "readout");
-    let first = ui.bounds(&readout).unwrap().unwrap().width();
-    assert_eq!(
-        details(&ui, "readout").properties["unit"],
-        InspectValue::Text("%".into())
-    );
-    source.set(0.0).unwrap();
-    frame(&mut ui);
-    let empty = ui.bounds(&readout).unwrap().unwrap().width();
-    assert_eq!(
-        details(&ui, "readout").properties["unit"],
-        InspectValue::Text(String::new())
-    );
-    assert!(empty < first);
-    source.set(2.0).unwrap();
-    frame(&mut ui);
-    assert!(ui.bounds(&readout).unwrap().unwrap().width() > first);
-    let text = ui.signal("100".to_owned());
-    ui.reconcile_children(
-        &root,
-        vec![Element::new(
-            "readout",
-            InlineReadout::new(text.read_only()).unit("literal"),
-        )],
-    )
-    .unwrap();
-    frame(&mut ui);
-    assert_eq!(
-        details(&ui, "readout").properties["unit"],
-        InspectValue::Text("literal".into())
-    );
-    let no_dynamic = NumberFormat::new(
-        "000",
-        |_: f64| "100".into(),
-        |_| Err(NumberInputError::InvalidNumber),
-    );
-    ui.reconcile_children(
-        &root,
-        vec![Element::new(
-            "readout",
-            InlineReadout::formatted(source.read_only(), no_dynamic).unit("fallback"),
-        )],
-    )
-    .unwrap();
-    frame(&mut ui);
-    assert_eq!(
-        details(&ui, "readout").properties["unit"],
-        InspectValue::Text("fallback".into())
-    );
-}
-
-#[test]
-fn visibly_invalid_numeric_drafts_report_invalid_slider_semantics() {
-    let mut ui = ui(600.0, 200.0);
-    let (parameter, _host) = ui
-        .parameter(
-            ParameterId::new(1, 1, "amount").unwrap(),
-            ParameterSpec::new("Amount", 0.0, 100.0, 10.0).unwrap(),
-        )
-        .unwrap();
-    let row = ui
-        .mount_tree(Element::new("field", InlineSlider::new(parameter.clone())))
-        .unwrap();
-    frame(&mut ui);
-    ui.focus(&row).unwrap();
-    key(&mut ui, KeyCode::F2);
-    frame(&mut ui);
-    ui.text_input("invalid").unwrap();
-    key(&mut ui, KeyCode::Enter);
-    frame(&mut ui);
-    assert!(
-        details(&ui, "field")
-            .properties
-            .contains_key("validation_error")
-    );
-    assert!(details(&ui, "field").semantics.unwrap().invalid);
-    assert_eq!(parameter.snapshot().get().unwrap().base, 10.0);
 }

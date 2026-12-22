@@ -5,7 +5,6 @@
 //! [transforms](../../../../docs/rendering-platform.md).
 use crate::support;
 use pert_ui::testing::HostIntegration;
-
 use pert_ui::*;
 use std::{cell::Cell, rc::Rc};
 use support::{press, settle};
@@ -13,28 +12,35 @@ use support::{press, settle};
 fn point(x: f32, y: f32) -> Point {
     Point::new(x, y).unwrap()
 }
+
 fn scale(factor: f32) -> ViewScale {
     ViewScale::new(factor).unwrap()
 }
+
 fn view(factor: f32, x: f32, y: f32) -> ViewTransform {
     ViewTransform::new(scale(factor), point(x, y))
 }
+
 fn ui() -> Runtime {
     let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     ui
 }
+
 fn primary_key() -> KeyCode {
     KeyCode::primary()
 }
+
 fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
     support::pointer_at(ui, point(x, y), kind);
     settle(ui);
 }
+
 fn origin(ui: &Runtime, id: &WidgetId) -> [f32; 4] {
     ui.bounds(id).unwrap().expect("laid out").values()
 }
+
 fn close(a: [f32; 4], b: [f32; 4]) -> bool {
     a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3)
 }
@@ -45,6 +51,7 @@ struct Block {
     updates: Rc<Cell<u32>>,
     paints: Rc<Cell<u32>>,
 }
+
 impl Block {
     fn new(width: f32, height: f32, updates: &Rc<Cell<u32>>, paints: &Rc<Cell<u32>>) -> Self {
         Self {
@@ -54,6 +61,7 @@ impl Block {
         }
     }
 }
+
 impl Component for Block {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.updates.set(self.updates.get() + 1);
@@ -943,4 +951,60 @@ fn grid_opacity_scales_only_grid_lines_and_survives_view_changes()
         assert_eq!(ui.paint()?, focused);
     }
     Ok(())
+}
+
+fn runtime() -> Runtime {
+    let ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    ui
+}
+
+#[test]
+fn a_new_zoom_controller_ends_a_pan_in_progress() {
+    let mut ui = runtime();
+    let first = ZoomController::new(&ui);
+    let second = ZoomController::new(&ui);
+    let view = |controller: &ZoomController| {
+        ZoomView::new([(
+            Point::new(300.0, 250.0).unwrap(),
+            Element::new("item", Label::new("Item")),
+        )])
+        .controller(controller)
+    };
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([Element::new("canvas", view(&first))]),
+        ))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    support::pointer(&mut ui, 50.0, 50.0, PointerKind::Move);
+    support::pointer(
+        &mut ui,
+        50.0,
+        50.0,
+        PointerKind::Press(PointerButton::Primary),
+    );
+    support::pointer(&mut ui, 70.0, 60.0, PointerKind::Move);
+    assert_ne!(
+        first.view().get().unwrap(),
+        ViewTransform::IDENTITY,
+        "the pan moved"
+    );
+    ui.reconcile_children(&root, vec![Element::new("canvas", view(&second))])
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    support::pointer(&mut ui, 150.0, 120.0, PointerKind::Move);
+    support::pointer(
+        &mut ui,
+        150.0,
+        120.0,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert_eq!(
+        second.view().get().unwrap(),
+        ViewTransform::IDENTITY,
+        "the old gesture never writes into the new controller"
+    );
 }

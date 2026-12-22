@@ -25,6 +25,7 @@ struct Wrapper {
     /// Lets repeats pass instead of claiming them.
     passes_repeats: bool,
 }
+
 impl Wrapper {
     fn new(name: &'static str, child: Element) -> Self {
         Self {
@@ -49,6 +50,7 @@ impl Wrapper {
         self
     }
 }
+
 impl Component for Wrapper {
     fn take_children(&mut self) -> Vec<Element> {
         self.child.take().into_iter().collect()
@@ -580,6 +582,7 @@ fn a_dialog_opened_inside_a_scope_takes_its_initial_focus() {
 }
 
 struct Rows(usize);
+
 impl ListItems for Rows {
     fn len(&self) -> usize {
         self.0
@@ -1048,6 +1051,7 @@ fn a_popover_owned_inside_a_scope_is_reached_in_its_deferred_place_and_closes_wh
 struct TooltipHost {
     children: Vec<Element>,
 }
+
 impl Component for TooltipHost {
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)
@@ -1336,6 +1340,7 @@ struct SurfaceHost {
     dismissals: Rc<RefCell<Vec<SurfaceDismissal>>>,
     children: Vec<Element>,
 }
+
 impl Component for SurfaceHost {
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)
@@ -1443,4 +1448,56 @@ fn a_notification_owned_inside_a_scope_is_entered_in_its_deferred_place() {
             assert!(dismissals.borrow().is_empty(), "{case}");
         }
     }
+}
+
+fn sized_runtime() -> Runtime {
+    let ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    ui
+}
+
+/// Rebuilds its buttons from `count` and empties them when asked to reveal.
+struct Shrinking {
+    count: Signal<usize>,
+    built: Option<usize>,
+}
+
+impl Component for Shrinking {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let count = cx.read(&self.count)?;
+        if self.built != Some(count) {
+            self.built = Some(count);
+            let buttons: Vec<_> = (0..count)
+                .map(|n| Element::new(format!("b{n}"), Button::new(format!("B{n}"), |_| Ok(()))))
+                .collect();
+            cx.request_children(vec![Element::new("column", Column::new(buttons))]);
+        }
+        Ok(())
+    }
+    fn reveal(&mut self, _cx: &mut EventContext, _rect: Rect) -> Result<bool, RuntimeError> {
+        if self.count.get()? > 0 {
+            self.count.set(0)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+}
+
+#[test]
+fn tab_traversal_survives_a_reveal_that_removes_the_candidates() {
+    let mut ui = sized_runtime();
+    let count = ui.signal(3);
+    ui.mount_tree(Element::new(
+        "host",
+        Shrinking {
+            count: count.clone(),
+            built: None,
+        },
+    ))
+    .unwrap();
+    ui.flush(ui.now()).unwrap();
+    ui.focus_next(FocusDirection::Forward).unwrap();
+    assert_eq!(count.get().unwrap(), 0, "the reveal removed every button");
+    assert_eq!(ui.focused(), None);
 }

@@ -28,6 +28,7 @@ mod placeholder_sources;
 mod progress;
 mod scrollbar_emphasis;
 mod shadows;
+mod text_fitting;
 mod text_overflow;
 mod text_source;
 mod theme;

@@ -74,7 +74,7 @@ needs visual inspection even when behavior tests pass.
 
 | Family and implementation | Existing reference | Remaining comparison |
 | --- | --- | --- |
-| Row, Column, Wrap, Grid, Container in containers | foundation/flex_layout, audit/audit_layout | Cross-axis alignment, nested gaps and minimums |
+| Row, Column, Wrap, Grid, Container in containers | foundation/flex_layout, foundation/composite_layout | Cross-axis alignment, nested gaps and minimums |
 | View, Group, ScrollArea, Divider in views, Dynamic, Each, Show in described | surfaces/views, foundation/described | GroupPadding versus outer margins when children disappear |
 | RegionLayout, SplitPane, ZoomView in region_layout, split, zoom_view | surfaces/splits, presentation/zoom_view | Pane edges, dividers and clipping under zoom |
 | Button, Label in controls, Link, SelectableText, Breadcrumb, Chip in their own modules | presentation/typography, controls/link, editing/selectable_text | F01–F02, icon-only, rich, rotated and ellipsized variants |

@@ -11,11 +11,13 @@ fn ui() -> Runtime {
         .unwrap();
     ui
 }
+
 fn click(ui: &mut Runtime, x: f32, y: f32, button: PointerButton) {
     support::pointer(ui, x, y, PointerKind::Move);
     support::pointer(ui, x, y, PointerKind::Press(button));
     support::pointer(ui, x, y, PointerKind::Release(button));
 }
+
 type Log = Rc<RefCell<Vec<(&'static str, bool)>>>;
 
 /// Whether a menu list is shown.
@@ -47,6 +49,7 @@ fn mount_menu(ui: &mut Runtime, menu: Menu) -> WidgetId {
     ui.flush(ui.now()).unwrap();
     root
 }
+
 /// Opens the menu from its trigger and chooses the row `steps` below the first.
 fn choose(ui: &mut Runtime, root: &WidgetId, steps: usize) {
     let trigger = find(ui, root, "trigger").unwrap();
@@ -354,4 +357,62 @@ fn a_direct_menu_bar_title_reports_when_chosen_by_keyboard() {
     press(&mut ui, KeyCode::Enter);
     assert!(ruler.get().unwrap());
     assert_eq!(*log.borrow(), [("ruler", true)]);
+}
+
+fn runtime() -> Runtime {
+    let ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    ui
+}
+
+fn title_expanded(ui: &Runtime, key: &str) -> Option<bool> {
+    ui.inspect()
+        .components
+        .into_iter()
+        .find(|component| component.key == key && component.visible)
+        .and_then(|component| component.details.semantics)
+        .and_then(|semantics| semantics.expanded)
+}
+
+#[test]
+fn a_menu_title_that_changes_kind_ends_its_armed_press() {
+    let mut ui = runtime();
+    let bar = |ui: &Runtime, submenu: bool| {
+        let item = if submenu {
+            MenuItem::submenu(
+                "about",
+                "About",
+                vec![MenuItem::new("info", "Info", |_| Ok(()))],
+            )
+        } else {
+            MenuItem::new("about", "About", |_| Ok(()))
+        };
+        MenuBar::new(ui, vec![item]).unwrap()
+    };
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([Element::new("bar", bar(&ui, false))]),
+        ))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let title = ui.find_descendant(&root, "title/about").unwrap().unwrap();
+    let (cx, cy) = support::xy(ui.bounds(&title).unwrap().unwrap().center());
+    support::pointer(&mut ui, cx, cy, PointerKind::Move);
+    support::pointer(&mut ui, cx, cy, PointerKind::Press(PointerButton::Primary));
+    ui.reconcile_children(&root, vec![Element::new("bar", bar(&ui, true))])
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    support::pointer(
+        &mut ui,
+        cx,
+        cy,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert_eq!(
+        title_expanded(&ui, "title/about"),
+        Some(false),
+        "a press armed on the action does not open the new menu"
+    );
 }

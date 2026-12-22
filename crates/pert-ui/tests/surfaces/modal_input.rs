@@ -1,4 +1,4 @@
-//! Adverse-path input ownership and modal admission through the public facade.
+//! Input ownership and admission behind a modal through the public facade.
 use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;

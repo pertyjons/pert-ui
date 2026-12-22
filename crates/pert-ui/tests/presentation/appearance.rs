@@ -3,10 +3,13 @@ use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::time::Duration;
+use support::frame;
+
 fn draw(ui: &mut Runtime) -> DisplayList {
     ui.flush(Duration::ZERO).unwrap();
     ui.paint().unwrap()
 }
+
 #[test]
 fn groups_have_resting_borders_and_focus_within_repaints_only_ancestors() {
     let mut ui = crate::support::noto_runtime();
@@ -63,6 +66,7 @@ fn groups_have_resting_borders_and_focus_within_repaints_only_ancestors() {
         draw(&mut ui);
     }
 }
+
 #[test]
 fn locking_retains_geometry_but_removes_grip_and_resize_cursor() {
     let mut ui = crate::support::noto_runtime();
@@ -122,7 +126,9 @@ fn locking_retains_geometry_but_removes_grip_and_resize_cursor() {
         );
     }
 }
+
 struct Shapes;
+
 impl Component for Shapes {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -142,6 +148,7 @@ impl Component for Shapes {
         Ok(())
     }
 }
+
 #[test]
 fn shapes_cut_only_the_top_right_and_strokes_have_empty_centers() {
     let mut ui = crate::support::noto_runtime();
@@ -181,6 +188,7 @@ fn shapes_cut_only_the_top_right_and_strokes_have_empty_centers() {
 }
 
 struct TopRounded;
+
 impl Component for TopRounded {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -199,6 +207,7 @@ impl Component for TopRounded {
         )
     }
 }
+
 #[test]
 fn rounded_top_shapes_round_upper_corners_and_keep_lower_corners_square() {
     let mut ui = crate::support::noto_runtime();
@@ -243,6 +252,7 @@ fn separator_limits_preserve_spacing_in_constrained_parents() {
         assert!(ui.bounds(&divider).unwrap().unwrap().height() >= height);
     }
 }
+
 #[test]
 fn stationary_pointer_tracks_subregions_after_metric_changes_and_drag_cancels() {
     let mut ui = crate::support::noto_runtime();
@@ -351,7 +361,9 @@ fn coverage(scene: &DisplayList, x: f32, y: f32) -> f32 {
         alpha + old * (1.0 - alpha)
     })
 }
+
 struct LargePanel;
+
 impl Component for LargePanel {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -371,6 +383,7 @@ impl Component for LargePanel {
         )
     }
 }
+
 #[test]
 fn large_and_clipped_panels_are_two_commands_without_coverage_images() {
     for size in [[6016.0, 3384.0], [100.0, 80.0]] {
@@ -391,6 +404,7 @@ fn large_and_clipped_panels_are_two_commands_without_coverage_images() {
 }
 
 struct Triangles;
+
 impl Component for Triangles {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -420,6 +434,7 @@ impl Component for Triangles {
         )
     }
 }
+
 #[test]
 fn public_triangles_preserve_winding_coverage_and_clips() {
     for scale in [1.0, 1.25, 2.0] {
@@ -625,4 +640,48 @@ fn split_grips_extend_equally_in_physical_pixels_beyond_both_line_edges() {
             }
         }
     }
+}
+
+fn ui(width: f32, height: f32) -> Runtime {
+    let ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(width, height, 1.0).unwrap())
+        .unwrap();
+    ui
+}
+
+fn details(ui: &Runtime, key: &str) -> ComponentDetails {
+    ui.inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == key)
+        .unwrap()
+        .details
+}
+
+#[test]
+fn removed_container_border_disappears_from_the_next_painted_inspection() {
+    let mut ui = ui(300.0, 200.0);
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([Element::new(
+                "panel",
+                Container::default()
+                    .preferred_size(Size::from([120, 40]))
+                    .border_role(ColorRole::PanelBorder),
+            )]),
+        ))
+        .unwrap();
+    frame(&mut ui);
+    assert!(details(&ui, "panel").box_model.border.is_some());
+    ui.reconcile_children(
+        &root,
+        vec![Element::new(
+            "panel",
+            Container::default().preferred_size(Size::from([120, 40])),
+        )],
+    )
+    .unwrap();
+    frame(&mut ui);
+    assert!(details(&ui, "panel").box_model.border.is_none());
 }

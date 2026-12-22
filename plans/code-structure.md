@@ -36,7 +36,9 @@ Package boundaries stay as they are until slice 7. File names below may be adjus
    - `option_list`, `choice`, `list_source` and `filtering` became modules of their own. No module cycle remains, where there had been one of 12 modules and two of 3.
    - `controls` became `label` and `button`, and `containers` became `container`, `flow` and `grid`. `text_fields`, `table`, `virtual_list`, `select` and `choice_controls` were divided by responsibility.
    - Modules are grouped under `layout/`, `controls/`, `text/`, `collections/`, `overlays/`, `windows/`, `navigation/` and `files/`.
-5. **Test names.** Move `audit_*` and `sweep_*` in `crates/pert-ui/tests/` to the area they cover and name them by behavior. Rename `foundation/foundation.rs`.
+5. **Test names (done, 0.3.189).** The `audit` binary is gone: its files moved to the area they cover and are named by behavior.
+   - Files that mixed areas were divided, and tests with an obvious home joined the existing file. The test count is unchanged.
+   - `foundation/foundation.rs` became `foundation/changing_descriptions.rs`.
 6. **Gallery.** Gather check, screenshot and watchdog modules under `checks/`; split `tests/teaching/recipes.rs` by topic.
 7. **Package decisions.** Evaluate `pert-ui-files` (file browser and dialog), then `pert-ui-text`. Each needs maintainer approval and its own plan.
 

@@ -1,4 +1,4 @@
-//! Numeric boundary regressions discovered by the framework audit.
+//! Workspace, split and window extents are validated before they are stored.
 use pert_ui::*;
 use std::time::Duration;
 

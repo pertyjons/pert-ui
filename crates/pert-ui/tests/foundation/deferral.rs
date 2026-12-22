@@ -80,7 +80,7 @@ fn defer_runs_after_its_widget_or_its_window_is_hidden() -> TestResult {
 /// Contract test: `defer_while_shown` keeps the former `defer` rule in one
 /// window. It is cancelled when its widget is hidden, when its window is
 /// hidden and when it is unmounted (the last also in
-/// `foundation::event_tasks_outlive_their_widget_but_not_shutdown`).
+/// `changing_descriptions::event_tasks_outlive_their_widget_but_not_shutdown`).
 /// Contract mutation: the `Shown` arm ignores visibility; the `set_visible`
 /// case fails.
 #[test]

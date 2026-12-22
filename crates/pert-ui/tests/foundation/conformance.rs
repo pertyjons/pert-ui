@@ -1,15 +1,18 @@
 //! Conformance helpers own their test roots and compare actual incarnations.
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
+
 fn runtime() -> Runtime {
     let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     ui
 }
+
 fn label(text: &ReadSignal<String>) -> Element {
     Element::new("c", Label::new(text.clone()))
 }
+
 fn succeeds_again(ui: &mut Runtime) {
     let item = || Element::new("c", Label::new("Ready"));
     let result = check_redescription(ui, item(), item(), item()).unwrap();
@@ -21,6 +24,7 @@ fn succeeds_again(ui: &mut Runtime) {
     ui.unmount(&fresh).unwrap();
     ui.unmount(&result.root).unwrap();
 }
+
 #[test]
 fn failed_first_and_second_flush_release_owned_roots() {
     for fail_first in [true, false] {
@@ -41,7 +45,9 @@ fn failed_first_and_second_flush_release_owned_roots() {
         succeeds_again(&mut ui);
     }
 }
+
 struct Checked(bool);
+
 impl Component for Checked {
     fn check_description(&self) -> Result<(), RuntimeError> {
         if self.0 {
@@ -54,6 +60,7 @@ impl Component for Checked {
         Ok(())
     }
 }
+
 #[test]
 fn reconcile_and_different_type_rejections_release_owned_roots() {
     let mut ui = runtime();
@@ -76,7 +83,9 @@ fn reconcile_and_different_type_rejections_release_owned_roots() {
     ));
     succeeds_again(&mut ui);
 }
+
 struct Sticky(&'static str);
+
 impl Component for Sticky {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -88,6 +97,7 @@ impl Component for Sticky {
         }
     }
 }
+
 #[test]
 fn differing_reports_and_reference_failures_release_both_owned_roots() {
     let mut ui = runtime();
@@ -116,6 +126,7 @@ fn differing_reports_and_reference_failures_release_both_owned_roots() {
     ));
     succeeds_again(&mut ui);
 }
+
 #[test]
 fn duplicate_fixed_keys_preserve_unrelated_roots_and_release_only_owned_roots() {
     for key in ["fresh", "redescribe"] {
@@ -133,6 +144,7 @@ fn duplicate_fixed_keys_preserve_unrelated_roots_and_release_only_owned_roots() 
         succeeds_again(&mut ui);
     }
 }
+
 #[test]
 fn comparison_is_independent_of_workspace_addressing() {
     for metadata in 0..4 {
@@ -153,6 +165,7 @@ fn comparison_is_independent_of_workspace_addressing() {
         ui.unmount(&result.root).unwrap();
     }
 }
+
 #[test]
 fn nested_duplicate_keys_do_not_replace_the_direct_described_component() {
     let mut ui = runtime();
@@ -167,6 +180,7 @@ fn nested_duplicate_keys_do_not_replace_the_direct_described_component() {
         "c"
     );
 }
+
 #[test]
 fn checking_after_elapsed_time_does_not_reverse_the_clock() {
     let mut ui = runtime();
@@ -174,11 +188,13 @@ fn checking_after_elapsed_time_does_not_reverse_the_clock() {
     succeeds_again(&mut ui);
     assert_eq!(ui.now(), Duration::from_secs(2));
 }
+
 struct FreshRemover {
     saved: Rc<RefCell<Option<WidgetId>>>,
     fresh: bool,
     requested: bool,
 }
+
 impl Component for FreshRemover {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if !self.fresh && self.saved.borrow().is_none() {
@@ -200,6 +216,7 @@ impl Component for FreshRemover {
         Ok(Size::new(100.0, 30.0)?)
     }
 }
+
 #[test]
 fn fresh_flush_revalidates_the_retained_incarnation_and_cleans_up() {
     let mut ui = runtime();
@@ -223,4 +240,27 @@ fn fresh_flush_revalidates_the_retained_incarnation_and_cleans_up() {
         Err(RuntimeError::Unmounted)
     ));
     succeeds_again(&mut ui);
+}
+
+#[test]
+fn a_shutdown_during_the_check_returns_the_original_cause() {
+    // repairs-conformance noted the cleanup paths as unexecuted. A task that
+    // shuts the runtime down fails the helper's first flush. Shutdown retires
+    // the helper's root, so cleanup has nothing to release and reports the
+    // task's own error rather than `Cleanup`. `Runtime::unmount` fails only
+    // for a closed runtime, a phase or a retired identity, and the first two
+    // cannot arise while a helper holds `&mut Runtime` outside a phase, so the
+    // `Cleanup` variant has no public trigger today.
+    let mut ui = crate::support::noto_runtime();
+    ui.defer(|ui| {
+        ui.shutdown();
+        Err(ApplicationError::from("task failed").into())
+    })
+    .unwrap();
+    let label = || Element::new("c", Label::new("Caption"));
+    let error = redescribe(&mut ui, label(), label()).unwrap_err();
+    assert!(
+        matches!(&error, RedescriptionError::Runtime(RuntimeError::Application(app)) if app.to_string() == "task failed"),
+        "the original cause is kept: {error:?}"
+    );
 }

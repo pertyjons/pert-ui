@@ -2,12 +2,16 @@
 use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
+use std::cell::Cell;
+use std::rc::Rc;
+
 fn ui() -> Runtime {
     let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     ui
 }
+
 #[test]
 fn shared_controls_preview_commit_cancel_and_external_conflict() {
     let mut ui = ui();
@@ -63,6 +67,7 @@ fn shared_controls_preview_commit_cancel_and_external_conflict() {
     assert_eq!(p.snapshot().get().unwrap().base, 20.0);
     assert_eq!(p.snapshot().get().unwrap().preview, None);
 }
+
 #[test]
 fn logarithmic_drag_and_readonly_follow_the_parameter() {
     let mut ui = ui();
@@ -115,6 +120,7 @@ fn logarithmic_drag_and_readonly_follow_the_parameter() {
     ui.key_input(KeyCode::End, KeyAction::Press).unwrap();
     assert_eq!(p.snapshot().get().unwrap().base, before);
 }
+
 #[test]
 fn vertical_pointer_gestures_cancel_on_escape_and_hide() {
     {
@@ -790,6 +796,7 @@ fn a_power_mapped_slider_follows_its_curve_and_new_metadata_ends_its_edit() {
     );
     assert_eq!(p.snapshot().get().unwrap().base, 0.0);
 }
+
 #[test]
 fn a_dynamic_over_a_parameter_snapshot_redescribes_during_a_gesture()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -948,4 +955,115 @@ fn slider_focus_stays_outside_the_readout() -> Result<(), Box<dyn std::error::Er
         }
     }
     Ok(())
+}
+
+/// Whether the painted scene uses the theme's Error role.
+fn paints_error(ui: &mut Runtime) -> bool {
+    let error = {
+        let theme = ui.theme();
+        theme
+            .palette(theme.mode().unwrap())
+            .unwrap()
+            .color(ColorRole::Error)
+    };
+    let scene = ui.paint().unwrap();
+    format!("{:?}", scene.commands()).contains(&format!("{error:?}"))
+}
+
+/// The semantics of the component keyed `slider`.
+fn slider_semantics(ui: &Runtime) -> Semantics {
+    ui.inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "slider")
+        .and_then(|c| c.details.semantics)
+        .unwrap()
+}
+
+#[test]
+fn a_rejected_slider_commit_shows_its_error() {
+    // repairs-presentation left the rejected-outcome paint branch
+    // source-reviewed only. A host write during a held key makes the
+    // release's commit rejected.
+    for inline in [false, true] {
+        let mut ui = crate::support::noto_runtime();
+        ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
+            .unwrap();
+        let (parameter, host) = ui
+            .parameter(
+                ParameterId::new(1, 1, "amount").unwrap(),
+                ParameterSpec::new("Amount", 0.0, 1.0, 0.25).unwrap(),
+            )
+            .unwrap();
+        let control = if inline {
+            Element::new("slider", InlineSlider::new(parameter.clone()))
+        } else {
+            Element::new("slider", Slider::new(parameter.clone()))
+        };
+        let id = ui.mount_tree(control).unwrap();
+        ui.flush(std::time::Duration::ZERO).unwrap();
+        ui.focus(&id).unwrap();
+        ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
+        ui.flush(ui.now()).unwrap();
+        assert!(!paints_error(&mut ui), "{inline}: a held step is no error");
+        host.write_base(0.9).unwrap();
+        ui.key_input(KeyCode::ArrowRight, KeyAction::Release)
+            .unwrap();
+        ui.flush(ui.now()).unwrap();
+        assert_eq!(parameter.snapshot().get().unwrap().base, 0.9, "{inline}");
+        let rejected = slider_semantics(&ui).invalid;
+        assert_eq!(
+            rejected,
+            paints_error(&mut ui),
+            "{inline}: semantics and painting agree"
+        );
+        assert!(rejected, "{inline}: the refused commit is shown");
+    }
+}
+
+fn runtime() -> Runtime {
+    let ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    ui
+}
+
+#[test]
+fn a_wheel_step_at_an_endpoint_records_no_edit() {
+    let mut ui = runtime();
+    let (parameter, host) = ui
+        .parameter(
+            ParameterId::new(1, 1, "amount").unwrap(),
+            ParameterSpec::new("Amount", 0.0, 100.0, 100.0).unwrap(),
+        )
+        .unwrap();
+    let outcomes = Rc::new(Cell::new(0));
+    let counted = outcomes.clone();
+    let _monitor = host
+        .on_outcome(move |_| {
+            counted.set(counted.get() + 1);
+            Ok(())
+        })
+        .unwrap();
+    let root = ui
+        .mount_tree(Element::new("control", Slider::new(parameter.clone())))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    ui.focus(&root).unwrap();
+    let center = ui.bounds(&root).unwrap().unwrap().center();
+    let before = parameter.snapshot().get().unwrap().revision;
+    let outcome = ui
+        .pointer_input(PointerEvent::new(
+            center,
+            PointerKind::Scroll(Point::new(0.0, -1.0).unwrap()),
+        ))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(
+        outcome,
+        InputOutcome::Handled,
+        "the wheel stays the slider's"
+    );
+    assert_eq!(parameter.snapshot().get().unwrap().revision, before);
+    assert_eq!(outcomes.get(), 0, "the host sees no edit");
 }

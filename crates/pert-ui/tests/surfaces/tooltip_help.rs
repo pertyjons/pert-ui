@@ -22,16 +22,19 @@ fn ui() -> Runtime {
     theme.set_metrics(Density::Standard, metrics).unwrap();
     ui
 }
+
 fn point(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) -> InputOutcome {
     ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
         .unwrap()
 }
+
 fn bounds(ui: &Runtime, root: &WidgetId, key: &str) -> [f32; 4] {
     ui.bounds(&find(ui, root, key).unwrap())
         .unwrap()
         .unwrap()
         .values()
 }
+
 /// Whether the only component with `key` is visible.
 fn shown(ui: &Runtime, root: &WidgetId, key: &str) -> bool {
     assert!(find(ui, root, key).is_some());
@@ -42,6 +45,7 @@ fn shown(ui: &Runtime, root: &WidgetId, key: &str) -> bool {
         .unwrap()
         .visible
 }
+
 /// Moves the pointer to `(x, y)` and lets the show delay pass.
 fn hover(ui: &mut Runtime, x: f32, y: f32) {
     point(ui, x, y, PointerKind::Move);
@@ -49,12 +53,14 @@ fn hover(ui: &mut Runtime, x: f32, y: f32) {
     ui.flush(now).unwrap();
     ui.flush(now + Duration::from_millis(500)).unwrap();
 }
+
 /// Lets the show delay pass for activation that has already happened.
 fn delay(ui: &mut Runtime) {
     let now = ui.now();
     ui.flush(now).unwrap();
     ui.flush(now + Duration::from_millis(500)).unwrap();
 }
+
 fn later(ui: &mut Runtime, millis: u64) {
     let now = ui.now();
     ui.flush(now + Duration::from_millis(millis)).unwrap();
@@ -66,6 +72,7 @@ struct Place {
     source: ReadSignal<Vec<Rect>>,
     rects: Vec<Rect>,
 }
+
 impl Component for Place {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let rects = cx.read(&self.source)?;
@@ -100,11 +107,13 @@ fn placed(x: f32, y: f32, w: f32, h: f32, text: &str) -> (Runtime, WidgetId) {
     );
     placed_element(ui(), [x, y, w, h], Element::new("tip", tip))
 }
+
 /// `tip` at the anchor rectangle `[x, y, w, h]`, with a second button elsewhere.
 fn placed_element(ui: Runtime, at: [f32; 4], tip: Element) -> (Runtime, WidgetId) {
     let (ui, root, _) = movable(ui, at, tip);
     (ui, root)
 }
+
 /// As [`placed_element`], with the signal that moves the anchor rectangle.
 fn movable(
     mut ui: Runtime,
@@ -589,6 +598,7 @@ struct Stubborn {
     children: Vec<Element>,
     fails: bool,
 }
+
 impl Component for Stubborn {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -950,6 +960,7 @@ struct Parted {
     part: ReadSignal<usize>,
     shown: usize,
 }
+
 impl Component for Parted {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let part = cx.read(&self.part)?;
@@ -1348,4 +1359,120 @@ fn drag_help_remeasures_at_a_fixed_anchor_and_clamps_during_capture() {
     );
     later(&mut ui, 0);
     assert!(!shown(&ui, &root, "drag-tip"));
+}
+
+fn runtime() -> Runtime {
+    let ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    ui
+}
+
+fn tooltip_open(ui: &Runtime) -> bool {
+    ui.inspect()
+        .components
+        .into_iter()
+        .find(|component| component.key == "tip")
+        .map(|component| component.details.properties["open"] == InspectValue::Bool(true))
+        .unwrap()
+}
+
+#[test]
+fn escape_dismisses_a_shown_tooltip_and_passes_when_none_is_shown() {
+    let mut ui = runtime();
+    ui.mount_tree(Element::new(
+        "column",
+        Column::new([Element::new(
+            "tip",
+            Tooltip::new(
+                Element::new("button", Button::new("Save", |_| Ok(()))),
+                "Saves the file",
+            ),
+        )]),
+    ))
+    .unwrap();
+    ui.flush(ui.now()).unwrap();
+    support::pointer(&mut ui, 10.0, 10.0, PointerKind::Move);
+    ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
+    assert!(tooltip_open(&ui), "hover shows the help after the delay");
+    let hits = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = hits.clone();
+    ui.register_command(
+        "Back",
+        CommandScope::Application,
+        vec![KeyChord::new(
+            CommandKey::Named(KeyCode::Escape),
+            Modifiers::default(),
+        )],
+        move |_, _| {
+            counted.set(counted.get() + 1);
+            Ok(())
+        },
+    )
+    .unwrap();
+    let escape = |ui: &mut Runtime| {
+        for action in [KeyAction::Press, KeyAction::Release] {
+            ui.command_key_input(CommandKeyInput::new(
+                KeyCode::Escape,
+                action,
+                CommandKey::Named(KeyCode::Escape),
+            ))
+            .unwrap();
+        }
+        ui.flush(ui.now()).unwrap();
+    };
+    escape(&mut ui);
+    assert!(!tooltip_open(&ui), "Escape dismisses the help");
+    assert_eq!(hits.get(), 0, "and takes that Escape");
+    escape(&mut ui);
+    assert_eq!(hits.get(), 1, "with no help shown, Escape reaches commands");
+    assert!(!tooltip_open(&ui), "dismissed help stays suppressed");
+}
+
+#[test]
+fn a_modified_escape_leaves_shown_help_to_its_command() {
+    let mut ui = runtime();
+    ui.mount_tree(Element::new(
+        "column",
+        Column::new([Element::new(
+            "tip",
+            Tooltip::new(
+                Element::new("button", Button::new("Save", |_| Ok(()))),
+                "Saves the file",
+            ),
+        )]),
+    ))
+    .unwrap();
+    ui.flush(ui.now()).unwrap();
+    support::pointer(&mut ui, 10.0, 10.0, PointerKind::Move);
+    ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
+    assert!(tooltip_open(&ui));
+    let hits = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = hits.clone();
+    ui.register_command(
+        "Chord",
+        CommandScope::Application,
+        vec![KeyChord::new(
+            CommandKey::Named(KeyCode::Escape),
+            Modifiers::PRIMARY,
+        )],
+        move |_, _| {
+            counted.set(counted.get() + 1);
+            Ok(())
+        },
+    )
+    .unwrap();
+    ui.native_modifiers(Modifiers::PRIMARY).unwrap();
+    for action in [KeyAction::Press, KeyAction::Release] {
+        ui.command_key_input(CommandKeyInput::new(
+            KeyCode::Escape,
+            action,
+            CommandKey::Named(KeyCode::Escape),
+        ))
+        .unwrap();
+    }
+    ui.native_modifiers(Modifiers::default()).unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(hits.get(), 1, "the modified Escape reaches its command");
+    assert!(tooltip_open(&ui), "and leaves the help shown");
 }

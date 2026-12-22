@@ -38,7 +38,7 @@ separately. The risk in 3 is changing who owns a write or a saved preference.
 ## 1. A press must leave the visible stripe button under the pointer
 
 Confirmed with a temporary headless test in
-[audit_tool_stripe.rs](../crates/pert-ui/tests/audit/audit_tool_stripe.rs).
+[tool_stripe.rs](../crates/pert-ui/tests/surfaces/tool_stripe.rs).
 Use a 640 × 480 viewport at scale 1.25, an outer `ScrollArea`, a container
 with minimum size 400 × 900 and a `ToolWindowLayout` with icon-only left stripe
 buttons in the start and end groups. Scroll to the bottom over the center.
@@ -54,7 +54,7 @@ Press at (16, 464), flush, then release at the same point.
   [ScrollArea](../crates/pert-ui-widgets/src/layout/views.rs).
 - With just that extra request temporarily removed, the top stayed at −420
   and the tool opened. The temporary test and existing stripe audits passed
-  together with `cargo test --locked -p pert-ui --no-default-features --test audit audit_tool_stripe`.
+  together with `cargo test --locked -p pert-ui --no-default-features --test surfaces tool_stripe`.
   This isolates the library behavior. Studio's own window was not run.
 
 Land the regression with that deletion. Keep capture, active-key assignment,

@@ -39,7 +39,7 @@ Map each family below to its implementation, documented defaults, existing
 tests and missing evidence. Include optional controls, public custom-widget
 primitives and the layout wrappers used by examples. Start with the
 [presentation tests](../../crates/pert-ui/tests/presentation/consistency.rs),
-[layout tests](../../crates/pert-ui/tests/audit/audit_layout.rs) and
+[layout tests](../../crates/pert-ui/tests/foundation/composite_layout.rs) and
 [structural guard](../../scripts/consistency-guard.sh). The original guard checked selected patterns in scene, runtime
 and widgets. D7 extends this to extras.
 
@@ -49,7 +49,7 @@ Run the existing baseline before making changes.
 ast-grep --version
 scripts/gate.sh consistency
 cargo test --locked -p pert-ui --test presentation
-cargo test --locked -p pert-ui --test audit audit_layout
+cargo test --locked -p pert-ui --test foundation composite_layout
 ```
 
 ## D2. Audit the current implementation without fixing it

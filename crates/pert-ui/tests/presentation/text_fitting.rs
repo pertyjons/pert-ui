@@ -1,5 +1,4 @@
-//! Text fitting, number presentation and glyph regressions from the
-//! post-repair sweep, through the public facade.
+//! Text fitting, number presentation and glyphs through the public facade.
 use pert_ui::*;
 use std::time::Duration;
 

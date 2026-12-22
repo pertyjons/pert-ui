@@ -1,4 +1,4 @@
-//! Navigation input admission and cancellation regressions through the facade.
+//! Navigation input admission and cancellation through the facade.
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{

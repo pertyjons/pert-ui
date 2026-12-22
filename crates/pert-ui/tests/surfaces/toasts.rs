@@ -8,6 +8,7 @@ struct Backdrop {
     presses: Rc<Cell<usize>>,
     wheels: Rc<Cell<usize>>,
 }
+
 impl Component for Backdrop {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -31,6 +32,7 @@ impl Component for Backdrop {
         Ok(InputOutcome::Handled)
     }
 }
+
 struct Stage {
     ui: Runtime,
     receipts: Vec<ToastReceipt>,
@@ -40,6 +42,7 @@ struct Stage {
     stack: WidgetId,
     queue: ToastController,
 }
+
 fn fixture(count: usize) -> Stage {
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
@@ -86,10 +89,12 @@ fn fixture(count: usize) -> Stage {
         queue,
     }
 }
+
 fn key(ui: &mut Runtime, code: KeyCode) {
     ui.key_input(code, KeyAction::Press).unwrap();
     ui.key_input(code, KeyAction::Release).unwrap();
 }
+
 fn dismiss(ui: &mut Runtime, stack: &WidgetId, count: usize, index: usize) {
     let bounds = ui.bounds(stack).unwrap().unwrap();
     let metrics = ui.theme().metrics(ui.theme().density().unwrap()).unwrap();
@@ -104,6 +109,7 @@ fn dismiss(ui: &mut Runtime, stack: &WidgetId, count: usize, index: usize) {
     .unwrap();
     support::click_at(ui, point);
 }
+
 #[test]
 fn earlier_pointer_dismissal_keeps_keyboard_selection_on_the_same_toast() {
     for terminal in [KeyCode::Enter, KeyCode::Delete] {
@@ -129,6 +135,7 @@ fn earlier_pointer_dismissal_keeps_keyboard_selection_on_the_same_toast() {
         assert_eq!(receipts[2].status(), ToastStatus::Visible);
     }
 }
+
 #[test]
 fn removing_selected_toast_chooses_following_neighbor_then_previous_at_end() {
     for index in [1, 2] {
@@ -149,6 +156,7 @@ fn removing_selected_toast_chooses_following_neighbor_then_previous_at_end() {
         assert_eq!(chosen.get(), if index == 1 { 2 } else { 1 });
     }
 }
+
 #[test]
 fn unchanged_hover_and_fitting_wheel_leave_toast_layout_and_paint_cached() {
     let Stage {
@@ -191,6 +199,7 @@ fn unchanged_hover_and_fitting_wheel_leave_toast_layout_and_paint_cached() {
     // Scroll yielding follows ancestor routing; underlying siblings only receive gap hits.
     assert_eq!(wheels.get(), 0);
 }
+
 #[test]
 fn transparent_toast_gap_delivers_press_and_wheel_to_the_backdrop() {
     let Stage {
@@ -292,6 +301,7 @@ fn scroll_offset(ui: &Runtime) -> f64 {
         _ => panic!("scroll offset must be numeric"),
     }
 }
+
 #[test]
 fn overflowing_toasts_clamp_both_wheel_boundaries_without_repeating_work() {
     let Stage {
@@ -417,6 +427,7 @@ fn expanding_the_viewport_clamps_toast_scroll_and_restores_first_control_hits() 
     assert_eq!(s.receipts[1].status(), ToastStatus::Visible);
     assert_eq!(s.receipts[2].status(), ToastStatus::Visible);
 }
+
 #[test]
 fn modified_toast_keys_yield_to_commands_and_held_arrows_keep_stepping() {
     for code in [KeyCode::ArrowDown, KeyCode::Delete] {
@@ -471,4 +482,75 @@ fn modified_toast_keys_yield_to_commands_and_held_arrows_keep_stepping() {
     }
     key(&mut ui, KeyCode::Enter);
     assert_eq!(chosen.get(), 2);
+}
+
+fn runtime() -> Runtime {
+    let ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    ui
+}
+
+fn role_count(ui: &mut Runtime, role: ColorRole) -> usize {
+    let color = ui.theme().palette(ThemeMode::Dark).unwrap().color(role);
+    ui.paint()
+        .unwrap()
+        .commands()
+        .iter()
+        .filter(|command| support::paints_with(command, color))
+        .count()
+}
+
+#[test]
+fn a_replaced_toast_queue_forgets_the_hovered_control() {
+    let mut ui = runtime();
+    ui.theme().set_mode(ThemeMode::Dark).unwrap();
+    let host = |queue: &ToastController| {
+        ToastHost::new(
+            queue.clone(),
+            Element::new("content", Label::new("Content")),
+        )
+    };
+    let first = ToastController::new(&ui);
+    first
+        .push(Toast::new("Saved").action("Apply", |_| Ok(())))
+        .unwrap();
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([Element::new("host", host(&first))]),
+        ))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let stack = ui.find_descendant(&root, "toasts").unwrap().unwrap();
+    let [x, y, w, h] = ui.bounds(&stack).unwrap().unwrap().values();
+    let base = role_count(&mut ui, ColorRole::ButtonHover);
+    // Find a point over one of the first toast's controls.
+    let mut over = None;
+    'scan: for row in 0..40 {
+        for column in 0..80 {
+            let point = (x + w * column as f32 / 80.0, y + h * row as f32 / 40.0);
+            support::pointer(&mut ui, point.0, point.1, PointerKind::Move);
+            if role_count(&mut ui, ColorRole::ButtonHover) > base {
+                over = Some(point);
+                break 'scan;
+            }
+        }
+    }
+    let (px, py) = over.expect("a toast control takes hover");
+    // The replacement's toast keeps local ID 1 but has a different layout.
+    let second = ToastController::new(&ui);
+    second
+        .push(
+            Toast::new("A much longer message that wraps onto several lines in the stack")
+                .action("Apply", |_| Ok(())),
+        )
+        .unwrap();
+    ui.reconcile_children(&root, vec![Element::new("host", host(&second))])
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let after = role_count(&mut ui, ColorRole::ButtonHover);
+    support::pointer(&mut ui, px, py, PointerKind::Move);
+    let fresh = role_count(&mut ui, ColorRole::ButtonHover);
+    assert_eq!(after, fresh, "hover is what the pointer is over now");
 }

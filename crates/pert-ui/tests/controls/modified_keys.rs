@@ -1,4 +1,5 @@
-//! Input admission regressions from the post-repair review sweep.
+//! Navigation keys with modifiers a control does not use reach application
+//! commands, across controls, collections and surfaces.
 use pert_ui::*;
 use std::{cell::Cell, rc::Rc};
 
@@ -8,11 +9,13 @@ fn runtime() -> Runtime {
         .unwrap();
     ui
 }
+
 fn send(ui: &mut Runtime, code: KeyCode, action: KeyAction) {
     ui.command_key_input(CommandKeyInput::new(code, action, CommandKey::Named(code)))
         .unwrap();
     ui.flush(ui.now()).unwrap();
 }
+
 fn modified() -> [Modifiers; 3] {
     [
         Modifiers::PRIMARY,
@@ -26,6 +29,7 @@ fn modified() -> [Modifiers; 3] {
         },
     ]
 }
+
 fn counting_command(
     ui: &mut Runtime,
     code: KeyCode,
@@ -158,108 +162,12 @@ fn shift_still_steps_numeric_controls_finely() {
     assert!(base > 10.0 && base < 11.0, "{base}");
 }
 
-/// Rebuilds its buttons from `count` and empties them when asked to reveal.
-struct Shrinking {
-    count: Signal<usize>,
-    built: Option<usize>,
-}
-impl Component for Shrinking {
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let count = cx.read(&self.count)?;
-        if self.built != Some(count) {
-            self.built = Some(count);
-            let buttons: Vec<_> = (0..count)
-                .map(|n| Element::new(format!("b{n}"), Button::new(format!("B{n}"), |_| Ok(()))))
-                .collect();
-            cx.request_children(vec![Element::new("column", Column::new(buttons))]);
-        }
-        Ok(())
-    }
-    fn reveal(&mut self, _cx: &mut EventContext, _rect: Rect) -> Result<bool, RuntimeError> {
-        if self.count.get()? > 0 {
-            self.count.set(0)?;
-            return Ok(true);
-        }
-        Ok(false)
-    }
-}
-
-#[test]
-fn tab_traversal_survives_a_reveal_that_removes_the_candidates() {
-    let mut ui = runtime();
-    let count = ui.signal(3);
-    ui.mount_tree(Element::new(
-        "host",
-        Shrinking {
-            count: count.clone(),
-            built: None,
-        },
-    ))
-    .unwrap();
-    ui.flush(ui.now()).unwrap();
-    ui.focus_next(FocusDirection::Forward).unwrap();
-    assert_eq!(count.get().unwrap(), 0, "the reveal removed every button");
-    assert_eq!(ui.focused(), None);
-}
-
-#[test]
-fn a_command_that_shuts_down_keeps_its_own_error() {
-    let mut ui = runtime();
-    ui.mount_tree(Element::new("label", Label::new("Content")))
-        .unwrap();
-    ui.flush(ui.now()).unwrap();
-    let command = ui
-        .register_command("Quit", CommandScope::Application, vec![], |ui, _| {
-            ui.shutdown();
-            Err(ApplicationError::from("save failed").into())
-        })
-        .unwrap();
-    let context = ui.command_context(CommandSource::Programmatic);
-    let error = ui.invoke_command(&command, context).unwrap_err();
-    assert!(
-        matches!(&error, RuntimeError::Application(cause) if cause.to_string() == "save failed"),
-        "{error:?}"
-    );
-}
-
-#[test]
-fn a_key_command_that_shuts_down_keeps_its_own_error() {
-    let mut ui = runtime();
-    ui.mount_tree(Element::new("label", Label::new("Content")))
-        .unwrap();
-    ui.flush(ui.now()).unwrap();
-    ui.register_command(
-        "Quit",
-        CommandScope::Application,
-        vec![KeyChord::new(
-            CommandKey::Named(KeyCode::F9),
-            Modifiers::default(),
-        )],
-        |ui, _| {
-            ui.shutdown();
-            Err(ApplicationError::from("save failed").into())
-        },
-    )
-    .unwrap();
-    let error = ui
-        .command_key_input(CommandKeyInput::new(
-            KeyCode::F9,
-            KeyAction::Press,
-            CommandKey::Named(KeyCode::F9),
-        ))
-        .unwrap_err();
-    assert!(
-        matches!(&error, RuntimeError::Application(cause) if cause.to_string() == "save failed"),
-        "{error:?}"
-    );
-}
-
-// S4: navigation keys follow the admission of activation keys.
-
+// Navigation keys follow the admission of activation keys.
 /// The whole inspection, which a yielded chord must leave unchanged.
 fn snapshot(ui: &Runtime) -> String {
     format!("{:?}", ui.inspect().components)
 }
+
 /// Focuses `target`, sends `code` with `modifiers` and checks that an
 /// application command bound to that chord runs and nothing else changes.
 fn chord_yields(
@@ -291,28 +199,33 @@ fn chord_yields(
     );
     ui.unregister_command(&command).unwrap();
 }
+
 fn alt() -> Modifiers {
     Modifiers {
         alt: true,
         ..Modifiers::default()
     }
 }
+
 fn shift() -> Modifiers {
     Modifiers {
         shift: true,
         ..Modifiers::default()
     }
 }
+
 fn super_key() -> Modifiers {
     Modifiers {
         super_key: true,
         ..Modifiers::default()
     }
 }
+
 fn width(ui: &Runtime, root: &WidgetId, key: &str) -> f32 {
     let id = ui.find_descendant(root, key).unwrap().unwrap();
     ui.bounds(&id).unwrap().unwrap().width()
 }
+
 fn leaf(key: &str) -> Element {
     Element::new(key, Button::new(key, |_| Ok(())))
 }
@@ -411,6 +324,7 @@ fn modified_resize_chords_yield_and_shift_still_resizes() {
 /// Rows keyed `r0`, `r1`, … with plain labels.
 #[derive(Clone)]
 struct Rows(usize);
+
 impl ListItems for Rows {
     fn len(&self) -> usize {
         self.0
@@ -492,6 +406,7 @@ fn modified_list_navigation_yields_and_documented_modifiers_remain() {
 
 /// `folder` holds `child`; `leaf` has no children.
 struct Outline;
+
 impl TreeItems for Outline {
     fn roots(&self) -> Vec<String> {
         vec!["folder".into(), "leaf".into()]
@@ -507,8 +422,10 @@ impl TreeItems for Outline {
         Some(Element::new(key, Label::new(key)).into())
     }
 }
+
 /// Three rows whose cells show their column key.
 struct Cells;
+
 impl TableItems for Cells {
     fn len(&self) -> usize {
         3
@@ -695,46 +612,6 @@ fn a_floating_frame_moves_only_on_alt_and_alt_shift_arrows() {
     ui.native_modifiers(Modifiers::default()).unwrap();
     ui.flush(ui.now()).unwrap();
     assert_ne!(ui.bounds(&frame).unwrap(), before, "Alt+Left still moves");
-}
-
-#[test]
-fn a_wheel_step_at_an_endpoint_records_no_edit() {
-    let mut ui = runtime();
-    let (parameter, host) = ui
-        .parameter(
-            ParameterId::new(1, 1, "amount").unwrap(),
-            ParameterSpec::new("Amount", 0.0, 100.0, 100.0).unwrap(),
-        )
-        .unwrap();
-    let outcomes = Rc::new(Cell::new(0));
-    let counted = outcomes.clone();
-    let _monitor = host
-        .on_outcome(move |_| {
-            counted.set(counted.get() + 1);
-            Ok(())
-        })
-        .unwrap();
-    let root = ui
-        .mount_tree(Element::new("control", Slider::new(parameter.clone())))
-        .unwrap();
-    ui.flush(ui.now()).unwrap();
-    ui.focus(&root).unwrap();
-    let center = ui.bounds(&root).unwrap().unwrap().center();
-    let before = parameter.snapshot().get().unwrap().revision;
-    let outcome = ui
-        .pointer_input(PointerEvent::new(
-            center,
-            PointerKind::Scroll(Point::new(0.0, -1.0).unwrap()),
-        ))
-        .unwrap();
-    ui.flush(ui.now()).unwrap();
-    assert_eq!(
-        outcome,
-        InputOutcome::Handled,
-        "the wheel stays the slider's"
-    );
-    assert_eq!(parameter.snapshot().get().unwrap().revision, before);
-    assert_eq!(outcomes.get(), 0, "the host sees no edit");
 }
 
 #[test]

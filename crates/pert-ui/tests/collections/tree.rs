@@ -11,6 +11,7 @@ use std::{
 use support::press;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
+
 const ROW: f32 = 24.0;
 
 /// `a` has children `a/0..a/2`; `a/1` has `a/1/x`; `b` is a leaf. Records which
@@ -19,6 +20,7 @@ struct Outline {
     asked: Rc<RefCell<Vec<String>>>,
     _alive: Rc<()>,
 }
+
 impl TreeItems for Outline {
     fn roots(&self) -> Vec<String> {
         vec!["a".into(), "b".into()]
@@ -47,6 +49,7 @@ struct Fixture {
     asked: Rc<RefCell<Vec<String>>>,
     alive: Weak<()>,
 }
+
 fn fixture() -> Result<Fixture, Box<dyn std::error::Error>> {
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
@@ -93,6 +96,7 @@ fn expander_has_local_hover_feedback() -> TestResult {
     assert!(!has_small_hover(&mut f.ui));
     Ok(())
 }
+
 fn rows(f: &Fixture) -> Vec<String> {
     f.ui.children(&f.tree)
         .unwrap()
@@ -100,6 +104,7 @@ fn rows(f: &Fixture) -> Vec<String> {
         .map(|child| f.ui.key(child).unwrap().to_owned())
         .collect()
 }
+
 fn active(f: &Fixture) -> Option<String> {
     f.selection.active().get().unwrap()
 }
@@ -217,6 +222,7 @@ fn collapsing_an_ancestor_moves_a_hidden_active_item_to_it() -> TestResult {
 /// Children per parent; "" holds the top level. Every non-leaf is a folder.
 #[derive(Clone)]
 struct Folders(std::collections::BTreeMap<String, Vec<String>>);
+
 impl TreeItems for Folders {
     fn roots(&self) -> Vec<String> {
         self.children("")
@@ -231,6 +237,7 @@ impl TreeItems for Folders {
         Some(Element::new(key, Label::new(key)).into())
     }
 }
+
 fn folders(entries: &[(&str, &[&str])]) -> Folders {
     Folders(
         entries
@@ -416,6 +423,7 @@ fn dropping_the_state_and_the_tree_releases_the_source() -> TestResult {
 
 /// One root, `big`, with many leaf children.
 struct Big;
+
 impl TreeItems for Big {
     fn roots(&self) -> Vec<String> {
         vec!["big".into()]
@@ -478,6 +486,7 @@ fn the_controller_reveals_a_node_by_key_once_its_ancestors_are_expanded() -> Tes
 struct ConstructTreeInUpdate {
     constructed: Rc<RefCell<Option<TreeController>>>,
 }
+
 impl Component for ConstructTreeInUpdate {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if self.constructed.borrow().is_none() {
@@ -495,6 +504,7 @@ impl Component for ConstructTreeInUpdate {
         Ok(())
     }
 }
+
 #[test]
 fn a_tree_controller_can_be_created_while_describing_children() -> TestResult {
     let mut ui = crate::support::noto_runtime();
@@ -522,6 +532,7 @@ struct RejectTreeMutation {
     state: TreeController,
     trigger: Signal<bool>,
 }
+
 impl Component for RejectTreeMutation {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if cx.read(&self.trigger)? {
@@ -544,6 +555,7 @@ impl Component for RejectTreeMutation {
         Ok(())
     }
 }
+
 #[test]
 fn refused_tree_mutations_preserve_the_visible_snapshot_and_navigation() -> TestResult {
     let mut f = fixture()?;
@@ -589,6 +601,7 @@ fn refused_tree_mutations_preserve_the_visible_snapshot_and_navigation() -> Test
 
 /// Row content built under one shared key: the tree keys it by its node.
 struct SharedKeyNodes;
+
 impl TreeItems for SharedKeyNodes {
     fn roots(&self) -> Vec<String> {
         vec!["a".into(), "b".into()]
@@ -615,4 +628,49 @@ fn the_tree_keys_each_built_row_content_with_its_node() -> TestResult {
         assert_eq!(ui.key(&content[0])?, node);
     }
     Ok(())
+}
+
+/// One root `a` with one child `a/x`.
+struct Pair;
+
+impl TreeItems for Pair {
+    fn roots(&self) -> Vec<String> {
+        vec!["a".into()]
+    }
+    fn children(&self, key: &str) -> Vec<String> {
+        if key == "a" {
+            vec!["a/x".into()]
+        } else {
+            Vec::new()
+        }
+    }
+    fn can_expand(&self, key: &str) -> bool {
+        key == "a"
+    }
+    fn build(&self, key: &str) -> Option<RowItem> {
+        Some(Element::new(key, Label::new(key)).into())
+    }
+}
+
+#[test]
+fn a_tree_controller_reports_closed_after_shutdown() {
+    // COLL-03 documents `Closed` for construction once the runtime shut down.
+    let mut ui = crate::support::noto_runtime();
+    let live = TreeController::new(
+        &ui,
+        ListSelection::new(&ui, SelectionMode::Single),
+        TreeSource::new(Pair),
+    )
+    .unwrap();
+    let selection = ListSelection::new(&ui, SelectionMode::Single);
+    ui.shutdown();
+    assert!(matches!(
+        TreeController::new(&ui, selection, TreeSource::new(Pair)),
+        Err(RuntimeError::Closed)
+    ));
+    assert!(matches!(
+        live.set_expanded("a", true),
+        Err(RuntimeError::Closed)
+    ));
+    assert!(matches!(live.is_expanded("a"), Err(RuntimeError::Closed)));
 }

@@ -21,7 +21,8 @@ These rules supplement the repository root [AGENTS.md](../../AGENTS.md) for
 
 - Group new facade integration tests into the matching area binary
   (`crates/pert-ui/tests/<area>/main.rs`, sharing `tests/support`) rather than
-  adding top-level test binaries per test file. Feature-gated tests belong in
+  adding top-level test binaries per test file. Name test files after the
+  behavior they cover, not after the review that found it. Feature-gated tests belong in
   `tests/features/`.
 - `crates/pert-ui/examples/` holds short API examples and test patterns that
   ship with the library; standalone example applications belong in `examples/`.
