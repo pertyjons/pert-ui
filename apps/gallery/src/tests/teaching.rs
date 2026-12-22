@@ -157,50 +157,62 @@ fn a_workbench_changes_the_preview_and_the_code_together() {
     assert!(ui.validation_report().issues.is_empty());
 }
 
-/// Every workbench's code, compiled as part of these tests.
-#[rustfmt::skip]
 mod recipes;
 
-/// The module `recipes` is what the workbenches show today. A workbench whose
-/// code changed regenerates it: `GALLERY_RECIPES=overwrite cargo test -p
-/// pert-ui-gallery recipes`, and the next build compiles the result.
-#[test]
-fn the_compiled_recipes_are_the_ones_shown() {
-    let mut expected = String::from(
+/// One workbench's recipes as the file `teaching/recipes/<workbench>.rs`.
+fn recipe_file(recipes: &[&crate::pages::bench::Recipe]) -> String {
+    let mut file = String::from(
         "// Generated from the workbenches; see tests/teaching.rs.\n\
          #![allow(dead_code, unused_imports, unused_variables)]\n\
          use pert_ui::parameter::*;\nuse pert_ui::prelude::*;\nuse pert_ui::windowing::*;\n",
     );
-    let recipes = crate::pages::bench::recipes();
-    for recipe in &recipes {
+    for recipe in recipes {
         // A parameter's control comes with the host that its application keeps.
         let (made, kept) = if recipe.name.starts_with("dial") {
             ("(element, host)", "ui.keep_alive(host);\n")
         } else {
             ("element", "")
         };
-        expected.push_str(&format!(
+        file.push_str(&format!(
             "\nfn {}(ui: &mut Runtime) -> Result<Element, AppError> {{\nlet {made} = {{\n{}\n}};\n{kept}Ok(element)\n}}\n",
             recipe.name, recipe.code
         ));
     }
-    expected.push_str(
-        "\npub(super) type Build = fn(&mut Runtime) -> Result<Element, AppError>;\npub(super) const ALL: &[(&str, Build)] = &[\n",
-    );
-    for recipe in &recipes {
-        expected.push_str(&format!("({0:?}, {0}),\n", recipe.name));
+    file.push_str("\npub(super) const ALL: &[(&str, super::Build)] = &[\n");
+    for recipe in recipes {
+        file.push_str(&format!("({0:?}, {0}),\n", recipe.name));
     }
-    expected.push_str("];\n");
-    if std::env::var("GALLERY_RECIPES").is_ok_and(|mode| mode == "overwrite") {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/teaching/recipes.rs");
-        std::fs::write(path, &expected).unwrap();
-        return;
+    file.push_str("];\n");
+    file
+}
+
+/// The files below `recipes` are what the workbenches show today. A workbench
+/// whose code changed regenerates its file: `GALLERY_RECIPES=overwrite cargo
+/// test -p pert-ui-gallery recipes`, and the next build compiles the result.
+#[test]
+fn the_compiled_recipes_are_the_ones_shown() {
+    let recipes = crate::pages::bench::recipes();
+    let workbench = |recipe: &crate::pages::bench::Recipe| {
+        let (workbench, _) = recipe.name.rsplit_once('_').unwrap();
+        workbench.to_owned()
+    };
+    let overwrite = std::env::var("GALLERY_RECIPES").is_ok_and(|mode| mode == "overwrite");
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/teaching/recipes");
+    let grouped: Vec<_> = recipes.iter().collect();
+    for recipes in grouped.chunk_by(|a, b| workbench(a) == workbench(b)) {
+        let expected = recipe_file(recipes);
+        let name = workbench(recipes[0]);
+        let path = format!("{folder}/{name}.rs");
+        if overwrite {
+            std::fs::write(path, &expected).unwrap();
+            continue;
+        }
+        let compiled = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+        assert!(
+            compiled == expected,
+            "the code of the `{name}` workbench changed; regenerate it as this test says"
+        );
     }
-    let compiled = include_str!("teaching/recipes.rs").replace("\r\n", "\n");
-    assert!(
-        compiled == expected,
-        "the workbenches' code changed; regenerate it as this test says"
-    );
 }
 
 /// What is below `root`: each component's address, size, properties, meaning
@@ -240,8 +252,8 @@ fn a_recipe_builds_what_its_preview_shows() {
         (built(&ui, &root), drawn)
     };
     let previews = crate::pages::bench::recipes();
-    assert_eq!(previews.len(), recipes::ALL.len());
-    for (recipe, (name, build)) in previews.iter().zip(recipes::ALL) {
+    assert_eq!(previews.len(), recipes::all().count());
+    for (recipe, (name, build)) in previews.iter().zip(recipes::all()) {
         assert_eq!(recipe.name, *name);
         let made = shown(build);
         for preview in &recipe.previews {

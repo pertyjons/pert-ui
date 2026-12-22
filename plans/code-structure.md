@@ -39,7 +39,8 @@ Package boundaries stay as they are until slice 7. File names below may be adjus
 5. **Test names (done, 0.3.189).** The `audit` binary is gone: its files moved to the area they cover and are named by behavior.
    - Files that mixed areas were divided, and tests with an obvious home joined the existing file. The test count is unchanged.
    - `foundation/foundation.rs` became `foundation/changing_descriptions.rs`.
-6. **Gallery.** Gather check, screenshot and watchdog modules under `checks/`; split `tests/teaching/recipes.rs` by topic.
+6. **Gallery (done, 0.3.190).** The interaction and workspace checks, screenshots and the watchdog are under `checks/`.
+   - The generated `tests/teaching/recipes.rs` became one file for each workbench. The regeneration command is unchanged.
 7. **Package decisions.** Evaluate `pert-ui-files` (file browser and dialog), then `pert-ui-text`. Each needs maintainer approval and its own plan.
 
 ## Unchanged

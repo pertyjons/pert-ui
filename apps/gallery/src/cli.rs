@@ -1,8 +1,5 @@
 //! Native CLI and headless check runner for the pert-ui component gallery.
-use crate::{
-    gallery, interaction_check, live, multi_window, noto_fonts, noto_runtime, pages, screenshot,
-    workspace_check,
-};
+use crate::{checks, gallery, live, multi_window, noto_fonts, noto_runtime, pages};
 use pert_ui::host::HostIntegration;
 use pert_ui::{
     ComponentDetails, DebugMode, EditOutcome, InspectValue, ParameterSnapshot, RuntimeError,
@@ -75,7 +72,7 @@ enum Mode {
         target: String,
         path: PathBuf,
         scale: f64,
-        theme: screenshot::ScreenshotTheme,
+        theme: checks::screenshot::ScreenshotTheme,
     },
     Help,
 }
@@ -137,7 +134,7 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
                 };
                 let mut page = take("a page")?;
                 let mut scale = 1.0;
-                let mut theme = screenshot::ScreenshotTheme::default();
+                let mut theme = checks::screenshot::ScreenshotTheme::default();
                 let mut seen_scale = false;
                 let mut seen_theme = false;
                 loop {
@@ -151,7 +148,7 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
                     } else if page == "--theme" && !seen_theme {
                         theme = take("a theme")?
                             .to_str()
-                            .and_then(screenshot::ScreenshotTheme::named)
+                            .and_then(checks::screenshot::ScreenshotTheme::named)
                             .ok_or("--theme accepts dark, light, violet, dracula, code or aqua")?;
                         seen_theme = true;
                     } else {
@@ -393,7 +390,7 @@ fn native_gallery(
         let root = gallery.mount(ui)?;
         if let Some(key) = page {
             ui.flush(Duration::ZERO)?;
-            let target = interaction_check::page(ui, &root, &key)
+            let target = checks::interaction::page(ui, &root, &key)
                 .map_err(|e| pert_ui::ApplicationError::new(std::io::Error::other(e)))?;
             let outcome = ui.reveal(&target)?;
             if !outcome.is_revealed() {
@@ -409,8 +406,8 @@ fn native_gallery(
     })
     .fonts(font_source)
     .size(pert_ui::Size::new(
-        screenshot::WINDOW.0,
-        screenshot::WINDOW.1,
+        checks::screenshot::WINDOW.0,
+        checks::screenshot::WINDOW.1,
     )?)?;
     let app = if software {
         app.software_rendering()
@@ -435,10 +432,10 @@ fn run(mode: Mode) -> Result<(), Box<dyn Error>> {
         Mode::LiveBenchmark => live::benchmark(),
         Mode::LiveSmoke => live_smoke(),
         Mode::ZoomBenchmark => pages::layout::zoom_benchmark(),
-        Mode::WorkspaceSave(path) => workspace_check::run(true, &path),
-        Mode::WorkspaceRestore(path) => workspace_check::run(false, &path),
-        Mode::InteractionCheck => interaction_check::run(false),
-        Mode::SoftwareInteractionCheck => interaction_check::run(true),
+        Mode::WorkspaceSave(path) => checks::workspace::run(true, &path),
+        Mode::WorkspaceRestore(path) => checks::workspace::run(false, &path),
+        Mode::InteractionCheck => checks::interaction::run(false),
+        Mode::SoftwareInteractionCheck => checks::interaction::run(true),
         Mode::Screenshot {
             page,
             target,
@@ -446,7 +443,7 @@ fn run(mode: Mode) -> Result<(), Box<dyn Error>> {
             scale,
             theme,
         } => {
-            let written = screenshot::run(&page, &target, &path, scale, theme)?;
+            let written = checks::screenshot::run(&page, &target, &path, scale, theme)?;
             writeln!(std::io::stdout().lock(), "{written}")?;
             Ok(())
         }

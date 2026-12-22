@@ -101,11 +101,11 @@ fn screenshot_theme_and_scale_options_parse_in_either_order() {
                 target: "window".to_owned(),
                 path: "toolbar.png".into(),
                 scale: 2.0,
-                theme: screenshot::ScreenshotTheme::Violet,
+                theme: checks::screenshot::ScreenshotTheme::Violet,
             })
         );
     }
-    for (name, theme) in screenshot::ScreenshotTheme::NAMES {
+    for (name, theme) in checks::screenshot::ScreenshotTheme::NAMES {
         assert_eq!(
             parse(&["--screenshot", "--theme", name, "-", "window", "a.png"]),
             Ok(Mode::Screenshot {
@@ -146,8 +146,8 @@ fn a_path_need_not_be_unicode_but_a_flag_must_be() {
 /// the same order, pass on a gallery without a window.
 #[test]
 fn the_interaction_steps_pass_headlessly() {
-    let passed = interaction_check::run_headless().unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(passed.len(), interaction_check::steps().len());
+    let passed = checks::interaction::run_headless().unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(passed.len(), checks::interaction::steps().len());
 }
 
 #[test]

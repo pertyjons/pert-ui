@@ -295,7 +295,7 @@ Slice 8 was partly complete at inventory time. The
 **Evidence.** Captured every page in the [catalogue](../../apps/gallery/src/catalogue.rs)
 with the [CPU screenshot mode](../../apps/gallery/README.md) at scale 1 in
 dark and light, at 1280 × 800 and 680 × 800. For the narrow run only,
-a temporary build changed the [screenshot viewport](../../apps/gallery/src/screenshot.rs)
+a temporary build changed the [screenshot viewport](../../apps/gallery/src/checks/screenshot.rs)
 from 1280 to 680 logical pixels wide. This exercised the actual narrow
 layout. Reviewed the first views as contact sheets and checked individual
 captures and source for specific findings. The captures are local review

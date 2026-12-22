@@ -72,9 +72,10 @@ fn a_changed_sample_restores_into_a_fresh_gallery() {
 
 #[test]
 fn original_gallery_restores_into_the_new_catalogue() {
-    let (document, migrated) =
-        crate::workspace::decode(include_str!("../tests/fixtures/original-gallery.workspace"))
-            .unwrap();
+    let (document, migrated) = crate::workspace::decode(include_str!(
+        "../../tests/fixtures/original-gallery.workspace"
+    ))
+    .unwrap();
     assert!(migrated);
     let mut ui = mounted();
     let report = ui.restore_workspace(&document).unwrap();
@@ -90,7 +91,7 @@ fn original_gallery_restores_into_the_new_catalogue() {
 
 #[test]
 fn visible_legacy_page_wins_when_categories_converge() {
-    let text = include_str!("../tests/fixtures/original-gallery.workspace").replace(
+    let text = include_str!("../../tests/fixtures/original-gallery.workspace").replace(
         "tabs selected=\"controls-category\"",
         "tabs selected=\"text-category\"",
     );
@@ -107,7 +108,7 @@ fn visible_legacy_page_wins_when_categories_converge() {
 
 #[test]
 fn legacy_migration_rejects_pages_outside_the_original_category() {
-    let original = include_str!("../tests/fixtures/original-gallery.workspace");
+    let original = include_str!("../../tests/fixtures/original-gallery.workspace");
     for key in ["workspace", "file-dialog"] {
         let selection = original.replace(
             "tabs selected=\"forms\"",

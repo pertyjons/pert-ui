@@ -3,7 +3,7 @@
 //! A window the platform reports hidden interrupts the check with that cause.
 //! A window minimized on Wayland can go unreported, so the probe also asks
 //! for a frame at the presentation rate for as long as it waits, and the
-//! [`watchdog`](crate::watchdog) interrupts the check when frames stop
+//! [`watchdog`](crate::checks::watchdog) interrupts the check when frames stop
 //! arriving for [`STALL_BOUND`]. A window that leaves the screen in the last
 //! moments of the wait can still pass: keep it there for the whole run.
 use pert_ui::component::*;
@@ -35,7 +35,7 @@ struct Finish {
     report: Rc<RefCell<Option<WorkspaceReport>>>,
     painted: Rc<Cell<bool>>,
     /// Tells the stall watchdog of each painted frame; absent without one.
-    beat: Option<crate::watchdog::Beat>,
+    beat: Option<crate::checks::watchdog::Beat>,
     interrupted: Rc<Cell<bool>>,
     until: Option<Duration>,
     notifier: Option<Notifier>,
@@ -207,7 +207,7 @@ fn difference(expected: &Workspace, actual: &Workspace) -> Option<String> {
     Some(parts.join(", "))
 }
 
-pub(super) fn run(save: bool, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn run(save: bool, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let expected = if save {
         None
     } else {
@@ -218,7 +218,7 @@ pub(super) fn run(save: bool, path: &Path) -> Result<(), Box<dyn std::error::Err
     let report = Rc::new(RefCell::new(None));
     let painted = Rc::new(Cell::new(false));
     let interrupted = Rc::new(Cell::new(false));
-    let (watchdog, beat) = crate::watchdog::for_probe(INTERRUPTED, STALL_BOUND)?;
+    let (watchdog, beat) = crate::checks::watchdog::for_probe(INTERRUPTED, STALL_BOUND)?;
     let probe = Finish {
         capture: capture.clone(),
         report: report.clone(),

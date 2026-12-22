@@ -5,29 +5,23 @@ mod brand;
 mod card;
 mod catalogue;
 #[cfg(feature = "native")]
+mod checks;
+#[cfg(feature = "native")]
 mod cli;
 mod code;
 mod gallery;
 mod history;
-#[cfg(feature = "native")]
-mod interaction_check;
 mod language;
 mod live;
 #[cfg(feature = "native")]
 mod multi_window;
 mod pages;
 mod samples;
-#[cfg(feature = "native")]
-mod screenshot;
 mod search;
 mod shell;
 #[cfg(all(test, feature = "native"))]
 mod tests;
-#[cfg(feature = "native")]
-mod watchdog;
 mod workspace;
-#[cfg(feature = "native")]
-mod workspace_check;
 
 use pert_ui::{Runtime, WidgetId};
 use std::{fmt, time::Duration};

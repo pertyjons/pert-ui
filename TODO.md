@@ -115,7 +115,7 @@ the [native evidence](docs/verification.md#native-evidence) record.
 
 ### macOS only
 
-- [ ] **NATIVE-04 (macOS)** 2026-10-08 `apps/gallery/src/interaction_check.rs`
+- [ ] **NATIVE-04 (macOS)** 2026-10-08 `apps/gallery/src/checks/interaction.rs`
   — Verification and review: on macOS 26.7, activating Finder during
   `--interaction-check` previously stalled for an unidentified cause. Since
   0.3.152 a probe whose window stops painting frames reports an

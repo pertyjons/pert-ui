@@ -23,7 +23,7 @@
 //! stay visible as far as the probe can tell. The run is then interrupted by
 //! the frames that stop arriving: a step whose action is followed by no
 //! painted frame within [`FRAME_DEADLINE`] reports an interruption, and so
-//! does the [`watchdog`](crate::watchdog) when the probe itself is no longer
+//! does the [`watchdog`](crate::checks::watchdog) when the probe itself is no longer
 //! served. A minimize also takes the window's focus, which can fail the step
 //! in progress before any deadline passes, so a failed step is held until
 //! [`CONFIRMING_FRAMES`] more frames are painted: a window that paints them
@@ -1478,7 +1478,7 @@ fn settle_suspect(message: &str, frames: u64, waited: Duration) -> Option<String
         return Some(message.to_owned());
     }
     (waited >= FRAME_DEADLINE).then(|| {
-        let cause = crate::watchdog::cause(FRAME_DEADLINE);
+        let cause = crate::checks::watchdog::cause(FRAME_DEADLINE);
         eprintln!("{INTERRUPTED} {cause}; the step in progress had failed: {message}");
         format!("{cause}; the step in progress had failed: {message}")
     })
@@ -1490,7 +1490,7 @@ struct Probe {
     progress: Rc<RefCell<Progress>>,
     painted: Rc<Cell<u64>>,
     /// Tells the stall watchdog of each painted frame; absent without one.
-    beat: Option<crate::watchdog::Beat>,
+    beat: Option<crate::checks::watchdog::Beat>,
     id: Rc<RefCell<Option<WidgetId>>>,
     /// The notifier requests event-phase delivery when an update deadline arrives.
     notifier: Rc<RefCell<Option<Notifier>>>,
@@ -1634,7 +1634,7 @@ fn step_once(
                 // The window stopped presenting without the platform
                 // reporting it hidden: an interruption, not a failed step.
                 return ensure(at.elapsed() < FRAME_DEADLINE, || {
-                    let cause = crate::watchdog::cause(FRAME_DEADLINE);
+                    let cause = crate::checks::watchdog::cause(FRAME_DEADLINE);
                     eprintln!("{INTERRUPTED} {cause}");
                     format!("{}: {cause}", step.name)
                 })
@@ -1654,7 +1654,7 @@ fn step_once(
 /// Opens the gallery natively and runs every step against it.
 /// Runs the check in a native window; `software` presents CPU frames instead
 /// of using the GPU.
-pub(super) fn run(software: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn run(software: bool) -> Result<(), Box<dyn std::error::Error>> {
     let progress = Rc::new(RefCell::new(Progress {
         steps: steps(),
         next: 0,
@@ -1666,7 +1666,7 @@ pub(super) fn run(software: bool) -> Result<(), Box<dyn std::error::Error>> {
     }));
     let painted = Rc::new(Cell::new(0));
     let id = Rc::new(RefCell::new(None));
-    let (watchdog, beat) = crate::watchdog::for_probe(INTERRUPTED, STALL_BOUND)?;
+    let (watchdog, beat) = crate::checks::watchdog::for_probe(INTERRUPTED, STALL_BOUND)?;
     let probe = Probe {
         progress: progress.clone(),
         painted: painted.clone(),

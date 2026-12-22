@@ -35,7 +35,7 @@
 //! restart check, with a pass that never noticed. The probes therefore also
 //! report a window that stops painting frames as an interruption, from a
 //! step's frame deadline or from a watchdog thread
-//! (`apps/gallery/src/watchdog.rs`), and this runner treats that line like a
+//! (`apps/gallery/src/checks/watchdog.rs`), and this runner treats that line like a
 //! hidden window. No minimized run has confirmed it yet, so a run on Wayland
 //! is evidence only when its windows stayed on screen for the whole run.
 //!
@@ -80,7 +80,7 @@ const CLIPBOARD: &str = "clipboard";
 const WORKSPACE_RESTART: &str = "pert-ui-gallery::workspace_restart";
 /// Name under which the gallery's interaction check is listed. The gallery
 /// drives named targets on its pages with injected input in a native window;
-/// see `apps/gallery/src/interaction_check.rs` for exactly what it covers.
+/// see `apps/gallery/src/checks/interaction.rs` for exactly what it covers.
 const INTERACTIONS: &str = "pert-ui-gallery::interaction_check";
 /// Name under which the same interaction check with software rendering
 /// (`--interaction-check --cpu`) is listed.

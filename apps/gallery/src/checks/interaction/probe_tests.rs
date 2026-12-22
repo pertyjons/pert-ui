@@ -53,6 +53,6 @@ fn a_failed_step_counts_only_once_the_window_painted_on() {
     );
     // No frames within the deadline: an interruption that names the step.
     let interrupted = settle_suspect("step: wrong", 1, FRAME_DEADLINE).unwrap();
-    assert!(interrupted.starts_with(&crate::watchdog::cause(FRAME_DEADLINE)));
+    assert!(interrupted.starts_with(&crate::checks::watchdog::cause(FRAME_DEADLINE)));
     assert!(interrupted.ends_with("step: wrong"));
 }

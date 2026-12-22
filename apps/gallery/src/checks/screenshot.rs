@@ -155,7 +155,7 @@ pub(crate) fn run(
     ui.flush(Duration::ZERO)?;
     let mut shown = root.clone();
     if page != "-" {
-        let target = crate::interaction_check::page(&ui, &root, page)?;
+        let target = crate::checks::interaction::page(&ui, &root, page)?;
         let outcome = ui.reveal(&target)?;
         if !outcome.is_revealed() {
             return Err(format!("page {page} could not be shown: {outcome:?}").into());
