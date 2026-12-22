@@ -21,7 +21,9 @@ to vertical blank interrupts on the Amiga. Undo the edit to restore the
 margin warnings. The gallery appends a simulated counter trace for scrolling.
 
 In **Property grid**, change the channel settings and watch the synthetic
-waveforms. Press Enter or leave the field to apply Voices and Offset. Drag
+waveforms. Use the power and eye icons in the preview corners to toggle
+processing and visibility. They share the grid values and accept keyboard
+focus. Press Enter or leave the field to apply Voices and Offset. Drag
 the divider between a label and its editor to resize both grids.
 Change the name to light the left corner dot by Check.
 Clear the field to light the right one too. The button stays in place.

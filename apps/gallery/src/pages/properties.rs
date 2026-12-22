@@ -186,16 +186,29 @@ pub(crate) fn property_grid(
         )
     })?;
     let preview = Column::new([
-        Label::new(name.map(|n| {
-            if n.trim().is_empty() {
-                "Unnamed channel".to_owned()
-            } else {
-                n.clone()
-            }
-        })?)
-        .style(TextStyle::Heading)
-        .overflow(TextOverflow::Ellipsis)
-        .key("preview-name"),
+        // Reserve both corners in the heading so neither action covers the
+        // drawing or competes with the other for pointer and keyboard input.
+        Row::new([
+            InlineToggle::new(enabled.clone(), "Process audio")
+                .icon(Icon::Power)
+                .key("preview-power"),
+            Label::new(name.map(|n| {
+                if n.trim().is_empty() {
+                    "Unnamed channel".to_owned()
+                } else {
+                    n.clone()
+                }
+            })?)
+            .style(TextStyle::Heading)
+            .overflow(TextOverflow::Ellipsis)
+            .key("preview-name")
+            .with_grow(1),
+            InlineToggle::new(visible.clone(), "Show channel in overview")
+                .icon(Icon::Visibility)
+                .key("preview-visible"),
+        ])
+        .align(Align::Center)
+        .key("preview-heading"),
         ChannelPreview {
             channel: source.get()?,
             source,
@@ -291,7 +304,7 @@ pub(crate) fn property_grid(
         [
             intro(
                 "property-grid-help",
-                "Press Enter to apply Voices and Offset. Drag either label divider to resize both grids, or focus a grid and use Left or Right. Escape cancels.",
+                "Toggle processing or visibility in the preview corners or in the grids. Press Enter to apply Voices and Offset. Resize both grids by dragging a divider or using Left or Right on a focused grid. Escape cancels.",
             ),
             Beside::new(
                 Element::new(

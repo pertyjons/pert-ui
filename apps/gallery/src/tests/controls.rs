@@ -1173,3 +1173,41 @@ fn the_amount_diagram_tracks_a_drag_and_cancellation_under_an_overlay() {
     click(&mut ui, &overlay);
     assert_eq!(text(&ui, "amount-effective-value"), ["0.0%"]);
 }
+
+#[test]
+fn preview_corner_actions_share_grid_values_and_keep_their_hit_areas() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "properties");
+    let page = page(&ui, &root, "properties");
+    let power = find(&ui, &page, "preview-power");
+    let eye = find(&ui, &page, "preview-visible");
+    let enabled = find(&ui, &page, "enabled-input");
+    let title = find(&ui, &page, "preview-name");
+    for width in [1208., 680.] {
+        ui.set_viewport(Viewport::new(width, 800., 1.25).unwrap())
+            .unwrap();
+        ui.reveal(&power).unwrap();
+        settle(&mut ui);
+        let bounds = |ui: &Runtime, id| ui.bounds(id).unwrap().unwrap();
+        let left = bounds(&ui, &power);
+        let right = bounds(&ui, &eye);
+        let name = bounds(&ui, &title);
+        assert!(left.x() + left.width() <= name.x());
+        assert!(name.x() + name.width() <= right.x());
+        let (x, y) = center_of(&ui, &power);
+        pointer_at(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+        pointer_at(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+        assert_eq!(text(&ui, "preview-summary"), ["Audio processing off"]);
+        press(&mut ui, KeyCode::Tab);
+        press(&mut ui, KeyCode::Enter);
+        assert_eq!(
+            text(&ui, "preview-summary"),
+            ["Turn on Visible to show this channel."]
+        );
+        assert_eq!(bounds(&ui, &power), left);
+        assert_eq!(bounds(&ui, &eye), right);
+        press(&mut ui, KeyCode::Enter);
+        click(&mut ui, &enabled);
+        assert!(text(&ui, "preview-summary")[0].contains("4 voices"));
+    }
+}
