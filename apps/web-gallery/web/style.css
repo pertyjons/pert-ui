@@ -61,17 +61,24 @@ body.embed .topbar {
 }
 
 .brand {
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.brand img {
+  display: block;
 }
 
 .brand-link {
   color: inherit;
   text-decoration: none;
+  opacity: 0.92;
+  transition: opacity 0.15s ease;
 }
 
 .brand-link:hover {
-  color: var(--accent);
+  opacity: 1;
 }
 
 .pill {
