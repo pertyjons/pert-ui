@@ -221,7 +221,7 @@ impl Viewport {
     ///
     /// [`UiZoom`](crate::UiZoom) leaves it unchanged, so the effective viewport
     /// read from `Runtime::viewport` or
-    /// [`DisplayList::viewport`] reports exactly the extent the host passed in. It
+    /// [`DisplayList::viewport`](crate::DisplayList::viewport) reports exactly the extent the host passed in. It
     /// is absent rather than reconstructed from `width * scale`, because that
     /// product can miss the integer extent by a fraction of a pixel.
     #[must_use]

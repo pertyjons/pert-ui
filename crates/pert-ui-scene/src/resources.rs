@@ -248,13 +248,13 @@ impl SceneResource for RasterImage {
 
 /// Opaque index into one owned display list's coverage resources.
 ///
-/// Resolve through [`DisplayList::mask`]. Equal coverage recorded several times in
+/// Resolve through [`DisplayList::mask`](crate::DisplayList::mask). Equal coverage recorded several times in
 /// one scene shares one ID, whichever allocation each use came from. Never persist
 /// an ID or reuse it in another scene.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct MaskId(pub(crate) usize);
 impl MaskId {
-    /// Position of the mask in [`DisplayList::masks`] of the scene that issued
+    /// Position of the mask in [`DisplayList::masks`](crate::DisplayList::masks) of the scene that issued
     /// this ID, for an adapter keeping per-resource data in a parallel table.
     #[must_use]
     pub const fn index(self) -> usize {
@@ -265,7 +265,7 @@ impl MaskId {
 /// Owned immutable row-major 8-bit mask, shared cheaply between scenes.
 ///
 /// Each byte is linear coverage from 0 to 255 by default. A draw command's
-/// [`MaskBlend`] determines how the filtered sample becomes alpha coverage.
+/// [`MaskBlend`](crate::MaskBlend) determines how the filtered sample becomes alpha coverage.
 /// No padding or color channels exist.
 /// Construction admits at most [`MaskImage::MAX_PIXELS`] pixels, computes a content key once in time linear
 /// in the pixel count, and clones share storage. Two masks are equal when their
