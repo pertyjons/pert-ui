@@ -1,21 +1,22 @@
 use super::*;
 
 fn opaque(red: f32, green: f32, blue: f32) -> OpaqueColor {
-    OpaqueColor::try_from(crate::drawing::const_linear_rgb(red, green, blue)).expect("opaque")
+    OpaqueColor::try_from(crate::painting::painter::const_linear_rgb(red, green, blue))
+        .expect("opaque")
 }
 
 /// Oklab's published reference for sRGB red, and white and black at the
 /// ends of the lightness axis.
 #[test]
 fn oklch_matches_reference_values_and_round_trips() {
-    let red = Lch::of(crate::drawing::const_linear_rgb(1.0, 0.0, 0.0));
+    let red = Lch::of(crate::painting::painter::const_linear_rgb(1.0, 0.0, 0.0));
     let (a, b) = (red.chroma * red.hue.cos(), red.chroma * red.hue.sin());
     assert!((red.lightness - 0.627_955).abs() < 1e-5, "{red:?}");
     assert!((a - 0.224_863).abs() < 1e-5 && (b - 0.125_846).abs() < 1e-5);
-    let white = Lch::of(crate::drawing::const_linear_rgb(1.0, 1.0, 1.0));
+    let white = Lch::of(crate::painting::painter::const_linear_rgb(1.0, 1.0, 1.0));
     assert!((white.lightness - 1.0).abs() < 1e-6 && white.chroma < 1e-6);
     assert_eq!(
-        Lch::of(crate::drawing::const_linear_rgb(0.0, 0.0, 0.0)).lightness,
+        Lch::of(crate::painting::painter::const_linear_rgb(0.0, 0.0, 0.0)).lightness,
         0.0
     );
     for color in [
@@ -23,7 +24,7 @@ fn oklch_matches_reference_values_and_round_trips() {
         [0.95, 0.48, 0.06],
         [0.018, 0.022, 0.032],
     ] {
-        let back = Lch::of(crate::drawing::const_linear_rgb(
+        let back = Lch::of(crate::painting::painter::const_linear_rgb(
             color[0], color[1], color[2],
         ))
         .to_linear();

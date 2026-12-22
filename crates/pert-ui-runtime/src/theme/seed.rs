@@ -6,8 +6,13 @@
 //! its built-in color's WCAG relative luminance, so every luminance contrast of
 //! the built-in palette holds for any seed.
 
-use super::{COLOR_ROLE_COUNT, COLOR_ROLES, COLOR_SOURCES, ColorRole, Source, ThemeMode};
-use crate::{Color, OpaqueColor};
+use crate::{
+    Color, OpaqueColor,
+    theme::{
+        metrics::ThemeMode,
+        palette::{COLOR_ROLE_COUNT, COLOR_ROLES, COLOR_SOURCES, ColorRole, Source},
+    },
+};
 
 /// How a role is generated from the seeds.
 #[derive(Clone, Copy, PartialEq)]
@@ -71,7 +76,7 @@ const GAMUT_TOLERANCE: f64 = 1e-9;
 /// read, since a palette resolves followers through their source. A role the
 /// solve could not place keeps its built-in value; the solve accepts gray at
 /// any luminance, so this fallback is not expected to occur.
-pub(super) fn generate(
+pub(crate) fn generate(
     mode: ThemeMode,
     primary: OpaqueColor,
     secondary: Option<OpaqueColor>,
@@ -223,7 +228,7 @@ impl Lch {
         Self::from_linear([red, green, blue])
     }
     fn from_linear([red, green, blue]: [f64; 3]) -> Self {
-        let [lightness, a, b] = crate::theme_paint::oklab_from_linear([red, green, blue]);
+        let [lightness, a, b] = crate::theme::paint::oklab_from_linear([red, green, blue]);
         Self {
             lightness,
             chroma: a.hypot(b),

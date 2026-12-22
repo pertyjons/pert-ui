@@ -1,8 +1,8 @@
 //! Capturing and restoring the workspace arrangement of a mounted tree.
 use super::*;
-use crate::layout::Addressing;
 use crate::{
     IgnoredEntry, ViewState, Workspace, WorkspacePath, WorkspaceReport, WorkspaceSettings,
+    layout::Addressing,
 };
 
 /// The mounted addresses a capture or restore works with.

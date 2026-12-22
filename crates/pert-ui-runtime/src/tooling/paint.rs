@@ -377,7 +377,7 @@ mod wire {
         }
     }
 
-    pub(super) mod stops {
+    pub(crate) mod stops {
         use super::*;
         type Stop = (core::primitive::f32, [core::primitive::f32; 4]);
         #[derive(Deserialize, Serialize)]

@@ -1,7 +1,6 @@
 //! Anchored presentation retains logical ownership while lifting drawing and hit order.
 use super::*;
-use crate::layout::rect;
-use crate::{Point, Rect, Size};
+use crate::{Point, Rect, Size, layout::rect};
 
 /// Presentation and input policy for an owner's promoted child subtree.
 ///

@@ -162,7 +162,7 @@ impl ThemeSource {
                 let mut lab = oklab_from_linear([r, g, b].map(f64::from)).map(|v| v as f32);
                 lab[0] = (lab[0] + amount).clamp(0., 1.);
                 let [r, g, b] = linear_from_oklab(lab);
-                crate::drawing::const_linear_rgba(r, g, b, a)
+                crate::painting::painter::const_linear_rgba(r, g, b, a)
             }
         }
     }

@@ -60,7 +60,7 @@ pub(crate) struct Shared {
     pub(super) drag_lost: Cell<bool>,
     /// Prevents terminal callbacks from admitting another drag during teardown.
     pub(super) shutting_down: Cell<bool>,
-    pub(super) history: RefCell<crate::diagnostics::History>,
+    pub(super) history: RefCell<crate::tooling::diagnostics::History>,
     pub(super) overlay: Cell<crate::DebugOverlay>,
     pub(super) motion: Cell<settings::MotionPreference>,
     pub(super) text_rendering: Cell<settings::TextRenderingMode>,
@@ -70,7 +70,7 @@ pub(crate) struct Shared {
     pub(super) motion_subscribers: RefCell<Vec<Weak<Node>>>,
     /// The installed table of library strings.
     pub(crate) strings: RefCell<crate::UiStrings>,
-    pub(crate) profiler: crate::profiling::Profiler,
+    pub(crate) profiler: crate::tooling::profiling::Profiler,
     pub(super) phase: Cell<Phase>,
     pub(super) closed: Cell<bool>,
     pub(crate) now: Cell<Duration>,
@@ -82,22 +82,23 @@ pub(crate) struct Shared {
     pub(super) stretched: RefCell<Vec<Weak<Node>>>,
     pub(super) text: Rc<crate::text::TextCache>,
     pub(super) clipboard: RefCell<Option<Box<dyn crate::Clipboard>>>,
-    pub(super) sources: RefCell<Vec<Weak<dyn crate::live_source::Drainable>>>,
-    pub(super) active_sources: RefCell<BTreeMap<usize, Weak<dyn crate::live_source::Drainable>>>,
+    pub(super) sources: RefCell<Vec<Weak<dyn crate::live_data::series::Drainable>>>,
+    pub(super) active_sources:
+        RefCell<BTreeMap<usize, Weak<dyn crate::live_data::series::Drainable>>>,
     pub(super) source_visibility_dirty: Cell<bool>,
     pub(super) source_serial: Cell<u64>,
-    pub(crate) wake: crate::live_source::Wake,
+    pub(crate) wake: crate::live_data::series::Wake,
     /// A wake the application service took while a shown root waited to
     /// flush: live sources drain in that root's flush, so the wake is kept
     /// for it instead of being lost.
     pub(super) source_wake_carry: Cell<bool>,
     /// Mailboxes from other threads, delivered at the start of each flush and
     /// in the application service.
-    pub(super) mailboxes: RefCell<Vec<Weak<dyn crate::mailbox::Deliverable>>>,
+    pub(super) mailboxes: RefCell<Vec<Weak<dyn crate::live_data::mailbox::Deliverable>>>,
     /// Set while mailbox handlers run, so a flush nested in one delivers no
     /// further values and never reborrows a running handler.
     pub(super) mailbox_dispatching: Cell<bool>,
-    pub(super) inspection_services: RefCell<Vec<Weak<crate::inspection_service::ServiceInner>>>,
+    pub(super) inspection_services: RefCell<Vec<Weak<crate::tooling::service::ServiceInner>>>,
     /// Depth of answering boundaries in progress: an outermost `flush` or
     /// `flush_windows`. Everything nested inside one, including the
     /// `flush_windows` a queued command runs before its action, answers
@@ -149,11 +150,11 @@ impl Shared {
             window.scene_dirty.set(true);
         }
     }
-    pub(crate) fn activate_source(&self, source: Weak<dyn crate::live_source::Drainable>) {
+    pub(crate) fn activate_source(&self, source: Weak<dyn crate::live_data::series::Drainable>) {
         let key = source.as_ptr() as *const () as usize;
         self.active_sources.borrow_mut().insert(key, source);
     }
-    fn scheduled_sources(&self) -> Vec<Rc<dyn crate::live_source::Drainable>> {
+    fn scheduled_sources(&self) -> Vec<Rc<dyn crate::live_data::series::Drainable>> {
         if self.source_visibility_dirty.replace(false) {
             for source in self.sources.borrow().iter() {
                 self.activate_source(source.clone());
@@ -205,7 +206,7 @@ impl Shared {
             Err(RuntimeError::UpdateLimit)
         }
     }
-    pub(crate) fn register_source(&self, source: Weak<dyn crate::live_source::Drainable>) {
+    pub(crate) fn register_source(&self, source: Weak<dyn crate::live_data::series::Drainable>) {
         let mut sources = self.sources.borrow_mut();
         sources.retain(|weak| weak.strong_count() > 0);
         sources.push(source);
@@ -254,7 +255,7 @@ impl Shared {
             services.retain(|weak| weak.strong_count() > 0);
             services.iter().filter_map(Weak::upgrade).collect()
         };
-        crate::inspection_service::answer(&services, runtime, flush_error);
+        crate::tooling::service::answer(&services, runtime, flush_error);
     }
     /// The earliest drain any active source needs, or `now` when a wake is
     /// pending or a source has a visible subscriber but is not yet active.

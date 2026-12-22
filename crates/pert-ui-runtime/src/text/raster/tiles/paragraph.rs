@@ -1,10 +1,10 @@
 //! Reusable paragraph shaping and viewport-local coverage.
 use super::{Admission, Bounds, LruCache, Outline, Outlines, SIDE, Shape, Vector, marker, rounded};
-use crate::text::{Key, RasterSignature, TextBrush, TextRequest, TextService, effective_scale};
 use crate::{
     Color, DrawError, MaskBlend, MaskImage, Painter, Point, QuarterTurn, Rect, RuntimeError,
     SelectionExtension, Size, TextEditError, TextError, TextLayout, TextMovement,
     TextRenderingMode, TextSelection,
+    text::{Key, RasterSignature, TextBrush, TextRequest, TextService, effective_scale},
 };
 use std::sync::Arc;
 

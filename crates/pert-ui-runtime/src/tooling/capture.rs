@@ -15,8 +15,9 @@
 //!
 //! [`docs/contracts.md`]: https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md
 
-use crate::host::HostIntegration;
-use crate::{CaptureRenderError, DisplayList, FrameError, FrameImage, Runtime};
+use crate::{
+    CaptureRenderError, DisplayList, FrameError, FrameImage, Runtime, host::HostIntegration,
+};
 use pert_ui_scene::CaptureHost;
 use std::time::Duration;
 

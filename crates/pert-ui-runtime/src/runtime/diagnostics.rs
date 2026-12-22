@@ -8,7 +8,7 @@ impl Runtime {
         &self,
         id: &WidgetId,
         operation: crate::ProfileOperation,
-    ) -> Option<crate::profiling::Span> {
+    ) -> Option<crate::tooling::profiling::Span> {
         if let Some(entry) = self.entries.get(&id.0.serial)
             && Rc::ptr_eq(&entry.node, &id.0)
         {

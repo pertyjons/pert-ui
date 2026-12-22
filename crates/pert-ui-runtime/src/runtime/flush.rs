@@ -650,7 +650,7 @@ impl Runtime {
                 let measured_height = entry.node.measured_height();
                 self.validator.update(
                     serial,
-                    crate::validation::development::NodeData {
+                    crate::tooling::validation::development::NodeData {
                         measured_height,
                         measured_width: entry.node.measured_width(),
                         slot: entry.node.slot_extent(),

@@ -405,7 +405,7 @@ impl UpdateContext {
         }
         let _ = self.read_kind(
             &source.revision_signal().read_only(),
-            crate::live_source::READ_KIND,
+            crate::live_data::series::READ_KIND,
         )?;
         source.activate();
         source.with_window(f)

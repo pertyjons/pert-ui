@@ -106,7 +106,7 @@ pub struct Painter {
     pub(crate) physical_origin: [f64; 2],
     pub(crate) physical_scale: f64,
     pub(crate) text: std::rc::Rc<crate::text::TextCache>,
-    pub(crate) profiler: crate::profiling::Profiler,
+    pub(crate) profiler: crate::tooling::profiling::Profiler,
     pub(crate) focus_within: bool,
     pub(crate) view_scale: f32,
     pub(crate) window_scale: f64,
@@ -115,7 +115,7 @@ pub struct Painter {
     pub(crate) metric_roles: std::cell::Cell<u64>,
     /// Whether this drawing read the window extent through [`Self::viewport`].
     pub(crate) viewport_read: std::cell::Cell<bool>,
-    pub(crate) paints: std::rc::Rc<Vec<(crate::ThemePaint, crate::theme_paint::Resolved)>>,
+    pub(crate) paints: std::rc::Rc<Vec<(crate::ThemePaint, crate::theme::paint::Resolved)>>,
     pub(crate) paint_roles: std::cell::Cell<u64>,
     pub(crate) palette: crate::Palette,
     pub(crate) roles: std::cell::Cell<u64>,

@@ -1,6 +1,5 @@
 use super::{HelpSide, place_help};
-use crate::layout::rect;
-use crate::{Point, Rect, Size};
+use crate::{Point, Rect, Size, layout::rect};
 
 fn size(w: f32, h: f32) -> Size {
     Size::new(w, h).unwrap()

@@ -7,7 +7,7 @@ error[E0277]: `String` cannot be an `Each` item
   = help: the trait `EachItem` is not implemented for `String`
   = note: return the component itself, such as `Label::new(text)`, or an `Element` for items of different component types
 help: the trait `EachItem` is implemented for `pert_ui::Element`
- --> $WORKSPACE/crates/pert-ui-runtime/src/layout.rs
+ --> $WORKSPACE/crates/pert-ui-runtime/src/layout/element.rs
   |
   | impl EachItem for Element {}
   | ^^^^^^^^^^^^^^^^^^^^^^^^^

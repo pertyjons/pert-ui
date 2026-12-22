@@ -97,7 +97,7 @@ check_allowlist \
     '2.0 * $C.metric(MetricRole::ControlPaddingY)' \
     '$C.metric(MetricRole::ControlPaddingY) * 2.0' \
     -- \
-    "$runtime_src/control_box.rs" \
+    "$runtime_src/painting/control_box.rs" \
     "$widgets_src/select.rs"
 
 # 2. No new direct FocusRing references outside the shared focus primitives,
@@ -107,8 +107,8 @@ check_allowlist \
     'ColorRole::FocusRing' \
     'crate::ColorRole::FocusRing' \
     -- \
-    "$runtime_src/shapes.rs" \
-    "$runtime_src/shapes/tests.rs" \
+    "$runtime_src/painting/shapes.rs" \
+    "$runtime_src/painting/shapes/tests.rs" \
     "$widgets_src/choice_controls.rs" \
     "$widgets_src/controls.rs" \
     "$widgets_src/link.rs" \
@@ -118,7 +118,7 @@ check_allowlist \
     "$widgets_src/split.rs" \
     "$widgets_src/tool_windows/divider.rs" \
     "$widgets_src/property_grid.rs" \
-    "$runtime_src/runtime/theme.rs"
+    "$runtime_src/theme/palette.rs"
 
 # Inner contrast strokes are opt-in artwork. Shared controls and examples
 # must never add one, even when the background resembles the focus color.
@@ -140,7 +140,7 @@ check_allowlist \
     'ColorRole::OnButton' \
     'crate::ColorRole::OnButton' \
     -- \
-    "$runtime_src/control_box.rs" \
+    "$runtime_src/painting/control_box.rs" \
     "$widgets_src/controls.rs" \
     "$widgets_src/notifications.rs" \
     "$widgets_src/select.rs" \
@@ -148,7 +148,7 @@ check_allowlist \
     "$widgets_src/text_fields.rs" \
     "$widgets_src/text_fields/search.rs" \
     "$widgets_src/text_fields/inline.rs" \
-    "$runtime_src/runtime/theme.rs"
+    "$runtime_src/theme/palette.rs"
 
 # 4. No new ad-hoc Shadow::new(...) elevation literals in runtime/widget components
 #    outside Shadow's own definition module (`Shadow::POPUP`/`DIALOG`) and its tests.

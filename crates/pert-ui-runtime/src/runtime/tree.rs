@@ -1,6 +1,7 @@
 use super::*;
-use crate::layout::rect;
-use crate::{ArrangeContext, Constraints, Element, LayoutError, MeasureContext, Rect, Size};
+use crate::{
+    ArrangeContext, Constraints, Element, LayoutError, MeasureContext, Rect, Size, layout::rect,
+};
 
 /// One arranged component, applied to its node only when the whole pass succeeded.
 struct Staged {

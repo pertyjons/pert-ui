@@ -4,7 +4,7 @@ struct Source {
     checks: Cell<usize>,
     serviced: Cell<usize>,
 }
-impl crate::live_source::Drainable for Source {
+impl crate::live_data::series::Drainable for Source {
     fn eligible(&self) -> bool {
         self.checks.set(self.checks.get() + 1);
         self.eligible.get()
@@ -30,8 +30,9 @@ fn ordinary_flushes_do_not_scan_dormant_source_registry() {
                 checks: Cell::new(0),
                 serviced: Cell::new(0),
             });
-            ui.shared
-                .register_source(Rc::downgrade(&source) as Weak<dyn crate::live_source::Drainable>);
+            ui.shared.register_source(
+                Rc::downgrade(&source) as Weak<dyn crate::live_data::series::Drainable>
+            );
             source
         })
         .collect();

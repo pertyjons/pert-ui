@@ -1,4 +1,12 @@
-use super::*;
+use crate::{
+    Color, PaintRole,
+    runtime::RuntimeError,
+    theme::{
+        metrics::ThemeMode,
+        palette::{COLOR_ROLES, ColorRole},
+    },
+};
+use std::rc::Rc;
 
 /// A failed paint leaves what the component reads as the last successful
 /// one recorded it, for both kinds of role and both paint callbacks.

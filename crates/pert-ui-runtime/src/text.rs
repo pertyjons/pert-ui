@@ -6,15 +6,19 @@ mod decorations;
 mod discovery;
 #[cfg(test)]
 mod discovery_tests;
+pub(crate) mod editor_session;
 mod error;
 mod fallback;
 mod fit;
 pub(crate) mod fonts;
 mod format;
 mod icons;
+pub(crate) mod input;
 mod layout;
 mod prepared;
 mod raster;
+pub(crate) mod selection;
+pub(crate) mod source;
 pub use discovery::{
     DiscoveredFamily, FallbackDiscovery, FontDiscovery, FontDiscoveryError, FontDiscoveryRequest,
 };

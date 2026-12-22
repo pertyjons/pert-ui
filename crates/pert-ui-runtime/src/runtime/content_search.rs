@@ -1,10 +1,9 @@
 //! Content search over mounted semantics and collection rows, and jumping to
 //! a hit.
 use super::*;
-use crate::content_search::RowScan;
 use crate::{
     ContentField, ContentHit, ContentJump, ContentQuery, ContentSearch, ContentSearchError,
-    ContentStep, ContentTarget, ListRevealStatus, SemanticValue,
+    ContentStep, ContentTarget, ListRevealStatus, SemanticValue, content_search::RowScan,
 };
 
 impl Runtime {

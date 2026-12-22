@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    ViewState, Workspace, WorkspacePath, WorkspaceSettings, WorkspaceValue,
+    error::{RestoreRejection, WorkspaceError},
+    format::malformed,
+};
 
 fn path(segments: &[&str]) -> WorkspacePath {
     WorkspacePath::new(segments.iter().copied()).expect("valid path")

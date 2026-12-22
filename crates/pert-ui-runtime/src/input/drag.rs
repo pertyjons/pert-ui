@@ -203,7 +203,7 @@ impl DragPreview {
     /// Default isolated group opacity (`0.85`) applied to a drag preview so
     /// targets underneath remain visible without double-blending overlapping
     /// preview elements. Override with [`Self::opacity`].
-    pub const DEFAULT_OPACITY: crate::Opacity = crate::drawing::const_opacity(0.85);
+    pub const DEFAULT_OPACITY: crate::Opacity = crate::painting::painter::const_opacity(0.85);
 
     /// No preview.
     pub fn none() -> Self {

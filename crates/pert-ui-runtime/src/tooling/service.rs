@@ -394,7 +394,7 @@ pub struct QueryResult {
     /// [`InspectionSnapshot::SCHEMA_VERSION`].
     #[cfg_attr(
         feature = "serde",
-        serde(deserialize_with = "crate::diagnostics::current_schema")
+        serde(deserialize_with = "crate::tooling::diagnostics::current_schema")
     )]
     pub schema_version: u32,
     /// The runtime clock at capture.

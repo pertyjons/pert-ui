@@ -1,9 +1,8 @@
 use super::*;
 use crate::{
-    ColorRole, Component, Constraints, DrawCommand, MeasureContext, Palette, RuntimeError, Size,
-    UpdateContext, Viewport,
+    ColorRole, Component, Constraints, DrawCommand, FrameMapping, Inner, MeasureContext, Palette,
+    PreparedShape, RuntimeError, ShapeParameters, Size, UpdateContext, Viewport,
 };
-use crate::{FrameMapping, Inner, PreparedShape, ShapeParameters};
 use std::time::Duration;
 
 struct FocusRingScene;

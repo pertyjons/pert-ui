@@ -35,9 +35,13 @@ macro_rules! description_debug {
 }
 
 mod error;
+mod input;
+mod live_data;
+mod painting;
+mod theme;
+mod tooling;
 pub use error::{ApplicationError, ChoiceError, NumberInputError};
-mod conformance;
-pub use conformance::{Redescribed, RedescriptionError, check_redescription, redescribe};
+pub use tooling::conformance::{Redescribed, RedescriptionError, check_redescription, redescribe};
 mod workspace;
 pub use pert_ui_scene::{
     ArcGeometry, Border, Boundary, CaptureRenderError, Color, Corner, CornerKind, CornerPosition,
@@ -53,30 +57,30 @@ pub use pert_ui_scene::{
     StrokeSegment, StrokeStyle, Transform2D, TranslucentColorError, TriangleGeometry, UiZoom,
     VectorGeometry, VectorId, VectorRasterizer, VectorStyle, ViewScale, ViewTransform, Viewport,
 };
+pub use text::editor_session::{
+    EditorAttachment, EditorCompletion, EditorOutcome, EditorSession, EditorStart, EditorTrigger,
+};
 pub use workspace::{
     IgnoredEntry, RestoreRejection, ViewState, Workspace, WorkspaceError, WorkspacePath,
     WorkspaceReport, WorkspaceSettings, WorkspaceValue,
 };
-mod editor_session;
-pub use editor_session::{
-    EditorAttachment, EditorCompletion, EditorOutcome, EditorSession, EditorStart, EditorTrigger,
-};
-mod activation;
-mod control_box;
 mod strings;
 pub use strings::{StringRole, UiMessage, UiStringError, UiStrings};
 mod content_search;
-pub use activation::ActivationState;
 pub use content_search::{
     ContentField, ContentHit, ContentJump, ContentQuery, ContentRows, ContentSearch,
     ContentSearchError, ContentStep, ContentTarget, PendingJump,
 };
-pub use control_box::{ControlBox, ControlBoxKind, ControlState, MetricSource};
+pub use input::activation::ActivationState;
+pub use painting::control_box::{ControlBox, ControlBoxKind, ControlState, MetricSource};
 mod tables;
 mod text;
-mod text_input;
-mod text_selection;
 pub use runtime::fonts::{FontManager, IconManager};
+pub use text::input::{
+    Clipboard, ClipboardError, TextCommand, TextCommandOutcome, TextEditError, TextInputState,
+    TextPreedit,
+};
+pub use text::selection::{CaretAffinity, SelectionExtension, TextMovement, TextSelection};
 pub use text::{
     DiscoveredFamily, FallbackDiscovery, FittedText, FontData, FontDiscovery, FontDiscoveryError,
     FontDiscoveryRequest, FontError, FontFamilyId, FontId, FontRole, FontSource, FontStyle,
@@ -84,57 +88,35 @@ pub use text::{
     RichText, TextColor, TextError, TextFormat, TextLayout, TextLimit, TextOverflow, TextSpan,
     TextStyle,
 };
-pub use text_input::{
-    Clipboard, ClipboardError, TextCommand, TextCommandOutcome, TextEditError, TextInputState,
-    TextPreedit,
-};
-pub use text_selection::{CaretAffinity, SelectionExtension, TextMovement, TextSelection};
 mod layout;
 pub use layout::{
     ArrangeContext, Constraints, EachItem, Element, IntoElement, LayoutError, MeasureContext,
     Orientation, RowItem, SizeLimits,
 };
-mod async_source;
-mod geometry;
-mod shapes;
-pub use async_source::{RequestTicket, RequestTracker, TicketStatus};
-mod drawing;
-mod inspection_paint;
-pub use inspection_paint::{InspectedRamp, PaintInspection};
-mod theme_paint;
-pub use drawing::{DrawError, Painter};
-pub use theme_paint::{
+pub use live_data::requests::{RequestTicket, RequestTracker, TicketStatus};
+pub use painting::painter::{DrawError, Painter};
+pub use theme::paint::{
     PaintGroup, PaintRole, ThemeCoord, ThemePaint, ThemePaintError, ThemePaintGeometry, ThemePoint,
     ThemeSource, ThemeSourceKind,
 };
-mod capture;
-pub use capture::{Capture, CaptureError, CaptureJob, CaptureRequest, CaptureTarget};
-mod diagnostics;
-mod inspection_service;
-pub use inspection_service::{
+pub use tooling::capture::{Capture, CaptureError, CaptureJob, CaptureRequest, CaptureTarget};
+pub use tooling::paint::{InspectedRamp, PaintInspection};
+pub use tooling::service::{
     Depth, Detail, DiagnosticCommand, EventHistory, InspectionClient, InspectionQuery,
     InspectionReply, InspectionService, Pending, QueryResult, RequestError, Selector, WaitError,
 };
-mod profiling;
 #[cfg(feature = "serde")]
 mod serde_float;
-pub use profiling::{ProfileOperation, ProfileSample, ProfileSnapshot, ProfileStats};
-mod drag;
-mod input;
-mod live_source;
-mod mailbox;
-pub use drag::{
+pub use input::click::ClickCounter;
+pub use input::drag::{
     DRAG_THRESHOLD, DragEvent, DragInspection, DragOutcome, DragPayload, DragPhase, DragPreview,
     DragRole, DropOperation, DropOperations, DropResponse,
 };
-mod pointer_gesture;
-pub use pointer_gesture::{DragStep, DragTracker};
-mod click;
-pub use click::ClickCounter;
-mod pointer;
-pub use pointer::{
+pub use input::gesture::{DragStep, DragTracker};
+pub use input::pointer::{
     CursorIcon, InputOutcome, Magnification, PointerButton, PointerEvent, PointerKind,
 };
+pub use tooling::profiling::{ProfileOperation, ProfileSample, ProfileSnapshot, ProfileStats};
 mod parameter_binding;
 pub use parameter_binding::remote::{
     AuthorityReceipt, AuthorityResponse, AuthorityStatus, RemoteCommit, RemoteHost,
@@ -164,13 +146,11 @@ pub use runtime::tasks::{ShownTaskReceipt, TaskReceipt, TaskStatus};
 mod permission;
 mod transition;
 pub use permission::Permission;
+pub use text::source::TextSource;
 pub use transition::{Easing, Transition};
-mod text_source;
-pub use text_source::TextSource;
 mod signal;
-mod validation;
 
-pub use validation::{
+pub use tooling::validation::{
     CollectionExtent, OverlapPolicy, ShortcutBinding, ShortcutScope, ValidationCode,
     ValidationHints, ValidationIssue, ValidationMarker, ValidationReport, ValidationSeverity,
 };
@@ -182,29 +162,29 @@ pub use parameter_binding::{
     TerminalEvent,
 };
 
-pub use diagnostics::{
-    BorderInspection, BoxModelInspection, ComponentDetails, ComponentInspection, DebugMode,
-    DebugOverlay, EventKind, EventRecord, EventStatus, InspectValue, InspectionSnapshot,
-    ParameterInspection, SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics,
-    WindowInspection,
-};
-pub use input::{
+pub use input::keyboard::{
     FocusDirection, KeyAction, KeyCode, KeyEvent, KeyTransition, KeyboardState, Modifiers,
 };
-pub use live_source::{
+pub use live_data::mailbox::{Mailbox, SendError, UiSender};
+pub use live_data::series::{
     Delivery, Freshness, LiveWaker, SeriesSource, SourceInspection, Telemetry, WakeError,
 };
-pub use mailbox::{Mailbox, SendError, UiSender};
 pub use runtime::settings::{MotionPreference, TextRenderingMode, UiSettings};
-pub use runtime::theme::{
-    ColorRole, Density, MetricRole, Palette, Spacing, ThemeManager, ThemeMetrics, ThemeMode,
-};
+pub use runtime::theme::ThemeManager;
 pub use runtime::{
     ChildInfo, Component, EventContext, FailurePhase, FailureSite, FlushReport, Invalidation,
     Runtime, RuntimeError, UpdateContext, WeakWidgetId, WidgetId,
 };
 pub use signal::{
     CombineInput, CombineInputs, DescribeContext, ReadSignal, ReceiptStatus, Signal, StateOwner,
+};
+pub use theme::metrics::{Density, MetricRole, Spacing, ThemeMetrics, ThemeMode};
+pub use theme::palette::{ColorRole, Palette};
+pub use tooling::diagnostics::{
+    BorderInspection, BoxModelInspection, ComponentDetails, ComponentInspection, DebugMode,
+    DebugOverlay, EventKind, EventRecord, EventStatus, InspectValue, InspectionSnapshot,
+    ParameterInspection, SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics,
+    WindowInspection,
 };
 
 #[doc(inline)]
