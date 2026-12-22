@@ -593,7 +593,7 @@ pub fn pert_ui_widgets::parameter::DragFace::rectangular_height(&self, pert_ui_r
 pub fn pert_ui_widgets::parameter::DragFace::reset_on_double_click(&self) -> bool
 pub fn pert_ui_widgets::parameter::DragFace::side(&self, pert_ui_runtime::theme::metrics::Density) -> pert_ui_scene::primitives::Length
 pub fn pert_ui_widgets::parameter::DragFace::travel(&self, pert_ui_runtime::theme::metrics::Density) -> pert_ui_scene::primitives::Length
-pub trait pert_ui_widgets::parameter::DragValue: pert_ui_widgets::numeric_controls::numeric::Numeric
+pub trait pert_ui_widgets::parameter::DragValue: pert_ui_widgets::controls::numeric_controls::numeric::Numeric
 impl pert_ui_widgets::DragValue for f32
 impl pert_ui_widgets::DragValue for i64
 pub mod pert_ui_widgets::prelude
@@ -12137,7 +12137,7 @@ pub fn pert_ui_widgets::DragFace::rectangular_height(&self, pert_ui_runtime::the
 pub fn pert_ui_widgets::DragFace::reset_on_double_click(&self) -> bool
 pub fn pert_ui_widgets::DragFace::side(&self, pert_ui_runtime::theme::metrics::Density) -> pert_ui_scene::primitives::Length
 pub fn pert_ui_widgets::DragFace::travel(&self, pert_ui_runtime::theme::metrics::Density) -> pert_ui_scene::primitives::Length
-pub trait pert_ui_widgets::DragValue: pert_ui_widgets::numeric_controls::numeric::Numeric
+pub trait pert_ui_widgets::DragValue: pert_ui_widgets::controls::numeric_controls::numeric::Numeric
 impl pert_ui_widgets::DragValue for f32
 impl pert_ui_widgets::DragValue for i64
 pub trait pert_ui_widgets::ListItems

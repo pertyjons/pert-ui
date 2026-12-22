@@ -32,9 +32,10 @@ Package boundaries stay as they are until slice 7. File names below may be adjus
    - 3b: modules are grouped under `theme/`, `painting/`, `input/`, `text/`, `layout/`, `live_data/`, `tooling/` and `workspace/`. `live` and `inspection` are public modules, so the groups are named `live_data` and `tooling`; `parameter_binding` already was one group and keeps its name.
    - Metrics and palettes left `runtime/theme.rs` for `theme/`, and path drawing is in `painting/paths.rs`. `layout`, `workspace` and `diagnostics` were divided by responsibility.
    - `docs/internals.md` describes where domain types and their `impl Runtime` files live. One cycle of 15 groups remains. It is real: `Runtime`, `Component`, `Element`, `Painter` and text preparation name each other in public signatures.
-4. **Widgets.** First move shared focus, frame, caption, key and binding helpers to `shared/`, to break the 12-module cycle.
-   - Then split `controls`, `text_fields`, `table`, `virtual_list` and `select` by responsibility.
-   - Then group modules: `layout/`, `controls/`, `text/`, `collections/`, `overlays/`, `windows/`, `files/`.
+4. **Widgets (done, 0.3.188).** Shared focus, frame, caption, key and surface helpers moved to `shared/`.
+   - `option_list`, `choice`, `list_source` and `filtering` became modules of their own. No module cycle remains, where there had been one of 12 modules and two of 3.
+   - `controls` became `label` and `button`, and `containers` became `container`, `flow` and `grid`. `text_fields`, `table`, `virtual_list`, `select` and `choice_controls` were divided by responsibility.
+   - Modules are grouped under `layout/`, `controls/`, `text/`, `collections/`, `overlays/`, `windows/`, `navigation/` and `files/`.
 5. **Test names.** Move `audit_*` and `sweep_*` in `crates/pert-ui/tests/` to the area they cover and name them by behavior. Rename `foundation/foundation.rs`.
 6. **Gallery.** Gather check, screenshot and watchdog modules under `checks/`; split `tests/teaching/recipes.rs` by topic.
 7. **Package decisions.** Evaluate `pert-ui-files` (file browser and dialog), then `pert-ui-text`. Each needs maintainer approval and its own plan.
