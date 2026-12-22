@@ -813,7 +813,7 @@ enum FrameShape {
     Tall,
 }
 
-pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
+pub(crate) fn images(ui: &Runtime) -> Result<Element, crate::GalleryError> {
     // A captioned image in a fixed box, so the three fits can be compared.
     let framed = |key: &str, caption: &str, image: Image| {
         Element::new(
@@ -1069,7 +1069,7 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
     ]))
 }
 
-pub(crate) fn vector_shapes() -> Result<Element, AppError> {
+pub(crate) fn vector_shapes() -> Result<Element, crate::GalleryError> {
     let drop = Shadow::new(Length::new(3.0)?).with_offset(Point::new(2.0, 2.0)?);
     let drop_color = Color::from_linear(0.0, 0.0, 0.0, 0.6)?;
     let hard = Shadow::new(Length::new(0.0)?).with_offset(Point::new(2.0, 2.0)?);

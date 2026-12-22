@@ -38,7 +38,7 @@ impl Component for ToolbarPreview {
     }
 }
 
-fn inline_section(ui: &mut Runtime, id: ParameterId) -> Result<Element, AppError> {
+fn inline_section(ui: &mut Runtime, id: ParameterId) -> Result<Element, crate::GalleryError> {
     let count = ui.signal(8_i64);
     let time = ui.signal(0.0009_f64);
     let (glide, host) = ui.parameter(id, ParameterSpec::new("Glide", 0.0, 2.0, 0.9)?)?;
@@ -133,7 +133,7 @@ pub(crate) fn toolbar_page(
     ui: &mut Runtime,
     glide: ParameterId,
     strip_ids: [ParameterId; 3],
-) -> Result<Element, AppError> {
+) -> Result<Element, crate::GalleryError> {
     let playing = ui.signal(false);
     let armed = ui.signal(false);
     let looping = ui.signal(true);
@@ -412,7 +412,7 @@ pub(crate) fn toolbar_page(
     ]))
 }
 
-fn channel_strip(ui: &mut Runtime, ids: [ParameterId; 3]) -> Result<Element, AppError> {
+fn channel_strip(ui: &mut Runtime, ids: [ParameterId; 3]) -> Result<Element, crate::GalleryError> {
     let [pan_id, send_id, level_id] = ids;
     let (pan, pan_host) = ui.parameter(pan_id, ParameterSpec::new("Pan", -1.0, 1.0, 0.0)?)?;
     let (send, send_host) = ui.parameter(send_id, ParameterSpec::new("Send", 0.0, 1.0, 0.25)?)?;
@@ -554,7 +554,7 @@ fn specimen_ladder() -> Result<Element, RuntimeError> {
     .key("ladder"))
 }
 
-pub(crate) fn typography(ui: &Runtime) -> Result<Element, AppError> {
+pub(crate) fn typography(ui: &Runtime) -> Result<Element, crate::GalleryError> {
     Ok(page([
         crate::pages::bench::text_label(ui)?,
         section(
@@ -609,7 +609,10 @@ pub(crate) fn typography(ui: &Runtime) -> Result<Element, AppError> {
         ),
     ]))
 }
-pub(crate) fn buttons(ui: &Runtime, status: &Signal<String>) -> Result<Element, AppError> {
+pub(crate) fn buttons(
+    ui: &Runtime,
+    status: &Signal<String>,
+) -> Result<Element, crate::GalleryError> {
     let message = ui.signal("This label follows a signal.".to_owned());
     // Each completed press counts beside the button; a cancelled one does not.
     let presses = ui.signal(0_u32);
@@ -677,7 +680,7 @@ struct FamilyHost {
 pub(crate) fn parameter_families(
     ui: &mut Runtime,
     status: &Signal<String>,
-) -> Result<Element, AppError> {
+) -> Result<Element, crate::GalleryError> {
     Ok(family_page(ui, status)?)
 }
 fn family_page(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, RuntimeError> {
@@ -846,7 +849,7 @@ impl Component for AmountLane {
     }
 }
 
-fn amount_diagram(parameter: &Parameter<f32>) -> Result<Element, AppError> {
+fn amount_diagram(parameter: &Parameter<f32>) -> Result<Element, crate::GalleryError> {
     let spec = parameter.spec()?;
     let origin = spec.normalize(&spec.default_value())?.get();
     let snapshot = parameter.snapshot();
@@ -900,7 +903,7 @@ pub(crate) fn input(
     id: ParameterId,
     spec: ParameterSpec<f32>,
     status: &Signal<String>,
-) -> Result<Element, AppError> {
+) -> Result<Element, crate::GalleryError> {
     let editable_spec = spec.clone();
     let (parameter, host) = ui.parameter(id, spec)?;
     let host = Rc::new(host);
@@ -1127,7 +1130,7 @@ pub(crate) fn input(
     ]))
 }
 
-fn price_filter(ui: &Runtime) -> Result<Element, AppError> {
+fn price_filter(ui: &Runtime) -> Result<Element, crate::GalleryError> {
     use pert_ui_extras::{RangeSlider, SliderRange};
     use std::num::NonZeroU32;
     let price =
@@ -1166,7 +1169,7 @@ fn price_filter(ui: &Runtime) -> Result<Element, AppError> {
     ))
 }
 
-fn typed_range(ui: &mut Runtime) -> Result<Element, AppError> {
+fn typed_range(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     let (amount, host) = ui.parameter(
         ParameterId::new(2, 107, "typed-amount")?,
         ParameterSpec::new("Amount", 20., 100., 50.)?,
@@ -1197,7 +1200,7 @@ fn typed_range(ui: &mut Runtime) -> Result<Element, AppError> {
     ))
 }
 
-fn working_range(ui: &mut Runtime) -> Result<Element, AppError> {
+fn working_range(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     let spec = ParameterSpec::new("Speed", 0., 120., 60.)?;
     let (speed, host) = ui.parameter(ParameterId::new(2, 106, "working-speed")?, spec.clone())?;
     ui.keep_alive(host);
@@ -1234,7 +1237,7 @@ fn working_range(ui: &mut Runtime) -> Result<Element, AppError> {
     ))
 }
 
-fn fader_row(ui: &mut Runtime, shared: Parameter<f32>) -> Result<Element, AppError> {
+fn fader_row(ui: &mut Runtime, shared: Parameter<f32>) -> Result<Element, crate::GalleryError> {
     let mut columns = Vec::new();
     let format = NumberFormat::new(
         "-100 %",
@@ -1246,7 +1249,7 @@ fn fader_row(ui: &mut Runtime, shared: Parameter<f32>) -> Result<Element, AppErr
         },
     )
     .unit(|_| "%".into());
-    let mut add = |name: &str, parameter: Parameter<f32>| -> Result<(), AppError> {
+    let mut add = |name: &str, parameter: Parameter<f32>| -> Result<(), crate::GalleryError> {
         let spec = parameter.spec()?;
         let zero = spec.normalize(&0.0)?;
         let fader = Fader::new(parameter)
@@ -1289,7 +1292,10 @@ fn fader_row(ui: &mut Runtime, shared: Parameter<f32>) -> Result<Element, AppErr
 
 /// Knobs over whole-number parameters: a voice count beside a field that
 /// edits the same value, and a seed too large for an `f32`.
-fn stepped_knobs(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, AppError> {
+fn stepped_knobs(
+    ui: &mut Runtime,
+    status: &Signal<String>,
+) -> Result<Element, crate::GalleryError> {
     let (voices, voices_host) = ui.parameter(
         ParameterId::new(2, 8, "voice-count")?,
         ParameterSpec::stepped("Voices", 1, 7, 4)?,
@@ -1514,12 +1520,34 @@ fn changing_choices(ui: &Runtime) -> Result<Element, RuntimeError> {
             Element::new(
                 "reload-sources",
                 Button::new("Update sources", move |cx| {
-                    let remote = remote.clone();
-                    cx.spawn(
-                        || std::thread::sleep(std::time::Duration::from_secs(2)),
-                        move |()| remote.set(!remote.get()?),
-                    )
-                    .map(|_| ())
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let remote = remote.clone();
+                        cx.spawn(
+                            || std::thread::sleep(std::time::Duration::from_secs(2)),
+                            move |()| remote.set(!remote.get()?),
+                        )
+                        .map(|_| ())
+                    }
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        let remote = remote.clone();
+                        cx.defer(move |ui| {
+                            let slot: Rc<RefCell<Option<pert_ui::IntervalTimer>>> =
+                                Rc::new(RefCell::new(None));
+                            let cancel_slot = slot.clone();
+                            let timer =
+                                ui.start_interval(std::time::Duration::from_secs(2), move |_| {
+                                    if let Some(timer) = cancel_slot.borrow_mut().take() {
+                                        timer.cancel();
+                                    }
+                                    remote.set(!remote.get()?)
+                                })?;
+                            *slot.borrow_mut() = Some(timer);
+                            Ok(())
+                        })
+                        .map(|_| ())
+                    }
                 }),
             ),
             Checkbox::new(descending, "Sort sources Z to A").key("sort-sources"),

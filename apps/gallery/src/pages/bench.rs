@@ -744,7 +744,7 @@ let control = {component}::new(level)"
     }
 }
 
-pub(crate) fn dial(ui: &mut Runtime) -> Result<Element, AppError> {
+pub(crate) fn dial(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     let control = ui.signal("Bakelite");
     let (value, unit, enabled) = (ui.signal(true), ui.signal(true), ui.signal(true));
     let (level, host) = ui.parameter(
@@ -1325,7 +1325,7 @@ pub(crate) struct Recipe {
     pub(crate) previews: Vec<Preview>,
 }
 #[cfg(test)]
-type Preview = Box<dyn Fn(&mut Runtime) -> Result<Element, AppError>>;
+type Preview = Box<dyn Fn(&mut Runtime) -> Result<Element, crate::GalleryError>>;
 
 /// Every workbench's recipes: the combinations of its options. A layout's gap,
 /// which nothing else depends on, is only combined with the defaults.
@@ -1335,7 +1335,7 @@ pub(crate) fn recipes() -> Vec<Recipe> {
         name: &str,
         all: Vec<T>,
         code: fn(&T) -> String,
-        preview: fn(&T, &mut Runtime) -> Result<Element, AppError>,
+        preview: fn(&T, &mut Runtime) -> Result<Element, crate::GalleryError>,
     ) -> Vec<Recipe> {
         let mut recipes: Vec<Recipe> = Vec::new();
         for options in all {

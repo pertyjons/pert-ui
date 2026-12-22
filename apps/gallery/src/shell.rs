@@ -1,10 +1,12 @@
 //! The gallery's frame: the list of pages at the left, the page at the right
 //! and the stack that shows one page at a time.
+use crate::GalleryError;
 use crate::catalogue::{CATEGORIES, Category, Entry, Page};
 use crate::gallery::label;
 use crate::history::GalleryHistory;
 use pert_ui::commands::*;
 use pert_ui::component::*;
+use pert_ui::host::NativeWindowId;
 use pert_ui::prelude::*;
 use pert_ui::{FilterMatcher, RestoreRejection, ViewState, WorkspaceError, WorkspaceValue};
 use std::collections::VecDeque;
@@ -331,6 +333,7 @@ impl Component for Frame {
 }
 
 /// The mounted row of a page or category in the page list below `list`.
+#[cfg(any(test, feature = "native"))]
 pub(crate) fn list_row(
     ui: &Runtime,
     list: &WidgetId,
@@ -481,7 +484,7 @@ impl PageList {
         ui: &Runtime,
         places: &GalleryHistory,
         status: &Signal<String>,
-    ) -> Result<Element, AppError> {
+    ) -> Result<Element, GalleryError> {
         let query = ui.signal(String::new());
         let (list, go, said) = (self.clone(), places.clone(), status.clone());
         let tree = Tree::new(&self.tree, 28.0)?.on_selection_change(move |cx, change| {
@@ -530,33 +533,35 @@ impl PageList {
 /// where to go next.
 pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory) -> Element {
     let mut rows = Vec::new();
-    let places_of = places.clone();
-    let detach = Tooltip::new(
-        Button::icon(
-            Icon::OpenInNew,
-            format!("Open {} in its own window, or bring it back", entry.title),
-            move |cx| {
-                let places = places_of.clone();
-                cx.defer(move |ui| places.detach_or_return(ui, entry))
-                    .map(|_| ())
-            },
-        )
-        .frameless()
-        .key("detach-page"),
-        "Open in its own window, or bring it back",
-    );
+    let mut title_items = vec![
+        Label::new(entry.title)
+            .style(TextStyle::Heading)
+            .key("page-title"),
+    ];
+    if crate::SUPPORTS_DETACH {
+        let places_of = places.clone();
+        let detach = Tooltip::new(
+            Button::icon(
+                Icon::OpenInNew,
+                format!("Open {} in its own window, or bring it back", entry.title),
+                move |cx| {
+                    let places = places_of.clone();
+                    cx.defer(move |ui| places.detach_or_return(ui, entry))
+                        .map(|_| ())
+                },
+            )
+            .frameless()
+            .key("detach-page"),
+            "Open in its own window, or bring it back",
+        );
+        title_items.push(detach.key("detach-page-tip"));
+    }
     let components = Label::new(entry.components.replace(' ', "  ·  "))
         .style(TextStyle::MonospaceCaption)
         .color_role(ColorRole::Muted);
     rows.push(
         Wrap::new([
-            Row::new([
-                Label::new(entry.title)
-                    .style(TextStyle::Heading)
-                    .key("page-title"),
-                detach.key("detach-page-tip"),
-            ])
-            .key("page-title-row"),
+            Row::new(title_items).key("page-title-row"),
             Container::new(components.key("page-components"))
                 .padding(MetricRole::ControlPaddingY)
                 .key("page-components-row"),
@@ -678,7 +683,7 @@ pub(crate) fn sidebar_button(
     sidebar: &Sidebar,
     ui: &mut Runtime,
     root: &Rc<RefCell<Option<WidgetId>>>,
-) -> Result<Element, AppError> {
+) -> Result<Element, GalleryError> {
     let root = root.clone();
     let (toggled, opened) = (sidebar.clone(), sidebar.clone());
     let command = ui.register_command(

@@ -176,7 +176,7 @@ pub(crate) fn create_folder(
     Ok(())
 }
 
-pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
+pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     // The mailbox stands in for the channel back from a worker thread: its
     // handler runs on the UI thread at the start of a flush and delivers.
     let slot: Rc<OnceCell<FileBrowserController>> = Rc::new(OnceCell::new());
@@ -205,6 +205,7 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
     // One bounded background worker serves slow-listing requests rather than
     // spawning an unbounded thread per navigation; it exits once its sender
     // drops at runtime shutdown.
+    #[cfg(not(target_arch = "wasm32"))]
     let worker: Rc<OnceCell<std::sync::mpsc::SyncSender<DirectoryRequest>>> =
         Rc::new(OnceCell::new());
     let controller = FileBrowserController::new(
@@ -213,6 +214,7 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
         [ROOT],
         move |request| {
             // The callback must not block: a slow listing waits on a worker thread.
+            #[cfg(not(target_arch = "wasm32"))]
             if latency.get().unwrap_or(false) {
                 let channel = worker.get_or_init(|| {
                     let (tx, rx) = std::sync::mpsc::sync_channel::<DirectoryRequest>(64);
@@ -252,6 +254,8 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
                     }
                 }
             }
+            #[cfg(target_arch = "wasm32")]
+            let _ = &latency;
             let listing = listing(request.directory());
             send_or_keep(&sender, &backlog, request.respond(listing));
         },
@@ -286,7 +290,15 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
         "Browse the sample library",
         [
             Wrap::new([
-                toggle("slow", "Slow listing (600 ms)", &slow),
+                toggle(
+                    "slow",
+                    if cfg!(target_arch = "wasm32") {
+                        "Slow listing (desktop worker thread)"
+                    } else {
+                        "Slow listing (600 ms)"
+                    },
+                    &slow,
+                ),
                 Button::new("Refresh", move |_| refresh.refresh()).key("refresh"),
             ])
             .key("browser-controls")
@@ -317,7 +329,11 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
             help(
                 "browser-delay",
                 "Late listings",
-                "The host supplies the entries without reading the disk. Turn on Slow listing, refresh and open another folder within 600 ms. The browser discards the late reply. Open Drums and then Kicks to try scrolling.",
+                if cfg!(target_arch = "wasm32") {
+                    "The host supplies the entries without reading the disk. On desktop, turning on Slow listing waits 600 ms on a worker thread and discards stale replies; in the single-threaded browser demo listings deliver immediately. Open Drums and then Kicks to try scrolling."
+                } else {
+                    "The host supplies the entries without reading the disk. Turn on Slow listing, refresh and open another folder within 600 ms. The browser discards the late reply. Open Drums and then Kicks to try scrolling."
+                },
             ),
         ],
     )]))
@@ -399,7 +415,7 @@ fn describe(outcome: FileDialogOutcome) -> String {
 }
 
 /// A file dialog over the same synthetic library, one request per button.
-pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
+pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     let slot: Rc<OnceCell<FileDialogController>> = Rc::new(OnceCell::new());
     let backlog: Rc<RefCell<Vec<DirectoryResponse>>> = Rc::default();
     let (target, waiting) = (slot.clone(), backlog.clone());

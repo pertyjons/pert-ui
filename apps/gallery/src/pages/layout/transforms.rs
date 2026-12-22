@@ -1,9 +1,11 @@
 //! The Transforms page: the built-in `ZoomView`, a consumer-written timeline
 //! that zooms each axis through an `AxisMapping`, and mapped shapes.
 use crate::gallery::{intro, page, section, stage};
+use pert_ui::AxisMapping;
 use pert_ui::component::*;
 use pert_ui::prelude::*;
-use pert_ui::{AxisMapping, ProfileOperation, ProfileSnapshot};
+#[cfg(feature = "native")]
+use pert_ui::{ProfileOperation, ProfileSnapshot};
 
 /// A timeline that zooms and pans in time while its rows keep their height,
 /// written as a consumer would write one.
@@ -465,6 +467,7 @@ pub(crate) fn transforms(ui: &Runtime) -> Result<Element, RuntimeError> {
 /// ten pixels are measured the same way for comparison. Times are headless CPU
 /// observations of update, layout, text preparation, painting and composition,
 /// not GPU or OS event-loop measurements.
+#[cfg(feature = "native")]
 pub(crate) fn zoom_benchmark() -> Result<(), Box<dyn std::error::Error>> {
     use std::{io::Write, time::Duration, time::Instant};
     const COLUMNS: usize = 8;

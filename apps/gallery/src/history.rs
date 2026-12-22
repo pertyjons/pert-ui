@@ -248,7 +248,7 @@ impl GalleryHistory {
 
     /// Resolves the stacks after mount and records the first place shown, so
     /// the first page change has somewhere to go back to.
-    pub(crate) fn start(&self, ui: &Runtime, root: &WidgetId) -> Result<(), AppError> {
+    pub(crate) fn start(&self, ui: &Runtime, root: &WidgetId) -> Result<(), crate::GalleryError> {
         let top = crate::gallery::gallery_tabs(ui, root)?;
         let mut pages = HashMap::new();
         for (category, _) in self.0.first.borrow().iter() {

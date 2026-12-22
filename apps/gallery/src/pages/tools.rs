@@ -247,7 +247,7 @@ fn capture_layout(
 pub(crate) fn workspace_page(
     ui: &Runtime,
     places: &crate::history::GalleryHistory,
-) -> Result<Element, AppError> {
+) -> Result<Element, crate::GalleryError> {
     let editor = ui.signal(TextDocument::new("").map_err(pert_ui::ApplicationError::new)?);
     let status = ui.signal(String::new());
     {
@@ -314,8 +314,8 @@ pub(crate) fn workspace_page(
                         Element::new("second-body", Label::new("This selection is captured.")),
                     ),
                 ])
-                // Every tab strip in the gallery offers detachment.
-                .detachable(true),
+                // Every tab strip in the gallery offers detachment on desktop.
+                .detachable(crate::SUPPORTS_DETACH),
             ),
             Element::new(
                 "right",
@@ -357,7 +357,10 @@ pub(crate) fn workspace_page(
         ],
     )]))
 }
-pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
+pub(crate) fn palette_seeds(
+    ui: &Runtime,
+    desk: &ThemeDesk,
+) -> Result<Element, crate::GalleryError> {
     // The controls' own values, which follow the seeds the desk undoes.
     let start = Seeds::built_in();
     let primary = ui.signal(start.primary);
@@ -372,51 +375,53 @@ pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, A
         ("seed-violet", "Violet", Some(VIOLET_SEED)),
         ("seed-gray", "Gray", Some([0.20, 0.20, 0.20])),
     ]
-    .map(|(key, name, seed)| -> Result<Element, AppError> {
-        let desk = desk.clone();
-        // The tile shows the seed itself, so the choice is seen before it is made.
-        let shown = match seed {
-            Some([red, green, blue]) => Color::from_linear(red, green, blue, 1.0)?,
-            None => start.primary,
-        };
-        let tile = SizeLimits::new(
-            Size::new(64.0, 36.0)?,
-            Constraints::new(Some(64.0), Some(36.0))?,
-        )?;
-        let swatch = Element::new(
-            key,
-            ColorSwatch::new(shown).name(name).on_activate(move |cx| {
-                let seed = seed
-                    .map(|[red, green, blue]| Color::from_linear(red, green, blue, 1.0))
-                    .transpose()
-                    .map_err(ApplicationError::new)?;
-                let seeds = desk.seeds().clone();
-                desk.edit(cx.now(), Edit::Once, |theme| {
-                    let built_in = Seeds::built_in();
-                    seeds.set_changed(Seeds {
-                        primary: seed.unwrap_or(built_in.primary),
-                        secondary: seeds.get()?.secondary,
-                        use_secondary: false,
-                    })?;
-                    match seed {
-                        Some(seed) => apply_seeds(theme, seed, None),
-                        None => {
-                            theme.set_palette(ThemeMode::Dark, Palette::dark())?;
-                            theme.set_palette(ThemeMode::Light, Palette::light())?;
-                            Ok(())
+    .map(
+        |(key, name, seed)| -> Result<Element, crate::GalleryError> {
+            let desk = desk.clone();
+            // The tile shows the seed itself, so the choice is seen before it is made.
+            let shown = match seed {
+                Some([red, green, blue]) => Color::from_linear(red, green, blue, 1.0)?,
+                None => start.primary,
+            };
+            let tile = SizeLimits::new(
+                Size::new(64.0, 36.0)?,
+                Constraints::new(Some(64.0), Some(36.0))?,
+            )?;
+            let swatch = Element::new(
+                key,
+                ColorSwatch::new(shown).name(name).on_activate(move |cx| {
+                    let seed = seed
+                        .map(|[red, green, blue]| Color::from_linear(red, green, blue, 1.0))
+                        .transpose()
+                        .map_err(ApplicationError::new)?;
+                    let seeds = desk.seeds().clone();
+                    desk.edit(cx.now(), Edit::Once, |theme| {
+                        let built_in = Seeds::built_in();
+                        seeds.set_changed(Seeds {
+                            primary: seed.unwrap_or(built_in.primary),
+                            secondary: seeds.get()?.secondary,
+                            use_secondary: false,
+                        })?;
+                        match seed {
+                            Some(seed) => apply_seeds(theme, seed, None),
+                            None => {
+                                theme.set_palette(ThemeMode::Dark, Palette::dark())?;
+                                theme.set_palette(ThemeMode::Light, Palette::light())?;
+                                Ok(())
+                            }
                         }
-                    }
-                })
-            }),
-        );
-        Ok(Column::new([
-            Container::new(swatch).size_limits(tile).key("tile"),
-            Label::new(name).style(TextStyle::Caption).key("name"),
-        ])
-        .gap(MetricRole::ItemGap)
-        .align(Align::Center)
-        .key(format!("{key}-choice")))
-    })
+                    })
+                }),
+            );
+            Ok(Column::new([
+                Container::new(swatch).size_limits(tile).key("tile"),
+                Label::new(name).style(TextStyle::Caption).key("name"),
+            ])
+            .gap(MetricRole::ItemGap)
+            .align(Align::Center)
+            .key(format!("{key}-choice")))
+        },
+    )
     .into_iter()
     .collect::<Result<Vec<_>, _>>()?;
     // Every change of the seeds applies them, so there is nothing to confirm.

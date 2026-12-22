@@ -1,5 +1,6 @@
 //! The gallery: its menu bar, page list, pages and status bar, and the small
 //! helpers the pages in `crate::pages` share.
+use crate::GalleryError;
 use crate::brand::BrandMark;
 pub(crate) use crate::card::{aside_title, frame, intro, page, panel, section, stage, wide_page};
 use crate::history::GalleryHistory;
@@ -37,7 +38,7 @@ use std::{cell::RefCell, rc::Rc};
 /// features are added, so it is not spelled out as an address; the key is
 /// unique, and [`Runtime::find_descendant`] fails rather than guessing if it
 /// ever repeats. Everything below it is found by its exact address.
-pub(crate) fn gallery_tabs(ui: &Runtime, root: &WidgetId) -> Result<WidgetId, AppError> {
+pub(crate) fn gallery_tabs(ui: &Runtime, root: &WidgetId) -> Result<WidgetId, GalleryError> {
     ui.find_descendant(root, "gallery-tabs")?.ok_or_else(|| {
         ApplicationError::from("the gallery's category stack is not mounted".to_owned()).into()
     })
@@ -62,7 +63,7 @@ pub(crate) fn find_at(
     ui: &Runtime,
     from: &WidgetId,
     address: &[&str],
-) -> Result<WidgetId, AppError> {
+) -> Result<WidgetId, GalleryError> {
     ui.find(from, address)?.ok_or_else(|| {
         ApplicationError::from(format!(
             "the gallery has nothing at `{}`",
@@ -74,7 +75,7 @@ pub(crate) fn find_at(
 
 /// Finds a view of the State & tabs page's detach section; the detach
 /// commands act on it.
-fn view_of(ui: &Runtime, root: &WidgetId, key: &str) -> Result<WidgetId, AppError> {
+fn view_of(ui: &Runtime, root: &WidgetId, key: &str) -> Result<WidgetId, GalleryError> {
     let top = gallery_tabs(ui, root)?;
     find_at(
         ui,
@@ -90,11 +91,17 @@ pub(super) struct Gallery {
     property_id: ParameterId,
     sun_id: ParameterId,
     spec: ParameterSpec<f32>,
+    /// Optional font registered as the alternate face on the Fonts & icons page.
+    alternate_font: Option<pert_ui::FontData>,
     /// The live pages' producer thread, which the host joins after `App::run`.
     producer: crate::live::ProducerHandle,
 }
 impl Gallery {
     pub(super) fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        #[cfg(feature = "noto")]
+        let alternate_font = Some(pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO));
+        #[cfg(not(feature = "noto"))]
+        let alternate_font = None;
         Ok(Self {
             inline_id: ParameterId::new(2, 2, "inline-glide")?,
             strip_ids: [
@@ -106,21 +113,33 @@ impl Gallery {
             property_id: ParameterId::new(2, 6, "property-level")?,
             sun_id: ParameterId::new(2, 7, "sun-position")?,
             spec: ParameterSpec::new("Amount", -100.0, 100.0, 0.0)?,
+            alternate_font,
             producer: crate::live::ProducerHandle::default(),
         })
+    }
+    pub(super) fn with_alternate_font(mut self, font: pert_ui::FontData) -> Self {
+        self.alternate_font = Some(font);
+        self
     }
     /// The handle through which the host joins the live producer thread once
     /// its event loop has returned; the thread exists after [`Self::mount`].
     pub(super) fn producer(&self) -> crate::live::ProducerHandle {
         self.producer.clone()
     }
-    pub(super) fn mount(self, ui: &mut Runtime) -> Result<WidgetId, AppError> {
+    pub(super) fn mount(self, ui: &mut Runtime) -> Result<WidgetId, GalleryError> {
         ui.set_profiling(true)?;
         let status = ui.signal("Toggle the page list at the top left.".to_owned());
         // Detaching is not limited to tabs: any mounted view can move to its own
         // native window. The command needs the identity, which exists after mount.
         let detach_receipt = ui.signal(None::<PresentationReceipt>);
-        let detach_note = ui.signal("Choose a view to open in a separate window.".to_owned());
+        let detach_note = ui.signal(
+            if crate::SUPPORTS_DETACH {
+                "Choose a view to open in a separate window."
+            } else {
+                "Detaching views into separate OS windows is available in the desktop app."
+            }
+            .to_owned(),
+        );
         // A refusal produces no receipt. Replace the previous window result
         // locally as well as reporting it in the gallery status bar.
         let report_detach = {
@@ -142,6 +161,11 @@ impl Gallery {
             CommandScope::Application,
             vec![KeyChord::primary('d')],
             move |ui, _| {
+                if !crate::SUPPORTS_DETACH {
+                    return command_status(
+                        "Separate OS windows are disabled in the browser demo.".to_owned(),
+                    );
+                }
                 let Some(view) = command_view.borrow().clone() else {
                     return command_status("The view to detach is not mounted yet.".to_owned());
                 };
@@ -327,7 +351,12 @@ impl Gallery {
                     Page::Dragdrop => drag_and_drop(ui)?,
                     Page::Virtual => virtual_list(ui)?,
                     Page::Text => typography(ui)?,
-                    Page::Fonts => fonts_and_icons(ui, &material_icons, &material_symbols)?,
+                    Page::Fonts => fonts_and_icons(
+                        ui,
+                        self.alternate_font.clone(),
+                        &material_icons,
+                        &material_symbols,
+                    )?,
                     Page::Theme => themes()?,
                     Page::SurfaceEditor => {
                         wide_page([crate::pages::tools::gradient_editor::editor(ui, &desk)?])

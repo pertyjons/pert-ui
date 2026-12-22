@@ -139,7 +139,10 @@ impl Component for ChannelPreview {
 }
 
 /// Builds the page. `level` identifies the knob's sample parameter.
-pub(crate) fn property_grid(ui: &mut Runtime, level: ParameterId) -> Result<Element, AppError> {
+pub(crate) fn property_grid(
+    ui: &mut Runtime,
+    level: ParameterId,
+) -> Result<Element, crate::GalleryError> {
     let form = FormFields::new(ui);
     let name_status = form.field("name")?;
     let name = ui.signal(String::from("Paula 01"));

@@ -160,7 +160,7 @@ impl ShadowSettings {
             .find(|effect| effect.color == self.color && effect.values() == values)
     }
 
-    fn shadow(&self) -> Result<Shadow, AppError> {
+    fn shadow(&self) -> Result<Shadow, crate::GalleryError> {
         let mut shadow = Shadow::new(Length::new(self.blur)?);
         if self.x != 0.0 || self.y != 0.0 {
             shadow = shadow.with_offset(Point::new(self.x, self.y)?);
@@ -184,7 +184,7 @@ impl ShadowSettings {
         }
         code
     }
-    fn tint(&self) -> Result<Tint, AppError> {
+    fn tint(&self) -> Result<Tint, crate::GalleryError> {
         Ok(match self.color {
             "primary" => Tint::Role(ColorRole::Primary),
             "secondary" => Tint::Role(ColorRole::Secondary),
@@ -262,7 +262,7 @@ impl ShadowSettings {
     }
 
     /// The preview: the caster with its shadow.
-    fn show(&self) -> Result<Element, AppError> {
+    fn show(&self) -> Result<Element, crate::GalleryError> {
         let shadow = self.shadow()?;
         let tint = self.tint()?;
         Ok(match self.caster {
@@ -424,7 +424,7 @@ impl Component for Stage {
 }
 
 /// The Shadow editor page.
-pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, AppError> {
+pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     let first = &EFFECTS[0];
     let starts = first.values();
     let mut parameters = Vec::new();

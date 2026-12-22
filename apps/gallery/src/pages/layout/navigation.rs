@@ -97,7 +97,7 @@ impl NavigationTargets {
 
     /// Records the targets once the gallery is mounted, each by its address
     /// through [`Runtime::find`].
-    pub(crate) fn resolve(&self, ui: &Runtime, root: &WidgetId) -> Result<(), AppError> {
+    pub(crate) fn resolve(&self, ui: &Runtime, root: &WidgetId) -> Result<(), crate::GalleryError> {
         let top = gallery_tabs(ui, root)?;
         let mut targets = self.0.borrow_mut();
         for (key, path) in Self::ADDRESSES {
@@ -202,7 +202,7 @@ fn history_demo(ui: &Runtime, targets: &NavigationTargets) -> Result<Element, Ru
             label("gamma-text", "C64 · Transfer to another droid."),
         ),
     ])
-    .detachable(true)
+    .detachable(crate::SUPPORTS_DETACH)
     .on_select(move |_, change| {
         let Some(key) = change.selected.as_deref() else {
             return Ok(());
@@ -546,7 +546,7 @@ pub(crate) fn navigation(
                                 ),
                             ),
                         ])
-                        .detachable(true)
+                        .detachable(crate::SUPPORTS_DETACH)
                         .on_select(move |_, change| {
                             record_selection.set(describe_selection(change))?;
                             Ok(())

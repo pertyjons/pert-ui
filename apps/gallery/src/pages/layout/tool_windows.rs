@@ -387,7 +387,11 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
         .draggable(allowed.permission(ui, "Drag buttons"))
         .overlayable(allowed.permission(ui, "Overlay"))
         .floatable(allowed.permission(ui, "Float"))
-        .detachable(allowed.permission(ui, "Own window"))
+        .detachable(if crate::SUPPORTS_DETACH {
+            allowed.permission(ui, "Own window")
+        } else {
+            Permission::from(false)
+        })
         .bind_show_names(names.clone())
         .controller(&controller)
         .on_change(move |_, change| writer.set(sentence(change)));
@@ -417,6 +421,7 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             .with_label("Inner editor"),
     )
     .center_min_width(Length::from(120))
+    .detachable(crate::SUPPORTS_DETACH)
     .window(
         ToolWindow::new(
             "nested-outline",
@@ -443,7 +448,8 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             .icon(Icon::Settings)
             .edge(ToolEdge::Right)
             .extent(Length::from(360)),
-    );
+    )
+    .detachable(crate::SUPPORTS_DETACH);
     Ok(wide_page([
         section(
             "tool-window-demo",

@@ -1,8 +1,9 @@
 //! The theme editor's shared handle: every page edits through it, so one undo
 //! history covers presets, colors, surfaces and measurements.
+use crate::GalleryError;
 use pert_ui::{
-    AppError, Density, PaintGroup, PaintRole, Palette, ThemeManager, ThemeMetrics, ThemeMode,
-    ThemePaint, component::*, prelude::*,
+    Density, PaintGroup, PaintRole, Palette, ThemeManager, ThemeMetrics, ThemeMode, ThemePaint,
+    component::*, prelude::*,
 };
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -505,7 +506,7 @@ impl ThemeDesk {
         Ok(())
     }
     /// What the pages share: which mode is edited, undo, redo and a fresh start.
-    pub(crate) fn toolbar(&self, ui: &Runtime) -> Result<Element, AppError> {
+    pub(crate) fn toolbar(&self, ui: &Runtime) -> Result<Element, GalleryError> {
         let mode = ui.signal(self.0.theme.mode()?);
         let (chosen, shown, desk) = (self.clone(), mode.clone(), self.clone());
         let switch = SegmentedControl::new(

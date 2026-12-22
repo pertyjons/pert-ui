@@ -5,7 +5,7 @@ use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui_extras::Knob;
 
-pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
+pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     let theme = ui.theme();
     let mode_binding = theme.mode_binding()?;
     let density_binding = theme.density_binding()?;
@@ -206,7 +206,7 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
     );
 
     let long = "Very long label that exceeds a narrow box";
-    let cap = |key: &str, child: Element| -> Result<Element, AppError> {
+    let cap = |key: &str, child: Element| -> Result<Element, crate::GalleryError> {
         Ok(Container::new(child)
             .limits(Size::ZERO, Some(Size::from([108, 80])))?
             .key(key))
