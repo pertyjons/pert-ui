@@ -2358,6 +2358,50 @@ fn theme_range_cases(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::
     Ok(())
 }
 
+/// Exercise a retained diagonal fill on consecutive frames. The small
+/// fixtures in the main corpus are below the CPU cache threshold.
+fn repeated_gradient(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::Error>> {
+    let extent = PhysicalExtent::new(256, 160);
+    renderer.resize(extent)?;
+    let mut cpu = pert_ui_cpu::CpuRenderer::new();
+    for background in [Color::WHITE, Color::ACCENT] {
+        let mut ui = crate::noto_runtime();
+        ui.set_viewport(Viewport::from_physical(extent, 1.25)?)?;
+        ui.mount_tree(Element::new(
+            "panel",
+            Fixture(Box::new(move |p| {
+                p.fill_rect(Rect::new(0., 0., 205., 128.)?, background);
+                let gradient = pert_ui_widgets::Gradient::linear(
+                    Point::new(4., 4.)?,
+                    Point::new(200., 124.)?,
+                    [(0., Color::from_srgb8(12, 24, 48, 255)), (1., Color::WHITE)],
+                )?;
+                p.fill_shape(
+                    Rect::new(4., 4., 196., 120.)?,
+                    Shape::rounded(Length::from(12)),
+                    gradient,
+                )
+            })),
+        ))?;
+        ui.flush(std::time::Duration::ZERO)?;
+        let scene = ui.paint()?;
+        let software = cpu.render(&scene)?;
+        let gpu = renderer.render_offscreen(scene)?;
+        assert_eq!(software.pixels().len(), gpu.pixels().len());
+        let delta = software
+            .pixels()
+            .iter()
+            .zip(gpu.pixels())
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        println!("Repeated gradient at 1.25 scale: largest channel difference {delta}");
+        assert!(delta <= 1);
+    }
+    renderer.resize(PhysicalExtent::new(SIZE, SIZE))?;
+    Ok(())
+}
+
 /// Checks a capture whose rows are not a multiple of the copy alignment
 /// against the CPU renderer, exactly: a row read back at the wrong stride
 /// shifts every row after the first.
@@ -2454,6 +2498,7 @@ impl ApplicationHandler<Notice> for Parity {
             check_theme_ramp_identity(&mut renderer)?;
             theme_range_cases(&mut renderer)?;
             odd_width_readback(&mut renderer)?;
+            repeated_gradient(&mut renderer)?;
             let mut cpu = pert_ui_cpu::CpuRenderer::new();
             let mut failures = Vec::new();
             let mut edge_tier = 0;

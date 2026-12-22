@@ -1189,6 +1189,7 @@ pub fn pert_ui_scene::Gradient::radial(pert_ui_scene::Point, pert_ui_scene::Size
 pub fn pert_ui_scene::Gradient::ramp_key(&self) -> u64
 pub fn pert_ui_scene::Gradient::range_policy(&self) -> pert_ui_scene::GradientRangePolicy
 pub fn pert_ui_scene::Gradient::sample(&self, pert_ui_scene::GradientMapping, u32, u32) -> [f32; 4]
+pub fn pert_ui_scene::Gradient::sample_opaque_srgba8(&self, pert_ui_scene::GradientMapping, u32, u32) -> core::option::Option<[u8; 4]>
 pub fn pert_ui_scene::Gradient::space(&self) -> pert_ui_scene::GradientSpace
 pub fn pert_ui_scene::Gradient::stops(&self) -> &[(f32, pert_ui_scene::Color)]
 pub fn pert_ui_scene::Gradient::sweep(pert_ui_scene::Point, f32, f32, impl core::convert::AsRef<[(f32, pert_ui_scene::Color)]>) -> core::result::Result<Self, pert_ui_scene::GradientError>

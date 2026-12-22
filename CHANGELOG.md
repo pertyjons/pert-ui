@@ -7,8 +7,10 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
-- The CPU renderer reuses fully covered pixels of a large opaque linear
-  gradient across frames, retaining up to 8 MiB per renderer.
+- Added `Gradient::sample_opaque_srgba8` for direct, dithered sRGB output.
+  The CPU renderer skips hidden fills under opaque borders, repeats encoded
+  rows or columns for axis-aligned ramps and reuses up to 8 MiB of opaque
+  linear gradient pixels between frames.
 
 - Added `Container::control` for custom content with themed control padding.
   `Container` and `Group` gain `padding_x` and `padding_y` for independent

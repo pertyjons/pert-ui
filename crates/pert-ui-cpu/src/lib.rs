@@ -329,10 +329,10 @@ impl CpuRenderer {
                     let shape = shapes_iter.next().flatten();
                     if open_layers.is_empty()
                         && let Some((shape, fill, _)) = shape
-                        && let Some(bytes) = gradients::cache_size(&scene, &shape, fill)
-                        && largest_fill.is_none_or(|(_, size)| bytes > size)
+                        && let Some(area) = gradients::cache_area(&scene, &shape, fill)
+                        && largest_fill.is_none_or(|(_, size)| area > size)
                     {
-                        largest_fill = Some((ops.len(), bytes));
+                        largest_fill = Some((ops.len(), area));
                     }
                     PreparedOp::Shape(shape)
                 }
@@ -404,7 +404,10 @@ impl CpuRenderer {
             mapping: &mapping,
         };
         let mut scratch = Vec::new();
-        let cache = largest_fill.map(|(index, bytes)| (index, bytes, &mut self.gradient));
+        if largest_fill.is_none() {
+            self.gradient = gradients::FillCache::default();
+        }
+        let cache = largest_fill.map(|(index, _)| (index, &mut self.gradient));
         frame.execute_range(&ctx, 0..ops.len(), 0, &mut scratch, cache)?;
         FrameImage::new(width, height, frame.pixels).map_err(|error| match error {
             FrameError::Limit(limit) => CpuRenderError::Limit(limit),
@@ -714,7 +717,7 @@ impl Frame {
         range: std::ops::Range<usize>,
         depth: usize,
         scratch: &mut Vec<Vec<u8>>,
-        mut cache: Option<(usize, usize, &mut gradients::FillCache)>,
+        mut cache: Option<(usize, &mut gradients::FillCache)>,
     ) -> Result<(), CpuRenderError> {
         let mut idx = range.start;
         while idx < range.end {
@@ -730,7 +733,7 @@ impl Frame {
                     (f, b) => {
                         let entry = cache
                             .take_if(|(index, ..)| *index == idx)
-                            .map(|(_, bytes, cache)| (bytes, cache));
+                            .map(|(_, cache)| cache);
                         self.draw_gradient_shape(ctx.scene, shape, f, b, entry);
                     }
                 },

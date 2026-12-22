@@ -1512,14 +1512,16 @@ fn collapsed_inset_clip_draws_nothing_and_budget_limit_applies() -> TestResult {
 fn repeated_gradient_panels_match_uncached_strips() -> TestResult {
     use pert_ui_runtime::Gradient;
     let mut renderer = CpuRenderer::new();
-    for (scale, x, width, end_y, red, alpha) in [
-        (1.25, 4., 180., 0., 40, 255),
-        (1.25, 4., 180., 120., 40, 255),
-        (1.25, 4., 180., 120., 200, 255),
-        (1.25, 7., 180., 120., 200, 255),
-        (1.25, 7., 158., 120., 200, 255),
-        (1.5, 7., 158., 120., 200, 255),
-        (1.5, 7., 158., 120., 200, 130),
+    for (scale, x, width, end_y, red, alpha, border) in [
+        (1.25, 4., 180., 0., 40, 255, 2),
+        (1.25, 4., 180., 120., 40, 255, 2),
+        (1.25, 4., 180., 120., 200, 255, 2),
+        (1.25, 7., 180., 120., 200, 255, 2),
+        (1.25, 7., 158., 120., 200, 255, 2),
+        (1.5, 7., 158., 120., 200, 255, 2),
+        (1.5, 7., 158., 120., 200, 130, 2),
+        (1.25, 4., 180., 0., 40, 255, 40),
+        (1.25, 4., 180., 0., 40, 255, 66),
     ] {
         for background in [Color::WHITE, Color::ACCENT] {
             let scene = |strips| {
@@ -1541,7 +1543,7 @@ fn repeated_gradient_panels_match_uncached_strips() -> TestResult {
                                 panel,
                                 Shape::rounded(Length::from(13)),
                                 ShapeStyle::fill(gradient.clone())
-                                    .with_border(Length::from(2), background),
+                                    .with_border(Length::from(border), background),
                             )
                         };
                         if strips {
@@ -1560,8 +1562,49 @@ fn repeated_gradient_panels_match_uncached_strips() -> TestResult {
             let actual = renderer.render(&scene(false)?)?;
             assert!(
                 actual.pixels() == expected.pixels(),
-                "scale {scale}, x {x}, width {width}, end_y {end_y}, red {red}, alpha {alpha}"
+                "scale {scale}, x {x}, width {width}, end_y {end_y}, red {red}, alpha {alpha}, border {border}"
             );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn vertical_gradient_repeats_at_frame_phase_across_clips_and_translucent_borders() -> TestResult {
+    use pert_ui_runtime::Gradient;
+    let mut renderer = CpuRenderer::new();
+    for x in [3., 7.] {
+        let scene = |strip_width: usize| {
+            shapes(200., 150., 1.25, move |p| {
+                let ramp = Gradient::linear(
+                    Point::default(),
+                    Point::new(0., 120.)?,
+                    [(0., Color::WHITE), (1., Color::from_srgb8(1, 23, 45, 255))],
+                )?;
+                for strip in (0..200).step_by(strip_width) {
+                    p.with_clip(
+                        Rect::new(strip as f32, 0., strip_width as f32, 150.)?,
+                        |p| {
+                            p.draw_shape(
+                                Rect::new(x, 5., 185., 132.)?,
+                                Shape::rounded(Length::from(11)),
+                                ShapeStyle::fill(ramp.clone()).with_border(
+                                    Length::from(9),
+                                    Color::from_srgb8(32, 60, 170, 127),
+                                ),
+                            )
+                        },
+                    )?;
+                }
+                Ok(())
+            })
+        };
+        // Four logical pixels span five physical pixels, shorter than a
+        // dither cycle. The reference strips never repeat their sampled bytes.
+        let reference = render(&scene(4)?)?;
+        let whole = scene(200)?;
+        for _ in 0..2 {
+            assert!(renderer.render(&whole)?.pixels() == reference.pixels());
         }
     }
     Ok(())

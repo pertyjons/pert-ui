@@ -185,14 +185,26 @@ public accessors, and produces a `FrameImage`. It serves the runtime's capture
 requests headlessly, so window, region, component and path screenshots work
 without a display or GPU. Browser rendering is not implemented.
 
-For repeated frames, each CPU renderer can retain the encoded interior of
-one opaque linear gradient outside isolated layers. It selects the largest
-eligible rectangular shape with a solid box and a clipped RGBA span of
-64 KiB to 8 MiB. The prepared shape, gradient value and physical mapping
-must all match before reuse, preserving the frame position of the dither.
-Only fully covered runs with zero border coverage are copied. Borders and
-antialiased edges still blend against the current frame. If reservation
-fails, drawing continues without the cache.
+At full coverage the CPU renderer writes opaque gradient fills directly as
+sRGB bytes. `Gradient::sample_opaque_srgba8` shares stop selection and
+interpolation with `Gradient::sample`. For each frame-anchored dither phase,
+it finds the linear input that reaches each byte boundary after the reference
+sampler's rounding steps. A shared index narrows each lookup to two threshold
+comparisons. Partial coverage and translucency still blend in linear light.
+An opaque solid border covering an entire run skips fill sampling.
+
+Horizontal and vertical ramps repeat after eight pixels on the perpendicular
+axis. The renderer can copy the encoded rows or columns within a draw,
+including inside a layer band. Between frames it can retain one opaque
+linear fill outside isolated layers. It selects the largest solid interior
+among rectangles with a clipped RGBA span of at least 64 KiB whose encoded
+pixels fit 8 MiB after accounting for repetition. A border that consumes
+the entire shape leaves no eligible interior.
+
+Reuse requires the same prepared shape, gradient value and physical mapping.
+Only fully covered runs with zero border coverage are copied. The renderer
+releases the buffer when no candidate remains or when capacity exceeds twice
+the new requirement. Failed reservations fall back to direct sampling.
 
 ### Software presentation
 

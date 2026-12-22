@@ -602,6 +602,51 @@ impl Gradient {
     /// returning premultiplied linear RGBA with frame-anchored ordered RGB dither.
     #[must_use]
     pub fn sample(&self, mapping: GradientMapping, x: u32, y: u32) -> [f32; 4] {
+        let [r, g, b, alpha] = self.interpolate(mapping, x, y);
+        if alpha == 0. {
+            return [0.; 4];
+        }
+        let d = dither(rank(x, y));
+        let [r, g, b] = [r, g, b].map(|v| dithered(v, d) * alpha);
+        [r, g, b, alpha]
+    }
+
+    /// Returns the dithered sRGB bytes and alpha 255 at physical pixel
+    /// `(x, y)`, or `None` if the interpolated alpha is below one.
+    ///
+    /// Use the mapping from [`Self::prepare`] for this gradient and frame.
+    /// A renderer can copy the result directly at full coverage. For partial
+    /// coverage or translucent samples, blend [`Self::sample`] in linear light.
+    /// Each dither phase initializes a shared table of rounding thresholds
+    /// on first use (68 KiB including the shared index across all phases).
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// use pert_ui::{Color, FrameMapping, Gradient, Point, Viewport};
+    /// let frame = FrameMapping::new(80, 20, Viewport::new(80., 20., 1.)?)?;
+    /// let ramp = Gradient::linear(Point::default(), Point::new(80., 0.)?,
+    ///     [(0., Color::WHITE), (1., Color::WHITE)])?;
+    /// assert_eq!(ramp.sample_opaque_srgba8(ramp.prepare(&frame)?, 0, 0), Some([255; 4]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn sample_opaque_srgba8(
+        &self,
+        mapping: GradientMapping,
+        x: u32,
+        y: u32,
+    ) -> Option<[u8; 4]> {
+        let [r, g, b, alpha] = self.interpolate(mapping, x, y);
+        if alpha != 1. {
+            return None;
+        }
+        let thresholds = thresholds(rank(x, y));
+        let [r, g, b] = [r, g, b].map(|v| quantize(v, thresholds));
+        Some([r, g, b, 255])
+    }
+
+    // Straight linear RGB before clipping and dithering.
+    fn interpolate(&self, mapping: GradientMapping, x: u32, y: u32) -> [f32; 4] {
         let [ox, oy, a, b] = mapping.coefficients;
         let params = mapping.parameters;
         let dx = x as f32 + 0.5 - ox;
@@ -717,7 +762,7 @@ impl Gradient {
         });
         let lower = end.saturating_sub(1);
         let (offset, color) = stops[lower];
-        let [r, g, b, alpha] = if end == 0 || end == stops.len() || offset == t {
+        if end == 0 || end == stops.len() || offset == t {
             color.channels()
         } else {
             let f = ((t - offset) / (stops[end].0 - offset)).clamp(0., 1.);
@@ -736,25 +781,71 @@ impl Gradient {
                 }
             };
             [r, g, b, alpha]
-        };
-        if alpha == 0. {
-            return [0.; 4];
         }
-        let mut rank = 0;
-        for bit in 0..3 {
-            let i = (x >> bit) & 1;
-            let j = (y >> bit) & 1;
-            rank = 4 * rank + 2 * (i ^ j) + j;
-        }
-        let d = ((f64::from(rank) + 0.5) / 64. - 0.5) / 255.;
-        let [r, g, b] = [r, g, b].map(|v| {
-            crate::display_list::srgb_decode(
-                (crate::display_list::srgb_encode(f64::from(v.clamp(0., 1.))) + d).clamp(0., 1.),
-            ) * alpha
-        });
-        [r, g, b, alpha]
     }
 }
+
+fn rank(x: u32, y: u32) -> usize {
+    let mut rank = 0;
+    for bit in 0..3 {
+        let i = (x >> bit) & 1;
+        let j = (y >> bit) & 1;
+        rank = 4 * rank + 2 * (i ^ j) + j;
+    }
+    rank as usize
+}
+
+fn dither(rank: usize) -> f64 {
+    ((rank as f64 + 0.5) / 64. - 0.5) / 255.
+}
+
+fn dithered(v: f32, d: f64) -> f32 {
+    crate::display_list::srgb_decode(
+        (crate::display_list::srgb_encode(f64::from(v.clamp(0., 1.))) + d).clamp(0., 1.),
+    )
+}
+
+// The darkest dither at the lower end of each linear bin gives a lower
+// bound for every phase. Across a bin the encoded value moves by at most
+// 12.92 * 255 / 4096 < 1 byte, and the whole dither range adds < 1 more.
+fn quantize(v: f32, thresholds_for_pixel: &[f32; 256]) -> u8 {
+    static LOWER: std::sync::OnceLock<[u8; 4096]> = std::sync::OnceLock::new();
+    let lower = LOWER.get_or_init(|| {
+        let darkest = thresholds(0);
+        std::array::from_fn(|i| darkest.partition_point(|&t| t <= i as f32 / 4096.) as u8)
+    });
+    let bin = ((v * 4096.) as usize).min(4095);
+    let base = lower[bin];
+    let next = base + u8::from(thresholds_for_pixel[base as usize] <= v);
+    next + u8::from(thresholds_for_pixel[next as usize] <= v)
+}
+
+// Invert the monotone dither + quantization once per phase. Starting at the
+// ideal inverse, step to the first f32 that reaches the decoded byte midpoint.
+// This accounts for both f32 roundings in the linear-light reference path.
+fn thresholds(phase: usize) -> &'static [f32; 256] {
+    use std::sync::OnceLock;
+    static TABLES: [OnceLock<[f32; 256]>; 64] = [const { OnceLock::new() }; 64];
+    TABLES[phase].get_or_init(|| {
+        let d = dither(phase);
+        std::array::from_fn(|i| {
+            if i == 255 {
+                return f32::INFINITY;
+            }
+            let midpoint = (i as f64 + 0.5) / 255.;
+            let target = crate::display_list::srgb_decode(midpoint);
+            let mut first = crate::display_list::srgb_decode(midpoint - d);
+            while dithered(first, d) < target {
+                first = first.next_up();
+            }
+            while dithered(first.next_down(), d) >= target {
+                first = first.next_down();
+            }
+            first
+        })
+    })
+}
+
 /// How many rounding steps of its terms' magnitude a boundary side may lie
 /// from zero and still be a tie; `gradients.wgsl` in `pert-ui-wgpu` holds the
 /// same factor. The terms' magnitude is at most twice the magnitude
@@ -875,6 +966,47 @@ impl crate::resources::SceneResource for Gradient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn quantization_matches_both_sides_of_every_dithered_byte_boundary() {
+        for phase in 0..64 {
+            let cuts = thresholds(phase);
+            for (i, &first) in cuts[..255].iter().enumerate() {
+                let target = crate::display_list::srgb_decode((i as f64 + 0.5) / 255.);
+                assert!(dithered(first.next_down(), dither(phase)) < target);
+                assert!(dithered(first, dither(phase)) >= target);
+                assert_eq!(quantize(first.next_down(), cuts), i as u8);
+                assert_eq!(quantize(first, cuts), (i + 1) as u8);
+            }
+            // Also cover the independent bin index boundaries and gamut clipping.
+            for bin in 0..=4096 {
+                let v = bin as f32 / 4096.;
+                for value in [v.next_down(), v] {
+                    assert_eq!(
+                        quantize(value, cuts),
+                        cuts.partition_point(|&t| t <= value) as u8
+                    );
+                }
+            }
+            assert_eq!(quantize(-0.2, cuts), 0);
+            assert_eq!(quantize(1.2, cuts), 255);
+        }
+    }
+
+    #[test]
+    fn opaque_bytes_require_full_alpha_at_the_sample() {
+        let frame = FrameMapping::new(8, 8, crate::Viewport::new(8., 8., 1.).unwrap()).unwrap();
+        let ramp = Gradient::linear(
+            Point::new(0.5, 0.).unwrap(),
+            Point::new(7.5, 0.).unwrap(),
+            [(0., Color::WHITE), (1., Color::from_srgb8(1, 2, 3, 0))],
+        )
+        .unwrap();
+        let params = ramp.prepare(&frame).unwrap();
+        assert_eq!(ramp.sample_opaque_srgba8(params, 0, 0), Some([255; 4]));
+        assert_eq!(ramp.sample_opaque_srgba8(params, 1, 0), None);
+        assert_eq!(ramp.sample_opaque_srgba8(params, 7, 0), None);
+    }
+
     #[test]
     fn repeat_seam_and_hard_stop_take_the_right_hand_color() {
         let frame =
