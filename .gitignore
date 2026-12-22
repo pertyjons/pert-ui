@@ -1,4 +1,7 @@
 /target/
+/crates/pert-ui-web/target/
+/apps/web-gallery/target/
+/apps/web-gallery/dist/
 /.idea/
 /WISHLIST.md
 /experiments/
