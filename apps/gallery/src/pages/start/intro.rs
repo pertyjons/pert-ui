@@ -70,7 +70,12 @@ impl Component for Intro {
 type Rgb = [u8; 3];
 
 fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
-    std::array::from_fn(|i| (a[i] as f32 * (1. - t) + b[i] as f32 * t) as u8)
+    let channel = |x: u8, y: u8| (x as f32 * (1. - t) + y as f32 * t) as u8;
+    [
+        channel(a[0], b[0]),
+        channel(a[1], b[1]),
+        channel(a[2], b[2]),
+    ]
 }
 
 fn render(width: usize, time: f64, still: bool) -> Vec<u8> {
@@ -116,23 +121,33 @@ fn reflect(width: usize, time: f64, pixels: &mut [u8]) {
         let shift = ((1. + 6. * d) * (wave + 0.45 * ripple)).round() as isize;
         let y =
             ((1. - d) * (SKY_HEIGHT - 1) as f32 + 1.6 * wave).clamp(0., (SKY_HEIGHT - 1) as f32);
-        let upper = &sky[y.floor() as usize * stride..];
-        let lower = &sky[y.ceil() as usize * stride..];
+        let source = |row: usize| sky[row * stride..(row + 1) * stride].as_chunks::<4>().0;
+        let upper = source(y.floor() as usize);
+        let lower = source(y.ceil() as usize);
+        let fraction = y.fract();
         let light = (0.78 - 0.52 * d) * (0.9 + 0.1 * ripple);
         let base = mix([20, 42, 87], [3, 5, 25], d.sqrt());
-        for (x, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let i = x.saturating_add_signed(shift).min(width - 1) * 4;
-            let [r, g, b] = mix(
-                [upper[i], upper[i + 1], upper[i + 2]],
-                [lower[i], lower[i + 1], lower[i + 2]],
-                y.fract(),
-            );
-            *pixel = [
+        let shade = |a: [u8; 4], b: [u8; 4]| {
+            let [r, g, b] = mix([a[0], a[1], a[2]], [b[0], b[1], b[2]], fraction);
+            [
                 (base[0] as f32 + r as f32 * light * 0.75) as u8,
                 (base[1] as f32 + g as f32 * light) as u8,
                 (base[2] as f32 + b as f32 * light) as u8,
                 255,
-            ];
+            ]
+        };
+        // Most pairs are the same two sky colours. Reuse the shaded pixel
+        // until a star or letter breaks the run.
+        let mut previous = (upper[0], lower[0]);
+        let mut shaded = shade(previous.0, previous.1);
+        for (x, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let i = x.saturating_add_signed(shift).min(width - 1);
+            let pair = (upper[i], lower[i]);
+            if pair != previous {
+                shaded = shade(pair.0, pair.1);
+                previous = pair;
+            }
+            *pixel = shaded;
         }
     }
 }
@@ -193,6 +208,9 @@ fn scroll(width: usize, time: f64, still: bool, pixels: &mut [u8]) {
             glyph(message.as_bytes()[u % period / pitch] as char)[i]
         }
     };
+    // Every column uses the same strip angles and unlit chrome gradient.
+    let edges: [_; 43] = std::array::from_fn(|i| ((i as f32 - 21.) / 29.).sin_cos());
+    let colors: [_; 42] = std::array::from_fn(chrome_color);
     let spin = (time % 6.) as f32 * TAU / 6.;
     for x in start..width {
         let u = x - start + offset as usize;
@@ -212,67 +230,83 @@ fn scroll(width: usize, time: f64, still: bool, pixels: &mut [u8]) {
         // Walk from the nearer edge so a fold only fills uncovered pixels.
         // Project both boundaries of each strip and integrate its area instead
         // of rounding the sine to a scanline. This also filters fractional travel.
-        let reverse = angle.sin() < 0.;
+        let (sin, cos) = angle.sin_cos();
+        let reverse = sin < 0.;
+        // Rotate the shared edge coordinates once per sampled boundary.
         let project = |edge: usize| {
-            let v = edge as f32 - 21.;
-            let (height, depth) = (angle + if reverse { -v } else { v } / 29.).sin_cos();
+            let (s, c) = edges[if reverse { 42 - edge } else { edge }];
+            let height = sin * c + cos * s;
+            let depth = cos * c - sin * s;
             (center + 29. * height, depth)
         };
         let mut samples = [([0_f32; 3], 0_f32); SKY_HEIGHT];
-        let (mut y0, mut z0) = project(0);
-        for edge in 1..=42 {
-            let row = if reverse { 42 - edge } else { edge - 1 };
-            let mask = 1 << (row / 6);
+        let mut touched = std::ops::Range {
+            start: SKY_HEIGHT,
+            end: 0,
+        };
+        // Each bitmap row covers six strips. Skip the entire band when blank.
+        for band in 0..7 {
+            let mask = 1 << if reverse { 6 - band } else { band };
             let weight = f32::from(left & mask != 0) * (1. - fraction)
                 + f32::from(right & mask != 0) * fraction;
-            let (y1, z1) = project(edge);
-            if weight > 0. {
+            if weight == 0. {
+                continue;
+            }
+            let start_edge = band * 6;
+            let (mut y0, mut z0) = project(start_edge);
+            for edge in start_edge + 1..=start_edge + 6 {
+                let row = if reverse { 42 - edge } else { edge - 1 };
+                let (y1, z1) = project(edge);
                 let top = y0.min(y1);
                 let bottom = y0.max(y1);
-                let color = chrome(row, (z0 + z1) * 0.5);
-                for (y, (rgb, coverage)) in samples
-                    .iter_mut()
-                    .enumerate()
-                    .take(bottom.ceil() as usize)
-                    .skip(top as usize)
-                {
+                let color = chrome(colors[row], (z0 + z1) * 0.5);
+                let first = top as usize;
+                let end = bottom.ceil() as usize;
+                touched.start = touched.start.min(first);
+                touched.end = touched.end.max(end);
+                for (j, (rgb, coverage)) in samples[first..end].iter_mut().enumerate() {
+                    let y = first + j;
                     let span = bottom.min(y as f32 + 1.) - top.max(y as f32);
                     let area = (span * weight).min(1. - *coverage);
-                    for (channel, value) in rgb.iter_mut().zip(color) {
-                        *channel += value as f32 * area;
-                    }
+                    rgb[0] += color[0] as f32 * area;
+                    rgb[1] += color[1] as f32 * area;
+                    rgb[2] += color[2] as f32 * area;
                     *coverage += area;
                 }
+                (y0, z0) = (y1, z1);
             }
-            (y0, z0) = (y1, z1);
         }
-        for (y, (rgb, coverage)) in samples.iter().enumerate() {
+        for y in touched {
+            let (rgb, coverage) = &samples[y];
             if *coverage > 0. {
                 let i = 4 * (y * width + x);
-                for (channel, value) in pixels[i..i + 3].iter_mut().zip(rgb) {
-                    *channel = (*channel as f32 * (1. - coverage) + value).round() as u8;
+                for c in 0..3 {
+                    pixels[i + c] = (pixels[i + c] as f32 * (1. - coverage) + rgb[c]).round() as u8;
                 }
             }
         }
     }
 }
 
-// Depth ranges from -1 on the far side to +1 directly facing the viewer.
-fn chrome(row: usize, depth: f32) -> Rgb {
-    let color = match row {
+fn chrome_color(row: usize) -> Rgb {
+    match row {
         0..=19 => mix([255, 255, 255], [33, 172, 255], row as f32 / 19.),
         20..=22 => [108, 94, 255],
         _ => mix([114, 52, 237], [255, 157, 236], (row - 23) as f32 / 18.),
-    };
+    }
+}
+
+// Depth ranges from -1 on the far side to +1 directly facing the viewer.
+fn chrome(color: Rgb, depth: f32) -> Rgb {
     mix([12, 8, 48], color, 0.63 + 0.37 * depth)
 }
 
 #[test]
 fn every_chrome_band_darkens_continuously_around_the_tube() {
     for row in 0..42 {
-        let mut previous = chrome(row, 1.);
+        let mut previous = chrome(chrome_color(row), 1.);
         for depth in [0.5, 0., -0.5, -1.] {
-            let next = chrome(row, depth);
+            let next = chrome(chrome_color(row), depth);
             assert!(next.into_iter().zip(previous).all(|(a, b)| a < b));
             previous = next;
         }
