@@ -168,7 +168,8 @@ fn interior(shape: &PreparedShape) -> Option<[u32; 4]> {
     shape.solid_box()
 }
 
-/// Rank by usable interior.
+/// Estimate saved samples. A horizontal or vertical panel already repeats
+/// its tile within one draw, so its full area would overstate the benefit.
 pub(super) fn cache_area(
     scene: &DisplayList,
     shape: &PreparedShape,
@@ -182,8 +183,13 @@ pub(super) fn cache_area(
     let area = (right - left) as usize * (bottom - top) as usize;
     let [x, y, end_x, end_y] = shape.span();
     let bytes = (end_x - x) as usize * (end_y - y) as usize * 4;
-    (bytes >= 64 * 1024 && (bytes <= MAX_BYTES || opaque.tile(shape.span()).is_some()))
-        .then_some(area)
+    if bytes < 64 * 1024 {
+        return None;
+    }
+    match opaque.tile(shape.span()) {
+        Some([w, h]) => Some(area.min(w as usize * h as usize)),
+        None => (bytes <= MAX_BYTES).then_some(area),
+    }
 }
 
 #[derive(Default)]
@@ -505,7 +511,7 @@ mod tests {
     use pert_ui_scene::{Border, Length, Point, Rect, Shape, ShapeGeometry, Viewport};
 
     #[test]
-    fn border_only_panel_cannot_displace_a_reusable_interior()
+    fn retained_fill_prefers_saved_samples_over_outer_area()
     -> Result<(), Box<dyn std::error::Error>> {
         let viewport = Viewport::new(320., 256., 1.)?;
         let mut scene = DisplayList::new(viewport, Color::WHITE);
@@ -527,6 +533,15 @@ mod tests {
             Some(Border::new(Length::from(128), Paint::Solid(Color::WHITE))),
             None,
         ));
+        let horizontal =
+            Gradient::linear(Point::default(), Point::new(220., 0.)?, gradient.stops())?;
+        let stripe = Paint::Gradient(scene.intern_gradient(&horizontal));
+        scene.push(DrawCommand::draw_shape(
+            panel(220.)?,
+            Some(stripe),
+            None,
+            None,
+        ));
         scene.push(DrawCommand::draw_shape(panel(160.)?, fill, None, None));
         let mut renderer = CpuRenderer::new();
         let first = renderer.render(&scene)?;
@@ -539,6 +554,10 @@ mod tests {
         renderer.gradient.pixels[0] ^= 1;
         let second = renderer.render(&scene)?;
         assert_eq!(first.pixels()[0] ^ 1, second.pixels()[0]);
+        scene.commands_mut().truncate(2);
+        renderer.render(&scene)?;
+        assert_eq!(renderer.gradient.key.as_ref().unwrap().1, horizontal);
+        assert!(renderer.gradient.pixels.capacity() < 64 * 1024);
         scene.commands_mut().truncate(1);
         renderer.render(&scene)?;
         assert_eq!(renderer.gradient.pixels.capacity(), 0);

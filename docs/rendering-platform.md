@@ -196,10 +196,11 @@ An opaque solid border covering an entire run skips fill sampling.
 Horizontal and vertical ramps repeat after eight pixels on the perpendicular
 axis. The renderer can copy the encoded rows or columns within a draw,
 including inside a layer band. Between frames it can retain one opaque
-linear fill outside isolated layers. It selects the largest solid interior
-among rectangles with a clipped RGBA span of at least 64 KiB whose encoded
-pixels fit 8 MiB after accounting for repetition. A border that consumes
-the entire shape leaves no eligible interior.
+linear fill outside isolated layers. Eligible rectangles need a clipped
+RGBA span of at least 64 KiB whose encoded pixels fit 8 MiB after accounting
+for repetition. The renderer ranks them by solid interior area capped at the
+number of pixels in a single repeating tile for axis-aligned ramps. A border
+that consumes the entire shape leaves no eligible interior.
 
 Reuse requires the same prepared shape, gradient value and physical mapping.
 Only fully covered runs with zero border coverage are copied. The renderer

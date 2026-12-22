@@ -312,7 +312,7 @@ evidence for any of them.
 | Minimize during a gallery probe (NATIVE-04) | **Failed** 2026-11-05: a window minimized with Super+H is never reported hidden. The GPU interaction check failed on an unrelated step, the CPU one timed out and `workspace_restart` passed unaware. winit 0.30.13 delivers no `WindowEvent::Occluded` on Wayland, and the surface did not report `Frame::Occluded`. Since 0.3.122 the probes' and the runner's documentation state this limit: a Wayland run is evidence only when its windows stayed on screen. Since 0.3.152 a probe whose window stops painting frames reports an interruption (a step's frame deadline, or a watchdog thread), and a failed interaction step counts only once the window painted on. **Passed by hand** 2026-12-08 (Fedora 45, GNOME/Wayland, Intel UHD Graphics 770) for both interaction checks: minimized with Super+H, each ended with `Interaction interrupted: no frame was painted for 10 s`; a first hand run had still ended the GPU check on an unrelated step, which the held step failure repairs. Untouched, the three gallery checks pass. The restart check, minimized the same way as its window appeared, ended with `Native restart interrupted: no frame was painted for 2 s`. |
 | CPU/GPU parity (`pert-ui-wgpu::tests::native_cpu_gpu_parity`) | Passed: the exact tier matched byte for byte and the tolerance tier differed by at most one per channel. No other adapter, and no CI software-driver comparison, has run. Passed again 2026-11-19 on Fedora 45, GNOME/Wayland, Intel UHD Graphics 770, Vulkan, with 0.3.122 and vector fill fixtures whose bounds lie within a GPU's subpixel precision of pixel centers, at scales 1, 1.25 and 2: at most one per channel. With the fill grid anchored at the geometry's bounds, as before 0.3.122, the same fixture differed by 194 at scale 1. |
 | Analytic shape parity (the shape fixtures of the same check) | Passed 2026-11-11, run by itself: over rounded and cut corners, borders, arcs, triangles and clips at sub-pixel phases and scales 1, 1.25 and 2, and geometry up to 65 000 pixels from its span, decided pixels kept their tier and edge pixels differed by at most one per channel, which set the edge tier. The gallery's GPU interaction check passed the same day (39 steps); built-in widgets do not record `DrawShape` yet, so it is evidence that the pipeline's presence disturbs nothing, not for shapes on screen. No other adapter has run. |
-| Gradient parity (the gradient fixtures of the same check) | Passed 2026-12-08 on Fedora 45, kernel 7.3.8-300.fc45.x86_64, GNOME/Wayland, Intel UHD Graphics 770, Mesa 26.2.8, Vulkan, with 0.3.152: linear and radial gradients whose first stop is a hard stop, with pad, repeat and reflect spreads at scales 1, 1.25, 1.5 and 2, stayed within the check's tolerance. Before the shared tie rule of 0.3.152 the same fixtures differed by 255 where a pixel center lay exactly on the stop. The native parity suite passed again on 2026-12-22 with CPU gradient reuse enabled on Fedora 45, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770, Vulkan. The separate CPU strip comparison below exercises cache hits. No other adapter has run. |
+| Gradient parity (the gradient fixtures of the same check) | Passed 2026-12-08 on Fedora 45, kernel 7.3.8-300.fc45.x86_64, GNOME/Wayland, Intel UHD Graphics 770, Mesa 26.2.8, Vulkan, with 0.3.152: linear and radial gradients whose first stop is a hard stop, with pad, repeat and reflect spreads at scales 1, 1.25, 1.5 and 2, stayed within the check's tolerance. Before the shared tie rule of 0.3.152 the same fixtures differed by 255 where a pixel center lay exactly on the stop. The 64×64 gradient cases fall below the CPU cache threshold. On 2026-12-22 the suite also rendered a 256×160 frame with a rounded diagonal panel twice on the same CPU renderer at scale 1.25, changing the background. Both frames differed from the GPU by at most one step per channel on Fedora 45, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770, Vulkan. No other adapter has run. |
 | Stroke parity (the stroke fixtures of the same check) | Passed 2026-11-13 on Fedora 45, GNOME/Wayland, Intel UHD Graphics 770, Mesa 26.2.6, Vulkan: over the three joins and caps, open and closed paths, short segments, a reversal, a point, widths from a quarter pixel to twelve, a miter limit of eight, a translucent stroke, geometry a million pixels away, an ellipse, an open cubic and quadratic path (since 0.3.117) and a clip that cuts segments, at scales 1, 1.25 and 2, decided pixels stayed within one step and edge pixels differed by at most one per channel, two where two strokes' edges overlap. Passed again 2026-11-16 on the same system with Rust 1.100.0 and fixtures added for strokes under a view transform at factors 3.5 and 12 and for miters 12 000 to 24 000 pixels long under a miter limit of 8 000: no decided pixel differed, edge pixels by at most one. Passed again later that day with 0.3.121, where the same check also draws each stroke fixture's `DisplayList::rasterized` masks on the GPU against the CPU renderer's own strokes: the largest difference was 0.0095 in linear light, within the masks' eight-bit rounding and placement plus the frames' encoding to bytes. No other adapter has run. |
 | Analytic box-shadow parity (the shadow fixtures of the same check) and built-in surface shadows | Passed 2026-12-07 on Fedora 45, kernel 7.3.6-300.fc45.x86_64, GNOME/Wayland, Intel UHD Graphics 770, Vulkan: the non-overlapping shadow corpus (blurred rounded, asymmetric cut + negative spread, overlapping diagonal corners under clip, zero-blur positive spread using `PreparedShape::PARITY_MARGIN`, and white glow exercising the `solid_box` split path) at scales 1, 1.25 and 2 stayed within one 8-bit channel (0 on zero-blur 100%, 1 across all blurred and edge pixels). The gallery's GPU interaction check (`pert-ui-gallery --interaction-check`) passed the same day with default shadows enabled on popovers, dialogs, menus, selects, quick picks, toasts and floating tool windows, and CPU captures of the dark gallery showcase and a light-theme 2× dialog were inspected visually. Release-mode CPU shadow timing (`pert-ui-cpu::tests::cpu_shadow_timing_probe`, 1280×800 at scale 2): a 440×260 dialog (`blur_radius = 24`) added 17.5 ms median over a 1.5 ms unshadowed frame, and a 240×180 popover (`blur_radius = 12`) added 6.1 ms over 1.4 ms. **Missing evidence:** the J1 resize multi-run probe re-check for `inherited_clip`, before/after GPU timing on shadow and non-shadow workloads, other GPU adapters, and Windows and macOS native runs. |
 | Inner shape shadows | On 2026-12-15, Linux Vulkan, Intel UHD Graphics 770, `native_cpu_gpu_parity` passed the rounded and cut inner rims with offset, spread, opacity and clipping at 100%, 125% and 200%. The largest difference was one 8-bit channel step. Windows and macOS remain unverified. |
@@ -655,23 +655,32 @@ fallback's masks began sampling `PreparedStroke`.
 
 ### CPU rendering cost
 
-`cargo run --release -p pert-ui-cpu --example gradient_cost` renders a fixed
-800×400 rounded gradient panel under a moving 800-point trace. The timer
-covers the full CPU render after one warm-up frame. On Fedora 45, Core
-i9-12900, 2026-12-22, three alternating runs pinned to one logical CPU gave
-these medians of the 15-frame medians. The baseline uses the same example
-on c2071937. These timings apply to repeated frames with an unchanged panel.
+`cargo run --release -p pert-ui-cpu --example gradient_cost` renders an
+800×400 rounded panel under a moving 800-point trace. Animated gradients
+change a stop on every frame. The timer covers the full CPU render and
+reports the first frame separately. On Fedora 45, Core i9-12900, 2026-12-22,
+five alternating runs pinned to one logical CPU gave these medians of the
+15 subsequent frames per run. Both versions ran the extended example.
+The baseline is e2373db6 with the original single-panel cache. Other builds
+were running on the machine, so small differences may be noise.
 
-| Scale | Gradient | Baseline | With reuse |
-|---|---|---:|---:|
-| 1.25 | Horizontal | 10.37 ms | 0.93 ms |
-| 1.25 | Diagonal | 78.71 ms | 0.92 ms |
-| 1.5 | Horizontal | 14.44 ms | 1.15 ms |
-| 1.5 | Diagonal | 114.01 ms | 1.16 ms |
+| Workload | 1.25 baseline | 1.25 optimized | 1.5 baseline | 1.5 optimized |
+|---|---:|---:|---:|---:|
+| Horizontal | 1.23 ms | 0.97 ms | 1.44 ms | 1.23 ms |
+| Horizontal, 4-point border | 3.96 ms | 1.05 ms | 5.64 ms | 1.30 ms |
+| Horizontal, 40-point border | 25.36 ms | 1.03 ms | 39.19 ms | 1.25 ms |
+| Horizontal, animated | 10.16 ms | 1.40 ms | 14.40 ms | 1.69 ms |
+| Vertical, animated | 9.30 ms | 1.29 ms | 12.71 ms | 1.51 ms |
+| Diagonal | 1.20 ms | 1.06 ms | 1.53 ms | 1.30 ms |
+| Diagonal, animated | 83.75 ms | 24.50 ms | 113.98 ms | 37.94 ms |
 
-`repeated_gradient_panels_match_uncached_strips` compares the result byte for
-byte with the same panel drawn in narrow, uncached strips while changing
-background, gradient, position, size and scale.
+The first horizontal frame at 1.25 scale includes threshold initialization
+and took 4.04 ms with the optimization. The first diagonal frame at that
+scale took 26.57 ms. Repeated static frames can skip most sampling.
+
+CPU tests check byte rounding on both sides of every dithered threshold,
+compare whole panels with clipped strips and verify actual reuse with
+competing panels. The layer test checks frame-anchored dither across bands.
 
 `cargo run --release -p pert-ui-cpu --example stroke_cost` strokes
 polylines over an 800×400 plot and reports the median render time of the

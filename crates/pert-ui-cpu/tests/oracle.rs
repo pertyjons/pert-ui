@@ -1298,25 +1298,25 @@ fn isolated_layers_opacity_clips_banding_and_depth_limits() -> TestResult {
         (0.0, Color::from_srgb8(220, 50, 40, 255)),
         (1.0, Color::from_srgb8(40, 120, 230, 255)),
     ];
-    let layered_grad = shapes(64.0, 64.0, 1.0, move |p| {
+    let layered_grad = shapes(64.0, 160.0, 1.0, move |p| {
         let g = Gradient::linear(Point::new(0.0, 0.0)?, Point::new(64.0, 0.0)?, grad_stops)?;
         p.with_shape_clip(
-            Rect::new(6.0, 6.0, 52.0, 52.0)?,
+            Rect::new(6.0, 6.0, 52.0, 148.0)?,
             Shape::rounded(Length::from(10)),
             |p| {
-                p.fill_rect(Rect::new(6.0, 6.0, 52.0, 52.0)?, g);
+                p.fill_rect(Rect::new(6.0, 6.0, 52.0, 148.0)?, g);
                 Ok(())
             },
         )
     })?;
-    let plain_grad = shapes(64.0, 64.0, 1.0, move |p| {
+    let plain_grad = shapes(64.0, 160.0, 1.0, move |p| {
         let g = Gradient::linear(Point::new(0.0, 0.0)?, Point::new(64.0, 0.0)?, grad_stops)?;
-        p.fill_rect(Rect::new(6.0, 6.0, 52.0, 52.0)?, g);
+        p.fill_rect(Rect::new(6.0, 6.0, 52.0, 148.0)?, g);
         Ok(())
     })?;
     let f_lg = render(&layered_grad)?;
     let f_pg = render(&plain_grad)?;
-    for y in 20..44 {
+    for y in 16..144 {
         for x in 20..44 {
             assert_eq!(
                 pixel(&f_lg, x, y),
