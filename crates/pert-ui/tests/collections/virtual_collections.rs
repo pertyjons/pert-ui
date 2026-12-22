@@ -870,14 +870,57 @@ fn explicit_alignment_uses_the_measured_line_and_first_viewport() -> TestResult 
 }
 
 #[test]
+fn first_reveal_keeps_alignment_while_preceding_lines_are_measured() -> TestResult {
+    for (height, alignment, overscan) in [
+        (400., RevealAlignment::End, None),
+        (400., RevealAlignment::End, Some(0)),
+        (400., RevealAlignment::Center, Some(0)),
+        (200., RevealAlignment::End, Some(0)),
+    ] {
+        let mut ui = crate::support::noto_runtime();
+        ui.set_viewport(Viewport::new(300., height, 1.)?)?;
+        let items = ui.signal(ListSource::new(Mixed(3000)));
+        let controller = ListController::new(&ui);
+        let mut rows =
+            VirtualList::estimated(items.read_only(), 30.)?.controller(controller.clone());
+        if let Some(extra) = overscan {
+            rows = rows.overscan(extra);
+        }
+        let list = ui.mount_tree(Element::new("list", rows))?;
+        if alignment == RevealAlignment::Center {
+            controller.set_follow_end(true)?;
+        }
+        let receipt = controller.reveal_aligned("row-500", alignment)?;
+        ui.flush(ui.now())?;
+        let ListRevealStatus::Mounted(id) = receipt.status() else {
+            panic!("target did not mount");
+        };
+        assert_eq!(ui.find_descendant(&list, "row-500")?, Some(id.clone()));
+        let row = ui.bounds(&id)?.unwrap();
+        let spare = height - Mixed::height(500);
+        let expected = if alignment == RevealAlignment::Center {
+            spare / 2.
+        } else {
+            spare
+        };
+        assert_eq!(row.y(), expected, "{height} {alignment:?} {overscan:?}");
+        // Once settled the request must not keep the row aligned on resize.
+        ui.set_viewport(Viewport::new(300., height + 80., 1.)?)?;
+        ui.flush(ui.now())?;
+        assert_eq!(bounds(&ui, &list, "row-500").y(), expected);
+    }
+    Ok(())
+}
+
+#[test]
 fn horizontal_grids_align_whole_lines_and_do_not_replay_after_navigation() -> TestResult {
     let mut ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(200., 100., 1.)?)?;
+    ui.set_viewport(Viewport::new(320., 100., 1.)?)?;
     let items = ui.signal(ListSource::new(Labels(1000)));
     let controller = ListController::new(&ui);
     let list = ui.mount_tree(Element::new(
         "list",
-        VirtualList::new(items.read_only(), 50.)?
+        VirtualList::new(items.read_only(), 80.)?
             .orientation(Orientation::Horizontal)
             .lanes(2)?
             .controller(controller.clone()),
@@ -886,16 +929,17 @@ fn horizontal_grids_align_whole_lines_and_do_not_replay_after_navigation() -> Te
     ui.flush(ui.now())?;
     assert!(matches!(receipt.status(), ListRevealStatus::Mounted(_)));
     for key in ["item-500", "item-501"] {
-        assert_eq!(bounds(&ui, &list, key).center().x(), 100.);
+        assert_eq!(bounds(&ui, &list, key).center().x(), 160.);
     }
     let missing = controller.reveal_aligned("unknown", RevealAlignment::Start)?;
     ui.flush(ui.now())?;
     assert_eq!(missing.status(), ListRevealStatus::NotFound);
-    assert_eq!(bounds(&ui, &list, "item-501").center().x(), 100.);
+    assert_eq!(bounds(&ui, &list, "item-501").center().x(), 160.);
     let next = controller.reveal("item-505")?;
     ui.flush(ui.now())?;
     assert!(matches!(next.status(), ListRevealStatus::Mounted(_)));
-    assert_eq!(bounds(&ui, &list, "item-505").x(), 150.);
-    assert_eq!(bounds(&ui, &list, "item-501").x(), 50.);
+    assert_eq!(bounds(&ui, &list, "item-505").x(), 240.);
+    assert_eq!(bounds(&ui, &list, "item-501").x(), 80.);
+    assert!(ui.validation_report().issues.is_empty());
     Ok(())
 }

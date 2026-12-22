@@ -553,7 +553,9 @@ The latest setting survives remounting, but the pause belongs to the mounted
 view. A keyed reveal takes priority over a simultaneous follow request and
 by default uses the previous offset to minimize movement. Explicit
 `RevealAlignment` applies once to the whole line, even when it is already
-visible. The list uses the measured line and viewport for final placement.
+visible. Estimated lists recompute placement as newly mounted lines are
+measured until the requested range stabilizes. Later viewport changes
+do not replay the request.
 The table aligns in the body below the header, preserving horizontal scroll,
 active edits, focus and selection. A later request to follow supersedes a
 pending reveal, as does following past the target's mounted range. Resuming

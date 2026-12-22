@@ -417,7 +417,7 @@ struct RevealRequest {
 }
 impl PartialEq for RevealRequest {
     fn eq(&self, other: &Self) -> bool {
-        self.serial == other.serial && self.key == other.key
+        self.serial == other.serial && self.key == other.key && self.alignment == other.alignment
     }
 }
 
@@ -579,6 +579,7 @@ impl ListController {
     /// Scrolls to the line containing `key` using the requested alignment.
     /// Explicit alignment moves even a visible line, within scroll limits.
     /// Grids align the whole line and horizontal lists align along the x axis.
+    /// Estimated lists keep aligning while newly mounted lines are measured.
     /// The request is one-shot. It leaves focus and selection unchanged and
     /// follows the same receipt and supersession rules as [`Self::reveal`].
     ///
@@ -2844,6 +2845,10 @@ impl Component for VirtualList {
             cx.request_children(elements);
             self.mounted = wanted;
             cx.request_layout();
+        } else if self.placement.get().is_some() && self.range != (start, end) {
+            // Pinned rows can keep the mounted set unchanged across a range
+            // change. Still finish the placement in this layout cycle.
+            cx.request_layout();
         }
         self.range = (start, end);
         // A requested row completes its receipt once it is mounted and stays
@@ -2949,11 +2954,11 @@ impl Component for VirtualList {
         if self.axis().is_estimated() {
             self.measure_lines(cx, size)?;
         }
-        let axis = self.axis();
-        if let Some((index, alignment)) = self.placement.take() {
-            let next = axis.reveal_aligned(index, self.offset.get(), self.main(), alignment);
-            self.navigate(next, ChangeOrigin::Reveal);
+        let placement = self.placement.take();
+        if let Some((index, alignment)) = placement {
+            self.aim(index, alignment);
         }
+        let axis = self.axis();
         let maximum = axis.maximum_offset(self.main());
         let next = if self.following() {
             maximum
@@ -3027,6 +3032,12 @@ impl Component for VirtualList {
         }
         let wanted = self.wanted();
         if wanted != self.range {
+            // Newly mounted lines before the target can shift its position
+            // again. The index is valid only for this source and navigation
+            // clears it, including a later request to follow the end.
+            if self.axis().is_estimated() {
+                self.placement.set(placement);
+            }
             cx.request_update();
         }
         // If the row height changed while a reveal is pending, schedule the
@@ -3776,6 +3787,18 @@ mod tests {
         fn build(&self, _: usize) -> Option<RowItem> {
             None
         }
+    }
+
+    #[test]
+    fn reveal_request_equality_includes_alignment() {
+        let ui = crate::noto_runtime();
+        let controller = ListController::new(&ui);
+        let _receipt = controller.reveal("item").unwrap();
+        let request = controller.reveal.get().unwrap().unwrap();
+        let mut other = request.clone();
+        assert!(request == other);
+        other.alignment = RevealAlignment::Center;
+        assert!(request != other);
     }
 
     #[test]
