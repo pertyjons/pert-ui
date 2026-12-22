@@ -75,7 +75,7 @@ pub fn pert_ui_extras::Fader<T>::format(self, pert_ui_widgets::number_format::Nu
 pub fn pert_ui_extras::Fader<T>::read_only(self) -> Self
 pub fn pert_ui_extras::Fader<T>::show_effective(self, bool) -> Self
 pub fn pert_ui_extras::Fader<T>::show_value(self, bool) -> Self
-pub fn pert_ui_extras::Fader<T>::style(self, pert_ui_runtime::text::TextStyle) -> Self
+pub fn pert_ui_extras::Fader<T>::style(self, pert_ui_runtime::text::style::TextStyle) -> Self
 pub fn pert_ui_extras::Fader<T>::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Fader<T>
 pub fn pert_ui_extras::Fader<T>::fill_origin(self, pert_ui_extras::FaderOrigin) -> Self
@@ -86,20 +86,20 @@ pub fn pert_ui_extras::Fader<T>::travel(self, pert_ui_scene::primitives::Length)
 pub fn pert_ui_extras::Fader<T>::width(self, pert_ui_scene::primitives::Length) -> Self
 impl<T: core::fmt::Debug + pert_ui_widgets::numeric_controls::DragValue> core::fmt::Debug for pert_ui_extras::Fader<T>
 pub fn pert_ui_extras::Fader<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_runtime::runtime::Component for pert_ui_extras::Fader<T>
-pub fn pert_ui_extras::Fader<T>::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_runtime::runtime::component::Component for pert_ui_extras::Fader<T>
+pub fn pert_ui_extras::Fader<T>::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Fader<T>::cursor(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::pointer::CursorIcon>
-pub fn pert_ui_extras::Fader<T>::focus_lost(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Fader<T>::focus_lost(&mut self, &mut pert_ui_runtime::runtime::context::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Fader<T>::focusable(&self) -> bool
-pub fn pert_ui_extras::Fader<T>::hover_changed(&mut self, &mut pert_ui_runtime::runtime::EventContext, bool)
+pub fn pert_ui_extras::Fader<T>::hover_changed(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, bool)
 pub fn pert_ui_extras::Fader<T>::input_reset(&mut self)
 pub fn pert_ui_extras::Fader<T>::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
-pub fn pert_ui_extras::Fader<T>::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_extras::Fader<T>::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Fader<T>::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_extras::Fader<T>::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Fader<T>::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
-pub fn pert_ui_extras::Fader<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_extras::Fader<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
-pub fn pert_ui_extras::Fader<T>::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Fader<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_extras::Fader<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
+pub fn pert_ui_extras::Fader<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> !core::marker::Freeze for pert_ui_extras::Fader<T>
 impl<T> !core::marker::Send for pert_ui_extras::Fader<T>
 impl<T> !core::marker::Sync for pert_ui_extras::Fader<T>
@@ -117,13 +117,13 @@ pub fn pert_ui_extras::Gauge::running_signal(self, impl core::convert::Into<pert
 pub fn pert_ui_extras::Gauge::secondary(self, pert_ui_runtime::live_source::SeriesSource<f32>) -> Self
 impl core::fmt::Debug for pert_ui_extras::Gauge
 pub fn pert_ui_extras::Gauge::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl pert_ui_runtime::runtime::Component for pert_ui_extras::Gauge
-pub fn pert_ui_extras::Gauge::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl pert_ui_runtime::runtime::component::Component for pert_ui_extras::Gauge
+pub fn pert_ui_extras::Gauge::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Gauge::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
-pub fn pert_ui_extras::Gauge::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Gauge::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Gauge::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
-pub fn pert_ui_extras::Gauge::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
-pub fn pert_ui_extras::Gauge::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Gauge::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
+pub fn pert_ui_extras::Gauge::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Freeze for pert_ui_extras::Gauge
 impl !core::marker::Send for pert_ui_extras::Gauge
 impl !core::marker::Sync for pert_ui_extras::Gauge
@@ -151,24 +151,24 @@ pub fn pert_ui_extras::Knob<T>::format(self, pert_ui_widgets::number_format::Num
 pub fn pert_ui_extras::Knob<T>::read_only(self) -> Self
 pub fn pert_ui_extras::Knob<T>::show_effective(self, bool) -> Self
 pub fn pert_ui_extras::Knob<T>::show_value(self, bool) -> Self
-pub fn pert_ui_extras::Knob<T>::style(self, pert_ui_runtime::text::TextStyle) -> Self
+pub fn pert_ui_extras::Knob<T>::style(self, pert_ui_runtime::text::style::TextStyle) -> Self
 pub fn pert_ui_extras::Knob<T>::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl<T: core::fmt::Debug + pert_ui_widgets::numeric_controls::DragValue> core::fmt::Debug for pert_ui_extras::Knob<T>
 pub fn pert_ui_extras::Knob<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_runtime::runtime::Component for pert_ui_extras::Knob<T>
-pub fn pert_ui_extras::Knob<T>::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_runtime::runtime::component::Component for pert_ui_extras::Knob<T>
+pub fn pert_ui_extras::Knob<T>::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Knob<T>::cursor(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::pointer::CursorIcon>
-pub fn pert_ui_extras::Knob<T>::focus_lost(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Knob<T>::focus_lost(&mut self, &mut pert_ui_runtime::runtime::context::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Knob<T>::focusable(&self) -> bool
-pub fn pert_ui_extras::Knob<T>::hover_changed(&mut self, &mut pert_ui_runtime::runtime::EventContext, bool)
+pub fn pert_ui_extras::Knob<T>::hover_changed(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, bool)
 pub fn pert_ui_extras::Knob<T>::input_reset(&mut self)
 pub fn pert_ui_extras::Knob<T>::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
-pub fn pert_ui_extras::Knob<T>::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_extras::Knob<T>::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Knob<T>::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_extras::Knob<T>::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Knob<T>::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
-pub fn pert_ui_extras::Knob<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_extras::Knob<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
-pub fn pert_ui_extras::Knob<T>::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Knob<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_extras::Knob<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
+pub fn pert_ui_extras::Knob<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> !core::marker::Freeze for pert_ui_extras::Knob<T>
 impl<T> !core::marker::Send for pert_ui_extras::Knob<T>
 impl<T> !core::marker::Sync for pert_ui_extras::Knob<T>
@@ -182,28 +182,28 @@ pub fn pert_ui_extras::RangeSlider::disabled(self) -> Self
 pub fn pert_ui_extras::RangeSlider::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_extras::RangeSlider::format(self, impl core::ops::function::Fn(&pert_ui_extras::SliderRange) -> alloc::string::String + 'static) -> Self
 pub fn pert_ui_extras::RangeSlider::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_runtime::signal::Signal<pert_ui_extras::SliderRange>, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_runtime::layout::LayoutError>
-pub fn pert_ui_extras::RangeSlider::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, pert_ui_extras::SliderRange) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_extras::RangeSlider::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::context::EventContext, pert_ui_extras::SliderRange) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
 impl core::fmt::Debug for pert_ui_extras::RangeSlider
 pub fn pert_ui_extras::RangeSlider::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl pert_ui_runtime::runtime::Component for pert_ui_extras::RangeSlider
-pub fn pert_ui_extras::RangeSlider::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_extras::RangeSlider::cancel_input(&mut self, &mut pert_ui_runtime::runtime::EventContext)
+impl pert_ui_runtime::runtime::component::Component for pert_ui_extras::RangeSlider
+pub fn pert_ui_extras::RangeSlider::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::cancel_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext)
 pub fn pert_ui_extras::RangeSlider::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::runtime::surfaces::SurfaceKind>
 pub fn pert_ui_extras::RangeSlider::child_visible(&self, &str) -> bool
-pub fn pert_ui_extras::RangeSlider::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_extras::RangeSlider::dismiss_surface(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::runtime::surfaces::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_extras::RangeSlider::focus_lost(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::context::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::dismiss_surface(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::runtime::surfaces::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::focus_lost(&mut self, &mut pert_ui_runtime::runtime::context::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::RangeSlider::focusable(&self) -> bool
 pub fn pert_ui_extras::RangeSlider::input_reset(&mut self)
 pub fn pert_ui_extras::RangeSlider::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
-pub fn pert_ui_extras::RangeSlider::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_extras::RangeSlider::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::RangeSlider::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
-pub fn pert_ui_extras::RangeSlider::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui_extras::RangeSlider::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
+pub fn pert_ui_extras::RangeSlider::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_extras::RangeSlider::retain_initial_children(&self) -> bool
 pub fn pert_ui_extras::RangeSlider::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::Element>
-pub fn pert_ui_extras::RangeSlider::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl !core::marker::Freeze for pert_ui_extras::RangeSlider
 impl !core::marker::Send for pert_ui_extras::RangeSlider
 impl !core::marker::Sync for pert_ui_extras::RangeSlider

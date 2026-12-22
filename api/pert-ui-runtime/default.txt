@@ -5337,37 +5337,22 @@ pub fn pert_ui_runtime::Runtime::spawn<T: core::marker::Send + 'static>(&mut sel
 pub fn pert_ui_runtime::Runtime::start_interval(&mut self, core::time::Duration, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::IntervalTimer, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_FLUSH_WAVES: usize
+pub fn pert_ui_runtime::Runtime::flush(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
+impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_OVERLAY_BOXES: usize
 pub const pert_ui_runtime::Runtime::MAX_OVERLAY_MARKERS: usize
-pub fn pert_ui_runtime::Runtime::can_focus(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::clear_profile(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::debug_overlay(&self) -> pert_ui_runtime::DebugOverlay
 pub fn pert_ui_runtime::Runtime::event<R>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> R) -> core::result::Result<R, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::flush(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::focus(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::focused(&self) -> core::option::Option<pert_ui_runtime::WidgetId>
 pub fn pert_ui_runtime::Runtime::inspection_service(&self, pert_ui_core::live::Capacity) -> core::result::Result<pert_ui_runtime::InspectionService, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
 pub fn pert_ui_runtime::Runtime::live_waker(&self) -> pert_ui_runtime::LiveWaker
 pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
-pub fn pert_ui_runtime::Runtime::profile(&self) -> pert_ui_runtime::ProfileSnapshot
 pub fn pert_ui_runtime::Runtime::series_source<T: pert_ui_core::live::item::LiveItem>(&self, pert_ui_core::live::series::SeriesConsumer<T>, pert_ui_runtime::Delivery) -> pert_ui_runtime::SeriesSource<T>
-pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMode)
-pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
-pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::viewport::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
-pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::try_event<R, E: core::fmt::Display>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> core::result::Result<R, E>) -> core::result::Result<core::result::Result<R, E>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
 pub fn pert_ui_runtime::Runtime::with_fonts(pert_ui_runtime::FontSource) -> Self
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_PENDING_CAPTURES: usize
@@ -5403,6 +5388,10 @@ pub fn pert_ui_runtime::Runtime::reconcile_children(&mut self, &pert_ui_runtime:
 pub fn pert_ui_runtime::Runtime::reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::can_focus(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::focus(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::focused(&self) -> core::option::Option<pert_ui_runtime::WidgetId>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::capture_workspace(&self) -> core::result::Result<pert_ui_runtime::Workspace, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::Runtime::restore_workspace(&mut self, &pert_ui_runtime::Workspace) -> core::result::Result<pert_ui_runtime::WorkspaceReport, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::Runtime::workspace_report(&self) -> &pert_ui_runtime::WorkspaceReport
@@ -5412,6 +5401,21 @@ pub fn pert_ui_runtime::Runtime::inspect(&self) -> pert_ui_runtime::InspectionSn
 pub fn pert_ui_runtime::Runtime::inspect_with(&self, impl core::ops::function::FnOnce() -> alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::InspectValue>) -> pert_ui_runtime::InspectionSnapshot
 pub fn pert_ui_runtime::Runtime::query(&self, &pert_ui_runtime::InspectionQuery) -> pert_ui_runtime::QueryResult
 pub fn pert_ui_runtime::Runtime::query_with(&self, &pert_ui_runtime::InspectionQuery, impl core::ops::function::FnOnce() -> alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::InspectValue>) -> pert_ui_runtime::QueryResult
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::clear_profile(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::debug_overlay(&self) -> pert_ui_runtime::DebugOverlay
+pub fn pert_ui_runtime::Runtime::profile(&self) -> pert_ui_runtime::ProfileSnapshot
+pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMode)
+pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
+pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
+pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
 pub fn pert_ui_runtime::Runtime::command_enabled(&mut self, &pert_ui_runtime::CommandId, impl core::ops::function::Fn(&pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<bool, pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -9449,37 +9453,22 @@ pub fn pert_ui_runtime::Runtime::spawn<T: core::marker::Send + 'static>(&mut sel
 pub fn pert_ui_runtime::Runtime::start_interval(&mut self, core::time::Duration, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::IntervalTimer, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_FLUSH_WAVES: usize
+pub fn pert_ui_runtime::Runtime::flush(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
+impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_OVERLAY_BOXES: usize
 pub const pert_ui_runtime::Runtime::MAX_OVERLAY_MARKERS: usize
-pub fn pert_ui_runtime::Runtime::can_focus(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::clear_profile(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::debug_overlay(&self) -> pert_ui_runtime::DebugOverlay
 pub fn pert_ui_runtime::Runtime::event<R>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> R) -> core::result::Result<R, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::flush(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::focus(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::focused(&self) -> core::option::Option<pert_ui_runtime::WidgetId>
 pub fn pert_ui_runtime::Runtime::inspection_service(&self, pert_ui_core::live::Capacity) -> core::result::Result<pert_ui_runtime::InspectionService, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
 pub fn pert_ui_runtime::Runtime::live_waker(&self) -> pert_ui_runtime::LiveWaker
 pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
-pub fn pert_ui_runtime::Runtime::profile(&self) -> pert_ui_runtime::ProfileSnapshot
 pub fn pert_ui_runtime::Runtime::series_source<T: pert_ui_core::live::item::LiveItem>(&self, pert_ui_core::live::series::SeriesConsumer<T>, pert_ui_runtime::Delivery) -> pert_ui_runtime::SeriesSource<T>
-pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMode)
-pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
-pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::viewport::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
-pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::try_event<R, E: core::fmt::Display>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> core::result::Result<R, E>) -> core::result::Result<core::result::Result<R, E>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
 pub fn pert_ui_runtime::Runtime::with_fonts(pert_ui_runtime::FontSource) -> Self
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_PENDING_CAPTURES: usize
@@ -9515,6 +9504,10 @@ pub fn pert_ui_runtime::Runtime::reconcile_children(&mut self, &pert_ui_runtime:
 pub fn pert_ui_runtime::Runtime::reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::can_focus(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::focus(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::focused(&self) -> core::option::Option<pert_ui_runtime::WidgetId>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::capture_workspace(&self) -> core::result::Result<pert_ui_runtime::Workspace, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::Runtime::restore_workspace(&mut self, &pert_ui_runtime::Workspace) -> core::result::Result<pert_ui_runtime::WorkspaceReport, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::Runtime::workspace_report(&self) -> &pert_ui_runtime::WorkspaceReport
@@ -9524,6 +9517,21 @@ pub fn pert_ui_runtime::Runtime::inspect(&self) -> pert_ui_runtime::InspectionSn
 pub fn pert_ui_runtime::Runtime::inspect_with(&self, impl core::ops::function::FnOnce() -> alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::InspectValue>) -> pert_ui_runtime::InspectionSnapshot
 pub fn pert_ui_runtime::Runtime::query(&self, &pert_ui_runtime::InspectionQuery) -> pert_ui_runtime::QueryResult
 pub fn pert_ui_runtime::Runtime::query_with(&self, &pert_ui_runtime::InspectionQuery, impl core::ops::function::FnOnce() -> alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::InspectValue>) -> pert_ui_runtime::QueryResult
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::clear_profile(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::debug_overlay(&self) -> pert_ui_runtime::DebugOverlay
+pub fn pert_ui_runtime::Runtime::profile(&self) -> pert_ui_runtime::ProfileSnapshot
+pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMode)
+pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
+pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
+pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
 pub fn pert_ui_runtime::Runtime::command_enabled(&mut self, &pert_ui_runtime::CommandId, impl core::ops::function::Fn(&pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<bool, pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -17835,37 +17843,22 @@ pub fn pert_ui_runtime::Runtime::spawn<T: core::marker::Send + 'static>(&mut sel
 pub fn pert_ui_runtime::Runtime::start_interval(&mut self, core::time::Duration, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::IntervalTimer, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_FLUSH_WAVES: usize
+pub fn pert_ui_runtime::Runtime::flush(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
+impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_OVERLAY_BOXES: usize
 pub const pert_ui_runtime::Runtime::MAX_OVERLAY_MARKERS: usize
-pub fn pert_ui_runtime::Runtime::can_focus(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::clear_profile(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::debug_overlay(&self) -> pert_ui_runtime::DebugOverlay
 pub fn pert_ui_runtime::Runtime::event<R>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> R) -> core::result::Result<R, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::flush(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::focus(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::focused(&self) -> core::option::Option<pert_ui_runtime::WidgetId>
 pub fn pert_ui_runtime::Runtime::inspection_service(&self, pert_ui_core::live::Capacity) -> core::result::Result<pert_ui_runtime::InspectionService, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
 pub fn pert_ui_runtime::Runtime::live_waker(&self) -> pert_ui_runtime::LiveWaker
 pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
-pub fn pert_ui_runtime::Runtime::profile(&self) -> pert_ui_runtime::ProfileSnapshot
 pub fn pert_ui_runtime::Runtime::series_source<T: pert_ui_core::live::item::LiveItem>(&self, pert_ui_core::live::series::SeriesConsumer<T>, pert_ui_runtime::Delivery) -> pert_ui_runtime::SeriesSource<T>
-pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMode)
-pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
-pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::viewport::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
-pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::try_event<R, E: core::fmt::Display>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> core::result::Result<R, E>) -> core::result::Result<core::result::Result<R, E>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
 pub fn pert_ui_runtime::Runtime::with_fonts(pert_ui_runtime::FontSource) -> Self
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_PENDING_CAPTURES: usize
@@ -17901,6 +17894,10 @@ pub fn pert_ui_runtime::Runtime::reconcile_children(&mut self, &pert_ui_runtime:
 pub fn pert_ui_runtime::Runtime::reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::can_focus(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::focus(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::focused(&self) -> core::option::Option<pert_ui_runtime::WidgetId>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::capture_workspace(&self) -> core::result::Result<pert_ui_runtime::Workspace, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::Runtime::restore_workspace(&mut self, &pert_ui_runtime::Workspace) -> core::result::Result<pert_ui_runtime::WorkspaceReport, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::Runtime::workspace_report(&self) -> &pert_ui_runtime::WorkspaceReport
@@ -17910,6 +17907,21 @@ pub fn pert_ui_runtime::Runtime::inspect(&self) -> pert_ui_runtime::InspectionSn
 pub fn pert_ui_runtime::Runtime::inspect_with(&self, impl core::ops::function::FnOnce() -> alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::InspectValue>) -> pert_ui_runtime::InspectionSnapshot
 pub fn pert_ui_runtime::Runtime::query(&self, &pert_ui_runtime::InspectionQuery) -> pert_ui_runtime::QueryResult
 pub fn pert_ui_runtime::Runtime::query_with(&self, &pert_ui_runtime::InspectionQuery, impl core::ops::function::FnOnce() -> alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::InspectValue>) -> pert_ui_runtime::QueryResult
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::clear_profile(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::debug_overlay(&self) -> pert_ui_runtime::DebugOverlay
+pub fn pert_ui_runtime::Runtime::profile(&self) -> pert_ui_runtime::ProfileSnapshot
+pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMode)
+pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
+pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
+pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
 pub fn pert_ui_runtime::Runtime::command_enabled(&mut self, &pert_ui_runtime::CommandId, impl core::ops::function::Fn(&pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<bool, pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>

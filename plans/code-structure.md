@@ -27,8 +27,9 @@ Package boundaries stay as they are until slice 7. File names below may be adjus
    - `cpu`: `lib.rs` became `renderer`, `prepare`, `frame`, `blend` and `sampling`.
    - `web`: `lib.rs` became `app`, `session`, `events`, `frame`, `dom` and `error`.
    - `pert-ui`: the smoke modules are under `platform/smoke/` and keep their names. `platform/mod.rs` and `core`'s `live/mod.rs` became `platform.rs` and `live.rs`.
-3. **Runtime.** First split `runtime.rs` (`component`, `context`, `error`, `node`, `flush`) and `text.rs` (`layout`, `cache`, `service`).
-   - Then group modules: `runtime/`, `theme/`, `text/`, `painting/`, `input/`, `layout/`, `parameters/`, `live/`, `inspection/`, `workspace/`.
+3. **Runtime.** The first step (3a) is done in 0.3.186; the grouping (3b) is open.
+   - 3a: `runtime.rs` keeps the `Runtime` type and its lifecycle; `component`, `context`, `error`, `node`, `shared`, `flush`, `focus`, `input` and `diagnostics` left it. `text.rs` became `layout`, `cache`, `service`, `shape`, `coverage`, `style` and `error`.
+   - 3b: group modules: `runtime/`, `theme/`, `text/`, `painting/`, `input/`, `layout/`, `parameters/`, `live/`, `inspection/`, `workspace/`.
    - Move theme roles out of `runtime/theme.rs` and vector path drawing from `geometry.rs` to `painting/paths.rs`.
    - Document the split between domain types and their `impl Runtime` files. Measure which module cycles remain.
 4. **Widgets.** First move shared focus, frame, caption, key and binding helpers to `shared/`, to break the 12-module cycle.

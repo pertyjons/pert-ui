@@ -92,7 +92,7 @@ pub pert_ui::prelude::AppError::EventLoop(alloc::string::String)
 pub pert_ui::prelude::AppError::Graphics(alloc::string::String)
 pub pert_ui::prelude::AppError::InvalidTitle
 pub pert_ui::prelude::AppError::Limit(pert_ui_scene::render_limits::LimitError)
-pub pert_ui::prelude::AppError::Runtime(pert_ui_runtime::runtime::RuntimeError)
+pub pert_ui::prelude::AppError::Runtime(pert_ui_runtime::runtime::error::RuntimeError)
 pub pert_ui::prelude::AppError::Shape(pert_ui_scene::shapes::prepare::ShapePrepareError)
 pub pert_ui::prelude::AppError::Shutdown(pert_ui::AppShutdownError)
 pub pert_ui::prelude::AppError::Surface(alloc::string::String)
@@ -153,15 +153,15 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui::NativeCloseAction
 pub struct pert_ui::prelude::App<S>
 impl<S: 'static> pert_ui::App<S>
 pub fn pert_ui::App<S>::fonts(self, pert_ui_runtime::text::fonts::FontSource) -> Self
-pub fn pert_ui::App<S>::max_size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui::App<S>::min_size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::App<S>::max_size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui::App<S>::min_size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui::App<S>::new(impl core::convert::Into<alloc::string::String>, impl core::ops::function::FnOnce(&mut pert_ui_runtime::runtime::Runtime) -> core::result::Result<S, pert_ui::AppError> + 'static) -> Self
-pub fn pert_ui::App<S>::on_close(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::Runtime, &mut S, &pert_ui_runtime::runtime::native_windows::NativeWindowId) -> core::result::Result<pert_ui::NativeCloseAction, pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui::App<S>::on_close(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::Runtime, &mut S, &pert_ui_runtime::runtime::native_windows::NativeWindowId) -> core::result::Result<pert_ui::NativeCloseAction, pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
 pub fn pert_ui::App<S>::on_error(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::Runtime, &mut S, &pert_ui::AppError) -> pert_ui::ErrorAction + 'static) -> Self
 pub fn pert_ui::App<S>::on_window_error(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::Runtime, &mut S, &pert_ui_runtime::runtime::native_windows::WindowError) + 'static) -> Self
 pub fn pert_ui::App<S>::resizable(self, bool) -> Self
 pub fn pert_ui::App<S>::run(self) -> core::result::Result<(), pert_ui::AppError>
-pub fn pert_ui::App<S>::size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::App<S>::size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
 impl<S: 'static> pert_ui::App<S>
 pub fn pert_ui::App<S>::headless(self) -> core::result::Result<pert_ui::testing::HeadlessApp<S>, pert_ui::AppError>
 impl<S> core::fmt::Debug for pert_ui::App<S>
@@ -175,9 +175,9 @@ impl<S> !core::panic::unwind_safe::RefUnwindSafe for pert_ui::App<S>
 impl<S> !core::panic::unwind_safe::UnwindSafe for pert_ui::App<S>
 pub struct pert_ui::prelude::AppShutdownError
 impl pert_ui::AppShutdownError
-pub fn pert_ui::AppShutdownError::errors(&self) -> &[pert_ui_runtime::runtime::RuntimeError]
+pub fn pert_ui::AppShutdownError::errors(&self) -> &[pert_ui_runtime::runtime::error::RuntimeError]
 pub fn pert_ui::AppShutdownError::failure(&self) -> core::option::Option<&pert_ui::AppError>
-pub fn pert_ui::AppShutdownError::into_parts(self) -> (core::option::Option<pert_ui::AppError>, alloc::vec::Vec<pert_ui_runtime::runtime::RuntimeError>)
+pub fn pert_ui::AppShutdownError::into_parts(self) -> (core::option::Option<pert_ui::AppError>, alloc::vec::Vec<pert_ui_runtime::runtime::error::RuntimeError>)
 impl core::error::Error for pert_ui::AppShutdownError
 pub fn pert_ui::AppShutdownError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for pert_ui::AppShutdownError
@@ -275,7 +275,7 @@ pub pert_ui::AppError::EventLoop(alloc::string::String)
 pub pert_ui::AppError::Graphics(alloc::string::String)
 pub pert_ui::AppError::InvalidTitle
 pub pert_ui::AppError::Limit(pert_ui_scene::render_limits::LimitError)
-pub pert_ui::AppError::Runtime(pert_ui_runtime::runtime::RuntimeError)
+pub pert_ui::AppError::Runtime(pert_ui_runtime::runtime::error::RuntimeError)
 pub pert_ui::AppError::Shape(pert_ui_scene::shapes::prepare::ShapePrepareError)
 pub pert_ui::AppError::Shutdown(pert_ui::AppShutdownError)
 pub pert_ui::AppError::Surface(alloc::string::String)
@@ -336,15 +336,15 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui::NativeCloseAction
 pub struct pert_ui::App<S>
 impl<S: 'static> pert_ui::App<S>
 pub fn pert_ui::App<S>::fonts(self, pert_ui_runtime::text::fonts::FontSource) -> Self
-pub fn pert_ui::App<S>::max_size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui::App<S>::min_size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::App<S>::max_size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui::App<S>::min_size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui::App<S>::new(impl core::convert::Into<alloc::string::String>, impl core::ops::function::FnOnce(&mut pert_ui_runtime::runtime::Runtime) -> core::result::Result<S, pert_ui::AppError> + 'static) -> Self
-pub fn pert_ui::App<S>::on_close(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::Runtime, &mut S, &pert_ui_runtime::runtime::native_windows::NativeWindowId) -> core::result::Result<pert_ui::NativeCloseAction, pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui::App<S>::on_close(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::Runtime, &mut S, &pert_ui_runtime::runtime::native_windows::NativeWindowId) -> core::result::Result<pert_ui::NativeCloseAction, pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
 pub fn pert_ui::App<S>::on_error(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::Runtime, &mut S, &pert_ui::AppError) -> pert_ui::ErrorAction + 'static) -> Self
 pub fn pert_ui::App<S>::on_window_error(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::Runtime, &mut S, &pert_ui_runtime::runtime::native_windows::WindowError) + 'static) -> Self
 pub fn pert_ui::App<S>::resizable(self, bool) -> Self
 pub fn pert_ui::App<S>::run(self) -> core::result::Result<(), pert_ui::AppError>
-pub fn pert_ui::App<S>::size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::App<S>::size(self, pert_ui_scene::primitives::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
 impl<S: 'static> pert_ui::App<S>
 pub fn pert_ui::App<S>::headless(self) -> core::result::Result<pert_ui::testing::HeadlessApp<S>, pert_ui::AppError>
 impl<S> core::fmt::Debug for pert_ui::App<S>
@@ -358,9 +358,9 @@ impl<S> !core::panic::unwind_safe::RefUnwindSafe for pert_ui::App<S>
 impl<S> !core::panic::unwind_safe::UnwindSafe for pert_ui::App<S>
 pub struct pert_ui::AppShutdownError
 impl pert_ui::AppShutdownError
-pub fn pert_ui::AppShutdownError::errors(&self) -> &[pert_ui_runtime::runtime::RuntimeError]
+pub fn pert_ui::AppShutdownError::errors(&self) -> &[pert_ui_runtime::runtime::error::RuntimeError]
 pub fn pert_ui::AppShutdownError::failure(&self) -> core::option::Option<&pert_ui::AppError>
-pub fn pert_ui::AppShutdownError::into_parts(self) -> (core::option::Option<pert_ui::AppError>, alloc::vec::Vec<pert_ui_runtime::runtime::RuntimeError>)
+pub fn pert_ui::AppShutdownError::into_parts(self) -> (core::option::Option<pert_ui::AppError>, alloc::vec::Vec<pert_ui_runtime::runtime::error::RuntimeError>)
 impl core::error::Error for pert_ui::AppShutdownError
 pub fn pert_ui::AppShutdownError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for pert_ui::AppShutdownError

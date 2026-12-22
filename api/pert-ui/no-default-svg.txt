@@ -84,13 +84,13 @@ pub const fn pert_ui::Svg::size(self, pert_ui_scene::primitives::Size) -> Self
 pub fn pert_ui::Svg::tinted(&[u8], pert_ui_runtime::runtime::theme::ColorRole) -> core::result::Result<Self, pert_ui::svg_images::SvgError>
 impl core::fmt::Debug for pert_ui::Svg
 pub fn pert_ui::Svg::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl pert_ui_runtime::runtime::Component for pert_ui::Svg
-pub fn pert_ui::Svg::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl pert_ui_runtime::runtime::component::Component for pert_ui::Svg
+pub fn pert_ui::Svg::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui::Svg::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
-pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
-pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
-pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
+pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl !core::marker::Freeze for pert_ui::Svg
 impl !core::marker::Send for pert_ui::Svg
 impl !core::marker::Sync for pert_ui::Svg
@@ -193,13 +193,13 @@ pub const fn pert_ui::Svg::size(self, pert_ui_scene::primitives::Size) -> Self
 pub fn pert_ui::Svg::tinted(&[u8], pert_ui_runtime::runtime::theme::ColorRole) -> core::result::Result<Self, pert_ui::svg_images::SvgError>
 impl core::fmt::Debug for pert_ui::Svg
 pub fn pert_ui::Svg::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl pert_ui_runtime::runtime::Component for pert_ui::Svg
-pub fn pert_ui::Svg::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl pert_ui_runtime::runtime::component::Component for pert_ui::Svg
+pub fn pert_ui::Svg::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui::Svg::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
-pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
-pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
-pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
+pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl !core::marker::Freeze for pert_ui::Svg
 impl !core::marker::Send for pert_ui::Svg
 impl !core::marker::Sync for pert_ui::Svg
