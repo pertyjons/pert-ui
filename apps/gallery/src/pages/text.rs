@@ -1242,7 +1242,9 @@ pub(crate) fn button_adornments(status: &Signal<String>) -> Element {
 
 /// Keep the large scrolling example reproducible without repeating the guide.
 fn interrupt_document() -> String {
-    let mut text = String::from(include_str!("../../assets/VBlank.ReadMe"));
+    let mut text = include_str!("../../assets/VBlank.ReadMe")
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
     text.push_str("\n9. Simulated display loop trace\n\nEvery 128th pass takes three fields. The counter starts at $FFFE.\n\n    Pass     Previous   Current   Elapsed\n");
     let mut previous = 0xfffe_u16;
     for pass in 1..=36_000 {
@@ -1259,6 +1261,8 @@ fn interrupt_document() -> String {
 #[test]
 fn simulated_interrupt_trace_wraps_and_accounts_for_slow_passes() {
     let text = interrupt_document();
+    assert!(!text.contains('\r'));
+    assert!(pert_ui_extras::document::TextDocument::new(&text).is_ok());
     let mut trace = text
         .lines()
         .skip_while(|line| !line.starts_with("    00001"));

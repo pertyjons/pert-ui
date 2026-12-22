@@ -212,8 +212,12 @@ fn player(ui: &Runtime, first: Effect, second: Effect) -> Result<Vec<Element>, R
         items.push(
             Collapsible::new(
                 "Waveform drawing code",
-                crate::code::CodePanel::new(|| include_str!("wave.rs").to_owned())
-                    .key("wave-source"),
+                crate::code::CodePanel::new(|| {
+                    include_str!("wave.rs")
+                        .replace("\r\n", "\n")
+                        .replace('\r', "\n")
+                })
+                .key("wave-source"),
             )
             .persist(false)
             .key("wave-code")

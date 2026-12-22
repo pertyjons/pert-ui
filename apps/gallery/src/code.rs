@@ -68,7 +68,7 @@ static SHARED_SOURCES: LazyLock<[String; 2]> =
 /// `\r\n`, as Git on Windows does, and a listing is cut from pieces of the
 /// source and joined with `\n`, so mixed endings would leave a `\r` behind.
 fn newlines(source: &str) -> String {
-    source.replace("\r\n", "\n")
+    source.replace("\r\n", "\n").replace('\r', "\n")
 }
 /// The gallery's own frame around an example, which is not part of it.
 const FRAME: &[&str] = &["section", "frame", "page", "wide_page", "intro", "help"];
@@ -832,6 +832,10 @@ pub(crate) fn source_document(
     code: &str,
     previous: Option<&str>,
 ) -> Result<(TextDocument, DocumentDecorations), RuntimeError> {
+    let normalized_code = code.contains('\r').then(|| newlines(code));
+    let code = normalized_code.as_deref().unwrap_or(code);
+    let normalized_previous = previous.filter(|text| text.contains('\r')).map(newlines);
+    let previous = normalized_previous.as_deref().or(previous);
     let doc = TextDocument::new(code).map_err(ApplicationError::new)?;
     let decorations =
         DocumentDecorations::new(&doc, marks(code, previous)).map_err(ApplicationError::new)?;
@@ -1189,6 +1193,17 @@ impl Other { }";
             DocumentDecorations::new(&doc, marks).unwrap().revision(),
             doc.revision()
         );
+    }
+
+    #[test]
+    fn source_document_accepts_windows_line_endings() {
+        let (doc, decorations) = source_document(
+            "fn main() {\r\n    let x = 1;\r\n}\r\n",
+            Some("fn main() {}\r\n"),
+        )
+        .unwrap();
+        assert_eq!(decorations.revision(), doc.revision());
+        assert!(!doc.to_string().contains('\r'));
     }
 
     #[test]
