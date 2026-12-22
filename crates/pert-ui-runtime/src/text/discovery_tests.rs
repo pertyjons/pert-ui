@@ -2,9 +2,11 @@
 //! `.notdef` & covered-blank cluster fallback, session budgets and caches.
 
 use super::*;
+use crate::RuntimeError;
 use crate::host::{
     DiscoveredFamily, FallbackDiscovery, FontDiscovery, FontDiscoveryError, FontDiscoveryRequest,
 };
+use std::cell::Cell;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},

@@ -1,6 +1,6 @@
 use super::super::{
-    FontData, FontId, Icon, MaskPart, RichText, TextColor, TextLayout, TextOverflow, TextRequest,
-    TextService, TextSpan, TextStyle,
+    FontData, FontId, Icon, RichText, TextColor, TextLayout, TextOverflow, TextRequest,
+    TextService, TextSpan, TextStyle, coverage::MaskPart,
 };
 use super::*;
 use crate::{Color, Length, TextMovement, TextSelection};

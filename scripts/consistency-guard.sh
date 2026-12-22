@@ -189,7 +189,7 @@ for f in sorted({item["file"] for item in data}):
 #    - Every `CollectionOptions { ... }` struct literal (qualified or not) must
 #      explicitly set `system_fonts: false` and must not use `..base` update
 #      syntax.
-#    - `Collection::new(...)` must only be called in `text.rs` and
+#    - `Collection::new(...)` must only be called in `text/service.rs` and
 #      `text/fonts.rs`, and its argument must be a `CollectionOptions` struct
 #      expression (forbidding `Collection::new(Default::default())` or a
 #      variable/helper).
@@ -357,7 +357,7 @@ check_allowlist \
     'fontique::Collection::new($$$)' \
     'parley::fontique::Collection::new($$$)' \
     -- \
-    "$runtime_src/text.rs" \
+    "$runtime_src/text/service.rs" \
     "$runtime_src/text/fonts.rs"
 
 if [ "$status" -eq 0 ]; then

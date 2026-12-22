@@ -8,11 +8,12 @@ use super::fonts::{
     FONT_ROLES, FontSourceKind, MATERIAL_ICONS, validate_discovered_family_faces,
     validate_family_faces,
 };
-use super::*;
+use super::{cache::LruCache, error::TextError};
 use crate::{
     DiscoveredFamily, FontData, FontError, FontFamilyId, FontId, FontRole, FontSource, FontStyle,
     FontWeight, Icon, IconGlyph, IconSource,
 };
+use std::collections::BTreeMap;
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
