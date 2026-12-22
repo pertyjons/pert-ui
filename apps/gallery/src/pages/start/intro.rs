@@ -109,20 +109,21 @@ fn stars(width: usize, time: f64, mut dot: impl FnMut(usize, usize, Rgb)) {
         (120., 80, 3, [255, 255, 255]),
     ] {
         for _ in 0..width.div_ceil(spacing) {
-            let x = (random() as f64 - speed * time).rem_euclid(width as f64) as usize;
+            let x = (random() as f64 + speed * time).rem_euclid(width as f64) as usize;
             let y = random() % HEIGHT;
             let pulse = 0.84 + 0.16 * (time * 2. + random() as f64).sin() as f32;
             let rgb = mix([0; 3], color, pulse);
+            let next = (x + 1) % width;
             dot(x, y, rgb);
             if size > 1 {
-                dot(x + 1, y, rgb);
+                dot(next, y, rgb);
                 dot(x, y + 1, rgb);
-                dot(x + 1, y + 1, rgb);
+                dot(next, y + 1, rgb);
             }
             if size == 3 {
                 let glow = mix([30, 23, 70], rgb, 0.5);
-                dot(x + 2, y, glow);
-                dot(x + 3, y, glow);
+                dot((x + width - 1) % width, y, glow);
+                dot((x + 2 * width - 2) % width, y, glow);
                 dot(x, y + 2, glow);
                 dot(x, y.saturating_sub(1), glow);
             }
@@ -251,4 +252,20 @@ fn the_leading_edge_moves_by_fractions_of_a_pixel() {
     let full = brightness(1.);
     assert_eq!(brightness(0.), 0);
     assert!((0.45..0.55).contains(&(brightness(0.5) as f64 / full as f64)));
+}
+
+#[test]
+fn star_layers_travel_right_and_wrap_without_changing_height() {
+    let positions = |time| {
+        let mut points = Vec::new();
+        stars(960, time, |x, y, _| points.push((x, y)));
+        points
+    };
+    let mut distances = std::collections::BTreeSet::new();
+    for ((x, y), (next_x, next_y)) in positions(0.).into_iter().zip(positions(1.)) {
+        assert_eq!(y, next_y);
+        assert!(next_x < 960);
+        distances.insert((next_x + 960 - x) % 960);
+    }
+    assert_eq!(distances, [12, 30, 65, 120].into());
 }
