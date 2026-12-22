@@ -1914,3 +1914,35 @@ fn editing_across_a_frozen_boundary_keeps_the_editor_in_its_pane() {
     f.key(KeyCode::Enter, false, true);
     assert_eq!(f.name("a"), "Saved");
 }
+
+#[test]
+fn centering_another_row_keeps_the_focused_editor_and_draft() {
+    let mut f = Fixture::new(Options {
+        rows: 100,
+        frozen: 1,
+        ..Options::default()
+    });
+    f.activate("a", "name");
+    f.key(KeyCode::Enter, false, false);
+    f.type_text("draft");
+    let host = f.host().unwrap();
+    let active = f.active();
+    let receipt = f
+        .state
+        .reveal_aligned("r50", RevealAlignment::Center)
+        .unwrap();
+    f.settle();
+    let ListRevealStatus::Mounted(row) = receipt.status() else {
+        panic!("row missing")
+    };
+    assert_eq!(
+        f.ui.bounds(&row).unwrap().unwrap().center().y(),
+        f.ui.bounds(&f.body()).unwrap().unwrap().center().y()
+    );
+    assert_eq!(f.host().unwrap(), host);
+    assert_eq!(f.active(), active);
+    assert!(f.editor_focused());
+    assert_eq!(f.text(), "draft");
+    f.key(KeyCode::Escape, false, false);
+    assert_eq!(f.name("a"), "Cable");
+}

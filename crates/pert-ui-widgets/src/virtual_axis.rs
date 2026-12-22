@@ -2,6 +2,24 @@
 use crate::{GeometryError, LayoutError};
 use std::ops::Range;
 
+/// Where a keyed reveal places the item's line along the scrolling axis.
+///
+/// Explicit positions apply even to visible items. Scroll limits take
+/// precedence at either end of the content.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RevealAlignment {
+    /// Move only enough to show the line. An oversized line starts at the
+    /// leading edge. This is the default for ordinary reveal requests.
+    #[default]
+    Nearest,
+    /// Align the top (left on a horizontal axis) of the line and viewport.
+    Start,
+    /// Align the centers of the line and viewport, even for an oversized line.
+    Center,
+    /// Align the bottom (right on a horizontal axis) of the line and viewport.
+    End,
+}
+
 /// Actual line extents, with a Fenwick tree of positive prefix sums.
 /// Recomputing affected nodes avoids cancellation of a small extent against
 /// a much larger estimate or previous measurement.
@@ -344,15 +362,34 @@ impl VirtualAxis {
     /// aligns to its start. The result is clamped to the scrollable range.
     #[must_use]
     pub fn reveal(&self, index: usize, offset: f64, viewport: f32) -> f64 {
+        self.reveal_aligned(index, offset, viewport, RevealAlignment::Nearest)
+    }
+
+    /// Returns the clamped offset for an item index and a placement policy.
+    /// The current offset and viewport length are in logical pixels. Only
+    /// [`RevealAlignment::Nearest`] depends on the current offset. A viewport
+    /// with no space uses the line start. Estimated lines use current estimates.
+    #[must_use]
+    pub fn reveal_aligned(
+        &self,
+        index: usize,
+        offset: f64,
+        viewport: f32,
+        alignment: RevealAlignment,
+    ) -> f64 {
         let start = self.line_offset(index);
         let extent = self.line_extent(self.line(index));
         let end = start + f64::from(extent);
-        let next = if viewport <= 0.0 || start < offset || extent > viewport {
-            start
-        } else if end > offset + f64::from(viewport) {
-            end - f64::from(viewport)
-        } else {
-            offset
+        let next = match alignment {
+            _ if viewport <= 0.0 => start,
+            RevealAlignment::Start => start,
+            RevealAlignment::Center => start + (f64::from(extent) - f64::from(viewport)) / 2.0,
+            RevealAlignment::End => end - f64::from(viewport),
+            RevealAlignment::Nearest if start < offset || extent > viewport => start,
+            RevealAlignment::Nearest if end > offset + f64::from(viewport) => {
+                end - f64::from(viewport)
+            }
+            RevealAlignment::Nearest => offset,
         };
         self.clamp_offset(next, viewport)
     }
@@ -534,6 +571,20 @@ mod tests {
             (grid.line(9), grid.lane(9), grid.line_offset(9)),
             (2, 1, 20.0)
         );
+    }
+
+    #[test]
+    fn oversized_lines_use_the_requested_edge_or_center() {
+        let list = axis(100, 1);
+        for (alignment, expected) in [
+            (RevealAlignment::Nearest, 30.),
+            (RevealAlignment::Start, 30.),
+            (RevealAlignment::Center, 32.5),
+            (RevealAlignment::End, 35.),
+        ] {
+            assert_eq!(list.reveal_aligned(3, 0., 5., alignment), expected);
+            assert_eq!(list.reveal_aligned(3, 0., 0., alignment), 30.);
+        }
     }
 
     #[test]

@@ -7,6 +7,10 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `RevealAlignment` and `reveal_aligned` on `ListController`,
+  `TableController` and `VirtualAxis` for start, center, end or nearest
+  placement. Existing `reveal` calls keep minimal scrolling.
+
 - Added an animated tube scroller with a rippling reflection to the gallery
   Welcome page and a static title for reduced motion.
 

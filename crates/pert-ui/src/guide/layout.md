@@ -1732,6 +1732,11 @@ over initial geometry. Same-key redescription keeps the mounted controller.
 
 A `ListController` addresses one mounted list at a time, including hidden lists.
 Reuse it for another list only after the prior one is removed.
+On a list or table, `controller.reveal(key)?` scrolls just enough to show
+the row. Use `controller.reveal_aligned(key, RevealAlignment::Center)?`
+to center a search hit without moving keyboard focus or selection.
+`Start` and `End` align the row with the corresponding viewport edge.
+All three placements respect scroll limits and apply once per request.
 
 To highlight rows without moving the selection, call
 `controller.set_row_markers([("sample-2".into(), ColorRole::Warning)])?`.

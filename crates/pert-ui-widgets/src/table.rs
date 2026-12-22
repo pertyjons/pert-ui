@@ -1059,7 +1059,22 @@ impl TableController {
     /// `WriteDuringPaint`, `WriteDuringInspection` or `WriteDuringDelivery`
     /// from inside that phase; or `BorrowConflict`.
     pub fn reveal(&self, key: impl Into<String>) -> Result<crate::ListRevealReceipt, RuntimeError> {
-        self.0.reveal.reveal(key)
+        self.reveal_aligned(key, crate::RevealAlignment::Nearest)
+    }
+
+    /// Requests a row at a vertical position in the body below the header.
+    /// Explicit alignment also moves an already visible row, subject to scroll
+    /// limits. Leaves horizontal scroll, selection, focus and any open cell
+    /// edit alone. The receipt and ownership rules are those of [`Self::reveal`].
+    ///
+    /// # Errors
+    /// Propagates the same signal access errors as [`Self::reveal`].
+    pub fn reveal_aligned(
+        &self,
+        key: impl Into<String>,
+        alignment: crate::RevealAlignment,
+    ) -> Result<crate::ListRevealReceipt, RuntimeError> {
+        self.0.reveal.reveal_aligned(key, alignment)
     }
 }
 

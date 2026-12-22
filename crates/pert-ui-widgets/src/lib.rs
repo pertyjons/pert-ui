@@ -175,7 +175,7 @@ pub use tree::{Tree, TreeController, TreeItems, TreeSource};
 mod views;
 pub use views::{Divider, Group, ScrollArea, ScrollAxes, View};
 mod virtual_axis;
-pub use virtual_axis::VirtualAxis;
+pub use virtual_axis::{RevealAlignment, VirtualAxis};
 mod virtual_list;
 pub use virtual_list::{
     ListController, ListDropMark, ListDropPlacement, ListDropPoint, ListFollow, ListItems,
@@ -241,8 +241,9 @@ pub mod prelude {
         FilterCounts, FilterMatcher, FilterOutcome, FilterTarget, HiddenActive, ListController,
         ListDrop, ListDropMark, ListDropPlacement, ListDropPoint, ListDropPosition, ListFilter,
         ListFollow, ListItems, ListScroll, ListSelection, ListSelectionChange, ListSource,
-        RowHeight, SelectionMode, SortDirection, TableCellPosition, TableCellRange, TableColumn,
-        TableController, TableItems, TableSort, TableSource, TreeController, TreeItems, TreeSource,
+        RevealAlignment, RowHeight, SelectionMode, SortDirection, TableCellPosition,
+        TableCellRange, TableColumn, TableController, TableItems, TableSort, TableSource,
+        TreeController, TreeItems, TreeSource,
     };
     // Vocabulary: files.
     #[doc(no_inline)]

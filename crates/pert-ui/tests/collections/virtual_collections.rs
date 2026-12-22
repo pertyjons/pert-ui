@@ -841,3 +841,61 @@ fn horizontal_markers_move_with_the_key_and_resolve_the_current_theme() -> TestR
     assert!(last[0].height() < 100.);
     Ok(())
 }
+
+#[test]
+fn explicit_alignment_uses_the_measured_line_and_first_viewport() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+    let items = ui.signal(ListSource::new(Mixed(3000)));
+    let controller = ListController::new(&ui);
+    let list = ui.mount_tree(Element::new(
+        "list",
+        VirtualList::estimated(items.read_only(), 30.)?.controller(controller.clone()),
+    ))?;
+    let old = controller.reveal("row-0")?;
+    for (key, alignment, y) in [
+        ("row-500", RevealAlignment::Center, 70.),
+        ("row-500", RevealAlignment::Start, 0.),
+        ("row-500", RevealAlignment::End, 140.),
+        ("row-500", RevealAlignment::Nearest, 140.),
+        ("row-2000", RevealAlignment::Center, 70.),
+    ] {
+        let receipt = controller.reveal_aligned(key, alignment)?;
+        ui.flush(ui.now())?;
+        assert!(matches!(receipt.status(), ListRevealStatus::Mounted(_)));
+        assert_eq!(bounds(&ui, &list, key).y(), y, "{key} {alignment:?}");
+    }
+    assert_eq!(old.status(), ListRevealStatus::Superseded);
+    Ok(())
+}
+
+#[test]
+fn horizontal_grids_align_whole_lines_and_do_not_replay_after_navigation() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(200., 100., 1.)?)?;
+    let items = ui.signal(ListSource::new(Labels(1000)));
+    let controller = ListController::new(&ui);
+    let list = ui.mount_tree(Element::new(
+        "list",
+        VirtualList::new(items.read_only(), 50.)?
+            .orientation(Orientation::Horizontal)
+            .lanes(2)?
+            .controller(controller.clone()),
+    ))?;
+    let receipt = controller.reveal_aligned("item-501", RevealAlignment::Center)?;
+    ui.flush(ui.now())?;
+    assert!(matches!(receipt.status(), ListRevealStatus::Mounted(_)));
+    for key in ["item-500", "item-501"] {
+        assert_eq!(bounds(&ui, &list, key).center().x(), 100.);
+    }
+    let missing = controller.reveal_aligned("unknown", RevealAlignment::Start)?;
+    ui.flush(ui.now())?;
+    assert_eq!(missing.status(), ListRevealStatus::NotFound);
+    assert_eq!(bounds(&ui, &list, "item-501").center().x(), 100.);
+    let next = controller.reveal("item-505")?;
+    ui.flush(ui.now())?;
+    assert!(matches!(next.status(), ListRevealStatus::Mounted(_)));
+    assert_eq!(bounds(&ui, &list, "item-505").x(), 150.);
+    assert_eq!(bounds(&ui, &list, "item-501").x(), 50.);
+    Ok(())
+}

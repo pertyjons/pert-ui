@@ -1562,3 +1562,41 @@ fn escape_while_extending_cancels_the_timer_and_clears_the_rectangle() -> TestRe
     assert_eq!(state.cell_range().get()?, None);
     Ok(())
 }
+
+#[test]
+fn centering_a_row_preserves_the_frozen_split_and_active_range() -> TestResult {
+    let (mut ui, state, table, _) = range_table()?;
+    let body = ui.children(&table)?[0].clone();
+    let row = ui.children(&body)?[2].clone();
+    let center = ui.bounds(&ui.children(&row)?[1])?.unwrap().center();
+    support::click_at(&mut ui, center);
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+    tap(&mut ui, KeyCode::ArrowRight);
+    tap(&mut ui, KeyCode::ArrowDown);
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+    let range = state.cell_range().get()?.unwrap();
+    let x = scroll_x(&ui);
+    assert!(x > 0.);
+    let active = state.selection().active().get()?;
+    let column = state.active_column().get()?;
+    let viewport = ui.bounds(&body)?.unwrap();
+    for (key, y) in [
+        ("r100", viewport.center().y()),
+        ("r101", viewport.center().y()),
+        ("r0", viewport.y() + ROW / 2.),
+        ("r199", viewport.y() + viewport.height() - ROW / 2.),
+    ] {
+        let receipt = state.reveal_aligned(key, RevealAlignment::Center)?;
+        ui.flush(ui.now())?;
+        let ListRevealStatus::Mounted(id) = receipt.status() else {
+            panic!("missing {key}")
+        };
+        assert_eq!(ui.key(&id)?, key);
+        assert_eq!(ui.bounds(&id)?.unwrap().center().y(), y);
+        assert_eq!(scroll_x(&ui), x);
+        assert_eq!(state.cell_range().get()?.unwrap(), range);
+        assert_eq!(state.selection().active().get()?, active);
+        assert_eq!(state.active_column().get()?, column);
+    }
+    Ok(())
+}

@@ -551,7 +551,11 @@ and restores ordinary anchoring. Returning by navigation or requesting
 `set_follow_end(true)` resumes it. A layout clamp alone preserves a pause.
 The latest setting survives remounting, but the pause belongs to the mounted
 view. A keyed reveal takes priority over a simultaneous follow request and
-uses the previous offset to minimize movement. A later request to follow,
+by default uses the previous offset to minimize movement. Explicit
+`RevealAlignment` applies once to the whole line, even when it is already
+visible. The list uses the measured line and viewport for final placement.
+The table aligns in the body below the header, preserving horizontal scroll,
+active edits, focus and selection. A later request to follow,
 or following past the pending target's mounted range, supersedes its receipt.
 After a clamp to the end, scrolling forward resumes a paused view even if
 the offset is already at its maximum.

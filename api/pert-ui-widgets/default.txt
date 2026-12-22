@@ -1343,6 +1343,29 @@ impl core::marker::Unpin for pert_ui_widgets::ProgressStatus
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ProgressStatus
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ProgressStatus
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ProgressStatus
+pub enum pert_ui_widgets::prelude::RevealAlignment
+pub pert_ui_widgets::prelude::RevealAlignment::Center
+pub pert_ui_widgets::prelude::RevealAlignment::End
+pub pert_ui_widgets::prelude::RevealAlignment::Nearest
+pub pert_ui_widgets::prelude::RevealAlignment::Start
+impl core::clone::Clone for pert_ui_widgets::RevealAlignment
+pub fn pert_ui_widgets::RevealAlignment::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::RevealAlignment
+impl core::cmp::PartialEq for pert_ui_widgets::RevealAlignment
+pub fn pert_ui_widgets::RevealAlignment::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::RevealAlignment
+pub fn pert_ui_widgets::RevealAlignment::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::RevealAlignment
+pub fn pert_ui_widgets::RevealAlignment::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::RevealAlignment
+impl core::marker::StructuralPartialEq for pert_ui_widgets::RevealAlignment
+impl core::marker::Freeze for pert_ui_widgets::RevealAlignment
+impl core::marker::Send for pert_ui_widgets::RevealAlignment
+impl core::marker::Sync for pert_ui_widgets::RevealAlignment
+impl core::marker::Unpin for pert_ui_widgets::RevealAlignment
+impl core::marker::UnsafeUnpin for pert_ui_widgets::RevealAlignment
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::RevealAlignment
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::RevealAlignment
 pub enum pert_ui_widgets::prelude::RowHeight
 pub pert_ui_widgets::prelude::RowHeight::Fixed(f32)
 pub pert_ui_widgets::prelude::RowHeight::Metric(pert_ui_runtime::runtime::theme::MetricRole)
@@ -3564,6 +3587,7 @@ impl pert_ui_widgets::ListController
 pub fn pert_ui_widgets::ListController::mounted_count(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<usize>>
 pub fn pert_ui_widgets::ListController::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
 pub fn pert_ui_widgets::ListController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ListController::reveal_aligned(&self, impl core::convert::Into<alloc::string::String>, pert_ui_widgets::RevealAlignment) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ListController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
 pub fn pert_ui_widgets::ListController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ListController::set_row_markers(&self, impl core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, pert_ui_runtime::runtime::theme::ColorRole)>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
@@ -4633,6 +4657,7 @@ pub fn pert_ui_widgets::TableController::filter(&self, &str, &pert_ui_widgets::F
 pub fn pert_ui_widgets::TableController::filter_counts(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::FilterCounts>
 pub fn pert_ui_widgets::TableController::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_widgets::ListSelection, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_widgets::TableColumn>, pert_ui_widgets::TableSource) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TableController::reveal_aligned(&self, impl core::convert::Into<alloc::string::String>, pert_ui_widgets::RevealAlignment) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
 pub fn pert_ui_widgets::TableController::selection(&self) -> pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::TableController::set_active_column(&self, core::option::Option<alloc::string::String>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
@@ -6922,6 +6947,29 @@ impl core::marker::Unpin for pert_ui_widgets::ResizeHandle
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ResizeHandle
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ResizeHandle
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ResizeHandle
+pub enum pert_ui_widgets::RevealAlignment
+pub pert_ui_widgets::RevealAlignment::Center
+pub pert_ui_widgets::RevealAlignment::End
+pub pert_ui_widgets::RevealAlignment::Nearest
+pub pert_ui_widgets::RevealAlignment::Start
+impl core::clone::Clone for pert_ui_widgets::RevealAlignment
+pub fn pert_ui_widgets::RevealAlignment::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::RevealAlignment
+impl core::cmp::PartialEq for pert_ui_widgets::RevealAlignment
+pub fn pert_ui_widgets::RevealAlignment::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::RevealAlignment
+pub fn pert_ui_widgets::RevealAlignment::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::RevealAlignment
+pub fn pert_ui_widgets::RevealAlignment::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::RevealAlignment
+impl core::marker::StructuralPartialEq for pert_ui_widgets::RevealAlignment
+impl core::marker::Freeze for pert_ui_widgets::RevealAlignment
+impl core::marker::Send for pert_ui_widgets::RevealAlignment
+impl core::marker::Sync for pert_ui_widgets::RevealAlignment
+impl core::marker::Unpin for pert_ui_widgets::RevealAlignment
+impl core::marker::UnsafeUnpin for pert_ui_widgets::RevealAlignment
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::RevealAlignment
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::RevealAlignment
 pub enum pert_ui_widgets::RowHeight
 pub pert_ui_widgets::RowHeight::Fixed(f32)
 pub pert_ui_widgets::RowHeight::Metric(pert_ui_runtime::runtime::theme::MetricRole)
@@ -9761,6 +9809,7 @@ impl pert_ui_widgets::ListController
 pub fn pert_ui_widgets::ListController::mounted_count(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<usize>>
 pub fn pert_ui_widgets::ListController::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
 pub fn pert_ui_widgets::ListController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ListController::reveal_aligned(&self, impl core::convert::Into<alloc::string::String>, pert_ui_widgets::RevealAlignment) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ListController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
 pub fn pert_ui_widgets::ListController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ListController::set_row_markers(&self, impl core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, pert_ui_runtime::runtime::theme::ColorRole)>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
@@ -11122,6 +11171,7 @@ pub fn pert_ui_widgets::TableController::filter(&self, &str, &pert_ui_widgets::F
 pub fn pert_ui_widgets::TableController::filter_counts(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::FilterCounts>
 pub fn pert_ui_widgets::TableController::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_widgets::ListSelection, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_widgets::TableColumn>, pert_ui_widgets::TableSource) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TableController::reveal_aligned(&self, impl core::convert::Into<alloc::string::String>, pert_ui_widgets::RevealAlignment) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
 pub fn pert_ui_widgets::TableController::selection(&self) -> pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::TableController::set_active_column(&self, core::option::Option<alloc::string::String>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
@@ -11866,6 +11916,7 @@ pub fn pert_ui_widgets::VirtualAxis::measure_line(&mut self, usize, f32, f64) ->
 pub fn pert_ui_widgets::VirtualAxis::mount_order(&self, core::ops::range::Range<usize>, impl core::iter::traits::collect::IntoIterator<Item = usize>) -> alloc::vec::Vec<usize>
 pub fn pert_ui_widgets::VirtualAxis::new(f32) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::VirtualAxis::reveal(&self, usize, f64, f32) -> f64
+pub fn pert_ui_widgets::VirtualAxis::reveal_aligned(&self, usize, f64, f32, pert_ui_widgets::RevealAlignment) -> f64
 pub fn pert_ui_widgets::VirtualAxis::set_count(&mut self, usize)
 pub fn pert_ui_widgets::VirtualAxis::window(&self, f64, f32, usize) -> core::ops::range::Range<usize>
 pub fn pert_ui_widgets::VirtualAxis::with_count(self, usize) -> Self
