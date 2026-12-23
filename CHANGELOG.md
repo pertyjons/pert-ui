@@ -46,6 +46,14 @@ history (this file at commit f5fde76).
 - Fixed bound child labels after a failed update: labels the update had already
   replaced get their text back also when a later label cannot be read.
 
+- Fixed state left behind between windows: detaching a view with an open popover
+  no longer sends typing in the source window to the view, a dialog can open
+  in the turn another window's closed, a dialog closed while its window is hidden
+  no longer blocks the others, and `Runtime::reparent` clears focus in the window
+  that shows the moved component.
+- Changed redocking to focus what was focused last in the detached window instead of
+  what was focused when it was detached.
+
 - Added an animated tube scroller with a rippling reflection to the gallery
   Welcome page and a static title for reduced motion.
 

@@ -232,6 +232,8 @@ pub struct Runtime {
     window: native_windows::WindowData,
     parked_windows: BTreeMap<u64, native_windows::WindowData>,
     primary_window: native_windows::NativeWindowId,
+    /// Counts surface admissions in every window.
+    surface_admissions: u64,
     window_serial: u64,
     flush_state: Rc<FlushState>,
     text: Rc<crate::text::TextCache>,
@@ -528,6 +530,7 @@ impl Runtime {
             primary_window: primary_window.clone(),
             window,
             parked_windows: BTreeMap::new(),
+            surface_admissions: 0,
             window_serial: 1,
             flush_state: Rc::default(),
             text,

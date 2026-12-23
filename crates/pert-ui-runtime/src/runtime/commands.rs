@@ -1208,7 +1208,7 @@ impl Runtime {
                             .application_modal
                             .get()
                             .into_iter()
-                            .chain(self.pending_application_modals())
+                            .chain(self.application_modals())
                             .any(|root| self.application_modal_active(root))
                 },
                 |target| self.modal_allows(target.0.serial),
@@ -1244,17 +1244,17 @@ impl Runtime {
                 continue;
             }
             policy.local_modal = true;
-            if kind != crate::SurfaceKind::ApplicationDialog {
-                let allowed = target.is_some_and(|target| {
-                    self.descendant(target.0.serial, root)
-                        || (kind == crate::SurfaceKind::ViewDialog
-                            && entry
-                                .node
-                                .presentation_parent_serial()
-                                .is_some_and(|owner| !self.descendant(target.0.serial, owner)))
-                });
-                policy.allows_target &= allowed;
-            }
+            // Its own window is blocked for as long as it presents the modal,
+            // also an application dialog whose session has just ended.
+            let allowed = target.is_some_and(|target| {
+                self.descendant(target.0.serial, root)
+                    || (kind == crate::SurfaceKind::ViewDialog
+                        && entry
+                            .node
+                            .presentation_parent_serial()
+                            .is_some_and(|owner| !self.descendant(target.0.serial, owner)))
+            });
+            policy.allows_target &= allowed;
         }
         policy
     }

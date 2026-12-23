@@ -951,6 +951,8 @@ pub struct QuickPick {
     pending_config: Option<Config>,
     session_generation: Option<u64>,
     shown: bool,
+    /// The failed choice the presented session reopened with, if any.
+    shown_choice: Option<u64>,
     status: PickStatus,
     /// Whether content search may find the picker's own content.
     searchable: bool,
@@ -998,6 +1000,7 @@ impl QuickPick {
             pending_config: None,
             session_generation: None,
             shown: false,
+            shown_choice: None,
             status: PickStatus::Closed,
             searchable: true,
         }
@@ -1223,10 +1226,30 @@ impl Component for QuickPick {
         self.shared.read_texts(cx)?;
         self.status = status;
         self.shown = status == PickStatus::Open;
+        self.shown_choice = match self.shared.controller.phase.get()? {
+            Phase::Pending { choice, .. } => Some(choice),
+            _ => None,
+        };
         Ok(())
     }
     fn child_visible(&self, key: &str) -> bool {
-        key != "surface" || self.shown
+        // As a dialog: a closed modal picker stops blocking other windows
+        // before its own window observes it, and so does one with a new
+        // choice. Whether that failed is not asked here, since it runs
+        // application code; a failure opens the picker again in its update.
+        key != "surface"
+            || (self.shown
+                && !(self.shared.modal.get()
+                    && self
+                        .shared
+                        .controller
+                        .phase
+                        .get()
+                        .is_ok_and(|phase| match phase {
+                            Phase::Closed => true,
+                            Phase::Open { .. } => false,
+                            Phase::Pending { choice, .. } => self.shown_choice != Some(choice),
+                        })))
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
         (key == "surface").then(|| self.kind())

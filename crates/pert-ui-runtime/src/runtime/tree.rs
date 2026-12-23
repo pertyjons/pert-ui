@@ -948,6 +948,9 @@ impl Runtime {
     /// # Ok::<(), RuntimeError>(())
     /// ```
     ///
+    /// The move applies in the window that shows `child`; the selected window
+    /// stays selected.
+    ///
     /// # Errors
     /// Rejects foreign or unmounted handles, a parent inside the moved subtree
     /// (`LayoutError::InvalidChild`), and a key already used by
@@ -971,6 +974,21 @@ impl Runtime {
         self.shared.writable()?;
         self.check(child)?;
         self.check(parent)?;
+        // Focus, hover and the scene are the state of the window that shows
+        // the subtree, which need not be the selected one.
+        let previous = self.current_window();
+        self.select_window(&self.window_of(child)?)?;
+        let result = self.reparent_selected(child, parent, index);
+        self.restore_window(&previous)?;
+        result
+    }
+
+    fn reparent_selected(
+        &mut self,
+        child: &WidgetId,
+        parent: &WidgetId,
+        index: usize,
+    ) -> Result<(), RuntimeError> {
         let serial = child.0.serial;
         let target = parent.0.serial;
         if serial == target || self.owns(serial, target) {

@@ -337,7 +337,9 @@ redock or an accepted close with `DetachedClosePolicy::Redock`) is allowed only
 when its logical parent opts in through `Component::accepts_hidden_redock`;
 otherwise redock requires a visible destination. The runtime checks admission
 before and after input cleanup. It retires the detached window once, calls
-`child_redocked` and skips focus restoration for a hidden return. Owners must
+`child_redocked` and skips focus restoration for a hidden return. A visible
+return focuses what was focused last in the detached window, or what was
+focused when the view was detached if nothing was since. Owners must
 handle that return without revealing a view or claiming focus.
 `ToolWindowLayout` accepts its panels: an unrequested close collapses them to
 the stripe, while a controller-requested dock or collapse keeps the requested

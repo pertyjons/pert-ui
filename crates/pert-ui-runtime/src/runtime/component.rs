@@ -715,6 +715,11 @@ pub trait Component: std::any::Any {
     /// Hidden descendants retain state and suspend work. Defaults to true.
     /// Read bindings during update, then return retained state here; changes require
     /// layout invalidation. This combines with explicit runtime/ancestor visibility.
+    ///
+    /// The owner of a modal surface may answer `false` as soon as its session
+    /// has ended, before the update that observes it. A dialog in another
+    /// window asks this to learn whether the surface still blocks it, also
+    /// while the surface's own window is hidden and gets no updates.
     fn child_visible(&self, _key: &str) -> bool {
         true
     }

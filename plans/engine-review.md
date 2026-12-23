@@ -2,7 +2,8 @@
 
 Status: Active. State, input and rendering were reviewed at commit 93bd0950; their
 fixes are in 0.3.195 to 0.3.198, see the end. Text, live data and
-windows/overlays were reviewed at f5e0ee9d; none of X, L or W is fixed.
+windows/overlays were reviewed at f5e0ee9d; of those, W1-W4, W6, W10 and W11 are
+fixed in 0.3.199.
 
 Scope: package map, then the six flows from end to end. Phase 2 (generalize and
 simplify) and phase 3 (visual and API consistency) remain.
@@ -271,8 +272,11 @@ keep the remaining requests for after recovery, agy would finish them at once.
 5. Windows: W1, W10, W11, W4 with S14 and S15; W2, W3 with S13; then W8, W5, W7.
 6. Text: X1 with S17; X6, then X2, X4 with S16; X3 after a decision; X5.
 7. Web host and live data: L1, L2, W9; then L4, L5, L6, L7.
-8. Decisions: X3, L3, W6.
-9. Simplifications: S8, S7 and S11 first, then S2; the others when touched.
+8. Simplifications: S8, S7 and S11 first, then S2; the others when touched.
+
+Decided by the maintainer: X3, skip an unreadable fallback face and report it; L3, keep
+the discard and document it; W6, focus what was focused last in the detached
+window.
 
 ## Fixed in 0.3.195
 
@@ -351,3 +355,30 @@ Each has a test that failed before the fix.
 - By choice: a hidden stroke that changes each frame is encoded and dropped, and
   vector shadow bounds use the denser axis for both. Only hand-built lists and
   strongly stretched frames show it.
+
+## Fixed in 0.3.199
+
+Each has a test that failed before the fix.
+
+- **W1**, **W10**, **W11** with S15: once nothing can refuse the move,
+  `forget_moved_subtree` drops what the source window keeps about the subtree.
+  Focus restoration also requires the same window.
+- **W2**, **W3** with S13: `surface_shown` asks the owners through `child_visible`, and
+  `Dialog` and `QuickPick` answer `false` as soon as their session has ended. Within
+  its own window a dialog blocks until that window observes the end, as before.
+- **W4**: `reparent` runs in the window of the moved component. No shared helper
+  (S14): the existing `restore_window` was enough.
+- **W6**: a detached window remembers what was focused last in it, since closing it
+  clears focus before it redocks.
+- Codex reviewed five versions of these fixes and found 19 defects, most in the
+  cross-window modal rules. All are fixed but one, which is W5: showing a window
+  after `flush_windows` also leaves its dialog without focus. Untested: that a picker
+  resolves no pending choice when asked whether it is shown, and the focus after a
+  redock that failed once.
+- Found on the way: an outer application dialog stopped blocking other windows once
+  the one inside it closed, and a direct `flush` of a hidden window forgot its
+  open dialog. A new dialog painted earlier than an open one was admitted beside it.
+  All three are fixed.
+- Open, low: a controller whose dialog ended while its window was hidden
+  answers `DialogBusy` to `open` until that window is shown.
+- Not run: a native desktop.

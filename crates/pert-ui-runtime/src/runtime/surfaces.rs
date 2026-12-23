@@ -266,6 +266,16 @@ pub(super) struct ActiveSurface {
     /// the last synchronization, even if it came back before that
     /// synchronization ran: a brief departure still leaves the popup.
     pub(super) departed: bool,
+    /// When it was admitted, counted over all windows; 0 before that.
+    admission: u64,
+}
+impl ActiveSurface {
+    /// The component that gets focus back when this surface ends.
+    pub(super) fn focus_after(&self) -> Option<&WidgetId> {
+        self.opener
+            .as_ref()
+            .filter(|_| self.admitted && self.kind.interactive())
+    }
 }
 impl Runtime {
     /// Records, for every open surface whose root holds `from` but not `to`,
@@ -288,20 +298,44 @@ impl Runtime {
             self.window.surfaces[index].departed = true;
         }
     }
-    /// Whether an application-modal root still blocks: it is visible, or only
-    /// its native root is hidden (minimized or occluded), which suspends the
-    /// session instead of ending it.
+    /// Whether an application-modal root still blocks other windows: see
+    /// [`Self::surface_shown`].
     pub(super) fn application_modal_active(&self, root: u64) -> bool {
+        self.surface_kind(root) == Some(SurfaceKind::ApplicationDialog) && self.surface_shown(root)
+    }
+    /// Whether another window than its own admitted a conflicting modal after
+    /// `surface`. It was not open then, so a session it shows now is a new one,
+    /// even though its window has not seen the earlier one end.
+    fn superseded(&self, surface: &ActiveSurface) -> bool {
+        let Some(entry) = self.entries.get(&surface.root) else {
+            return false;
+        };
+        let own = entry.node.window();
+        let mut others = std::iter::once(&self.window)
+            .chain(self.parked_windows.values())
+            .filter(|window| !Rc::ptr_eq(&window.shared, &own));
+        others.any(|window| {
+            window.surfaces.iter().any(|other| {
+                other.admitted
+                    && other.admission > surface.admission
+                    && other.kind.modal()
+                    && (other.kind == SurfaceKind::ApplicationDialog
+                        || surface.kind == SurfaceKind::ApplicationDialog)
+                    && self.surface_kind(other.root) == Some(other.kind)
+                    && self.surface_shown(other.root)
+            })
+        })
+    }
+    /// Whether the owners of a surface show it now, asked of the components
+    /// themselves: its window may be hidden, or flushed later in this turn,
+    /// and then its last presentation is out of date. A root that only its
+    /// native window hides (minimized or occluded) counts as shown, since that
+    /// suspends a modal session instead of ending it.
+    fn surface_shown(&self, root: u64) -> bool {
         let Some(entry) = self.entries.get(&root) else {
             return false;
         };
-        if self.surface_kind(root) != Some(SurfaceKind::ApplicationDialog) {
-            return false;
-        }
-        if entry.node.visible.get() {
-            return true;
-        }
-        if entry.node.window().visible.get() {
+        if !entry.node.visible.get() && entry.node.window().visible.get() {
             return false;
         }
         let mut serial = root;
@@ -352,10 +386,9 @@ impl Runtime {
         }
     }
     // Failed admission and a known root changing into an application dialog
-    // block every window before synchronization. Keep candidates separate from
-    // the admitted singleton so real admission still runs conflict, focus and
-    // cancellation policy normally.
-    pub(super) fn pending_application_modals(&self) -> impl Iterator<Item = u64> + '_ {
+    // block every window before synchronization, and an outer application dialog
+    // still does once the one opened inside it has ended.
+    pub(super) fn application_modals(&self) -> impl Iterator<Item = u64> + '_ {
         self.window
             .surfaces
             .iter()
@@ -364,9 +397,11 @@ impl Runtime {
                     .values()
                     .flat_map(|window| &window.surfaces),
             )
-            .filter(|surface| !surface.admitted || surface.kind != SurfaceKind::ApplicationDialog)
+            .filter(|surface| {
+                self.application_modal_active(surface.root)
+                    && !(surface.admitted && self.superseded(surface))
+            })
             .map(|surface| surface.root)
-            .filter(|root| self.application_modal_active(*root))
     }
     /// Current modal policy of a live root. Cached admission kind describes the
     /// last synchronized frame, not changes awaiting the next surface pass.
@@ -383,7 +418,7 @@ impl Runtime {
             .application_modal
             .get()
             .into_iter()
-            .chain(self.pending_application_modals())
+            .chain(self.application_modals())
             .any(|root| self.application_modal_active(root) && !self.descendant(serial, root))
         {
             return false;
@@ -512,7 +547,10 @@ impl Runtime {
             .surfaces
             .iter()
             .rev()
-            .filter(|s| reason != SurfaceDismissal::WindowFocusLost || !s.kind.modal())
+            .filter(|s| {
+                reason != SurfaceDismissal::WindowFocusLost
+                    || !self.surface_kind(s.root).is_some_and(SurfaceKind::modal)
+            })
             .map(|s| s.owner)
             .collect();
         for owner in owners {
@@ -727,6 +765,7 @@ impl Runtime {
                         admitted: false,
                         focus_inside: false,
                         departed: false,
+                        admission: 0,
                     };
                     if let Some(index) = existing {
                         previous[index] = pending;
@@ -828,6 +867,7 @@ impl Runtime {
                     && !self.tooltip_node(id)
                     && self.entries.get(&id).is_some_and(|e| {
                         e.node.visible.get()
+                            && Rc::ptr_eq(&e.node.window(), &self.window.shared)
                             && e.component.focusable()
                             && e.node.clip.get().is_some_and(|clip| !clip.is_empty())
                     })
@@ -856,6 +896,36 @@ impl Runtime {
             }
         }
         self.window.surfaces.clear();
+        if !self.window.shared.visible.get() {
+            // A hidden window presents no candidate, but its open modals are
+            // only suspended: they keep their place and their conflicts.
+            let suspended: Vec<_> = old
+                .iter()
+                .filter_map(|surface| {
+                    let kind = self.surface_kind(surface.root)?;
+                    (kind.modal() && self.surface_shown(surface.root)).then(|| ActiveSurface {
+                        kind,
+                        admitted: surface.admitted && surface.kind == kind,
+                        ..surface.clone()
+                    })
+                })
+                .collect();
+            self.window.resume_modal |= !suspended.is_empty();
+            self.window.surfaces = suspended;
+        }
+        // Open modals this pass has not reached yet conflict too: a new one
+        // earlier in paint order does not displace them.
+        let open: Vec<_> = old
+            .iter()
+            .filter(|surface| {
+                surface.admitted
+                    && surface.kind.modal()
+                    && candidates
+                        .iter()
+                        .any(|(root, _, kind)| *root == surface.root && *kind == surface.kind)
+            })
+            .cloned()
+            .collect();
         for (root, owner, kind) in candidates {
             let valid_anchor = self.entries[&owner]
                 .node
@@ -876,6 +946,7 @@ impl Runtime {
                     admitted: true,
                     focus_inside: false,
                     departed: false,
+                    admission: 0,
                 });
                 continue;
             }
@@ -896,6 +967,7 @@ impl Runtime {
             if let Some(previous) = old
                 .iter()
                 .find(|s| s.root == root && s.kind == kind && s.admitted)
+                .filter(|previous| !(kind.modal() && self.superseded(previous)))
             {
                 let focus = self.window.focus.as_ref().map(|id| id.0.serial);
                 let inside = focus.map(|serial| self.descendant(serial, root));
@@ -923,15 +995,16 @@ impl Runtime {
                     .application_modal
                     .get()
                     .into_iter()
-                    .chain(self.pending_application_modals())
+                    .chain(self.application_modals())
                     .any(|active| !self.descendant(owner, active) && root != active)
             {
                 self.dismiss_owner(owner, SurfaceDismissal::ModalConflict)?;
                 return Err(RuntimeError::ModalConflict);
             }
             if kind.modal()
-                && self.window.surfaces.iter().any(|s| {
+                && self.window.surfaces.iter().chain(&open).any(|s| {
                     s.kind.modal()
+                        && !self.descendant(s.root, root)
                         && !self.descendant(owner, s.root)
                         && (matches!(kind, SurfaceKind::Dialog | SurfaceKind::ApplicationDialog)
                             || matches!(
@@ -948,7 +1021,9 @@ impl Runtime {
             if kind == SurfaceKind::ApplicationDialog {
                 let conflict = self.parked_windows.values().any(|window| {
                     window.surfaces.iter().any(|surface| {
-                        surface.kind.modal() && self.entries.contains_key(&surface.root)
+                        self.surface_kind(surface.root)
+                            .is_some_and(SurfaceKind::modal)
+                            && self.surface_shown(surface.root)
                     })
                 });
                 if conflict || !self.window.shared.visible.get() {
@@ -979,6 +1054,7 @@ impl Runtime {
                 .find(|surface| surface.root == root)
                 .map(|surface| surface.opener.clone())
                 .unwrap_or_else(|| self.window.focus.clone());
+            self.surface_admissions += 1;
             self.window.surfaces.push(ActiveSurface {
                 root,
                 owner,
@@ -987,6 +1063,7 @@ impl Runtime {
                 admitted: true,
                 focus_inside: false,
                 departed: false,
+                admission: self.surface_admissions,
             });
             if kind == SurfaceKind::ApplicationDialog {
                 self.shared.application_modal.set(Some(root));
@@ -1027,29 +1104,7 @@ impl Runtime {
                         node: entry.node.clone(),
                     });
                 }
-                let eligible: Vec<_> = self
-                    .paint_order()
-                    .into_iter()
-                    .filter(|id| {
-                        self.descendant(*id, root)
-                            && !self.tooltip_node(*id)
-                            && self.entries[id].component.focusable()
-                            && self.entries[id]
-                                .node
-                                .clip
-                                .get()
-                                .is_some_and(|clip| !clip.is_empty())
-                    })
-                    .collect();
-                let target = eligible
-                    .iter()
-                    .copied()
-                    .find(|id| !self.entries[id].component.can_reveal())
-                    .or_else(|| eligible.first().copied());
-                if let Some(target) = target.or(kind.modal().then_some(root)) {
-                    let id = WidgetId(self.entries[&target].node.clone());
-                    self.focus_without_reveal(&id)?;
-                }
+                self.focus_into_surface(root, kind)?;
                 let inside = self
                     .window
                     .focus
@@ -1059,6 +1114,52 @@ impl Runtime {
                     admitted.focus_inside = inside;
                 }
             }
+        }
+        // Hiding the window took focus from a modal it only suspended.
+        if self.window.shared.visible.get()
+            && std::mem::take(&mut self.window.resume_modal)
+            && let Some((root, kind)) = self
+                .window
+                .surfaces
+                .iter()
+                .rev()
+                .find(|surface| surface.kind.modal())
+                .map(|surface| (surface.root, surface.kind))
+            && !self
+                .window
+                .focus
+                .as_ref()
+                .is_some_and(|id| self.descendant(id.0.serial, root))
+        {
+            self.focus_into_surface(root, kind)?;
+        }
+        Ok(())
+    }
+    /// Focuses the first component of a surface that can hold focus, or a
+    /// modal's root when none can.
+    fn focus_into_surface(&mut self, root: u64, kind: SurfaceKind) -> Result<(), RuntimeError> {
+        let eligible: Vec<_> = self
+            .paint_order()
+            .into_iter()
+            .filter(|id| {
+                self.descendant(*id, root)
+                    && !self.tooltip_node(*id)
+                    && self.entries[id].component.focusable()
+                    && self.entries[id]
+                        .node
+                        .clip
+                        .get()
+                        .is_some_and(|clip| !clip.is_empty())
+            })
+            .collect();
+        let target = eligible
+            .iter()
+            .copied()
+            .find(|id| !self.entries[id].component.can_reveal())
+            .or_else(|| eligible.first().copied());
+        if let Some(target) = target.or(kind.modal().then_some(root)) {
+            let id = WidgetId(self.entries[&target].node.clone());
+            self.focus_without_reveal(&id)?;
         }
         Ok(())
     }

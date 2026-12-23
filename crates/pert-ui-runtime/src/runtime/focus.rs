@@ -281,6 +281,9 @@ impl Runtime {
             self.window.restore_focus = false;
             id.0.invalidate_focus_path();
             self.window.focus = Some(id.clone());
+            if self.window.detached_root.is_some() {
+                self.window.return_focus = Some(id.clone());
+            }
             self.window.focus_was_focusable = self
                 .entries
                 .get(&id.0.serial)
@@ -325,7 +328,12 @@ impl Runtime {
         self.close_all_surfaces(crate::SurfaceDismissal::WindowFocusLost);
         // Modal chains survive native focus loss; clearing physical input must
         // not turn switching applications into an implicit dialog response.
-        self.window.surfaces.retain(|surface| surface.kind.modal());
+        let mut surfaces = std::mem::take(&mut self.window.surfaces);
+        surfaces.retain(|surface| {
+            self.surface_kind(surface.root)
+                .is_some_and(crate::SurfaceKind::modal)
+        });
+        self.window.surfaces = surfaces;
         self.window.dismissed_buttons.clear();
         self.update_hover_path(None);
         let _timing = self
@@ -528,6 +536,7 @@ impl Runtime {
             for node in fallback.iter().filter_map(Weak::upgrade) {
                 if node.mounted.get()
                     && node.visible.get()
+                    && Rc::ptr_eq(&node.window(), &self.window.shared)
                     && self.modal_allows(node.serial)
                     && self
                         .entries

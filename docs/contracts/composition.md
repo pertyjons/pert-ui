@@ -366,7 +366,10 @@ current root visibility and declared kind, not by the kind admitted earlier,
 including local Dialog/ViewDialog scope and default application-command
 restrictions. Hidden logical dialogs and downgraded surfaces stop blocking;
 hiding only the native application-dialog window suspends its session and
-continues blocking other roots.
+continues blocking other roots. A session that has ended stops blocking other
+windows at once, before its own window observes it; the owner's `child_visible`
+answers for that, so a dialog may open in one window in the turn another
+window's closed, in either flush order and also while that window is hidden.
 
 Command queries inspect current mounted surface declarations, including newly
 shown roots that no flush has synchronized yet. They do not evaluate pending

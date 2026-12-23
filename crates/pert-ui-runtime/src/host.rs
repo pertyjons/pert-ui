@@ -427,7 +427,9 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// detached root available and the root selected before the call selected.
     /// On success retires its identity and selects the owner's window. Native
     /// hosts destroy the old resources after success. Input cleanup is confined
-    /// to the moved view, as for [`Self::commit_detach`].
+    /// to the moved view, as for [`Self::commit_detach`]. The next flush focuses
+    /// what was focused last in the detached window, or what was focused when
+    /// the view was detached if nothing was since.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown, and

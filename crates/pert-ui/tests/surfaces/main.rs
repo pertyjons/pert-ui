@@ -19,6 +19,7 @@ mod menu_changes;
 mod menus;
 mod modal_input;
 mod modal_queries;
+mod modal_windows;
 mod multi_window;
 mod narrow_window_titles;
 mod native_titles;
@@ -47,6 +48,7 @@ mod transients;
 mod views;
 mod window_cleanup;
 mod window_geometry_callbacks;
+mod window_moves;
 mod windows;
 mod workspace;
 

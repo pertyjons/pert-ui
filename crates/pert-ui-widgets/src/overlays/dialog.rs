@@ -430,7 +430,15 @@ impl Component for Dialog {
         Ok(())
     }
     fn child_visible(&self, key: &str) -> bool {
-        key != "dialog" || self.shown
+        // A finished session stops blocking other windows at once; this window
+        // may be hidden, or flushed after the one that asks.
+        key != "dialog"
+            || (self.shown
+                && !self
+                    .state
+                    .status
+                    .get()
+                    .is_ok_and(|status| status != DialogStatus::Open))
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
         (key == "dialog").then_some(self.kind)

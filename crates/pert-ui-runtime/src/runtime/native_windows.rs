@@ -42,6 +42,8 @@ pub(super) struct WindowShared {
 
 pub(super) struct WindowData {
     pub(super) detached_root: Option<WidgetId>,
+    /// What a redock of this detached window focuses: what was focused last in
+    /// it, at first what was focused when the view was detached.
     pub(super) return_focus: Option<WidgetId>,
     pub(super) options: Option<NativeWindowOptions>,
     pub(super) shared: Rc<WindowShared>,
@@ -57,6 +59,9 @@ pub(super) struct WindowData {
     /// Visible opt-ins in navigation order at the last surface synchronization.
     pub(super) unfocused_keys: Vec<u64>,
     pub(super) surfaces: Vec<surfaces::ActiveSurface>,
+    /// Whether a flush of this hidden window found a modal it suspends, which
+    /// gets focus again once the window is shown.
+    pub(super) resume_modal: bool,
     pub(super) surface_error: Option<RuntimeError>,
     pub(super) deferred_surface_dismissals: BTreeMap<u64, crate::SurfaceDismissal>,
     /// The compass side each shown help surface took when it was first laid
@@ -127,6 +132,7 @@ impl WindowData {
             hover_within: Vec::new(),
             unfocused_keys: Vec::new(),
             surfaces: Vec::new(),
+            resume_modal: false,
             surface_error: None,
             deferred_surface_dismissals: BTreeMap::new(),
             help_sides: std::cell::RefCell::default(),
@@ -560,6 +566,67 @@ impl Runtime {
         self.validate_move(view)?;
         Ok(focus)
     }
+    /// Drops what the selected window still keeps about a subtree that leaves
+    /// it, once nothing can refuse the move: a surface record would focus its
+    /// opener, a fallback the view itself, and a waiting dismissal would close
+    /// a surface, all in the window the subtree moved to.
+    fn forget_moved_subtree(&mut self, view: &WidgetId) {
+        let moved: std::collections::BTreeSet<u64> = self
+            .entries
+            .keys()
+            .copied()
+            .filter(|id| self.descendant(*id, view.0.serial))
+            .collect();
+        let window = &mut self.window;
+        // A cancelled component can ask for focus after the cleanup dropped
+        // an earlier request.
+        {
+            let mut requested = window.shared.requested_focus.borrow_mut();
+            if requested
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .is_some_and(|node| moved.contains(&node.serial))
+            {
+                *requested = None;
+            }
+        }
+        let (left, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut window.surfaces)
+            .into_iter()
+            .partition(|s| moved.contains(&s.root) || moved.contains(&s.owner));
+        window.surfaces = kept;
+        // An opener that stays in this window gets focus back, as when its surface
+        // closes in place.
+        if window.focus.is_none()
+            && window.shared.requested_focus.borrow().is_none()
+            && let Some(opener) = left
+                .iter()
+                .rev()
+                .filter_map(surfaces::ActiveSurface::focus_after)
+                .find(|opener| {
+                    !moved.contains(&opener.0.serial)
+                        && Rc::ptr_eq(&opener.0.window(), &window.shared)
+                })
+        {
+            *window.shared.requested_focus.borrow_mut() = Some(Rc::downgrade(&opener.0));
+            window.shared.requested_within.set(false);
+        }
+        window
+            .deferred_surface_dismissals
+            .retain(|owner, _| !moved.contains(owner));
+        window.focus_fallback.retain(|node| {
+            node.upgrade()
+                .is_some_and(|node| !moved.contains(&node.serial))
+        });
+        window.unfocused_keys.retain(|id| !moved.contains(id));
+        window
+            .help_sides
+            .borrow_mut()
+            .retain(|root, _| !moved.contains(root));
+        window
+            .help_rechosen
+            .borrow_mut()
+            .retain(|root| !moved.contains(root));
+    }
     /// Applies ordinary focus-loss policy to a focused component that moves
     /// away: `focus_lost` runs (a valid numeric draft saves), its IME session,
     /// timers, capture and gestures end, and the source window keeps no focus.
@@ -667,6 +734,7 @@ impl Runtime {
             .borrow_mut()
             .push(Rc::downgrade(&window.shared));
         self.parked_windows.insert(window.shared.serial, window);
+        self.forget_moved_subtree(&prepared.view);
         prepared.view.0.detached.set(true);
         self.move_presentation(&prepared.view, &prepared.destination);
         // Its own window shows it at that window's scale, outside any view transform.
@@ -790,7 +858,11 @@ impl Runtime {
         } else {
             self.refresh_visibility(view.0.serial, self.window.shared.visible.get());
         }
-        if visible && let Some(focus) = focus.filter(|f| f.0.mounted.get() && f.0.visible.get()) {
+        if visible
+            && let Some(focus) = focus.filter(|f| {
+                f.0.mounted.get() && f.0.visible.get() && Rc::ptr_eq(&f.0.window(), &destination.0)
+            })
+        {
             *self.window.shared.requested_focus.borrow_mut() = Some(Rc::downgrade(&focus.0));
             self.window.shared.requested_within.set(false);
         }
