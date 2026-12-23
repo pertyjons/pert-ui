@@ -41,6 +41,10 @@ without instruction.
   fail at an estimate of 200, and also End at 1000. An estimate of 100, or the
   default overscan with any of these, settles. Size the next window from the
   lines measured so far, or document the bound on `VirtualList::estimated`.
+- [ ] 2026-12-24 `crates/pert-ui-extras/src/range_slider.rs` `RangeSlider::paint` —
+  Look of the controls: the track and the selected band are twice
+  `MetricRole::BorderWidth` thick, so a theme with border width 0 shows only the
+  handles. Give both a minimum thickness, and check the other sliders alike.
 
 ## Needs another platform
 

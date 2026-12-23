@@ -287,6 +287,12 @@ same Fedora 45 GNOME/Wayland setup with rustc 1.100.0. All entries applied
 and the restored document matched the saved capture. The check did not
 report the adapter.
 
+The latest run, on 2026-12-24 at 5ed7de4a (0.3.204), used `--skip-clipboard` and
+passed the other 19 checks, the workspace restart and both interaction checks
+with their 43 steps included: Fedora 45, kernel 7.3.9-300.fc45.x86_64, GNOME
+Shell 51.2 on Wayland, Mesa 26.3.2, rustc 1.100.0, winit 0.30.13 and wgpu
+31.0.1. The adapter was not recorded.
+
 The latest full run, on 2026-12-22 at 6ec8a5a7 (0.3.190), passed **all 20
 checks** of `cargo run --locked -p pert-ui-native-checks`, the clipboard check
 and the workspace restart included: Fedora 45, kernel 7.3.9-300.fc45.x86_64,
