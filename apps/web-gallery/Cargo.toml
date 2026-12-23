@@ -1,7 +1,7 @@
 [package]
 name = "pert-ui-web-gallery"
 description = "WebAssembly browser showcase of the pert-ui component gallery"
-version = "0.3.192"
+version = "0.3.193"
 edition = "2024"
 rust-version = "1.100.0"
 license = "MIT OR Apache-2.0"

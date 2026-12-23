@@ -693,6 +693,21 @@ The first horizontal frame at 1.25 scale includes threshold initialization
 and took 4.04 ms with the optimization. The first diagonal frame at that
 scale took 26.57 ms. Repeated static frames can skip most sampling.
 
+Row sampling (0.3.193) speeds up padded opaque diagonal ramps that no earlier
+frame provides. Repeated and reflected ones are still sampled by pixel. Nine
+alternating runs of the same example on the same machine, 2026-12-23, gave
+these medians against 0.3.192. The other workloads stayed within 3%.
+
+| Workload | 1.25 before | 1.25 after | 1.5 before | 1.5 after |
+|---|---:|---:|---:|---:|
+| Diagonal, first frame | 23.4 ms | 5.3 ms | 33.3 ms | 7.5 ms |
+| Diagonal, animated | 23.0 ms | 4.8 ms | 32.9 ms | 6.8 ms |
+
+A temporary comparison rendered the gallery's pages at 1280×2400 and scale
+1.25 with both samplers. All pages had identical pixels except Profiling,
+which shows live timings. The first frame of Vectors went from 59 to 38 ms
+and every frame of Welcome from 52 to 46 ms; most pages did not change.
+
 CPU tests check byte rounding on both sides of every dithered threshold,
 compare whole panels with clipped strips and verify actual reuse with
 competing panels. The layer test checks frame-anchored dither across bands.

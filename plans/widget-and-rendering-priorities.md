@@ -9,8 +9,11 @@ Status: Active. The evaluation below records the original proposals at
 The stripe focus fix, fixed decorations, local grid opacity, mounted row
 count, numeric edit restrictions and file browser sizing are implemented.
 The gallery now uses these APIs. The filter keeps its original location.
-Icon enumeration, controlled range validation and CPU experiments remain
-separate proposals. The editor recommendations require no new shared API.
+Icon enumeration and controlled range validation remain separate proposals.
+The CPU gradient experiments are done: full-coverage runs and bounded reuse
+in 0.3.183, row sampling for diagonal ramps in 0.3.193. The
+[results](../docs/verification.md#cpu-rendering-cost) replace the timings in
+section 4. The editor recommendations require no new shared API.
 
 ## Decision summary
 

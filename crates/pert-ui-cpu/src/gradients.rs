@@ -140,11 +140,15 @@ impl<'a> Opaque<'a> {
     }
 
     fn write(self, dst: &mut [u8], x: u32, y: u32) {
-        for (x, pixel) in (x..).zip(dst.as_chunks_mut::<4>().0) {
-            *pixel = self
-                .gradient
-                .sample_opaque_srgba8(self.params, x, y)
-                .unwrap_or_else(|| encoded(self.gradient.sample(self.params, x, y)));
+        let pixels = dst.as_chunks_mut::<4>().0;
+        if self
+            .gradient
+            .sample_opaque_srgba8_row(self.params, x, y, pixels)
+        {
+            return;
+        }
+        for (x, pixel) in (x..).zip(pixels) {
+            *pixel = encoded(self.gradient.sample(self.params, x, y));
         }
     }
 

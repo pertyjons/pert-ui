@@ -259,3 +259,139 @@ fn sweep_normalizes_start_angle_and_samples_seams_and_modes() {
         Gradient::sweep(Point::new(5_000_000.0, 0.0).unwrap(), 0.0, 90.0, stops).unwrap();
     assert_eq!(far_center.prepare(&frame), Err(GradientError::OutOfRange));
 }
+
+/// Asserts that a row equals its pixels sampled one by one. Returns false for
+/// a ramp that the frame cannot represent.
+fn assert_row(ramp: &Gradient, frame: &FrameMapping, x: u32, y: u32, width: usize) -> bool {
+    let Ok(params) = ramp.prepare(frame) else {
+        return false;
+    };
+    let mut row = vec![[0; 4]; width];
+    let opaque = ramp.sample_opaque_srgba8_row(params, x, y, &mut row);
+    let pixels: Option<Vec<_>> = (x..)
+        .take(width)
+        .map(|x| ramp.sample_opaque_srgba8(params, x, y))
+        .collect();
+    assert_eq!(opaque, pixels.is_some(), "{ramp:?} at {x}, {y}");
+    if let Some(pixels) = pixels {
+        assert!(row == pixels, "{ramp:?} at {x}, {y}");
+    }
+    true
+}
+
+#[test]
+fn opaque_rows_equal_their_pixels() -> Result<(), Box<dyn std::error::Error>> {
+    // A fixed xorshift sequence keeps the cases reproducible.
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut random = |below: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state % below
+    };
+    let mut compared = 0;
+    for case in 0..600 {
+        let scale = [1_f32, 1.25, 1.5, 2.][random(4) as usize];
+        let frame = FrameMapping::new(
+            640,
+            480,
+            crate::Viewport::new(640. / scale, 480. / scale, f64::from(scale))?,
+        )?;
+        // Offsets on a coarse grid produce hard stops and shared end offsets.
+        let mut offsets: Vec<_> = (0..2 + random(5))
+            .map(|_| random(17) as f32 / 16.)
+            .collect();
+        offsets.sort_by(f32::total_cmp);
+        let stops: Vec<_> = offsets
+            .into_iter()
+            .map(|offset| {
+                let mut channel = || random(256) as u8;
+                let rgb = [channel(), channel(), channel()];
+                let alpha = if case % 10 == 0 { 200 } else { 255 };
+                (offset, Color::from_srgb8(rgb[0], rgb[1], rgb[2], alpha))
+            })
+            .collect();
+        let mut point = |span: u64| {
+            let mut value = || random(span * 8) as f32 / 8. - span as f32 / 4.;
+            Point::new(value(), value())
+        };
+        // Short axes leave most of the row beyond the ramp, long ones inside.
+        let span = [8, 100, 900][case % 3];
+        let Ok(ramp) = Gradient::linear(point(span)?, point(span)?, stops) else {
+            continue;
+        };
+        for space in [
+            GradientSpace::Oklab,
+            GradientSpace::Linear,
+            GradientSpace::Srgb,
+        ] {
+            let ramp = ramp.clone().with_space(space);
+            let (x, y) = (random(40) as u32, random(480) as u32);
+            compared += u32::from(assert_row(&ramp, &frame, x, y, 1 + random(600) as usize));
+        }
+        for extend in [GradientExtend::Repeat, GradientExtend::Reflect] {
+            compared += u32::from(assert_row(
+                &ramp.clone().with_extend(extend),
+                &frame,
+                3,
+                7,
+                200,
+            ));
+        }
+    }
+    assert!(compared > 2000, "only {compared} rows were compared");
+    Ok(())
+}
+
+#[test]
+fn opaque_rows_equal_their_pixels_across_exact_stops_and_other_geometry()
+-> Result<(), Box<dyn std::error::Error>> {
+    let frame = FrameMapping::new(256, 64, crate::Viewport::new(256., 64., 1.)?)?;
+    let [dark, light] = [
+        Color::from_srgb8(4, 17, 47, 255),
+        Color::from_srgb8(245, 220, 193, 255),
+    ];
+    let stops = [(0., dark), (0.5, light), (0.5, dark), (1., Color::WHITE)];
+    // Pixel centers lie exactly on the stops of the first two ramps.
+    for ramp in [
+        Gradient::linear(Point::new(0.5, 0.5)?, Point::new(32.5, 16.5)?, stops)?,
+        Gradient::linear(Point::new(200.5, 40.5)?, Point::new(8.5, 8.5)?, stops)?,
+        Gradient::linear(Point::default(), Point::new(200., 0.)?, stops)?,
+        Gradient::linear(Point::default(), Point::new(0., 60.)?, stops)?,
+        Gradient::radial(
+            Point::new(100., 30.)?,
+            crate::Size::new(80., 25.)?,
+            0.2,
+            stops,
+        )?,
+        Gradient::sweep(Point::new(100., 30.)?, 30., 300., stops)?,
+    ] {
+        for y in 0..64 {
+            assert!(assert_row(&ramp, &frame, 0, y, 256));
+        }
+    }
+    let ramp = Gradient::linear(Point::default(), Point::new(9., 9.)?, stops)?;
+    assert!(ramp.sample_opaque_srgba8_row(ramp.prepare(&frame)?, 0, 0, &mut []));
+    Ok(())
+}
+
+#[test]
+fn opaque_rows_reach_the_last_column_of_the_widest_frame() -> Result<(), Box<dyn std::error::Error>>
+{
+    let frame = FrameMapping::new(u32::MAX, 1024, crate::Viewport::new(1024., 1024., 1.)?)?;
+    let stops = [(0., Color::WHITE), (1., Color::from_srgb8(4, 17, 47, 255))];
+    let ramp = Gradient::linear(Point::default(), Point::new(1024., 1024.)?, stops)?;
+    for ramp in [ramp.clone(), ramp.with_extend(GradientExtend::Repeat)] {
+        let params = ramp.prepare(&frame)?;
+        for width in [1, 7, 8, 9] {
+            let x = u32::MAX - width;
+            let mut row = vec![[0; 4]; width as usize];
+            assert!(ramp.sample_opaque_srgba8_row(params, x, 0, &mut row));
+            for (i, pixel) in row.iter().enumerate() {
+                let single = ramp.sample_opaque_srgba8(params, x + i as u32, 0);
+                assert_eq!(Some(*pixel), single, "{width}, {i}");
+            }
+        }
+    }
+    Ok(())
+}

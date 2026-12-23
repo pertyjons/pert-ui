@@ -40,7 +40,9 @@ history (this file at commit f5fde76).
   places each search above its pane. Look up the entry field under
   `files/filter` instead of `bar/filter` in that configuration.
 
-- Added `Gradient::sample_opaque_srgba8` for direct, dithered sRGB output.
+- Added `Gradient::sample_opaque_srgba8` and `sample_opaque_srgba8_row` for
+  direct, dithered sRGB output. The CPU renderer fills padded opaque diagonal
+  ramps several times faster when it cannot reuse an earlier frame.
   The CPU renderer skips hidden fills under opaque borders, repeats encoded
   rows or columns for axis-aligned ramps and reuses up to 8 MiB of opaque
   linear gradient pixels between frames.

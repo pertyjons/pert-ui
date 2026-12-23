@@ -76,6 +76,7 @@ pub(crate) fn lab([r, g, b]: [f64; 3]) -> [f64; 3] {
         0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
     ]
 }
+#[inline]
 pub(crate) fn from_lab([light, a, b]: [f32; 3]) -> [f32; 3] {
     let l = (light + 0.39633778 * a + 0.21580376 * b).powi(3);
     let m = (light - 0.105561346 * a - 0.06385417 * b).powi(3);
@@ -86,6 +87,14 @@ pub(crate) fn from_lab([light, a, b]: [f32; 3]) -> [f32; 3] {
         -0.0041960864 * l - 0.7034186 * m + 1.7076147 * s,
     ]
     .map(|v| v.clamp(0., 1.))
+}
+/// [`from_lab`] for several colors held as one array per channel, a shape the
+/// compiler can evaluate with vector instructions.
+fn from_lab_lanes<const N: usize>(channels: &mut [[f32; N]; 3]) {
+    let [x, y, z] = channels;
+    for ((x, y), z) in x.iter_mut().zip(y).zip(z) {
+        [*x, *y, *z] = from_lab([*x, *y, *z]);
+    }
 }
 /// Validates a sequence of gradient stop offsets (at least 2 and at most
 /// [`Gradient::MAX_STOPS`], monotonic within `0.0..=1.0`).
@@ -643,6 +652,132 @@ impl Gradient {
         let thresholds = thresholds(rank(x, y));
         let [r, g, b] = [r, g, b].map(|v| quantize(v, thresholds));
         Some([r, g, b, 255])
+    }
+
+    /// Writes the dithered sRGB bytes of consecutive physical pixels of row
+    /// `y`, starting at column `x`, and returns whether every pixel was opaque.
+    ///
+    /// Each written pixel equals [`Self::sample_opaque_srgba8`] exactly. If
+    /// this returns `false`, the interpolated alpha was below one somewhere
+    /// and the contents of `out` are unspecified. A padded diagonal
+    /// linear ramp whose stops are all opaque shares its stop selection between
+    /// pixels, which makes long runs cheaper than separate samples. Other
+    /// gradients are sampled one pixel at a time.
+    #[must_use]
+    pub fn sample_opaque_srgba8_row(
+        &self,
+        mapping: GradientMapping,
+        x: u32,
+        y: u32,
+        out: &mut [[u8; 4]],
+    ) -> bool {
+        let [dx, dy, ..] = mapping.parameters;
+        let shared = matches!(self.geometry, GradientGeometry::Linear { .. })
+            && self.extend == GradientExtend::Pad
+            && dx != 0.
+            && dy != 0.
+            && self.stops().iter().all(|(_, color)| color.alpha() == 1.);
+        if shared {
+            self.opaque_ramp_row(mapping, x, y, out);
+            return true;
+        }
+        // Indexed, since a range of columns would step past the last one.
+        for (i, pixel) in out.iter_mut().enumerate() {
+            let Some(bytes) = self.sample_opaque_srgba8(mapping, x + i as u32, y) else {
+                return false;
+            };
+            *pixel = bytes;
+        }
+        true
+    }
+
+    /// The row of a padded diagonal ramp between opaque stops. Runs of pixels
+    /// clear of every stop share their pair of stops. The others, where a tie
+    /// may decide the stop, take the per-pixel path.
+    fn opaque_ramp_row(&self, mapping: GradientMapping, x: u32, y: u32, out: &mut [[u8; 4]]) {
+        // Wider than the distance at which `interpolate` rebases a comparison.
+        const CLEAR: f32 = 0.0011;
+        const LANES: usize = 8;
+        let [ox, oy, a, b] = mapping.coefficients;
+        let across = (y as f32 + 0.5 - oy) * b;
+        let phase = |x: u32| (x as f32 + 0.5 - ox) * a + across;
+        let tables: [_; LANES] = std::array::from_fn(|i| thresholds(rank(i as u32, y)));
+        let stops = self.stops();
+        let mut done = 0;
+        while done < out.len() {
+            let column = x + done as u32;
+            let first = phase(column);
+            let end = stops.partition_point(|stop| stop.0 <= first);
+            let low = end.checked_sub(1).map_or(f32::NEG_INFINITY, |i| stops[i].0) + CLEAR;
+            let high = stops.get(end).map_or(f32::INFINITY, |stop| stop.0) - CLEAR;
+            let clear = |x: u32| {
+                let phase = phase(x);
+                low < phase && phase < high
+            };
+            if !clear(column) {
+                let [r, g, b, _] = self.interpolate(mapping, column, y);
+                let table = tables[column as usize % LANES];
+                let [r, g, b] = [r, g, b].map(|v| quantize(v, table));
+                out[done] = [r, g, b, 255];
+                done += 1;
+                continue;
+            }
+            // The phase is monotone along the row, so the run ends where the
+            // first pixel is no longer clear.
+            let mut length = 1;
+            let mut past = out.len() - done;
+            while length < past {
+                let middle = length + (past - length) / 2;
+                if clear(column + middle as u32) {
+                    length = middle + 1;
+                } else {
+                    past = middle;
+                }
+            }
+            let run = &mut out[done..done + length];
+            if end == 0 || end == stops.len() {
+                let [r, g, b, _] = self.interpolate(mapping, column, y);
+                let period: [_; LANES] = std::array::from_fn(|i| {
+                    let table = tables[(column as usize + i) % LANES];
+                    let [r, g, b] = [r, g, b].map(|v| quantize(v, table));
+                    [r, g, b, 255]
+                });
+                for (i, pixel) in run.iter_mut().enumerate() {
+                    *pixel = period[i % LANES];
+                }
+            } else {
+                let offset = stops[end - 1].0;
+                let width = stops[end].0 - offset;
+                let left = self.components()[end - 1];
+                let right = self.components()[end];
+                for (chunk, pixels) in run.chunks_mut(LANES).enumerate() {
+                    let start = column + (chunk * LANES) as u32;
+                    // Lanes past the end of a short chunk are computed but
+                    // not written, so their columns may wrap.
+                    let mix: [f32; LANES] = std::array::from_fn(|i| {
+                        ((phase(start.wrapping_add(i as u32)) - offset) / width).clamp(0., 1.)
+                    });
+                    let mut channels: [[f32; LANES]; 3] = std::array::from_fn(|channel| {
+                        mix.map(|f| left[channel] * (1. - f) + right[channel] * f)
+                    });
+                    match self.space() {
+                        GradientSpace::Oklab => from_lab_lanes(&mut channels),
+                        GradientSpace::Linear => {}
+                        GradientSpace::Srgb => {
+                            for v in channels.as_flattened_mut() {
+                                *v = crate::color::srgb_decode(f64::from(v.clamp(0., 1.)));
+                            }
+                        }
+                    }
+                    for (i, pixel) in pixels.iter_mut().enumerate() {
+                        let table = tables[(start as usize + i) % LANES];
+                        let [r, g, b] = channels.map(|lanes| quantize(lanes[i], table));
+                        *pixel = [r, g, b, 255];
+                    }
+                }
+            }
+            done += length;
+        }
     }
 
     // Straight linear RGB before clipping and dithering.

@@ -193,6 +193,11 @@ it finds the linear input that reaches each byte boundary after the reference
 sampler's rounding steps. A shared index narrows each lookup to two threshold
 comparisons. Partial coverage and translucency still blend in linear light.
 An opaque solid border covering an entire run skips fill sampling.
+`Gradient::sample_opaque_srgba8_row` returns the same bytes for a run. In a
+padded diagonal ramp between opaque stops it selects the stops once for all
+pixels clear of a stop, and samples the pixels near one individually, where a
+tie may decide the color. It evaluates each pixel's phase from its own
+coordinates, never from the previous pixel.
 
 Horizontal and vertical ramps repeat after eight pixels on the perpendicular
 axis. The renderer can copy the encoded rows or columns within a draw,
