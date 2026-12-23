@@ -1,18 +1,18 @@
 # Engine and architecture review
 
-Status: Active (phase 1a and the first three flows reviewed at commit 93bd0950 and
-checked by Codex and agy; fixes of T1-T3, I1-I3, I8, I9,
-S1 and S4 are in 0.3.195, see the end).
+Status: Active. State, input and rendering were reviewed at commit 93bd0950; their
+fixes are in 0.3.195 to 0.3.198, see the end. Text, live data and
+windows/overlays were reviewed at f5e0ee9d; none of X, L or W is fixed.
 
-Scope: package map, then the state, input and rendering flows from end to end.
-Text, live data and the window/overlay flow remain, as do phase 2
-(generalize and simplify) and phase 3 (visual and API consistency).
+Scope: package map, then the six flows from end to end. Phase 2 (generalize and
+simplify) and phase 3 (visual and API consistency) remain.
 Fixes need the maintainer's priorities first.
 
 Evidence: **probe** = reproduced headlessly; **read** = follows from the code;
 **platform** = also depends on OS, winit or browser behavior nobody ran.
 RT = `crates/pert-ui-runtime/src/runtime`, NAT = `crates/pert-ui/src`,
-WEB = `crates/pert-ui-web/src`.
+WEB = `crates/pert-ui-web/src`, TXT = `crates/pert-ui-runtime/src/text`,
+LIVE = `crates/pert-ui-runtime/src/live_data`, SF = `crates/pert-ui-system-fonts/src`.
 
 ## Package map
 
@@ -97,6 +97,97 @@ Dependencies are acyclic and point toward core and scene, as
 - **R6** low, read (agy). GPU skips shape, shadow and stroke validation inside
   invisible layers; the CPU validates it. Only hand-built display lists show it.
 
+### Text
+
+- **X1** high, probe. `crates/pert-ui-widgets/src/text/text_fields/editing.rs:360` and
+  `crates/pert-ui-extras/src/document/control.rs:1098`: the caret after typing is
+  snapped back to a grapheme start. A character that joins its neighbours moves
+  it before the whole cluster, so the next one lands in the wrong place: in
+  "रसा", typing क, virama, य after र gives "रयक्सा", not "रक्यसा". A ZWJ between
+  emoji does the same. Snapping forward is wrong too. Keep the insertion byte
+  privately until the next caret movement or outside edit, and let undo restore it.
+- **X2** medium, probe. `TXT/shape.rs:344`, `:375`, `:416`: when a fallback search uses
+  up its 32 candidates, the layout with the missing-glyph box is kept and
+  nothing tries again, although the next attempt would find the font. With the
+  fonts installed here, 4 of 24 tried characters stay boxes. Retry on a later,
+  paced turn, with a bound for a provider that never advances.
+- **X3** medium, probe with a mock provider, read for the rest. `SF/lib.rs:391`, `:418`: a
+  fallback candidate whose file cannot be read fails every flush, and the
+  native host exits after three retries. The provider contract documents the
+  error, so skipping such a face is a change of policy; keep the error for roles
+  and the catalog, and report the skipped face.
+- **X4** low, read. `TXT/shape.rs:387`: a family refused at admission ends the search
+  for that character in this operation, though a smaller one could fit.
+- **X5** low, read. `crates/pert-ui-runtime/src/layout/context.rs:154` says 128
+  preparations; the limit is 4096.
+- **X6** medium, read (Codex). `SF/lib.rs:389`: the budget is checked between
+  families, not faces, so one large family exceeds the documented
+  `candidate_budget` on the UI thread. Fix before X2.
+
+### Live data
+
+- **L1** medium, runtime probe, WEB read. The web host installs no wake delivery, so
+  `UiSender::send` from a promise or a JS timer returns `Ok` but waits for the
+  next event, though its rustdoc says it wakes the host. The callback should
+  only post a coalesced task that looks the session up; it must not enter it.
+- **L2** medium, read. `WEB/frame.rs:163`, `:352`, `:399`, `:429` return while the page is
+  hidden, so intervals, mailboxes and deferred tasks stop, against the contract
+  of `start_interval`. Arm a timeout for the application's own deadline. A pending
+  inspection request keeps `service_deadline` due and `service_application`
+  does not answer it, so that pair alone would spin (agy).
+- **L3** low, probe, documentation or decision. `LIVE/series.rs:357` discards the backlog
+  also at the first activation: a worker that publishes once and ends before
+  the view is mounted never shows its value. A test pins the discard, but only
+  with a connected producer. Say so in the rustdoc and point to a mailbox.
+- **L4** low, probe. `RT/flush.rs:543` and `:606`: an update that fails before
+  `read_series` loses its subscription, so its source discards data on recovery.
+  `flush` documents that dependencies are replaced after an error (agy), so keep
+  the source active through the retry instead of changing that rule.
+- **L5** low, probe. `crates/pert-ui-runtime/src/parameter_binding.rs:903`: a refused
+  remote commit reports `commit_sequence: None`; the local path reports it, as
+  documented.
+- **L6** low, probe. `RT/application.rs:515`: an interval whose tick flushes at a later
+  time is due again at once.
+- **L7** low, read (agy). `RT/flush.rs:287` and `RT/application.rs:403` pass the time from before
+  the tasks and intervals to the timers and sources after them. If a task
+  flushes at a later time, received values get the old time. Fix with L6.
+
+### Windows and overlays
+
+- **W1** high, probe. `RT/surfaces.rs:826`, `RT/native_windows.rs:463`: detaching a view with
+  an open popover leaves its surface record in the source window, which then
+  focuses the opener in the other window. Text typed in the source window went
+  into the detached view. Drop the moved records and require the same window.
+- **W2** medium, probe. `RT/surfaces.rs:920`, `:949`: a dialog opened by the handler that
+  closed one in another window fails with `ModalConflict` if its window flushes
+  first and either dialog is application-modal.
+- **W3** medium, probe. `RT/surfaces.rs:294`: an application dialog closed while its window
+  is hidden blocks every window until that window is shown. Same cause as W2:
+  the modal state of another window is read from a declaration only its own
+  flush refreshes. Ask the mounted owner whether its session is open; an open
+  dialog must keep blocking while hidden.
+- **W4** medium, probe. `RT/tree.rs:961`: `reparent` uses the selected window's focus and
+  scene state, not the view's, so a field moved under a hidden parent keeps
+  focus. Requested moves go through a runtime-wide queue and are affected too.
+- **W5** low, probe. `RT/surfaces.rs:896`: hiding and showing a window without a flush
+  between leaves an open dialog without focus. The native host restores it.
+- **W6** low, probe, decision. `RT/native_windows.rs:766`: redocking restores the focus from
+  the detach, not from the detached window. No document promises either.
+- **W7** low, read. `NAT/platform/windows.rs:232`: an expected refusal to redock on close
+  goes to `on_error`; an explicit request reports it to `on_window_error`.
+  The documentation describes the present behavior.
+- **W8** medium, read. `NAT/platform/windows.rs:164`: a recoverable error in one window
+  request cancels the accepted requests queued after it.
+- **W9** low, read (Codex). `WEB/session.rs:112` discards `take_shutdown_errors`, so a page
+  cannot see that cleanup failed.
+- **W10** low, probe (agy). `RT/focus.rs:520`: a view detached after its focused child
+  was hidden, with no flush between, stays in the source window's
+  `focus_fallback`. That window's next flush then focuses the view and goes on
+  in the other window. The native host flushes before it detaches.
+- **W11** low, read (agy). `RT/surfaces.rs:755`: a popover dismissal waiting for retry
+  stays in the source window after a detach and can close the popover when it
+  is opened again in the new window.
+
 ## Improvements and simplifications
 
 - **S1** Shared checks for the queues all pending-work lists have in common. `RT/flush.rs:89` and `:402`,
@@ -128,6 +219,20 @@ Dependencies are acyclic and point toward core and scene, as
   `arrange_with_shadow_clip`; only help uses a function in `surfaces.rs`.
 - **S12** Merged rustdoc in
   `crates/pert-ui-scene/src/shapes/prepare.rs:229` and `shapes/shadow.rs`.
+- **S13** One rule for "is this modal still active", used by admission, input and
+  command queries. Fixes W2 and W3.
+- **S14** One helper that runs an operation in a node's window and restores the
+  selection. Prevents W4. Public `focus` and redock leave their window selected
+  on purpose.
+- **S15** One list of what a window keeps about a subtree, for moves and removal.
+  Prevents W1, W10 and W11. Callbacks and receipts differ and stay with the callers.
+- **S16** `shape` returns complete, unfinished or refused instead of a `bool`; X2 and
+  X4 need it.
+- **S17** One rule for the caret after an edit, shared by `Editor` and `Document`; X1.
+- **S18** The characters that need no ink are listed in `TXT/fallback.rs:25` and
+  `SF/lib.rs:488`; let `FontDiscoveryRequest` give the ones to cover.
+- **S19** Live data: the polled due time and the wake reset with its carry are each
+  written in three places; the two `refused()` helpers are identical.
 
 ## Independent verification
 
@@ -146,13 +251,28 @@ Settled against the code afterwards:
 - By design: agy's claim about the pre-flush in `command_key_input`; its rustdoc
   states that such failures cancel input.
 
+Text, live data and windows/overlays: Codex refuted no entry. It raised W1, W4
+and W8, lowered L3, and narrowed X3, X4, L3, W6 and W7 as written above. It also
+raised W3 to high; it stays medium, because showing the window ends the block.
+X6 and W9 are its own and were confirmed in the code.
+
+agy refuted no entry either and narrowed L4. It kept W1, W3 and L3 at medium and W8
+at low. L7, W10 and W11 are its own: W10 was reproduced, the others confirmed in
+the code. The two disagree on L3: draining a source that has already ended
+breaks no test, but makes an exception to the discard rule. For W8, Codex would
+keep the remaining requests for after recovery, agy would finish them at once.
+
 ## Suggested order
 
 1. T1, T2, T3 with S1.
 2. Native focus and recovery: I1, I2, I3, I8, I9 with S4.
 3. Web host: I4, I5, I6, I10, I12, then I7, I11, I13, R4, R5.
 4. Rendering: R1, R2, R3, R6; T4.
-5. Simplifications: S8, S7 and S11 first, then S2; the others when touched.
+5. Windows: W1, W10, W11, W4 with S14 and S15; W2, W3 with S13; then W8, W5, W7.
+6. Text: X1 with S17; X6, then X2, X4 with S16; X3 after a decision; X5.
+7. Web host and live data: L1, L2, W9; then L4, L5, L6, L7.
+8. Decisions: X3, L3, W6.
+9. Simplifications: S8, S7 and S11 first, then S2; the others when touched.
 
 ## Fixed in 0.3.195
 
