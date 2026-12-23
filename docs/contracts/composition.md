@@ -102,7 +102,13 @@ refused rather than stale text. An ellipsis label offers no help for text
 over the byte limit. Components built on `Label` (`AlertDialog` titles and
 messages, `Group` headings, table and tree cells an application builds from
 labels) inherit this. Controls that prepare their own captions (buttons,
-chips, links, menu rows, tab and window titles) still fail on such text.
+chips, links, menu rows, tab and window titles, property-grid labels and
+toasts) still fail on content beyond their limits; plain property-grid labels
+(including with `Property::leading_icon`) cut over-limit text in ellipsis
+modes like `Label`, and `Toast` checks its composed message (with any
+`Toast::leading_icon`) against the byte and segment limits at admission for
+fixed messages and at update for bound messages, retaining the last shown text
+on refusal.
 
 ### Placeholders and library text
 
@@ -145,7 +151,8 @@ opened with. [Custom hosts](component-and-host-authors.md#custom-hosts) apply th
 
 Label, Button, Link, Choice, Checkbox and Toggle keep explicit leading/trailing
 icon slots separate from caption content; Chip has one leading slot and reserves
-its trailing edge for removal; MenuItem has one leading slot. Repeating one of
+its trailing edge for removal; MenuItem, Property, Toast and InlineReadout have
+one leading slot. Repeating one of
 these icon builders replaces its slot, and omitting it from a new description
 clears it. Rich content from a caption source replaces embedded icons with the
 caption but retains explicit slots. An icon button's text source supplies its
@@ -155,6 +162,20 @@ activation. A Checkbox or Toggle made with `for_parameter` shows and follows the
 specification's name; its slots decorate the name without replacing it, and
 `label` replaces the name with an application text source. InlineToggle's
 `name` replaces a parameter's name the same way.
+
+Registered commands may carry an optional presentation icon
+(`Runtime::set_command_icon`, `Runtime::command_icon`, `CommandEntry::icon`),
+which `Button::command`, `MenuItem::command` and `CommandPalette` adopt as
+their leading icon without duplicating it on `Button::command_icon`.
+`PickItem::icon`, `NavigationHistory::visit_with_icon` (through
+`HistoryNavigator`) and `DocumentCompletion::icon` attach optional leading
+icons to picker, history and completion rows; when any row in an opened picker
+(or a completion list wide enough for at least 24 logical pixels of label text
+beside the icon) carries an icon, every row reserves the same leading icon
+column so labels align across standard icons, custom glyphs and iconless rows.
+Built-in matchers (`PickMatcher::fuzzy`, `CommandMatcher::fuzzy`), completion
+deduplication, semantic names and copied text exclude presentation icons
+(custom matchers receive the full `PickItem` or `CommandEntry`).
 
 ## Control geometry
 
@@ -596,7 +617,7 @@ drag without changing scrolling, focus, reveal or inspection semantics. The defa
 
 ## Container composition and validation
 
-Tab, Section, BreadcrumbSegment and Collapsible `leading_icon` builders are
+Tab, Section, Property, BreadcrumbSegment and Collapsible `leading_icon` builders are
 replaceable slots like the control slots above: a second call replaces the
 icon, and a rich title replaces the title while keeping the slot. `View::fixed`
 creates one viewport however often it is called. A unified title descriptor is

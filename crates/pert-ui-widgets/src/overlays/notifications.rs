@@ -137,27 +137,38 @@ impl Component for Banner {
 }
 
 type ToastAction = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
-/// One transient plain-text notification, optionally with a user action.
+/// One transient notification, optionally with a leading icon and a user action.
 ///
 /// Posted through [`ToastController::push`]. Each toast expires after five seconds of
 /// unpaused elapsed runtime time after first presentation. It can always be dismissed. Callbacks run only
 /// on explicit activation, after removal; failure propagates without replay.
 ///
-/// The message and action label are [`TextSource`]s; only their plain text is
-/// shown. The host reads a bound message or label while the toast is visible,
+/// The message and action label are [`TextSource`]s. The message draws rich
+/// text (including styled spans and icons) and any [`Self::leading_icon`] slot,
+/// while the toast's accessible item name and action label use plain text.
+/// Give the message meaningful nonblank text so inspection and assistive
+/// technology can name the toast; an icon-only [`RichText`] leaves the item
+/// unnamed. The host reads a bound message or label while the toast is visible,
 /// so a progress message can change without posting another toast; a changed
 /// text relayouts the stack and keeps an armed press, focus selection and the
 /// remaining lifetime. Toasts are identified by their admission, never by
-/// their text, so equal messages are separate toasts. A bound text longer than
-/// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES)
-/// fails the host's update with [`RuntimeError::TextEdit`] and keeps the last
-/// shown text.
+/// their text, so equal messages are separate toasts.
+///
+/// The composed message (including any [`Self::leading_icon`] and gap) must
+/// stay within [`RichText::MAX_SEGMENTS`] and
+/// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES).
+/// Fixed messages are checked at [`ToastController::push`]; a bound message
+/// exceeding either limit fails the host's update with
+/// [`RuntimeError::Text`] or [`RuntimeError::TextEdit`] and keeps the last
+/// shown message. A custom [`IconGlyph`](crate::IconGlyph) from another
+/// runtime fails layout with [`FontError::ForeignFont`](crate::FontError::ForeignFont).
 ///
 /// A toast always expires. For a notification that stays until the
 /// application or the user removes it, use a [`Banner`] in the layout.
 #[must_use]
 pub struct Toast {
     message: TextSource,
+    leading: Option<IconSource>,
     action: Option<(TextSource, ToastAction)>,
 }
 description_debug!(Toast);
@@ -166,8 +177,27 @@ impl Toast {
     pub fn new(message: impl Into<TextSource>) -> Self {
         Self {
             message: message.into(),
+            leading: None,
             action: None,
         }
+    }
+    /// Sets a leading icon shown before the message with a themed gap,
+    /// replacing an earlier icon. Preserved while a bound message updates, and
+    /// excluded from the toast's accessible item name. The icon and gap count
+    /// toward the toast's segment and byte limits.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::prelude::*;
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let toasts = ToastController::new(&ui);
+    /// let receipt = toasts.push(Toast::new("Saved").leading_icon(Icon::Check))?;
+    /// assert_eq!(receipt.status(), ToastStatus::Pending);
+    /// # Ok::<(), RuntimeError>(())
+    /// ```
+    pub fn leading_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.leading = Some(icon.into());
+        self
     }
     /// Sets the toast's one explicit action, replacing an earlier one. Use
     /// dialogs for authoritative task responses; a toast can expire or
@@ -325,29 +355,31 @@ impl ToastController {
     /// Returns [`RuntimeError::Closed`] after shutdown, and `WriteDuringUpdate`,
     /// `WriteDuringLayout`, `WriteDuringPaint`, `WriteDuringInspection` or
     /// `WriteDuringDelivery` when called from inside that phase; [`RuntimeError::TextEdit`]
-    /// with [`TextEditError::TooLarge`](crate::TextEditError::TooLarge) for a fixed
-    /// message or action label above
-    /// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES) (a bound
-    /// one is checked when the host reads it);
-    /// `BorrowConflict` when called from inside the queue's own processing; `Unmounted`
-    /// after the host was removed; `ToastFull` at the visible plus pending capacity; and
-    /// `Exhausted` when toast identities run out. A rejected toast is dropped; existing
-    /// items and receipts are intact.
+    /// with [`TextEditError::TooLarge`](crate::TextEditError::TooLarge) or
+    /// [`RuntimeError::Text`] with [`TextError::TooLarge`](crate::TextError::TooLarge)
+    /// holding [`TextLimit::Segments`](crate::TextLimit::Segments) for a fixed
+    /// message (with its [`Toast::leading_icon`]) or action label above the
+    /// text byte or segment limits (a bound one is checked when the host reads
+    /// it); `BorrowConflict` when called from inside the queue's own
+    /// processing; `Unmounted` after the host was removed; `ToastFull` at the
+    /// visible plus pending capacity; and `Exhausted` when toast identities run
+    /// out. A rejected toast is dropped; existing items and receipts are
+    /// intact.
     ///
     /// The toast expires five seconds of unpaused time after it is first
     /// shown; a notification that must stay belongs in a [`Banner`].
     pub fn push(&self, toast: Toast) -> Result<ToastReceipt, RuntimeError> {
         self.revision.check_writable()?;
-        let too_large = |text: &TextSource| {
-            text.fixed()
+        if let Some(fixed) = toast.message.fixed() {
+            let adorned =
+                crate::shared::caption::adorned_content(fixed, toast.leading.as_ref(), None);
+            adorned.check_limits()?;
+        }
+        if toast.action.as_ref().is_some_and(|(label, _)| {
+            label
+                .fixed()
                 .is_some_and(|text| text.plain_text().len() > crate::TextEditError::MAX_TEXT_BYTES)
-        };
-        if too_large(&toast.message)
-            || toast
-                .action
-                .as_ref()
-                .is_some_and(|(label, _)| too_large(label))
-        {
+        }) {
             return Err(crate::TextEditError::TooLarge.into());
         }
         let mut q = self
@@ -615,18 +647,40 @@ impl Component for ToastHost {
         Ok(InputOutcome::Ignored)
     }
 }
+/// The message content a visible toast shows from `source` with its optional
+/// leading icon: its plain text and composed rich text, or `previous` (empty
+/// for a new toast) when the composed rich text exceeds segment or byte limits,
+/// recording the first limit error in `limit_error`.
+fn shown_message(
+    cx: &mut UpdateContext,
+    source: &TextSource,
+    leading: Option<&IconSource>,
+    previous: Option<(&str, &RichText)>,
+    limit_error: &mut Option<RuntimeError>,
+) -> Result<(String, RichText), RuntimeError> {
+    let content = source.read(cx)?;
+    let adorned = crate::shared::caption::adorned_content(&content, leading, None).into_owned();
+    if let Err(error) = adorned.check_limits() {
+        limit_error.get_or_insert(error);
+        return Ok(previous.map_or_else(
+            || (String::new(), RichText::new()),
+            |(text, rich)| (text.to_owned(), rich.clone()),
+        ));
+    }
+    Ok((content.plain_text(), adorned))
+}
 /// The plain text a visible toast shows from `source`: its current text, or
 /// `previous` (empty for a new toast) when that text exceeds the admission
-/// limit, which sets `oversized`.
+/// limit, recording the first limit error in `limit_error`.
 fn shown_text(
     cx: &mut UpdateContext,
     source: &TextSource,
     previous: Option<&str>,
-    oversized: &mut bool,
+    limit_error: &mut Option<RuntimeError>,
 ) -> Result<String, RuntimeError> {
     let text = source.read(cx)?.plain_text();
     if text.len() > crate::TextEditError::MAX_TEXT_BYTES {
-        *oversized = true;
+        limit_error.get_or_insert_with(|| crate::TextEditError::TooLarge.into());
         return Ok(previous.unwrap_or_default().to_owned());
     }
     Ok(text)
@@ -635,6 +689,7 @@ fn shown_text(
 struct VisibleToast {
     id: u64,
     message: String,
+    content: RichText,
     action: Option<String>,
 }
 struct PreparedToast {
@@ -798,8 +853,8 @@ impl ToastStack {
         let mut top = -self.offset.get();
         let mut prepared = Vec::new();
         for item in &self.items {
-            let text = cx.text(
-                &item.message,
+            let text = cx.rich_text(
+                &item.content,
                 Some((width - 2.0 * pad).max(1.0)),
                 TextStyle::Body,
             )?;
@@ -1005,7 +1060,7 @@ impl Component for ToastStack {
             }
         }
         let mut items = Vec::new();
-        let mut oversized = false;
+        let mut limit_error = None;
         for e in q.entries.iter_mut().take(ToastController::MAX_VISIBLE) {
             e.receipt.0.set(ToastStatus::Visible);
             if !paused {
@@ -1014,24 +1069,26 @@ impl Component for ToastStack {
             // Bound texts are read while visible; an oversized one keeps the
             // text shown before.
             let previous = self.items.iter().find(|item| item.id == e.id);
-            let message = shown_text(
+            let (message, content) = shown_message(
                 cx,
                 &e.toast.message,
-                previous.map(|item| item.message.as_str()),
-                &mut oversized,
+                e.toast.leading.as_ref(),
+                previous.map(|item| (item.message.as_str(), &item.content)),
+                &mut limit_error,
             )?;
             let action = match &e.toast.action {
                 Some((label, _)) => Some(shown_text(
                     cx,
                     label,
                     previous.and_then(|item| item.action.as_deref()),
-                    &mut oversized,
+                    &mut limit_error,
                 )?),
                 None => None,
             };
             items.push(VisibleToast {
                 id: e.id,
                 message,
+                content,
                 action,
             });
         }
@@ -1074,8 +1131,8 @@ impl Component for ToastStack {
         self.input.set_focused(cx.focused());
         self.paused = paused;
         self.last = Some(cx.now());
-        if oversized {
-            return Err(crate::TextEditError::TooLarge.into());
+        if let Some(error) = limit_error {
+            return Err(error);
         }
         Ok(())
     }

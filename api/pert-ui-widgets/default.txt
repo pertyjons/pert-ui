@@ -3010,6 +3010,7 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::HistoryBut
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::HistoryButtons<T>
 pub struct pert_ui_widgets::prelude::HistoryEntry<T>
 impl<T> pert_ui_widgets::HistoryEntry<T>
+pub const fn pert_ui_widgets::HistoryEntry<T>::icon(&self) -> core::option::Option<&pert_ui_runtime::text::icons::IconSource>
 pub const fn pert_ui_widgets::HistoryEntry<T>::id(&self) -> pert_ui_widgets::HistoryEntryId
 pub fn pert_ui_widgets::HistoryEntry<T>::label(&self) -> &str
 pub const fn pert_ui_widgets::HistoryEntry<T>::value(&self) -> &T
@@ -3022,8 +3023,8 @@ impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_widg
 impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_widgets::HistoryEntry<T>
 pub fn pert_ui_widgets::HistoryEntry<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::marker::Freeze for pert_ui_widgets::HistoryEntry<T> where T: core::marker::Freeze
-impl<T> core::marker::Send for pert_ui_widgets::HistoryEntry<T> where T: core::marker::Send
-impl<T> core::marker::Sync for pert_ui_widgets::HistoryEntry<T> where T: core::marker::Sync
+impl<T> !core::marker::Send for pert_ui_widgets::HistoryEntry<T>
+impl<T> !core::marker::Sync for pert_ui_widgets::HistoryEntry<T>
 impl<T> core::marker::Unpin for pert_ui_widgets::HistoryEntry<T> where T: core::marker::Unpin
 impl<T> core::marker::UnsafeUnpin for pert_ui_widgets::HistoryEntry<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::HistoryEntry<T> where T: core::panic::unwind_safe::RefUnwindSafe
@@ -3094,8 +3095,8 @@ impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_widg
 impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_widgets::HistorySnapshot<T>
 pub fn pert_ui_widgets::HistorySnapshot<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::marker::Freeze for pert_ui_widgets::HistorySnapshot<T>
-impl<T> core::marker::Send for pert_ui_widgets::HistorySnapshot<T> where T: core::marker::Send
-impl<T> core::marker::Sync for pert_ui_widgets::HistorySnapshot<T> where T: core::marker::Sync
+impl<T> !core::marker::Send for pert_ui_widgets::HistorySnapshot<T>
+impl<T> !core::marker::Sync for pert_ui_widgets::HistorySnapshot<T>
 impl<T> core::marker::Unpin for pert_ui_widgets::HistorySnapshot<T> where T: core::marker::Unpin
 impl<T> core::marker::UnsafeUnpin for pert_ui_widgets::HistorySnapshot<T>
 impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::HistorySnapshot<T> where T: core::panic::unwind_safe::RefUnwindSafe
@@ -3282,6 +3283,7 @@ pub struct pert_ui_widgets::prelude::InlineReadout
 impl pert_ui_widgets::InlineReadout
 pub fn pert_ui_widgets::InlineReadout::formatted<T: core::marker::Copy + 'static>(impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<T>>, pert_ui_widgets::NumberFormat<T>) -> Self
 pub fn pert_ui_widgets::InlineReadout::label(self, impl core::convert::Into<pert_ui_runtime::text::source::TextSource>) -> Self
+pub fn pert_ui_widgets::InlineReadout::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::InlineReadout::new(impl core::convert::Into<pert_ui_runtime::text::source::TextSource>) -> Self
 pub fn pert_ui_widgets::InlineReadout::style(self, pert_ui_runtime::text::style::TextStyle) -> Self
 pub fn pert_ui_widgets::InlineReadout::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -3918,6 +3920,7 @@ pub fn pert_ui_widgets::NavigationHistory<T>::go_to(&self, pert_ui_widgets::Hist
 pub fn pert_ui_widgets::NavigationHistory<T>::new(&impl pert_ui_runtime::signal::StateOwner) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::NavigationHistory<T>::state(&self) -> pert_ui_runtime::signal::ReadSignal<alloc::rc::Rc<pert_ui_widgets::HistorySnapshot<T>>>
 pub fn pert_ui_widgets::NavigationHistory<T>::visit(&self, T, impl core::convert::Into<alloc::string::String>) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::NavigationHistory<T>::visit_with_icon(&self, T, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::NavigationHistory<T>::with_capacity(&impl pert_ui_runtime::signal::StateOwner, core::num::nonzero::NonZeroUsize) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> core::clone::Clone for pert_ui_widgets::NavigationHistory<T>
 pub fn pert_ui_widgets::NavigationHistory<T>::clone(&self) -> Self
@@ -3956,6 +3959,7 @@ impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::NumberFormat<
 pub struct pert_ui_widgets::prelude::PickItem
 pub pert_ui_widgets::prelude::PickItem::detail: core::option::Option<alloc::string::String>
 pub pert_ui_widgets::prelude::PickItem::disabled: bool
+pub pert_ui_widgets::prelude::PickItem::icon: core::option::Option<pert_ui_runtime::text::icons::IconSource>
 pub pert_ui_widgets::prelude::PickItem::key: alloc::string::String
 pub pert_ui_widgets::prelude::PickItem::kind: core::option::Option<alloc::string::String>
 pub pert_ui_widgets::prelude::PickItem::label: alloc::string::String
@@ -3963,6 +3967,7 @@ pub pert_ui_widgets::prelude::PickItem::shortcut: core::option::Option<alloc::st
 impl pert_ui_widgets::PickItem
 pub fn pert_ui_widgets::PickItem::detail(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_widgets::PickItem::disabled(self, bool) -> Self
+pub fn pert_ui_widgets::PickItem::icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::PickItem::kind(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_widgets::PickItem::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_widgets::PickItem::shortcut(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -3975,8 +3980,8 @@ impl core::fmt::Debug for pert_ui_widgets::PickItem
 pub fn pert_ui_widgets::PickItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_widgets::PickItem
 impl core::marker::Freeze for pert_ui_widgets::PickItem
-impl core::marker::Send for pert_ui_widgets::PickItem
-impl core::marker::Sync for pert_ui_widgets::PickItem
+impl !core::marker::Send for pert_ui_widgets::PickItem
+impl !core::marker::Sync for pert_ui_widgets::PickItem
 impl core::marker::Unpin for pert_ui_widgets::PickItem
 impl core::marker::UnsafeUnpin for pert_ui_widgets::PickItem
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::PickItem
@@ -4068,6 +4073,7 @@ impl pert_ui_widgets::Property
 pub fn pert_ui_widgets::Property::form(self, &pert_ui_widgets::FieldHandle) -> Self
 pub fn pert_ui_widgets::Property::help(self, impl core::convert::Into<pert_ui_runtime::text::source::TextSource>) -> Self
 pub fn pert_ui_widgets::Property::into_element(self) -> pert_ui_runtime::layout::element::Element
+pub fn pert_ui_widgets::Property::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Property::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<pert_ui_runtime::text::source::TextSource>, pert_ui_runtime::layout::element::Element) -> Self
 pub fn pert_ui_widgets::Property::required(self, bool) -> Self
 pub fn pert_ui_widgets::Property::status(self, pert_ui_widgets::FieldStatus) -> Self
@@ -4884,6 +4890,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::TextField
 pub struct pert_ui_widgets::prelude::Toast
 impl pert_ui_widgets::Toast
 pub fn pert_ui_widgets::Toast::action(self, impl core::convert::Into<pert_ui_runtime::text::source::TextSource>, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::context::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::Toast::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Toast::new(impl core::convert::Into<pert_ui_runtime::text::source::TextSource>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Toast
 pub fn pert_ui_widgets::Toast::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -9164,6 +9171,7 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::HistoryBut
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::HistoryButtons<T>
 pub struct pert_ui_widgets::HistoryEntry<T>
 impl<T> pert_ui_widgets::HistoryEntry<T>
+pub const fn pert_ui_widgets::HistoryEntry<T>::icon(&self) -> core::option::Option<&pert_ui_runtime::text::icons::IconSource>
 pub const fn pert_ui_widgets::HistoryEntry<T>::id(&self) -> pert_ui_widgets::HistoryEntryId
 pub fn pert_ui_widgets::HistoryEntry<T>::label(&self) -> &str
 pub const fn pert_ui_widgets::HistoryEntry<T>::value(&self) -> &T
@@ -9176,8 +9184,8 @@ impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_widg
 impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_widgets::HistoryEntry<T>
 pub fn pert_ui_widgets::HistoryEntry<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::marker::Freeze for pert_ui_widgets::HistoryEntry<T> where T: core::marker::Freeze
-impl<T> core::marker::Send for pert_ui_widgets::HistoryEntry<T> where T: core::marker::Send
-impl<T> core::marker::Sync for pert_ui_widgets::HistoryEntry<T> where T: core::marker::Sync
+impl<T> !core::marker::Send for pert_ui_widgets::HistoryEntry<T>
+impl<T> !core::marker::Sync for pert_ui_widgets::HistoryEntry<T>
 impl<T> core::marker::Unpin for pert_ui_widgets::HistoryEntry<T> where T: core::marker::Unpin
 impl<T> core::marker::UnsafeUnpin for pert_ui_widgets::HistoryEntry<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::HistoryEntry<T> where T: core::panic::unwind_safe::RefUnwindSafe
@@ -9248,8 +9256,8 @@ impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_widg
 impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_widgets::HistorySnapshot<T>
 pub fn pert_ui_widgets::HistorySnapshot<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::marker::Freeze for pert_ui_widgets::HistorySnapshot<T>
-impl<T> core::marker::Send for pert_ui_widgets::HistorySnapshot<T> where T: core::marker::Send
-impl<T> core::marker::Sync for pert_ui_widgets::HistorySnapshot<T> where T: core::marker::Sync
+impl<T> !core::marker::Send for pert_ui_widgets::HistorySnapshot<T>
+impl<T> !core::marker::Sync for pert_ui_widgets::HistorySnapshot<T>
 impl<T> core::marker::Unpin for pert_ui_widgets::HistorySnapshot<T> where T: core::marker::Unpin
 impl<T> core::marker::UnsafeUnpin for pert_ui_widgets::HistorySnapshot<T>
 impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::HistorySnapshot<T> where T: core::panic::unwind_safe::RefUnwindSafe
@@ -9436,6 +9444,7 @@ pub struct pert_ui_widgets::InlineReadout
 impl pert_ui_widgets::InlineReadout
 pub fn pert_ui_widgets::InlineReadout::formatted<T: core::marker::Copy + 'static>(impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<T>>, pert_ui_widgets::NumberFormat<T>) -> Self
 pub fn pert_ui_widgets::InlineReadout::label(self, impl core::convert::Into<pert_ui_runtime::text::source::TextSource>) -> Self
+pub fn pert_ui_widgets::InlineReadout::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::InlineReadout::new(impl core::convert::Into<pert_ui_runtime::text::source::TextSource>) -> Self
 pub fn pert_ui_widgets::InlineReadout::style(self, pert_ui_runtime::text::style::TextStyle) -> Self
 pub fn pert_ui_widgets::InlineReadout::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -10159,6 +10168,7 @@ pub fn pert_ui_widgets::NavigationHistory<T>::go_to(&self, pert_ui_widgets::Hist
 pub fn pert_ui_widgets::NavigationHistory<T>::new(&impl pert_ui_runtime::signal::StateOwner) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::NavigationHistory<T>::state(&self) -> pert_ui_runtime::signal::ReadSignal<alloc::rc::Rc<pert_ui_widgets::HistorySnapshot<T>>>
 pub fn pert_ui_widgets::NavigationHistory<T>::visit(&self, T, impl core::convert::Into<alloc::string::String>) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::NavigationHistory<T>::visit_with_icon(&self, T, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::NavigationHistory<T>::with_capacity(&impl pert_ui_runtime::signal::StateOwner, core::num::nonzero::NonZeroUsize) -> core::result::Result<Self, pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> core::clone::Clone for pert_ui_widgets::NavigationHistory<T>
 pub fn pert_ui_widgets::NavigationHistory<T>::clone(&self) -> Self
@@ -10246,6 +10256,7 @@ impl<K> core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::PartTooltip<K>
 pub struct pert_ui_widgets::PickItem
 pub pert_ui_widgets::PickItem::detail: core::option::Option<alloc::string::String>
 pub pert_ui_widgets::PickItem::disabled: bool
+pub pert_ui_widgets::PickItem::icon: core::option::Option<pert_ui_runtime::text::icons::IconSource>
 pub pert_ui_widgets::PickItem::key: alloc::string::String
 pub pert_ui_widgets::PickItem::kind: core::option::Option<alloc::string::String>
 pub pert_ui_widgets::PickItem::label: alloc::string::String
@@ -10253,6 +10264,7 @@ pub pert_ui_widgets::PickItem::shortcut: core::option::Option<alloc::string::Str
 impl pert_ui_widgets::PickItem
 pub fn pert_ui_widgets::PickItem::detail(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_widgets::PickItem::disabled(self, bool) -> Self
+pub fn pert_ui_widgets::PickItem::icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::PickItem::kind(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_widgets::PickItem::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_widgets::PickItem::shortcut(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -10265,8 +10277,8 @@ impl core::fmt::Debug for pert_ui_widgets::PickItem
 pub fn pert_ui_widgets::PickItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_widgets::PickItem
 impl core::marker::Freeze for pert_ui_widgets::PickItem
-impl core::marker::Send for pert_ui_widgets::PickItem
-impl core::marker::Sync for pert_ui_widgets::PickItem
+impl !core::marker::Send for pert_ui_widgets::PickItem
+impl !core::marker::Sync for pert_ui_widgets::PickItem
 impl core::marker::Unpin for pert_ui_widgets::PickItem
 impl core::marker::UnsafeUnpin for pert_ui_widgets::PickItem
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::PickItem
@@ -10358,6 +10370,7 @@ impl pert_ui_widgets::Property
 pub fn pert_ui_widgets::Property::form(self, &pert_ui_widgets::FieldHandle) -> Self
 pub fn pert_ui_widgets::Property::help(self, impl core::convert::Into<pert_ui_runtime::text::source::TextSource>) -> Self
 pub fn pert_ui_widgets::Property::into_element(self) -> pert_ui_runtime::layout::element::Element
+pub fn pert_ui_widgets::Property::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Property::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<pert_ui_runtime::text::source::TextSource>, pert_ui_runtime::layout::element::Element) -> Self
 pub fn pert_ui_widgets::Property::required(self, bool) -> Self
 pub fn pert_ui_widgets::Property::status(self, pert_ui_widgets::FieldStatus) -> Self
@@ -11416,6 +11429,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::TextField
 pub struct pert_ui_widgets::Toast
 impl pert_ui_widgets::Toast
 pub fn pert_ui_widgets::Toast::action(self, impl core::convert::Into<pert_ui_runtime::text::source::TextSource>, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::context::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::Toast::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Toast::new(impl core::convert::Into<pert_ui_runtime::text::source::TextSource>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Toast
 pub fn pert_ui_widgets::Toast::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

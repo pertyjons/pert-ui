@@ -7,6 +7,26 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added optional presentation icons across pickers, commands, history lists,
+  document completions, property grids, toasts and inline readouts:
+  `Runtime::set_command_icon`, `Runtime::command_icon`, `CommandEntry::icon`,
+  `PickItem::icon`, `NavigationHistory::visit_with_icon`, `HistoryEntry::icon`,
+  `DocumentCompletion::icon`, `Property::leading_icon`, `Toast::leading_icon`,
+  `InlineReadout::leading_icon`, and `RichText::{leading_icon_plain, first_line,
+  check_limits}`. `Button::command`, `MenuItem::command` and `CommandPalette`
+  adopt a command's icon without duplicating it on `Button::command_icon`;
+  `PropertyGrid` and `Toast` now draw icons and spans from `RichText` labels and
+  messages; `InlineField` reserves space for icon-only captions; and
+  `IconSource` is now also exported in `prelude` and `commands`. Built-in
+  matching, deduplication, semantic names and copied text exclude icons.
+  **Breaking changes:**
+  - `PickItem` gained public field `icon: Option<IconSource>`; construct items
+    with `PickItem::new` and `.icon(...)` instead of struct literals.
+  - `PickItem`, `HistoryEntry<T>`, `HistorySnapshot<T>` and `DocumentCompletion`
+    are now UI-thread-only (`!Send`, `!Sync`) because they can hold
+    runtime-registered `IconGlyph`s; return plain data from worker threads and
+    construct these values on the UI thread.
+
 - Added `RevealAlignment` and `reveal_aligned` on `ListController`,
   `TableController` and `VirtualAxis` for start, center, end or nearest
   placement. Existing `reveal` calls keep minimal scrolling.

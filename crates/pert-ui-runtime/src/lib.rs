@@ -221,8 +221,8 @@ pub mod prelude {
     #[doc(no_inline)]
     pub use crate::{
         DropOperation, DropOperations, EditorCompletion, EditorOutcome, EditorTrigger,
-        FocusDirection, FontStyle, FontWeight, Icon, NumberInputError, RichText, TextColor,
-        TextCommand, TextFormat, TextOverflow, TextSpan, TextStyle,
+        FocusDirection, FontStyle, FontWeight, Icon, IconSource, NumberInputError, RichText,
+        TextColor, TextCommand, TextFormat, TextOverflow, TextSpan, TextStyle,
     };
     // Commands and keys a shortcut writes.
     #[doc(no_inline)]
@@ -432,7 +432,7 @@ pub mod commands {
     pub use crate::{
         CommandContext, CommandEntry, CommandId, CommandInfo, CommandKey, CommandOutcome,
         CommandReceipt, CommandScope, CommandSource, CommandStatus, HeldCancellation, HeldInputId,
-        KeyChord, KeyCode, Modifiers, NativeWindowId,
+        IconSource, KeyChord, KeyCode, Modifiers, NativeWindowId,
     };
 }
 

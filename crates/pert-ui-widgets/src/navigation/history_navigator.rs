@@ -283,8 +283,11 @@ fn history_list<T: Clone + Eq + 'static>(
             .enumerate()
             .map(|(index, entry)| {
                 ids.push(entry.id());
-                let item =
+                let mut item =
                     PickItem::new(format!("entry-{index}"), entry.label()).kind(kind.clone());
+                if let Some(icon) = entry.icon() {
+                    item = item.icon(icon.clone());
+                }
                 if Some(entry.id()) == current {
                     item.detail(current_text.clone())
                 } else {

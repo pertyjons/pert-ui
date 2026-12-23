@@ -227,13 +227,18 @@ impl MenuItem {
         item
     }
     /// Creates a row that invokes a registered command, presenting its name as the
-    /// label and its first chord as the shortcut.
+    /// label, its optional icon from
+    /// [`Runtime::set_command_icon`](crate::Runtime::set_command_icon) in its
+    /// leading icon slot, and its first chord as the shortcut. A later
+    /// [`Self::leading_icon`] replaces that slot.
     ///
     /// Timing class of `on_receipt`: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input); the command itself runs at its invocation.
     ///
     /// The shortcut follows [`Runtime::rebind_command`], and a command whose
     /// availability is a simple binding from [`Runtime::command_enabled_signal`]
-    /// grays out with it. A contextual predicate from [`Runtime::command_enabled`]
+    /// grays out with it. The name, icon and enabled binding are the ones the
+    /// command has when the row is built: describe the menu again after
+    /// changing them. A contextual predicate from [`Runtime::command_enabled`]
     /// depends on the target and is not known before invocation, so such a row
     /// stays enabled and a refusal arrives as [`CommandOutcome::Disabled`].
     ///
@@ -282,6 +287,9 @@ impl MenuItem {
             },
         );
         item.shortcut = Some(Shortcut::Live(ui.command_shortcuts(command)?));
+        if let Some(icon) = ui.command_icon(command)? {
+            item = item.leading_icon(icon);
+        }
         if let Some(enabled) = ui.command_enabled_binding(command)? {
             item = item.enabled(enabled);
         }

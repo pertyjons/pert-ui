@@ -45,14 +45,20 @@ pub enum CompletionError {
 
 /// An immutable suggestion for one exact snapshot. Its single-line label
 /// can describe a signature while the edit inserts a call with the caret
-/// between parentheses. Owns the label and insertion, retaining only the
-/// revision identity of the source. The edit is built on acceptance.
-/// See [Document::completion_provider] for an example.
+/// between parentheses. Owns the label, optional icon and insertion,
+/// retaining only the revision identity of the source. The edit is built on
+/// acceptance. See [Document::completion_provider] for an example.
+///
+/// `DocumentCompletion` is a UI-thread value (neither `Send` nor `Sync`),
+/// because [`Self::icon`] can hold a runtime-registered
+/// [`IconGlyph`](pert_ui::IconGlyph); providers already run synchronously on
+/// the UI thread.
 #[derive(Clone, Debug)]
 #[must_use]
 pub struct DocumentCompletion {
     base: DocumentRevision,
     label: String,
+    icon: Option<IconSource>,
     range: Range<usize>,
     insert: String,
     caret: usize,
@@ -102,10 +108,38 @@ impl DocumentCompletion {
         Ok(Self {
             base: doc.revision(),
             label,
+            icon: None,
             caret: range.start + caret,
             range,
             insert: insert.to_owned(),
         })
+    }
+
+    /// Attaches a leading icon shown before the suggestion's label, for
+    /// example to distinguish functions, variables and keywords.
+    ///
+    /// Repeating this call replaces the icon. The icon is presentation only:
+    /// it does not affect deduplication, insertion text, inspection or copied
+    /// text. When any retained suggestion in the list has an icon and the
+    /// popup has room for at least 24 logical pixels of label text beside it,
+    /// rows without an icon reserve the same icon and gap so labels stay
+    /// aligned; in narrower popups the icon column is omitted so labels remain
+    /// legible. A custom [`IconGlyph`](pert_ui::IconGlyph) from another
+    /// runtime fails when the popup paints with
+    /// [`FontError::ForeignFont`](pert_ui::FontError::ForeignFont).
+    ///
+    /// ```
+    /// use pert_ui::Icon;
+    /// use pert_ui_extras::document::{DocumentCompletion, TextDocument};
+    /// let doc = TextDocument::new("file.")?;
+    /// let item = DocumentCompletion::new(&doc, 5..5, "open(path)", "open()", 5)?
+    ///     .icon(Icon::File);
+    /// # let _ = item;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
+        self
     }
 }
 
@@ -534,6 +568,9 @@ impl Control {
 struct Popup {
     bounds: Rect,
     labels: Vec<TextLayout>,
+    icons: Vec<Option<IconSource>>,
+    icon_slot: f32,
+    icon_size: f32,
     first: usize,
     height: f32,
 }
@@ -559,9 +596,27 @@ impl List {
         v: &ViewportState,
         style: TextStyle,
     ) -> Result<Option<Popup>, RuntimeError> {
+        const MIN_TEXT_WIDTH: f32 = 24.;
         let Some(c) = v.caret else { return Ok(None) };
         let width = (v.size.width() - v.lane).min(260.);
-        let height = c.height().max(18.) + 6.;
+        let has_icons = self.items.iter().any(|item| item.icon.is_some());
+        let raw_icon_size = if has_icons {
+            cx.metric(MetricRole::IconSize)
+        } else {
+            0.0
+        };
+        let raw_icon_slot = if has_icons {
+            raw_icon_size + cx.metric(MetricRole::IconGap)
+        } else {
+            0.0
+        };
+        let show_icons = has_icons && width - 14. - raw_icon_slot >= MIN_TEXT_WIDTH;
+        let (icon_size, icon_slot) = if show_icons {
+            (raw_icon_size, raw_icon_slot)
+        } else {
+            (0.0, 0.0)
+        };
+        let height = c.height().max(icon_size.max(18.)) + 6.;
         let below = v.size.height() - c.y() - c.height();
         let above = c.y();
         if width < 24. || below < -0.5 || above < -0.5 {
@@ -585,18 +640,19 @@ impl List {
             self.selected.saturating_sub(rows - 1),
             self.selected.min(self.items.len() - rows),
         );
-        let labels = self.items[first..first + rows]
+        let text_width = (width - 14. - icon_slot).max(0.);
+        let visible = &self.items[first..first + rows];
+        let labels = visible
             .iter()
             .map(|item| {
-                cx.fitted_text(
-                    &item.label,
-                    width - 14.,
-                    style,
-                    TextOverflow::MiddleEllipsis,
-                )
-                .map(|fit| fit.into_layout())
+                cx.fitted_text(&item.label, text_width, style, TextOverflow::MiddleEllipsis)
+                    .map(|fit| fit.into_layout())
             })
             .collect::<Result<_, _>>()?;
+        let icons = visible
+            .iter()
+            .map(|item| show_icons.then(|| item.icon.clone()).flatten())
+            .collect();
         Ok(Some(Popup {
             bounds: Rect::new(
                 c.x().clamp(0., (v.size.width() - v.lane - width).max(0.)),
@@ -605,6 +661,9 @@ impl List {
                 h,
             )?,
             labels,
+            icons,
+            icon_slot,
+            icon_size,
             first,
             height,
         }))
@@ -638,11 +697,24 @@ impl List {
                 (ColorRole::SurfaceContainer, ColorRole::OnSurface)
             };
             p.fill_rect(area, p.color(bg));
+            let color = p.color(fg);
             p.with_clip(area, |p| -> Result<(), DrawError> {
+                if let Some(icon) = &menu.icons[row] {
+                    let icon_rect = Rect::new(
+                        area.x() + 6.,
+                        (area.center().y() - menu.icon_size / 2.).max(area.y()),
+                        menu.icon_size,
+                        menu.icon_size.min(area.height()),
+                    )?;
+                    p.icon(icon.clone(), icon_rect, color)?;
+                }
                 text.paint(
                     p,
-                    Point::new(area.x() + 6., area.center().y() - text.size().height() / 2.)?,
-                    p.color(fg),
+                    Point::new(
+                        area.x() + 6. + menu.icon_slot,
+                        area.center().y() - text.size().height() / 2.,
+                    )?,
+                    color,
                 )?;
                 Ok(())
             })?;

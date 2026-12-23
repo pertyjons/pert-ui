@@ -1754,3 +1754,166 @@ fn completions_wait_while_typing_is_inside_a_joined_character() -> Result {
     assert!(completion_index(&ui).is_some());
     Ok(())
 }
+
+#[test]
+fn completions_draw_optional_icons_aligned_without_affecting_deduplication_or_insertion() -> Result
+{
+    use pert_ui::{Density, DrawCommand, FontData, Icon, MetricRole, ThemeMode};
+    use std::num::NonZeroU8;
+
+    let row_masks = |scene: &pert_ui::DisplayList, y_min: f32, y_max: f32| -> Vec<f32> {
+        let mut xs: Vec<f32> = scene
+            .commands()
+            .iter()
+            .filter_map(|cmd| match cmd {
+                DrawCommand::DrawMask { rect, .. }
+                    if rect.center().y() >= y_min && rect.center().y() < y_max =>
+                {
+                    Some(rect.x())
+                }
+                _ => None,
+            })
+            .collect();
+        xs.sort_by(f32::total_cmp);
+        xs
+    };
+
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        let mut ui = crate::noto_runtime();
+        ui.theme().set_mode(mode)?;
+        ui.set_viewport(Viewport::new(320., 160., 1.)?)?;
+
+        // Build an iconless reference scene and an icon-bearing scene.
+        let doc_plain = ui.signal(TextDocument::new("")?);
+        let id_plain = ui.mount_tree(Element::new(
+            "editor",
+            Document::edit(doc_plain).completion_provider(".", |snapshot, at, _| {
+                vec![
+                    DocumentCompletion::new(snapshot, at..at, "alpha", "alpha()", 6).unwrap(),
+                    DocumentCompletion::new(snapshot, at..at, "beta", "beta", 4).unwrap(),
+                ]
+            }),
+        ))?;
+        frame(&mut ui);
+        ui.focus(&id_plain)?;
+        ui.text_input("x.")?;
+        frame(&mut ui);
+        let plain_scene = ui.paint()?;
+        let plain_masks = plain_scene.masks().len();
+
+        let mut ui = crate::noto_runtime();
+        ui.theme().set_mode(mode)?;
+        ui.set_viewport(Viewport::new(320., 160., 1.)?)?;
+        let custom_font = ui
+            .fonts()
+            .register(FontData::from_static(pert_ui_noto::SANS))?;
+        let custom = ui.fonts().icon_glyph(custom_font, 'f')?;
+        let doc = ui.signal(TextDocument::new("")?);
+        let id = ui.mount_tree(Element::new(
+            "editor",
+            Document::edit(doc.clone())
+                .completion_visible_rows(NonZeroU8::new(2).unwrap())
+                .completion_provider(".", move |snapshot, at, _| {
+                    vec![
+                        DocumentCompletion::new(snapshot, at..at, "alpha", "alpha()", 6)
+                            .unwrap()
+                            .icon(custom.clone()),
+                        // Duplicate label with a different icon must still be deduplicated.
+                        DocumentCompletion::new(snapshot, at..at, "alpha", "dup", 3)
+                            .unwrap()
+                            .icon(Icon::Settings),
+                        DocumentCompletion::new(snapshot, at..at, "beta", "beta", 4).unwrap(),
+                        DocumentCompletion::new(snapshot, at..at, "gamma", "gamma", 5).unwrap(),
+                    ]
+                }),
+        ))?;
+        frame(&mut ui);
+        ui.focus(&id)?;
+        ui.text_input("x.")?;
+        frame(&mut ui);
+        let caret = ui.text_input_state().unwrap().1.caret;
+        let icon_scene = ui.paint()?;
+        assert!(
+            icon_scene.masks().len() > plain_masks,
+            "completion icon should add a rasterized mask ({mode:?})"
+        );
+
+        // Verify BOTH row 0 ("alpha", icon + label) and row 1 ("beta", iconless label)
+        // start their label masks at the exact same x = caret.x + 1 + 6 + IconSize + IconGap.
+        let metrics = ui.theme().metrics(Density::Standard)?;
+        let expected_slot =
+            metrics.metric(MetricRole::IconSize) + metrics.metric(MetricRole::IconGap);
+        let row_h = caret
+            .height()
+            .max(metrics.metric(MetricRole::IconSize).max(18.))
+            + 6.;
+        let top = caret.y() + caret.height();
+        let row0_xs = row_masks(&icon_scene, top, top + row_h);
+        let row1_xs = row_masks(&icon_scene, top + row_h, top + 2. * row_h);
+        assert_eq!(
+            row0_xs.len(),
+            2,
+            "row 0 should draw icon + label ({mode:?})"
+        );
+        assert_eq!(row1_xs.len(), 1, "row 1 should draw label only ({mode:?})");
+        let expected_label_x = caret.x() + 1. + 6. + expected_slot;
+        assert!(
+            (row0_xs[1] - expected_label_x).abs() < 2.0
+                && (row1_xs[0] - expected_label_x).abs() < 2.0
+                && (row0_xs[1] - row1_xs[0]).abs() < 0.5,
+            "both rows must align labels at {expected_label_x}: row0={row0_xs:?}, row1={row1_xs:?}"
+        );
+
+        // Scrolling past row 0 keeps the reserved icon column stable for iconless rows.
+        Driver::new(&mut ui).key(KeyCode::ArrowDown)?;
+        assert_eq!(completion_index(&ui), Some(InspectValue::Number(1.)));
+        Driver::new(&mut ui).key(KeyCode::ArrowDown)?;
+        assert_eq!(completion_index(&ui), Some(InspectValue::Number(2.)));
+        let scrolled_scene = ui.paint()?;
+        let scrolled_row1_xs = row_masks(&scrolled_scene, top + row_h, top + 2. * row_h);
+        assert_eq!(scrolled_row1_xs.len(), 1);
+        assert!(
+            (scrolled_row1_xs[0] - expected_label_x).abs() < 2.0,
+            "scrolling icon row offscreen must preserve label indent: {scrolled_row1_xs:?}"
+        );
+
+        // Wrap back to "alpha" and confirm acceptance inserts strictly "alpha()" without icons.
+        Driver::new(&mut ui).key(KeyCode::ArrowDown)?;
+        assert_eq!(completion_index(&ui), Some(InspectValue::Number(0.)));
+        Driver::new(&mut ui).key(KeyCode::Enter)?;
+        assert_eq!(doc.get()?.to_string(), "x.alpha()");
+        ui.text_input("1")?;
+        assert_eq!(doc.get()?.to_string(), "x.alpha(1)");
+    }
+
+    // Narrow viewport (width 42 -> 42 - 14 - 22 = 6 < 24): popup still opens, drops the
+    // icon column and paints a readable label mask starting at caret.x + 1 + 6.
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(42., 120., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("")?);
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc).completion_provider(".", |snapshot, at, _| {
+            vec![
+                DocumentCompletion::new(snapshot, at..at, "very_long_identifier", "x", 1)
+                    .unwrap()
+                    .icon(Icon::Info),
+            ]
+        }),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    ui.text_input(".")?;
+    frame(&mut ui);
+    assert_eq!(completion_index(&ui), Some(InspectValue::Number(0.)));
+    let caret = ui.text_input_state().unwrap().1.caret;
+    let narrow_scene = ui.paint()?;
+    let top = caret.y() + caret.height();
+    let narrow_xs = row_masks(&narrow_scene, top, top + 40.);
+    assert_eq!(
+        narrow_xs.len(),
+        1,
+        "narrow popup should suppress icon and keep one readable label mask: {narrow_xs:?}"
+    );
+    Ok(())
+}

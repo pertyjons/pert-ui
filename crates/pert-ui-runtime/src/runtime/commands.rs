@@ -497,6 +497,10 @@ pub struct CommandEntry {
     pub id: CommandId,
     /// Human-readable nonblank name supplied by the host.
     pub name: String,
+    /// Optional icon supplied by [`Runtime::set_command_icon`], for menus,
+    /// buttons and command palettes. Presentation only: it is excluded from
+    /// matching, spoken names and copied text.
+    pub icon: Option<crate::IconSource>,
     /// The scope the command was registered in.
     pub scope: CommandScope,
     /// The chord aliases at the time of the snapshot, first alias first; empty
@@ -551,6 +555,7 @@ pub(super) struct CommandPress {
 pub(super) struct RegisteredCommand {
     id: CommandId,
     name: String,
+    icon: Option<crate::IconSource>,
     scope: CommandScope,
     chords: Vec<KeyChord>,
     /// Published copy of `chords` for presentation, updated by rebinding.
@@ -653,6 +658,7 @@ impl Runtime {
             RegisteredCommand {
                 id: id.clone(),
                 name,
+                icon: None,
                 scope,
                 shortcuts: self.signal(chords.clone()),
                 chords,
@@ -749,6 +755,71 @@ impl Runtime {
     /// `StaleCommand` if the command was unregistered.
     pub fn command_name(&self, id: &CommandId) -> Result<&str, RuntimeError> {
         Ok(&self.command(id)?.name)
+    }
+    /// The optional icon associated with a registered command through
+    /// [`Self::set_command_icon`], for presenting it in buttons, menus and
+    /// command palettes. `None` by default.
+    ///
+    /// # Errors
+    /// `StaleCommand` if the command was unregistered or belongs to another
+    /// runtime.
+    pub fn command_icon(&self, id: &CommandId) -> Result<Option<crate::IconSource>, RuntimeError> {
+        Ok(self.command(id)?.icon.clone())
+    }
+    /// Associates or clears a presentation icon on a registered command, so
+    /// buttons, menus and command palettes presenting it can share one icon
+    /// without repeating it at each call site. `None` removes an earlier icon.
+    ///
+    /// Already-built controls keep the icon they were described with until
+    /// described again; [`Self::commands_for`] snapshots the current icon.
+    /// The icon is presentation only and does not change the command's name,
+    /// shortcut matching or execution.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{CommandScope, CommandSource, Icon, IconSource, Runtime};
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let save = ui.register_command("Save", CommandScope::Application, Vec::new(), |_, _| Ok(()))?;
+    /// assert_eq!(ui.command_icon(&save)?, None);
+    /// ui.set_command_icon(&save, Some(Icon::Check.into()))?;
+    /// assert_eq!(ui.command_icon(&save)?, Some(IconSource::Standard(Icon::Check)));
+    /// let context = ui.command_context(CommandSource::Programmatic);
+    /// let entries = ui.commands_for(&context)?;
+    /// assert_eq!(entries[0].icon, Some(IconSource::Standard(Icon::Check)));
+    /// ui.set_command_icon(&save, None)?;
+    /// assert_eq!(ui.command_icon(&save)?, None);
+    /// # Ok::<(), pert_ui::RuntimeError>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Closed`](crate::RuntimeError::Closed) after shutdown, and
+    /// `WriteDuringUpdate`, `WriteDuringLayout`, `WriteDuringPaint`,
+    /// `WriteDuringInspection` or `WriteDuringDelivery` when called from inside that phase;
+    /// `StaleCommand` for a command that is unregistered or belongs to another runtime; and
+    /// [`RuntimeError::Font`](crate::RuntimeError::Font) with
+    /// [`FontError::ForeignFont`](crate::FontError::ForeignFont) for a custom
+    /// [`IconGlyph`](crate::IconGlyph) registered on another runtime (preserving
+    /// the previous icon).
+    pub fn set_command_icon(
+        &mut self,
+        id: &CommandId,
+        icon: Option<crate::IconSource>,
+    ) -> Result<(), RuntimeError> {
+        self.shared.writable()?;
+        self.command(id)?;
+        if let Some(icon) = &icon {
+            self.text.with_service(|s| {
+                s.registry
+                    .icon(icon)
+                    .map(|_| ())
+                    .map_err(RuntimeError::from)
+            })?;
+        }
+        self.commands
+            .get_mut(&id.serial)
+            .ok_or(RuntimeError::StaleCommand)?
+            .icon = icon;
+        Ok(())
     }
     /// The command's current chord aliases as a binding, first alias first.
     ///
@@ -1029,6 +1100,7 @@ impl Runtime {
                 rows.push(CommandEntry {
                     id: command.id.clone(),
                     name: command.name.clone(),
+                    icon: command.icon.clone(),
                     scope: command.scope.clone(),
                     shortcuts: command.chords.clone(),
                     enabled: if modal.admits(command) {

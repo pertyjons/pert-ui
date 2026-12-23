@@ -22,7 +22,7 @@ mod every_name {
             FieldHandle, FieldStatus, FileBrowser, FileBrowserController, FilterCounts,
             FilterMatcher, FilterOutcome, FilterTarget, FocusDirection, FontStyle, FontWeight,
             Form, FormFields, FormSummary, Grid, Group, HiddenActive, HistoryButtons, HistoryEntry,
-            HistoryEntryId, HistoryNavigator, HistorySnapshot, Icon, Image, ImageFit,
+            HistoryEntryId, HistoryNavigator, HistorySnapshot, Icon, IconSource, Image, ImageFit,
             ImageSampling, InlineChoice, InlineDecimal, InlineInteger, InlineReadout, InlineSelect,
             InlineText, InlineToggle, InputRejection, IntegerInput, IntoElement, Justify, KeyChord,
             KeyCode, Label, Length, Link, LinkTarget, LinkUnderline, ListController, ListDrop,
@@ -132,7 +132,7 @@ mod every_name {
             CommandContext, CommandEntry, CommandId, CommandInfo, CommandKey, CommandMatcher,
             CommandOutcome, CommandPalette, CommandPaletteController, CommandPaletteStatus,
             CommandReceipt, CommandScope, CommandSource, CommandStatus, HeldCancellation,
-            HeldInputId, KeyChord, KeyCode, Modifiers, NativeWindowId,
+            HeldInputId, IconSource, KeyChord, KeyCode, Modifiers, NativeWindowId,
         };
     }
     mod windowing_names {

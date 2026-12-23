@@ -383,8 +383,9 @@ impl CommandPaletteController {
     }
 }
 
-/// The picker row for the command at `index`: its name, its first shortcut
-/// and its state at the end, disabled unless it was enabled when listed.
+/// The picker row for the command at `index`: its optional icon, its name,
+/// its first shortcut and its state at the end, disabled unless it was enabled
+/// when listed.
 fn command_item(strings: &crate::UiStrings, index: usize, entry: &CommandEntry) -> PickItem {
     let shortcut = entry.shortcuts.first().map(ToString::to_string);
     let mut detail = shortcut.clone().unwrap_or_default();
@@ -401,6 +402,9 @@ fn command_item(strings: &crate::UiStrings, index: usize, entry: &CommandEntry) 
     }
     let mut item = PickItem::new(format!("command-{index}"), entry.name.clone())
         .disabled(entry.enabled != Ok(true));
+    if let Some(icon) = &entry.icon {
+        item = item.icon(icon.clone());
+    }
     if !detail.is_empty() {
         item = item.detail(detail);
     }

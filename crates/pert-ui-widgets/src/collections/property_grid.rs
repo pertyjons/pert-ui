@@ -36,26 +36,55 @@ use std::{
 pub struct Property {
     key: String,
     label: TextSource,
+    leading: Option<IconSource>,
     field: Field,
 }
 description_debug!(Property, key = |row| row.key.as_str());
 impl Property {
     /// Creates a row. The key must not be blank and must be unique among the
-    /// grid's rows, and the label must not be blank; [`PropertyGrid`] checks
-    /// all three when it is described ([`LayoutError::BlankKey`],
-    /// [`LayoutError::DuplicateKey`], [`LayoutError::BlankLabel`]).
+    /// grid's rows, and the label's plain text must not be blank;
+    /// [`PropertyGrid`] checks all three when it is described
+    /// ([`LayoutError::BlankKey`], [`LayoutError::DuplicateKey`],
+    /// [`LayoutError::BlankLabel`]).
     ///
-    /// The label is a [`TextSource`]: fixed text, or a binding the row and
-    /// its editor's name follow without describing the grid again. A bound
-    /// label is checked when it is read: a blank read keeps the last labels
-    /// and fails the grid's update with [`LayoutError::BlankLabel`].
+    /// The label is a [`TextSource`]: fixed plain or rich text, or a binding
+    /// the row and its editor's name follow without describing the grid again.
+    /// Styled spans and icons in [`RichText`] are drawn in the label column
+    /// while the label's plain text names the editor. A bound label is checked
+    /// when it is read: a blank read keeps the last labels and fails the
+    /// grid's update with [`LayoutError::BlankLabel`].
     pub fn new(key: impl Into<String>, label: impl Into<TextSource>, editor: Element) -> Self {
         let label: TextSource = label.into();
         Self {
             key: key.into(),
             field: Field::new(editor).label(label.clone()).hide_label(),
+            leading: None,
             label,
         }
+    }
+    /// Replaces the leading icon slot shown before the label with a themed
+    /// gap, independent of the label itself. A second call replaces the icon.
+    /// The icon is drawn in the label column and omitted from the editor's
+    /// accessible name. A custom [`IconGlyph`](crate::IconGlyph) from another
+    /// runtime fails layout with [`FontError::ForeignFont`](crate::FontError::ForeignFont).
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::prelude::*;
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let gain = ui.signal(String::from("0 dB"));
+    /// let row = Property::new("gain", "Gain", TextField::new(gain).key("input"))
+    ///     .leading_icon(Icon::VolumeOn)
+    ///     .into_element();
+    /// assert_eq!(row.label(), Some("Gain"));
+    /// assert_eq!(
+    ///     row.rich_label(),
+    ///     Some(&RichText::from("Gain").leading_icon(Icon::VolumeOn))
+    /// );
+    /// ```
+    pub fn leading_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.leading = Some(icon.into());
+        self
     }
     /// Sets help text below the editor, as [`Field::help`]: fixed or bound
     /// text; empty, the default, shows none.
@@ -135,8 +164,18 @@ impl Property {
     /// The ordinary labeled description the grid holds as a child, for
     /// [`Runtime::reconcile_children`] on the grid: reusing a key keeps that
     /// row's editor and its state.
-    pub fn into_element(self) -> Element {
-        Element::new(self.key, self.field).with_label(self.label)
+    pub fn into_element(mut self) -> Element {
+        let mut element = Element::new(self.key, self.field).with_label(self.label);
+        if element.label_source().is_some() {
+            element = element.with_label_leading(self.leading.take());
+        } else if let Some(icon) = self.leading.take() {
+            let rich = element
+                .rich_label()
+                .cloned()
+                .unwrap_or_else(|| RichText::from(element.label().unwrap_or_default()));
+            element = element.with_rich_label(rich.leading_icon(icon));
+        }
+        element
     }
 }
 impl From<Property> for Element {
@@ -153,6 +192,7 @@ impl From<Property> for Element {
 struct Row {
     key: String,
     label: String,
+    rich: Option<RichText>,
 }
 
 /// A row's arrangement: its prepared label and where it is drawn.
@@ -207,7 +247,9 @@ enum Session {
 /// in the editor column; the row is as tall as the taller of the two, and rows
 /// are separated by the theme ItemGap. By default labels wrap within the label
 /// column rather than being cut off, so their full text always shows;
-/// [`Self::label_overflow`] keeps them on one line with an ellipsis instead.
+/// [`Self::label_overflow`] keeps them on one line instead (ellipsizing plain
+/// labels, including those with [`Property::leading_icon`], and clipping rich
+/// labels at the column edge). Labels never paint into the editor column.
 /// A single-line label is centered on the first control line (ControlHeight). The editor
 /// fills the editor column. Help text, a status message and the status outline
 /// come from the row's [`Field`] in the editor column. Hidden rows take no
@@ -428,11 +470,14 @@ impl PropertyGrid {
     /// Chooses how a label wider than the label column is shown. Default
     /// [`TextOverflow::Wrap`] wraps it over several lines. With
     /// [`TextOverflow::Ellipsis`] or [`TextOverflow::MiddleEllipsis`] each
-    /// label stays on one line and loses the grapheme clusters that do not
-    /// fit, replaced by "…". The full label stays the editor's name, so
-    /// inspection and assistive technology read it whole, and inspection
-    /// lists the truncated rows under `truncated_rows`. The label column's
-    /// natural width still follows the widest whole label.
+    /// label stays on one line: plain labels (including those with
+    /// [`Property::leading_icon`]) reserve any icon and gap before replacing
+    /// grapheme clusters that do not fit with "…", while general [`RichText`]
+    /// labels keep only their first line and clip at the column's edge. The
+    /// full label's plain text stays the editor's name, so inspection and
+    /// assistive technology read it whole, and inspection lists truncated or
+    /// clipped rows under `truncated_rows`. The label column's natural width
+    /// still follows the widest whole label.
     pub fn label_overflow(mut self, overflow: TextOverflow) -> Self {
         self.label_overflow = overflow;
         self
@@ -456,11 +501,8 @@ impl PropertyGrid {
     fn current(&self) -> Option<Length> {
         self.tentative.or_else(|| self.committed())
     }
-    fn label_of(&self, key: &str) -> &str {
-        self.rows
-            .iter()
-            .find(|row| row.key == key)
-            .map_or("", |row| row.label.as_str())
+    fn row_of(&self, key: &str) -> Option<&Row> {
+        self.rows.iter().find(|row| row.key == key)
     }
     /// Resolves the label column width for an allocation of `width`, or for
     /// the preferred width when `None`.
@@ -471,17 +513,59 @@ impl PropertyGrid {
     ) -> Result<(f32, f32, f32), RuntimeError> {
         let divider = cx.metric(MetricRole::ResizeWidth);
         let floor = cx.metric(MetricRole::ControlWidth);
+        let current = self.current();
+        let measure_natural = current.is_none();
+        let natural_cap = width.map_or(f32::MAX, |w| w / 2.0);
         let mut natural = 0.0_f32;
         let mut editor_minimum = 0.0_f32;
         for index in 0..cx.len() {
-            let label = self.label_of(cx.key(index)?);
-            natural = natural.max(cx.text(label, None, TextStyle::Body)?.size().width());
+            if measure_natural {
+                let row_width = match self.row_of(cx.key(index)?) {
+                    Some(Row {
+                        rich: Some(rich), ..
+                    }) if self.label_overflow != TextOverflow::Wrap => {
+                        if let Some((icon, plain)) = rich.leading_icon_plain() {
+                            crate::shared::caption::fit_adorned_plain(
+                                cx,
+                                plain,
+                                Some(icon),
+                                None,
+                                natural_cap,
+                                TextStyle::Body.into(),
+                                self.label_overflow,
+                            )?
+                            .0
+                            .size()
+                            .width()
+                        } else {
+                            let (first, _) = rich.first_line();
+                            cx.rich_text(&first, None, TextStyle::Body)?.size().width()
+                        }
+                    }
+                    Some(Row {
+                        rich: Some(rich), ..
+                    }) => cx.rich_text(rich, None, TextStyle::Body)?.size().width(),
+                    Some(row) if self.label_overflow != TextOverflow::Wrap => cx
+                        .fitted_text(
+                            &row.label,
+                            natural_cap,
+                            TextStyle::Body,
+                            self.label_overflow,
+                        )?
+                        .layout()
+                        .size()
+                        .width(),
+                    Some(row) => cx.text(&row.label, None, TextStyle::Body)?.size().width(),
+                    None => cx.text("", None, TextStyle::Body)?.size().width(),
+                };
+                natural = natural.max(row_width);
+            }
             editor_minimum = editor_minimum.max(cx.limits(index)?.minimum().width());
         }
         let maximum = width.map_or(f32::MAX, |width| {
             (width - divider - editor_minimum).max(floor)
         });
-        let preferred = match self.current() {
+        let preferred = match current {
             Some(width) => width.get(),
             None => width.map_or(natural, |width| natural.min(width / 2.0)),
         };
@@ -505,14 +589,43 @@ impl PropertyGrid {
         let mut widest = 0.0_f32;
         for index in 0..cx.len() {
             let key = cx.key(index)?;
-            let fitted = cx.fitted_text(
-                self.label_of(key),
-                label,
-                TextStyle::Body,
-                self.label_overflow,
-            )?;
-            let truncated = fitted.is_truncated().then(|| key.to_owned());
-            let text = fitted.into_layout();
+            let (text, truncated) = match self.row_of(key) {
+                Some(Row {
+                    rich: Some(rich), ..
+                }) if self.label_overflow == TextOverflow::Wrap => {
+                    (cx.rich_text(rich, Some(label), TextStyle::Body)?, None)
+                }
+                Some(Row {
+                    rich: Some(rich), ..
+                }) => {
+                    if let Some((icon, plain)) = rich.leading_icon_plain() {
+                        let (layout, shown) = crate::shared::caption::fit_adorned_plain(
+                            cx,
+                            plain,
+                            Some(icon),
+                            None,
+                            label,
+                            TextStyle::Body.into(),
+                            self.label_overflow,
+                        )?;
+                        let truncated = (shown.is_some() || layout.size().width() > label)
+                            .then(|| key.to_owned());
+                        (layout, truncated)
+                    } else {
+                        let (first, had_break) = rich.first_line();
+                        let layout = cx.rich_text(&first, None, TextStyle::Body)?;
+                        let clipped = had_break || layout.size().width() > label;
+                        (layout, clipped.then(|| key.to_owned()))
+                    }
+                }
+                row => {
+                    let plain = row.map_or("", |row| row.label.as_str());
+                    let fitted =
+                        cx.fitted_text(plain, label, TextStyle::Body, self.label_overflow)?;
+                    let truncated = fitted.is_truncated().then(|| key.to_owned());
+                    (fitted.into_layout(), truncated)
+                }
+            };
             let editor = cx.measure(index, Constraints::new(editor_width, None)?)?;
             widest = widest.max(editor.width());
             let text_height = text.size().height();
@@ -684,6 +797,7 @@ impl Component for PropertyGrid {
                 Ok(Row {
                     key: child.key().to_owned(),
                     label,
+                    rich: child.rich_label().cloned(),
                 })
             })
             .collect::<Result<Vec<_>, RuntimeError>>()?;
@@ -691,7 +805,7 @@ impl Component for PropertyGrid {
             || rows
                 .iter()
                 .zip(&self.rows)
-                .any(|(a, b)| a.key != b.key || a.label != b.label);
+                .any(|(a, b)| a.key != b.key || a.label != b.label || a.rich != b.rich);
         self.rows = rows;
         if let Some(shared) = &self.shared {
             let value = cx.read(shared)?;
@@ -768,9 +882,9 @@ impl Component for PropertyGrid {
         let column = self.geometry.get().map(|geometry| geometry.label);
         for placed in self.placed.borrow().iter() {
             match column {
-                // A label whose ellipsis alone is wider than the column stays
-                // inside it.
-                Some(width) if placed.truncated.is_some() => {
+                // Keep every label, including an oversized icon or narrow ellipsis,
+                // inside the label column so it never paints over the editor.
+                Some(width) => {
                     let height = placed.text.size().height();
                     painter.with_clip(
                         Rect::new(placed.x, placed.y, width, height)?,
@@ -783,9 +897,11 @@ impl Component for PropertyGrid {
                         },
                     )?;
                 }
-                _ => placed
-                    .text
-                    .paint(painter, crate::Point::new(placed.x, placed.y)?, color)?,
+                None => {
+                    placed
+                        .text
+                        .paint(painter, crate::Point::new(placed.x, placed.y)?, color)?
+                }
             }
         }
         Ok(())

@@ -215,14 +215,15 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::Docu
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::Document
 pub struct pert_ui_extras::document::DocumentCompletion
 impl pert_ui_extras::document::DocumentCompletion
+pub fn pert_ui_extras::document::DocumentCompletion::icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_extras::document::DocumentCompletion::new(&pert_ui_extras::document::TextDocument, core::ops::range::Range<usize>, impl core::convert::Into<alloc::string::String>, &str, usize) -> core::result::Result<Self, pert_ui_extras::document::CompletionError>
 impl core::clone::Clone for pert_ui_extras::document::DocumentCompletion
 pub fn pert_ui_extras::document::DocumentCompletion::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_extras::document::DocumentCompletion
 pub fn pert_ui_extras::document::DocumentCompletion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Freeze for pert_ui_extras::document::DocumentCompletion
-impl core::marker::Send for pert_ui_extras::document::DocumentCompletion
-impl core::marker::Sync for pert_ui_extras::document::DocumentCompletion
+impl !core::marker::Send for pert_ui_extras::document::DocumentCompletion
+impl !core::marker::Sync for pert_ui_extras::document::DocumentCompletion
 impl core::marker::Unpin for pert_ui_extras::document::DocumentCompletion
 impl core::marker::UnsafeUnpin for pert_ui_extras::document::DocumentCompletion
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::DocumentCompletion

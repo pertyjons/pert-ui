@@ -142,17 +142,19 @@ impl Button {
         }
     }
     /// Creates a button that invokes a registered command, showing the command's
-    /// name, as [`MenuItem::command`](crate::MenuItem::command) does for a menu
-    /// row.
+    /// name and, when set through
+    /// [`Runtime::set_command_icon`](crate::Runtime::set_command_icon), its icon
+    /// in the leading icon slot, as [`MenuItem::command`](crate::MenuItem::command)
+    /// does for a menu row. A later [`Self::leading_icon`] replaces that slot.
     ///
     /// Timing class of `on_receipt`: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input); the command itself runs at its invocation.
     ///
     /// A command whose availability is a simple binding from
     /// [`Runtime::command_enabled_signal`](crate::Runtime::command_enabled_signal)
     /// disables the button with it, and a later [`Self::enabled`] combines with
-    /// that binding through [`Permission::and`]. The binding is the one the
-    /// command has when the button is built: describe the button again after
-    /// replacing it. A contextual predicate from
+    /// that binding through [`Permission::and`]. The binding and icon are the
+    /// ones the command has when the button is built: describe the button again
+    /// after replacing them. A contextual predicate from
     /// [`Runtime::command_enabled`](crate::Runtime::command_enabled) depends on
     /// the target, so such a button stays enabled and a refusal arrives in the
     /// receipt as [`CommandOutcome::Disabled`](crate::CommandOutcome::Disabled).
@@ -190,6 +192,18 @@ impl Button {
     pub fn command(
         ui: &crate::Runtime,
         command: &crate::CommandId,
+        on_receipt: impl FnMut(&mut EventContext, crate::CommandReceipt) -> Result<(), RuntimeError>
+        + 'static,
+    ) -> Result<Self, RuntimeError> {
+        let mut button = Self::command_base(ui, command, on_receipt)?;
+        if let Some(icon) = ui.command_icon(command)? {
+            button = button.leading_icon(icon);
+        }
+        Ok(button)
+    }
+    fn command_base(
+        ui: &crate::Runtime,
+        command: &crate::CommandId,
         mut on_receipt: impl FnMut(&mut EventContext, crate::CommandReceipt) -> Result<(), RuntimeError>
         + 'static,
     ) -> Result<Self, RuntimeError> {
@@ -207,9 +221,12 @@ impl Button {
     /// Creates an icon-only button that invokes a registered command: the
     /// button of [`Self::command`], with its activation, enabled binding,
     /// receipts and errors, showing `icon` instead of the command's name. The
-    /// name remains the button's accessible name, as for [`Self::icon`]. Wrap
-    /// it in [`Tooltip::command`](crate::Tooltip::command) to show the name
-    /// and the command's shortcut as help.
+    /// name remains the button's accessible name, as for [`Self::icon`], and
+    /// any icon set with
+    /// [`Runtime::set_command_icon`](crate::Runtime::set_command_icon) is not
+    /// added as a second leading icon. Wrap it in
+    /// [`Tooltip::command`](crate::Tooltip::command) to show the name and the
+    /// command's shortcut as help.
     ///
     /// Timing class of `on_receipt`: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input); the command itself runs at its invocation.
     ///
@@ -238,7 +255,7 @@ impl Button {
     ) -> Result<Self, RuntimeError> {
         Ok(Self {
             icon: Some(icon.into()),
-            ..Self::command(ui, command, on_receipt)?
+            ..Self::command_base(ui, command, on_receipt)?
         })
     }
     /// Removes the resting fill so this button sits directly on its parent surface.

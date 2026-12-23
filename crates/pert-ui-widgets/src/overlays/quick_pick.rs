@@ -10,21 +10,31 @@ use std::{
 
 /// One row a [`QuickPick`] can offer.
 ///
-/// The fields are plain data, readable by a [`PickMatcher`]; the builder
-/// methods set them in a chain. The `key` identifies the row within one opened
-/// session: the picker keys its list rows by it, keeps the highlight on it and
-/// hands the chosen item back to the application, so it must be unique and
-/// not blank, which [`QuickPickController::open`] checks. A disabled item is
-/// still listed and can still be chosen, because choosing it is where the
-/// application explains why it is unavailable; it is drawn muted and reported
-/// disabled.
+/// The fields are plain data readable by a [`PickMatcher`]; the builder
+/// methods set them in a chain. `PickItem` is a UI-thread value (neither
+/// `Send` nor `Sync`), because [`Self::icon`] can hold a runtime-registered
+/// [`IconGlyph`](crate::IconGlyph); a worker thread returns its own plain data
+/// and the UI thread builds `PickItem`s from it.
+///
+/// The `key` identifies the row within one opened session: the picker keys its
+/// list rows by it, keeps the highlight on it and hands the chosen item back
+/// to the application, so it must be unique and not blank, which
+/// [`QuickPickController::open`] checks. Give `label` meaningful nonblank text
+/// so inspection and assistive technology name the row even when an icon is
+/// shown. A disabled item is still listed and can still be chosen, because
+/// choosing it is where the application explains why it is unavailable; it is
+/// drawn muted and reported disabled.
 ///
 /// ```
 /// # use pert_ui_widgets as pert_ui;
-/// use pert_ui::PickItem;
-/// let item = PickItem::new("page/colors", "Colors").detail("Controls").kind("Page");
+/// use pert_ui::{Icon, IconSource, PickItem};
+/// let item = PickItem::new("page/colors", "Colors")
+///     .icon(Icon::Settings)
+///     .detail("Controls")
+///     .kind("Page");
 /// assert_eq!(item.key, "page/colors");
 /// assert_eq!(item.label, "Colors");
+/// assert_eq!(item.icon, Some(IconSource::Standard(Icon::Settings)));
 /// assert_eq!(item.detail.as_deref(), Some("Controls"));
 /// assert_eq!(item.kind.as_deref(), Some("Page"));
 /// assert!(!item.disabled);
@@ -36,6 +46,14 @@ pub struct PickItem {
     pub key: String,
     /// The row's text and, by default, what the matcher searches.
     pub label: String,
+    /// Optional leading icon shown in a fixed-width column before the label.
+    /// Presentation only: excluded from [`PickMatcher::fuzzy`], semantic names
+    /// and copied text. When any item in an opened session carries an icon,
+    /// every row reserves the same leading `IconSize` and `IconGap` so labels
+    /// align across standard icons, custom glyphs and iconless items. A custom
+    /// [`IconGlyph`](crate::IconGlyph) from another runtime fails when the row
+    /// paints with [`FontError::ForeignFont`](crate::FontError::ForeignFont).
+    pub icon: Option<IconSource>,
     /// Text shown at the end of the row, for example a location or a state.
     /// It yields to the label and is shortened with an ellipsis when the row
     /// is too narrow for both.
@@ -54,11 +72,18 @@ impl PickItem {
         Self {
             key: key.into(),
             label: label.into(),
+            icon: None,
             detail: None,
             kind: None,
             shortcut: None,
             disabled: false,
         }
+    }
+    /// Sets the `icon` field, replacing an earlier icon. Presentation only:
+    /// excluded from matching, semantic names and copied text.
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
+        self
     }
     /// Sets the `detail` field.
     pub fn detail(mut self, detail: impl Into<String>) -> Self {
@@ -382,6 +407,7 @@ struct Session {
     generation: u64,
     items: Rc<[PickItem]>,
     keys: Rc<HashMap<String, usize>>,
+    has_icons: bool,
 }
 impl PartialEq for Session {
     fn eq(&self, other: &Self) -> bool {
@@ -492,12 +518,14 @@ impl QuickPickController {
                 return Err(LayoutError::InvalidChild.into());
             }
         }
+        let has_icons = items.iter().any(|item| item.icon.is_some());
         let generation = self.generation.get().wrapping_add(1);
         self.generation.set(generation);
         self.session.set(Some(Session {
             generation,
             items: items.into(),
             keys: Rc::new(keys),
+            has_icons,
         }))?;
         self.query.set(String::new())?;
         self.highlight.set(None)?;
@@ -782,11 +810,12 @@ impl Shared {
 /// The picker wraps the application's content (`anchor`), which it lays out
 /// as its own allocation, and presents over it, when its
 /// [`QuickPickController`] opens, a panel with a [`SearchField`] and a
-/// virtualized list of the session's items. Each row shows the item's label
-/// at the start and its detail and kind at the end, muted when the item is
-/// disabled. The label has priority: it takes the width it needs, leaving the
-/// detail up to a third of the row or whatever the label leaves, and either
-/// text that does not fit ends in an ellipsis on one line.
+/// virtualized list of the session's items. Each row shows the item's optional
+/// leading icon (in a shared icon column whenever any item in the session has
+/// one), its label at the start and its detail and kind at the end, muted when
+/// the item is disabled. The label has priority: it takes the width it needs,
+/// leaving the detail up to a third of the row or whatever the label leaves,
+/// and either text that does not fit ends in an ellipsis on one line.
 /// [`CommandPalette`] is a `QuickPick` over the registered commands;
 /// history lists and search results use the same interaction.
 ///
@@ -1516,14 +1545,23 @@ impl PickContent {
         Ok(children)
     }
     fn list_height(&self, cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
-        let rows = self
-            .shared
-            .view
-            .borrow()
-            .ranked
-            .len()
-            .min(QuickPick::VISIBLE_ROWS);
-        let line = cx.text("Mg", None, TextStyle::Body)?.size().height();
+        let view = self.shared.view.borrow();
+        let rows = view.ranked.len().min(QuickPick::VISIBLE_ROWS);
+        let icon = if view
+            .session
+            .as_ref()
+            .is_some_and(|session| session.has_icons)
+        {
+            cx.metric(MetricRole::IconSize)
+        } else {
+            0.0
+        };
+        drop(view);
+        let line = cx
+            .text("Mg", None, TextStyle::Body)?
+            .size()
+            .height()
+            .max(icon);
         let row = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(line);
         Ok(row * rows as f32)
     }
@@ -1664,6 +1702,9 @@ impl ListItems for PickItems {
                 shared: self.shared.clone(),
                 item: position,
                 label: item.label.clone(),
+                icon: item.icon.clone(),
+                has_icon_column: self.session.has_icons,
+                icon_area: Cell::new(None),
                 description: (!description.is_empty()).then_some(description),
                 enabled: !item.disabled,
                 highlighted: false,
@@ -1692,12 +1733,16 @@ impl ListItems for PickItems {
     }
 }
 
-/// One result: the item's label at the start and its detail and kind at the
-/// end; a pointer press and release on it chooses the item.
+/// One result: an optional leading icon column, the item's label at the start
+/// and its detail and kind at the end; a pointer press and release on it
+/// chooses the item.
 struct PickRow {
     shared: Rc<Shared>,
     item: usize,
     label: String,
+    icon: Option<IconSource>,
+    has_icon_column: bool,
+    icon_area: Cell<Option<Rect>>,
     description: Option<String>,
     enabled: bool,
     highlighted: bool,
@@ -1707,14 +1752,17 @@ struct PickRow {
     labels_dirty: bool,
 }
 impl PickRow {
-    fn labels(&self) -> Vec<Element> {
-        let name_role = if !self.enabled {
+    fn name_role(&self) -> ColorRole {
+        if !self.enabled {
             ColorRole::Muted
         } else if self.highlighted {
             ColorRole::OnSelection
         } else {
             ColorRole::OnSurface
-        };
+        }
+    }
+    fn labels(&self) -> Vec<Element> {
+        let name_role = self.name_role();
         let detail_role = if self.enabled && self.highlighted {
             ColorRole::OnSelection
         } else {
@@ -1738,6 +1786,14 @@ impl PickRow {
             .structural(),
         ]
     }
+    fn icon_column(&self, metrics: &impl crate::MetricSource) -> (f32, f32) {
+        if self.has_icon_column {
+            let size = metrics.metric(MetricRole::IconSize);
+            (size, size + metrics.metric(MetricRole::IconGap))
+        } else {
+            (0.0, 0.0)
+        }
+    }
 }
 impl Component for PickRow {
     fn retain_initial_children(&self) -> bool {
@@ -1746,15 +1802,22 @@ impl Component for PickRow {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let labels =
             self.label != next.label || self.detail != next.detail || self.enabled != next.enabled;
+        let layout = self.has_icon_column != next.has_icon_column || self.icon != next.icon;
         let paint = labels || self.item != next.item || self.description != next.description;
         self.shared = next.shared;
         self.item = next.item;
         self.label = next.label;
+        self.icon = next.icon;
+        self.has_icon_column = next.has_icon_column;
         self.detail = next.detail;
         self.description = next.description;
         self.enabled = next.enabled;
         self.labels_dirty |= labels;
-        paint.then_some(Invalidation::Paint)
+        if layout {
+            Some(Invalidation::Layout)
+        } else {
+            paint.then_some(Invalidation::Paint)
+        }
     }
     fn take_children(&mut self) -> Vec<Element> {
         self.labels()
@@ -1775,9 +1838,12 @@ impl Component for PickRow {
         let free = Constraints::new(None, None)?;
         let name = cx.measure(0, free)?;
         let detail = cx.measure(1, free)?;
+        let (icon_size, icon_slot) = self.icon_column(cx);
         let height = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed)
-            .height(name.height().max(detail.height()));
-        let width = a.width().unwrap_or(name.width() + detail.width());
+            .height(name.height().max(detail.height()).max(icon_size));
+        let width = a
+            .width()
+            .unwrap_or(icon_slot + name.width() + detail.width());
         fit(a, Size::new(width, height)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -1785,6 +1851,18 @@ impl Component for PickRow {
         let gap = cx.measurement().metric(MetricRole::ItemGap);
         let free = Constraints::new(None, None)?;
         let available = (size.width() - 2.0 * pad).max(0.0);
+        let (icon_size, raw_slot) = self.icon_column(cx.measurement());
+        let icon_slot = raw_slot.min(available);
+        let center = |h: f32| ((size.height() - h) / 2.0).max(0.0);
+        self.icon_area.set(
+            if self.icon.is_some() && icon_size > 0.0 && available > 0.0 {
+                let side = icon_size.min(size.height()).min(available);
+                Some(rect(pad, center(side), side, side)?)
+            } else {
+                None
+            },
+        );
+        let text_available = (available - icon_slot).max(0.0);
         let natural_name = cx.measure(0, free)?.width();
         let natural_detail = cx.measure(1, free)?.width();
         // The label comes first: it takes its width, keeping up to a third
@@ -1792,16 +1870,15 @@ impl Component for PickRow {
         // ends in an ellipsis when it does not fit, so a long detail such as
         // a location never hides the label.
         let spacing = if natural_detail > 0.0 { gap } else { 0.0 };
-        let reserved = natural_detail.min(available / 3.0);
-        let name_width = natural_name.min((available - reserved - spacing).max(0.0));
-        let detail_width = natural_detail.min((available - name_width - spacing).max(0.0));
+        let reserved = natural_detail.min(text_available / 3.0);
+        let name_width = natural_name.min((text_available - reserved - spacing).max(0.0));
+        let detail_width = natural_detail.min((text_available - name_width - spacing).max(0.0));
         let name = cx.measure(0, Constraints::new(Some(name_width), None)?)?;
         let detail = cx.measure(1, Constraints::new(Some(detail_width), None)?)?;
-        let center = |h: f32| ((size.height() - h) / 2.0).max(0.0);
         cx.place(
             0,
             rect(
-                pad,
+                pad + icon_slot,
                 center(name.height()),
                 name_width,
                 name.height().min(size.height()),
@@ -1823,6 +1900,9 @@ impl Component for PickRow {
             p.fill_rect(Rect::from_size(size), p.color(ColorRole::SelectionFocused));
         } else if self.hovered {
             p.fill_rect(Rect::from_size(size), p.color(ColorRole::SurfaceHover));
+        }
+        if let (Some(icon), Some(area)) = (&self.icon, self.icon_area.get()) {
+            p.icon(icon.clone(), area, p.color(self.name_role()))?;
         }
         Ok(())
     }

@@ -427,10 +427,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         let value = cx.text(hint, None, self.editor.style)?.size();
         let gap = cx.metric(MetricRole::IconGap);
         let padding = cx.metric(MetricRole::ControlPaddingX) * 0.5;
+        let has_caption = !self.label().is_empty() || label.width() > 0.0;
         Size::new(
             2.0 * padding
                 + value.width().max(cx.metric(MetricRole::IconSize))
-                + if self.label().is_empty() {
+                + if !has_caption {
                     0.0
                 } else {
                     label.width() + gap
@@ -458,6 +459,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         let label = cx
             .rich_text(&self.caption.display(), None, TextStyle::Caption)?
             .size();
+        let has_caption = !self.label().is_empty() || label.width() > 0.0;
         let value = cx.text(hint, None, self.editor.style)?.size();
         let caption_line = cx.text("Mg", None, TextStyle::Caption)?;
         let value_line = cx.text("Mg", None, self.editor.style)?;
@@ -480,15 +482,8 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             .width()
             .max(cx.metric(MetricRole::IconSize))
             .min(available);
-        let rest = (available
-            - vw
-            - if self.label().is_empty() && !track {
-                0.0
-            } else {
-                gap
-            })
-        .max(0.0);
-        let lw = if self.label().is_empty() {
+        let rest = (available - vw - if !has_caption && !track { 0.0 } else { gap }).max(0.0);
+        let lw = if !has_caption {
             0.0
         } else {
             label.width().min(rest)
@@ -573,18 +568,18 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             self.error.is_some(),
             show_hover && self.hovered && self.editor.enabled,
         )?;
-        if let Some(area) = self.label_area.get() {
+        if let Some(area) = self.label_area.get()
+            && area.width() > 0.0
+        {
             let text = p.rich_text(&self.caption.display(), None, TextStyle::Caption)?;
-            let [x, _, _, _] = area.values();
+            let [x, y, _, h] = area.values();
+            let top = if self.label().is_empty() {
+                y + (h - text.size().height()).max(0.0) / 2.0
+            } else {
+                self.baseline.get() - text.first_baseline().unwrap_or(0.0)
+            };
             p.with_clip(area, |p| {
-                text.paint(
-                    p,
-                    crate::Point::new(
-                        x,
-                        self.baseline.get() - text.first_baseline().unwrap_or(0.0),
-                    )?,
-                    p.color(ColorRole::Muted),
-                )
+                text.paint(p, crate::Point::new(x, top)?, p.color(ColorRole::Muted))
             })?;
         }
         let suffix = p.text(self.unit_text(), None, self.editor.style)?;

@@ -125,6 +125,55 @@ pub(crate) fn adorned_content<'a>(
     std::borrow::Cow::Owned(result)
 }
 
+/// Fits plain text with optional leading and trailing icon slots into `width`
+/// under an ellipsis overflow mode, reserving the icon glyphs and gaps first.
+///
+/// Returns the prepared combined layout and `Some(shown)` when the text was
+/// shortened with an ellipsis.
+pub(crate) fn fit_adorned_plain(
+    cx: &MeasureContext<'_>,
+    plain: &str,
+    leading: Option<&IconSource>,
+    trailing: Option<&IconSource>,
+    width: f32,
+    format: TextFormat,
+    overflow: TextOverflow,
+) -> Result<(TextLayout, Option<String>), RuntimeError> {
+    if leading.is_none() && trailing.is_none() {
+        let fitted = cx.fitted_text(plain, width, format, overflow)?;
+        let shown = fitted.shown().map(str::to_owned);
+        return Ok((fitted.into_layout(), shown));
+    }
+    // Measure actual glyphs (including custom icons) and both gaps.
+    let mut slots = RichText::new();
+    if let Some(icon) = leading {
+        slots = slots.icon(icon.clone()).gap();
+    }
+    if let Some(icon) = trailing {
+        slots = slots.gap().icon(icon.clone());
+    }
+    let reserved = cx.rich_text(&slots, None, format)?.advance_width();
+    // The plain layout rounds its own width up to physical pixels.
+    // Allow that rounding before checking the combined line, whose
+    // width rounds only once across the icons and text.
+    let scale = cx.raster_scale();
+    let remaining = f64::from((width - reserved).max(0.0));
+    let mut available = ((remaining * scale).ceil() / scale).min(f64::from(f32::MAX)) as f32;
+    loop {
+        let fitted = cx.fitted_text(plain, available, format, overflow)?;
+        let text = RichText::new().text(fitted.shown().unwrap_or(plain));
+        let content = adorned_content(&text, leading, trailing);
+        let layout = cx.rich_text(&content, None, format)?;
+        let excess = layout.size().width() - width;
+        if excess <= 0.0 || available == 0.0 || fitted.shown() == Some("…") {
+            return Ok((layout, fitted.shown().map(str::to_owned)));
+        }
+        // Raster overhangs and trailing spaces before an icon can
+        // widen the combined line. Require a shorter fit on retry.
+        available = (fitted.layout().size().width().min(available) - excess.max(1.0)).max(0.0);
+    }
+}
+
 /// Whether a preparation error refuses the text rather than failing: the
 /// size limits, which a later text, width, style or scale can meet.
 pub(crate) fn refused(error: &RuntimeError) -> bool {

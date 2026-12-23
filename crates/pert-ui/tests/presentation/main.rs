@@ -13,6 +13,7 @@ mod body_hit_regions;
 mod bound_background;
 mod colors;
 mod consistency;
+mod control_icons;
 mod coverage_shadows;
 mod default_layout;
 mod density;

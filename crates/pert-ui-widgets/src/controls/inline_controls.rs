@@ -847,9 +847,41 @@ impl InlineReadout {
     /// The caption is a [`TextSource`]: fixed plain or rich text, or a
     /// binding the row follows. A binding is read in the row's update and
     /// remeasures the row when it changes; describing the row again with the
-    /// same binding keeps the text already read.
+    /// same binding keeps the text already read. Preserves any
+    /// [`Self::leading_icon`] slot.
     pub fn label(mut self, label: impl Into<TextSource>) -> Self {
-        self.field.caption = Caption::new(label);
+        self.field.caption.set_source(label.into());
+        self
+    }
+    /// Sets a leading icon before the caption, or alone before the value when
+    /// no caption text is set, with a themed gap. Repeated calls replace this
+    /// slot; it stays when [`Self::label`] changes. A custom
+    /// [`IconGlyph`](crate::IconGlyph) from another runtime fails layout with
+    /// [`FontError::ForeignFont`](crate::FontError::ForeignFont).
+    ///
+    /// When no caption text is shown, give the readout a human-readable name
+    /// with [`Element::with_label`] so inspection and assistive technology
+    /// still name it, including when a [`Toolbar`](crate::Toolbar) moves it
+    /// into its overflow surface.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::prelude::*;
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let tempo = ui.signal(String::from("120.0"));
+    /// let readout = InlineReadout::new(tempo.read_only())
+    ///     .leading_icon(Icon::Refresh)
+    ///     .width_hint("999.9")
+    ///     .unit("BPM")
+    ///     .key("tempo")
+    ///     .with_label("Tempo");
+    /// ui.mount_tree(readout)?;
+    /// let item = ui.inspect().components.into_iter().find(|c| c.key == "tempo").unwrap();
+    /// assert_eq!(item.details.semantics.unwrap().name.as_deref(), Some("Tempo"));
+    /// # Ok::<(), RuntimeError>(())
+    /// ```
+    pub fn leading_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.field.caption.leading = Some(icon.into());
         self
     }
     /// Sets a literal unit after the value; a formatted dynamic unit overrides

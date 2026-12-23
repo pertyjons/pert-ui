@@ -252,6 +252,28 @@ impl core::marker::Unpin for pert_ui_runtime::HeldCancellation
 impl core::marker::UnsafeUnpin for pert_ui_runtime::HeldCancellation
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::HeldCancellation
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::HeldCancellation
+pub enum pert_ui_runtime::commands::IconSource
+pub pert_ui_runtime::commands::IconSource::Custom(pert_ui_runtime::IconGlyph)
+pub pert_ui_runtime::commands::IconSource::Standard(pert_ui_runtime::Icon)
+impl core::clone::Clone for pert_ui_runtime::IconSource
+pub fn pert_ui_runtime::IconSource::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::IconSource
+impl core::cmp::PartialEq for pert_ui_runtime::IconSource
+pub fn pert_ui_runtime::IconSource::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::Icon> for pert_ui_runtime::IconSource
+pub fn pert_ui_runtime::IconSource::from(pert_ui_runtime::Icon) -> Self
+impl core::convert::From<pert_ui_runtime::IconGlyph> for pert_ui_runtime::IconSource
+pub fn pert_ui_runtime::IconSource::from(pert_ui_runtime::IconGlyph) -> Self
+impl core::fmt::Debug for pert_ui_runtime::IconSource
+pub fn pert_ui_runtime::IconSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::IconSource
+impl core::marker::Freeze for pert_ui_runtime::IconSource
+impl !core::marker::Send for pert_ui_runtime::IconSource
+impl !core::marker::Sync for pert_ui_runtime::IconSource
+impl core::marker::Unpin for pert_ui_runtime::IconSource
+impl core::marker::UnsafeUnpin for pert_ui_runtime::IconSource
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::IconSource
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::IconSource
 #[non_exhaustive] pub enum pert_ui_runtime::commands::KeyCode
 pub pert_ui_runtime::commands::KeyCode::AltLeft
 pub pert_ui_runtime::commands::KeyCode::AltRight
@@ -386,6 +408,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::CommandContex
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::CommandContext
 #[non_exhaustive] pub struct pert_ui_runtime::commands::CommandEntry
 pub pert_ui_runtime::commands::CommandEntry::enabled: core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub pert_ui_runtime::commands::CommandEntry::icon: core::option::Option<pert_ui_runtime::IconSource>
 pub pert_ui_runtime::commands::CommandEntry::id: pert_ui_runtime::CommandId
 pub pert_ui_runtime::commands::CommandEntry::name: alloc::string::String
 pub pert_ui_runtime::commands::CommandEntry::scope: pert_ui_runtime::CommandScope
@@ -3574,10 +3597,13 @@ pub struct pert_ui_runtime::component::RichText
 impl pert_ui_runtime::RichText
 pub const pert_ui_runtime::RichText::MAX_SEGMENTS: usize
 pub fn pert_ui_runtime::RichText::as_plain(&self) -> core::option::Option<&str>
+pub fn pert_ui_runtime::RichText::check_limits(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::RichText::first_line(&self) -> (Self, bool)
 pub fn pert_ui_runtime::RichText::gap(self) -> Self
 pub fn pert_ui_runtime::RichText::icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::RichText::is_empty(&self) -> bool
 pub fn pert_ui_runtime::RichText::leading_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
+pub fn pert_ui_runtime::RichText::leading_icon_plain(&self) -> core::option::Option<(&pert_ui_runtime::IconSource, &str)>
 pub fn pert_ui_runtime::RichText::new() -> Self
 pub fn pert_ui_runtime::RichText::plain_text(&self) -> alloc::string::String
 pub fn pert_ui_runtime::RichText::push_rich(&mut self, &Self)
@@ -5546,6 +5572,7 @@ impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
 pub fn pert_ui_runtime::Runtime::command_enabled(&mut self, &pert_ui_runtime::CommandId, impl core::ops::function::Fn(&pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<bool, pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_enabled_binding(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::ReadSignal<bool>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::command_icon(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::IconSource>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_in_modals(&mut self, &pert_ui_runtime::CommandId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_key_input(&mut self, pert_ui_runtime::CommandKeyInput) -> core::result::Result<pert_ui_runtime::KeyDispatch, pert_ui_runtime::RuntimeError>
@@ -5556,6 +5583,7 @@ pub fn pert_ui_runtime::Runtime::commands_for(&mut self, &pert_ui_runtime::Comma
 pub fn pert_ui_runtime::Runtime::invoke_command(&mut self, &pert_ui_runtime::CommandId, pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandOutcome, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::rebind_command(&mut self, &pert_ui_runtime::CommandId, alloc::vec::Vec<pert_ui_runtime::KeyChord>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::register_command(&mut self, impl core::convert::Into<alloc::string::String>, pert_ui_runtime::CommandScope, alloc::vec::Vec<pert_ui_runtime::KeyChord>, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::CommandId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_command_icon(&mut self, &pert_ui_runtime::CommandId, core::option::Option<pert_ui_runtime::IconSource>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_command_target(&mut self, core::option::Option<&pert_ui_runtime::WidgetId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unregister_command(&mut self, &pert_ui_runtime::CommandId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
@@ -8703,6 +8731,28 @@ impl core::marker::Unpin for pert_ui_runtime::Icon
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Icon
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Icon
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Icon
+pub enum pert_ui_runtime::prelude::IconSource
+pub pert_ui_runtime::prelude::IconSource::Custom(pert_ui_runtime::IconGlyph)
+pub pert_ui_runtime::prelude::IconSource::Standard(pert_ui_runtime::Icon)
+impl core::clone::Clone for pert_ui_runtime::IconSource
+pub fn pert_ui_runtime::IconSource::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::IconSource
+impl core::cmp::PartialEq for pert_ui_runtime::IconSource
+pub fn pert_ui_runtime::IconSource::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::Icon> for pert_ui_runtime::IconSource
+pub fn pert_ui_runtime::IconSource::from(pert_ui_runtime::Icon) -> Self
+impl core::convert::From<pert_ui_runtime::IconGlyph> for pert_ui_runtime::IconSource
+pub fn pert_ui_runtime::IconSource::from(pert_ui_runtime::IconGlyph) -> Self
+impl core::fmt::Debug for pert_ui_runtime::IconSource
+pub fn pert_ui_runtime::IconSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::IconSource
+impl core::marker::Freeze for pert_ui_runtime::IconSource
+impl !core::marker::Send for pert_ui_runtime::IconSource
+impl !core::marker::Sync for pert_ui_runtime::IconSource
+impl core::marker::Unpin for pert_ui_runtime::IconSource
+impl core::marker::UnsafeUnpin for pert_ui_runtime::IconSource
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::IconSource
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::IconSource
 #[non_exhaustive] pub enum pert_ui_runtime::prelude::KeyCode
 pub pert_ui_runtime::prelude::KeyCode::AltLeft
 pub pert_ui_runtime::prelude::KeyCode::AltRight
@@ -9760,10 +9810,13 @@ pub struct pert_ui_runtime::prelude::RichText
 impl pert_ui_runtime::RichText
 pub const pert_ui_runtime::RichText::MAX_SEGMENTS: usize
 pub fn pert_ui_runtime::RichText::as_plain(&self) -> core::option::Option<&str>
+pub fn pert_ui_runtime::RichText::check_limits(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::RichText::first_line(&self) -> (Self, bool)
 pub fn pert_ui_runtime::RichText::gap(self) -> Self
 pub fn pert_ui_runtime::RichText::icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::RichText::is_empty(&self) -> bool
 pub fn pert_ui_runtime::RichText::leading_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
+pub fn pert_ui_runtime::RichText::leading_icon_plain(&self) -> core::option::Option<(&pert_ui_runtime::IconSource, &str)>
 pub fn pert_ui_runtime::RichText::new() -> Self
 pub fn pert_ui_runtime::RichText::plain_text(&self) -> alloc::string::String
 pub fn pert_ui_runtime::RichText::push_rich(&mut self, &Self)
@@ -9905,6 +9958,7 @@ impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
 pub fn pert_ui_runtime::Runtime::command_enabled(&mut self, &pert_ui_runtime::CommandId, impl core::ops::function::Fn(&pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<bool, pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_enabled_binding(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::ReadSignal<bool>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::command_icon(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::IconSource>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_in_modals(&mut self, &pert_ui_runtime::CommandId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_key_input(&mut self, pert_ui_runtime::CommandKeyInput) -> core::result::Result<pert_ui_runtime::KeyDispatch, pert_ui_runtime::RuntimeError>
@@ -9915,6 +9969,7 @@ pub fn pert_ui_runtime::Runtime::commands_for(&mut self, &pert_ui_runtime::Comma
 pub fn pert_ui_runtime::Runtime::invoke_command(&mut self, &pert_ui_runtime::CommandId, pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandOutcome, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::rebind_command(&mut self, &pert_ui_runtime::CommandId, alloc::vec::Vec<pert_ui_runtime::KeyChord>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::register_command(&mut self, impl core::convert::Into<alloc::string::String>, pert_ui_runtime::CommandScope, alloc::vec::Vec<pert_ui_runtime::KeyChord>, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::CommandId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_command_icon(&mut self, &pert_ui_runtime::CommandId, core::option::Option<pert_ui_runtime::IconSource>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_command_target(&mut self, core::option::Option<&pert_ui_runtime::WidgetId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unregister_command(&mut self, &pert_ui_runtime::CommandId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
@@ -16263,6 +16318,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::CommandContex
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::CommandContext
 #[non_exhaustive] pub struct pert_ui_runtime::CommandEntry
 pub pert_ui_runtime::CommandEntry::enabled: core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub pert_ui_runtime::CommandEntry::icon: core::option::Option<pert_ui_runtime::IconSource>
 pub pert_ui_runtime::CommandEntry::id: pert_ui_runtime::CommandId
 pub pert_ui_runtime::CommandEntry::name: alloc::string::String
 pub pert_ui_runtime::CommandEntry::scope: pert_ui_runtime::CommandScope
@@ -18460,10 +18516,13 @@ pub struct pert_ui_runtime::RichText
 impl pert_ui_runtime::RichText
 pub const pert_ui_runtime::RichText::MAX_SEGMENTS: usize
 pub fn pert_ui_runtime::RichText::as_plain(&self) -> core::option::Option<&str>
+pub fn pert_ui_runtime::RichText::check_limits(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::RichText::first_line(&self) -> (Self, bool)
 pub fn pert_ui_runtime::RichText::gap(self) -> Self
 pub fn pert_ui_runtime::RichText::icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::RichText::is_empty(&self) -> bool
 pub fn pert_ui_runtime::RichText::leading_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
+pub fn pert_ui_runtime::RichText::leading_icon_plain(&self) -> core::option::Option<(&pert_ui_runtime::IconSource, &str)>
 pub fn pert_ui_runtime::RichText::new() -> Self
 pub fn pert_ui_runtime::RichText::plain_text(&self) -> alloc::string::String
 pub fn pert_ui_runtime::RichText::push_rich(&mut self, &Self)
@@ -18605,6 +18664,7 @@ impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
 pub fn pert_ui_runtime::Runtime::command_enabled(&mut self, &pert_ui_runtime::CommandId, impl core::ops::function::Fn(&pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<bool, pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_enabled_binding(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::ReadSignal<bool>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::command_icon(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::IconSource>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_in_modals(&mut self, &pert_ui_runtime::CommandId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_key_input(&mut self, pert_ui_runtime::CommandKeyInput) -> core::result::Result<pert_ui_runtime::KeyDispatch, pert_ui_runtime::RuntimeError>
@@ -18615,6 +18675,7 @@ pub fn pert_ui_runtime::Runtime::commands_for(&mut self, &pert_ui_runtime::Comma
 pub fn pert_ui_runtime::Runtime::invoke_command(&mut self, &pert_ui_runtime::CommandId, pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandOutcome, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::rebind_command(&mut self, &pert_ui_runtime::CommandId, alloc::vec::Vec<pert_ui_runtime::KeyChord>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::register_command(&mut self, impl core::convert::Into<alloc::string::String>, pert_ui_runtime::CommandScope, alloc::vec::Vec<pert_ui_runtime::KeyChord>, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::CommandId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_command_icon(&mut self, &pert_ui_runtime::CommandId, core::option::Option<pert_ui_runtime::IconSource>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_command_target(&mut self, core::option::Option<&pert_ui_runtime::WidgetId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unregister_command(&mut self, &pert_ui_runtime::CommandId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime

@@ -2,7 +2,7 @@
 
 use std::{cell::Cell, num::NonZeroUsize, rc::Rc};
 
-use crate::{ReadSignal, RuntimeError, Signal};
+use crate::{IconSource, ReadSignal, RuntimeError, Signal};
 
 /// The identity of one [`NavigationHistory`] entry.
 ///
@@ -23,13 +23,19 @@ impl HistoryEntryId {
     }
 }
 
-/// One visited place: the application's value for it, a label to show, and
-/// a stable identity.
+/// One visited place: the application's value for it, a label to show, an
+/// optional icon, and a stable identity.
+///
+/// `HistoryEntry` is a UI-thread value (neither `Send` nor `Sync`), because
+/// its optional icon can hold a runtime-registered
+/// [`IconGlyph`](crate::IconGlyph); keep cross-thread payloads in `T` or plain
+/// data and record visits on the UI thread.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HistoryEntry<T> {
     id: HistoryEntryId,
     value: T,
     label: String,
+    icon: Option<IconSource>,
 }
 
 impl<T> HistoryEntry<T> {
@@ -39,7 +45,7 @@ impl<T> HistoryEntry<T> {
         self.id
     }
     /// The application's value for the place, as given to
-    /// [`NavigationHistory::visit`].
+    /// [`NavigationHistory::visit`] or [`NavigationHistory::visit_with_icon`].
     #[must_use]
     pub const fn value(&self) -> &T {
         &self.value
@@ -49,10 +55,20 @@ impl<T> HistoryEntry<T> {
     pub fn label(&self) -> &str {
         &self.label
     }
+    /// The optional icon given with [`NavigationHistory::visit_with_icon`],
+    /// for presentation in [`HistoryNavigator`](crate::HistoryNavigator)'s
+    /// history list. `None` for visits recorded with
+    /// [`NavigationHistory::visit`].
+    #[must_use]
+    pub const fn icon(&self) -> Option<&IconSource> {
+        self.icon.as_ref()
+    }
 }
 
 /// An owned view of a [`NavigationHistory`]: its entries, oldest first, and
 /// which one is current.
+///
+/// UI-thread only (neither `Send` nor `Sync`), like [`HistoryEntry`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HistorySnapshot<T> {
     entries: Vec<HistoryEntry<T>>,
@@ -306,11 +322,11 @@ impl<T: Clone + Eq + 'static> NavigationHistory<T> {
     /// whether anything was recorded.
     ///
     /// A visit equal to the current entry records nothing and keeps that
-    /// entry's label. Otherwise every entry after the current one is dropped,
-    /// the visit becomes the newest and current entry with a new identity,
-    /// and the oldest entry is dropped when the history is over capacity. An
-    /// equal value earlier in the history is not merged: it is a separate
-    /// visit, as in a browser.
+    /// entry's label and icon. Otherwise every entry after the current one is
+    /// dropped, the visit becomes the newest and current entry with a new
+    /// identity, and the oldest entry is dropped when the history is over
+    /// capacity. An equal value earlier in the history is not merged: it is a
+    /// separate visit, as in a browser.
     ///
     /// # Errors
     /// Every error leaves the history unchanged: the signal write errors of
@@ -319,6 +335,51 @@ impl<T: Clone + Eq + 'static> NavigationHistory<T> {
     /// `BorrowConflict`), and `Exhausted` if the history has handed out
     /// `u64::MAX` identities.
     pub fn visit(&self, value: T, label: impl Into<String>) -> Result<bool, RuntimeError> {
+        self.record(value, label.into(), None)
+    }
+
+    /// Records `value` as the new current place with `label` and a
+    /// presentation `icon`, returning whether anything was recorded.
+    ///
+    /// [`HistoryNavigator`](crate::HistoryNavigator) shows the icon on the
+    /// entry's row in its history list while keeping it out of matching,
+    /// semantic names and button tooltips. A custom
+    /// [`IconGlyph`](crate::IconGlyph) from another runtime fails when the
+    /// history list paints with
+    /// [`FontError::ForeignFont`](crate::FontError::ForeignFont). All
+    /// deduplication, truncation, capacity and error rules are identical to
+    /// [`Self::visit`].
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{Icon, IconSource, NavigationHistory, Runtime};
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let history = NavigationHistory::new(&ui)?;
+    /// assert!(history.visit_with_icon("mix", "Mix", Icon::Settings)?);
+    /// assert_eq!(
+    ///     history.current().get()?.and_then(|e| e.icon().cloned()),
+    ///     Some(IconSource::Standard(Icon::Settings)),
+    /// );
+    /// # Ok::<(), pert_ui::RuntimeError>(())
+    /// ```
+    ///
+    /// # Errors
+    /// As [`Self::visit`].
+    pub fn visit_with_icon(
+        &self,
+        value: T,
+        label: impl Into<String>,
+        icon: impl Into<IconSource>,
+    ) -> Result<bool, RuntimeError> {
+        self.record(value, label.into(), Some(icon.into()))
+    }
+
+    fn record(
+        &self,
+        value: T,
+        label: String,
+        icon: Option<IconSource>,
+    ) -> Result<bool, RuntimeError> {
         let state = self.state.get()?;
         if state.current().is_some_and(|entry| entry.value == value) {
             return Ok(false);
@@ -330,7 +391,8 @@ impl<T: Clone + Eq + 'static> NavigationHistory<T> {
         entries.push(HistoryEntry {
             id: HistoryEntryId(id),
             value,
-            label: label.into(),
+            label,
+            icon,
         });
         let excess = entries.len().saturating_sub(self.capacity.get());
         entries.drain(..excess);

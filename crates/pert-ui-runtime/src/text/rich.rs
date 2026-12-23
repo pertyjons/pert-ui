@@ -302,19 +302,81 @@ impl RichText {
     #[must_use]
     pub fn as_plain(&self) -> Option<&str> {
         match self.parts.as_slice() {
-            [Inline::Text(span)]
-                if span.font.is_none()
-                    && span.size.is_none()
-                    && span.weight.is_none()
-                    && span.font_style.is_none()
-                    && span.underline == SpanDecoration::Inherit
-                    && span.strikethrough == SpanDecoration::Inherit
-                    && span.color == TextColor::Inherit =>
-            {
-                Some(&span.text)
-            }
+            [Inline::Text(span)] if is_plain_span(span) => Some(&span.text),
             _ => None,
         }
+    }
+    /// If this rich text is a single inherited leading icon, a gap, and one
+    /// unstyled inherited text span (as [`Self::leading_icon`] builds on plain
+    /// text), returns that icon and plain text.
+    #[must_use]
+    pub fn leading_icon_plain(&self) -> Option<(&IconSource, &str)> {
+        match self.parts.as_slice() {
+            [
+                Inline::Icon(icon, TextColor::Inherit),
+                Inline::Gap,
+                Inline::Text(span),
+            ] if is_plain_span(span) => Some((icon, &span.text)),
+            _ => None,
+        }
+    }
+    /// Returns the prefix up to the first explicit line or paragraph break
+    /// (`'\n'`, `'\r'`, `'\u{2028}'`, `'\u{2029}'`), together with whether any
+    /// break was removed.
+    pub fn first_line(&self) -> (Self, bool) {
+        let mut parts = Vec::with_capacity(self.parts.len());
+        for part in &self.parts {
+            match part {
+                Inline::Text(span) => {
+                    if let Some(at) = span.text.find(['\n', '\r', '\u{2028}', '\u{2029}']) {
+                        let mut head = span.clone();
+                        head.text.truncate(at);
+                        if !head.text.is_empty() {
+                            parts.push(Inline::Text(head));
+                        }
+                        return (Self { parts }, true);
+                    }
+                    parts.push(Inline::Text(span.clone()));
+                }
+                Inline::Icon(icon, color) => parts.push(Inline::Icon(icon.clone(), *color)),
+                Inline::Gap => parts.push(Inline::Gap),
+            }
+        }
+        (Self { parts }, false)
+    }
+    /// Checks whether this rich text fits within [`Self::MAX_SEGMENTS`] and
+    /// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES),
+    /// accounting for each inline gap and inline icon (using an upper bound of
+    /// four UTF-8 bytes per standard icon role so runtime icon overrides cannot
+    /// push an admitted value over the byte limit).
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Text`](crate::RuntimeError::Text) with
+    /// [`TextError::TooLarge`](crate::TextError::TooLarge) holding
+    /// [`TextLimit::Segments`](crate::TextLimit::Segments) when the segment
+    /// count exceeds [`Self::MAX_SEGMENTS`], and
+    /// [`RuntimeError::TextEdit`](crate::RuntimeError::TextEdit) with
+    /// [`TextEditError::TooLarge`](crate::TextEditError::TooLarge) when the
+    /// resolved UTF-8 byte length exceeds
+    /// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES).
+    pub fn check_limits(&self) -> Result<(), crate::RuntimeError> {
+        if self.parts.len() > Self::MAX_SEGMENTS {
+            return Err(crate::TextError::TooLarge(crate::TextLimit::Segments).into());
+        }
+        let mut bytes = 0usize;
+        for part in &self.parts {
+            let add = match part {
+                Inline::Text(span) => span.text.len(),
+                Inline::Gap => '\u{fffc}'.len_utf8(),
+                Inline::Icon(IconSource::Custom(glyph), _) => glyph.character.len_utf8(),
+                Inline::Icon(IconSource::Standard(_), _) => 4,
+            };
+            bytes = bytes.saturating_add(add);
+            if bytes > crate::TextEditError::MAX_TEXT_BYTES {
+                return Err(crate::TextEditError::TooLarge.into());
+            }
+        }
+        Ok(())
     }
     // Unused dimensions do not participate in resolved geometry or its cache key.
     pub(crate) fn metrics(
@@ -349,6 +411,16 @@ impl RichText {
         self.parts.iter().any(|p| matches!(p, Inline::Gap))
     }
 }
+fn is_plain_span(span: &TextSpan) -> bool {
+    span.font.is_none()
+        && span.size.is_none()
+        && span.weight.is_none()
+        && span.font_style.is_none()
+        && span.underline == SpanDecoration::Inherit
+        && span.strikethrough == SpanDecoration::Inherit
+        && span.color == TextColor::Inherit
+}
+
 impl From<String> for RichText {
     fn from(text: String) -> Self {
         Self::new().text(text)
