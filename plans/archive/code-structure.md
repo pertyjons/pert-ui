@@ -1,9 +1,9 @@
 # Code structure
 
-Status: Active
+Status: Done (2026-12-23)
 
 Make the source easier to navigate and review without changing behavior or public API.
-Package boundaries stay as they are until slice 7. File names below may be adjusted when the code is split.
+Package boundaries stay as they are. File names below may be adjusted when the code is split.
 
 ## Rules for every slice
 
@@ -41,7 +41,10 @@ Package boundaries stay as they are until slice 7. File names below may be adjus
    - `foundation/foundation.rs` became `foundation/changing_descriptions.rs`.
 6. **Gallery (done, 0.3.190).** The interaction and workspace checks, screenshots and the watchdog are under `checks/`.
    - The generated `tests/teaching/recipes.rs` became one file for each workbench. The regeneration command is unchanged.
-7. **Package decisions.** Evaluate `pert-ui-files` (file browser and dialog), then `pert-ui-text`. Each needs maintainer approval and its own plan.
+7. **Package decisions (decided 2026-12-23).** Neither `pert-ui-files` nor `pert-ui-text` is created now: no demonstrated need justifies the extra package, and the module boundaries already exist.
+   - `pert-ui-text` would also have to break the remaining runtime cycle, which includes text preparation. That is a redesign, not a move.
+   - Reconsider when someone needs text without the runtime, when the file browser gains heavy or platform-specific dependencies that applications want to avoid, or when measurements show that a split fixes a real build-time problem.
+   - Either package then needs maintainer approval and its own plan.
 
 ## Unchanged
 
