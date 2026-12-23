@@ -270,8 +270,8 @@ pub struct VirtualList {
     range: (usize, usize),
     reveal_seen: Unserved,
     revealing: Revealing,
-    // Recompute explicit placement once layout knows the viewport and line size.
-    placement: Cell<Option<(usize, RevealAlignment)>>,
+    // Recompute a jump's placement once layout knows the viewport and line size.
+    placement: Cell<Option<Placement>>,
     /// Layout gave the rows another height since the last update.
     extent_changed: Cell<bool>,
     drag: Option<crate::ScrollbarGrab>,
@@ -311,6 +311,24 @@ type OnText = Box<dyn FnMut(&mut EventContext, &str) -> Result<(), RuntimeError>
 type OnSelection =
     Box<dyn FnMut(&mut EventContext, &crate::ListSelectionChange) -> Result<(), RuntimeError>>;
 type Reorder = Box<dyn FnMut(&mut EventContext, &ListDrop<'_>) -> Result<bool, RuntimeError>>;
+/// Where layout puts a navigation's target once its line is measured.
+#[derive(Clone, Copy)]
+struct Placement {
+    index: usize,
+    alignment: RevealAlignment,
+    origin: ChangeOrigin,
+}
+impl Placement {
+    /// The smallest scroll that shows the item at `index`.
+    const fn nearest(index: usize, origin: ChangeOrigin) -> Self {
+        Self {
+            index,
+            alignment: RevealAlignment::Nearest,
+            origin,
+        }
+    }
+}
+
 /// A placement rule: the dragged keys and the pointer in, where a drop goes
 /// out, or `None` where the rule forbids one.
 type Placer = Box<dyn Fn(&[String], &ListDropPoint) -> Option<ListDropPlacement>>;
@@ -1456,11 +1474,22 @@ impl VirtualList {
             .is_some_and(|s| s.follow.get() == ListFollow::Following)
     }
 
-    fn aim(&self, index: usize, alignment: RevealAlignment) {
-        let next = self
-            .axis()
-            .reveal_aligned(index, self.offset.get(), self.main(), alignment);
-        self.apply_navigation(next, ChangeOrigin::Reveal);
+    fn aim(&self, target: Placement) {
+        let next = self.axis().reveal_aligned(
+            target.index,
+            self.offset.get(),
+            self.main(),
+            target.alignment,
+        );
+        self.apply_navigation(next, target.origin);
+    }
+
+    /// Has the next layout place the target of a jump again, and keep doing
+    /// so while it measures new lines, if the jump was aimed with estimates.
+    fn settle(&self, target: Placement) {
+        if self.axis().is_estimated() {
+            self.placement.set(Some(target));
+        }
     }
 
     fn navigate(&self, next: f64, origin: ChangeOrigin) -> bool {
@@ -1782,7 +1811,9 @@ impl VirtualList {
             })?;
             self.active_index = Some(index);
             let offset = self.axis().reveal(index, self.offset.get(), self.main());
-            self.scroll(cx, offset, ChangeOrigin::User)?;
+            if self.scroll(cx, offset, ChangeOrigin::User)? {
+                self.settle(Placement::nearest(index, ChangeOrigin::User));
+            }
         }
         Ok(())
     }

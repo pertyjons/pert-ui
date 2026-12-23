@@ -1,7 +1,7 @@
 //! The mounted list: updates, layout, input and painting.
 
 use super::{
-    Armed, RangeDrag, VirtualList,
+    Armed, Placement, RangeDrag, VirtualList,
     controller::{ListController, ListFollow, Notice, RevealRequest},
     drop::ListDropMark,
 };
@@ -299,10 +299,14 @@ impl Component for VirtualList {
                 if active != self.active
                     && let Some(index) = self.active_index
                 {
+                    let origin = selection.last_origin();
                     self.navigate(
                         self.axis().reveal(index, self.offset.get(), self.main()),
-                        selection.last_origin(),
+                        origin,
                     );
+                    // Even an item that fits by the estimate may move out of
+                    // view once the lines before it are measured.
+                    self.settle(Placement::nearest(index, origin));
                     cx.request_layout();
                 }
                 self.active = active;
@@ -319,7 +323,11 @@ impl Component for VirtualList {
             }
             if let Some(index) = items.index_of(&request.key) {
                 self.placement.set(None);
-                self.aim(index, request.alignment);
+                self.aim(Placement {
+                    index,
+                    alignment: request.alignment,
+                    origin: ChangeOrigin::Reveal,
+                });
                 cx.request_layout();
                 self.revealing.0 = Some(PendingReveal {
                     key: request.key,
@@ -336,7 +344,11 @@ impl Component for VirtualList {
             && let Some(alignment) = request.alignment.get()
             && let Some(index) = items.index_of(&request.key)
         {
-            self.aim(index, alignment);
+            self.aim(Placement {
+                index,
+                alignment,
+                origin: ChangeOrigin::Reveal,
+            });
             cx.request_layout();
         }
         // Resolve navigation against the prior viewport before following.
@@ -416,11 +428,15 @@ impl Component for VirtualList {
             {
                 receipt.finish(ListRevealStatus::Mounted(child.id().clone()));
                 if let Some(alignment) = alignment.get()
-                    && alignment != RevealAlignment::Nearest
+                    && (alignment != RevealAlignment::Nearest || self.axis().is_estimated())
                 {
                     // The initial offset may have used estimates or an empty
                     // viewport. Finish placement with the adopted row's size.
-                    self.placement.set(index.map(|index| (index, alignment)));
+                    self.placement.set(index.map(|index| Placement {
+                        index,
+                        alignment,
+                        origin: ChangeOrigin::Reveal,
+                    }));
                     cx.request_layout();
                 }
                 self.revealing.0 = None;
@@ -498,8 +514,8 @@ impl Component for VirtualList {
             self.measure_lines(cx, size)?;
         }
         let placement = self.placement.take();
-        if let Some((index, alignment)) = placement {
-            self.aim(index, alignment);
+        if let Some(target) = placement {
+            self.aim(target);
         }
         let axis = self.axis();
         let maximum = axis.maximum_offset(self.main());
@@ -962,7 +978,19 @@ impl Component for VirtualList {
                 _ => return Ok(InputOutcome::Ignored),
             }
         };
-        Ok(if self.scroll(cx, next, ChangeOrigin::User)? {
+        let moved = self.scroll(cx, next, ChangeOrigin::User)?;
+        if moved
+            && control == KeyCode::End
+            && let Some(last) = self.axis().count().checked_sub(1)
+        {
+            // The far end is an estimate until its lines are measured.
+            self.settle(Placement {
+                index: last,
+                alignment: RevealAlignment::End,
+                origin: ChangeOrigin::User,
+            });
+        }
+        Ok(if moved {
             InputOutcome::Handled
         } else {
             InputOutcome::Ignored

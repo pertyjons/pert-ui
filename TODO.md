@@ -34,15 +34,13 @@ without instruction.
 ## Open on the development platform
 
 - [ ] 2026-12-23 `crates/pert-ui-widgets/src/collections/virtual_list/behavior.rs`
-  `VirtualList::update` — Navigation in estimated lists: a long jump by
-  `ListController::reveal`, a newly set active item or the End key aims with
-  estimated extents and is not corrected once the lines are measured, so the
-  row can end outside the viewport while the receipt reports `Mounted`. With
-  an estimate of 30 and rows of 20, 40 and 60, revealing row 500 in a
-  200-pixel viewport leaves it at 200; without overscan it is unmounted again.
-  Only `Start`, `Center` and `End` set `placement` after the mount. Finish
-  `Nearest` and selection navigation with the measured extents too, and test
-  all three with and without overscan.
+  `VirtualList::arrange` — Layout of estimated lists: without overscan, an
+  estimate far above the real extents mounts only a few more lines in each
+  pass, so a flush can fail with `UpdateLimit` after `MAX_FLUSH_WAVES`. With
+  3000 rows of 10 in a 1000-pixel viewport, mounting, `reveal` and the wheel
+  fail at an estimate of 200, and also End at 1000. An estimate of 100, or the
+  default overscan with any of these, settles. Size the next window from the
+  lines measured so far, or document the bound on `VirtualList::estimated`.
 
 ## Needs another platform
 

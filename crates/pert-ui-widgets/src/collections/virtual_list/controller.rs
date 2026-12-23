@@ -304,6 +304,10 @@ impl ListController {
     /// Asks the list to scroll to and mount the row with `key`, and returns a
     /// receipt for the outcome.
     ///
+    /// The list scrolls as little as possible. An estimated list keeps the row
+    /// in view while the lines around it are measured, as described for
+    /// [`Self::reveal_aligned`].
+    ///
     /// The receipt becomes [`ListRevealStatus::NotFound`] at the list's next
     /// update for an unknown key, and [`ListRevealStatus::Mounted`] once the
     /// row is mounted, usually within the same flush. A newer request on this

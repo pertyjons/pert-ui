@@ -11,6 +11,10 @@ history (this file at commit f5fde76).
   `TableController` and `VirtualAxis` for start, center, end or nearest
   placement. Existing `reveal` calls keep minimal scrolling.
 
+- Fixed long jumps in `VirtualList::estimated` that could leave the target
+  outside the viewport: `reveal`, a newly set active item and the End key now
+  finish with measured line sizes.
+
 - Added an animated tube scroller with a rippling reflection to the gallery
   Welcome page and a static title for reduced motion.
 

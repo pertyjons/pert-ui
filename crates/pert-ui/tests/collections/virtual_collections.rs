@@ -566,7 +566,6 @@ fn estimated_rows_take_their_own_heights_and_stack_without_gaps() -> TestResult 
     // Jumping to the end lands on the real last row, flush with the viewport.
     ui.focus(&list)?;
     press(&mut ui, KeyCode::End);
-    press(&mut ui, KeyCode::End);
     let rows = mounted_rows(&ui, &list);
     let (last, bounds) = rows.last().unwrap();
     assert_eq!(*last, 2_999);
@@ -1097,5 +1096,187 @@ fn a_cancelled_alignment_in_an_estimated_grid_is_not_replayed_after_a_row_error(
     grid.ui.theme().set_density(Density::Comfortable)?;
     grid.ui.flush(grid.ui.now())?;
     assert_eq!(bounds(&grid.ui, &grid.list, "row-501").x(), x);
+    Ok(())
+}
+
+/// How a test moves an estimated list to a row far from the viewport.
+#[derive(Clone, Copy, Debug)]
+enum Jump {
+    Reveal,
+    Select,
+}
+
+/// Asserts that a settled list shows the whole of `key` in a viewport of
+/// `extent` logical pixels.
+#[track_caller]
+fn assert_shown(
+    ui: &Runtime,
+    list: &WidgetId,
+    key: &str,
+    horizontal: bool,
+    extent: f32,
+    case: &str,
+) {
+    assert!(is_mounted(ui, list, key), "{key} is not mounted: {case}");
+    let row = bounds(ui, list, key);
+    let (start, length) = if horizontal {
+        (row.x(), row.width())
+    } else {
+        (row.y(), row.height())
+    };
+    assert!(
+        start >= -0.01 && start + length <= extent + 0.01,
+        "{key} is at {start}, {length} long, in {extent}: {case}"
+    );
+    assert_eq!(ui.next_deadline(), None);
+}
+
+#[test]
+fn long_jumps_in_estimated_lists_end_with_the_row_in_view() -> TestResult {
+    for overscan in [0, 1, 4] {
+        for estimate in [10., 30., 90.] {
+            for jump in [Jump::Reveal, Jump::Select] {
+                let mut ui = crate::support::noto_runtime();
+                ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+                let items = ui.signal(ListSource::new(Mixed(3000)));
+                let controller = ListController::new(&ui);
+                let selection = ListSelection::new(&ui, SelectionMode::Single);
+                let list = ui.mount_tree(Element::new(
+                    "list",
+                    VirtualList::estimated(items.read_only(), estimate)?
+                        .overscan(overscan)
+                        .controller(controller.clone())
+                        .selection(selection.clone()),
+                ))?;
+                ui.flush(ui.now())?;
+                // Forwards, to the end, backwards and to the start.
+                for index in [500, 2999, 2000, 1999, 40, 0] {
+                    let key = format!("row-{index}");
+                    let receipt = match jump {
+                        Jump::Reveal => Some(controller.reveal(key.clone())?),
+                        Jump::Select => {
+                            selection.set_active(Some(key.clone()))?;
+                            None
+                        }
+                    };
+                    ui.flush(ui.now())?;
+                    let case = format!("{jump:?}, overscan {overscan}, estimate {estimate}");
+                    assert_shown(&ui, &list, &key, false, 200., &case);
+                    let position = controller.scroll_position().get()?.unwrap();
+                    if let Some(receipt) = receipt {
+                        let ListRevealStatus::Mounted(id) = receipt.status() else {
+                            panic!("{:?}", receipt.status());
+                        };
+                        assert_eq!(ui.find_descendant(&list, &key)?, Some(id));
+                        assert_eq!(position.origin, ChangeOrigin::Reveal);
+                    } else {
+                        assert_eq!(position.origin, ChangeOrigin::Application);
+                    }
+                    // Once settled, the view no longer follows the row: a
+                    // viewport that shrinks past it leaves it behind.
+                    ui.set_viewport(Viewport::new(300., 10., 1.)?)?;
+                    ui.flush(ui.now())?;
+                    assert_eq!(
+                        controller.scroll_position().get()?.unwrap().offset,
+                        position.offset,
+                        "{case}, {key}"
+                    );
+                    ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+                    ui.flush(ui.now())?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_row_activated_with_a_new_source_is_shown_at_its_measured_place() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+    let items = ui.signal(ListSource::new(Labels(3)));
+    let selection = ListSelection::new(&ui, SelectionMode::Single);
+    let list = ui.mount_tree(Element::new(
+        "list",
+        VirtualList::estimated(items.read_only(), 10.)?
+            .overscan(0)
+            .selection(selection.clone()),
+    ))?;
+    ui.flush(ui.now())?;
+    // By the estimate, row 19 already ends at the bottom of the viewport.
+    items.set(ListSource::new(Mixed(3000)))?;
+    selection.set_active(Some("row-19".into()))?;
+    ui.flush(ui.now())?;
+    assert_shown(&ui, &list, "row-19", false, 200., "new source");
+    Ok(())
+}
+
+#[test]
+fn long_jumps_in_estimated_grids_end_with_the_line_in_view() -> TestResult {
+    for overscan in [0, 4] {
+        for jump in [Jump::Reveal, Jump::Select] {
+            let mut grid = uneven_grid(overscan)?;
+            grid.ui.flush(grid.ui.now())?;
+            for index in [504, 999, 501, 0] {
+                let key = format!("row-{index}");
+                match jump {
+                    Jump::Reveal => drop(grid.controller.reveal(key.clone())?),
+                    Jump::Select => grid.selection.set_active(Some(key.clone()))?,
+                }
+                grid.ui.flush(grid.ui.now())?;
+                let case = format!("{jump:?}, overscan {overscan}");
+                assert_shown(&grid.ui, &grid.list, &key, true, 320., &case);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn keys_reach_the_measured_ends_of_an_estimated_list_in_one_press() -> TestResult {
+    for overscan in [0, 4] {
+        for selecting in [false, true] {
+            let mut ui = crate::support::noto_runtime();
+            ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+            let items = ui.signal(ListSource::new(Mixed(3000)));
+            let controller = ListController::new(&ui);
+            let selection = ListSelection::new(&ui, SelectionMode::Single);
+            let mut rows = VirtualList::estimated(items.read_only(), 30.)?
+                .overscan(overscan)
+                .controller(controller.clone());
+            if selecting {
+                rows = rows.selection(selection.clone());
+            }
+            let list = ui.mount_tree(Element::new("list", rows))?;
+            ui.flush(ui.now())?;
+            ui.focus(&list)?;
+            let case = format!("overscan {overscan}, selecting {selecting}");
+            let at_end = |ui: &Runtime| -> TestResult {
+                assert_shown(ui, &list, "row-2999", false, 200., &case);
+                let position = controller.scroll_position().get()?.unwrap();
+                assert!(position.at_end(), "{position:?}");
+                assert_eq!(position.origin, ChangeOrigin::User);
+                Ok(())
+            };
+            press(&mut ui, KeyCode::End);
+            ui.flush(ui.now())?;
+            at_end(&ui)?;
+            // The active row does not change when only the view moved away.
+            wheel(&mut ui, -20_000.);
+            press(&mut ui, KeyCode::End);
+            ui.flush(ui.now())?;
+            at_end(&ui)?;
+            press(&mut ui, KeyCode::Home);
+            ui.flush(ui.now())?;
+            assert_eq!(bounds(&ui, &list, "row-0").y(), 0.);
+            if selecting {
+                for step in 1..40 {
+                    press(&mut ui, KeyCode::ArrowDown);
+                    ui.flush(ui.now())?;
+                    assert_shown(&ui, &list, &format!("row-{step}"), false, 200., &case);
+                }
+            }
+        }
+    }
     Ok(())
 }
