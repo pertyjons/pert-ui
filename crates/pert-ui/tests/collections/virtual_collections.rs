@@ -943,3 +943,159 @@ fn horizontal_grids_align_whole_lines_and_do_not_replay_after_navigation() -> Te
     assert!(ui.validation_report().issues.is_empty());
     Ok(())
 }
+
+/// Two items to a line, one always 30 logical pixels wide. The other takes
+/// turns between the lanes and is 60, 80 or 100 wide, so it sizes the line.
+struct Uneven {
+    broken: Option<usize>,
+}
+impl Uneven {
+    const COUNT: usize = 1000;
+    fn line_width(index: usize) -> f32 {
+        60. + (index / 2 % 3) as f32 * 20.
+    }
+    fn width(index: usize) -> f32 {
+        if index % 2 == index / 2 % 2 {
+            Self::line_width(index)
+        } else {
+            30.
+        }
+    }
+}
+/// A cell with a natural width that fills the height it is given.
+struct Wide(f32);
+impl Component for Wide {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(self.0, a.height().unwrap_or(10.))?)
+    }
+}
+impl ListItems for Uneven {
+    fn len(&self) -> usize {
+        Self::COUNT
+    }
+    fn key(&self, index: usize) -> Option<String> {
+        (index < Self::COUNT).then(|| format!("row-{index}"))
+    }
+    fn build(&self, index: usize) -> Option<RowItem> {
+        (self.broken != Some(index))
+            .then(|| self.key(index))
+            .flatten()
+            .map(|key| Element::new(key, Wide(Self::width(index))).into())
+    }
+    fn index_of(&self, key: &str) -> Option<usize> {
+        key.strip_prefix("row-")?
+            .parse()
+            .ok()
+            .filter(|index| *index < Self::COUNT)
+    }
+}
+struct UnevenGrid {
+    ui: Runtime,
+    items: Signal<ListSource>,
+    controller: ListController,
+    selection: ListSelection,
+    list: WidgetId,
+}
+fn uneven_grid(overscan: usize) -> Result<UnevenGrid, Box<dyn std::error::Error>> {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(320., 100., 1.)?)?;
+    let items = ui.signal(ListSource::new(Uneven { broken: None }));
+    let controller = ListController::new(&ui);
+    let selection = ListSelection::new(&ui, SelectionMode::Single);
+    let list = ui.mount_tree(Element::new(
+        "list",
+        VirtualList::estimated(items.read_only(), 50.)?
+            .orientation(Orientation::Horizontal)
+            .lanes(2)?
+            .overscan(overscan)
+            .controller(controller.clone())
+            .selection(selection.clone()),
+    ))?;
+    Ok(UnevenGrid {
+        ui,
+        items,
+        controller,
+        selection,
+        list,
+    })
+}
+
+#[test]
+fn estimated_horizontal_grids_align_by_the_widest_item_of_a_line() -> TestResult {
+    // The narrow item of each line is the target, in either lane.
+    for target in [501, 502] {
+        let line = target / 2 * 2;
+        assert_eq!(Uneven::width(target), 30.);
+        let spare = 320. - Uneven::line_width(target);
+        for overscan in [0, 4] {
+            for (alignment, x) in [
+                (RevealAlignment::Start, 0.),
+                (RevealAlignment::Center, spare / 2.),
+                (RevealAlignment::End, spare),
+            ] {
+                let mut grid = uneven_grid(overscan)?;
+                let receipt = grid
+                    .controller
+                    .reveal_aligned(format!("row-{target}"), alignment)?;
+                grid.ui.flush(grid.ui.now())?;
+                let case = format!("row {target}, overscan {overscan}, {alignment:?}");
+                assert!(
+                    matches!(receipt.status(), ListRevealStatus::Mounted(_)),
+                    "{case}"
+                );
+                for index in [line, line + 1] {
+                    let cell = bounds(&grid.ui, &grid.list, &format!("row-{index}"));
+                    assert_eq!(cell.x(), x, "{case}");
+                    assert_eq!(cell.width(), Uneven::line_width(target), "{case}");
+                }
+                // The next line starts where the widest item ends.
+                if alignment != RevealAlignment::End {
+                    let next = bounds(&grid.ui, &grid.list, &format!("row-{}", line + 2));
+                    assert_eq!(next.x(), x + Uneven::line_width(target), "{case}");
+                }
+                assert_eq!(grid.ui.next_deadline(), None, "{case}");
+                assert!(grid.ui.validation_report().issues.is_empty(), "{case}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_cancelled_alignment_in_an_estimated_grid_is_not_replayed_after_a_row_error() -> TestResult {
+    let mut grid = uneven_grid(4)?;
+    grid.ui.flush(grid.ui.now())?;
+    grid.items
+        .set(ListSource::new(Uneven { broken: Some(501) }))?;
+    let receipt = grid
+        .controller
+        .reveal_aligned("row-501", RevealAlignment::End)?;
+    assert!(grid.ui.flush(grid.ui.now()).is_err());
+    assert_eq!(receipt.status(), ListRevealStatus::Pending);
+    grid.items.set(ListSource::new(Uneven { broken: None }))?;
+    // Newer navigation to a later line takes over before the target mounts.
+    grid.selection.set_active(Some("row-504".into()))?;
+    grid.ui.flush(grid.ui.now())?;
+    dbg!(
+        receipt.status(),
+        mounted_rows(&grid.ui, &grid.list),
+        grid.controller.scroll_position().get()?
+    );
+    assert!(matches!(receipt.status(), ListRevealStatus::Mounted(_)));
+    let end = 320. - Uneven::line_width(501);
+    let mut x = bounds(&grid.ui, &grid.list, "row-501").x();
+    assert_ne!(x, end, "the cancelled alignment is applied");
+    for delta in [15., -10.] {
+        wheel(&mut grid.ui, delta);
+        let now = bounds(&grid.ui, &grid.list, "row-501").x();
+        assert!((now - (x - delta)).abs() < 0.01, "{x} to {now} by {delta}");
+        x = now;
+    }
+    grid.ui.theme().set_density(Density::Comfortable)?;
+    grid.ui.flush(grid.ui.now())?;
+    assert_eq!(bounds(&grid.ui, &grid.list, "row-501").x(), x);
+    Ok(())
+}

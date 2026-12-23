@@ -33,12 +33,16 @@ without instruction.
 
 ## Open on the development platform
 
-- [ ] 2026-12-22 `crates/pert-ui/tests/collections/virtual_collections.rs`
-  and `virtual_list.rs` — Extend explicit reveal coverage beyond fixed
-  horizontal grids and estimated vertical lists. Check a horizontal grid
-  with estimated widths and unequal items in each line. Verify that the
-  widest item determines placement and that a later wheel movement or
-  density change cannot replay a cancelled alignment after a row error.
+- [ ] 2026-12-23 `crates/pert-ui-widgets/src/collections/virtual_list/behavior.rs`
+  `VirtualList::update` — Navigation in estimated lists: a long jump by
+  `ListController::reveal`, a newly set active item or the End key aims with
+  estimated extents and is not corrected once the lines are measured, so the
+  row can end outside the viewport while the receipt reports `Mounted`. With
+  an estimate of 30 and rows of 20, 40 and 60, revealing row 500 in a
+  200-pixel viewport leaves it at 200; without overscan it is unmounted again.
+  Only `Start`, `Center` and `End` set `placement` after the mount. Finish
+  `Nearest` and selection navigation with the measured extents too, and test
+  all three with and without overscan.
 
 ## Needs another platform
 

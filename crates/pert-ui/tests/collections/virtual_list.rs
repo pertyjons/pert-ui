@@ -40,6 +40,30 @@ fn rows(count: usize) -> ListSource {
     })
 }
 
+/// The usual rows, except that row 50 cannot be built.
+struct Broken(Rows);
+impl ListItems for Broken {
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+    fn key(&self, index: usize) -> Option<String> {
+        self.0.key(index)
+    }
+    fn build(&self, index: usize) -> Option<RowItem> {
+        if index == 50 {
+            None
+        } else {
+            self.0.build(index)
+        }
+    }
+}
+fn broken_rows(count: usize) -> ListSource {
+    ListSource::new(Broken(Rows {
+        count,
+        generation: 0,
+    }))
+}
+
 struct Fixture {
     ui: Runtime,
     items: Signal<ListSource>,
@@ -693,22 +717,6 @@ fn resuming_follow_after_a_layout_error_discards_unapplied_alignment() -> TestRe
 
 #[test]
 fn newer_navigation_wins_after_a_row_build_error() -> TestResult {
-    struct Broken(Rows);
-    impl ListItems for Broken {
-        fn len(&self) -> usize {
-            self.0.len()
-        }
-        fn key(&self, index: usize) -> Option<String> {
-            self.0.key(index)
-        }
-        fn build(&self, index: usize) -> Option<RowItem> {
-            if index == 50 {
-                None
-            } else {
-                self.0.build(index)
-            }
-        }
-    }
     for target in [None, Some("row-99"), Some("row-52")] {
         let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
@@ -723,10 +731,7 @@ fn newer_navigation_wins_after_a_row_build_error() -> TestResult {
         ))?;
         ui.flush(ui.now())?;
         let before = controller.mounted_count().get()?;
-        items.set(ListSource::new(Broken(Rows {
-            count: 100,
-            generation: 0,
-        })))?;
+        items.set(broken_rows(100))?;
         let receipt = if target == Some("row-52") {
             controller.reveal_aligned("row-50", RevealAlignment::End)?
         } else {
@@ -751,6 +756,80 @@ fn newer_navigation_wins_after_a_row_build_error() -> TestResult {
         } else {
             assert_eq!(receipt.status(), ListRevealStatus::Superseded);
             assert!(position.at_end());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_cancelled_alignment_is_not_replayed_by_wheel_or_density_after_a_row_error() -> TestResult {
+    #[derive(Clone, Copy, Debug)]
+    enum Later {
+        Wheel,
+        Density,
+    }
+    for later in [
+        [Later::Wheel, Later::Density],
+        [Later::Density, Later::Wheel],
+    ] {
+        let case = format!("{later:?}");
+        let mut ui = crate::support::noto_runtime();
+        ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+        let items = ui.signal(rows(100));
+        let controller = ListController::new(&ui);
+        let selection = ListSelection::new(&ui, SelectionMode::Single);
+        ui.mount_tree(Element::new(
+            "list",
+            VirtualList::new(items.read_only(), MetricRole::ControlHeight)?
+                .controller(controller.clone())
+                .selection(selection.clone()),
+        ))?;
+        ui.flush(ui.now())?;
+        let height = |ui: &Runtime, density| -> Result<f64, RuntimeError> {
+            Ok(ui
+                .theme()
+                .metrics(density)?
+                .metric(MetricRole::ControlHeight)
+                .into())
+        };
+        let offset = || -> Result<f64, RuntimeError> {
+            Ok(controller.scroll_position().get()?.unwrap().offset)
+        };
+        let mut row = height(&ui, Density::Standard)?;
+
+        items.set(broken_rows(100))?;
+        let receipt = controller.reveal_aligned("row-50", RevealAlignment::End)?;
+        assert!(ui.flush(ui.now()).is_err(), "{case}");
+        assert_eq!(receipt.status(), ListRevealStatus::Pending, "{case}");
+        items.set(rows(100))?;
+        // Newer navigation takes over before the target mounts.
+        selection.set_active(Some("row-52".into()))?;
+        ui.flush(ui.now())?;
+        let mut expected = 53. * row - 200.;
+        assert_eq!(offset()?, expected, "{case}");
+        assert!(
+            matches!(receipt.status(), ListRevealStatus::Mounted(_)),
+            "{case}"
+        );
+        for step in later {
+            match step {
+                Later::Wheel => {
+                    wheel(&mut ui, 5.)?;
+                    expected += 5.;
+                    assert_eq!(offset()?, expected, "{case}");
+                }
+                Later::Density => {
+                    // The row at the top stays there. Row 50 is not
+                    // aligned with the end of the viewport again.
+                    let top = (expected / row).floor();
+                    ui.theme().set_density(Density::Comfortable)?;
+                    ui.flush(ui.now())?;
+                    row = height(&ui, Density::Comfortable)?;
+                    expected = offset()?;
+                    assert_eq!((expected / row).floor(), top, "{case}");
+                    assert_ne!(expected, 51. * row - 200., "{case}");
+                }
+            }
         }
     }
     Ok(())
