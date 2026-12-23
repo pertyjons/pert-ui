@@ -361,6 +361,10 @@ pub(crate) fn attach_listeners<S: 'static>(
                 {
                     session.visible = visible;
                     if !visible {
+                        // A hidden page gets no animation frame, and its timers
+                        // follow the application's work only.
+                        session.cancel_frame();
+                        session.cancel_timeout();
                         session.release_focus();
                     }
                     if let Err(error) = session.runtime.set_window_visible(visible) {
@@ -379,6 +383,8 @@ pub(crate) fn attach_listeners<S: 'static>(
                         restore_session_focus(&state);
                     }
                     request_raf(&state);
+                } else {
+                    schedule_if_needed(&state);
                 }
             },
         )?);

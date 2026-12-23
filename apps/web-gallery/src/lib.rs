@@ -292,8 +292,7 @@ impl GalleryHandle {
 
     /// Shuts down the active runtime and detaches DOM listeners.
     pub fn shutdown(&mut self) {
-        if let Some(session) = self.session.take() {
-            session.shutdown();
-        }
+        // Dropping it reports failed cleanup in the console.
+        self.session = None;
     }
 }

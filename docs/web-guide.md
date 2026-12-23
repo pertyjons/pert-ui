@@ -234,7 +234,8 @@ Open `http://127.0.0.1:8080/` in a browser.
 | Capability | Native desktop (`App`) | Browser (`pert-ui-web`) |
 |---|---|---|
 | Separate OS windows / detach | Supported (experimental) | Disabled (`PresentationAction::Detach` is rejected; in-view `FloatingWindow` and `ToolWindows` work normally). |
-| Background OS threads | `std::thread`, `Runtime::spawn` | Single-threaded `wasm32`: avoid `std::thread`; use `Runtime::start_interval` or drive synthetic sources from `WebApp::on_frame` + `has_active_work`. |
+| Background OS threads | `std::thread`, `Runtime::spawn` | Single-threaded `wasm32`: avoid `std::thread`; use `Runtime::start_interval` or drive synthetic sources from `WebApp::on_frame` + `has_active_work`. A promise or JavaScript callback delivers its result with `UiSender::send`, which wakes the page. |
+| Hidden page | Minimized windows keep the application's work going | Nothing is drawn and `on_frame` does not run. Intervals, mailbox values and deferred tasks go on, as often as the browser runs a hidden page's timers (commonly once a second, later once a minute). |
 | Fonts | `pert_ui::system_fonts()` by default | Explicit `FontSource::fixed(...)` from fetched or embedded bytes (`FontData::from_owned` / `from_static`). |
 | Clipboard | OS clipboard via `arboard` | Synchronous in-memory clipboard with best-effort mirroring to `navigator.clipboard.writeText`, plus a browser `paste` listener that ingests external plain text on `Ctrl+V` / `Cmd+V` before dispatching paste to the focused widget. |
 | IME & mobile keyboards | Native OS IME | Hidden `<textarea>` positioned at the focused caret routing `composition*` and fallback `input` events into `text_preedit_to` / `text_input_to`. |

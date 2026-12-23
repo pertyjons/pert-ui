@@ -18,6 +18,7 @@ use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
 };
+use swash::text::Codepoint as _;
 
 pub(crate) struct RegisteredFace {
     pub(super) data: FontData,
@@ -658,6 +659,24 @@ impl Registry {
             }
         }
         indices
+    }
+    /// Whether one face of `family` has a glyph for every character of `text`
+    /// that needs one.
+    pub(crate) fn family_maps(&self, family: usize, text: &str) -> bool {
+        self.faces
+            .iter()
+            .filter(|face| face.family == family)
+            .filter_map(|face| swash::FontRef::from_index(face.data.bytes(), 0))
+            .any(|face| {
+                let map = face.charmap();
+                // Shaping also takes a character apart when that is what the
+                // font has, such as a letter and its accent.
+                text.chars().all(|ch| {
+                    super::fallback::is_ignorable_for_ink(ch)
+                        || map.map(ch) != 0
+                        || ch.decompose().all(|part| map.map(part) != 0)
+                })
+            })
     }
     #[cfg(test)]
     pub(crate) fn fallback_families(&self) -> Vec<&str> {

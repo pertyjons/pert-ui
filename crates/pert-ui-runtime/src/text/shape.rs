@@ -170,6 +170,8 @@ impl TextService {
         let mut pending_repairs: HashMap<std::ops::Range<usize>, (registry::NegativeKey, usize)> =
             HashMap::new();
 
+        let mut family_maps: HashMap<(usize, &str), bool> = HashMap::new();
+
         for pass in 0..fallback::MAX_FALLBACK_PASSES {
             let span_families = build_span_families(&self.registry);
             let range_overrides: Vec<(std::ops::Range<usize>, Vec<usize>)> = raw_overrides
@@ -291,14 +293,27 @@ impl TextService {
                     }
                 }
 
-                // 3. For covered-blank clusters, try any already-admitted
-                //    fallback family in this span as a fallback-first override
-                //    before calling the provider or negative-caching.
-                if defect.kind == fallback::DefectKind::CoveredBlank {
+                // 3. Try any already-admitted fallback family in this span that
+                //    maps the cluster as a fallback-first override before
+                //    calling the provider or negative-caching. Shaping skips
+                //    such a family when an earlier one claims the cluster but
+                //    draws it blank or, after shaping, as `.notdef`. The others
+                //    cannot help, and trying them would use up the passes.
+                //    Half of the passes are left for families the search finds.
+                {
                     let tried = tried_by_range.entry(defect.range.clone()).or_default();
-                    if let Some(&candidate_fam) = span_families[defect.span_index]
+                    let candidate = span_families[defect.span_index]
                         .iter()
-                        .find(|&&f| f != primary_family && !tried.contains(&f))
+                        .find(|&&f| {
+                            f != primary_family
+                                && !tried.contains(&f)
+                                && *family_maps
+                                    .entry((f, cluster_text))
+                                    .or_insert_with(|| self.registry.family_maps(f, cluster_text))
+                        })
+                        .copied();
+                    if let Some(candidate_fam) = candidate
+                        && tried.len() < fallback::MAX_FALLBACK_PASSES / 2
                     {
                         tried.push(candidate_fam);
                         fallback::upsert_range_override(

@@ -454,7 +454,9 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// # Errors
     /// Returns `NotDetached` when the selected window is the main window. The `Redock`
     /// policy forwards the errors of [`Self::redock`]. The detached view
-    /// itself must still be visible. The `RemoveView` policy forwards errors of
+    /// itself must still be visible. When the cleanup before the move hides the
+    /// window the view returns to, the result is `Failed` and the window stays
+    /// open. The `RemoveView` policy forwards errors of
     /// [`Runtime::unmount`].
     fn close_detached_window(&mut self) -> Result<PresentationStatus, RuntimeError>;
     /// Why [`Self::close_detached_window`] would refuse the selected detached
@@ -466,6 +468,10 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// open and can succeed later, from an error of the application's own
     /// cleanup, which may have the same variant. `None` for the main window.
     fn detached_close_refusal(&self) -> Option<RuntimeError>;
+    /// Whether [`Runtime::shutdown`] has run. A host ends its own work then. A
+    /// flush that fails with [`RuntimeError::Closed`] does not tell the same: a
+    /// callback can return that for another runtime.
+    fn is_closed(&self) -> bool;
     /// Options of the selected detached window; the main window uses App defaults.
     fn native_window_options(&self) -> Option<&NativeWindowOptions>;
     // Native input
@@ -798,6 +804,9 @@ impl HostIntegration for Runtime {
     }
     fn detached_close_refusal(&self) -> Option<RuntimeError> {
         Runtime::detached_close_refusal(self)
+    }
+    fn is_closed(&self) -> bool {
+        self.shared.is_closed()
     }
     fn native_window_options(&self) -> Option<&NativeWindowOptions> {
         Runtime::native_window_options(self)

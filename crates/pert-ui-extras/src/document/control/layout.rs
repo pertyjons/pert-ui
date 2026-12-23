@@ -73,6 +73,8 @@ impl DocumentLayout {
                 .get_mut()
                 .heights
                 .splice(i, n, extent(&next, &c.inserted).1);
+            // They show the replaced text.
+            self.0.view.get_mut().rows.clear();
         }
         self.0.selection = Selection::after_edit(&next, range.start + text.len());
         self.0.preferred_x = None;
@@ -132,7 +134,8 @@ impl DocumentLayout {
         Ok(())
     }
     /// Places the focus at a local logical point using the last arrangement.
-    /// Returns false before any rows have been prepared.
+    /// Returns false before any rows have been prepared, also between a
+    /// [`Self::replace_selection`] that changed the text and the next arrangement.
     ///
     /// # Errors
     /// Returns a geometry error for an unrepresentable relative point.

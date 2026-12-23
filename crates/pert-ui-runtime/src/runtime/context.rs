@@ -22,6 +22,8 @@ pub struct UpdateContext {
     pub(super) node: Rc<Node>,
     pub(super) kind: Invalidation,
     pub(super) subscriptions: Vec<Subscription>,
+    /// The revisions of the series read so far.
+    pub(super) series: Vec<ReadSignal<u64>>,
     pub(super) deadline: Option<Duration>,
 }
 
@@ -392,6 +394,9 @@ impl UpdateContext {
     /// component whose geometry depends on the data calls
     /// [`Self::request_layout`] itself.
     ///
+    /// When an update fails, the series of the last successful one stay
+    /// subscribed until the next update, so that no data is lost meanwhile.
+    ///
     /// # Errors
     /// Returns `ForeignRuntime` for a source of another runtime, or the read
     /// failures of [`SeriesSource::with_window`](crate::SeriesSource::with_window).
@@ -403,10 +408,9 @@ impl UpdateContext {
         if !Rc::ptr_eq(&self.node.shared, source.shared()) {
             return Err(RuntimeError::ForeignRuntime);
         }
-        let _ = self.read_kind(
-            &source.revision_signal().read_only(),
-            crate::live_data::series::READ_KIND,
-        )?;
+        let revision = source.revision_signal().read_only();
+        let _ = self.read_kind(&revision, crate::live_data::series::READ_KIND)?;
+        self.series.push(revision);
         source.activate();
         source.with_window(f)
     }

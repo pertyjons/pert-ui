@@ -878,3 +878,27 @@ fn a_submitted_commit_ended_by_a_conflict_keeps_its_commit_sequence() -> TestRes
     assert_eq!(event.commit_sequence, Some(EditSequence::new(1)));
     Ok(())
 }
+
+#[test]
+fn a_refused_remote_commit_reports_its_sequence() -> TestResult {
+    let (mut ui, parameter, host, id) = remote()?;
+    let events: Log<TerminalEvent<f32>> = Rc::default();
+    let log = events.clone();
+    let _monitor = host.local_host().on_outcome(move |event| {
+        log.borrow_mut().push(event.clone());
+        Ok(())
+    })?;
+    let edit = ui.event(&id, |cx| {
+        parameter.begin_edit(cx, parameter.snapshot().get()?.revision)
+    })??;
+    // Outside the range, so it is refused before it reaches the authority.
+    let outcome = edit.commit(7.0)?;
+    assert!(matches!(outcome, EditOutcome::Rejected(_)), "{outcome:?}");
+    let events = events.borrow();
+    let [event] = events.as_slice() else {
+        return Err("one terminal event".into());
+    };
+    assert_eq!(event.outcome, outcome);
+    assert_eq!(event.commit_sequence, Some(EditSequence::new(1)));
+    Ok(())
+}

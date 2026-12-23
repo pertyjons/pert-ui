@@ -1527,6 +1527,7 @@ impl Runtime {
             text_origin: None,
             text_mode: self.shared.text_rendering.get(),
             subscriptions: Vec::new(),
+            series: Vec::new(),
             children: Vec::new(),
             raised_children: Vec::new(),
             kind: element.kind,
@@ -1984,6 +1985,7 @@ impl Runtime {
                 .remove(&serial);
         }
         entry.subscriptions.clear();
+        entry.series.clear();
         entry.component.cancel_input(&mut EventContext {
             node: entry.node.clone(),
         });

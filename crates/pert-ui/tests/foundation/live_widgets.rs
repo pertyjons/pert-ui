@@ -1,7 +1,7 @@
 //! The reusable level and trace widgets through the public facade: what they
 //! draw, what they hold, and that they schedule nothing of their own.
 use pert_ui::*;
-use std::time::Duration;
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 const FRAME: Duration = Duration::from_nanos(16_666_667);
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -463,4 +463,49 @@ fn a_redescribed_trace_draws_its_points_on_the_new_scale_in_the_new_color() {
         after[0][1] > before[0][1],
         "0.5 of 2 sits lower than 0.5 of 1"
     );
+}
+
+/// Reads a series, unless it fails before that.
+struct Reader(SeriesSource<f32>, Signal<bool>, Rc<Cell<usize>>);
+impl Component for Reader {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if cx.read(&self.1.read_only())? {
+            return Err(RuntimeError::Exhausted);
+        }
+        self.2
+            .set(cx.read_series(&self.0, |_, window| window.len())?);
+        Ok(())
+    }
+}
+
+#[test]
+fn a_failed_update_keeps_its_series_until_the_retry() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
+    let config = SeriesConfig::new(Capacity::new(8)?);
+    let (mut endpoint, consumer) = series_bridge::<f32>(config);
+    let source = ui.series_source(consumer, Delivery::Polled);
+    let failing = ui.signal(false);
+    let seen = Rc::new(Cell::new(0));
+    ui.mount_tree(Element::new(
+        "reader",
+        Reader(source, failing.clone(), seen.clone()),
+    ))?;
+    let mut now = Duration::ZERO;
+    let mut flush = |ui: &mut Runtime| {
+        now += Duration::from_secs(1);
+        ui.flush(now).map(|_| ())
+    };
+    flush(&mut ui)?;
+    flush(&mut ui)?;
+    failing.set(true)?;
+    // Twice, so the series also outlives a failed retry.
+    assert!(flush(&mut ui).is_err());
+    assert!(flush(&mut ui).is_err());
+    let _ = endpoint.publish(1.0, Timestamp::new(1));
+    failing.set(false)?;
+    flush(&mut ui)?;
+    flush(&mut ui)?;
+    assert_eq!(seen.get(), 1, "the value published meanwhile arrived");
+    Ok(())
 }

@@ -295,7 +295,9 @@ between handlers wait for the next delivery regardless of registration order.
 Concurrent worker sends join the current delivery only when accepted before
 their inbox's frontier is captured. In a flush, handlers run after live
 sources drain. In the application service with every root hidden, no source
-has a presented subscriber, so samples stay queued for a root's flush. While a
+has a presented subscriber, so samples stay queued for a root's flush. A
+source's first visible subscriber discards what was published before it, as a
+returning one does, so a value published only once belongs in a mailbox. While a
 shown root waits for a withheld redraw, its pending wake is kept for the
 runtime's next flush and handlers read what the last drain left. Sources are
 shared by the runtime, so that flush may be another root's or one a handler

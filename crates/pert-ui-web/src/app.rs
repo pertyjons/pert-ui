@@ -10,6 +10,7 @@ use crate::{
     keyboard,
     renderer::{MIN_DEVICE_SIDE, WebPresenter},
     session::{FrameRetry, SessionState},
+    wake::deliver_wakes,
 };
 use pert_ui::host::{CursorIcon, FontSource, HostIntegration, Point, Runtime};
 use std::{
@@ -134,7 +135,10 @@ impl<S: 'static> WebApp<S> {
     }
 
     /// Registers a hook invoked before each flush with the elapsed time since
-    /// the previous frame, for single-threaded synthetic producers or timers.
+    /// the previous frame, at most 250 ms also after an idle or hidden time, for
+    /// single-threaded synthetic producers. It does not
+    /// run while the page is hidden; an
+    /// [interval](pert_ui::Runtime::start_interval) does.
     #[must_use]
     pub fn on_frame(mut self, hook: impl FnMut(&mut Runtime, &mut S, Duration) + 'static) -> Self {
         self.on_frame = Some(Box::new(hook));
@@ -230,6 +234,7 @@ impl<S: 'static> WebApp<S> {
             held_keys: Vec::new(),
             restore_focus: None,
             update_retry: FrameRetry::default(),
+            frame_refused_until: None,
             paint_retry: FrameRetry::default(),
             pasted_key: false,
             on_frame: self.on_frame,
@@ -250,7 +255,10 @@ impl<S: 'static> WebApp<S> {
             dpr_watcher: None,
             listeners: Vec::new(),
             shutdown: false,
+            wake: None,
         }));
+        let wake = deliver_wakes(&state.borrow().runtime, Rc::downgrade(&state));
+        state.borrow_mut().wake = Some(wake);
 
         let listeners = attach_listeners(
             &canvas,

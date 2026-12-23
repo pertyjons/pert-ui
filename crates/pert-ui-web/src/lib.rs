@@ -21,6 +21,7 @@ mod ime;
 mod keyboard;
 mod renderer;
 mod session;
+mod wake;
 
 pub use app::{ActiveRenderer, FrameStats, RendererPreference, WebApp};
 pub use error::WebAppError;

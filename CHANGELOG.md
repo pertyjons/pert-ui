@@ -68,6 +68,21 @@ history (this file at commit f5fde76).
   character: an unfinished font search continues on later flushes and
   `Runtime::next_deadline` includes it. A font family over the limits no longer
   ends the search, and one large family no longer exceeds the search budget.
+- Fixed application work in `pert-ui-web`: `UiSender::send` from a promise or a
+  JavaScript callback wakes the page, and intervals, mailboxes and deferred tasks
+  go on while the page is hidden.
+- Fixed smaller faults: a component whose update fails keeps the live data of its
+  series until the retry, a refused remote commit reports its `commit_sequence`,
+  and timers and live data follow the time of a flush made by a task or tick.
+- Fixed fallback fonts: a character the first font draws blank finds its font also
+  when many others are loaded, and the line-number margin of `Document` follows a
+  digit's font that is found later.
+- Changed `DocumentLayout::place` to return `false` between `replace_selection` and
+  the next arrangement.
+- Added `HostIntegration::is_closed`; `HostIntegration::close_detached_window` returns
+  `PresentationStatus::Failed` when the cleanup before it hides the destination.
+- Breaking: `WebSession::shutdown` returns the errors of the components' cleanup;
+  use `drop(session)` to have them logged in the console.
 - Changed an unreadable fallback font file from an error of every flush to a
   skipped font, listed by the added `FontManager::unreadable_fallback_fonts`. A
   `FontDiscovery` provider reports one with `FallbackDiscovery::with_unreadable`.

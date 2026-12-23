@@ -900,19 +900,7 @@ impl<T: ParameterValue> EditSession<T> {
                 || crate::EventStatus::Failed(error.to_string()),
             );
         })?;
-        if let Some(remote) = parameter.remote.borrow().as_ref() {
-            let result = remote.submit(parameter, &self.gesture.token, sequence, value)?;
-            if let Some(tracked) = parameter
-                .tracked
-                .borrow_mut()
-                .as_mut()
-                .filter(|tracked| tracked.token == self.gesture.token)
-            {
-                tracked.commit_sequence.get_or_insert(sequence);
-            }
-            self.gesture.sequence.set(sequence.get());
-            return Ok(result);
-        }
+        // Before the attempt, which can end the edit and report it.
         if let Some(tracked) = parameter
             .tracked
             .borrow_mut()
@@ -920,6 +908,11 @@ impl<T: ParameterValue> EditSession<T> {
             .filter(|tracked| tracked.token == self.gesture.token)
         {
             tracked.commit_sequence.get_or_insert(sequence);
+        }
+        if let Some(remote) = parameter.remote.borrow().as_ref() {
+            let result = remote.submit(parameter, &self.gesture.token, sequence, value)?;
+            self.gesture.sequence.set(sequence.get());
+            return Ok(result);
         }
         let result = parameter.change(crate::EventKind::EditCommit, |state| {
             state.commit(&self.gesture.token, sequence, value)

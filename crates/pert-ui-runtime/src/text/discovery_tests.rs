@@ -1443,3 +1443,62 @@ fn a_finished_run_is_forgotten_by_the_first_flush_after_a_pause() {
     let _ = ui.flush(later).unwrap();
     assert!(!ui.shared.font_search_active());
 }
+
+#[test]
+fn admitted_families_that_do_not_map_a_blank_character_cost_no_pass() {
+    let family = |id, ch, blank| {
+        DiscoveredFamily::new(id, [build_synthetic_font(Some((ch, blank)), None, 500)]).unwrap()
+    };
+    let others: Vec<char> = ('①'..='⑮').collect();
+    let mut fallbacks: Vec<_> = (100..)
+        .zip(&others)
+        .map(|(id, &ch)| (ch, family(id, ch, false)))
+        .collect();
+    fallbacks.push(('★', family(50, '★', false)));
+    // The primary font maps the star to a blank glyph.
+    let body = family(1, '★', true);
+    let source = FontSource::with_discovery(move || {
+        Ok(Box::new(ScriptedDiscovery {
+            log: Arc::default(),
+            body: Some(body.clone()),
+            mono: Some(body.clone()),
+            fallbacks: fallbacks.clone(),
+            exhaust_budget: false,
+            role_error: None,
+        }))
+    });
+    let mut service = TextService::with_test_source(&source).unwrap();
+    for ch in &others {
+        let _ = service
+            .prepare(&ch.to_string(), None, 1.0, TextStyle::Body)
+            .unwrap();
+    }
+    let layout = service.prepare("★", None, 1.0, TextStyle::Body).unwrap();
+    assert!(layout.ink.is_some(), "the star is drawn");
+}
+
+#[test]
+fn an_admitted_family_that_has_a_letter_and_its_accent_repairs_the_blank_whole() {
+    let family = |id, ch, blank| {
+        DiscoveredFamily::new(id, [build_synthetic_font(Some((ch, blank)), None, 500)]).unwrap()
+    };
+    let (body, accent) = (family(1, 'é', true), family(2, '\u{301}', false));
+    let source = FontSource::with_discovery(move || {
+        Ok(Box::new(ScriptedDiscovery {
+            log: Arc::default(),
+            body: Some(body.clone()),
+            mono: Some(body.clone()),
+            fallbacks: vec![('\u{301}', accent.clone())],
+            exhaust_budget: false,
+            role_error: None,
+        }))
+    });
+    let mut service = TextService::with_test_source(&source).unwrap();
+    let mut ink = |text| {
+        let layout = service.prepare(text, None, 1.0, TextStyle::Body).unwrap();
+        layout.ink.is_some()
+    };
+    assert!(!ink("é"), "no family is admitted yet");
+    assert!(ink("x\u{301}"));
+    assert!(ink("é "), "drawn from its parts");
+}

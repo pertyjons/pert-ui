@@ -1056,3 +1056,33 @@ fn custom_layout_uses_selection_ink_and_drops_stale_colors_after_an_edit() -> Re
     assert_eq!(rendered(decorated)?, rendered(DocumentLayout::new(next))?);
     Ok(())
 }
+
+#[test]
+fn a_press_after_an_edit_and_before_the_next_frame_stays_inside_the_text() -> Result {
+    let long = TextDocument::new("a long first line\nand a second one")?;
+    let layout = arranged(DocumentLayout::new(long.clone()))?;
+    let mut layout = layout.borrow_mut();
+    layout.select(0, "a long first line\nand a second one".len())?;
+    let _ = layout.replace_selection("x")?;
+    let below = Point::new(200., 100.)?;
+    assert!(!layout.place(below, SelectionExtension::Collapse)?);
+    assert_eq!(layout.selection().range(), 1..1);
+
+    let mut ui = window(300.)?;
+    let text = ui.signal(long.clone());
+    let id = ui.mount_tree(Element::new("editor", Document::edit(text)))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    ui.key_input(KeyCode::primary(), KeyAction::Press)?;
+    ui.key_input(KeyCode::KeyA, KeyAction::Press)?;
+    ui.key_input(KeyCode::KeyA, KeyAction::Release)?;
+    ui.key_input(KeyCode::primary(), KeyAction::Release)?;
+    frame(&mut ui);
+    ui.text_input("x")?;
+    let press = PointerKind::Press(PointerButton::Primary);
+    ui.pointer_input(PointerEvent::new(below, press))?;
+    frame(&mut ui);
+    assert_eq!(selected(&ui), "1..1");
+    Ok(())
+}

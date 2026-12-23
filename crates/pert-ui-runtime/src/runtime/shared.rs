@@ -341,6 +341,10 @@ impl Shared {
         }
         Ok(())
     }
+    /// Whether the runtime was shut down.
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closed.get()
+    }
     /// Whether a parameter sink may run now: an open runtime outside every
     /// evaluation, paint, inspection and delivery phase.
     pub(crate) fn can_deliver(&self) -> bool {

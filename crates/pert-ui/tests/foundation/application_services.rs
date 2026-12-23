@@ -478,3 +478,24 @@ fn a_callback_spawn_is_cancelled_by_shutdown_before_the_flush() -> TestResult {
     assert_eq!(receipt.status(), TaskStatus::Cancelled);
     Ok(())
 }
+
+#[test]
+fn work_after_a_nested_flush_continues_at_its_time() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    let late = Duration::from_secs(1);
+    let ticks = Rc::new(RefCell::new(0));
+    let count = ticks.clone();
+    let _timer = ui.start_interval(Duration::from_millis(100), move |ui| {
+        *count.borrow_mut() += 1;
+        if *count.borrow() == 1 {
+            ui.flush(late)?;
+        }
+        Ok(())
+    })?;
+    ui.flush(Duration::from_millis(100))?;
+    assert_eq!(ui.now(), late);
+    let next = ui.next_deadline().ok_or("the timer goes on")?;
+    assert!(next > late, "not due again at once: {next:?}");
+    assert_eq!(*ticks.borrow(), 1);
+    Ok(())
+}

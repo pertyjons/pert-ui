@@ -14,8 +14,10 @@ automatically to **CPU rendering** (`pert-ui-cpu` over Canvas 2D) otherwise.
 - Hidden `<textarea>` IME composition (`text_preedit` / `text_input`) and mobile
   virtual keyboard fallback
 - Synchronous in-memory clipboard with best-effort `navigator.clipboard.writeText`
-- Idle-aware scheduling (`requestAnimationFrame` + deadline `setTimeout`, 0% CPU
-  while idle or when the browser tab is hidden)
+- Idle-aware scheduling (`requestAnimationFrame` + deadline `setTimeout`, no work
+  while idle)
+- A hidden page draws nothing, while intervals and mailboxes go on; `UiSender::send`
+  wakes the page from promises and JavaScript callbacks
 - Zero `unsafe` code (`#![forbid(unsafe_code)]`)
 
 ## Checks

@@ -784,10 +784,10 @@ impl Runtime {
     }
     // Documented on `crate::host::HostIntegration::redock`.
     pub(crate) fn redock(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError> {
-        self.return_view(window)
+        self.return_view(window).map_err(ReturnFailure::into_error)
     }
 
-    fn return_view(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError> {
+    fn return_view(&mut self, window: &NativeWindowId) -> Result<(), ReturnFailure> {
         self.shared.writable()?;
         let previous = self.current_window();
         let result = self.redock_selected(window);
@@ -822,7 +822,7 @@ impl Runtime {
         Err(RuntimeError::Hidden)
     }
 
-    fn redock_selected(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError> {
+    fn redock_selected(&mut self, window: &NativeWindowId) -> Result<(), ReturnFailure> {
         self.select_window(window)?;
         let view = self
             .window
@@ -834,7 +834,9 @@ impl Runtime {
         self.admit_return(&view, &destination)?;
         self.movement_cleanup(&view)?;
         // Cleanup callbacks can hide or retire the destination.
-        let visible = self.admit_return(&view, &destination)?;
+        let visible = self
+            .admit_return(&view, &destination)
+            .map_err(ReturnFailure::Refused)?;
         // The detached window is retired below; a session in it ends first.
         if self.drag_in_window() {
             self.cancel_drag_infallibly();
@@ -898,6 +900,26 @@ impl Runtime {
     // Documented on `crate::host::HostIntegration::native_window_options`.
     pub(crate) fn native_window_options(&self) -> Option<&NativeWindowOptions> {
         self.window.options.as_ref()
+    }
+}
+
+/// Why a detached view did not return.
+enum ReturnFailure {
+    /// The cleanup before the move left no window that takes the view.
+    Refused(RuntimeError),
+    /// The return was refused before that, or a callback failed.
+    Failed(RuntimeError),
+}
+impl From<RuntimeError> for ReturnFailure {
+    fn from(error: RuntimeError) -> Self {
+        Self::Failed(error)
+    }
+}
+impl ReturnFailure {
+    fn into_error(self) -> RuntimeError {
+        match self {
+            Self::Refused(error) | Self::Failed(error) => error,
+        }
     }
 }
 
@@ -1354,9 +1376,13 @@ impl Runtime {
             .ok_or(RuntimeError::NotDetached)?
             .closing_policy();
         match policy {
-            DetachedClosePolicy::Redock => {
-                self.return_view(&self.current_window())?;
-            }
+            DetachedClosePolicy::Redock => match self.return_view(&self.current_window()) {
+                Ok(()) => {}
+                Err(ReturnFailure::Refused(error)) => {
+                    return Ok(PresentationStatus::Failed(error.into()));
+                }
+                Err(ReturnFailure::Failed(error)) => return Err(error),
+            },
             DetachedClosePolicy::RemoveView => {
                 let view = self.detached_view().ok_or(RuntimeError::NotDetached)?;
                 self.unmount(&view)?;

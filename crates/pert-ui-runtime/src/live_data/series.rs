@@ -623,6 +623,12 @@ impl<T: LiveItem> Drainable for SeriesInner<T> {
 /// nothing meanwhile and did not restart, the window is kept and reads as
 /// [`Freshness::Stale`]. A new incarnation clears the window regardless of loss.
 ///
+/// The first visible subscriber counts as one that returns, so what was
+/// published before it is discarded too. A source suits a producer that keeps
+/// publishing. A worker that publishes once can be done before its view is
+/// mounted, and the view then never shows the value: send that through a
+/// [`Mailbox`](crate::Mailbox) into a signal, which keeps it.
+///
 /// ```compile_fail
 /// # use pert_ui_runtime as pert_ui;
 /// let runtime = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none());

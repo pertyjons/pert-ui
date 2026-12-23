@@ -9,7 +9,8 @@ use crate::{
     session::SessionState,
 };
 use pert_ui::host::{
-    DisplayList, DrawError, HostIntegration, PresentationAction, PresentationStatus, WindowError,
+    DisplayList, DrawError, HostIntegration, PresentationAction, PresentationStatus, RuntimeError,
+    WindowError,
 };
 use std::{
     cell::RefCell,
@@ -160,7 +161,13 @@ pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
         let Ok(mut session) = state.try_borrow_mut() else {
             return;
         };
-        if session.shutdown || !session.visible {
+        if session.shutdown {
+            return;
+        }
+        if !session.visible {
+            service_hidden(&mut session);
+            drop(session);
+            schedule_if_needed(state);
             return;
         }
         let frame_start = performance_now(&session.window);
@@ -186,6 +193,9 @@ pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
             session.update_retry.record(updated, frame_start);
             updated
         };
+        if session.shutdown {
+            return;
+        }
         let paints = session.runtime.needs_paint();
         let scene = if updated && paints && !session.paint_retry.waiting(frame_start) {
             session.pending_scene = None;
@@ -268,14 +278,29 @@ pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     }
 }
 
+/// Runs the application's own work while the page is hidden: the runtime's only
+/// window is hidden, so the flush lays out and draws nothing.
+fn service_hidden<S>(session: &mut SessionState<S>) {
+    let now_ms = performance_now(&session.window);
+    if !session.update_retry.waiting(now_ms) {
+        let updated = update(session);
+        session.update_retry.record(updated, now_ms);
+    }
+}
+
 /// Flushes the runtime and answers its presentation requests; `false` when a
 /// flush failed.
 fn update<S>(session: &mut SessionState<S>) -> bool {
     // Sampled after the frame hook, which may have flushed.
     let now = session.runtime_now();
     let mut updated = session.runtime.flush_windows(now);
-    if let Err(error) = &updated {
+    if let Err(error) = &updated
+        && !(session.runtime.is_closed() && *error == RuntimeError::Closed)
+    {
         log_error("flush_windows", error);
+    }
+    if end_if_closed(session) {
+        return false;
     }
     if handle_presentation_requests(session) {
         let now = session.runtime_now();
@@ -284,8 +309,19 @@ fn update<S>(session: &mut SessionState<S>) -> bool {
             log_error("flush_windows (post-presentation)", error);
         }
         updated = updated.and(answered);
+        end_if_closed(session);
     }
     updated.is_ok()
+}
+
+/// Ends the session when the application shut its runtime down, which no retry
+/// undoes, and returns whether it did.
+fn end_if_closed<S>(session: &mut SessionState<S>) -> bool {
+    let closed = session.runtime.is_closed();
+    if closed {
+        session.end_logged();
+    }
+    closed
 }
 
 /// Paints the flushed runtime, flushing again while a flush queued work for the
@@ -344,19 +380,27 @@ fn handle_presentation_requests<S>(session: &mut SessionState<S>) -> bool {
     true
 }
 
+/// Schedules the next step: on an animation frame, or on a timer when nothing is
+/// due yet or the page is hidden, where the browser runs no animation frames.
 pub(crate) fn schedule_if_needed<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     let (needs_raf, target_ms) = {
-        let Ok(session) = state.try_borrow() else {
+        let Ok(mut session) = state.try_borrow_mut() else {
             return;
         };
-        if session.shutdown || !session.visible {
+        if session.shutdown || end_if_closed(&mut session) {
+            return;
+        }
+        let now_ms = performance_now(&session.window);
+        if !session.visible {
+            let target = hidden_target(&session, now_ms);
+            drop(session);
+            schedule_timeout(state, target);
             return;
         }
         let external_active = session
             .has_active_work
             .as_ref()
             .is_some_and(|predicate| predicate(&session.runtime, &session.app_state));
-        let now_ms = performance_now(&session.window);
         // When a failed paint is tried again, if it waits for that.
         let paint_ms = session
             .paint_retry
@@ -387,9 +431,27 @@ pub(crate) fn schedule_if_needed<S: 'static>(state: &Rc<RefCell<SessionState<S>>
 
     if needs_raf {
         request_raf(state);
-    } else if let Some(target) = target_ms {
-        schedule_timeout(state, target);
+    } else {
+        schedule_timeout(state, target_ms);
     }
+}
+
+/// How long a frame the browser refused waits before it is requested again.
+const REFUSED_FRAME_RETRY_MS: f64 = 1000.0;
+
+/// Page time at which a hidden page has work, if it has any.
+fn hidden_target<S>(session: &SessionState<S>, now_ms: f64) -> Option<f64> {
+    if session.update_retry.waiting(now_ms) {
+        return session.update_retry.at_ms;
+    }
+    if session.runtime.has_presentation_requests() {
+        return Some(now_ms);
+    }
+    let remaining = session
+        .runtime
+        .application_deadline()?
+        .saturating_sub(session.runtime_now());
+    Some(now_ms + remaining.as_secs_f64() * 1000.0)
 }
 
 pub(crate) fn request_raf<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
@@ -399,11 +461,15 @@ pub(crate) fn request_raf<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     if session.shutdown || !session.visible || session.raf_id.is_some() {
         return;
     }
-    if let Some(id) = session.timeout_id.take() {
-        session.window.clear_timeout_with_handle(id);
-        session.timeout_target_ms = None;
-        session.timeout_closure = None;
+    if let Some(retry) = session.frame_refused_until
+        && performance_now(&session.window) < retry
+    {
+        drop(session);
+        schedule_timeout(state, Some(retry));
+        return;
     }
+    session.frame_refused_until = None;
+    session.cancel_timeout();
     let weak: Weak<RefCell<SessionState<S>>> = Rc::downgrade(state);
     let closure = Closure::once(move |_timestamp: f64| {
         let Some(state) = weak.upgrade() else { return };
@@ -413,33 +479,44 @@ pub(crate) fn request_raf<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
         }
         step_frame(&state);
     });
-    if let Ok(id) = session
+    let requested = session
         .window
-        .request_animation_frame(closure.as_ref().unchecked_ref())
-    {
-        session.raf_id = Some(id);
-        session.raf_closure = Some(closure);
+        .request_animation_frame(closure.as_ref().unchecked_ref());
+    match requested {
+        Ok(id) => {
+            session.raf_id = Some(id);
+            session.raf_closure = Some(closure);
+        }
+        Err(error) => {
+            log_error("requestAnimationFrame", &format!("{error:?}"));
+            let retry = performance_now(&session.window) + REFUSED_FRAME_RETRY_MS;
+            session.frame_refused_until = Some(retry);
+            drop(session);
+            schedule_timeout(state, Some(retry));
+        }
     }
 }
 
-fn schedule_timeout<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, target_ms: f64) {
+/// Arms the timer for page time `target_ms`, or stops it when there is nothing
+/// to wait for.
+fn schedule_timeout<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, target_ms: Option<f64>) {
     let Ok(mut session) = state.try_borrow_mut() else {
         return;
     };
-    if session.shutdown || !session.visible || session.raf_id.is_some() {
+    if session.shutdown || session.raf_id.is_some() {
         return;
     }
+    let Some(target_ms) = target_ms else {
+        session.cancel_timeout();
+        return;
+    };
     // Keep an already-armed timer if it fires at or before the newly requested deadline.
     if let Some(existing) = session.timeout_target_ms
         && existing <= target_ms + 1.0
     {
         return;
     }
-    if let Some(id) = session.timeout_id.take() {
-        session.window.clear_timeout_with_handle(id);
-        session.timeout_target_ms = None;
-        session.timeout_closure = None;
-    }
+    session.cancel_timeout();
     let delay_ms = (target_ms - performance_now(&session.window))
         .ceil()
         .clamp(1.0, f64::from(i32::MAX)) as i32;
@@ -451,17 +528,25 @@ fn schedule_timeout<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, target_ms:
             session.timeout_target_ms = None;
             session.timeout_closure = None;
         }
-        request_raf(&state);
+        let visible = state.try_borrow().is_ok_and(|session| session.visible);
+        if visible {
+            request_raf(&state);
+        } else {
+            step_frame(&state);
+        }
     });
-    if let Ok(id) = session
+    let armed = session
         .window
         .set_timeout_with_callback_and_timeout_and_arguments_0(
             closure.as_ref().unchecked_ref(),
             delay_ms,
-        )
-    {
-        session.timeout_id = Some(id);
-        session.timeout_target_ms = Some(target_ms);
-        session.timeout_closure = Some(closure);
+        );
+    match armed {
+        Ok(id) => {
+            session.timeout_id = Some(id);
+            session.timeout_target_ms = Some(target_ms);
+            session.timeout_closure = Some(closure);
+        }
+        Err(error) => log_error("setTimeout", &format!("{error:?}")),
     }
 }

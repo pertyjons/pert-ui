@@ -3,7 +3,7 @@
 Status: Active. State, input and rendering were reviewed at commit 93bd0950; their
 fixes are in 0.3.195 to 0.3.198, see the end. Text, live data and
 windows/overlays were reviewed at f5e0ee9d; of those, W1-W8, W10 and W11 are
-fixed in 0.3.199 and 0.3.200, and X1-X6 in 0.3.201.
+fixed in 0.3.199 and 0.3.200, X1-X6 in 0.3.201, and L1-L7, W9, W13, W14 and X7-X10 in 0.3.202.
 
 Scope: package map, then the six flows from end to end. Phase 2 (generalize and
 simplify) and phase 3 (visual and API consistency) remain.
@@ -400,7 +400,7 @@ Each has a test that failed before the fix.
   focus within that window at once, also when the window was hidden meanwhile
   (`surfaces.rs`, admission and opener focus). The runtime does not know which window
   is active, so this holds for every focus change made there.
-- **W13** low, read, left: two rare ways past the close check. A cleanup callback that
+- **W13** low, read, fixed in 0.3.202: two rare ways past the close check. A cleanup callback that
   hides the redock destination fails the close through `App::on_error`, and a dialog
   that `App::on_close` opens before it returns `Close` is redocked as if closed, since
   its session starts at the next flush.
@@ -432,13 +432,51 @@ Each has a test that failed before the fix.
   also found five older defects. Two are fixed: a refused reveal of a concealed
   field no longer leaves offsets in the wrong text, which could panic, and the
   system search keeps its position in one candidate list.
-- **X7** medium, read, left: `TXT/shape.rs` tries one admitted family per shaping pass for
+- **X7** medium, read, fixed in 0.3.202: `TXT/shape.rs` tries one admitted family per shaping pass for
   a character the primary font draws blank, so with 15 unsuitable ones the box
   stays. No later turn goes on, since the position is not kept.
-- **X8** medium, read, left: `DocumentLayout::place` after `replace_selection` and before the
+- **X8** medium, read, fixed in 0.3.202: `DocumentLayout::place` after `replace_selection` and before the
   next arrangement reads the old rows, so its offset can lie outside the text.
-- **X10** low, read, left: when the primary font claims a character but shapes it to a
+- **X10** low, read, fixed in 0.3.202: when the primary font claims a character but shapes it to a
   missing glyph, a fallback family admitted earlier for another character is not
   tried first for it, and the character is remembered as absent.
-- **X9** low, read, left: `Document` keeps the width of its line-number margin when a digit was
+- **X9** low, read, fixed in 0.3.202: `Document` keeps the width of its line-number margin when a digit was
   measured before its fallback font was found.
+
+## Fixed in 0.3.202
+
+- **L1**: the web host installs a wake delivery. It posts one task for any number of wakes,
+  which finds the session by a number and only schedules its next step.
+- **L2**: a hidden page arms a timer for the application's deadline and flushes the hidden
+  window, which runs its tasks, intervals, mailboxes and commands and answers
+  inspection. Nothing is drawn and `on_frame` does not run. Tested in Chrome and Firefox
+  with a simulated hidden page, not with a real background tab.
+- **W9**: `WebSession::shutdown` returns the cleanup errors; a dropped session logs them.
+- **L3**: the behavior stays. `SeriesSource` and the data contract say that the first
+  subscriber discards what came before it, and point to a mailbox.
+- Codex reviewed three versions. Its findings are fixed, among them an older one: a session
+  dropped inside its own frame or handler was never ended. `HostIntegration::is_closed`
+  tells the host that the application shut its runtime down.
+- The older findings that were left, on the maintainer's request:
+  - **L4**: a failed update subscribes again to the series the last one read.
+  - **L5**: the sequence is noted before the attempt, local or remote.
+  - **L6**, **L7**: intervals, timers and sources take the runtime's time after a task or
+    tick that flushed.
+  - **X7**, **X10**: before a search, every admitted family that maps the character is tried,
+    for blank and missing glyphs alike, and no other. Eight are tried before
+    the search, which leaves passes for what it finds. Left: a ninth admitted family is
+    not tried, and a font that has only a partly composed form, such as the ring letter
+    of a letter with ring and acute, is passed over. X10 has no test, which would need a
+    font whose shaping drops a mapped glyph.
+  - **X8**: an edit clears the rows of `DocumentLayout`. `Document` did not have the fault.
+  - **X9**: the width of a text with every pair of digits belongs to the margin's cache
+    key. A late font that differs only in how far a digit's ink passes its advance is
+    not noticed, nor one whose kerning changes cancel each other. No test finds a digit's
+    font late.
+  - **W13**: a destination that the cleanup hides gives `PresentationStatus::Failed`. No test drives the
+    native close. A dialog that `App::on_close` opens while it returns `Close` is left:
+    the application asked for both, and the dialog opens in the main window.
+  - **W14**: a refused animation frame is logged and requested again after a second, and a
+    refused timer is only logged. Tested in both browsers for the frame.
+- **W12** stays as it is: every window has a focus of its own, and a dialog takes the one
+  of its window, active or not.

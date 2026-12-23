@@ -464,6 +464,8 @@ pub(super) struct Entry {
     pub(super) raised_children: Vec<u64>,
     pub(super) kind: std::any::TypeId,
     pub(super) subscriptions: Vec<Subscription>,
+    /// The revisions of the series the last successful update read.
+    pub(super) series: Vec<crate::ReadSignal<u64>>,
     /// The parent whose description lists this component: its lifetime parent,
     /// unless a move placed it deeper inside that parent's subtree, where it
     /// stays described by the parent (see `Runtime::homes`). `None` for roots.

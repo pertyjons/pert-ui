@@ -401,7 +401,9 @@ impl Runtime {
         }
         self.shared.now.set(now);
         self.dispatch_tasks()?;
-        self.dispatch_intervals(now)?;
+        // A task or tick that flushed at a later time moved the runtime there.
+        self.dispatch_intervals(self.shared.now.get())?;
+        let now = self.shared.now.get();
         // The wake that brought this call must be consumed, or a later send
         // finds it pending and wakes no one. Live sources drain only in a
         // shown root's flush, so a shown root keeps the wake for that flush;
@@ -512,6 +514,8 @@ impl Runtime {
                 let _errors = notify::InputErrorGuard::new(&self.shared);
                 (interval.tick)(self)
             };
+            // A tick that flushed at a later time moved the runtime there.
+            let now = now.max(self.shared.now.get());
             let next_due = interval
                 .due
                 .checked_add(interval.period)

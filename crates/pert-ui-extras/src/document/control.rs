@@ -256,7 +256,11 @@ struct NumberKey {
     size: f32,
     scale: f64,
     places: usize,
+    /// The width of [`DIGIT_PAIRS`], which a font found later changes.
+    digits: f32,
 }
+/// Every digit after every digit.
+const DIGIT_PAIRS: &str = "00102030405060708091121314151617181922324252627282933435363738394454647484955657585966768697787988990";
 struct Projection {
     doc: TextDocument,
     selection: Selection,
@@ -494,22 +498,34 @@ impl Control {
         cx: &MeasureContext<'_>,
         places: usize,
     ) -> Result<[f32; 2], RuntimeError> {
+        let width = |number: u8, places: usize| -> Result<f32, RuntimeError> {
+            let text = format!("{number:0places$}");
+            let layout = cx.paragraph(&text, None, self.style, ParagraphDirection::LeftToRight)?;
+            Ok(layout.size().width())
+        };
+        // Prepared each time, from the text cache: a text whose font search is
+        // unfinished has to be asked for again.
+        let digits = cx
+            .paragraph(
+                DIGIT_PAIRS,
+                None,
+                self.style,
+                ParagraphDirection::LeftToRight,
+            )?
+            .size()
+            .width();
         let key = NumberKey {
             font: cx.font(self.style)?,
             size: cx.metric(self.style.metric()),
             scale: cx.raster_scale(),
             places,
+            digits,
         };
         if let Some((old, width)) = &*self.widest_number.borrow()
             && *old == key
         {
             return Ok(*width);
         }
-        let width = |number: u8, places: usize| -> Result<f32, RuntimeError> {
-            let text = format!("{number:0places$}");
-            let layout = cx.paragraph(&text, None, self.style, ParagraphDirection::LeftToRight)?;
-            Ok(layout.size().width())
-        };
         let mut single = [0_f32; 10];
         let mut overhang = 0_f32;
         for (digit, single) in (0..).zip(&mut single) {

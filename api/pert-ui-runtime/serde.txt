@@ -5623,6 +5623,7 @@ pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::is_closed(&self) -> bool
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::Runtime::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
@@ -5738,6 +5739,7 @@ pub fn pert_ui_runtime::host::HostIntegration::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::host::HostIntegration::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::HostIntegration::is_closed(&self) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::host::HostIntegration::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
@@ -5776,6 +5778,7 @@ pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::is_closed(&self) -> bool
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::Runtime::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
@@ -9979,6 +9982,7 @@ pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::is_closed(&self) -> bool
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::Runtime::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
@@ -11597,6 +11601,7 @@ pub fn pert_ui_runtime::testing::HostIntegration::forget_suspended_focus(&mut se
 pub fn pert_ui_runtime::testing::HostIntegration::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::testing::HostIntegration::is_closed(&self) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::testing::HostIntegration::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
@@ -11635,6 +11640,7 @@ pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::is_closed(&self) -> bool
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::Runtime::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
@@ -18676,6 +18682,7 @@ pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::is_closed(&self) -> bool
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::Runtime::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>

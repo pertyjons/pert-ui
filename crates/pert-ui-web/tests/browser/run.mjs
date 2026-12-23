@@ -182,6 +182,17 @@ async function until(expression, what = expression) {
 }
 /** Two frames, enough for input to be handled and presented. */
 const settle = () => evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))");
+/** The host's hidden input element, which goes when the session ends. */
+const IME = `document.querySelector("textarea[aria-hidden]")`;
+
+/** Exactly one error was logged, the one of a cleanup that fails in `end`. */
+async function onlyCleanupError() {
+  const errors = await evaluate("errors.splice(0)");
+  if (errors.length !== 1 || !errors[0].includes("(shutdown)")) {
+    throw new Error(JSON.stringify(errors));
+  }
+}
+
 async function equal(expression, expected) {
   await settle();
   const actual = JSON.stringify(await evaluate(expression));
@@ -369,6 +380,79 @@ const checks = [
     const ticks = await evaluate("app.ticks()");
     if (ticks < 5) throw new Error(`${ticks} ticks in half a second`);
     await evaluate(`(app.fail(""), errors.splice(0).length)`);
+  }],
+  ["a value sent from outside wakes the page", async () => {
+    await evaluate("(app.send(1), app.send(2), true)");
+    await until("app.received() === 3", "both values");
+    await evaluate("app.send_inside(4)");
+    await until("app.received() === 7", "the third value");
+    await evaluate("Promise.resolve().then(() => { app.send(8); return true; })");
+    await until("app.received() === 15", "the fourth value");
+  }],
+  ["a hidden page keeps the application's work going without drawing", async () => {
+    await showPage(false);
+    const painted = await evaluate("app.paints()[1]");
+    // Nothing else is due, so only the send can wake the page.
+    await evaluate("app.send(1)");
+    await until("app.received() === 1", "the value");
+    await evaluate("app.start_ticks()");
+    await until("app.ticks() >= 5", "the ticks");
+    await evaluate(`app.fail("")`);
+    await equal("app.paints()[1]", painted);
+    await showPage(true);
+    await evaluate(`app.fail("paint")`);
+    await until("app.paints()[0] > 0", "a paint once shown");
+    await evaluate(`(app.fail(""), errors.splice(0).length)`);
+  }],
+  ["an ended session returns or logs what its cleanup reported", async () => {
+    const reported = await evaluate(`app.end("")`);
+    if (reported.length !== 1) throw new Error(JSON.stringify(reported));
+    await equal("errors", []);
+    if (!(await evaluate("(() => { try { app.send(1); return false; } catch { return true; } })()"))) {
+      throw new Error("an ended session accepts values");
+    }
+  }],
+  ["a dropped session logs what its cleanup reported", async () => {
+    await evaluate(`app.end("outside")`);
+    await onlyCleanupError();
+  }],
+  ["a session dropped inside its own frame still ends", async () => {
+    await evaluate(`app.end("inside")`);
+    await until("errors.length > 0", "the cleanup's error");
+    await onlyCleanupError();
+    if (!(await evaluate("(() => { try { app.send(1); return false; } catch { return true; } })()"))) {
+      throw new Error("an ended session accepts values");
+    }
+  }],
+  ["a runtime the application shut down is not flushed again and again", async () => {
+    await evaluate("app.close_runtime()");
+    await until(`!${IME}`, "the session's end");
+    await sleep(500);
+    await equal("errors", []);
+  }],
+  ["a runtime shut down while the page is hidden ends its session", async () => {
+    await showPage(false);
+    await equal(`Boolean(${IME})`, true);
+    await evaluate("app.send(1000)");
+    await until(`!${IME}`, "the session's end");
+    await equal("errors", []);
+  }],
+  ["a refused animation frame is requested again", async () => {
+    await sleep(200);
+    await evaluate(`(() => {
+      const request = window.requestAnimationFrame;
+      window.requestAnimationFrame = () => {
+        throw new Error("refused");
+      };
+      app.send(1);
+      setTimeout(() => app.request_frame(), 100);
+      setTimeout(() => { window.requestAnimationFrame = request; }, 200);
+    })()`);
+    await until("app.received() === 1", "the value");
+    const errors = await evaluate("errors.splice(0)");
+    if (errors.length !== 1 || !errors[0].includes("requestAnimationFrame")) {
+      throw new Error(JSON.stringify(errors));
+    }
   }],
   ["a page control keeps its focus when the application moves its own", async () => {
     await click("probe");

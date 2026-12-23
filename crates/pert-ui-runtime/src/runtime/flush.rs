@@ -191,7 +191,9 @@ impl Runtime {
     /// live ticks. Newly exposed descendants update before their first measurement.
     /// Missed deadlines produce one update; no catch-up loop is used.
     /// A failed component retains its work for retry, and other pending mounts
-    /// remain queued. Dependency sets are replaced even after a returned error.
+    /// remain queued. Dependency sets are replaced even after a returned error,
+    /// except the series [`UpdateContext::read_series`](crate::UpdateContext::read_series)
+    /// keeps until the retry.
     /// Change notifications follow global request order across visible windows;
     /// their presentation and callback writes settle with the same wave budget.
     /// The previously selected window is restored when it remains mounted.
@@ -287,7 +289,9 @@ impl Runtime {
         self.apply_geometry_change()?;
         self.shared.now.set(now);
         self.dispatch_tasks()?;
-        self.dispatch_intervals(now)?;
+        // A task or tick that flushed at a later time moved the runtime there.
+        self.dispatch_intervals(self.shared.now.get())?;
+        let now = self.shared.now.get();
         self.dispatch_timers(now)?;
         let woke = self.shared.take_source_wake();
         self.shared.service_sources(now, woke);
@@ -550,6 +554,7 @@ impl Runtime {
             node: entry.node.clone(),
             kind,
             subscriptions: Vec::new(),
+            series: Vec::new(),
             deadline: None,
         };
         let mut child_serials = entry.children.clone();
@@ -606,6 +611,19 @@ impl Runtime {
             },
         );
         entry.subscriptions = std::mem::take(&mut context.subscriptions);
+        if result.is_ok() {
+            entry.series = std::mem::take(&mut context.series);
+        } else {
+            // A failed update may not have reached every series it reads. Those
+            // of the last successful one stay active until the retry, or they
+            // would discard what arrives.
+            for series in &entry.series {
+                let kind = crate::live_data::series::READ_KIND;
+                entry
+                    .subscriptions
+                    .push(series.subscribe(&entry.node, kind));
+            }
+        }
         if result.is_ok() {
             entry.paint_dirty.set(true);
             if entry.component.opacity() != entry.last_opacity.get() {
