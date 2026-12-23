@@ -21,6 +21,8 @@ struct Chunk {
     stroke: Option<std::sync::Arc<strokes::Encoded>>,
     target: layers::TargetPlacement,
     skipped: bool,
+    // Whether a stroke's gradient draws nothing, which its command does not tell.
+    unpainted: bool,
 }
 
 /// Encoded render pass work for one visible isolated layer.
@@ -121,6 +123,8 @@ impl RetainedGeometry {
         let mut fresh = Vec::new();
         let mut fresh_shadows = Vec::new();
         let mut batches = Vec::with_capacity(2);
+        // Vertices of invisible commands, encoded only to validate them.
+        let mut dropped = Vec::new();
         let same_frame = self.viewport == next.viewport && self.mapping == next.mapping;
         for (index, command) in scene.commands().iter().enumerate() {
             validate_command_gradients(scene, command)?;
@@ -131,6 +135,22 @@ impl RetainedGeometry {
                     pass_id: 0,
                     placement: root_target,
                 }
+            };
+            let unpainted = match (command, mapping.as_ref()) {
+                (DrawCommand::DrawVector { paint, .. }, Some(mapping)) => {
+                    crate::geometry::gradient_draws_nothing(scene, *paint, mapping)
+                }
+                _ => false,
+            };
+            // Whether the frame before accepted this very command.
+            let unchanged = |vector: Option<&pert_ui_scene::VectorGeometry>| {
+                same_frame
+                    && self.commands.get(index) == Some(command)
+                    && self.vectors.get(index).map(Option::as_ref) == Some(vector)
+                    && self
+                        .chunks
+                        .get(index)
+                        .is_some_and(|c| c.unpainted == unpainted)
             };
             let (pass_id, target) = match cmd_target {
                 layers::CommandTarget::Draw { pass_id, placement } => (pass_id, placement),
@@ -158,14 +178,41 @@ impl RetainedGeometry {
                         stroke: None,
                         target: root_target,
                         skipped: true,
+                        unpainted,
                     });
                     continue;
                 }
                 layers::CommandTarget::Push
                 | layers::CommandTarget::PopSkipped
                 | layers::CommandTarget::Skip => {
+                    // An invisible command is refused like a visible one, as
+                    // the CPU renderer does; what it encodes is dropped. An
+                    // unchanged one was accepted in the frame before.
+                    let vector = match (cmd_target, command) {
+                        (layers::CommandTarget::Skip, DrawCommand::DrawVector { vector, .. }) => {
+                            scene.vector(*vector)
+                        }
+                        _ => None,
+                    };
+                    if matches!(cmd_target, layers::CommandTarget::Skip) && !unchanged(vector) {
+                        batches.clear();
+                        fresh.clear();
+                        fresh_shadows.clear();
+                        dropped.clear();
+                        geometry_commands(
+                            scene,
+                            std::slice::from_ref(command),
+                            mapping.as_ref(),
+                            root_target,
+                            &mut dropped,
+                            &mut fresh,
+                            &mut fresh_shadows,
+                            &mut batches,
+                            &mut None,
+                        )?;
+                    }
                     next.commands.push(*command);
-                    next.vectors.push(None);
+                    next.vectors.push(vector.cloned());
                     next.chunks.push(Chunk {
                         bytes: next.bytes.len()..next.bytes.len(),
                         records: next.records.len()..next.records.len(),
@@ -174,6 +221,7 @@ impl RetainedGeometry {
                         stroke: None,
                         target: root_target,
                         skipped: true,
+                        unpainted,
                     });
                     continue;
                 }
@@ -187,9 +235,7 @@ impl RetainedGeometry {
                 next.records.len(),
                 next.shadow_records.len(),
             );
-            let chunk = if same_frame
-                && self.commands.get(index) == Some(command)
-                && self.vectors.get(index).map(Option::as_ref) == Some(vector)
+            let chunk = if unchanged(vector)
                 && self
                     .chunks
                     .get(index)
@@ -258,6 +304,7 @@ impl RetainedGeometry {
                     stroke: stroke.map(std::sync::Arc::new),
                     target,
                     skipped: false,
+                    unpainted,
                 }
             };
             // A stroke's quads are appended where the frame places it, and

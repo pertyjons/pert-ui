@@ -840,6 +840,110 @@ mod rendered {
     }
 
     #[test]
+    fn a_shaped_clip_lets_a_shadow_past_the_component_as_a_plain_clip_does()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // The component is 100 × 20 in a 200 × 40 window; its clip is taller,
+        // and the shadow reaches the clip's lower corners.
+        let soft = Shadow::new(Length::new(6.0)?).with_offset(Point::new(0.0, 14.0)?);
+        let black = black()?;
+        let frame = |shaped: bool| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+            let draw: Draw = Box::new(move |p| {
+                let clip = Rect::new(20.0, 0.0, 84.0, 36.0)?;
+                let caster = Rect::new(40.0, 4.0, 60.0, 14.0)?;
+                let shadow =
+                    |p: &mut Painter| p.shadow_shape(caster, Shape::RECTANGLE, soft, black);
+                if shaped {
+                    p.with_shape_clip(clip, Shape::rounded(Length::new(12.0)?), shadow);
+                } else {
+                    p.with_clip(clip, shadow);
+                }
+                Ok(())
+            });
+            let child = Element::new("canvas", Canvas(draw, Size::new(100.0, 20.0)?));
+            let root = Element::new(
+                "frame",
+                Container::new(Element::new("narrow", Narrow(Some(child))))
+                    .background(Color::WHITE),
+            );
+            let scene = scene_of(root, 200.0, 40.0, 1.0)?.1;
+            let layered = scene
+                .commands()
+                .iter()
+                .any(|c| matches!(c, DrawCommand::PushLayer { clip: Some(_), .. }));
+            assert_eq!(layered, shaped);
+            render(&scene)
+        };
+        let (plain, shaped) = (frame(false)?, frame(true)?);
+        // Clear of the clip's rounded corners, below the component.
+        let below = [32, 20, 60, 16];
+        assert!(crop(&plain, 200, below).iter().any(|v| *v < 200));
+        assert!(max_difference(&crop(&plain, 200, below), &crop(&shaped, 200, below)) <= 1);
+        // The clip's lower right corner is cut from the shadow.
+        let corner = [102, 34, 2, 2];
+        assert!(crop(&plain, 200, corner).iter().any(|v| *v < 255));
+        assert!(crop(&shaped, 200, corner).iter().all(|v| *v == 255));
+        Ok(())
+    }
+
+    #[test]
+    fn a_layer_keeps_the_stretched_edge_of_a_magnified_fill()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // At 32× a coverage pixel is four frame pixels wide.
+        let black = black()?;
+        let covered =
+            |layered: bool, width: u32| -> Result<Vec<bool>, Box<dyn std::error::Error>> {
+                let mut ui = crate::support::noto_runtime();
+                ui.set_viewport(
+                    Viewport::new(200.0, 200.0, 1.0)?
+                        .with_physical(Some(pert_ui::PhysicalExtent::new(width, 200))),
+                )?;
+                let zoom = ZoomController::new(&ui);
+                let canvas = Canvas(
+                    Box::new(move |p| {
+                        let square = Path::polygon([
+                            Point::new(1.05, 1.05)?,
+                            Point::new(3.15, 1.05)?,
+                            Point::new(3.15, 3.15)?,
+                            Point::new(1.05, 3.15)?,
+                        ])?;
+                        let opacity = Opacity::new(if layered { 0.9 } else { 1.0 })?;
+                        p.with_opacity(opacity, |p| p.fill_path(&square, FillRule::NonZero, black))
+                    }),
+                    Size::new(8.0, 8.0)?,
+                );
+                ui.mount_tree(Element::new(
+                    "view",
+                    ZoomView::new([(Point::new(0.0, 0.0)?, Element::new("square", canvas))])
+                        .scale_limits(ScaleLimits::new(ViewScale::MIN, ViewScale::MAX))
+                        .controller(&zoom),
+                ))?;
+                ui.theme().set_mode(ThemeMode::Light)?;
+                ui.flush(Duration::ZERO)?;
+                zoom.set(ViewTransform::new(
+                    ViewScale::new(32.0)?,
+                    Point::new(0.0, 0.0)?,
+                ))?;
+                ui.flush(Duration::ZERO)?;
+                let frame = render(&ui.paint()?)?;
+                let background = frame[..4].to_vec();
+                Ok(frame
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|p| p[..] != background[..])
+                    .collect())
+            };
+        // Also in a frame twice as dense across as down.
+        for width in [200, 400] {
+            let (whole, layered) = (covered(false, width)?, covered(true, width)?);
+            assert!(whole.iter().any(|covered| *covered));
+            let cut = whole.iter().zip(&layered).filter(|(a, b)| a != b).count();
+            assert_eq!(cut, 0, "pixels of the soft edge, {width} across");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn unblurred_path_shadow_is_the_path_moved_by_the_offset()
     -> Result<(), Box<dyn std::error::Error>> {
         let points = [

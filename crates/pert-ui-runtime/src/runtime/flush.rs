@@ -473,14 +473,15 @@ impl Runtime {
     /// children `serials` with the parent's update context, storing the text
     /// in each child's metadata and in the context's child snapshot.
     ///
-    /// Returns each changed child's previous label and rich label, which the
-    /// caller restores when the parent's update fails.
+    /// Adds each changed child's previous label and rich label to `previous`,
+    /// also when a later child's label fails to read; the caller restores them
+    /// when the parent's update fails.
     fn resolve_child_labels(
         &mut self,
         serials: &[u64],
         cx: &mut UpdateContext,
-    ) -> Result<Vec<PreviousLabel>, RuntimeError> {
-        let mut previous = Vec::new();
+        previous: &mut Vec<PreviousLabel>,
+    ) -> Result<(), RuntimeError> {
         for serial in serials {
             let Some(entry) = self.entries.get(serial) else {
                 continue;
@@ -519,7 +520,7 @@ impl Runtime {
                 info.rich_label = rich_label;
             }
         }
-        Ok(previous)
+        Ok(())
     }
 
     /// Runs one queued component's update, returning whether it ran: an
@@ -556,7 +557,8 @@ impl Runtime {
         }
         // Bound child labels are read for this parent, so a change updates
         // it again and its children's metadata is current in its update.
-        let resolved = self.resolve_child_labels(&child_serials, &mut context);
+        let mut previous = Vec::new();
+        let resolved = self.resolve_child_labels(&child_serials, &mut context, &mut previous);
         let Some(entry) = self.entries.get_mut(&serial) else {
             return Ok(false);
         };
@@ -572,18 +574,16 @@ impl Runtime {
                 &entry.key,
             );
             match &resolved {
-                Ok(_) => entry.component.update(&mut context),
+                Ok(()) => entry.component.update(&mut context),
                 Err(error) => Err(error.clone()),
             }
         };
         if result.is_err() {
             self.note_failure(serial, FailurePhase::Update);
         }
-        if result.is_err()
-            && let Ok(previous) = resolved
-        {
-            // A rejected update commits no child label it read, so the
-            // children keep the metadata the parent last accepted.
+        if result.is_err() {
+            // A rejected update commits no child label it read: each one it
+            // replaced gets back what it held before the update.
             for (child, label, rich_label) in previous {
                 if let Some(child) = self.entries.get_mut(&child) {
                     child.label = label;

@@ -56,7 +56,8 @@ struct VertexOutput {
         dims,
     );
     let src = textureLoad(atlas_page, texel, 0);
-    if src.a <= 0.0 {
+    // A faint texel can store a color with an alpha rounded to zero.
+    if all(src <= vec4<f32>(0.0)) {
         return vec4<f32>(0.0);
     }
     var factor = rec.origin_opacity.z;

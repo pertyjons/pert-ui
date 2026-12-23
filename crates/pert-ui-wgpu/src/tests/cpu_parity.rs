@@ -2081,6 +2081,23 @@ fn layer_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
         },
     )?);
 
+    // Paint so faint that a layer's texels hold its color with a zero alpha.
+    cases.push(shapes(
+        "layers: faint paint keeps its color",
+        false,
+        1.0,
+        move |p| {
+            p.fill_rect(Rect::from_size(p.size()), Color::from_srgb8(4, 4, 4, 255));
+            p.with_opacity(Opacity::new(0.95)?, |p| {
+                p.fill_rect(
+                    Rect::new(8.0, 8.0, 32.0, 32.0)?,
+                    Color::from_linear(1.0, 1.0, 1.0, 0.0018)?,
+                );
+                Ok::<(), DrawError>(())
+            })
+        },
+    )?);
+
     // Collapsed inset clip (2 * inset >= min(w, h)) draws nothing in both renderers.
     struct CollapsedInset(Option<Element>);
     impl Component for CollapsedInset {

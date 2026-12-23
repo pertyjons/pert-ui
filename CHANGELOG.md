@@ -38,6 +38,14 @@ history (this file at commit f5fde76).
   update or paint is retried with pauses, and a canvas side stays within the
   device's limit. Added `pert_ui_wgpu::Renderer::max_surface_side`.
 
+- Fixed drawing in isolated layers: a shaped clip larger than its component no
+  longer cuts an outer shadow at the component's box, a layer keeps the whole
+  soft edge of a strongly magnified fill, and the GPU keeps very faint colors as
+  the CPU does. The GPU renderer now also refuses invalid shapes, shadows and
+  strokes in layers that show nothing.
+- Fixed bound child labels after a failed update: labels the update had already
+  replaced get their text back also when a later label cannot be read.
+
 - Added an animated tube scroller with a rippling reflection to the gallery
   Welcome page and a static title for reduced motion.
 

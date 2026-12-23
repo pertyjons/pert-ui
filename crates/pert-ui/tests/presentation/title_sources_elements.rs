@@ -288,3 +288,34 @@ fn a_rejected_parent_update_keeps_the_last_child_label() -> TestResult {
     assert_eq!(named(&ui).as_deref(), Some("Suchen"));
     Ok(())
 }
+
+#[test]
+fn a_later_label_that_fails_to_read_keeps_the_earlier_ones() -> TestResult {
+    let mut ui = runtime()?;
+    let other = runtime()?;
+    let name = ui.signal("Find pages".to_owned());
+    let foreign = other.signal("Elsewhere".to_owned());
+    let (one, two) = (ui.signal(String::new()), ui.signal(String::new()));
+    let fields = |second: TextSource| {
+        vec![
+            Element::new("first", SearchField::new(one.clone())).with_label(name.read_only()),
+            Element::new("second", SearchField::new(two.clone())).with_label(second),
+        ]
+    };
+    let root = ui.mount_tree(Element::new("strict", Strict).children(fields("Plain".into())))?;
+    frame(&mut ui);
+    // The second name cannot be read, after the first one was.
+    name.set("Suchen".to_owned())?;
+    ui.reconcile_children(&root, fields(foreign.read_only().into()))?;
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
+    assert_eq!(
+        component(&ui, "first")
+            .details
+            .semantics
+            .and_then(|s| s.name)
+            .as_deref(),
+        Some("Find pages"),
+        "the rejected update commits no label"
+    );
+    Ok(())
+}

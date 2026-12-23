@@ -203,8 +203,9 @@ pub(super) fn plan(
     let Some(mapping) = mapping else {
         // Still validate balanced PushLayer/PopLayer and depth even without extent.
         let mut depth = 0u32;
+        let mut command_targets = Vec::with_capacity(scene.commands().len());
         for cmd in scene.commands() {
-            match cmd {
+            command_targets.push(match cmd {
                 DrawCommand::PushLayer { .. } => {
                     depth = depth.saturating_add(1);
                     if depth > DisplayList::MAX_LAYER_DEPTH {
@@ -214,15 +215,17 @@ pub(super) fn plan(
                         }
                         .into());
                     }
+                    CommandTarget::Push
                 }
                 DrawCommand::PopLayer => {
                     if depth == 0 {
                         return Err(SceneError::InvalidLayer.into());
                     }
                     depth -= 1;
+                    CommandTarget::PopSkipped
                 }
-                _ => {}
-            }
+                _ => CommandTarget::Skip,
+            });
         }
         if depth != 0 {
             return Err(SceneError::InvalidLayer.into());
@@ -231,7 +234,7 @@ pub(super) fn plan(
             pages: Vec::new(),
             max_depth: 0,
             layers: Vec::new(),
-            command_targets: vec![CommandTarget::Skip; scene.commands().len()],
+            command_targets,
             gradient_shifts: vec![[0.0, 0.0]],
         });
     };

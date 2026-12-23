@@ -196,6 +196,25 @@ pub(crate) fn validate_command_gradients(
     Ok(())
 }
 
+/// Whether `paint` is a gradient outside its numeric range whose last stop,
+/// drawn in its place, is transparent. The CPU renderer skips it as it does a
+/// transparent color.
+pub(crate) fn gradient_draws_nothing(
+    scene: &DisplayList,
+    paint: pert_ui_scene::RecordedPaint,
+    mapping: &pert_ui_scene::FrameMapping,
+) -> bool {
+    let pert_ui_scene::Paint::Gradient(id) = paint else {
+        return false;
+    };
+    scene.gradient(id).is_some_and(|gradient| {
+        matches!(
+            gradient.prepare_paint(mapping),
+            Ok(pert_ui_scene::PreparedPaint::Solid(color)) if color.alpha() == 0.0
+        )
+    })
+}
+
 fn push_solid_box(
     solid_box: shapes::SolidBox,
     bytes: &mut Vec<u8>,
@@ -341,7 +360,9 @@ pub(crate) fn geometry_commands(
                 .vector(vector)
                 .ok_or_else(|| RenderError::Graphics("invalid scene vector reference".into()))?;
             // Without a frame mapping the frame has no extent to draw into.
-            if let Some(mapping) = mapping {
+            if let Some(mapping) = mapping
+                && !gradient_draws_nothing(scene, paint, mapping)
+            {
                 *stroke = strokes::encode(vector, origin, scale, paint, clip, mapping)?;
             }
             continue;

@@ -211,3 +211,23 @@ where noted, and passes now.
   Command, since the browser does not tell which still are held.
 - Not run: IME and focus loss in Firefox, whose headless page never has focus;
   Safari, macOS, Windows, Android and an installed IME.
+
+## Fixed in 0.3.198
+
+Each has a test that failed before the fix.
+
+- **R1**: a component's own shaped clip layer is bounded by the inherited clip;
+  every command inside keeps its own clip.
+- **R2**: fill bounds allow one coverage pixel, not one frame pixel, also in a
+  frame denser along one axis (Codex).
+- **R3**: the composite shader drops a texel only when all its channels are zero.
+  The new parity fixture differed by 6 before, on Intel UHD Graphics 770,
+  Vulkan.
+- **R6**: the GPU prepares commands in invisible layers and drops the result.
+- **T4**: labels replaced before the failing one are rolled back too.
+- Found by Codex in the review: a stroke whose out-of-range gradient falls back
+  to a transparent stop was refused by the GPU when the CPU skipped it, and a
+  retained one stayed hidden when only the gradient changed. Fixed.
+- By choice: a hidden stroke that changes each frame is encoded and dropped, and
+  vector shadow bounds use the denser axis for both. Only hand-built lists and
+  strongly stretched frames show it.

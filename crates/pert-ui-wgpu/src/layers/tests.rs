@@ -1,8 +1,8 @@
 use super::*;
 use crate::retained::RetainedGeometry;
 use pert_ui_runtime::{
-    Color, Component, DrawError, Element, Length, Opacity, Painter, Rect, RuntimeError, Shape,
-    ShapeStyle, UpdateContext, Viewport,
+    Color, Component, DrawError, Element, Length, Opacity, Painter, Point, Rect, RuntimeError,
+    Shape, ShapeStyle, UpdateContext, Viewport,
 };
 use std::time::Duration;
 
@@ -255,5 +255,116 @@ fn sibling_then_nested_batches_do_not_merge_and_skipped_chunks_do_not_poison_ret
         !f_visible.layer_passes[0].batches.is_empty(),
         "visible layer pass must draw its fill"
     );
+    Ok(())
+}
+
+/// Both renderers refuse a command they cannot prepare in a layer that shows
+/// nothing, as they do in one that shows.
+#[test]
+fn an_invisible_layer_is_validated_as_by_the_cpu_renderer() -> Result<(), Box<dyn std::error::Error>>
+{
+    let bounds = Rect::new(0.0, 0.0, 32.0, 32.0)?;
+    // A corner whose center lies too far from the frame to be evaluated.
+    let shape = |size: f32, radius: f32| -> Result<DrawCommand, Box<dyn std::error::Error>> {
+        Ok(DrawCommand::draw_shape(
+            pert_ui_scene::ShapeGeometry::Rect {
+                rect: Rect::new(0.0, 0.0, size, size)?,
+                shape: Shape::rounded(Length::new(radius)?),
+            },
+            Some(pert_ui_scene::Paint::Solid(Color::WHITE)),
+            None,
+            None,
+        ))
+    };
+    for (size, radius, refused) in [(16.0, 4.0, false), (1.0e6, 4.0e5, true)] {
+        let mut scene = DisplayList::new(Viewport::new(32.0, 32.0, 1.0)?, Color::WHITE);
+        scene.push(DrawCommand::push_layer(bounds, None, Opacity::TRANSPARENT));
+        scene.push(shape(size, radius)?);
+        scene.push(DrawCommand::PopLayer);
+        let mapping = FrameMapping::new(32, 32, scene.viewport())?;
+        let layer_plan = plan(&scene, Some(&mapping), 8192)?;
+        let gpu = RetainedGeometry::default().prepare_with_layers(
+            &scene,
+            Some(mapping),
+            &layer_plan,
+            1 << 20,
+        );
+        let cpu = pert_ui_cpu::CpuRenderer::new().render(&scene).is_err();
+        assert_eq!((gpu.is_err(), cpu), (refused, refused), "size {size}");
+        if let Ok(prepared) = gpu {
+            assert!(prepared.records.is_empty() && prepared.batches.is_empty());
+        }
+    }
+    Ok(())
+}
+
+/// A transparent last stop drawn for an out-of-range gradient skips a stroke
+/// before its scale is checked, in both renderers.
+#[test]
+fn a_transparent_fallback_stroke_is_skipped_by_both_renderers()
+-> Result<(), Box<dyn std::error::Error>> {
+    let path = pert_ui_scene::Path::polyline([Point::new(2.0, 2.0)?, Point::new(20.0, 20.0)?])?;
+    let style = pert_ui_scene::StrokeStyle::new(Length::from(2));
+    // Also when only the gradient changes from the frame before.
+    let mut retained = RetainedGeometry::default();
+    let mut cpu = pert_ui_cpu::CpuRenderer::new();
+    for (alpha, scale, layer, refused) in [
+        (0.0, 0.0, false, false),
+        (1.0, 0.0, false, true),
+        (0.0, 0.0, true, false),
+        (1.0, 0.0, true, true),
+        (0.0, 1.0, false, false),
+        (1.0, 1.0, false, false),
+    ] {
+        let gradient = pert_ui_scene::Gradient::linear(
+            Point::new(1.0e30, 0.0)?,
+            Point::new(1.1e30, 0.0)?,
+            [
+                (0.0, Color::WHITE),
+                (1.0, Color::from_linear(1.0, 0.0, 0.0, alpha)?),
+            ],
+        )?
+        .with_range_policy(pert_ui_scene::GradientRangePolicy::LastStop);
+        let mut scene = DisplayList::new(Viewport::new(32.0, 32.0, 1.0)?, Color::WHITE);
+        let paint = pert_ui_scene::Paint::Gradient(scene.intern_gradient(&gradient));
+        let vector = scene.intern_vector(&pert_ui_scene::VectorGeometry::new(
+            path.clone(),
+            pert_ui_scene::VectorStyle::Stroke(style),
+        ));
+        if layer {
+            let bounds = Rect::new(0.0, 0.0, 32.0, 32.0)?;
+            scene.push(DrawCommand::push_layer(bounds, None, Opacity::TRANSPARENT));
+        }
+        scene.push(DrawCommand::DrawVector {
+            vector,
+            origin: Point::new(0.0, 0.0)?,
+            scale,
+            paint,
+            clip: None,
+        });
+        if layer {
+            scene.push(DrawCommand::PopLayer);
+        }
+        let case = format!("alpha {alpha}, scale {scale}, layer {layer}");
+        let gpu = retained.prepare(&scene);
+        let frame = cpu.render(&scene);
+        assert_eq!((gpu.is_err(), frame.is_err()), (refused, refused), "{case}");
+        if let (Ok(gpu), Ok(frame)) = (gpu, frame) {
+            let drawn = frame.pixels().iter().any(|channel| *channel != 255);
+            assert_eq!(!gpu.batches.is_empty(), drawn, "{case}");
+            retained = gpu;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_layer_without_a_frame_is_accepted() -> Result<(), Box<dyn std::error::Error>> {
+    let mut scene = DisplayList::new(Viewport::new(32.0, 32.0, 1.0)?, Color::WHITE);
+    let bounds = Rect::new(0.0, 0.0, 32.0, 32.0)?;
+    scene.push(DrawCommand::push_layer(bounds, None, Opacity::new(0.5)?));
+    scene.push(DrawCommand::PopLayer);
+    let prepared = RetainedGeometry::default().prepare_for(&scene, None, u64::MAX)?;
+    assert!(prepared.batches.is_empty());
     Ok(())
 }

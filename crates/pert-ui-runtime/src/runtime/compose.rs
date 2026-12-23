@@ -271,8 +271,12 @@ impl Runtime {
                             }
                             if let Some(local_lc) = local_clip {
                                 let placed = local_lc.placed(origin, view)?;
+                                // Each command carries its own clip, and an outer
+                                // shadow's is the inherited one, so the layer is
+                                // not cut to this component's box.
                                 let clip_bounds = placed.map(|pc| {
-                                    let r = clip.map_or(pc.rect(), |c| pc.rect().intersection(c));
+                                    let r = inherited_clip
+                                        .map_or(pc.rect(), |c| pc.rect().intersection(c));
                                     r.intersection(viewport_rect)
                                 });
                                 match (placed, clip_bounds) {
@@ -849,11 +853,23 @@ fn misses([x0, y0, x1, y1]: [f64; 4], clip: crate::Rect) -> bool {
     x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch
 }
 
-/// Frame pixels per pixel of a vector's coverage at view `scale`: one, or
-/// more where a magnifying view holds a fill below its displayed size.
+/// Frame pixels per pixel of a vector's coverage at view `scale`, on the axis
+/// where the frame is denser: one, or more where a magnifying view holds a
+/// fill below its displayed size.
 fn vector_texel(viewport: crate::Viewport, scale: f32) -> f64 {
     let window = viewport.scale();
-    let wanted = window * f64::from(scale);
+    // The frame can be denser along one axis than the window's scale says.
+    let extent = viewport.frame_extent();
+    let density = |pixels: u32, length: f32| {
+        if length > 0.0 {
+            f64::from(pixels) / f64::from(length)
+        } else {
+            window
+        }
+    };
+    let densest =
+        density(extent.width(), viewport.width()).max(density(extent.height(), viewport.height()));
+    let wanted = densest * f64::from(scale);
     (wanted / crate::runtime::raster_scale(window, scale)).max(1.0)
 }
 
@@ -865,7 +881,8 @@ fn rect_edges(r: crate::Rect) -> [f64; 4] {
 
 /// Conservative logical bounds `[x0, y0, x1, y1]` of a vector's coverage
 /// placed by `origin` and `scale`: a stroke grown by its half width times
-/// its miter reach, and a pixel of antialiasing on each side.
+/// its miter reach, and a pixel of its coverage on each side for
+/// antialiasing.
 fn vector_bounds(
     geom: &crate::VectorGeometry,
     origin: crate::Point,
@@ -873,6 +890,7 @@ fn vector_bounds(
     viewport: crate::Viewport,
 ) -> Option<[f64; 4]> {
     let [lx, ly, lw, lh] = geom.path().bounds().values().map(f64::from);
+    let geom_scale = scale;
     let scale = f64::from(scale);
     // How far coverage reaches past the path in physical pixels, as the
     // stroke's preparation bounds it, plus a pixel of antialiasing.
@@ -895,7 +913,15 @@ fn vector_bounds(
     } else {
         1.0 / viewport.scale()
     };
-    let (mx, my) = (reach * per_x, reach * per_y);
+    // A fill's coverage pixel, in logical units, is wider than a frame pixel
+    // where a magnifying view holds the fill below its displayed size.
+    let texel = match geom.style() {
+        crate::VectorStyle::Fill(_) => {
+            scale / crate::runtime::raster_scale(viewport.scale(), geom_scale)
+        }
+        crate::VectorStyle::Stroke(_) => 0.0,
+    };
+    let (mx, my) = ((reach * per_x).max(texel), (reach * per_y).max(texel));
     let ox = f64::from(origin.x());
     let oy = f64::from(origin.y());
     let b = [
