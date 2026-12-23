@@ -65,7 +65,7 @@ impl TextEditError {
 ///
 /// The cursor is a UTF-8 byte range within this text, from the start of the
 /// composition's selection to its caret; `None` hides the composition caret.
-/// Empty text cancels preedit. Delivery never changes physical key state.
+/// Empty text clears the composition shown without ending its session. Delivery never changes physical key state.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[must_use]
 pub struct TextPreedit {
@@ -454,7 +454,9 @@ pub trait Clipboard {
 pub struct TextInputState {
     /// Component-local native composition session. Increase after canceling
     /// composition (including external replacement or caret repositioning during
-    /// composition); never reuse a value. On exhaustion disable IME by returning
+    /// composition); never reuse a value. An empty preedit alone is no reason to
+    /// increase it: window systems send one right before the commit, whose text
+    /// the host delivers with the same session. On exhaustion disable IME by returning
     /// no state. Hosts must reset native composition when this or owner changes.
     pub session: u64,
     /// Current caret rectangle, relative to the component allocation.

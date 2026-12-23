@@ -4,6 +4,7 @@ use crate::{
     WebAppError,
     dom::log_error,
     frame::{handle_resize, request_raf, schedule_if_needed},
+    ime::FocusMove,
     keyboard,
     session::SessionState,
 };
@@ -17,8 +18,8 @@ use std::{
 };
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{
-    ClipboardEvent, CompositionEvent, EventTarget, FocusEvent, HtmlCanvasElement, HtmlElement,
-    InputEvent, KeyboardEvent, PointerEvent as DomPointerEvent, WheelEvent,
+    ClipboardEvent, CompositionEvent, EventTarget, FocusEvent, HtmlCanvasElement, InputEvent,
+    KeyboardEvent, PointerEvent as DomPointerEvent, WheelEvent,
 };
 
 /// Owns one DOM event listener and removes it when dropped.
@@ -282,9 +283,13 @@ pub(crate) fn attach_listeners<S: 'static>(
             guards.push(add_listener::<InputEvent>(
                 &ime_target,
                 "input",
-                move |_event| {
+                move |event| {
                     let Some(state) = weak.upgrade() else { return };
-                    on_ime_fallback_input(&state);
+                    let composed = matches!(
+                        event.input_type().as_str(),
+                        "insertCompositionText" | "insertFromComposition"
+                    );
+                    on_ime_fallback_input(&state, composed);
                 },
             )?);
         }
@@ -369,8 +374,31 @@ pub(crate) fn attach_listeners<S: 'static>(
     Ok(guards)
 }
 
-pub(crate) fn focus_after_borrow(target: Option<HtmlElement>) {
-    if let Some(element) = target {
+/// Makes the DOM focus change `reconcile` asked for. The caller must hold no
+/// session borrow, because the browser sends focus and composition events
+/// from within it.
+pub(crate) fn apply_focus_move<S: 'static>(
+    state: &Rc<RefCell<SessionState<S>>>,
+    focus_move: FocusMove,
+) {
+    let mut focus_move = focus_move;
+    if let FocusMove::Interrupt(canvas, input) = &focus_move {
+        // The canvas takes the focus, since a blur to outside the session
+        // would end the runtime's own focus.
+        let _ = canvas.focus();
+        input.set_value("");
+        let Ok(mut session) = state.try_borrow_mut() else {
+            return;
+        };
+        session.ime.end_interruption();
+        if session.shutdown {
+            return;
+        }
+        let next = session.sync_ime();
+        drop(session);
+        focus_move = next;
+    }
+    if let FocusMove::Focus(element) = focus_move {
         let _ = element.focus();
     }
 }
@@ -455,7 +483,7 @@ fn on_pointer_move<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &Dom
         session.sync_cursor();
         session.sync_ime()
     };
-    focus_after_borrow(focus_target);
+    apply_focus_move(state, focus_target);
     schedule_if_needed(state);
 }
 
@@ -527,7 +555,7 @@ fn on_pointer_button<S: 'static>(
         session.sync_cursor();
         session.sync_ime()
     };
-    focus_after_borrow(focus_target);
+    apply_focus_move(state, focus_target);
     schedule_if_needed(state);
 }
 
@@ -649,7 +677,7 @@ fn on_key<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &KeyboardEven
         session.sync_cursor();
         session.sync_ime()
     };
-    focus_after_borrow(focus_target);
+    apply_focus_move(state, focus_target);
     schedule_if_needed(state);
 }
 
@@ -723,7 +751,7 @@ fn on_paste<S: 'static>(
         session.sync_cursor();
         session.sync_ime()
     };
-    focus_after_borrow(focus_target);
+    apply_focus_move(state, focus_target);
     schedule_if_needed(state);
 }
 
@@ -774,11 +802,11 @@ fn on_composition_end<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, data: &s
         }
         session.sync_ime()
     };
-    focus_after_borrow(focus_target);
+    apply_focus_move(state, focus_target);
     schedule_if_needed(state);
 }
 
-fn on_ime_fallback_input<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
+fn on_ime_fallback_input<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, composed: bool) {
     let focus_target = {
         let Ok(mut session) = state.try_borrow_mut() else {
             return;
@@ -791,11 +819,11 @@ fn on_ime_fallback_input<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
             log_error("flush_windows (input)", &error);
         }
         let SessionState { runtime, ime, .. } = &mut *session;
-        if let Err(error) = ime.fallback_input(runtime) {
+        if let Err(error) = ime.fallback_input(runtime, composed) {
             log_error("ime.fallback_input", &error);
         }
         session.sync_ime()
     };
-    focus_after_borrow(focus_target);
+    apply_focus_move(state, focus_target);
     schedule_if_needed(state);
 }

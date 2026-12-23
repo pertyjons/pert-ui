@@ -424,6 +424,10 @@ the facade's `host` page carries a complete host loop. A host takes on what
   whose window system reports them only when they change passes the last report
   to `Runtime::native_modifiers` again before the next key, button or wheel
   event.
+- **Composition.** A host remembers the recipient and session
+  `HostIntegration::text_input_state` reported when it started a native
+  composition and delivers through `text_preedit_to` and `text_input_to`, which
+  drop what belongs to a composition that has ended.
 - **Focus.** A host that gives a window its focus back asks `Runtime::can_focus`
   first, since `Runtime::focus` also focuses a control disabled meanwhile.
 - **Queued work.** A flush can queue a command for the next one, and

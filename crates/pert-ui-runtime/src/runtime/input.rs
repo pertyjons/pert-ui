@@ -399,6 +399,51 @@ impl Runtime {
     ) -> Result<(), RuntimeError> {
         self.shared.writable()?;
         self.flush(self.shared.now.get())?;
+        self.deliver_preedit(preedit)
+    }
+
+    // Documented on `crate::host::HostIntegration::text_preedit_to`.
+    pub(crate) fn text_preedit_to(
+        &mut self,
+        recipient: &WidgetId,
+        session: u64,
+        preedit: &crate::TextPreedit,
+    ) -> Result<bool, RuntimeError> {
+        self.shared.writable()?;
+        self.flush(self.shared.now.get())?;
+        if !self.composes(recipient, session) {
+            return Ok(false);
+        }
+        self.deliver_preedit(preedit).map(|()| true)
+    }
+
+    // Documented on `crate::host::HostIntegration::text_input_to`.
+    pub(crate) fn text_input_to(
+        &mut self,
+        recipient: &WidgetId,
+        session: u64,
+        text: &str,
+    ) -> Result<bool, RuntimeError> {
+        self.shared.writable()?;
+        self.flush(self.shared.now.get())?;
+        if !self.composes(recipient, session) {
+            return Ok(false);
+        }
+        self.deliver_text(text).map(|()| true)
+    }
+
+    /// Whether `recipient` has focus with the composition session `session`. A
+    /// caret scrolled out of sight does not end the session.
+    fn composes(&self, recipient: &WidgetId, session: u64) -> bool {
+        self.window.focus.as_ref() == Some(recipient)
+            && self
+                .entries
+                .get(&recipient.0.serial)
+                .and_then(|entry| entry.component.text_input_state())
+                .is_some_and(|state| state.session == session)
+    }
+
+    fn deliver_preedit(&mut self, preedit: &crate::TextPreedit) -> Result<(), RuntimeError> {
         if let Some(id) = self.window.focus.clone()
             && let Some(entry) = self.entries.get_mut(&id.0.serial)
         {
@@ -430,6 +475,10 @@ impl Runtime {
     pub fn text_input(&mut self, text: &str) -> Result<(), RuntimeError> {
         self.shared.writable()?;
         self.flush(self.shared.now.get())?;
+        self.deliver_text(text)
+    }
+
+    fn deliver_text(&mut self, text: &str) -> Result<(), RuntimeError> {
         let _timing = self
             .shared
             .profiler

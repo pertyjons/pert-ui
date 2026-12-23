@@ -1509,7 +1509,8 @@ pub trait Component: std::any::Any {
         None
     }
     /// Receives temporary composition without committing it to the text binding.
-    /// Empty preedit cancels composition. Clear temporary state on context loss.
+    /// Empty preedit clears the composition shown; the commit of the same session
+    /// may follow it. Clear temporary state on context loss.
     ///
     /// # Errors
     /// An implementation returns an error when composition cannot be applied; it propagates

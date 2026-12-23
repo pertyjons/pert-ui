@@ -165,10 +165,6 @@ Settled against the code afterwards:
   lasting state of withheld events, and asks `can_focus`.
 - S4: decided, not changed. The host drops input while it backs off, so it must
   cancel for every failure; the reason is now in the custom hosts contract.
-- **I14** medium, read, open (Codex, in the review of these fixes).
-  `NativeIme::receive` checks the recipient after its flush, but
-  `Runtime::text_input` and `text_preedit` flush again before they choose one, so
-  a deferred task that moves focus there gives one field the other's text.
 - Open, low: work queued by the work of the same turn. A command's own flush
   runs a task the previous task queued and takes its error, in shown and hidden
   windows alike; and a task that hides another window during that flush clears
@@ -177,3 +173,22 @@ Settled against the code afterwards:
   the press handler of Shift itself reads Shift as up.
 - Open: the web host paints after one flush, so T2 costs it a logged error and
   one frame.
+
+## Fixed in 0.3.196
+
+- **I14** medium, reproduced (Codex, in the review of the fixes above). The hosts
+  compared the recipient before `text_input` and `text_preedit` flushed again, so
+  a deferred task that moved focus there gave one field the other's composed
+  text. `HostIntegration::text_input_to` and `text_preedit_to` compare it after
+  that flush; both hosts use them.
+- The web host binds a composition to the editor it started in and ignores the
+  repeated `input` event after its end. A change of editor ends the browser's
+  composition through a focus change. Compiled and reviewed, not run in a
+  browser; the web package has no tests.
+- Open, low: if the native host reconciles while the focused caret is clipped,
+  the preedit stays in the field until its next change. In the same state an
+  event noted without delivery can mark a composition that has ended, until the
+  host reconciles.
+- Open question: text from an ordinary key press has the same gap between
+  `command_key_input` and `text_input`, and still goes to whatever has focus when
+  it is delivered.

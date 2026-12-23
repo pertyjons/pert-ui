@@ -236,7 +236,7 @@ Open `http://127.0.0.1:8080/` in a browser.
 | Background OS threads | `std::thread`, `Runtime::spawn` | Single-threaded `wasm32`: avoid `std::thread`; use `Runtime::start_interval` or drive synthetic sources from `WebApp::on_frame` + `has_active_work`. |
 | Fonts | `pert_ui::system_fonts()` by default | Explicit `FontSource::fixed(...)` from fetched or embedded bytes (`FontData::from_owned` / `from_static`). |
 | Clipboard | OS clipboard via `arboard` | Synchronous in-memory clipboard with best-effort mirroring to `navigator.clipboard.writeText`, plus a browser `paste` listener that ingests external plain text on `Ctrl+V` / `Cmd+V` before dispatching paste to the focused widget. |
-| IME & mobile keyboards | Native OS IME | Hidden `<textarea>` positioned at the focused caret routing `composition*` and fallback `input` events into `text_preedit` / `text_input`. |
+| IME & mobile keyboards | Native OS IME | Hidden `<textarea>` positioned at the focused caret routing `composition*` and fallback `input` events into `text_preedit_to` / `text_input_to`. |
 | Primary shortcuts | `Cmd` on macOS, `Ctrl` on Linux/Windows | `Ctrl` on Linux/Windows; on macOS browsers `pert-ui-web` maps `Cmd` (`metaKey`) to `Modifiers::PRIMARY`. |
 | Profiling & inspection | Full wall-clock `Instant` spans | Profiling counts calls and nesting safely with zero span duration (`Instant::now` is avoided on `wasm32`). `Pending::wait` / `wait_timeout` check immediately without blocking. |
 | Frame budget | Hardware limits | Physical canvas backing store is bounded to `FrameImage::MAX_BYTES` (64 MiB) so both WebGPU and CPU fallback stay safe on high-DPI displays. |

@@ -133,6 +133,8 @@ pub use crate::{
 ///   [`close_detached_window`](Self::close_detached_window),
 ///   [`native_window_options`](Self::native_window_options).
 /// - Native input: [`text_preedit`](Self::text_preedit),
+///   [`text_preedit_to`](Self::text_preedit_to),
+///   [`text_input_to`](Self::text_input_to),
 ///   [`text_input_state`](Self::text_input_state),
 ///   [`cursor_icon`](Self::cursor_icon), [`clear_focus`](Self::clear_focus),
 ///   [`cancel_input`](Self::cancel_input).
@@ -455,7 +457,8 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     // Native input
     /// Dispatches temporary IME composition to the current focused component.
     /// Flushes pending binding changes first. No focus ignores
-    /// the event. Adapters must discard native events from a previous focus owner.
+    /// the event. Adapters must discard native events from a previous focus owner,
+    /// which [`Self::text_preedit_to`] does for them.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown and the phase errors of any write,
@@ -464,6 +467,71 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// that delivers a notification the composition requested, including a
     /// [`Component::deliver_notifications`](crate::Component::deliver_notifications) error.
     fn text_preedit(&mut self, preedit: &TextPreedit) -> Result<(), RuntimeError>;
+    /// Dispatches composition as [`Self::text_preedit`] does, but only while
+    /// `recipient` still has focus with `session`, the pair a host read from
+    /// [`Self::text_input_state`] when it started the native composition.
+    /// Returns whether it was dispatched. The pair is compared after the flush
+    /// that runs first, whose callbacks can move focus or end the session, so a
+    /// host's own comparison before the call is not enough. A caret scrolled out
+    /// of sight, for which [`Self::text_input_state`] is absent, does not end the
+    /// session.
+    ///
+    /// # Errors
+    /// Those of [`Self::text_preedit`].
+    fn text_preedit_to(
+        &mut self,
+        recipient: &WidgetId,
+        session: u64,
+        preedit: &TextPreedit,
+    ) -> Result<bool, RuntimeError>;
+    /// Dispatches committed text as [`Runtime::text_input`] does, but only while
+    /// `recipient` still has focus with `session`, compared as
+    /// [`Self::text_preedit_to`] compares them. Returns whether it was
+    /// dispatched; text refused here belongs to a composition that has ended,
+    /// and the host drops it.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{component::*, host::HostIntegration, prelude::*};
+    /// use pert_ui::TextInputState;
+    /// use std::{cell::RefCell, rc::Rc, time::Duration};
+    /// struct Field(Rc<RefCell<String>>);
+    /// impl Component for Field {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::from([80, 20]))
+    ///     }
+    ///     fn text_input_state(&self) -> Option<TextInputState> {
+    ///         Some(TextInputState { session: 1, caret: Rect::new(0.0, 0.0, 1.0, 20.0).ok()? })
+    ///     }
+    ///     fn text_input(&mut self, _: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+    ///         self.0.borrow_mut().push_str(text);
+    ///         Ok(())
+    ///     }
+    /// }
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
+    /// let text = Rc::new(RefCell::new(String::new()));
+    /// let field = ui.mount_tree(Element::new("field", Field(text.clone())))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// ui.focus(&field)?;
+    /// ui.flush(Duration::ZERO)?;
+    /// let (id, state) = ui.text_input_state().ok_or("no editor has focus")?;
+    /// assert!(ui.text_input_to(&id, state.session, "å")?);
+    /// assert!(!ui.text_input_to(&id, state.session + 1, "late")?);
+    /// assert_eq!(*text.borrow(), "å");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Those of [`Runtime::text_input`].
+    fn text_input_to(
+        &mut self,
+        recipient: &WidgetId,
+        session: u64,
+        text: &str,
+    ) -> Result<bool, RuntimeError>;
     /// Returns the focused text recipient and its clipped window-logical IME
     /// anchor. Absent for non-editable, hidden or fully clipped components.
     fn text_input_state(&self) -> Option<(WidgetId, TextInputState)>;
@@ -708,6 +776,22 @@ impl HostIntegration for Runtime {
     }
     fn text_preedit(&mut self, preedit: &TextPreedit) -> Result<(), RuntimeError> {
         Runtime::text_preedit(self, preedit)
+    }
+    fn text_preedit_to(
+        &mut self,
+        recipient: &WidgetId,
+        session: u64,
+        preedit: &TextPreedit,
+    ) -> Result<bool, RuntimeError> {
+        Runtime::text_preedit_to(self, recipient, session, preedit)
+    }
+    fn text_input_to(
+        &mut self,
+        recipient: &WidgetId,
+        session: u64,
+        text: &str,
+    ) -> Result<bool, RuntimeError> {
+        Runtime::text_input_to(self, recipient, session, text)
     }
     fn text_input_state(&self) -> Option<(WidgetId, TextInputState)> {
         Runtime::text_input_state(self)

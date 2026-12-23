@@ -4,7 +4,7 @@ use crate::{
     ActiveRenderer, FrameStats, RendererPreference,
     app::StatsCallback,
     dom::{apply_canvas_buffer_size, log_error, measure_canvas, performance_now},
-    events::{attach_listeners, focus_after_borrow},
+    events::{apply_focus_move, attach_listeners},
     renderer::PresentOutcome,
     session::SessionState,
 };
@@ -234,13 +234,14 @@ pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
         focus_target
     };
 
+    // Before a fallback replaces the canvas this may focus.
+    apply_focus_move(state, focus_target);
+
     if let Some(scene) = lost_scene
         && recover_with_cpu_fallback(state, scene)
     {
         retry_next_frame = true;
     }
-
-    focus_after_borrow(focus_target);
 
     // Invoke user stats callback AFTER releasing the `SessionState` borrow to
     // prevent RefCell re-entrancy panics if the callback queries `WebSession`.

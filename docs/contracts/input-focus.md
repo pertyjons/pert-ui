@@ -436,8 +436,8 @@ it, and it is dropped after the runtime has shut down, on every path.
 
 These operations flush internally, settling update and layout before they
 return: `flush` and `HostIntegration::flush_windows`; the input entry points
-`key_input`, `command_key_input`, `text_input`, `HostIntegration::text_preedit`
-and `pointer_input`; `focus`
+`key_input`, `command_key_input`, `text_input`, `HostIntegration::text_preedit`,
+`text_input_to`, `text_preedit_to` and `pointer_input`; `focus`
 when it scrolls an ancestor to reveal the target, and `focus_next`; `reveal`,
 `reveal_and_focus` and `reveal_child`; and `invoke_command`, which flushes
 every window before admission. A flush nested in a deferred task delivers no

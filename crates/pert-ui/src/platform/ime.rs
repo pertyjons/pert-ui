@@ -26,11 +26,21 @@ impl NativeIme {
     pub(super) fn wanted(&self) -> bool {
         self.target.is_some()
     }
+    /// Whether the runtime still composes for the tracked recipient. While its
+    /// caret is clipped the runtime reports no state, but delivers to it.
+    fn current(&self, ui: &Runtime) -> bool {
+        self.target.as_ref().is_some_and(|(id, session)| {
+            Self::target(ui).map_or_else(
+                || ui.focused().as_ref() == Some(id),
+                |(current, reported)| current == *id && reported == *session,
+            )
+        })
+    }
     /// Follows the state an event reports without delivering its text. An
     /// event of another recipient or session changes nothing: reconciling
     /// starts that one over.
     pub(super) fn note(&mut self, ui: &Runtime, event: &Ime) {
-        if self.target.is_none() || self.target != Self::target(ui) {
+        if !self.current(ui) {
             return;
         }
         match event {
@@ -51,20 +61,30 @@ impl NativeIme {
         self.note(ui, &event);
         flushed?;
         // Never accept a commit using the previous recipient/session, even if
-        // redraw/about_to_wait has not yet reconciled platform state.
-        if self.target.is_none() || self.target != Self::target(ui) {
+        // redraw/about_to_wait has not yet reconciled platform state: the
+        // runtime compares them once its own flush has settled.
+        let Some((id, session)) = &self.target else {
             return Ok(());
-        }
+        };
         match event {
-            Ime::Disabled => ui.text_preedit(&TextPreedit::new("", None)?)?,
+            // Both end the composition even when its recipient is gone.
+            Ime::Disabled => {
+                self.enabled = false;
+                self.composing = false;
+                ui.text_preedit_to(id, *session, &TextPreedit::new("", None)?)?;
+            }
             Ime::Preedit(text, cursor) if self.enabled => {
                 // winit reports the composition selection as a `(start, end)` pair.
                 let cursor = cursor.map(|(start, end)| start..end);
-                ui.text_preedit(&preedit(text, cursor)?)?;
+                let composing = !text.is_empty();
+                // A refused preedit belongs to a composition that has ended.
+                self.composing =
+                    ui.text_preedit_to(id, *session, &preedit(text, cursor)?)? && composing;
             }
             Ime::Commit(text) if self.enabled => {
+                self.composing = false;
                 if let Some(text) = commit(&text) {
-                    ui.text_input(&text)?;
+                    ui.text_input_to(id, *session, &text)?;
                 }
             }
             _ => {}

@@ -41,8 +41,8 @@ fn discarded_composition_cannot_commit_before_or_after_reconciliation() {
         let expected = value.get().unwrap();
         ime.receive(&mut ui, Ime::Commit("stale".into())).unwrap();
         assert_eq!(value.get().unwrap(), expected);
+        assert!(!ime.composing, "a refused commit ends the composition too");
         assert!(ime.reconcile(&ui));
-        assert!(!ime.composing);
         ime.receive(&mut ui, Ime::Commit("also stale".into()))
             .unwrap();
         assert_eq!(value.get().unwrap(), expected);
@@ -112,4 +112,86 @@ fn invalid_ime_payloads_are_filtered_at_the_adapter() {
     .unwrap();
     ime.receive(&mut ui, Ime::Commit("\u{85}".into())).unwrap();
     assert_eq!(value.get().unwrap(), "aboriginal");
+}
+/// Work queued by the work of the leading flush can still move focus before
+/// the text is delivered; the composition then ends with its own field.
+#[test]
+fn composed_text_never_reaches_a_field_focused_while_it_is_delivered() {
+    for event in [
+        Ime::Commit("stale".into()),
+        Ime::Preedit("stale".into(), None),
+    ] {
+        let mut ui = crate::noto_runtime();
+        ui.set_viewport(Viewport::new(320.0, 100.0, 1.0).unwrap())
+            .unwrap();
+        let texts = [ui.signal(String::new()), ui.signal(String::new())];
+        let field = |key: &'static str, text: &Signal<String>| {
+            Element::new(key, TextField::new(text.clone()))
+        };
+        let root = ui
+            .mount_tree(Element::new(
+                "root",
+                Column::new([field("first", &texts[0]), field("second", &texts[1])]),
+            ))
+            .unwrap();
+        ui.flush(Duration::ZERO).unwrap();
+        let first = ui.find(&root, &["first"]).unwrap().unwrap();
+        let second = ui.find(&root, &["second"]).unwrap().unwrap();
+        ui.focus(&first).unwrap();
+        ui.flush(Duration::ZERO).unwrap();
+        let mut ime = NativeIme::default();
+        assert!(ime.reconcile(&ui));
+        ime.receive(&mut ui, Ime::Enabled).unwrap();
+        let target = second.clone();
+        let _task = ui
+            .defer(move |ui| ui.defer(move |ui| ui.focus(&target)).map(|_| ()))
+            .unwrap();
+        ime.receive(&mut ui, event).unwrap();
+        assert_eq!(ui.focused(), Some(second));
+        assert!(!ime.composing, "a refused composition holds no key text");
+        assert_eq!(texts.each_ref().map(|text| text.get().unwrap()), ["", ""]);
+        assert!(!ui.inspect().components.iter().any(|component| {
+            component.details.properties.get("composing") == Some(&InspectValue::Bool(true))
+        }));
+    }
+}
+/// Ending a composition clears its preedit even while the caret is clipped,
+/// where the field reports no candidate anchor.
+#[test]
+fn a_clipped_caret_does_not_keep_the_composition() {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
+        .unwrap();
+    let text = ui.signal(String::new());
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([
+                Element::new("above", Label::new("Above")),
+                Element::new("field", TextField::new(text)),
+            ]),
+        ))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let field = ui.find(&root, &["field"]).unwrap().unwrap();
+    ui.focus(&field).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let mut ime = NativeIme::default();
+    assert!(ime.reconcile(&ui));
+    ime.receive(&mut ui, Ime::Enabled).unwrap();
+    ime.receive(&mut ui, Ime::Preedit("pending".into(), None))
+        .unwrap();
+    let composing = |ui: &Runtime| {
+        ui.inspect().components.iter().any(|component| {
+            component.details.properties.get("composing") == Some(&InspectValue::Bool(true))
+        })
+    };
+    assert!(composing(&ui));
+    ui.set_viewport(Viewport::new(320.0, 4.0, 1.0).unwrap())
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    assert!(ui.text_input_state().is_none());
+    ime.receive(&mut ui, Ime::Disabled).unwrap();
+    assert!(!composing(&ui));
+    assert!(!ime.composing && !ime.enabled, "key text is admitted again");
 }

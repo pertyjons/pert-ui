@@ -148,10 +148,12 @@ fn hidden_windows_leave_text_commands_undue_until_one_is_shown() -> TestResult {
     HostIntegration::set_window_visible(&mut ui, false)?;
     HostIntegration::flush_windows(&mut ui, TICK)?;
     assert_eq!(HostIntegration::application_deadline(&ui), None);
+    assert_eq!(received.get(), 0);
     HostIntegration::set_window_visible(&mut ui, true)?;
     assert_eq!(HostIntegration::application_deadline(&ui), Some(TICK));
     HostIntegration::flush_windows(&mut ui, TICK * 2)?;
     assert_eq!(HostIntegration::application_deadline(&ui), None);
+    assert_eq!(received.get(), 1);
     Ok(())
 }
 

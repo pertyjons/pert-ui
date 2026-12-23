@@ -26,6 +26,10 @@ history (this file at commit f5fde76).
   retry delay, a popup's dismissing press no longer swallows a later release,
   and reactivating a window skips a control disabled meanwhile.
 
+- Added `HostIntegration::text_input_to` and `text_preedit_to`. The native and web
+  hosts use them, so composed text no longer reaches a field that takes focus
+  while it is delivered.
+
 - Added an animated tube scroller with a rippling reflection to the gallery
   Welcome page and a static title for reduced motion.
 

@@ -18,7 +18,7 @@ use std::{
     time::Duration,
 };
 use wasm_bindgen::closure::Closure;
-use web_sys::{HtmlCanvasElement, HtmlElement};
+use web_sys::HtmlCanvasElement;
 
 /// Active browser session returned by [`WebApp::mount`](crate::WebApp::mount).
 ///
@@ -156,7 +156,7 @@ impl<S> SessionState<S> {
         let _ = self.canvas.style().set_property("cursor", css_cursor(icon));
     }
 
-    pub(crate) fn sync_ime(&mut self) -> Option<HtmlElement> {
+    pub(crate) fn sync_ime(&mut self) -> crate::ime::FocusMove {
         self.ime.reconcile(&mut self.runtime, &self.canvas)
     }
 }

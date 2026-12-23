@@ -4,8 +4,8 @@
 //! [`pert_ui::host::HostIntegration::text_input_state`], moves a visually
 //! hidden `<textarea>` to the caret so browser IME candidate popups anchor at
 //! the right spot, and routes `compositionstart`/`compositionupdate`/
-//! `compositionend` and fallback `input` events into [`Runtime::text_preedit`]
-//! and [`Runtime::text_input`].
+//! `compositionend` and fallback `input` events into
+//! [`HostIntegration::text_preedit_to`] and [`HostIntegration::text_input_to`].
 
 use pert_ui::host::{HostIntegration, Runtime, TextPreedit, WidgetId};
 use pert_ui::{RuntimeError, TextEditError, TextField};
@@ -16,11 +16,29 @@ use web_sys::{HtmlCanvasElement, HtmlTextAreaElement, Window};
 pub(crate) struct WebIme {
     input: Option<HtmlTextAreaElement>,
     target: Option<(WidgetId, u64)>,
+    /// The editor and session the browser's composition started in; `None`
+    /// once the tracked editor changed.
+    composition: Option<(WidgetId, u64)>,
     pub(crate) composing: bool,
+    /// Set while a [`FocusMove::Interrupt`] is being applied.
+    interrupting: bool,
     /// Set when `keydown` already delivered committed text on this turn so a
     /// subsequent DOM `input` event on the hidden `<textarea>` does not insert
     /// the same character twice.
     pub(crate) keydown_delivered_text: bool,
+}
+
+/// The DOM focus change [`WebIme::reconcile`] asks for, made by
+/// `events::apply_focus_move` once no session borrow is held.
+#[must_use = "the browser keeps its old focus and composition until this is applied"]
+pub(crate) enum FocusMove {
+    Keep,
+    Focus(web_sys::HtmlElement),
+    /// End the browser's composition, whose editor is no longer the tracked
+    /// one, by moving focus from the hidden `<textarea>` to the canvas. Until
+    /// [`WebIme::end_interruption`] the session ignores composition and input
+    /// events, which the browser may send while it does so.
+    Interrupt(HtmlCanvasElement, HtmlTextAreaElement),
 }
 
 impl WebIme {
@@ -31,7 +49,9 @@ impl WebIme {
         Self {
             input,
             target: None,
+            composition: None,
             composing: false,
+            interrupting: false,
             keydown_delivered_text: false,
         }
     }
@@ -51,57 +71,72 @@ impl WebIme {
     /// Synchronizes hidden `<textarea>` focus and caret placement with the
     /// runtime's current [`HostIntegration::text_input_state`].
     ///
-    /// Returns a DOM element to focus *outside* any held `RefCell` borrow so
-    /// synchronous DOM focus/blur events cannot re-enter `SessionState`.
+    /// Returns the DOM focus change to make *outside* any held `RefCell` borrow
+    /// so synchronous DOM focus/blur events cannot re-enter `SessionState`.
+    /// It also ends a composition whose editor is no longer the tracked one.
     /// When an editor is active and the browser moved DOM focus onto `canvas`
     /// (for example on a click inside the same editor), focus is returned to
     /// the hidden `<textarea>` even when the editor session did not change.
-    pub(crate) fn reconcile(
-        &mut self,
-        ui: &mut Runtime,
-        canvas: &HtmlCanvasElement,
-    ) -> Option<web_sys::HtmlElement> {
-        let next_target = ui.text_input_state().map(|(id, state)| (id, state.session));
-        let changed = next_target != self.target;
-
+    pub(crate) fn reconcile(&mut self, ui: &mut Runtime, canvas: &HtmlCanvasElement) -> FocusMove {
+        if self.interrupting {
+            return FocusMove::Keep;
+        }
+        let mut target = Self::reported(ui);
+        let changed = target != self.target;
         if changed {
-            if self.composing {
-                self.composing = false;
-                if let Ok(empty) = TextPreedit::new("", None) {
-                    let _ = ui.text_preedit(&empty);
-                }
+            if let Some((id, session)) = self.composition.take()
+                && let Ok(empty) = TextPreedit::new("", None)
+            {
+                // Its flush can move focus once more.
+                let _ = ui.text_preedit_to(&id, session, &empty);
+                target = Self::reported(ui);
             }
+            self.target = target;
+            let composing = std::mem::take(&mut self.composing);
             if let Some(input) = &self.input {
+                // Writing the value can end a composition at once, in an event
+                // this session cannot receive now, so that waits as well.
+                if composing && is_active_element(input) {
+                    self.interrupting = true;
+                    return FocusMove::Interrupt(canvas.clone(), input.clone());
+                }
                 input.set_value("");
             }
-            self.target = next_target;
         }
 
-        if let Some((_, state)) = ui.text_input_state() {
-            if let Some(input) = &self.input {
-                position_textarea(input, canvas, state.caret);
-                // Re-focus the hidden textarea whenever the target changed OR
-                // when DOM focus sits on the canvas (e.g. clicking again inside
-                // an already-focused editor), without stealing focus from
-                // unrelated controls outside the app.
-                if (changed || is_active_element(canvas)) && !is_active_element(input) {
-                    return input.clone().dyn_into::<web_sys::HtmlElement>().ok();
-                }
+        let Some(input) = &self.input else {
+            return FocusMove::Keep;
+        };
+        let element: &web_sys::HtmlElement = if let Some((_, state)) = ui.text_input_state() {
+            position_textarea(input, canvas, state.caret);
+            // Re-focus the hidden textarea whenever the target changed OR
+            // when DOM focus sits on the canvas (e.g. clicking again inside
+            // an already-focused editor), without stealing focus from
+            // unrelated controls outside the app.
+            if is_active_element(input) || !(changed || is_active_element(canvas)) {
+                return FocusMove::Keep;
             }
-        } else if changed
-            && let Some(input) = &self.input
-            && is_active_element(input)
-        {
-            return canvas.clone().dyn_into::<web_sys::HtmlElement>().ok();
-        }
-        None
+            input
+        } else if is_active_element(input) {
+            canvas
+        } else {
+            return FocusMove::Keep;
+        };
+        FocusMove::Focus(element.clone())
     }
 
-    /// Marks the start of an IME composition session.
+    /// Accepts browser events again after a [`FocusMove::Interrupt`]. The
+    /// caller reconciles next, since focus may have moved meanwhile.
+    pub(crate) fn end_interruption(&mut self) {
+        self.interrupting = false;
+        self.composing = false;
+    }
+
+    /// Marks the start of an IME composition session, which belongs to the
+    /// editor tracked now for as long as it lasts.
     pub(crate) fn composition_start(&mut self, ui: &Runtime) {
-        if self.target_matches(ui) {
-            self.composing = true;
-        }
+        self.composing = true;
+        self.composition = self.current_target(ui);
     }
 
     /// Updates the uncommitted IME preedit text in `ui`.
@@ -110,44 +145,48 @@ impl WebIme {
         ui: &mut Runtime,
         data: &str,
     ) -> Result<(), RuntimeError> {
-        if !self.target_matches(ui) {
+        // Empty text does not end it: only `compositionend` does.
+        let Some((id, session)) = &self.composition else {
             return Ok(());
-        }
-        self.composing = !data.is_empty();
-        let preedit = sanitized_preedit(data)?;
-        ui.text_preedit(&preedit)
+        };
+        ui.text_preedit_to(id, *session, &sanitized_preedit(data)?)?;
+        Ok(())
     }
 
-    /// Commits finished IME composition text into `ui`.
+    /// Commits finished IME composition text into the editor it started in,
+    /// and nowhere when that editor has lost focus or cancelled it.
     pub(crate) fn composition_end(
         &mut self,
         ui: &mut Runtime,
         data: &str,
     ) -> Result<(), RuntimeError> {
-        let was_composing = self.composing;
+        if self.interrupting {
+            return Ok(());
+        }
         self.composing = false;
         if let Some(input) = &self.input {
             input.set_value("");
         }
-        if !self.target_matches(ui) {
-            if was_composing && let Ok(empty) = TextPreedit::new("", None) {
-                let _ = ui.text_preedit(&empty);
-            }
+        let Some((id, session)) = self.composition.take() else {
             return Ok(());
-        }
-        if let Ok(empty) = TextPreedit::new("", None) {
-            ui.text_preedit(&empty)?;
-        }
+        };
+        ui.text_preedit_to(&id, session, &TextPreedit::new("", None)?)?;
         if let Some(committed) = sanitized_commit(data) {
-            ui.text_input(&committed)?;
+            ui.text_input_to(&id, session, &committed)?;
         }
         Ok(())
     }
 
     /// Handles fallback `input` events from mobile virtual keyboards or voice
-    /// dictation when `keydown` did not already insert the text.
-    pub(crate) fn fallback_input(&mut self, ui: &mut Runtime) -> Result<(), RuntimeError> {
-        if self.composing {
+    /// dictation when `keydown` did not already insert the text. Some browsers
+    /// report a composition's text once more after its end; `composed` marks
+    /// that event, whose text `composition_end` has already handled.
+    pub(crate) fn fallback_input(
+        &mut self,
+        ui: &mut Runtime,
+        composed: bool,
+    ) -> Result<(), RuntimeError> {
+        if self.composing || self.interrupting {
             return Ok(());
         }
         let value = match &self.input {
@@ -158,15 +197,18 @@ impl WebIme {
             }
             None => return Ok(()),
         };
+        if composed {
+            return Ok(());
+        }
         if self.keydown_delivered_text {
             self.keydown_delivered_text = false;
             return Ok(());
         }
-        if !self.target_matches(ui) {
+        let Some((id, session)) = self.current_target(ui) else {
             return Ok(());
-        }
+        };
         if let Some(committed) = sanitized_commit(&value) {
-            ui.text_input(&committed)?;
+            ui.text_input_to(&id, session, &committed)?;
         }
         Ok(())
     }
@@ -174,6 +216,7 @@ impl WebIme {
     /// Cancels any active composition state (for example on blur).
     pub(crate) fn reset(&mut self) {
         self.composing = false;
+        self.composition = None;
         self.keydown_delivered_text = false;
         if let Some(input) = &self.input {
             input.set_value("");
@@ -187,9 +230,15 @@ impl WebIme {
         }
     }
 
-    fn target_matches(&self, ui: &Runtime) -> bool {
-        let current = ui.text_input_state().map(|(id, state)| (id, state.session));
-        self.target.is_some() && self.target == current
+    /// The tracked editor and session while the runtime still reports them.
+    fn current_target(&self, ui: &Runtime) -> Option<(WidgetId, u64)> {
+        self.target
+            .clone()
+            .filter(|_| self.target == Self::reported(ui))
+    }
+
+    fn reported(ui: &Runtime) -> Option<(WidgetId, u64)> {
+        ui.text_input_state().map(|(id, state)| (id, state.session))
     }
 }
 

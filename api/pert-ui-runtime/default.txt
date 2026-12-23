@@ -5512,7 +5512,9 @@ pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::re
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
+pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_preedit_to(&mut self, &pert_ui_runtime::WidgetId, u64, &pert_ui_runtime::TextPreedit) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 impl pert_ui_scene::error::CaptureHost for pert_ui_runtime::Runtime
 pub type pert_ui_runtime::Runtime::Error = pert_ui_runtime::CaptureError
 pub type pert_ui_runtime::Runtime::Job = pert_ui_runtime::CaptureJob
@@ -5623,7 +5625,9 @@ pub fn pert_ui_runtime::host::HostIntegration::set_window_visible(&mut self, boo
 pub fn pert_ui_runtime::host::HostIntegration::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
+pub fn pert_ui_runtime::host::HostIntegration::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::HostIntegration::text_preedit_to(&mut self, &pert_ui_runtime::WidgetId, u64, &pert_ui_runtime::TextPreedit) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::host::HostIntegration for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::application_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::cancel_input(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -5657,7 +5661,9 @@ pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::re
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
+pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_preedit_to(&mut self, &pert_ui_runtime::WidgetId, u64, &pert_ui_runtime::TextPreedit) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub mod pert_ui_runtime::inspection
 pub use pert_ui_runtime::inspection::FrameError
 pub use pert_ui_runtime::inspection::FrameImage
@@ -9628,7 +9634,9 @@ pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::re
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
+pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_preedit_to(&mut self, &pert_ui_runtime::WidgetId, u64, &pert_ui_runtime::TextPreedit) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 impl pert_ui_scene::error::CaptureHost for pert_ui_runtime::Runtime
 pub type pert_ui_runtime::Runtime::Error = pert_ui_runtime::CaptureError
 pub type pert_ui_runtime::Runtime::Job = pert_ui_runtime::CaptureJob
@@ -11150,7 +11158,9 @@ pub fn pert_ui_runtime::testing::HostIntegration::set_window_visible(&mut self, 
 pub fn pert_ui_runtime::testing::HostIntegration::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
+pub fn pert_ui_runtime::testing::HostIntegration::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::testing::HostIntegration::text_preedit_to(&mut self, &pert_ui_runtime::WidgetId, u64, &pert_ui_runtime::TextPreedit) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::host::HostIntegration for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::application_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::cancel_input(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -11184,7 +11194,9 @@ pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::re
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
+pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_preedit_to(&mut self, &pert_ui_runtime::WidgetId, u64, &pert_ui_runtime::TextPreedit) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub mod pert_ui_runtime::windowing
 pub use pert_ui_runtime::windowing::NormalizedValue
 pub use pert_ui_runtime::windowing::Rect
@@ -18018,7 +18030,9 @@ pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::re
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
+pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_preedit_to(&mut self, &pert_ui_runtime::WidgetId, u64, &pert_ui_runtime::TextPreedit) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 impl pert_ui_scene::error::CaptureHost for pert_ui_runtime::Runtime
 pub type pert_ui_runtime::Runtime::Error = pert_ui_runtime::CaptureError
 pub type pert_ui_runtime::Runtime::Job = pert_ui_runtime::CaptureJob
