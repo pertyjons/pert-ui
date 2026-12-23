@@ -279,6 +279,11 @@ fn fills(ui: &mut Runtime) -> Vec<(Rect, Color)> {
         .iter()
         .filter_map(|command| match command {
             DrawCommand::FillRect { rect, color } => Some((*rect, *color)),
+            // The swatch's own color fills its rounded silhouette.
+            DrawCommand::DrawShape { .. } => Some((
+                support::extent(command)?,
+                *support::paints(command).first()?,
+            )),
             _ => None,
         })
         .collect()
@@ -354,6 +359,18 @@ fn only_a_translucent_color_draws_the_checkerboard() {
             .count()
             == checker.len()
     );
+    // Both lie in one rounded clip, so the edge is covered once.
+    let scene = ui.paint().unwrap();
+    let mut layer = scene
+        .commands()
+        .iter()
+        .skip_while(|command| !matches!(command, DrawCommand::PushLayer { clip: Some(_), .. }))
+        .skip(1)
+        .take_while(|command| !matches!(command, DrawCommand::PopLayer));
+    assert!(layer.any(|command| matches!(
+        command,
+        DrawCommand::FillRect { color, .. } if *color == translucent
+    )));
 }
 
 #[test]

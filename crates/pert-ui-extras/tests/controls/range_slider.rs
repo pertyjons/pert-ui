@@ -687,3 +687,141 @@ fn on_change_follows_redescription_and_does_not_replay_errors()
     assert_eq!(calls.get()?, 2);
     Ok(())
 }
+
+#[test]
+fn a_read_only_interval_keeps_focus_and_refuses_edits_until_it_is_editable_again() {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(240., 48., 1.).unwrap())
+        .unwrap();
+    let start = prices(20, 60);
+    let value = ui.signal(start);
+    let editable = ui.signal(true);
+    let name = ui.signal(String::from("Prices"));
+    let slider = RangeSlider::new(&ui, &value, &name)
+        .unwrap()
+        .editable(&editable);
+    let root = ui.mount_tree(slider.key("range")).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let state = |ui: &Runtime| {
+        let snapshot = ui.inspect();
+        let semantics = snapshot.components[0].details.semantics.clone().unwrap();
+        (semantics.name, semantics.read_only, semantics.disabled)
+    };
+    assert_eq!(state(&ui), (Some("Prices".into()), false, false));
+
+    // Revocation during a drag writes nothing.
+    let mut driver = Driver::new(&mut ui);
+    let press = PointerKind::Press(PointerButton::Primary);
+    driver
+        .pointer(Point::new(60., 24.).unwrap(), press)
+        .unwrap();
+    driver
+        .pointer(Point::new(90., 24.).unwrap(), PointerKind::Move)
+        .unwrap();
+    editable.set(false).unwrap();
+    name.set("Costs".into()).unwrap();
+    driver.settle().unwrap();
+    driver
+        .pointer(
+            Point::new(90., 24.).unwrap(),
+            PointerKind::Release(PointerButton::Primary),
+        )
+        .unwrap();
+    assert_eq!(value.get().unwrap(), start);
+    assert_eq!(state(&ui), (Some("Costs".into()), true, false));
+
+    // It stays a Tab stop, and its keys change nothing.
+    ui.focus(&root).unwrap();
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Release)
+        .unwrap();
+    assert_eq!(value.get().unwrap(), start);
+    editable.set(true).unwrap();
+    ui.flush(Duration::from_millis(100)).unwrap();
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
+    assert_ne!(value.get().unwrap(), start);
+
+    // A bound name that reads blank keeps the last one and fails the update.
+    name.set("  ".into()).unwrap();
+    assert!(ui.flush(Duration::from_millis(200)).is_err());
+    assert_eq!(state(&ui).0.as_deref(), Some("Costs"));
+}
+
+#[test]
+fn a_fixed_denial_ends_a_drag_and_a_new_name_binding_keeps_the_last_name() {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(240., 48., 1.).unwrap())
+        .unwrap();
+    let start = prices(20, 60);
+    let value = ui.signal(start);
+    let describe =
+        |ui: &Runtime, name: pert_ui::TextSource| RangeSlider::new(ui, &value, name).unwrap();
+    let root = ui
+        .mount_tree(Column::new([describe(&ui, "Prices".into()).key("range")]).key("root"))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let at = |x| Point::new(x, 12.).unwrap();
+    let mut driver = Driver::new(&mut ui);
+    driver
+        .pointer(at(60.), PointerKind::Press(PointerButton::Primary))
+        .unwrap();
+    driver.pointer(at(90.), PointerKind::Move).unwrap();
+
+    // Denied and allowed again before any flush.
+    let denied = describe(&ui, "Prices".into()).read_only().key("range");
+    ui.reconcile_children(&root, vec![denied]).unwrap();
+    let allowed = describe(&ui, "Prices".into()).key("range");
+    ui.reconcile_children(&root, vec![allowed]).unwrap();
+    ui.flush(ui.now()).unwrap();
+    Driver::new(&mut ui)
+        .pointer(at(90.), PointerKind::Release(PointerButton::Primary))
+        .unwrap();
+    assert_eq!(value.get().unwrap(), start);
+
+    let blank = ui.signal(String::from(" "));
+    let renamed = describe(&ui, (&blank).into()).key("range");
+    ui.reconcile_children(&root, vec![renamed]).unwrap();
+    assert!(ui.flush(ui.now()).is_err());
+    let snapshot = ui.inspect();
+    let slider = snapshot
+        .components
+        .iter()
+        .find(|component| component.key == "range")
+        .unwrap();
+    let semantics = slider.details.semantics.as_ref().unwrap();
+    assert_eq!(semantics.name.as_deref(), Some("Prices"));
+}
+
+#[test]
+fn a_refused_name_does_not_postpone_the_end_of_a_denied_drag() {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(240., 48., 1.).unwrap())
+        .unwrap();
+    let start = prices(20, 60);
+    let value = ui.signal(start);
+    let name = ui.signal(String::from("Prices"));
+    let editable = ui.signal(true);
+    let slider = RangeSlider::new(&ui, &value, &name)
+        .unwrap()
+        .editable(&editable);
+    ui.mount_tree(Column::new([slider.key("range")]).key("root"))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let at = |x| Point::new(x, 12.).unwrap();
+    let mut driver = Driver::new(&mut ui);
+    driver
+        .pointer(at(60.), PointerKind::Press(PointerButton::Primary))
+        .unwrap();
+    driver.pointer(at(90.), PointerKind::Move).unwrap();
+
+    name.set(String::from(" ")).unwrap();
+    editable.set(false).unwrap();
+    assert!(ui.flush(ui.now()).is_err());
+    name.set(String::from("Prices")).unwrap();
+    editable.set(true).unwrap();
+    ui.flush(ui.now()).unwrap();
+    Driver::new(&mut ui)
+        .pointer(at(90.), PointerKind::Release(PointerButton::Primary))
+        .unwrap();
+    assert_eq!(value.get().unwrap(), start);
+}

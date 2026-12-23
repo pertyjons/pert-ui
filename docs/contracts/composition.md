@@ -208,6 +208,8 @@ clearance along their travel even at rest,
 keeping the same centers, drag span and picking geometry. Constrained
 tracks retain at least half the thumb length. A segmented control outlines
 the active segment, rounding only the corners on the outside of the group.
+While the group is read-only or disabled it takes the outlined frame of an
+inactive Select, and only a disabled group mutes its text.
 
 Toolbar separators appear once between visible groups on the same
 surface and follow their preceding group. Menu check and radio marks
@@ -470,10 +472,12 @@ Checkbox, Toggle, InlineToggle, RadioGroup, SegmentedControl, InlineChoice,
 Select, InlineSelect, Slider, DragControl, Knob, Fader and InlineSlider follow this, and report
 `enabled` and `read_only` properties as editors do.
 
-Slider, InlineSlider, DragControl, Knob and Fader also accept an
+Slider, InlineSlider, DragControl, Knob, Fader and RangeSlider also accept an
 `editable` permission, with `read_only()` as the fixed denial. A monitor
 can share an editable parameter, including previews and cancellations,
-without another parameter or synchronization callback. Denial cancels
+without another parameter or synchronization callback. During a
+pointer drag a RangeSlider writes its signal only on release, so a monitor
+sharing that signal shows the last committed interval until then. Denial cancels
 only this control's gesture or typed draft. A fixed denial applies during
 redescription and a bound denial at update. Neither overrides availability,
 the parameter specification or host authority.
@@ -492,8 +496,8 @@ redescription cancels at once. An open dropdown list stays open under the
 denial, as described for a value that becomes read-only below. MultiSelect
 takes the same permission with one difference that follows from its popup
 being where the options are read: a read-only MultiSelect still opens, its
-search still filters, its rows are disabled and its chips show values
-without removal, and closing it while denied discards an `OnClose` draft.
+search still filters, its rows are disabled, its trigger takes a read-only
+Select's outlined frame and its chips show values without removal, and closing it while denied discards an `OnClose` draft.
 Its rows and chips are a composite's parts: they observe a changed
 permission at update, not in the redescription itself.
 Slider, DragControl, Knob and Fader bind parameters, whose specification carries read-only.
@@ -694,6 +698,9 @@ Keep raw tabs and root surfaces flush for full-width views. A toolbar or
 row in a column gets its separation from the parent’s `ItemGap`. A resizable
 region already has a divider. Use `SectionGap` between distinct sections and
 `GroupPadding` inside a group. Avoid adding child margins to those gaps.
+
+An expanded Collapsible or Accordion section places its content an `ItemGap`
+below the header.
 
 A transparent `Container::new` leaves child geometry unchanged. Controls
 own their internal padding. For custom content `Container::control` uses

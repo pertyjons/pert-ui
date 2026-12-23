@@ -898,6 +898,9 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
         let total = segments.last().map_or(0.0, |(x, w)| x + w);
         let group = Rect::new(0.0, 0.0, total, height)?;
         let shape = rounded(p.metric(MetricRole::CornerRadius))?;
+        // A read-only or disabled group takes the outlined frame of an
+        // inactive Select; only the disabled one's text is muted.
+        let inactive = !self.focusable() || !self.editable;
         for (index, (choice, text)) in self
             .choices
             .iter()
@@ -921,10 +924,20 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
                         ColorRole::TabSelected
                     } else if enabled && self.hovered.as_ref() == Some(&choice.value) {
                         ColorRole::SurfaceHover
+                    } else if inactive {
+                        ColorRole::Surface
                     } else {
                         ColorRole::Tab
                     }),
                 )?;
+                if inactive {
+                    p.stroke_shape(
+                        group,
+                        shape,
+                        Length::new(p.metric(MetricRole::BorderWidth))?,
+                        p.color(ColorRole::Outline),
+                    )?;
+                }
                 if index > 0 {
                     p.with_clip(Rect::new(x, 0.0, border, height)?, |p| {
                         p.fill_shape(group, shape, p.color(ColorRole::Outline))

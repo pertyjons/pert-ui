@@ -7,6 +7,22 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Made the look and API of the controls more consistent:
+  - A read-only `MultiSelect`, and a read-only or disabled `SegmentedControl` or
+    `InlineChoice`, take the outlined frame of an inactive `Select`.
+  - The chevron of a wide `Select` stays at the trailing edge, the remove mark of
+    a `Chip` is centered, a unit no longer touches the step buttons of a number
+    field, `ColorSwatch` has rounded corners, and the margin of `QuickPick` and
+    `CommandPalette` matches other popups.
+  - Expanded `Collapsible` and `Accordion` content starts a `MetricRole::ItemGap`
+    below its header; remove a gap the content added itself.
+  - Added `RangeSlider::editable`, `RangeSlider::read_only` and
+    `HistoryButtons::disabled`. `RangeSlider::new` takes its name as a
+    `TextSource` and its signal by value or reference.
+  - **Breaking:** `RangeSlider::new` no longer takes every `Into<String>` name;
+    pass a `Cow<str>` as `name.into_owned()`.
+  - **Breaking:** `LevelMeter::color` and `Trace::color` → `color_role`.
+
 - Added optional presentation icons across pickers, commands, history lists,
   document completions, property grids, toasts and inline readouts:
   `Runtime::set_command_icon`, `Runtime::command_icon`, `CommandEntry::icon`,

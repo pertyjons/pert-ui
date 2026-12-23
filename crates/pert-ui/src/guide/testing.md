@@ -15,7 +15,7 @@ fontless environments. [`Runtime::with_fonts`] takes a [`FontSource`]
 explicitly so tests stay reproducible everywhere: use `FontSource::none()` when
 a test never lays out text, or pin deterministic font bytes with
 `FontSource::fixed(...)` (and `App::fonts(...)` for [`HeadlessApp`]). The
-examples below add `pert-ui-noto = "0.3.203"` under `[dev-dependencies]` in
+examples below add `pert-ui-noto = "0.3.204"` under `[dev-dependencies]` in
 `Cargo.toml` for deterministic Noto Sans and Noto Sans Mono bytes.
 
 [`testing`](crate::testing) holds [`Driver`](crate::testing::Driver), which

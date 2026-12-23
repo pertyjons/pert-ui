@@ -4,11 +4,11 @@ use crate::*;
 use std::cell::RefCell;
 
 type RemoveFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
-/// The label layout, and the remove icon layout with its button area.
+/// The label layout, and the area of the remove button and its icon.
 struct Prepared {
     label: TextLayout,
     label_clip: Rect,
-    close: Option<(TextLayout, Rect)>,
+    close: Option<Rect>,
     remove_hit: Option<Rect>,
 }
 
@@ -315,17 +315,11 @@ impl Component for Chip {
         }
         let m = cx.measurement();
         let label = m.rich_text(&self.display_content(), None, TextStyle::Body)?;
-        let close = match self.remove_rect(size, m) {
-            Some(rect) => Some((
-                m.rich_text(&RichText::new().icon(Icon::Close), None, TextStyle::Body)?,
-                rect,
-            )),
-            None => None,
-        };
+        let close = self.remove_rect(size, m);
         // Keep the original trailing click area when focus clearance moves the icon inward.
         let remove_hit = close
             .as_ref()
-            .map(|(_, icon)| {
+            .map(|icon| {
                 let right = (size.width() - m.metric(MetricRole::ControlPaddingX) / 2.)
                     .max(icon.x() + icon.width());
                 Rect::new(icon.x(), icon.y(), right - icon.x(), icon.height())
@@ -334,7 +328,7 @@ impl Component for Chip {
         let left = self.leading_padding(m).min(size.width());
         let right = close
             .as_ref()
-            .map_or(size.width() - left, |(_, rect)| {
+            .map_or(size.width() - left, |rect| {
                 rect.x() - m.metric(MetricRole::IconGap)
             })
             .max(left)
@@ -455,8 +449,7 @@ impl Component for Chip {
                 foreground,
             )
         })?;
-        if let Some((close, button)) = &prepared.close {
-            let button = *button;
+        if let Some(button) = prepared.close {
             if self.hovered_remove || self.pressed {
                 let role = if self.pressed {
                     ColorRole::ButtonPressed
@@ -474,16 +467,7 @@ impl Component for Chip {
             } else {
                 foreground
             };
-            painter.with_clip(button, |painter| {
-                close.paint(
-                    painter,
-                    crate::Point::new(
-                        button.x() + centered(button.width(), close.size().width()),
-                        button.y() + centered(button.height(), close.size().height()),
-                    )?,
-                    color,
-                )
-            })?;
+            painter.icon(Icon::Close, button, color)?;
         }
         Ok(())
     }

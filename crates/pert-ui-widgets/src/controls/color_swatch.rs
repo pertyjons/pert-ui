@@ -71,7 +71,8 @@ pub(crate) fn paint_checkerboard(painter: &mut Painter, rect: Rect) -> Result<()
 /// `background` the linear channels.
 ///
 /// Default size is a square of the theme's `MetricRole::ControlHeight`; a
-/// parent may allocate more or less. Translucent colors show the fixed neutral
+/// parent may allocate more or less. Its corners follow
+/// `MetricRole::CornerRadius`, as other controls' do. Translucent colors show the fixed neutral
 /// checkerboard beneath them, in cells half `MetricRole::IconSize` wide; opaque
 /// colors draw no checkerboard. The color itself is drawn unchanged when the
 /// swatch is disabled, and only its outline turns muted.
@@ -326,15 +327,22 @@ impl Component for ColorSwatch {
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         let rect = Rect::from_size(size);
+        let shape = crate::shared::chrome::rounded(painter.metric(MetricRole::CornerRadius))?;
         if self.color.alpha() < 1.0 {
-            paint_checkerboard(painter, rect)?;
-        }
-        if self.color.alpha() > 0.0 {
-            painter.fill_rect(rect, self.color);
+            // One clip around both, so the edge is covered once.
+            painter.with_shape_clip(rect, shape, |painter| -> Result<(), DrawError> {
+                paint_checkerboard(painter, rect)?;
+                if self.color.alpha() > 0.0 {
+                    painter.fill_rect(rect, self.color);
+                }
+                Ok(())
+            })?;
+        } else {
+            painter.fill_shape(rect, shape, self.color)?;
         }
         if self.input.focused() && self.interactive() {
             // Focus replaces the resting outline over any application color.
-            painter.focus_ring(rect, Shape::RECTANGLE)?;
+            painter.focus_ring(rect, shape)?;
         } else {
             let role = if self.input.pressed() {
                 ColorRole::ButtonPressed
@@ -347,7 +355,7 @@ impl Component for ColorSwatch {
             };
             painter.stroke_shape(
                 rect,
-                Shape::RECTANGLE,
+                shape,
                 Length::new(painter.metric(MetricRole::BorderWidth))?,
                 painter.color(role),
             )?;

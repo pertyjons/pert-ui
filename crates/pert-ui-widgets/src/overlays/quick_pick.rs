@@ -1619,11 +1619,12 @@ impl Component for PickContent {
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        let pad = cx.metric(MetricRole::ItemGap);
+        let pad = cx.metric(MetricRole::ControlPaddingX);
+        let gap = cx.metric(MetricRole::ItemGap);
         let width = a.width().unwrap_or(QuickPick::DEFAULT_WIDTH.get());
         let inner = (width - 2.0 * pad).max(0.0);
         let free = Constraints::new(Some(inner), None)?;
-        let mut height = pad;
+        let mut height = 2.0 * pad + gap * cx.len().saturating_sub(1) as f32;
         let last = cx.len().saturating_sub(1);
         for index in 0..cx.len() {
             let child = if index == last && !self.shared.view.borrow().ranked.is_empty() {
@@ -1631,12 +1632,13 @@ impl Component for PickContent {
             } else {
                 cx.measure(index, free)?.height()
             };
-            height += child + pad;
+            height += child;
         }
         fit(a, Size::new(width, height)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let pad = cx.measurement().metric(MetricRole::ItemGap);
+        let pad = cx.measurement().metric(MetricRole::ControlPaddingX);
+        let gap = cx.measurement().metric(MetricRole::ItemGap);
         let inner = (size.width() - 2.0 * pad).max(0.0);
         let free = Constraints::new(Some(inner), None)?;
         let mut y = pad;
@@ -1649,7 +1651,7 @@ impl Component for PickContent {
                 cx.measure(index, free)?.height()
             };
             cx.place(index, rect(pad, y, inner, height)?)?;
-            y += height + pad;
+            y += height + gap;
         }
         Ok(())
     }

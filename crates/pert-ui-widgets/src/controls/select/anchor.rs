@@ -56,9 +56,9 @@ pub(super) struct SelectAnchor<T> {
     pub(crate) prepared: RefCell<Option<TextLayout>>,
     /// The shown value with its trailing chevron.
     pub(crate) text: RichText,
-    /// The shown value alone, prepared on its own when a framed anchor is
-    /// too narrow for `text` and paints its chevron apart, so a caption of
-    /// several lines cannot bring a second chevron into view.
+    /// The shown value alone. A framed anchor paints it apart from its
+    /// chevron at every width, so a caption of several lines cannot bring a
+    /// second chevron into view.
     pub(crate) shown: RichText,
     /// The bound value as last presented. A failed update keeps it, so
     /// inspection reports the selection the anchor shows rather than a value
@@ -74,11 +74,18 @@ pub(super) struct SelectAnchor<T> {
     /// installed string table's [`StringRole::SelectPlaceholder`](crate::StringRole::SelectPlaceholder).
     pub(crate) placeholder: TextSource,
     pub(crate) caption: RefCell<Option<TextLayout>>,
-    /// Prepared trailing chevron used when a framed anchor is narrower than
-    /// its full caption.
+    /// Prepared chevron that a framed anchor paints at its trailing edge.
     pub(crate) chevron: RefCell<Option<TextLayout>>,
     /// The colors the last paint used, which inspection reports.
     pub(crate) painted: RefCell<Option<crate::shared::chrome::Painted>>,
+}
+/// The chevron a framed anchor paints at its trailing edge.
+fn chevron(cx: &MeasureContext<'_>) -> Result<TextLayout, RuntimeError> {
+    cx.rich_text(
+        &RichText::new().icon(Icon::ChevronDown),
+        None,
+        TextStyle::Body,
+    )
 }
 impl<T: Clone + Eq + 'static> SelectAnchor<T> {
     /// Whether the user may open the list and choose.
@@ -340,36 +347,33 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
                 control.height(line.height()),
             )?);
         }
-        let t = cx.rich_text(&self.text, None, TextStyle::Body)?.size();
+        // The caption and the chevron at the trailing edge, as they are placed.
+        let caption = cx.rich_text(&self.shown, None, TextStyle::Body)?.size();
+        let chevron = chevron(cx)?.size();
         Ok(Size::new(
-            (t.width() + 2.0 * cx.metric(MetricRole::ControlPaddingX))
-                .max(cx.metric(MetricRole::ControlWidth)),
-            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(t.height()),
+            (caption.width()
+                + cx.metric(MetricRole::IconGap)
+                + chevron.width()
+                + 2.0 * cx.metric(MetricRole::ControlPaddingX))
+            .max(cx.metric(MetricRole::ControlWidth)),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed)
+                .height(caption.height().max(chevron.height())),
         )?)
     }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
             return Err(LayoutError::InvalidChild.into());
         }
-        let mut prepared = cx
-            .measurement()
-            .rich_text(&self.text, None, TextStyle::Body)?;
-        let inner = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).content_rect(s)?;
-        *self.chevron.borrow_mut() = if !self.inline && prepared.size().width() > inner.width() {
-            // The chevron is painted apart at the trailing edge, so the
-            // caption is prepared without its own.
-            prepared = cx
-                .measurement()
-                .rich_text(&self.shown, None, TextStyle::Body)?;
-            Some(cx.measurement().rich_text(
-                &RichText::new().icon(Icon::ChevronDown),
-                None,
-                TextStyle::Body,
-            )?)
-        } else {
+        // A framed anchor paints its chevron apart at the trailing edge, so
+        // its caption is prepared without one.
+        let text = if self.inline { &self.text } else { &self.shown };
+        *self.prepared.borrow_mut() =
+            Some(cx.measurement().rich_text(text, None, TextStyle::Body)?);
+        *self.chevron.borrow_mut() = if self.inline {
             None
+        } else {
+            Some(chevron(cx.measurement())?)
         };
-        *self.prepared.borrow_mut() = Some(prepared);
         *self.caption.borrow_mut() = if self.inline && !self.label.text().is_empty() {
             Some(
                 cx.measurement()
@@ -541,42 +545,33 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             });
             let inner = crate::ControlBox::new(p, crate::ControlBoxKind::Framed).content_rect(s)?;
             let clip = Rect::new(inner.x(), 0.0, inner.width(), s.height())?;
-            if let Some(chevron) = self.chevron.borrow().as_ref() {
-                if clip.width() > 0.0 {
-                    // Keep the trailing chevron visible at narrow widths and
-                    // clip the caption before it, matching MultiSelect.
-                    let chevron_x =
-                        (clip.x() + clip.width() - chevron.size().width()).max(clip.x());
-                    let text_w = (chevron_x - p.metric(MetricRole::IconGap) - clip.x()).max(0.0);
-                    if text_w > 0.0 {
-                        let area = Rect::new(clip.x(), 0.0, text_w, s.height())?;
-                        p.with_clip(area, |p| {
-                            text.paint(
-                                p,
-                                crate::Point::new(
-                                    clip.x(),
-                                    centered(s.height(), text.size().height()),
-                                )?,
-                                foreground,
-                            )
-                        })?;
-                    }
-                    p.with_clip(clip, |p| {
-                        chevron.paint(
+            if let Some(chevron) = self.chevron.borrow().as_ref()
+                && clip.width() > 0.0
+            {
+                // The chevron keeps the trailing edge at every width and the
+                // caption is clipped before it, matching MultiSelect.
+                let chevron_x = (clip.x() + clip.width() - chevron.size().width()).max(clip.x());
+                let text_w = (chevron_x - p.metric(MetricRole::IconGap) - clip.x()).max(0.0);
+                if text_w > 0.0 {
+                    let area = Rect::new(clip.x(), 0.0, text_w, s.height())?;
+                    p.with_clip(area, |p| {
+                        text.paint(
                             p,
                             crate::Point::new(
-                                chevron_x,
-                                centered(s.height(), chevron.size().height()),
+                                clip.x(),
+                                centered(s.height(), text.size().height()),
                             )?,
                             foreground,
                         )
                     })?;
                 }
-            } else {
                 p.with_clip(clip, |p| {
-                    text.paint(
+                    chevron.paint(
                         p,
-                        crate::Point::new(clip.x(), centered(s.height(), text.size().height()))?,
+                        crate::Point::new(
+                            chevron_x,
+                            centered(s.height(), chevron.size().height()),
+                        )?,
                         foreground,
                     )
                 })?;

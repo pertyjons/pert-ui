@@ -94,10 +94,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             hovered_button: None,
         }
     }
-    /// Trailing space reserved for the step buttons, including their gap.
+    /// Trailing space reserved for the step buttons, including the gap between
+    /// them and the one before them.
     fn stepper_width(&self, cx: &MeasureContext<'_>) -> f32 {
         if self.stepper {
-            2.0 * cx.metric(MetricRole::IconSize) + cx.metric(MetricRole::IconGap)
+            2.0 * (cx.metric(MetricRole::IconSize) + cx.metric(MetricRole::IconGap))
         } else {
             0.0
         }

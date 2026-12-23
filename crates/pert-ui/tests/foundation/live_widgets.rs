@@ -451,7 +451,7 @@ fn a_redescribed_trace_draws_its_points_on_the_new_scale_in_the_new_color() {
         Element::new(
             "trace",
             Trace::new(source, scale)
-                .color(ColorRole::Secondary)
+                .color_role(ColorRole::Secondary)
                 .running_signal(paused.read_only()),
         ),
     );

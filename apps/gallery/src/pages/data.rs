@@ -542,11 +542,15 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
     .cell_text(|track, column| Some(track.column(column).to_owned()));
     let key = |track: &Soundtrack| track.key.to_owned();
     let choices = soundtracks.list_rows(key, |track| {
-        Row::new([Label::new(format!("{} · {}", track.game, track.platform))
-            .overflow(TextOverflow::Ellipsis)
-            .key("title")
-            .with_grow(1)])
-        .align(Align::Center)
+        // Centered and padded as the table's cells beside it are.
+        Container::new(
+            Column::new([Label::new(format!("{} · {}", track.game, track.platform))
+                .overflow(TextOverflow::Ellipsis)
+                .key("title")])
+            .justify(Justify::Center)
+            .key("center"),
+        )
+        .padding_x(MetricRole::ControlPaddingX)
     });
     let simple = ListSelection::new(ui, SelectionMode::Single);
     simple.set_active(Some("karate".into()))?;
@@ -605,10 +609,11 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                             .with_grow(2),
                         Column::new([
                             Container::new(
-                                Row::new([label("caption", "Original order")])
-                                    .align(Align::Center)
+                                Column::new([label("caption", "Original order")])
+                                    .justify(Justify::Center)
                                     .key("order"),
                             )
+                            .padding_x(MetricRole::ControlPaddingX)
                             .preferred_size(Size::from([120, 32]))
                             .key("heading"),
                             list.key("short-list")

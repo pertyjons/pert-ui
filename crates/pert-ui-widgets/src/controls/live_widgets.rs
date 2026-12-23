@@ -79,7 +79,7 @@ fn leaf(cx: &ArrangeContext<'_>) -> Result<(), RuntimeError> {
 ///
 /// The bar is [`MetricRole::MeterThickness`] across its axis, three themed
 /// ControlWidths long by preference along it, and fills the length it is given.
-/// Track in Outline, level in Primary unless [`color`](Self::color) says
+/// Track in Outline, level in Primary unless [`color_role`](Self::color_role) says
 /// otherwise, marker in OnSurface. A partial level leaves an unpainted gap of
 /// half the bar's thickness before the remaining track; the gap shrinks to
 /// half the remainder near full scale, so some track stays visible. It is not
@@ -158,7 +158,7 @@ impl LevelMeter {
         self
     }
     /// Chooses the role the level is drawn in. The track and marker keep theirs.
-    pub fn color(mut self, role: ColorRole) -> Self {
+    pub fn color_role(mut self, role: ColorRole) -> Self {
         self.color = role;
         self
     }
@@ -428,7 +428,7 @@ impl Component for LevelMeter {
 /// copies the window's values into a buffer it reuses, so a steady stream
 /// allocates nothing after the first full window.
 ///
-/// The trace draws only the line, in Primary unless [`color`](Self::color) says
+/// The trace draws only the line, in Primary unless [`color_role`](Self::color_role) says
 /// otherwise, and Muted once the source's endpoint is dropped; a stale but
 /// connected source keeps its normal role, as for [`LevelMeter`]. Put a background
 /// or a grid in a sibling beneath it: a separately retained sibling is not
@@ -494,7 +494,7 @@ impl Trace {
         }
     }
     /// Chooses the role the line is drawn in.
-    pub fn color(mut self, role: ColorRole) -> Self {
+    pub fn color_role(mut self, role: ColorRole) -> Self {
         self.color = role;
         self
     }

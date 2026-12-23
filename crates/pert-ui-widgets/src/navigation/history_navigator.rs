@@ -526,6 +526,11 @@ impl<T: Clone + Eq + 'static> HistoryButtons<T> {
         self.enabled = self.enabled.and(enabled);
         self
     }
+    /// Leaves the side buttons to the content and its ancestors: `enabled(false)`.
+    /// A later permission cannot lift it.
+    pub fn disabled(self) -> Self {
+        self.enabled(false)
+    }
 }
 
 impl<T: Clone + Eq + 'static> Component for HistoryButtons<T> {

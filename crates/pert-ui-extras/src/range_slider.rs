@@ -309,9 +309,13 @@ type RangeFormat = Box<dyn Fn(&SliderRange) -> String>;
 #[must_use]
 pub struct RangeSlider {
     source: Signal<SliderRange>,
-    name: String,
+    name: TextSource,
+    /// The name as last read.
+    shown_name: String,
     permission: Permission,
     enabled: bool,
+    editability: Permission,
+    editable: bool,
     focused: bool,
     hovered: bool,
     track: Cell<Track>,
@@ -322,6 +326,8 @@ pub struct RangeSlider {
     tip: DragTooltip,
     format: Option<RangeFormat>,
     on_change: Option<RangeChange>,
+    /// The next update cancels a drag begun before: its binding was replaced
+    /// or a description denied it.
     rebound: bool,
 }
 impl std::fmt::Debug for RangeSlider {
@@ -333,27 +339,34 @@ impl std::fmt::Debug for RangeSlider {
 }
 impl RangeSlider {
     /// Binds an interval on the mounting UI runtime. The name describes
-    /// the pair. The lower endpoint starts active. The owner and its
+    /// the pair: fixed text, a binding it follows or a string-table role. It
+    /// is not drawn. The lower endpoint starts active. The owner and its
     /// tooltip must use this same runtime. An update or event context
     /// on that runtime can also create the slider.
     ///
     /// # Errors
-    /// Returns [`LayoutError::BlankLabel`] for a whitespace-only name.
+    /// Returns [`LayoutError::BlankLabel`] for a fixed whitespace-only name. A
+    /// bound one that reads blank keeps the last name and fails the update with
+    /// the same error.
     /// A foreign binding reports [`RuntimeError::ForeignRuntime`] on update.
     pub fn new(
         ui: &impl StateOwner,
-        source: Signal<SliderRange>,
-        name: impl Into<String>,
+        source: impl Into<Signal<SliderRange>>,
+        name: impl Into<TextSource>,
     ) -> Result<Self, LayoutError> {
         let name = name.into();
-        if name.trim().is_empty() {
+        let shown_name = name.initial_content().plain_text();
+        if !name.is_bound() && shown_name.trim().is_empty() {
             return Err(LayoutError::BlankLabel);
         }
         Ok(Self {
-            source,
+            source: source.into(),
             name,
+            shown_name,
             permission: Permission::allowed(),
             enabled: true,
+            editability: Permission::allowed(),
+            editable: true,
             focused: false,
             hovered: false,
             track: Cell::default(),
@@ -452,6 +465,43 @@ impl RangeSlider {
     pub fn disabled(self) -> Self {
         self.enabled(false)
     }
+    /// Shows the interval without letting the user change it. Equivalent to
+    /// `editable(false)`; a later permission cannot lift it.
+    pub fn read_only(self) -> Self {
+        self.editable(false)
+    }
+    /// Restricts editing with a fixed or reactive permission; allowed by
+    /// default. Repeated calls combine with AND, and a replacement description
+    /// supplies its own permission.
+    ///
+    /// While editing is denied the slider is read-only: it stays a Tab stop,
+    /// shows the interval without the accent, takes no hover, refuses every
+    /// edit, leaves its keys to the enclosing commands and reports `read_only`
+    /// rather than `disabled`. Revoking it cancels a drag without writing.
+    /// Revoked [`Self::enabled`] still makes the slider unavailable. A binding
+    /// from another runtime fails the update with
+    /// [`RuntimeError::ForeignRuntime`].
+    ///
+    /// ```
+    /// use pert_ui::{Element, KeyAction, KeyCode, Runtime};
+    /// use pert_ui_extras::{RangeSlider, SliderRange};
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let range = ui.signal(SliderRange::continuous(0., 100., 20., 60.)?);
+    /// let slider = RangeSlider::new(&ui, &range, "Price")?.read_only();
+    /// let id = ui.mount_tree(Element::new("price", slider))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// ui.focus(&id)?;
+    /// ui.key_input(KeyCode::ArrowRight, KeyAction::Press)?;
+    /// assert_eq!(range.get()?.start(), 20.);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
+        self.editability = self.editability.and(permission);
+        self
+    }
+    fn interactive(&self) -> bool {
+        self.enabled && self.editable
+    }
     fn shown(&self) -> Option<SliderRange> {
         self.drag.map(|d| d.preview).or(self.value)
     }
@@ -476,6 +526,7 @@ impl RangeSlider {
     fn current(&self) -> Result<bool, RuntimeError> {
         Ok(self.enabled
             && self.permission.get()?
+            && self.editability.get()?
             && self.source.revision() == self.revision
             && !self.rebound)
     }
@@ -518,25 +569,50 @@ impl Component for RangeSlider {
         }
         if !refresh
             && !rebound
-            && self.name == next.name
+            && self.name.same_as(&next.name)
             && self.permission.same_as(&next.permission)
+            && self.editability.same_as(&next.editability)
         {
             return None;
         }
-        self.rebound |= rebound;
+        // A fixed denial ends a drag for good, even if another description
+        // allows edits again before the next update.
+        let denied = [&next.permission, &next.editability]
+            .iter()
+            .any(|permission| permission.fixed() == Some(false));
+        self.rebound |= rebound || denied;
         self.source = next.source;
-        self.name = next.name;
+        if !self.name.same_as(&next.name) {
+            // A binding shows nothing before its first read, so the last name stays.
+            if !next.shown_name.trim().is_empty() {
+                self.shown_name = next.shown_name;
+            }
+            self.name = next.name;
+        }
         self.permission = next.permission;
+        self.editability = next.editability;
         Some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.permission.read_paint(cx)?;
+        let editable = self.editability.read_paint(cx)?;
         let value = cx.read_paint(&self.source.read_only())?;
         let revision = self.source.revision();
-        if self.drag.is_some() && (!enabled || self.rebound || revision != self.revision) {
+        if self.drag.is_some()
+            && (!enabled || !editable || self.rebound || revision != self.revision)
+        {
             self.input_reset();
             cx.cancel_input();
             cx.request_layout();
+        }
+        self.rebound = false;
+        // After the cancellation, which a refused name must not postpone.
+        if self.name.is_bound() {
+            let name = self.name.read_paint(cx)?.plain_text();
+            if name.trim().is_empty() {
+                return Err(LayoutError::BlankLabel.into());
+            }
+            self.shown_name = name;
         }
         if let Some(drag) = &mut self.drag
             && std::mem::take(&mut drag.refresh_tip)
@@ -544,10 +620,10 @@ impl Component for RangeSlider {
             // DragTooltip publishes its label through a signal in the event phase.
             cx.notifier().request();
         }
-        self.rebound = false;
         self.value = Some(value);
         self.revision = revision;
         self.enabled = enabled;
+        self.editable = editable;
         self.focused = cx.focused();
         self.hovered = cx.hovered();
         Ok(())
@@ -731,18 +807,22 @@ impl Component for RangeSlider {
         let breadth = t.diameter * 0.65;
         let h = (2. * p.metric(MetricRole::BorderWidth)).min(breadth);
         let shape = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
-        if self.enabled && (self.hovered || self.drag.is_some()) {
+        if self.interactive() && (self.hovered || self.drag.is_some()) {
             p.fill_shape(
                 Rect::new(0., y - t.left, size.width(), t.diameter)?,
                 shape,
                 p.color(ColorRole::SurfaceHover),
             )?;
         }
-        let ink = p.color(if self.enabled {
-            ColorRole::Primary
+        let (ink, mark) = if !self.enabled {
+            (ColorRole::Muted, ColorRole::OnPrimary)
+        } else if self.editable {
+            (ColorRole::Primary, ColorRole::OnPrimary)
         } else {
-            ColorRole::Muted
-        });
+            // A read-only interval keeps the text's contrast without the accent.
+            (ColorRole::OnSurface, ColorRole::Surface)
+        };
+        let ink = p.color(ink);
         p.fill_shape(
             Rect::new(t.left, y - h / 2., t.span, h)?,
             shape,
@@ -764,10 +844,7 @@ impl Component for RangeSlider {
             if self.focused
                 && (part == self.active || self.drag.is_some_and(|d| d.part == Part::Band))
             {
-                p.fill_ellipse(
-                    Rect::new(x - r / 2., y - r / 2., r, r)?,
-                    p.color(ColorRole::OnPrimary),
-                )?;
+                p.fill_ellipse(Rect::new(x - r / 2., y - r / 2., r, r)?, p.color(mark))?;
             }
         }
         if self.focused {
@@ -777,7 +854,12 @@ impl Component for RangeSlider {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
-        d.validation.interactive = self.enabled;
+        d.validation.interactive = self.interactive();
+        let read_only = self.enabled && !self.editable;
+        d.properties
+            .insert("enabled".into(), InspectValue::Bool(self.enabled));
+        d.properties
+            .insert("read_only".into(), InspectValue::Bool(read_only));
         if let Some(value) = self.shown() {
             let part = self.drag.map_or(self.active, |drag| drag.part).name();
             d.properties
@@ -788,8 +870,9 @@ impl Component for RangeSlider {
                 .insert("active".into(), InspectValue::Text(part.into()));
             d.semantics = Some(
                 Semantics::new(SemanticRole::Slider)
-                    .name(self.name.clone())
+                    .name(self.shown_name.clone())
                     .disabled(!self.enabled)
+                    .read_only(read_only)
                     .value(SemanticValue::Text(self.readout(value))),
             );
         }

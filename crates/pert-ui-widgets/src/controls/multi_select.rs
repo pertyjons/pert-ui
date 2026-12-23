@@ -1328,11 +1328,12 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         let s = p.size();
         let frame = Rect::from_size(s);
         // A disabled anchor uses the inactive-control frame a disabled Button
-        // uses, not only muted text.
+        // uses, and a read-only one the same frame at the text's full contrast,
+        // as Select does.
         let mut painted = crate::shared::chrome::control_frame(
             p,
             frame,
-            if !self.focusable {
+            if !self.focusable || self.read_only {
                 PaintRole::MultiSelectFrameDisabled
             } else if self.input.hovered() {
                 PaintRole::MultiSelectFrameHover
@@ -1342,10 +1343,12 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
             // The caption is drawn before this control's focus ring.
             false,
         )?;
-        let text = p.color(if self.focusable {
-            ColorRole::OnButton
-        } else {
+        let text = p.color(if !self.focusable {
             ColorRole::Muted
+        } else if self.read_only {
+            ColorRole::OnSurface
+        } else {
+            ColorRole::OnButton
         });
         painted.foreground = Some(text);
         if let Some((placeholder, chevron)) = self.prepared.borrow().as_ref() {

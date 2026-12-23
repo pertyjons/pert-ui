@@ -1534,3 +1534,162 @@ fn control_state_mappings_and_mounted_advisory_validation() -> TestResult {
     }
     Ok(())
 }
+
+/// What `color` paints inside `bounds`, by where its center lies.
+fn inside(scene: &DisplayList, color: Color, bounds: Rect) -> Vec<Rect> {
+    colored(scene, color)
+        .into_iter()
+        .filter(|rect| bounds.contains(rect.center()))
+        .collect()
+}
+fn placed(ui: &Runtime, root: &WidgetId, key: &str) -> Result<Rect, Box<dyn std::error::Error>> {
+    let id = ui.find(root, &[key])?.ok_or("control")?;
+    Ok(ui.bounds(&id)?.ok_or("bounds")?)
+}
+
+#[test]
+fn read_only_choices_take_the_frame_of_an_inactive_control() -> TestResult {
+    let mut ui = runtime()?;
+    let editable = ui.signal(true);
+    let choices = || [Choice::new(0_u8, "Alpha"), Choice::new(1, "Beta")];
+    let root = ui.mount_tree(
+        Column::new([
+            Select::new(&ui, ui.signal(0_u8), choices())?
+                .editable(&editable)
+                .key("single"),
+            MultiSelect::new(&ui, ui.signal(vec![0_u8]), choices())?
+                .editable(&editable)
+                .key("multi"),
+            SegmentedControl::new(ui.signal(0_u8), choices())?
+                .editable(&editable)
+                .key("segments"),
+        ])
+        .key("root"),
+    )?;
+    ui.flush(ui.now())?;
+    let button = role(&ui, ColorRole::Button)?;
+    let tab = role(&ui, ColorRole::Tab)?;
+    let scene = ui.paint()?.clone();
+    for key in ["single", "multi"] {
+        assert!(!inside(&scene, button, placed(&ui, &root, key)?).is_empty());
+    }
+    assert!(!inside(&scene, tab, placed(&ui, &root, "segments")?).is_empty());
+
+    editable.set(false)?;
+    ui.flush(ui.now())?;
+    let scene = ui.paint()?.clone();
+    let outline = role(&ui, ColorRole::Outline)?;
+    for key in ["single", "multi", "segments"] {
+        let bounds = placed(&ui, &root, key)?;
+        assert!(inside(&scene, button, bounds).is_empty(), "{key}");
+        assert!(inside(&scene, tab, bounds).is_empty(), "{key}");
+        assert!(!inside(&scene, outline, bounds).is_empty(), "{key}");
+        // Read-only text keeps its contrast.
+        assert!(inside(&scene, role(&ui, ColorRole::Muted)?, bounds).is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_wide_select_keeps_its_chevron_at_the_trailing_edge() -> TestResult {
+    let mut ui = runtime()?;
+    let choices = [Choice::new(0_u8, "Alpha")];
+    let select = Select::new(&ui, ui.signal(0_u8), choices)?;
+    let root = ui.mount_tree(
+        Container::new(select.key("select"))
+            .preferred_size(Size::from([300, 32]))
+            .key("root"),
+    )?;
+    ui.flush(ui.now())?;
+    let scene = ui.paint()?;
+    let select = placed(&ui, &root, "select")?;
+    assert!(select.width() > 200.0, "the select is stretched");
+    let ink = inside(&scene, role(&ui, ColorRole::OnButton)?, select);
+    let last = ink.iter().map(|r| r.center().x()).fold(0.0, f32::max);
+    let expected = select.x() + select.width()
+        - metric(&ui, MetricRole::ControlPaddingX)?
+        - metric(&ui, MetricRole::IconSize)? / 2.0;
+    assert!((last - expected).abs() < 1.5, "{last} against {expected}");
+    Ok(())
+}
+
+#[test]
+fn a_chips_remove_mark_is_centered_and_a_unit_clears_the_step_buttons() -> TestResult {
+    let mut ui = runtime()?;
+    let root = ui.mount_tree(
+        Column::new([
+            Chip::removable("", |_| Ok(())).key("chip"),
+            InlineInteger::new(ui.signal(8_i64))
+                .unit("%")
+                .stepper(true)
+                .key("number"),
+        ])
+        .key("root"),
+    )?;
+    ui.flush(ui.now())?;
+    let scene = ui.paint()?;
+    let chip = placed(&ui, &root, "chip")?;
+    let mark = inside(&scene, role(&ui, ColorRole::OnSecondaryContainer)?, chip);
+    assert_eq!(mark.len(), 1);
+    assert!((mark[0].center().y() - chip.center().y()).abs() < 0.75);
+
+    let mut ink = inside(
+        &scene,
+        role(&ui, ColorRole::OnSurface)?,
+        placed(&ui, &root, "number")?,
+    );
+    ink.sort_by(|a, b| a.x().total_cmp(&b.x()));
+    let [.., unit, minus, _plus] = ink[..] else {
+        return Err("digits, a unit and two buttons".into());
+    };
+    let gap = minus.x() - (unit.x() + unit.width());
+    assert!(gap >= metric(&ui, MetricRole::IconGap)? - 1.0, "gap {gap}");
+    Ok(())
+}
+
+#[test]
+fn an_expanded_section_places_its_content_an_item_gap_below_the_header() -> TestResult {
+    let mut ui = runtime()?;
+    let section = |open| {
+        Collapsible::new("Title", Label::new("Body").key("body"))
+            .expanded(open)
+            .key("section")
+    };
+    let root = ui.mount_tree(
+        Row::new([
+            section(true),
+            Collapsible::new("Title", Label::new("Body").key("body")).key("closed"),
+        ])
+        .align(Align::Start)
+        .key("root"),
+    )?;
+    ui.flush(ui.now())?;
+    let open = placed(&ui, &root, "section")?;
+    let header = placed(&ui, &root, "closed")?.height();
+    let id = ui.find(&root, &["section", "body"])?.ok_or("body")?;
+    let body = ui.bounds(&id)?.ok_or("bounds")?;
+    let gap = metric(&ui, MetricRole::ItemGap)?;
+    assert!((body.y() - open.y() - header - gap).abs() < 0.01);
+    assert!((open.height() - header - gap - body.height()).abs() < 0.01);
+    Ok(())
+}
+
+#[test]
+fn a_segmented_group_without_an_enabled_choice_takes_the_inactive_frame() -> TestResult {
+    let mut ui = runtime()?;
+    let root = ui.mount_tree(
+        Column::new([SegmentedControl::new(
+            ui.signal(0_u8),
+            // One choice has no divider, so any outline is the frame's.
+            [Choice::new(1_u8, "Alpha").disabled()],
+        )?
+        .key("segments")])
+        .key("root"),
+    )?;
+    ui.flush(ui.now())?;
+    let scene = ui.paint()?.clone();
+    let bounds = placed(&ui, &root, "segments")?;
+    assert!(inside(&scene, role(&ui, ColorRole::Tab)?, bounds).is_empty());
+    assert!(!inside(&scene, role(&ui, ColorRole::Outline)?, bounds).is_empty());
+    Ok(())
+}

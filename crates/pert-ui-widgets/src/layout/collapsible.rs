@@ -58,7 +58,7 @@ impl Metrics {
 
 /// The header rows, expansion and header input shared by [`Collapsible`] and
 /// [`Accordion`]. Content children are identified by key; a row whose key is
-/// open shows its content directly under its header.
+/// open shows its content under its header, an `ItemGap` below it.
 struct Headers {
     rows: Vec<Row>,
     open: BTreeSet<String>,
@@ -163,7 +163,7 @@ impl Headers {
             if let Some(index) = visible_index(cx, &row.key)? {
                 let content = cx.measure(index, content_space)?;
                 width = width.max(content.width());
-                height += content.height();
+                height += cx.metric(MetricRole::ItemGap) + content.height();
             }
         }
         Ok(Size::new(width, height)?)
@@ -186,6 +186,7 @@ impl Headers {
             });
             y += height;
             if let Some(index) = visible_index(cx.measurement(), &row.key)? {
+                y += cx.measurement().metric(MetricRole::ItemGap);
                 let content = cx.measure(index, Constraints::new(Some(size.width()), None)?)?;
                 cx.place(index, Rect::new(0.0, y, size.width(), content.height())?)?;
                 y += content.height();
@@ -399,8 +400,9 @@ fn visible_index(cx: &MeasureContext<'_>, key: &str) -> Result<Option<usize>, Ru
 /// The header is drawn by the section: a chevron ([`Icon::ChevronRight`]
 /// collapsed, [`Icon::ChevronDown`] expanded, both overridable through
 /// [`Runtime::icons`]), the title and a divider, at least ControlHeight tall.
-/// The content sits directly below the header at the section's full width,
-/// measured with unbounded height, and the section is as tall as both; put it
+/// The content sits below the header, after a [`MetricRole::ItemGap`], at the
+/// section's full width, measured with unbounded height, and the section is as
+/// tall as both and the gap; put it
 /// in a scrolling container when the content can outgrow the page. The section
 /// starts collapsed unless [`Self::expanded`] says otherwise.
 ///

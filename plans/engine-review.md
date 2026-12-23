@@ -510,3 +510,70 @@ identical to 0.3.202, except the page that shows timings.
   sharing it between the packages would need public API.
 - **S9** not done: the first pass refuses a scene before the vector cache changes, as
   `CpuRenderer::render` promises. Preparing mask gradients per band costs time, not clarity.
+
+## Look and API consistency (phase 3)
+
+A read-only pass over 0.3.203: the public API listings, the documented policies, gallery
+pages in the built-in themes, and a temporary view of the common controls at rest, focused,
+read-only, disabled and stretched, in dark and light. `WG` is `crates/pert-ui-widgets/src`.
+
+What is consistent: control heights, the rounded focus ring, disabled text, permission
+builders, `on_change`, binding constructors and the panel frame of popups.
+
+### Misleading or visibly wrong
+
+- **V1**: a read-only `MultiSelect` has the fill of an editable one, while a read-only
+  `Select` takes the outlined frame (`WG/controls/multi_select.rs`, `paint` of the anchor).
+  Its popup still opens, by contract, but only the missing remove marks show the state.
+- **V2**: a read-only `SegmentedControl` or `InlineChoice` is drawn as an editable one
+  (`WG/controls/choice_controls.rs`, `paint_segments`). Every other choice control drops
+  its accent.
+- **V3**: the remove mark of a `Chip`, also inside `MultiSelect`, sits about two logical
+  pixels below the center. It is laid out as inline text; the clear mark of `SearchField`
+  is painted as an icon and is centered.
+- **V4**: a unit touches the minus button in `InlineInteger` and `InlineDecimal`.
+  `stepper_width` in `WG/text/text_fields/inline.rs` promises a gap before the buttons but
+  counts only the one between them.
+
+### Different without a stated reason
+
+- **V5**: the chevron of a stretched `Select` follows its text; `MultiSelect`, and `Select`
+  itself when narrow, keep it at the trailing edge.
+- **V6**: the active row of `QuickPick` and `CommandPalette` uses `Selection`; menus, `Select`,
+  `MultiSelect` and `Document` completions use `Primary`, which the `Selection` rustdoc
+  names as the mark of the row a choice popup would act on.
+- **V7**: `QuickPick` pads its panel with `ItemGap`; the other popups have a wider margin.
+- **V8**: `ColorSwatch` has square corners and a square focus ring beside rounded controls.
+  `Collapsible` is square too, with a stated reason.
+- **V9**: the first editor of a `PropertyGrid` touches the rule under a `Collapsible` header.
+  Whether the gap belongs to the section or the application is not documented.
+- **V10**: gallery only: the rows of the second list on Collections are not centered or
+  padded like the table beside it.
+
+### API
+
+- **P1**: `LevelMeter::color` and `Trace::color` take a `ColorRole`. Elsewhere `color` takes a
+  `Color` and `color_role` a role (`Label`). Breaking: rename to `color_role`.
+- **P2**: `RangeSlider` stands apart from `Slider`: no `editable` or `read_only`, a name that is
+  a fixed `String` instead of a `TextSource`, and a `Signal` instead of `impl Into<Signal>`.
+- **P3**: `HistoryButtons` has `enabled` without the `disabled` shorthand.
+
+Not checked: pressed and hovered states, an open `Menu`, density and metric changes, native
+windows, and the new states in the four themes other than dark and light.
+
+## Made consistent in 0.3.204
+
+Every point above except V6 is done; the changelog lists what an application notices.
+
+- **V6** was a mistake in the review: `docs/contracts/theme-and-workspace.md` and the
+  `SelectionFocused` rustdoc choose that fill for a quick pick, where match highlights must
+  stay readable. Nothing changed.
+- **V2** also gives a disabled `SegmentedControl` or `InlineChoice` the outlined frame, so
+  that a disabled group does not look more active than a read-only one.
+- **V9** adds `ItemGap` inside `Collapsible` and `Accordion`, not in `PropertyGrid`.
+- **P2**: read-only takes no pointer input, as `Slider`'s does.
+- Codex reviewed the round. Its findings in the code and texts are fixed: a `RangeSlider`
+  drag surviving a fixed denial, its name lost on a new blank binding, the frame of a group
+  whose choices are all disabled, and the doubled edge coverage of a translucent swatch.
+  A second pass found that a refused name postponed the end of a denied drag, also fixed.
+  The `api/` listings are regenerated before the merge.
