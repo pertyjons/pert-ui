@@ -225,8 +225,10 @@ impl Border {
 }
 
 impl ShapeGeometry {
-    /// Whether the geometry cannot touch a pixel of `clip` in a frame of
-    /// `viewport`'s own extent. A rectangle covers no pixel outside itself.
+    /// Conservative logical bounds `[x0, y0, x1, y1]` of this geometry in a
+    /// frame of `viewport`'s own extent, or `None` when non-finite.
+    ///
+    /// A rectangle covers no pixel outside itself.
     /// An arc's or a triangle's antialiasing reaches up to one physical
     /// pixel past its bounds. An arc's radius and width map by the
     /// viewport's scale while its center and the clip map by the frame's
@@ -234,8 +236,6 @@ impl ShapeGeometry {
     /// whole number of pixels, so its reach is taken in the frame's terms.
     /// A triangle's pixel of allowance is a frame pixel of each axis for the
     /// same reason.
-    /// Conservative logical bounds `[x0, y0, x1, y1]` of this geometry in
-    /// `viewport`, or `None` when non-finite.
     #[must_use]
     pub fn conservative_bounds(self, viewport: crate::Viewport) -> Option<[f64; 4]> {
         let ramp = 1.0 / viewport.scale();
@@ -701,8 +701,6 @@ impl FrameMapping {
         })
     }
 
-    /// The per-axis position factors and the length scale:
-    /// `[sx, sy, scale]`.
     /// Physical-pixels-per-logical-unit factors `[sx, sy, scale]` of this mapping.
     #[must_use]
     pub const fn factors(&self) -> [f64; 3] {

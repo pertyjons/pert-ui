@@ -75,11 +75,10 @@ impl Kind {
             Source::Shape | Source::GradientShape => Self::Shape,
             Source::Shadow => Self::Shadow,
             Source::Stroke(_) | Source::GradientStroke(_) => Self::Stroke,
-            Source::Mask(_)
-            | Source::GradientMask(_)
-            | Source::SquaredMask(_)
-            | Source::GradientSquaredMask(_) => Self::Mask,
-            Source::TextMask(_) | Source::GradientTextMask(_) => Self::Text,
+            Source::Mask { variant, .. } => match variant.blend {
+                pert_ui_scene::MaskBlend::Text => Self::Text,
+                _ => Self::Mask,
+            },
             Source::Image { .. } | Source::Layer(_) => Self::Image,
         }
     }

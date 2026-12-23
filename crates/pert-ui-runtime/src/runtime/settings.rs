@@ -534,11 +534,7 @@ impl Runtime {
         // focused or hovered components keep their local state and keyboard focus.
         for serial in targets {
             if let Some(entry) = self.entries.get_mut(&serial) {
-                entry.node.input_cancelled.set(true);
-                entry.node.lose_context();
-                entry.component.cancel_input(&mut EventContext {
-                    node: entry.node.clone(),
-                });
+                entry.cancel_input();
                 entry.node.invalidate(Invalidation::Paint);
             }
         }

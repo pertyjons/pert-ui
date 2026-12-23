@@ -431,12 +431,9 @@ impl Runtime {
             && notifications.cancel_on_error(terminal)
             && let Some(serial) = self.window.shared.capture.get().or(owner)
             && let Some(entry) = self.entries.get_mut(&serial)
-            && !entry.node.input_cancelled.replace(true)
+            && !entry.node.input_cancelled.get()
         {
-            entry.node.lose_context();
-            entry.component.cancel_input(&mut EventContext {
-                node: entry.node.clone(),
-            });
+            entry.cancel_input();
             entry.node.invalidate(Invalidation::Paint);
         }
         // A help owner's failed dismissal waited outside the dispatch and its
@@ -704,11 +701,7 @@ impl Runtime {
                         .iter()
                         .any(|gesture| gesture.strong_count() > 0))
             {
-                entry.node.input_cancelled.set(true);
-                entry.node.lose_context();
-                entry.component.cancel_input(&mut EventContext {
-                    node: entry.node.clone(),
-                });
+                entry.cancel_input();
                 entry.node.invalidate(Invalidation::Paint);
             }
             let result = result?;

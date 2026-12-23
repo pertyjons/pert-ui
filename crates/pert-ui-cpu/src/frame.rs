@@ -4,7 +4,7 @@ use crate::{
     CpuRenderError,
     blend::{Blend, blended, encoded, premultiplied},
     gradients::{self, ShapePaint},
-    prepare::{PreparedLayer, PreparedOp, intersect_spans},
+    prepare::{PreparedOp, intersect_spans},
     runs,
     sampling::{sample_image, sample_mask},
     srgb,
@@ -104,11 +104,11 @@ impl Frame {
         &mut self,
         ctx: &RenderCtx<'_>,
         inner: std::ops::Range<usize>,
-        layer: &PreparedLayer,
+        layer: &pert_ui_scene::PreparedLayer,
         depth: usize,
         scratch: &mut Vec<Vec<u8>>,
     ) -> Result<(), CpuRenderError> {
-        let Some([lx0, ly0, lx1, ly1]) = layer.span else {
+        let Some([lx0, ly0, lx1, ly1]) = layer.span() else {
             return Ok(());
         };
         let Some([x0, y0, x1, y1]) = intersect_spans([lx0, ly0, lx1, ly1], self.band_span()) else {
@@ -131,7 +131,7 @@ impl Frame {
                 })?;
         }
         band_pixels.resize(band_bytes, 0u8);
-        let solid_box = layer.clip.as_ref().and_then(PreparedShape::solid_box);
+        let solid_box = layer.clip().and_then(PreparedShape::solid_box);
         let mut band = Frame {
             pixels: band_pixels,
             origin: [x0 as usize, y0 as usize],
@@ -156,7 +156,7 @@ impl Frame {
                 result = Err(err);
                 break;
             }
-            self.composite_band(&band, layer.clip.as_ref(), solid_box, layer.opacity);
+            self.composite_band(&band, layer.clip(), solid_box, layer.opacity());
             cur_y += rows_here;
         }
         scratch[depth] = band.pixels;

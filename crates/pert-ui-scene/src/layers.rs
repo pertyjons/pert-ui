@@ -2,6 +2,10 @@
 use crate::{GeometryError, Length, Rect, Shape, ShapeGeometry};
 use std::hash::{Hash, Hasher};
 
+mod prepare;
+
+pub use prepare::{LayerPrepareError, PreparedLayer};
+
 /// Error returned when constructing an [`Opacity`] outside `0.0..=1.0`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]

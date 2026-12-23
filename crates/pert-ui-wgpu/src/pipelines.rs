@@ -15,12 +15,7 @@ pub(crate) enum ActivePipeline {
     Layer,
     Stroke,
     GradientStroke,
-    Mask,
-    GradientMask,
-    SquaredMask,
-    GradientSquaredMask,
-    TextMask,
-    GradientTextMask,
+    Mask(crate::geometry::MaskVariant),
     Image,
 }
 

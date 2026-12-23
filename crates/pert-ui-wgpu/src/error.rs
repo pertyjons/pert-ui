@@ -41,3 +41,15 @@ pub enum RenderError {
     #[error("presentation surface failed: {0}")]
     Surface(String),
 }
+
+impl From<pert_ui_scene::LayerPrepareError> for RenderError {
+    /// Keeps the typed cause.
+    fn from(error: pert_ui_scene::LayerPrepareError) -> Self {
+        match error {
+            pert_ui_scene::LayerPrepareError::Scene(error) => Self::Drawing(error),
+            pert_ui_scene::LayerPrepareError::Limit(limit) => Self::Limit(limit),
+            pert_ui_scene::LayerPrepareError::Shape(error) => Self::Shape(error),
+            error => Self::Graphics(error.to_string()),
+        }
+    }
+}

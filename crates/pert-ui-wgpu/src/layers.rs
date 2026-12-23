@@ -2,7 +2,7 @@
 //! pipeline for [`DrawCommand::PushLayer`] / [`DrawCommand::PopLayer`].
 use crate::{RenderError, geometry::pack_corner_kinds};
 use pert_ui_scene::{DisplayList, DrawCommand, LimitError};
-use pert_ui_scene::{FrameMapping, Opacity, PreparedShape, Rect, SceneError, ShapeParameters};
+use pert_ui_scene::{FrameMapping, Opacity, PreparedLayer, PreparedShape, ShapeParameters};
 
 /// Size of one `LayerRecord` in bytes (6 × `vec4`, matching `layer_composite.wgsl`).
 pub(super) const RECORD_BYTES: usize = 96;
@@ -139,30 +139,6 @@ impl Plan {
     }
 }
 
-fn intersect_spans(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
-    let x0 = a[0].max(b[0]);
-    let y0 = a[1].max(b[1]);
-    let x1 = a[2].min(b[2]);
-    let y1 = a[3].min(b[3]);
-    (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
-}
-
-fn rect_span(
-    bounds: Rect,
-    viewport: pert_ui_scene::Viewport,
-    width: u32,
-    height: u32,
-) -> Option<[u32; 4]> {
-    let sx = f64::from(width) / f64::from(viewport.width());
-    let sy = f64::from(height) / f64::from(viewport.height());
-    let [x, y, w, h] = bounds.values().map(f64::from);
-    let x0 = (x * sx - 0.5).ceil().clamp(0.0, f64::from(width)) as u32;
-    let x1 = ((x + w) * sx - 0.5).ceil().clamp(0.0, f64::from(width)) as u32;
-    let y0 = (y * sy - 0.5).ceil().clamp(0.0, f64::from(height)) as u32;
-    let y1 = ((y + h) * sy - 0.5).ceil().clamp(0.0, f64::from(height)) as u32;
-    (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
-}
-
 fn round_up_64(value: u32, cap: u32) -> u32 {
     value.div_ceil(64).saturating_mul(64).min(cap).max(value)
 }
@@ -190,7 +166,6 @@ pub(super) fn plan(
     }
 
     struct RawLayer {
-        pass_id: usize,
         parent_pass_id: usize,
         depth: u32,
         span: [u32; 4],
@@ -200,162 +175,36 @@ pub(super) fn plan(
         atlas_origin: [u32; 2],
     }
 
-    let Some(mapping) = mapping else {
-        // Still validate balanced PushLayer/PopLayer and depth even without extent.
-        let mut depth = 0u32;
-        let mut command_targets = Vec::with_capacity(scene.commands().len());
-        for cmd in scene.commands() {
-            command_targets.push(match cmd {
-                DrawCommand::PushLayer { .. } => {
-                    depth = depth.saturating_add(1);
-                    if depth > DisplayList::MAX_LAYER_DEPTH {
-                        return Err(LimitError::LayerDepth {
-                            depth,
-                            max: DisplayList::MAX_LAYER_DEPTH,
-                        }
-                        .into());
-                    }
-                    CommandTarget::Push
-                }
-                DrawCommand::PopLayer => {
-                    if depth == 0 {
-                        return Err(SceneError::InvalidLayer.into());
-                    }
-                    depth -= 1;
-                    CommandTarget::PopSkipped
-                }
-                _ => CommandTarget::Skip,
-            });
-        }
-        if depth != 0 {
-            return Err(SceneError::InvalidLayer.into());
-        }
-        return Ok(Plan {
-            pages: Vec::new(),
-            max_depth: 0,
-            layers: Vec::new(),
-            command_targets,
-            gradient_shifts: vec![[0.0, 0.0]],
-        });
-    };
-
-    let (frame_w, frame_h) = (mapping.frame_width(), mapping.frame_height());
-    let viewport = scene.viewport();
+    // Pass `0` is the root and pass `n` draws `raw_layers[n - 1]`; a layer that
+    // shows nothing has no pass.
+    let prepared = PreparedLayer::of_scene(scene, mapping)?;
     let mut raw_layers: Vec<RawLayer> = Vec::new();
-    let mut max_depth = 0u32;
-
-    enum StackEntry {
-        Root,
-        Visible { layer_idx: usize, span: [u32; 4] },
-        Skipped,
+    let mut passes: Vec<Option<usize>> = Vec::with_capacity(prepared.len());
+    for layer in &prepared {
+        let parent = layer.parent().map_or(Some(0), |parent| passes[parent]);
+        let (Some(parent_pass_id), Some(span)) = (parent, layer.span()) else {
+            passes.push(None);
+            continue;
+        };
+        raw_layers.push(RawLayer {
+            parent_pass_id,
+            depth: layer.depth(),
+            span,
+            clip: layer.clip().copied(),
+            opacity: layer.opacity(),
+            page_id: 0,
+            atlas_origin: [0, 0],
+        });
+        passes.push(Some(raw_layers.len()));
     }
-    let mut stack: Vec<StackEntry> = vec![StackEntry::Root];
-    let mut cmd_pass: Vec<Option<usize>> = Vec::with_capacity(scene.commands().len());
-    let mut pop_layer_idx: Vec<Option<usize>> = vec![None; scene.commands().len()];
-    let mut skip_depth = 0usize;
-
-    for (cmd_idx, cmd) in scene.commands().iter().enumerate() {
-        match *cmd {
-            DrawCommand::PushLayer {
-                bounds,
-                clip,
-                opacity,
-                ..
-            } => {
-                let depth = stack.len() as u32;
-                if depth > DisplayList::MAX_LAYER_DEPTH {
-                    return Err(LimitError::LayerDepth {
-                        depth,
-                        max: DisplayList::MAX_LAYER_DEPTH,
-                    }
-                    .into());
-                }
-                // Always prepare any shaped clip up front so invalid geometry is
-                // refused even inside a transparent or empty ancestor.
-                let prepared = match clip {
-                    Some(layer_clip) => {
-                        PreparedShape::new(&layer_clip.as_geometry(), None, Some(bounds), mapping)?
-                    }
-                    None => None,
-                };
-                cmd_pass.push(None);
-                // If an explicit shaped clip prepares to nothing (e.g. inset >=
-                // half-extent or clipped outside the frame), the layer draws nothing.
-                if skip_depth > 0
-                    || opacity.is_transparent()
-                    || (clip.is_some() && prepared.is_none())
-                {
-                    skip_depth += 1;
-                    stack.push(StackEntry::Skipped);
-                    continue;
-                }
-                let (parent_pass_id, parent_span) = match stack.last() {
-                    Some(StackEntry::Root) => (0, [0, 0, frame_w, frame_h]),
-                    Some(StackEntry::Visible { layer_idx, span }) => {
-                        (raw_layers[*layer_idx].pass_id, *span)
-                    }
-                    _ => return Err(SceneError::InvalidLayer.into()),
-                };
-                let span = if let Some(ref shape) = prepared {
-                    intersect_spans(parent_span, shape.span())
-                } else {
-                    rect_span(bounds, viewport, frame_w, frame_h)
-                        .and_then(|s| intersect_spans(parent_span, s))
-                };
-                let Some(span) = span else {
-                    skip_depth += 1;
-                    stack.push(StackEntry::Skipped);
-                    continue;
-                };
-                max_depth = max_depth.max(depth);
-                let layer_idx = raw_layers.len();
-                let pass_id = layer_idx + 1;
-                raw_layers.push(RawLayer {
-                    pass_id,
-                    parent_pass_id,
-                    depth,
-                    span,
-                    clip: prepared,
-                    opacity,
-                    page_id: 0,
-                    atlas_origin: [0, 0],
-                });
-                stack.push(StackEntry::Visible { layer_idx, span });
-            }
-            DrawCommand::PopLayer => {
-                if stack.len() <= 1 {
-                    return Err(SceneError::InvalidLayer.into());
-                }
-                cmd_pass.push(None);
-                match stack.pop() {
-                    Some(StackEntry::Visible { layer_idx, .. }) => {
-                        pop_layer_idx[cmd_idx] = Some(layer_idx);
-                    }
-                    Some(StackEntry::Skipped) => {
-                        skip_depth = skip_depth.saturating_sub(1);
-                    }
-                    _ => {}
-                }
-            }
-            _ => {
-                if skip_depth > 0 {
-                    cmd_pass.push(None);
-                } else {
-                    let pass_id = match stack.last() {
-                        Some(StackEntry::Root) => 0,
-                        Some(StackEntry::Visible { layer_idx, .. }) => {
-                            raw_layers[*layer_idx].pass_id
-                        }
-                        _ => 0,
-                    };
-                    cmd_pass.push(Some(pass_id));
-                }
-            }
-        }
-    }
-    if stack.len() != 1 {
-        return Err(SceneError::InvalidLayer.into());
-    }
+    let max_depth = raw_layers
+        .iter()
+        .map(|layer| layer.depth)
+        .max()
+        .unwrap_or(0);
+    let (frame_w, frame_h) = mapping.map_or((0, 0), |mapping| {
+        (mapping.frame_width(), mapping.frame_height())
+    });
 
     // Shelf-pack visible layers per depth into 64-px-aligned non-PoT pages
     // capped at `frame_w × frame_h` (and `max_texture_dim`).
@@ -464,7 +313,7 @@ pub(super) fn plan(
 
     // Compute per-pass `TargetPlacement` and gradient dynamic offsets.
     let mut pass_placements = Vec::with_capacity(raw_layers.len() + 1);
-    pass_placements.push(TargetPlacement::root(Some(mapping)));
+    pass_placements.push(TargetPlacement::root(mapping));
     let mut gradient_shifts = Vec::with_capacity(raw_layers.len() + 1);
     gradient_shifts.push([0.0, 0.0]);
     for layer in &raw_layers {
@@ -484,7 +333,7 @@ pub(super) fn plan(
     let mut layers = Vec::with_capacity(raw_layers.len());
     for (idx, layer) in raw_layers.iter().enumerate() {
         let parent_target = pass_placements[layer.parent_pass_id];
-        let child_target = pass_placements[layer.pass_id];
+        let child_target = pass_placements[idx + 1];
         let ndc = parent_target.ndc_u32(layer.span);
         let atlas_shift = [
             (child_target.shift[0] - parent_target.shift[0]) as f32,
@@ -546,24 +395,33 @@ pub(super) fn plan(
         });
     }
 
-    let mut command_targets = Vec::with_capacity(scene.commands().len());
-    for (cmd_idx, cmd) in scene.commands().iter().enumerate() {
-        let target = match cmd {
-            DrawCommand::PushLayer { .. } => CommandTarget::Push,
-            DrawCommand::PopLayer => match pop_layer_idx[cmd_idx] {
-                Some(layer_index) => CommandTarget::PopVisible { layer_index },
+    // Without a frame nothing draws, layers or not.
+    let root = mapping.map(|_| 0);
+    let mut passes = passes.into_iter();
+    let mut open: Vec<Option<usize>> = Vec::new();
+    let command_targets = scene
+        .commands()
+        .iter()
+        .map(|command| match command {
+            DrawCommand::PushLayer { .. } => {
+                open.push(passes.next().flatten());
+                CommandTarget::Push
+            }
+            DrawCommand::PopLayer => match open.pop().flatten() {
+                Some(pass_id) => CommandTarget::PopVisible {
+                    layer_index: pass_id - 1,
+                },
                 None => CommandTarget::PopSkipped,
             },
-            _ => match cmd_pass[cmd_idx] {
+            _ => match open.last().copied().unwrap_or(root) {
                 Some(pass_id) => CommandTarget::Draw {
                     pass_id,
                     placement: pass_placements[pass_id],
                 },
                 None => CommandTarget::Skip,
             },
-        };
-        command_targets.push(target);
-    }
+        })
+        .collect();
 
     Ok(Plan {
         pages,

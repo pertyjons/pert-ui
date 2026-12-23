@@ -6,8 +6,8 @@
 //! allocations, scenes or windows on this device shares one texture, whatever
 //! the windows' surface formats: the bind group layout, samplers and upload
 //! pool of a kind are device-wide, and only its pipeline is per surface format.
-use crate::{LimitError, RenderError, ResourceKind};
-use pert_ui_scene::{MaskImage, RasterImage};
+use crate::{LimitError, RenderError, ResourceKind, geometry::MaskVariant};
+use pert_ui_scene::{MaskBlend, MaskImage, RasterImage};
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -55,7 +55,6 @@ pub(super) struct Kind {
     pub(super) resource: ResourceKind,
     pub(super) label: &'static str,
     pub(super) shader: &'static str,
-    pub(super) has_text_variant: bool,
     pub(super) gradient_shader: Option<&'static str>,
     pub(super) blend: wgpu::BlendState,
     pub(super) format: wgpu::TextureFormat,
@@ -69,7 +68,6 @@ pub(super) const MASKS: Kind = Kind {
     resource: ResourceKind::Mask,
     label: "coverage",
     shader: include_str!("shaders/masks.wgsl"),
-    has_text_variant: true,
     gradient_shader: Some(concat!(
         include_str!("shaders/gradients.wgsl"),
         "\n",
@@ -85,7 +83,6 @@ pub(super) const IMAGES: Kind = Kind {
     resource: ResourceKind::Image,
     label: "image",
     shader: include_str!("shaders/images.wgsl"),
-    has_text_variant: false,
     gradient_shader: None,
     blend: wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING,
     format: wgpu::TextureFormat::Rgba8UnormSrgb,
@@ -288,15 +285,11 @@ impl<T: Pixels> Shared<T> {
     }
 }
 
-// One surface format's pipeline for a resource kind and the resources the
+// One surface format's pipelines for a resource kind and the resources the
 // renderer's current scene binds.
 pub(super) struct Textures<T> {
-    pub(super) pipeline: wgpu::RenderPipeline,
-    pub(super) gradient_squared_pipeline: Option<wgpu::RenderPipeline>,
-    pub(super) squared_pipeline: Option<wgpu::RenderPipeline>,
-    pub(super) text_pipeline: Option<wgpu::RenderPipeline>,
-    pub(super) gradient_pipeline: Option<wgpu::RenderPipeline>,
-    pub(super) gradient_text_pipeline: Option<wgpu::RenderPipeline>,
+    // Images have only the default variant.
+    pipelines: Vec<(MaskVariant, wgpu::RenderPipeline)>,
     shared: Rc<Shared<T>>,
     // Index-aligned with the prepared scene's resource table; holding the
     // entries here is what keeps them alive while the scene uses them.
@@ -305,12 +298,7 @@ pub(super) struct Textures<T> {
 impl<T> Clone for Textures<T> {
     fn clone(&self) -> Self {
         Self {
-            pipeline: self.pipeline.clone(),
-            gradient_squared_pipeline: self.gradient_squared_pipeline.clone(),
-            squared_pipeline: self.squared_pipeline.clone(),
-            text_pipeline: self.text_pipeline.clone(),
-            gradient_pipeline: self.gradient_pipeline.clone(),
-            gradient_text_pipeline: self.gradient_text_pipeline.clone(),
+            pipelines: self.pipelines.clone(),
             shared: self.shared.clone(),
             bound: Vec::new(),
         }
@@ -364,75 +352,94 @@ impl<T: Pixels> Textures<T> {
                 cache: None,
             })
         };
-        let pipeline = build(kind.label, "vertex", "fragment");
-        let squared_pipeline = matches!(kind.resource, ResourceKind::Mask)
-            .then(|| build("squared-coverage", "vertex", "squared"));
-        let text_pipeline = kind
-            .has_text_variant
-            .then(|| build("text-coverage", "text_vertex", "text_fragment"));
-        let (gradient_pipeline, gradient_text_pipeline, gradient_squared_pipeline) =
-            match (gradient_layout, kind.gradient_shader) {
-                (Some(gradients), Some(wgsl)) => {
-                    let grad_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                        label: Some("gradient-coverage"),
-                        source: wgpu::ShaderSource::Wgsl(wgsl.into()),
-                    });
-                    let grad_layout =
-                        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                            label: Some("gradient-coverage"),
-                            bind_group_layouts: &[Some(&shared.layout), Some(gradients)],
-                            immediate_size: 0,
-                        });
-                    let build_grad = |label: &str, fragment: &str| {
-                        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                            label: Some(label),
-                            layout: Some(&grad_layout),
-                            vertex: wgpu::VertexState {
-                                module: &grad_shader,
-                                entry_point: Some("vertex"),
-                                compilation_options: Default::default(),
-                                buffers: &[Some(wgpu::VertexBufferLayout {
-                                    array_stride: 32,
-                                    step_mode: wgpu::VertexStepMode::Vertex,
-                                    attributes: &crate::geometry::GRADIENT_QUAD_ATTRIBUTES,
-                                })],
-                            },
-                            fragment: Some(wgpu::FragmentState {
-                                module: &grad_shader,
-                                entry_point: Some(fragment),
-                                compilation_options: Default::default(),
-                                targets: &[Some(wgpu::ColorTargetState {
-                                    format,
-                                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                                    write_mask: wgpu::ColorWrites::ALL,
-                                })],
-                            }),
-                            primitive: Default::default(),
-                            depth_stencil: None,
-                            multisample: Default::default(),
-                            multiview_mask: None,
-                            cache: None,
-                        })
-                    };
-                    (
-                        Some(build_grad("gradient-coverage", "fragment")),
-                        kind.has_text_variant
-                            .then(|| build_grad("gradient-text-coverage", "text_fragment")),
-                        Some(build_grad("gradient-squared-coverage", "squared")),
-                    )
-                }
-                _ => (None, None, None),
+        let variant = |blend, gradient| MaskVariant { blend, gradient };
+        let mut pipelines = vec![(
+            MaskVariant::default(),
+            build(kind.label, "vertex", "fragment"),
+        )];
+        if matches!(kind.resource, ResourceKind::Mask) {
+            pipelines.extend([
+                (
+                    variant(MaskBlend::Squared, false),
+                    build("squared-coverage", "vertex", "squared"),
+                ),
+                (
+                    variant(MaskBlend::Text, false),
+                    build("text-coverage", "text_vertex", "text_fragment"),
+                ),
+            ]);
+        }
+        if let (Some(gradients), Some(wgsl)) = (gradient_layout, kind.gradient_shader) {
+            let grad_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("gradient-coverage"),
+                source: wgpu::ShaderSource::Wgsl(wgsl.into()),
+            });
+            let grad_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("gradient-coverage"),
+                bind_group_layouts: &[Some(&shared.layout), Some(gradients)],
+                immediate_size: 0,
+            });
+            let build_grad = |label: &str, fragment: &str| {
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&grad_layout),
+                    vertex: wgpu::VertexState {
+                        module: &grad_shader,
+                        entry_point: Some("vertex"),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: 32,
+                            step_mode: wgpu::VertexStepMode::Vertex,
+                            attributes: &crate::geometry::GRADIENT_QUAD_ATTRIBUTES,
+                        })],
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &grad_shader,
+                        entry_point: Some(fragment),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format,
+                            blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    multiview_mask: None,
+                    cache: None,
+                })
             };
+            pipelines.extend([
+                (
+                    variant(MaskBlend::Linear, true),
+                    build_grad("gradient-coverage", "fragment"),
+                ),
+                (
+                    variant(MaskBlend::Text, true),
+                    build_grad("gradient-text-coverage", "text_fragment"),
+                ),
+                (
+                    variant(MaskBlend::Squared, true),
+                    build_grad("gradient-squared-coverage", "squared"),
+                ),
+            ]);
+        }
         Self {
-            pipeline,
-            text_pipeline,
-            squared_pipeline,
-            gradient_squared_pipeline,
-            gradient_pipeline,
-            gradient_text_pipeline,
+            pipelines,
             shared: shared.clone(),
             bound: Vec::new(),
         }
+    }
+    // The pipeline that draws this kind of resource as `variant`.
+    pub(super) fn pipeline(
+        &self,
+        variant: MaskVariant,
+    ) -> Result<&wgpu::RenderPipeline, RenderError> {
+        self.pipelines
+            .iter()
+            .find_map(|(built, pipeline)| (*built == variant).then_some(pipeline))
+            .ok_or_else(|| RenderError::Graphics(format!("missing pipeline for {variant:?}")))
     }
     // Binds every resource of a scene table, uploading only content that no
     // renderer on this device holds yet. A failure leaves the previous binding.

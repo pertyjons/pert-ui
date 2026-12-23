@@ -214,7 +214,7 @@ impl Painter {
             text,
             crate::text::TextRequest::new(format, size, &self.font_reads)
                 .width(width)
-                .scale(crate::runtime::raster_scale(
+                .scale(crate::Viewport::raster_scale(
                     self.window_scale,
                     self.view_scale,
                 )),
@@ -242,7 +242,7 @@ impl Painter {
             text,
             crate::text::TextRequest::new(format, size, &self.font_reads)
                 .width(width)
-                .scale(crate::runtime::raster_scale(
+                .scale(crate::Viewport::raster_scale(
                     self.window_scale,
                     self.view_scale,
                 ))

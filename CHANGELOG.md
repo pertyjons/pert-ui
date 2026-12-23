@@ -63,6 +63,10 @@ history (this file at commit f5fde76).
   soft edge of a strongly magnified fill, and the GPU keeps very faint colors as
   the CPU does. The GPU renderer now also refuses invalid shapes, shadows and
   strokes in layers that show nothing.
+- Added `PreparedLayer` and `LayerPrepareError` to `pert-ui-scene`: the nesting, visible
+  area and clip of a scene's isolated layers, which both renderers now use.
+- Added `FontDiscoveryRequest::required_chars`: the characters whose ink a fallback
+  font must provide.
 - Fixed bound child labels after a failed update: labels the update had already
   replaced get their text back also when a later label cannot be read.
 

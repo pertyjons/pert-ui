@@ -17,15 +17,18 @@ pub(crate) enum Source {
     Shadow,
     Stroke(u32),
     GradientStroke(u32),
-    Mask(usize),
-    SquaredMask(usize),
-    GradientSquaredMask(usize),
-    GradientMask(usize),
-    TextMask(usize),
-    GradientTextMask(usize),
+    Mask { index: usize, variant: MaskVariant },
     Image { index: usize, filter: usize },
     Layer(usize),
 }
+
+/// How a mask's coverage is shaped and painted, which selects its pipeline.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct MaskVariant {
+    pub(crate) blend: MaskBlend,
+    pub(crate) gradient: bool,
+}
+
 impl Source {
     // Whether a batch of this source counts shape records, not vertices.
     pub(crate) const fn counts_records(self) -> bool {
@@ -386,35 +389,26 @@ pub(crate) fn geometry_commands(
                 scene
                     .mask(mask)
                     .ok_or_else(|| RenderError::Graphics("invalid scene mask reference".into()))?;
-                let source = match (blend, paint) {
-                    (MaskBlend::Linear, pert_ui_scene::Paint::Solid(_)) => {
-                        Source::Mask(mask.index())
-                    }
-                    (MaskBlend::Linear, pert_ui_scene::Paint::Gradient(_)) => {
-                        Source::GradientMask(mask.index())
-                    }
-                    (MaskBlend::Text, pert_ui_scene::Paint::Solid(_)) => {
-                        Source::TextMask(mask.index())
-                    }
-                    (MaskBlend::Text, pert_ui_scene::Paint::Gradient(_)) => {
-                        Source::GradientTextMask(mask.index())
-                    }
-                    (MaskBlend::Squared, pert_ui_scene::Paint::Solid(_)) => {
-                        Source::SquaredMask(mask.index())
-                    }
-                    (MaskBlend::Squared, pert_ui_scene::Paint::Gradient(_)) => {
-                        Source::GradientSquaredMask(mask.index())
-                    }
-                    (MaskBlend::Linear | MaskBlend::Text | MaskBlend::Squared, _) => {
+                if !matches!(
+                    blend,
+                    MaskBlend::Linear | MaskBlend::Text | MaskBlend::Squared
+                ) {
+                    return Err(RenderError::UnsupportedGraphics(
+                        "unknown mask blend mode".into(),
+                    ));
+                }
+                let gradient = match paint {
+                    pert_ui_scene::Paint::Solid(_) => false,
+                    pert_ui_scene::Paint::Gradient(_) => true,
+                    _ => {
                         return Err(RenderError::UnsupportedGraphics(
                             "unknown mask paint".into(),
                         ));
                     }
-                    _ => {
-                        return Err(RenderError::UnsupportedGraphics(
-                            "unknown mask blend mode".into(),
-                        ));
-                    }
+                };
+                let source = Source::Mask {
+                    index: mask.index(),
+                    variant: MaskVariant { blend, gradient },
                 };
                 (rect, paint, clip, source, turn)
             }

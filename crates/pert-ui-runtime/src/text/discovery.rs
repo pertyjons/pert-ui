@@ -135,6 +135,17 @@ impl<'a> FontDiscoveryRequest<'a> {
         self.text
     }
 
+    /// The characters of [`Self::text`] whose ink a font must provide, in
+    /// order: all but white space, control characters and the marks that never
+    /// have ink of their own, such as joiners, variation selectors and
+    /// bidirectional controls. One glyph can cover several of them, as a
+    /// composed letter covers a letter and its accent.
+    pub fn required_chars(&self) -> impl Iterator<Item = char> + use<'a> {
+        self.text
+            .chars()
+            .filter(|ch| !super::fallback::is_ignorable_for_ink(*ch))
+    }
+
     /// Effective font weight requested for this cluster.
     pub const fn weight(&self) -> FontWeight {
         self.weight

@@ -24,7 +24,7 @@ pub use gradient::{
     Gradient, GradientError, GradientExtend, GradientGeometry, GradientId, GradientMapping,
     GradientRangePolicy, GradientSpace, GradientStops, PreparedPaint, validate_gradient_stops,
 };
-pub use layers::{LayerClip, Opacity, OpacityError};
+pub use layers::{LayerClip, LayerPrepareError, Opacity, OpacityError, PreparedLayer};
 pub use path::{
     FillRule, LineCap, LineJoin, Path, PathBuilder, PathElement, PathError, Projection, StrokeStyle,
 };

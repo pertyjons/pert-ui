@@ -57,11 +57,6 @@ pub(crate) use shared::Shared;
 /// [`UpdateContext::animate`] and polled live-data sources.
 pub(crate) const PRESENTATION_INTERVAL: Duration = Duration::from_nanos(16_666_667);
 
-/// Highest physical-pixels-per-logical-pixel at which a magnifying view prepares
-/// coverage. Beyond it the prepared coverage is stretched, which bounds cache
-/// and mask sizes; a window whose own scale is higher keeps its own scale.
-pub(crate) const MAX_VIEW_RASTER_SCALE: f64 = 8.0;
-
 /// How long a component's view scale must rest before it is prepared again at
 /// it, once the scale has changed at two different times within this interval.
 ///
@@ -75,15 +70,6 @@ pub(crate) const MAX_VIEW_RASTER_SCALE: f64 = 8.0;
 /// scale has rested this long. `docs/rendering-platform.md` records the measurement
 /// behind it.
 pub(crate) const VIEW_SCALE_SETTLE: Duration = Duration::from_millis(150);
-
-pub(crate) fn raster_scale(window: f64, view: f32) -> f64 {
-    let wanted = window * f64::from(view);
-    if view <= 1.0 {
-        wanted
-    } else {
-        wanted.min(window.max(MAX_VIEW_RASTER_SCALE))
-    }
-}
 
 /// UI-local retained component runtime with a deterministic elapsed-time clock.
 ///

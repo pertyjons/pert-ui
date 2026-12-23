@@ -393,14 +393,18 @@ impl State {
             self.revision
                 .publish_presentation_copy(self.revision.get().unwrap_or(0).wrapping_add(1));
         }
+        self.pace(now);
+    }
+
+    /// Schedules a polled source an interval after its last drain, or after
+    /// `now` before the first: it drains at the same ceiling as animation.
+    fn pace(&self, now: Duration) {
+        let drained = self.drained_at.get().unwrap_or(now);
         self.next_drain.set(match self.delivery {
-            Delivery::Polled =>
-            // A polled source drains at the same ceiling as animation.
-            {
-                self.revision
-                    .presentation_interval()
-                    .and_then(|interval| now.checked_add(interval))
-            }
+            Delivery::Polled => self
+                .revision
+                .presentation_interval()
+                .and_then(|interval| drained.checked_add(interval)),
             Delivery::Notified => None,
         });
     }
@@ -417,13 +421,7 @@ impl State {
         if !self.active.get() || self.retry_wake.get() {
             return Some(now);
         }
-        if self.delivery == Delivery::Polled {
-            self.next_drain.set(
-                self.revision.presentation_interval().and_then(|interval| {
-                    self.drained_at.get().unwrap_or(now).checked_add(interval)
-                }),
-            );
-        }
+        self.pace(now);
         self.next_drain.get()
     }
 
@@ -538,21 +536,8 @@ impl<T: LiveItem> Drainable for SeriesInner<T> {
         eligible
     }
     fn repace(&self, now: Duration) {
-        if self.state.active.get() && self.state.delivery == Delivery::Polled {
-            self.state
-                .next_drain
-                .set(
-                    self.state
-                        .revision
-                        .presentation_interval()
-                        .and_then(|interval| {
-                            self.state
-                                .drained_at
-                                .get()
-                                .unwrap_or(now)
-                                .checked_add(interval)
-                        }),
-                );
+        if self.state.active.get() {
+            self.state.pace(now);
         }
     }
     fn service(&self, now: Duration, woke: bool) {

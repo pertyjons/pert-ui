@@ -2,7 +2,7 @@
 
 use crate::{
     RenderError,
-    geometry::{Batch, Source, frame_mapping, prepared_for},
+    geometry::{Batch, MaskVariant, Source, frame_mapping, prepared_for},
     gradients, layers,
     pipelines::{ActivePipeline, PassState, Pipelines, Shared},
     retained::{RetainedGeometry, changed_bytes},
@@ -637,65 +637,23 @@ impl Renderer {
             Source::Fill => {
                 state.set_pipeline(pass, ActivePipeline::Fill, &pipelines.fill);
             }
-            Source::Mask(index) => {
-                state.set_pipeline(pass, ActivePipeline::Mask, &pipelines.masks.pipeline);
+            Source::Mask { index, variant } => {
+                state.set_pipeline(
+                    pass,
+                    ActivePipeline::Mask(variant),
+                    pipelines.masks.pipeline(variant)?,
+                );
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-            }
-            Source::GradientMask(index) => {
-                let pipeline = pipelines.masks.gradient_pipeline.as_ref().ok_or_else(|| {
-                    RenderError::Graphics("missing gradient mask pipeline".into())
-                })?;
-                state.set_pipeline(pass, ActivePipeline::GradientMask, pipeline);
-                pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-                state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
-            }
-            Source::SquaredMask(index) | Source::GradientSquaredMask(index) => {
-                let (kind, pipeline, has_grad) =
-                    if matches!(batch.source, Source::GradientSquaredMask(_)) {
-                        (
-                            ActivePipeline::GradientSquaredMask,
-                            &pipelines.masks.gradient_squared_pipeline,
-                            true,
-                        )
-                    } else {
-                        (
-                            ActivePipeline::SquaredMask,
-                            &pipelines.masks.squared_pipeline,
-                            false,
-                        )
-                    };
-                let pipeline = pipeline
-                    .as_ref()
-                    .ok_or_else(|| RenderError::Graphics("missing squared mask pipeline".into()))?;
-                state.set_pipeline(pass, kind, pipeline);
-                pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-                if has_grad {
+                if variant.gradient {
                     state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
                 }
             }
-            Source::TextMask(index) => {
-                let pipeline =
-                    pipelines.masks.text_pipeline.as_ref().ok_or_else(|| {
-                        RenderError::Graphics("missing text mask pipeline".into())
-                    })?;
-                state.set_pipeline(pass, ActivePipeline::TextMask, pipeline);
-                pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-            }
-            Source::GradientTextMask(index) => {
-                let pipeline =
-                    pipelines
-                        .masks
-                        .gradient_text_pipeline
-                        .as_ref()
-                        .ok_or_else(|| {
-                            RenderError::Graphics("missing gradient text mask pipeline".into())
-                        })?;
-                state.set_pipeline(pass, ActivePipeline::GradientTextMask, pipeline);
-                pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-                state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
-            }
             Source::Image { index, filter } => {
-                state.set_pipeline(pass, ActivePipeline::Image, &pipelines.images.pipeline);
+                state.set_pipeline(
+                    pass,
+                    ActivePipeline::Image,
+                    pipelines.images.pipeline(MaskVariant::default())?,
+                );
                 pass.set_bind_group(0, pipelines.images.bind(index, filter)?, &[]);
             }
         }

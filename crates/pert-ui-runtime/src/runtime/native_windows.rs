@@ -551,12 +551,7 @@ impl Runtime {
         for serial in serials {
             self.dismiss_owner(serial, crate::SurfaceDismissal::WindowFocusLost)?;
             if let Some(entry) = self.entries.get_mut(&serial) {
-                entry.node.lose_context();
-                if !entry.node.input_cancelled.replace(true) {
-                    entry.component.cancel_input(&mut EventContext {
-                        node: entry.node.clone(),
-                    });
-                }
+                entry.cancel_input_once();
             }
         }
         let removals = std::mem::take(&mut *self.shared.requested_removals.borrow_mut());
@@ -642,8 +637,7 @@ impl Runtime {
             .span(crate::ProfileOperation::Focus, None, "");
         self.window.restore_focus = false;
         self.window.focus = None;
-        self.window.shared.focused.set(None);
-        self.window.shared.focus_node.borrow_mut().take();
+        self.window.shared.forget_focus();
         // Set before `focus_lost`, so the subtree-wide cancellation that follows
         // does not cancel this component a second time.
         focused.0.input_cancelled.set(true);
@@ -1536,6 +1530,11 @@ impl ChildInfo {
 }
 
 impl WindowShared {
+    /// Forgets the focused component, as the shared handles report it.
+    pub(super) fn forget_focus(&self) {
+        self.focused.set(None);
+        self.focus_node.borrow_mut().take();
+    }
     /// Whether this window's components wait for update, layout or the hover
     /// refresh that follows layout.
     pub(super) fn presentation_pending(&self) -> bool {

@@ -182,7 +182,7 @@ pub(crate) fn read_parameter<T: ParameterValue>(
 
 /// Maps a binding failure to the control contract: runtime errors propagate,
 /// protocol refusals are reported as "nothing changed".
-fn refused<R>(result: Result<R, RuntimeError>) -> Result<Option<R>, RuntimeError> {
+pub(crate) fn refused<R>(result: Result<R, RuntimeError>) -> Result<Option<R>, RuntimeError> {
     match result {
         Ok(value) => Ok(Some(value)),
         Err(RuntimeError::Binding(_)) => Ok(None),

@@ -1,3 +1,4 @@
+use super::surfaces;
 use super::*;
 use crate::{
     ArrangeContext, Constraints, Element, LayoutError, MeasureContext, Rect, Size, layout::rect,
@@ -1828,8 +1829,7 @@ impl Runtime {
                     self.window.focus_fallback = Self::focus_fallback_of(&node);
                     node.invalidate_focus_path();
                     self.window.focus = None;
-                    self.window.shared.focused.set(None);
-                    self.window.shared.focus_node.borrow_mut().take();
+                    self.window.shared.forget_focus();
                 }
                 node.input_cancelled.set(true);
                 entry.component.cancel_input(&mut EventContext {
@@ -1972,8 +1972,7 @@ impl Runtime {
             self.window.focus_fallback = Self::focus_fallback_of(&entry.node);
             entry.node.invalidate_focus_path();
             self.window.focus = None;
-            self.window.shared.focused.set(None);
-            self.window.shared.focus_node.borrow_mut().take();
+            self.window.shared.forget_focus();
         }
         #[cfg(debug_assertions)]
         {
@@ -2282,121 +2281,14 @@ impl Runtime {
                 children_clip
             };
             if let Some(kind) = self.surface_kind(*child) {
-                let viewport = self.window.shared.viewport.get();
-                let window = rect(0.0, 0.0, viewport.width(), viewport.height())?;
-                if kind.modal() {
-                    let scope = if kind == crate::SurfaceKind::ViewDialog {
-                        bounds.intersection(children_clip)
-                    } else {
-                        window
-                    };
-                    self.arrange_node(*child, scope, scope, staged)?;
-                    continue;
-                }
-                if kind == crate::SurfaceKind::Notification {
-                    let width = w.min(viewport.width());
-                    let height = h.min(viewport.height());
-                    let surface = rect(
-                        viewport.width() - width,
-                        viewport.height() - height,
-                        width,
-                        height,
-                    )?;
-                    self.arrange_node(*child, surface, window, staged)?;
-                    continue;
-                }
-                if matches!(
+                self.arrange_surface(
+                    serial,
+                    *child,
                     kind,
-                    crate::SurfaceKind::Submenu | crate::SurfaceKind::ContextMenu
-                ) {
-                    let width = w.min(viewport.width());
-                    let height = h.min(viewport.height());
-                    let [px, py, _, _] = absolute.values();
-                    let left =
-                        if kind == crate::SurfaceKind::Submenu && px + width > viewport.width() {
-                            (bx - width).max(0.0)
-                        } else {
-                            px.clamp(0.0, (viewport.width() - width).max(0.0))
-                        };
-                    let top = py.clamp(0.0, (viewport.height() - height).max(0.0));
-                    self.arrange_node(*child, rect(left, top, width, height)?, window, staged)?;
-                    continue;
-                }
-                if kind == crate::SurfaceKind::Tooltip {
-                    // Help anchors to the whole owner unless its arrangement
-                    // named a part of itself, such as the one button of a
-                    // painted row the help describes.
-                    let anchor = match entry.node.help_anchor.get() {
-                        // In the owner's own pixels, not its content's: a
-                        // view offset moves its children, not its parts.
-                        Some(part) => {
-                            pert_ui_scene::map_rect(part, (f64::from(bx), f64::from(by)), scale)
-                                .ok_or(crate::GeometryError::NonFinite)?
-                        }
-                        None => bounds,
-                    };
-                    // The side is chosen when help is first laid out after
-                    // being shown, from a pointer whose hit is the anchor or
-                    // inside it, and the side it took is kept while it fits.
-                    let kept = self.window.help_sides.borrow().get(child).copied();
-                    let side = kept.unwrap_or_else(|| {
-                        let side = self.help_preferred(serial, anchor);
-                        if !self.window.help_rechosen.borrow_mut().remove(child) {
-                            self.window
-                                .help_chosen
-                                .borrow_mut()
-                                .push((*child, serial, anchor, side));
-                        }
-                        side
-                    });
-                    // Runtime placement reads the gap for the owner, so a
-                    // changed gap arranges the owner and places help again.
-                    entry.node.metric_layout[2].set(
-                        entry.node.metric_layout[2].get() | crate::MetricRole::TooltipGap.mask(),
-                    );
-                    let gap = self.metric(&entry.node, crate::MetricRole::TooltipGap);
-                    let (surface, taken) = super::surfaces::place_help(
-                        anchor,
-                        Size::new(w, h)?,
-                        Size::new(viewport.width(), viewport.height())?,
-                        gap,
-                        side,
-                    )?;
-                    self.window.help_sides.borrow_mut().insert(*child, taken);
-                    // A panel cut to fit must keep its hard minimum from
-                    // painting outside that allocation. Otherwise allow its
-                    // outer shadow in the space up to the anchor.
-                    let content_clip = surface.intersection(window);
-                    let shadow_clip =
-                        if surface.is_empty() || surface.height() < h || surface.width() < w {
-                            content_clip
-                        } else {
-                            taken.shadow_clip(anchor, window)?
-                        };
-                    self.arrange_with_shadow_clip(
-                        *child,
-                        surface,
-                        content_clip,
-                        shadow_clip,
-                        staged,
-                    )?;
-                    continue;
-                }
-                let [ax, ay, _, ah] = bounds.values();
-                let width = w.min(viewport.width());
-                let height = h.min(viewport.height());
-                let left = ax.clamp(0.0, (viewport.width() - width).max(0.0));
-                let below = (viewport.height() - ay - ah).max(0.0);
-                let above = ay.max(0.0);
-                let top = if height <= below || below >= above {
-                    (ay + ah).min(viewport.height())
-                } else {
-                    (ay - height).max(0.0)
-                };
-                let height = height.min(if top >= ay + ah { below } else { above });
-                let surface = rect(left, top, width, height)?;
-                let window = rect(0.0, 0.0, viewport.width(), viewport.height())?;
-                self.arrange_node(*child, surface, window, staged)?;
+                    absolute,
+                    (bounds, children_clip),
+                    staged,
+                )?;
             } else {
                 self.arrange_node(*child, absolute, child_clip, staged)?;
             }
@@ -2453,12 +2345,111 @@ impl Runtime {
 
     /// The side tooltip help of `owner` at `bounds` prefers: from the pointer
     /// when its hit is the owner or inside it, otherwise north.
-    fn help_preferred(&self, owner: u64, bounds: Rect) -> super::surfaces::HelpSide {
+    /// Arranges a child that `owner` presents as a surface of `kind`.
+    ///
+    /// `placement` is where the owner's arrangement puts the child in the
+    /// window; `allocation` is the owner's own bounds and its children's clip.
+    fn arrange_surface(
+        &self,
+        owner: u64,
+        child: u64,
+        kind: crate::SurfaceKind,
+        placement: Rect,
+        (bounds, children_clip): (Rect, Rect),
+        staged: &mut Vec<Staged>,
+    ) -> Result<(), RuntimeError> {
+        use crate::SurfaceKind;
+        let viewport = self.window.shared.viewport.get();
+        let window = rect(0.0, 0.0, viewport.width(), viewport.height())?;
+        let (surface, clip) = match kind {
+            SurfaceKind::Dialog | SurfaceKind::ApplicationDialog => (window, window),
+            SurfaceKind::ViewDialog => {
+                let scope = bounds.intersection(children_clip);
+                (scope, scope)
+            }
+            SurfaceKind::Notification => (surfaces::place_notification(placement, window)?, window),
+            SurfaceKind::Submenu | SurfaceKind::ContextMenu => {
+                let flip_from = (kind == SurfaceKind::Submenu).then_some(bounds);
+                (surfaces::place_menu(placement, flip_from, window)?, window)
+            }
+            SurfaceKind::Popover => (surfaces::place_popover(bounds, placement, window)?, window),
+            SurfaceKind::Tooltip => {
+                return self.arrange_help(owner, child, placement, bounds, window, staged);
+            }
+        };
+        self.arrange_node(child, surface, clip, staged)
+    }
+
+    /// Arranges help beside its owner, on the side the pointer chose.
+    fn arrange_help(
+        &self,
+        owner: u64,
+        child: u64,
+        placement: Rect,
+        bounds: Rect,
+        window: Rect,
+        staged: &mut Vec<Staged>,
+    ) -> Result<(), RuntimeError> {
+        let node = &self.entries[&owner].node;
+        let [bx, by, _, _] = bounds.values();
+        let [_, _, w, h] = placement.values();
+        // Help anchors to the whole owner unless its arrangement named a part
+        // of itself, such as the one button of a painted row the help
+        // describes.
+        let anchor = match node.help_anchor.get() {
+            // In the owner's own pixels, not its content's: a view offset
+            // moves its children, not its parts.
+            Some(part) => {
+                pert_ui_scene::map_rect(part, (f64::from(bx), f64::from(by)), node.scale.get())
+                    .ok_or(crate::GeometryError::NonFinite)?
+            }
+            None => bounds,
+        };
+        // The side is chosen when help is first laid out after being shown,
+        // from a pointer whose hit is the anchor or inside it, and the side it
+        // took is kept while it fits.
+        let kept = self.window.help_sides.borrow().get(&child).copied();
+        let side = kept.unwrap_or_else(|| {
+            let side = self.help_preferred(owner, anchor);
+            if !self.window.help_rechosen.borrow_mut().remove(&child) {
+                self.window
+                    .help_chosen
+                    .borrow_mut()
+                    .push((child, owner, anchor, side));
+            }
+            side
+        });
+        // Runtime placement reads the gap for the owner, so a changed gap
+        // arranges the owner and places help again.
+        node.metric_layout[2]
+            .set(node.metric_layout[2].get() | crate::MetricRole::TooltipGap.mask());
+        let gap = self.metric(node, crate::MetricRole::TooltipGap);
+        let (surface, taken) = surfaces::place_help(
+            anchor,
+            Size::new(w, h)?,
+            Size::new(window.width(), window.height())?,
+            gap,
+            side,
+        )?;
+        self.window.help_sides.borrow_mut().insert(child, taken);
+        // A panel cut to fit must keep its hard minimum from painting outside
+        // that allocation. Otherwise allow its outer shadow in the space up to
+        // the anchor.
+        let content_clip = surface.intersection(window);
+        let shadow_clip = if surface.is_empty() || surface.height() < h || surface.width() < w {
+            content_clip
+        } else {
+            taken.shadow_clip(anchor, window)?
+        };
+        self.arrange_with_shadow_clip(child, surface, content_clip, shadow_clip, staged)
+    }
+
+    fn help_preferred(&self, owner: u64, bounds: Rect) -> surfaces::HelpSide {
         let pointer = self.window.shared.pointer_position.get().filter(|point| {
             self.pointer_hit(*point)
                 .is_some_and(|hit| self.descendant(hit, owner))
         });
-        super::surfaces::HelpSide::preferred(bounds, pointer)
+        surfaces::HelpSide::preferred(bounds, pointer)
     }
 
     /// Checks the help sides this pass chose against its committed geometry:

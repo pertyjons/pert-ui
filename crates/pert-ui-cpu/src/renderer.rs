@@ -4,11 +4,12 @@ use crate::{
     blend::{encoded, premultiplied},
     frame::{CPU_LAYER_BAND_ROWS, Frame, RenderCtx},
     gradients::{self, ShapePaint},
-    prepare::{Checked, PreparedLayer, PreparedOp, check, intersect_spans, layer_rect_span},
+    prepare::{Checked, PreparedOp, check},
 };
 use pert_ui_scene::{
     CaptureHost, CaptureRenderError, DisplayList, DrawCommand, FrameError, FrameImage,
-    FrameMapping, LimitError, PreparedStroke, SceneError, ShapePrepareError, VectorRasterizer,
+    FrameMapping, LimitError, PreparedLayer, PreparedStroke, SceneError, ShapePrepareError,
+    VectorRasterizer,
 };
 
 /// Maximum stacked scratch bytes held by CPU isolated layer buffers (64 MiB),
@@ -57,6 +58,18 @@ pub enum CpuRenderError {
     Unsupported,
 }
 
+impl From<pert_ui_scene::LayerPrepareError> for CpuRenderError {
+    /// Keeps the typed cause.
+    fn from(error: pert_ui_scene::LayerPrepareError) -> Self {
+        match error {
+            pert_ui_scene::LayerPrepareError::Scene(error) => Self::Drawing(error),
+            pert_ui_scene::LayerPrepareError::Limit(limit) => Self::Limit(limit),
+            pert_ui_scene::LayerPrepareError::Shape(error) => Self::Shape(error),
+            _ => Self::Unsupported,
+        }
+    }
+}
+
 impl From<CpuRenderError> for CaptureRenderError {
     /// Drawing failures and a shape that cannot be prepared keep their typed
     /// cause, an oversized frame is [`CaptureRenderError::Limit`] with the same
@@ -71,6 +84,27 @@ impl From<CpuRenderError> for CaptureRenderError {
             error => Self::Backend(error.to_string()),
         }
     }
+}
+
+/// Refuses layers whose scratch bands, held at once by a layer and those it is
+/// inside, take more than [`CPU_LAYER_BUDGET`].
+fn check_layer_budget(layers: &[PreparedLayer]) -> Result<(), CpuRenderError> {
+    let mut held: Vec<u64> = Vec::with_capacity(layers.len());
+    for layer in layers {
+        let own = layer.span().map_or(0, |[x0, y0, x1, y1]| {
+            let rows = u64::from(y1 - y0).min(CPU_LAYER_BAND_ROWS as u64);
+            u64::from(x1 - x0).saturating_mul(rows).saturating_mul(4)
+        });
+        let bytes = own.saturating_add(layer.parent().map_or(0, |parent| held[parent]));
+        if bytes > CPU_LAYER_BUDGET {
+            return Err(CpuRenderError::Limit(LimitError::LayerBudget {
+                bytes,
+                max: CPU_LAYER_BUDGET,
+            }));
+        }
+        held.push(bytes);
+    }
+    Ok(())
 }
 
 /// A retained CPU renderer of [`DisplayList`]s into [`FrameImage`]s.
@@ -213,77 +247,16 @@ impl CpuRenderer {
         // Validate every command before allocating the frame. Shapes, shadows,
         // and layer clips are validated by preparing them, and layer nesting /
         // depth / scratch budget are checked up front.
-        let scale_x = f64::from(width) / f64::from(viewport.width());
-        let scale_y = f64::from(height) / f64::from(viewport.height());
+        let layers = PreparedLayer::of_scene(scene, Some(&mapping))?;
+        check_layer_budget(&layers)?;
         let mut shapes = Vec::new();
         let mut shadows = Vec::new();
-        let mut layers = Vec::new();
-        let mut depth: u32 = 0;
-        let mut active_scratch: u64 = 0;
-        let mut scratch_stack: Vec<u64> = Vec::new();
-        let mut span_stack: Vec<[u32; 4]> = vec![[0, 0, width, height]];
         for command in scene.commands() {
             match check(scene, command, &mapping)? {
                 Checked::Other => {}
                 Checked::Shape(shape) => shapes.push(shape),
                 Checked::Shadow(shadow) => shadows.push(shadow),
-                Checked::PushLayer {
-                    bounds,
-                    clip,
-                    clip_empty,
-                    opacity,
-                } => {
-                    depth = depth.saturating_add(1);
-                    if depth > DisplayList::MAX_LAYER_DEPTH {
-                        return Err(CpuRenderError::Limit(LimitError::LayerDepth {
-                            depth,
-                            max: DisplayList::MAX_LAYER_DEPTH,
-                        }));
-                    }
-                    let parent_span = *span_stack.last().unwrap_or(&[0, 0, width, height]);
-                    let raw_span = if opacity.is_transparent() || clip_empty {
-                        None
-                    } else if let Some(prepared) = &clip {
-                        let s = prepared.span();
-                        intersect_spans(parent_span, s)
-                    } else {
-                        layer_rect_span(bounds, scale_x, scale_y, width, height)
-                            .and_then(|s| intersect_spans(parent_span, s))
-                    };
-                    let layer_bytes = raw_span.map_or(0, |[x0, y0, x1, y1]| {
-                        let w = u64::from(x1 - x0);
-                        let h = u64::from(y1 - y0).min(CPU_LAYER_BAND_ROWS as u64);
-                        w.saturating_mul(h).saturating_mul(4)
-                    });
-                    active_scratch = active_scratch.saturating_add(layer_bytes);
-                    if active_scratch > CPU_LAYER_BUDGET {
-                        return Err(CpuRenderError::Limit(LimitError::LayerBudget {
-                            bytes: active_scratch,
-                            max: CPU_LAYER_BUDGET,
-                        }));
-                    }
-                    scratch_stack.push(layer_bytes);
-                    span_stack.push(raw_span.unwrap_or([0, 0, 0, 0]));
-                    layers.push(PreparedLayer {
-                        span: raw_span,
-                        clip,
-                        opacity,
-                    });
-                }
-                Checked::PopLayer => {
-                    if depth == 0 {
-                        return Err(CpuRenderError::Drawing(SceneError::InvalidLayer));
-                    }
-                    depth -= 1;
-                    span_stack.pop();
-                    if let Some(bytes) = scratch_stack.pop() {
-                        active_scratch = active_scratch.saturating_sub(bytes);
-                    }
-                }
             }
-        }
-        if depth != 0 {
-            return Err(CpuRenderError::Drawing(SceneError::InvalidLayer));
         }
         let scene = self.vectors.prepare_fills(scene)?;
         // Build an indexed operation stream parallel to `scene.commands()` so

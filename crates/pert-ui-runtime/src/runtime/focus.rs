@@ -375,8 +375,7 @@ impl Runtime {
         self.cancel_recipients(now);
         self.window.shared.pointer_position.set(None);
         self.window.pointer_target = None;
-        self.window.shared.focused.set(None);
-        self.window.shared.focus_node.borrow_mut().take();
+        self.window.shared.forget_focus();
         if let Some(id) = self.window.focus.take() {
             id.0.input_cancelled.set(true);
             id.0.invalidate_focus_path();
@@ -415,16 +414,10 @@ impl Runtime {
         if entry.component.focusable() {
             return;
         }
-        entry.node.lose_context();
-        if !entry.node.input_cancelled.replace(true) {
-            entry.component.cancel_input(&mut EventContext {
-                node: entry.node.clone(),
-            });
-        }
+        entry.cancel_input_once();
         entry.node.invalidate_focus_path();
         self.window.focus = None;
-        self.window.shared.focused.set(None);
-        self.window.shared.focus_node.borrow_mut().take();
+        self.window.shared.forget_focus();
         self.window.restore_focus = true;
         self.window.focus_fallback = Self::focus_fallback_of(&id.0);
     }

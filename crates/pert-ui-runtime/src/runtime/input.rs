@@ -156,12 +156,9 @@ impl Runtime {
                     if let Some(entry) = self.entries.get_mut(&id.0.serial)
                         && Rc::ptr_eq(&entry.node, &id.0)
                         && entry.node.mounted.get()
-                        && !entry.node.input_cancelled.replace(true)
+                        && !entry.node.input_cancelled.get()
                     {
-                        entry.node.lose_context();
-                        entry.component.cancel_input(&mut EventContext {
-                            node: entry.node.clone(),
-                        });
+                        entry.cancel_input();
                     }
                 }
             }
@@ -557,13 +554,9 @@ impl Runtime {
     pub(super) fn cancel_recipients(&mut self, recipients: impl IntoIterator<Item = u64>) {
         for serial in recipients {
             if let Some(entry) = self.entries.get_mut(&serial) {
-                entry.node.lose_context();
                 entry.node.stop_deadline();
                 entry.node.animated.set(false);
-                entry.node.input_cancelled.set(true);
-                entry.component.cancel_input(&mut EventContext {
-                    node: entry.node.clone(),
-                });
+                entry.cancel_input();
                 entry.node.invalidate(Invalidation::Paint);
             }
         }

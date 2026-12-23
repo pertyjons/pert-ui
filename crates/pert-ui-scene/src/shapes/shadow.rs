@@ -91,11 +91,6 @@ const GL8_W: [f32; 8] = [
 /// # let _ = (drop, glow, outline);
 /// # Ok::<(), pert_ui::GeometryError>(())
 /// ```
-///
-/// `Painter::shadow_shape`: crate::Painter::shadow_shape
-/// `Painter::shadow_mask`: crate::Painter::shadow_mask
-/// `Painter::shadow_path`: crate::Painter::shadow_path
-/// `Painter::stroke_shape`: crate::Painter::stroke_shape
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shadow {
     blur_radius: Length,
@@ -186,16 +181,6 @@ impl Shadow {
         f64::from(self.spread.abs()) * scale + 4.0 * self.sigma(scale) + 1.0
     }
 
-    /// Where the shadow of a `size` mask drawn over `rect` turned by `turn`
-    /// is drawn, with the frame's `factors` (`[sx, sy, scale]`), and the
-    /// derivation that makes its mask: `None` when it is the caster's own
-    /// mask moved by the offset, which an unblurred shadow moves by whole
-    /// frame pixels. The rectangle is exact: the derived mask holds every
-    /// pixel of coverage, so nothing is drawn outside it.
-    ///
-    /// # Errors
-    /// `CoverageTooLarge` when the padding overflows, and geometry errors for
-    /// non-finite results.
     /// Logical destination rectangle of a shadow cast by a `size` coverage mask
     /// drawn over `rect` turned by `turn` under frame mapping `factors`.
     ///
@@ -211,6 +196,16 @@ impl Shadow {
         self.mask_rect(rect, size, turn, factors).map(|(r, _)| r)
     }
 
+    /// Where the shadow of a `size` mask drawn over `rect` turned by `turn`
+    /// is drawn, with the frame's `factors` (`[sx, sy, scale]`), and the
+    /// derivation that makes its mask: `None` when it is the caster's own
+    /// mask moved by the offset, which an unblurred shadow moves by whole
+    /// frame pixels. The rectangle is exact: the derived mask holds every
+    /// pixel of coverage, so nothing is drawn outside it.
+    ///
+    /// # Errors
+    /// `CoverageTooLarge` when the padding overflows, and geometry errors for
+    /// non-finite results.
     pub(crate) fn mask_rect(
         self,
         rect: Rect,
@@ -241,8 +236,8 @@ impl Shadow {
         Ok((padded_rect(moved, size, pad, turn)?, Some(derivation)))
     }
 
-    /// Scales offset, blur radius and spread by a view transform's `factor`.
-    /// The shadow with its offset, blur radius and spread multiplied by `factor`.
+    /// The shadow with its offset, blur radius and spread multiplied by
+    /// `factor`, a view scale.
     ///
     /// # Errors
     /// Returns [`GeometryError`] if a scaled parameter is non-finite or invalid.
@@ -264,9 +259,6 @@ impl Shadow {
     /// `viewport`: `Some(Some([x0, y0, x1, y1]))` when finite and non-empty,
     /// `Some(None)` when the spread collapses the shadow to an empty box, and
     /// `None` when non-finite or the viewport has zero extent.
-    /// Conservative logical bounds `[x0, y0, x1, y1]` of a shape shadow in
-    /// `viewport`, `Some(None)` when spread collapses the shape to nothing, or
-    /// `None` when non-finite.
     #[must_use]
     pub fn conservative_bounds(self, rect: Rect, viewport: Viewport) -> Option<Option<[f64; 4]>> {
         let [rx, ry, rw, rh] = rect.values().map(f64::from);

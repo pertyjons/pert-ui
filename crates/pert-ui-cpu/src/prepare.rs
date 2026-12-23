@@ -2,8 +2,8 @@
 
 use crate::{CpuRenderError, blend::premultiplied, gradients::ShapePaint};
 use pert_ui_scene::{
-    DisplayList, DrawCommand, FrameMapping, ImageSampling, Opacity, PreparedShadow, PreparedShape,
-    PreparedStroke,
+    DisplayList, DrawCommand, FrameMapping, ImageSampling, PreparedLayer, PreparedShadow,
+    PreparedShape, PreparedStroke,
 };
 
 /// A shape ready to draw with its premultiplied fill and border paints, or
@@ -16,12 +16,6 @@ type ShadowOp = Option<(PreparedShadow, [f32; 4])>;
 
 /// A stroke ready to draw with its paint, or `None` for one that draws nothing.
 pub(crate) type Stroke = Option<(PreparedStroke, ShapePaint)>;
-
-pub(crate) struct PreparedLayer {
-    pub(crate) span: Option<[u32; 4]>,
-    pub(crate) clip: Option<PreparedShape>,
-    pub(crate) opacity: Opacity,
-}
 
 pub(crate) enum PreparedOp {
     Shape(Shape),
@@ -39,13 +33,6 @@ pub(crate) enum Checked {
     Other,
     Shape(Shape),
     Shadow(ShadowOp),
-    PushLayer {
-        bounds: pert_ui_scene::Rect,
-        clip: Option<PreparedShape>,
-        clip_empty: bool,
-        opacity: Opacity,
-    },
-    PopLayer,
 }
 
 pub(crate) fn intersect_spans(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
@@ -53,21 +40,6 @@ pub(crate) fn intersect_spans(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
     let y0 = a[1].max(b[1]);
     let x1 = a[2].min(b[2]);
     let y1 = a[3].min(b[3]);
-    (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
-}
-
-pub(crate) fn layer_rect_span(
-    bounds: pert_ui_scene::Rect,
-    sx: f64,
-    sy: f64,
-    width: u32,
-    height: u32,
-) -> Option<[u32; 4]> {
-    let [x, y, w, h] = bounds.values().map(f64::from);
-    let x0 = (x * sx - 0.5).ceil().clamp(0.0, f64::from(width)) as u32;
-    let x1 = ((x + w) * sx - 0.5).ceil().clamp(0.0, f64::from(width)) as u32;
-    let y0 = (y * sy - 0.5).ceil().clamp(0.0, f64::from(height)) as u32;
-    let y1 = ((y + h) * sy - 0.5).ceil().clamp(0.0, f64::from(height)) as u32;
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
 }
 
@@ -163,33 +135,8 @@ pub(crate) fn check(
             ShapePaint::new(scene, Some(*paint), mapping)?;
             Ok(())
         }
-        DrawCommand::PushLayer {
-            bounds,
-            clip,
-            opacity,
-            ..
-        } => {
-            let (prepared, clip_empty) = match clip {
-                Some(layer_clip) => {
-                    let prepared = PreparedShape::new(
-                        &layer_clip.as_geometry(),
-                        None,
-                        Some(*bounds),
-                        mapping,
-                    )?;
-                    let empty = prepared.is_none();
-                    (prepared, empty)
-                }
-                None => (None, false),
-            };
-            return Ok(Checked::PushLayer {
-                bounds: *bounds,
-                clip: prepared,
-                clip_empty,
-                opacity: *opacity,
-            });
-        }
-        DrawCommand::PopLayer => return Ok(Checked::PopLayer),
+        // The layers are checked together, before the commands.
+        DrawCommand::PushLayer { .. } | DrawCommand::PopLayer => Ok(()),
         _ => Err(CpuRenderError::Unsupported),
     }
     .map(|()| Checked::Other)

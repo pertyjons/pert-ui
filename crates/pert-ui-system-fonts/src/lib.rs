@@ -394,11 +394,7 @@ impl FontDiscovery for SystemDiscovery {
         if budget == 0 {
             return Ok(FallbackDiscovery::budget_exhausted(0));
         }
-        let visible_chars: Vec<char> = request
-            .text()
-            .chars()
-            .filter(|ch| !is_ignorable_fallback_char(*ch))
-            .collect();
+        let visible_chars: Vec<char> = request.required_chars().collect();
         if visible_chars.is_empty() {
             return Ok(FallbackDiscovery::not_found(0));
         }
@@ -536,26 +532,6 @@ fn order_faces_by_closeness(
         score(a).cmp(&score(b))
     });
     ordered
-}
-
-fn is_ignorable_fallback_char(ch: char) -> bool {
-    ch.is_whitespace()
-        || ch.is_control()
-        || matches!(
-            ch,
-            '\u{00AD}'
-                | '\u{034F}'
-                | '\u{061C}'
-                | '\u{180B}'..='\u{180F}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{206F}'
-                | '\u{FE00}'..='\u{FE0F}'
-                | '\u{FEFF}'
-                | '\u{FFFC}'
-                | '\u{E0000}'..='\u{E007F}'
-                | '\u{E0100}'..='\u{E01EF}'
-        )
 }
 
 struct NonEmptyPen(bool);

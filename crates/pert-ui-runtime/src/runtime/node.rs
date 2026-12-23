@@ -4,7 +4,7 @@ use super::{
     component::{Component, Invalidation},
     context::EventContext,
     error::RuntimeError,
-    measurements, native_windows, raster_scale, settings,
+    measurements, native_windows, settings,
     shared::Shared,
 };
 use crate::signal::Subscription;
@@ -293,9 +293,9 @@ impl Node {
     /// Physical pixels per local logical pixel at which this component's
     /// coverage is prepared: the window's effective scale times the accumulated
     /// view scale. When a view magnifies, the cap is the greater of the window
-    /// scale and [`MAX_VIEW_RASTER_SCALE`], preserving a denser window.
+    /// scale and [`Viewport::MAX_VIEW_RASTER_SCALE`](crate::Viewport::MAX_VIEW_RASTER_SCALE), preserving a denser window.
     pub(crate) fn raster_scale(&self) -> f64 {
-        raster_scale(
+        crate::Viewport::raster_scale(
             self.window().viewport.get().scale(),
             self.prepared_scale.get(),
         )
@@ -420,6 +420,28 @@ impl Node {
             if let Some(gesture) = gesture.upgrade() {
                 gesture.cancel();
             }
+        }
+    }
+}
+
+impl Entry {
+    /// Ends the input this component takes part in: its capture, timer and
+    /// gestures, then its own state through
+    /// [`Component::cancel_input`](crate::Component::cancel_input).
+    pub(super) fn cancel_input(&mut self) {
+        self.node.input_cancelled.set(true);
+        self.node.lose_context();
+        self.component.cancel_input(&mut crate::EventContext {
+            node: self.node.clone(),
+        });
+    }
+    /// Ends the input like [`Self::cancel_input`], without telling a component
+    /// whose input was already cancelled again.
+    pub(super) fn cancel_input_once(&mut self) {
+        if self.node.input_cancelled.get() {
+            self.node.lose_context();
+        } else {
+            self.cancel_input();
         }
     }
 }

@@ -688,12 +688,7 @@ impl Runtime {
         drop(guard);
         result?;
         if was_focusable && !entry.component.focusable() {
-            entry.node.lose_context();
-            if !entry.node.input_cancelled.replace(true) {
-                entry.component.cancel_input(&mut EventContext {
-                    node: entry.node.clone(),
-                });
-            }
+            entry.cancel_input_once();
             if self
                 .window
                 .focus
@@ -702,8 +697,7 @@ impl Runtime {
             {
                 entry.node.invalidate_focus_path();
                 self.window.focus = None;
-                self.window.shared.focused.set(None);
-                self.window.shared.focus_node.borrow_mut().take();
+                self.window.shared.forget_focus();
                 self.window.restore_focus = true;
                 self.window.focus_fallback = Self::focus_fallback_of(&entry.node);
             }

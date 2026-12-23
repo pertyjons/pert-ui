@@ -6,7 +6,7 @@ use super::{
     modified::ModifiedReporter,
     normalize::{EntryError, InputRejection, Normalizer, RejectionReport, SaveReport},
 };
-use crate::shared::chrome::rounded;
+use crate::shared::{chrome::rounded, control_binding};
 use crate::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -516,7 +516,7 @@ fn requestable<T: ParameterValue>(
         && snapshot.edit_source.is_none()
         && parameter.spec()?.is_editable()
         && parameter.delivery_status().get()? != DeliveryStatus::Faulted
-        && crate::shared::control_binding::authority_allows_edit(
+        && control_binding::authority_allows_edit(
             parameter
                 .authority_status()
                 .map(|s| s.get())
@@ -661,14 +661,6 @@ struct IntegerParameter {
     session: RefCell<Option<EditSession<i64>>>,
 }
 
-fn refused<R>(result: Result<R, RuntimeError>) -> Result<Option<R>, RuntimeError> {
-    match result {
-        Ok(value) => Ok(Some(value)),
-        Err(RuntimeError::Binding(_)) => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
 fn integer_step(spec: &ParameterSpec<i64>) -> i64 {
     i64::try_from(spec.step().get()).unwrap_or(i64::MAX)
 }
@@ -686,8 +678,7 @@ impl NumberSource<i64> for IntegerParameter {
         })
     }
     fn read(&self, cx: &mut UpdateContext) -> Result<NumberReading<i64>, RuntimeError> {
-        let (snapshot, spec, editable, _) =
-            crate::shared::control_binding::read_parameter(&self.parameter, cx)?;
+        let (snapshot, spec, editable, _) = control_binding::read_parameter(&self.parameter, cx)?;
         let step = integer_step(&spec);
         let reading = NumberReading {
             value: snapshot.preview.unwrap_or(snapshot.base),
@@ -741,7 +732,7 @@ impl NumberSource<i64> for IntegerParameter {
         if self.session.borrow().is_some() {
             return Ok(true);
         }
-        let session = refused(self.parameter.begin_edit(cx, observed))?;
+        let session = control_binding::refused(self.parameter.begin_edit(cx, observed))?;
         let begun = session.is_some();
         *self.session.borrow_mut() = session;
         Ok(begun)
@@ -750,7 +741,7 @@ impl NumberSource<i64> for IntegerParameter {
         if let Some(session) = self.session.borrow().as_ref() {
             // A refused preview (for example after a conflicting host write)
             // leaves the draft; the ended session commits nothing.
-            refused(session.update(value))?;
+            control_binding::refused(session.update(value))?;
         }
         Ok(())
     }
@@ -765,18 +756,18 @@ impl NumberSource<i64> for IntegerParameter {
         let session = match active {
             // A gesture that returns to the base value ends without an edit.
             Some(session) if unchanged => {
-                refused(session.cancel())?;
+                control_binding::refused(session.cancel())?;
                 return Ok(false);
             }
             Some(session) => session,
             None if unchanged => return Ok(false),
-            None => match refused(self.parameter.begin_edit(cx, observed))? {
+            None => match control_binding::refused(self.parameter.begin_edit(cx, observed))? {
                 Some(session) => session,
                 None => return Ok(false),
             },
         };
         Ok(matches!(
-            refused(session.commit(value))?,
+            control_binding::refused(session.commit(value))?,
             Some(EditOutcome::Committed { .. } | EditOutcome::Submitted { .. })
         ))
     }
@@ -839,8 +830,7 @@ impl NumberSource<f64> for DecimalParameter {
         })
     }
     fn read(&self, cx: &mut UpdateContext) -> Result<NumberReading<f64>, RuntimeError> {
-        let (snapshot, spec, editable, _) =
-            crate::shared::control_binding::read_parameter(&self.parameter, cx)?;
+        let (snapshot, spec, editable, _) = control_binding::read_parameter(&self.parameter, cx)?;
         let reading = NumberReading {
             value: shown(snapshot.preview.unwrap_or(snapshot.base)),
             domain: Some((shown(spec.minimum()), shown(spec.maximum()))),
@@ -903,14 +893,14 @@ impl NumberSource<f64> for DecimalParameter {
         if self.session.borrow().is_some() {
             return Ok(true);
         }
-        let session = refused(self.parameter.begin_edit(cx, observed))?;
+        let session = control_binding::refused(self.parameter.begin_edit(cx, observed))?;
         let begun = session.is_some();
         *self.session.borrow_mut() = session;
         Ok(begun)
     }
     fn preview(&self, value: f64) -> Result<(), RuntimeError> {
         if let (Some(session), Some(value)) = (self.session.borrow().as_ref(), narrowed(value)) {
-            refused(session.update(value))?;
+            control_binding::refused(session.update(value))?;
         }
         Ok(())
     }
@@ -927,18 +917,18 @@ impl NumberSource<f64> for DecimalParameter {
         let unchanged = self.parameter.snapshot().get()?.base == value;
         let session = match active {
             Some(session) if unchanged => {
-                refused(session.cancel())?;
+                control_binding::refused(session.cancel())?;
                 return Ok(false);
             }
             Some(session) => session,
             None if unchanged => return Ok(false),
-            None => match refused(self.parameter.begin_edit(cx, observed))? {
+            None => match control_binding::refused(self.parameter.begin_edit(cx, observed))? {
                 Some(session) => session,
                 None => return Ok(false),
             },
         };
         Ok(matches!(
-            refused(session.commit(value))?,
+            control_binding::refused(session.commit(value))?,
             Some(EditOutcome::Committed { .. } | EditOutcome::Submitted { .. })
         ))
     }

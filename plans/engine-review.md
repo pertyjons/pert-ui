@@ -4,9 +4,11 @@ Status: Active. State, input and rendering were reviewed at commit 93bd0950; the
 fixes are in 0.3.195 to 0.3.198, see the end. Text, live data and
 windows/overlays were reviewed at f5e0ee9d; of those, W1-W8, W10 and W11 are
 fixed in 0.3.199 and 0.3.200, X1-X6 in 0.3.201, and L1-L7, W9, W13, W14 and X7-X10 in 0.3.202.
+Of the simplifications, S2, S3, S7, S8, S10-S12, S18 and S19 are done in 0.3.203; S5, S6 and S9
+are left on purpose.
 
 Scope: package map, then the six flows from end to end. Phase 2 (generalize and
-simplify) and phase 3 (visual and API consistency) remain.
+simplify) has started; phase 3 (visual and API consistency) remains.
 Fixes need the maintainer's priorities first.
 
 Evidence: **probe** = reproduced headlessly; **read** = follows from the code;
@@ -480,3 +482,31 @@ Each has a test that failed before the fix.
     refused timer is only logged. Tested in both browsers for the frame.
 - **W12** stays as it is: every window has a focus of its own, and a dialog takes the one
   of its window, active or not.
+
+## Simplified in 0.3.203
+
+No drawing changed: the CPU screenshots of every gallery page at three scales are
+identical to 0.3.202, except the page that shows timings.
+
+- **S8**: the runtime uses `Viewport::raster_scale`.
+- **S7**: `paint_scene` is a loop that records a component and places its drawing.
+  `RT/compose/placement.rs` has one rule each for a command's clip, a vector's position,
+  a shaped clip's visible box and the commands outside a layer.
+- **S11**: `RT/surfaces.rs` places every kind of surface with functions that have tests of
+  their own; `arrange_surface` in `RT/tree.rs` chooses among them.
+- **S2**: `PreparedLayer::of_scene` checks the nesting and derives what each layer shows.
+  Packing, scratch bands and budgets stay in the renderers. Of several faults in one
+  scene, the CPU renderer now reports a layer's first.
+- **S3**: `Entry::cancel_input` and `cancel_input_once` end a component's input at nine sites;
+  hiding and removal keep their own order. `WindowShared::forget_focus` clears the focus copies.
+- **S10**: a mask batch carries its blend and paint as one `MaskVariant`, which finds the pipeline.
+- **S12**: the merged comments are separated or removed.
+- **S18**: `FontDiscoveryRequest::required_chars` replaces the list in `pert-ui-system-fonts`.
+- **S19**: one function paces a polled source and one `refused` serves both controls. The wake and
+  its carry are not repeated: one place keeps the wake for a later flush, the other takes it.
+- **S5** not done: the two key routers have different, documented contracts, and what they
+  could share is already in functions.
+- **S6** not done: only the check of a preedit and a commit repeats, about ten lines, and
+  sharing it between the packages would need public API.
+- **S9** not done: the first pass refuses a scene before the vector cache changes, as
+  `CpuRenderer::render` promises. Preparing mask gradients per band costs time, not clarity.
