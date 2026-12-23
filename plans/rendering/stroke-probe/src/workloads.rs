@@ -5,7 +5,7 @@ use crate::stroke::{Cap, Join, Stroke, Subpath};
 pub const LOGICAL: [f32; 2] = [960.0, 640.0];
 pub const PLOT: [f32; 4] = [80.0, 120.0, 800.0, 400.0];
 
-/// The real-time probe's signal (`pert-ui-wgpu/src/realtime_probe.rs`).
+/// The real-time probe's signal (`pert-ui-wgpu/src/tests/realtime_probe.rs`).
 pub fn sample(frame: u64, index: usize, samples: usize) -> f32 {
     let t = index as f32 / samples as f32;
     let phase = frame as f32 * 0.07;

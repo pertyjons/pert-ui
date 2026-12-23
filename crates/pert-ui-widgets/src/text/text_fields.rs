@@ -9,7 +9,7 @@ mod pointing;
 mod view;
 
 use crate::*;
-pub(crate) use editor::Editor;
+use editor::Editor;
 use editor::check_text;
 pub(crate) use keys::{command_modifier, key_movement, unhandled_text_key};
 pub(crate) use menu::{FieldMenu, place_menu};

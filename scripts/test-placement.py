@@ -3,8 +3,8 @@
 
 A `#[test]` function under `crates/*/src`, `apps/*/src` or `examples/*/src`
 must live in a file that is compiled for tests only: one declared as
-`#[cfg(test)] mod name;` (or `#[cfg(all(test, ...))]`), or a module below such
-a file. Doctests and `#[cfg(test)]` helpers without tests are not affected.
+`#[cfg(test)] mod name;` (or `#[cfg(all(..., test, ...))]`), or a module below
+such a file, and not also reached by an ordinary `mod name;`. Doctests and `#[cfg(test)]` helpers without tests are not affected.
 
 Uses `ast-grep`, so comments, doctests and string literals never match. Runs
 its self-test first. Exits 1 on a violation and 2 when the check cannot run.
@@ -19,12 +19,15 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+# One argument of an attribute, with up to three levels of parentheses.
+ARGUMENT = r"[^(),]+(\(([^()]|\(([^()]|\([^()]*\))*\))*\))?\s*,\s*"
+
 RULES = r"""
 id: test-function
 language: rust
 rule:
   kind: attribute_item
-  regex: '^#\[\s*(\w+\s*::\s*)*test\b'
+  regex: '^#\[\s*(cfg_attr\(\s*(ARGUMENT)+)?(\w+\s*::\s*)*test\b'
 ---
 id: module
 language: rust
@@ -37,11 +40,11 @@ rule:
   kind: mod_item
   follows:
     kind: attribute_item
-    regex: '^#\[\s*cfg\(\s*(test\s*\)|all\(\s*test\b)'
+    regex: '^#\[\s*cfg\(\s*(test\s*\)|all\(\s*(ARGUMENT)*test\s*[,)])'
     stopBy:
       not:
         kind: attribute_item
-"""
+""".replace("ARGUMENT", ARGUMENT)
 
 
 def scan(paths):
@@ -83,18 +86,23 @@ def declared_files(path, rules, rule):
 
 def violations(paths):
     files = scan(paths)
-    test_only = set()
-    pending = [f for p, r in files.items() for f in declared_files(p, r, "test-only-module")]
+    declared = {f for p, r in files.items() for f in declared_files(p, r, "module")}
+    # Follow ordinary declarations from the files nothing declares (crate roots).
+    production = set()
+    pending = [path for path in files if path not in declared]
     while pending:
         path = pending.pop()
-        if path in test_only:
+        if path in production:
             continue
-        test_only.add(path)
-        pending.extend(declared_files(path, files.get(path, {}), "module"))
+        production.add(path)
+        rules = files.get(path, {})
+        test_only = rules.get("test-only-module", [])
+        ordinary = [m for m in rules.get("module", []) if m not in test_only]
+        pending.extend(declared_files(path, {**rules, "ordinary": ordinary}, "ordinary"))
     return [
         (path, line)
         for path, rules in sorted(files.items())
-        if path not in test_only
+        if path in production
         for _, _, line, _ in rules.get("test-function", [])
     ]
 
@@ -114,6 +122,31 @@ CASES = {
     ),
     "function outside a module": ({"a.rs": TEST}, ["a.rs"]),
     "qualified test attribute": ({"a.rs": "#[tokio::test]\nasync fn works() {}\n"}, ["a.rs"]),
+    "conditional test attribute": (
+        {"a.rs": "#[cfg_attr(all(unix, test), test)]\nfn works() {}\n"},
+        ["a.rs"],
+    ),
+    "conditional attribute that is not a test": (
+        {"a.rs": "#[cfg_attr(all(unix, test), allow(dead_code))]\nfn helper() {}\n"},
+        [],
+    ),
+    "file shared with production source": (
+        {
+            "lib.rs": "#[cfg(test)]\nmod shared;\n",
+            "main.rs": "mod shared;\n",
+            "shared.rs": f"mod more;\n{TEST}",
+            "shared/more.rs": TEST,
+        },
+        ["shared/more.rs", "shared.rs"],
+    ),
+    "test module with the condition last": (
+        {"a.rs": '#[cfg(all(unix, feature = "x", test))]\nmod tests;\n', "a/tests.rs": TEST},
+        [],
+    ),
+    "test module excluded from tests": (
+        {"a.rs": "#[cfg(all(unix, not(test)))]\nmod tests;\n", "a/tests.rs": TEST},
+        ["a/tests.rs"],
+    ),
     "file also compiled outside tests": (
         {"a.rs": '#[cfg(any(test, feature = "x"))]\nmod tests;\n', "a/tests.rs": TEST},
         ["a/tests.rs"],

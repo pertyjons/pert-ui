@@ -41,7 +41,7 @@ pub(super) struct ResolvedSpan {
     pub(super) icon: bool,
 }
 /// The character that holds an inline gap's place in resolved text.
-pub(super) const OBJECT_REPLACEMENT: char = '\u{FFFC}';
+const OBJECT_REPLACEMENT: char = '\u{FFFC}';
 #[derive(Clone, PartialEq)]
 pub(super) struct Resolved {
     pub(super) text: String,
@@ -66,7 +66,7 @@ impl Resolved {
     }
 }
 
-pub(super) enum TextCacheState {
+enum TextCacheState {
     Pending(FontSource),
     Ready(Box<TextService>),
     Closed,

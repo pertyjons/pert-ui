@@ -1,4 +1,4 @@
-use super::*;
+use super::Heights;
 
 #[test]
 fn sparse_offsets_survive_splices() {

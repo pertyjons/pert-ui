@@ -41,7 +41,7 @@ consumer's original proposal.
 - Codex reviewed the change. Its findings were fixed and have regression tests where they
   concerned the new API. The fixes themselves have not been reviewed independently.
 - Not run: the native checks. `apps/gallery/src/checks/interaction.rs` and
-  `crates/pert-ui/src/platform/drag_smoke.rs` changed and are only compiled. Run
+  `crates/pert-ui/src/platform/smoke/drag_smoke.rs` changed and are only compiled. Run
   `cargo run --locked -p pert-ui-native-checks` on an unlocked desktop with a hardware GPU.
 
 ## Evidence for step 2

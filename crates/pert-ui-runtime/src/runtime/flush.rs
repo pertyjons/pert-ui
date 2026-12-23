@@ -841,7 +841,7 @@ pub(super) struct FlushState {
     #[cfg(debug_assertions)]
     pub(super) refresh_handler: Cell<Option<u64>>,
 }
-pub(super) struct FlushGuard {
+struct FlushGuard {
     state: Rc<FlushState>,
     outermost: bool,
 }
@@ -900,7 +900,7 @@ impl Drop for InspectionGuard {
     }
 }
 
-pub(super) struct EvaluationGuard {
+struct EvaluationGuard {
     node: Rc<Node>,
     kind: Invalidation,
     succeeded: Cell<bool>,

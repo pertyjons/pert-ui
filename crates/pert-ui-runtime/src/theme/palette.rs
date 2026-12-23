@@ -335,10 +335,10 @@ pub(crate) enum Source {
     Own { dark: Color, light: Color },
     Follows(ColorRole),
 }
-pub(crate) const fn own(dark: Color, light: Color) -> Source {
+const fn own(dark: Color, light: Color) -> Source {
     Source::Own { dark, light }
 }
-pub(crate) const fn follows(source: ColorRole) -> Source {
+const fn follows(source: ColorRole) -> Source {
     Source::Follows(source)
 }
 
@@ -633,7 +633,7 @@ impl Palette {
 }
 
 // Only literal validated defaults enter this private const constructor.
-pub(crate) const fn c(red: f32, green: f32, blue: f32) -> Color {
+const fn c(red: f32, green: f32, blue: f32) -> Color {
     crate::painting::painter::const_linear_rgb(red, green, blue)
 }
 /// A translucent palette color, with straight alpha.

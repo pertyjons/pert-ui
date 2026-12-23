@@ -20,18 +20,18 @@ use std::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-pub(crate) struct Prepared {
-    pub(crate) layout: TextLayout,
-    pub(crate) inner: Rect,
-    pub(crate) origin: [f32; 2],
-    pub(crate) horizontal: Horizontal,
+pub(super) struct Prepared {
+    pub(super) layout: TextLayout,
+    pub(super) inner: Rect,
+    pub(super) origin: [f32; 2],
+    pub(super) horizontal: Horizontal,
 }
 /// An editor's horizontal caret presentation and scroll range over one
 /// prepared layout. Arrange and paint compute it with that layout, and the
 /// wheel and input state reuse the stored value, so a newer selection is
 /// never measured against an older layout's range.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Horizontal {
+pub(super) struct Horizontal {
     /// A wrapping editor's horizontal box in painted-text coordinates, from
     /// zero to the larger of the layout's width and its wrap width. Whitespace
     /// hanging past a wrapped line's end lies outside the layout's width, and
@@ -41,10 +41,10 @@ pub(crate) struct Horizontal {
     /// The largest horizontal scroll offset; the smallest is zero. The extent
     /// is the box for a wrapping editor and the layout's width plus the
     /// caret's otherwise, less the viewport width.
-    pub(crate) max_scroll: f32,
+    pub(super) max_scroll: f32,
 }
 impl Horizontal {
-    pub(crate) fn new(
+    pub(super) fn new(
         layout: &TextLayout,
         wrap: Option<f32>,
         caret_width: f32,
@@ -65,7 +65,7 @@ impl Horizontal {
     /// width, so consecutive hanging caret stops share the box's end. The
     /// selection itself, selection fills, composition underlines and hit
     /// testing keep the unpinned geometry.
-    pub(crate) fn caret(self, caret: Rect) -> Result<Rect, crate::GeometryError> {
+    pub(super) fn caret(self, caret: Rect) -> Result<Rect, crate::GeometryError> {
         let Some(extent) = self.pin else {
             return Ok(caret);
         };
@@ -74,143 +74,143 @@ impl Horizontal {
     }
 }
 #[derive(Clone)]
-pub(crate) struct Snapshot<M> {
-    pub(crate) payload: M,
-    pub(crate) text: String,
-    pub(crate) selection: TextSelection,
+pub(super) struct Snapshot<M> {
+    pub(super) payload: M,
+    pub(super) text: String,
+    pub(super) selection: TextSelection,
     /// The selection's offsets are in the concealed form of `text`.
-    pub(crate) masked: bool,
+    pub(super) masked: bool,
 }
 
 /// What applying permissions changed, so an owner can end its own work.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Availability {
+pub(super) struct Availability {
     /// The effective state or the permissions changed.
-    pub(crate) changed: bool,
+    pub(super) changed: bool,
     /// The editor was enabled and is not now.
-    pub(crate) disabled: bool,
+    pub(super) disabled: bool,
     /// The editor accepted edits and does not now.
-    pub(crate) locked: bool,
+    pub(super) locked: bool,
 }
 
-pub(crate) struct Editor<M = ()> {
-    pub(crate) area: Cell<Option<Rect>>,
-    pub(crate) bar_extents: Cell<scrollbar::ScrollbarMetrics>,
-    pub(crate) embedded: bool,
+pub(super) struct Editor<M = ()> {
+    pub(super) area: Cell<Option<Rect>>,
+    pub(super) bar_extents: Cell<scrollbar::ScrollbarMetrics>,
+    pub(super) embedded: bool,
     /// Where a single line shorter than the editing area sits: at its start,
     /// centered, or flush with its end as a right-aligned value display does.
-    pub(crate) align: DraftAlign,
-    pub(crate) active: bool,
-    pub(crate) payload: M,
+    pub(super) align: DraftAlign,
+    pub(super) active: bool,
+    pub(super) payload: M,
     value: Option<Signal<String>>,
-    pub(crate) text: String,
-    pub(crate) initialized: bool,
-    pub(crate) multi: bool,
-    pub(crate) style: TextStyle,
+    pub(super) text: String,
+    pub(super) initialized: bool,
+    pub(super) multi: bool,
+    pub(super) style: TextStyle,
     /// Whether the editor takes focus and input now: `enablement` as last read.
-    pub(crate) enabled: bool,
+    pub(super) enabled: bool,
     /// Whether edits are refused now: `editability` as last read, or a lock
     /// its owner adds (`owner_lock`).
-    pub(crate) read_only: bool,
+    pub(super) read_only: bool,
     /// The described availability; see [`Editor::read_permissions`].
-    pub(crate) enablement: Permission,
+    pub(super) enablement: Permission,
     /// The described editability; see [`Editor::read_permissions`].
-    pub(crate) editability: Permission,
+    pub(super) editability: Permission,
     /// Whether `editability` allowed edits when last read.
-    pub(crate) editable: bool,
+    pub(super) editable: bool,
     /// Edits refused by the owner for its own reasons, such as a parameter
     /// that is not editable or a refused bound value.
-    pub(crate) owner_lock: bool,
+    pub(super) owner_lock: bool,
     /// Whether an update revoked `enablement` since the owner last asked, for
     /// an owner with pending work to discard, such as a debounced query.
     revoked: bool,
     /// Why the bound value was last refused, while it is refused. The editor then
     /// keeps showing its previous text and accepts no edits until the binding
     /// holds acceptable text again.
-    pub(crate) rejected: Option<TextEditError>,
+    pub(super) rejected: Option<TextEditError>,
     /// External TextArea writes wait for the actual allocation. Retain a
     /// refused candidate for a later width, scale or font change.
-    pub(crate) area_candidate: Option<String>,
-    pub(crate) area_result: Cell<Option<Result<(), TextLimit>>>,
-    pub(crate) clear_area: Cell<bool>,
-    pub(crate) focused: bool,
-    pub(crate) submit: Option<Submit>,
+    pub(super) area_candidate: Option<String>,
+    pub(super) area_result: Cell<Option<Result<(), TextLimit>>>,
+    pub(super) clear_area: Cell<bool>,
+    pub(super) focused: bool,
+    pub(super) submit: Option<Submit>,
     /// The application's commit-time adjustment. A bound editor with one is in
     /// draft mode: edits stay local until a save writes the normalized text.
-    pub(crate) normalizer: Option<Normalizer<String>>,
+    pub(super) normalizer: Option<Normalizer<String>>,
     /// Edits stay local without a normalizer; the owner writes the binding
     /// itself, as a debounced search field does when its deadline passes.
-    pub(crate) deferred: bool,
+    pub(super) deferred: bool,
     /// The bound text as last observed or written, which separates an external
     /// write from the editor's own draft.
-    pub(crate) observed: String,
+    pub(super) observed: String,
     /// Why the last save refused the draft, until the draft changes.
-    pub(crate) rejection: Option<EntryError>,
-    pub(crate) report: RejectionReport,
+    pub(super) rejection: Option<EntryError>,
+    pub(super) report: RejectionReport,
     /// The application's callback after a save wrote the binding.
-    pub(crate) saved: SaveReport<str>,
-    pub(crate) selection: Cell<TextSelection>,
-    pub(crate) prepared: RefCell<Option<Prepared>>,
-    pub(crate) scroll: Cell<[f32; 2]>,
-    pub(crate) reveal: Cell<bool>,
-    pub(crate) bar_drag: Option<crate::ScrollbarGrab>,
+    pub(super) saved: SaveReport<str>,
+    pub(super) selection: Cell<TextSelection>,
+    pub(super) prepared: RefCell<Option<Prepared>>,
+    pub(super) scroll: Cell<[f32; 2]>,
+    pub(super) reveal: Cell<bool>,
+    pub(super) bar_drag: Option<crate::ScrollbarGrab>,
     /// The pointer rests over the scrollbar, presented as draggable.
-    pub(crate) bar_hover: bool,
-    pub(crate) hovered: bool,
-    pub(crate) preedit: Option<(TextPreedit, Range<usize>)>,
-    pub(crate) ime_session: Option<u64>,
-    pub(crate) dragging: bool,
-    pub(crate) clicks: u8,
+    pub(super) bar_hover: bool,
+    pub(super) hovered: bool,
+    pub(super) preedit: Option<(TextPreedit, Range<usize>)>,
+    pub(super) ime_session: Option<u64>,
+    pub(super) dragging: bool,
+    pub(super) clicks: u8,
     /// The pointer's press series; `clicks` cycles through it.
-    pub(crate) click_series: crate::ClickCounter,
-    pub(crate) blink: bool,
-    pub(crate) blink_at: Option<Duration>,
-    pub(crate) restart_blink: bool,
-    pub(crate) undo: VecDeque<Snapshot<M>>,
-    pub(crate) redo: VecDeque<Snapshot<M>>,
-    pub(crate) menu: Option<FieldMenu>,
+    pub(super) click_series: crate::ClickCounter,
+    pub(super) blink: bool,
+    pub(super) blink_at: Option<Duration>,
+    pub(super) restart_blink: bool,
+    pub(super) undo: VecDeque<Snapshot<M>>,
+    pub(super) redo: VecDeque<Snapshot<M>>,
+    pub(super) menu: Option<FieldMenu>,
     /// Muted hint shown while the text is empty and nothing is composed.
-    pub(crate) placeholder: Caption,
+    pub(super) placeholder: Caption,
     /// The application requires a value: semantics report it, and an empty
     /// value is then subject to `min_length`.
-    pub(crate) required: bool,
+    pub(super) required: bool,
     /// Grapheme-counted length limits checked when a draft is saved; either
     /// one puts a bound editor in draft mode.
-    pub(crate) min_length: Option<usize>,
-    pub(crate) max_length: Option<usize>,
+    pub(super) min_length: Option<usize>,
+    pub(super) max_length: Option<usize>,
     /// Shows the grapheme count against the limit inside the field.
-    pub(crate) counter: bool,
+    pub(super) counter: bool,
     /// The content is secret: shown as one dot per grapheme, never copied,
     /// composed by an IME, inspected or recorded.
-    pub(crate) concealed: bool,
+    pub(super) concealed: bool,
     /// A reveal button inside the field shows the concealed text on request.
-    pub(crate) revealable: bool,
+    pub(super) revealable: bool,
     /// The concealed text is currently shown in the clear.
-    pub(crate) revealed: bool,
-    pub(crate) reveal_rect: Cell<Option<Rect>>,
-    pub(crate) reveal_hover: bool,
-    pub(crate) counter_rect: Cell<Option<Rect>>,
+    pub(super) revealed: bool,
+    pub(super) reveal_rect: Cell<Option<Rect>>,
+    pub(super) reveal_hover: bool,
+    pub(super) counter_rect: Cell<Option<Rect>>,
     /// A clear button at the end of a single-line field empties the text.
-    pub(crate) clearable: bool,
-    pub(crate) clear_rect: Cell<Option<Rect>>,
-    pub(crate) clear_hover: bool,
+    pub(super) clearable: bool,
+    pub(super) clear_rect: Cell<Option<Rect>>,
+    pub(super) clear_hover: bool,
     /// An icon before the text, presentation only.
-    pub(crate) leading: Option<IconSource>,
-    pub(crate) leading_rect: Cell<Option<Rect>>,
+    pub(super) leading: Option<IconSource>,
+    pub(super) leading_rect: Cell<Option<Rect>>,
     /// Muted text after the editing area, such as a unit; presentation only.
-    pub(crate) suffix: String,
-    pub(crate) suffix_rect: Cell<Option<Rect>>,
+    pub(super) suffix: String,
+    pub(super) suffix_rect: Cell<Option<Rect>>,
     /// Paints a mark while an unsaved draft differs from the saved value.
-    pub(crate) modified_indicator: bool,
+    pub(super) modified_indicator: bool,
     /// The application's callback when the draft starts or stops differing
     /// from the saved value, delivered through `notifier`.
-    pub(crate) modified: ModifiedReporter,
+    pub(super) modified: ModifiedReporter,
     notifier: Option<crate::Notifier>,
     /// The table's description of an unsaved draft, read in update.
-    pub(crate) modified_text: String,
+    pub(super) modified_text: String,
     /// The application's callback when its bound value is refused or the
     /// refusal ends, delivered through `notifier`.
-    pub(crate) refusal: Option<RefusalReport>,
+    pub(super) refusal: Option<RefusalReport>,
     /// The refusal last delivered to `refusal`.
     refusal_reported: Option<TextEditError>,
     /// A refusal delivery is requested and not yet made.
@@ -219,7 +219,7 @@ pub(crate) struct Editor<M = ()> {
     /// notifier request, so each delivery makes its own report in order.
     reports: RefCell<std::collections::VecDeque<Report>>,
     /// The host's edit this editor reports into ([`TextField::session`]).
-    pub(crate) session: Option<EditorAttachment>,
+    pub(super) session: Option<EditorAttachment>,
     /// What the save in progress completes, reported once at its outcome.
     pending_trigger: Option<EditorTrigger>,
     /// A start delivery is requested and not yet made.
@@ -227,7 +227,7 @@ pub(crate) struct Editor<M = ()> {
 }
 
 impl<M: Copy + Default + PartialEq> Editor<M> {
-    pub(crate) fn new(value: Option<Signal<String>>, multi: bool) -> Self {
+    pub(super) fn new(value: Option<Signal<String>>, multi: bool) -> Self {
         // The keys in `FieldMenu::ACTIONS` are distinct constants, so validation
         // cannot fail; `field_menu_is_always_constructible` keeps a later edit
         // from silently leaving a bound editor without its menu.
@@ -317,11 +317,11 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
     }
     /// Whether the text is shown as dots: concealed and not revealed.
-    pub(crate) fn masked(&self) -> bool {
+    pub(super) fn masked(&self) -> bool {
         self.concealed && !self.revealed
     }
     /// `text` as this editor lays it out and selects in it.
-    pub(crate) fn shown<'a>(&self, text: &'a str) -> std::borrow::Cow<'a, str> {
+    pub(super) fn shown<'a>(&self, text: &'a str) -> std::borrow::Cow<'a, str> {
         if self.masked() {
             std::borrow::Cow::Owned(concealed_text(text))
         } else {
@@ -329,7 +329,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
     }
     /// A byte offset of `text` as an offset in its shown form.
-    pub(crate) fn shown_offset(&self, text: &str, real: usize) -> usize {
+    pub(super) fn shown_offset(&self, text: &str, real: usize) -> usize {
         if self.masked() {
             concealed_offset(text, real)
         } else {
@@ -337,7 +337,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
     }
     /// The selection, which lives in the shown text, as a range of `self.text`.
-    pub(crate) fn real_range(&self) -> Range<usize> {
+    pub(super) fn real_range(&self) -> Range<usize> {
         let range = self.selection.get().byte_range();
         if self.masked() {
             revealed_offset(&self.text, range.start)..revealed_offset(&self.text, range.end)
@@ -350,7 +350,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// or composed text is then refused like an edit past the byte limit,
     /// since valid input into an editor at a limit is not a component
     /// failure. A replacement the application makes reports the error.
-    pub(crate) fn fitting<T>(prepared: Result<T, RuntimeError>) -> Result<Option<T>, RuntimeError> {
+    pub(super) fn fitting<T>(prepared: Result<T, RuntimeError>) -> Result<Option<T>, RuntimeError> {
         match prepared {
             Ok(prepared) => Ok(Some(prepared)),
             Err(
@@ -405,7 +405,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     }
     /// Shows or conceals the text again, keeping the caret and selection on
     /// the same graphemes.
-    pub(crate) fn set_revealed(
+    pub(super) fn set_revealed(
         &mut self,
         cx: &mut EventContext,
         revealed: bool,
@@ -435,34 +435,34 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     }
     /// Conceals revealed text where no layout is available, such as when the
     /// editor is hidden; the caret returns to the start.
-    pub(crate) fn conceal_now(&mut self) {
+    pub(super) fn conceal_now(&mut self) {
         if self.revealed {
             self.revealed = false;
             self.selection.set(TextSelection::default());
             self.reveal.set(true);
         }
     }
-    pub(crate) fn validate(&self, text: &str) -> Result<(), RuntimeError> {
+    pub(super) fn validate(&self, text: &str) -> Result<(), RuntimeError> {
         check_text(text, self.multi).map_err(Into::into)
     }
     /// Whether edits are refused: a read-only field, or a refused binding.
-    pub(crate) fn locked(&self) -> bool {
+    pub(super) fn locked(&self) -> bool {
         self.read_only || self.rejected.is_some()
     }
     /// Whether edits stay local until a save: a bound editor with a
     /// normalizer or a length limit.
-    pub(crate) fn drafting(&self) -> bool {
+    pub(super) fn drafting(&self) -> bool {
         (self.normalizer.is_some() || self.limited() || self.session.is_some())
             && self.value.is_some()
     }
     /// Whether a draft differs from the bound text.
-    pub(crate) fn dirty(&self) -> bool {
+    pub(super) fn dirty(&self) -> bool {
         self.drafting() && self.text != self.observed
     }
     /// Requests one delivery to the modified callback when the draft's
     /// modified state differs from the state last delivered. Callable in any
     /// phase; the callback runs in the event phase of the same flush.
-    pub(crate) fn note_modified(&self) {
+    pub(super) fn note_modified(&self) {
         if let Some(notifier) = &self.notifier
             && self.modified.wants(self.dirty())
         {
@@ -484,7 +484,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
     }
     /// Makes the report the oldest requested delivery is for.
-    pub(crate) fn deliver_report(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+    pub(super) fn deliver_report(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         let report = self.reports.borrow_mut().pop_front();
         match report {
             Some(Report::Modified) => self.deliver_modified(cx),
@@ -514,7 +514,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     }
     /// Writes edited text to the binding, except in draft mode, where only a
     /// save writes.
-    pub(crate) fn publish_text(&mut self, text: &str) -> Result<(), RuntimeError> {
+    pub(super) fn publish_text(&mut self, text: &str) -> Result<(), RuntimeError> {
         if let Some(value) = &self.value
             && !self.drafting()
             && !self.deferred
@@ -529,7 +529,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// empty required field with a minimum length is refused rather than
     /// submitted. Focus loss keeps [`Self::save`], so moving through an
     /// untouched field reports nothing.
-    pub(crate) fn submit_save(&mut self, cx: &mut EventContext) -> Result<bool, RuntimeError> {
+    pub(super) fn submit_save(&mut self, cx: &mut EventContext) -> Result<bool, RuntimeError> {
         if let Some(value) = self.value.clone().filter(|_| self.drafting())
             && self.enabled
             && !self.locked()
@@ -563,7 +563,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// Saves for a session completion and reports its outcome: an explicit
     /// confirmation (Enter, Tab) validates as Enter does, a departure as focus
     /// loss does. Returns whether the draft was saved or found unchanged.
-    pub(crate) fn complete(
+    pub(super) fn complete(
         &mut self,
         cx: &mut EventContext,
         trigger: EditorTrigger,
@@ -590,7 +590,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// cancels, each reported once. While a composition or selection drag is
     /// active Enter and Tab are kept without saving and Escape is left to
     /// ordinary handling, which ends the composition or drag only.
-    pub(crate) fn session_key(
+    pub(super) fn session_key(
         &mut self,
         cx: &mut EventContext,
         e: KeyEvent,
@@ -638,7 +638,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// Tab with a session: confirms and reports, or acts on a composition or
     /// drag only; the key is kept either way. Without a session it is left
     /// to traversal.
-    pub(crate) fn session_tab(
+    pub(super) fn session_tab(
         &mut self,
         cx: &mut EventContext,
         direction: crate::FocusDirection,
@@ -685,7 +685,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// it, and while the field is read-only with an unsaved draft, which is
     /// kept but not saved. Outside draft mode, and for an unchanged draft,
     /// there is nothing to save and this returns `true`.
-    pub(crate) fn save(&mut self, cx: &mut EventContext) -> Result<bool, RuntimeError> {
+    pub(super) fn save(&mut self, cx: &mut EventContext) -> Result<bool, RuntimeError> {
         if !self.enabled {
             return Ok(false);
         }
@@ -776,7 +776,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         reported.and(saved).map(|()| true)
     }
     /// Discards a draft, restoring the bound text.
-    pub(crate) fn discard(&mut self) {
+    pub(super) fn discard(&mut self) {
         if self.dirty() {
             self.sync_text(self.observed.clone());
         }
@@ -792,7 +792,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// Leaving draft mode (removing the normalizer) drops an unsaved draft;
     /// entering it starts from the bound text. Becoming read-only or disabled
     /// cancels a composition and a drag, as those states already refuse edits.
-    pub(crate) fn adopt(&mut self, next: Self) -> Option<Invalidation> {
+    pub(super) fn adopt(&mut self, next: Self) -> Option<Invalidation> {
         let rebound = match (&self.value, &next.value) {
             (Some(old), Some(new)) => !old.read_only().same_source(&new.read_only()),
             (None, None) => false,
@@ -901,14 +901,14 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         invalidation
     }
     /// Combines a description's availability restriction into its permission.
-    pub(crate) fn restrict_enablement(&mut self, permission: Permission) {
+    pub(super) fn restrict_enablement(&mut self, permission: Permission) {
         self.enablement = std::mem::take(&mut self.enablement).and(permission);
         if let Some(enabled) = self.enablement.fixed() {
             self.enabled = enabled;
         }
     }
     /// Combines a description's editing restriction into its permission.
-    pub(crate) fn restrict_editing(&mut self, permission: Permission) {
+    pub(super) fn restrict_editing(&mut self, permission: Permission) {
         self.editability = std::mem::take(&mut self.editability).and(permission);
         if let Some(editable) = self.editability.fixed() {
             self.editable = editable;
@@ -916,7 +916,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
     }
     /// Sets the owner's own lock and the effective read-only state.
-    pub(crate) fn set_owner_lock(&mut self, locked: bool) {
+    pub(super) fn set_owner_lock(&mut self, locked: bool) {
         self.owner_lock = locked;
         let read_only = !self.editable || locked;
         if read_only && !self.read_only {
@@ -927,7 +927,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// Adopts a description's permissions. A fixed permission applies at
     /// once; a bound one keeps the current state until the next update reads
     /// it, so redescription never briefly grants what a binding denies.
-    pub(crate) fn adopt_permissions(
+    pub(super) fn adopt_permissions(
         &mut self,
         enablement: Permission,
         editability: Permission,
@@ -949,7 +949,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// # Errors
     /// The runtime error of reading a bound permission, such as
     /// [`RuntimeError::ForeignRuntime`].
-    pub(crate) fn read_permissions(
+    pub(super) fn read_permissions(
         &mut self,
         cx: &mut UpdateContext,
     ) -> Result<Availability, RuntimeError> {
@@ -970,17 +970,17 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     ///
     /// # Errors
     /// The runtime error of reading a bound permission.
-    pub(crate) fn permits_now(&self) -> Result<(bool, bool), RuntimeError> {
+    pub(super) fn permits_now(&self) -> Result<(bool, bool), RuntimeError> {
         Ok((
             self.enabled && self.enablement.get()?,
             !self.owner_lock && self.editability.get()?,
         ))
     }
     /// Takes the record of a revoked enablement since it was last taken.
-    pub(crate) fn take_revoked(&mut self) -> bool {
+    pub(super) fn take_revoked(&mut self) -> bool {
         std::mem::take(&mut self.revoked)
     }
-    pub(crate) fn sync_text(&mut self, text: String) {
+    pub(super) fn sync_text(&mut self, text: String) {
         if !self.initialized || text != self.text {
             self.text = text;
             self.payload = M::default();
@@ -993,7 +993,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             self.restart_blink = true;
         }
     }
-    pub(crate) fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+    pub(super) fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.update_inner(cx)?;
         if (self.modified.installed() || self.refusal.is_some() || self.session.is_some())
             && self.notifier.is_none()
