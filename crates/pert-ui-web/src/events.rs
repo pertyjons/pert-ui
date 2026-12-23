@@ -355,6 +355,7 @@ pub(crate) fn attach_listeners<S: 'static>(
             move |_event| {
                 let Some(state) = weak.upgrade() else { return };
                 let visible = !document.hidden();
+                let mut focused = false;
                 if let Ok(mut session) = state.try_borrow_mut()
                     && !session.shutdown
                 {
@@ -365,13 +366,15 @@ pub(crate) fn attach_listeners<S: 'static>(
                     if let Err(error) = session.runtime.set_window_visible(visible) {
                         log_error("set_window_visible", &error);
                     }
+                    // The page may have had its focus back before this.
+                    focused = visible
+                        && document.has_focus().unwrap_or(false)
+                        && (session.ime.has_dom_focus() || is_active_element(&session.canvas));
+                    if visible && !focused {
+                        session.runtime.forget_suspended_focus();
+                    }
                 }
                 if visible {
-                    // The page may have had its focus back before this.
-                    let focused = document.has_focus().unwrap_or(false)
-                        && state.try_borrow().is_ok_and(|session| {
-                            session.ime.has_dom_focus() || is_active_element(&session.canvas)
-                        });
                     if focused {
                         restore_session_focus(&state);
                     }

@@ -55,6 +55,8 @@ pub(crate) fn prepare_close(
             focus.push((root.clone(), id));
         }
         runtime.clear_focus();
+        // A later hide must not bring back what the close released.
+        runtime.forget_suspended_focus();
         Ok(())
     });
     reselect(runtime, &previous)?;

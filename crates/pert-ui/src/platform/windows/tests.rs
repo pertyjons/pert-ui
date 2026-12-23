@@ -34,16 +34,8 @@ fn close_and_detach_failures_keep_their_typed_cause() {
     );
 }
 
-/// A runtime with a detached window, and a widget in each window.
-fn two_windows() -> Result<
-    (
-        crate::Runtime,
-        crate::NativeWindowId,
-        crate::WidgetId,
-        crate::WidgetId,
-    ),
-    AppError,
-> {
+/// A runtime with a detached window, and the root view that window came from.
+fn detached_window() -> Result<(crate::Runtime, crate::WidgetId, crate::NativeWindowId), AppError> {
     use crate::{Column, Element, Label, View};
     let mut runtime = crate::noto_runtime();
     let root = runtime.mount_tree(Element::new(
@@ -61,6 +53,20 @@ fn two_windows() -> Result<
         .ok_or(RuntimeError::Unmounted)?;
     let prepared = runtime.prepare_detach(&panel, crate::NativeWindowOptions::new("Panel")?)?;
     let detached = runtime.commit_detach(prepared)?;
+    Ok((runtime, root, detached))
+}
+
+/// A runtime with a detached window, and a widget in each window.
+fn two_windows() -> Result<
+    (
+        crate::Runtime,
+        crate::NativeWindowId,
+        crate::WidgetId,
+        crate::WidgetId,
+    ),
+    AppError,
+> {
+    let (runtime, root, detached) = detached_window()?;
     let main = runtime
         .find(&root, &["main"])?
         .ok_or(RuntimeError::Unmounted)?;
@@ -68,6 +74,28 @@ fn two_windows() -> Result<
         .find(&root, &["panel", "detached"])?
         .ok_or(RuntimeError::Unmounted)?;
     Ok((runtime, detached, main, away))
+}
+
+/// The host asks why a close would be refused before it closes, so a refusal
+/// is never confused with an error of the application's own cleanup.
+#[test]
+fn a_refused_close_is_known_before_it_is_tried() -> Result<(), AppError> {
+    let (mut runtime, root, detached) = detached_window()?;
+    let primary = runtime.primary_window();
+    runtime.select_window(&primary)?;
+    assert_eq!(runtime.detached_close_refusal(), None);
+    runtime.set_visible(&root, false)?;
+    runtime.select_window(&detached)?;
+    assert_eq!(runtime.detached_close_refusal(), Some(RuntimeError::Hidden));
+    assert_eq!(runtime.close_detached_window(), Err(RuntimeError::Hidden));
+    assert!(runtime.contains_window(&detached));
+    runtime.select_window(&primary)?;
+    runtime.set_visible(&root, true)?;
+    runtime.select_window(&detached)?;
+    assert_eq!(runtime.detached_close_refusal(), None);
+    runtime.close_detached_window()?;
+    assert!(!runtime.contains_window(&detached));
+    Ok(())
 }
 
 /// Admission's flush waits while any window backs off, not only an

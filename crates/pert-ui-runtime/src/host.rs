@@ -288,7 +288,10 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// gestures and nonmodal surfaces such as popovers and menus end. It only
     /// suspends an open modal `Dialog`, which stays open with its outcome
     /// pending, keeps an application-modal session blocking other roots, and is
-    /// admitted again, with safe focus, when the root is shown. Hiding a view
+    /// focused again by the next flush after the root is shown, on the component
+    /// that had focus in it or else its first focusable one. A host that shows
+    /// a root without keyboard focus calls [`Self::forget_suspended_focus`]
+    /// before that flush. Hiding a view
     /// with [`Runtime::set_visible`] instead dismisses its dialogs as
     /// `SurfaceDismissal::OwnerHidden`.
     ///
@@ -454,6 +457,15 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// itself must still be visible. The `RemoveView` policy forwards errors of
     /// [`Runtime::unmount`].
     fn close_detached_window(&mut self) -> Result<PresentationStatus, RuntimeError>;
+    /// Why [`Self::close_detached_window`] would refuse the selected detached
+    /// window in its present state, or `None` when it would not.
+    ///
+    /// Only the `Redock` policy refuses: with the `Hidden`, `ModalBlocked`,
+    /// `Unmounted` and `ForeignRuntime` conditions of [`Self::redock`]. A host
+    /// asks before closing to tell such a refusal, which leaves the window
+    /// open and can succeed later, from an error of the application's own
+    /// cleanup, which may have the same variant. `None` for the main window.
+    fn detached_close_refusal(&self) -> Option<RuntimeError>;
     /// Options of the selected detached window; the main window uses App defaults.
     fn native_window_options(&self) -> Option<&NativeWindowOptions>;
     // Native input
@@ -554,6 +566,17 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// [`Driver::clear_focus`](crate::testing::Driver::clear_focus), which also
     /// settles.
     fn clear_focus(&mut self);
+    /// Tells the selected root, just shown again by
+    /// [`Self::set_window_visible`], that it has no keyboard focus: the next
+    /// flush does not focus the modal dialog that hiding it suspended, and what
+    /// had focus in that dialog is forgotten. After [`Self::clear_focus`] on a
+    /// shown root, a later hide does not remember what lost focus there.
+    ///
+    /// The host focuses the dialog itself when the window gets keyboard focus.
+    /// Unlike [`Self::clear_focus`] this ends no input, so what is held in the
+    /// active window continues. It changes nothing for a root that suspended no
+    /// dialog.
+    fn forget_suspended_focus(&mut self);
     /// Cancels active input after a host/component failure without transferring focus.
     ///
     /// Clears physical keys/buttons, requested focus and pointer capture, and calls
@@ -773,6 +796,9 @@ impl HostIntegration for Runtime {
     fn close_detached_window(&mut self) -> Result<PresentationStatus, RuntimeError> {
         Runtime::close_detached_window(self)
     }
+    fn detached_close_refusal(&self) -> Option<RuntimeError> {
+        Runtime::detached_close_refusal(self)
+    }
     fn native_window_options(&self) -> Option<&NativeWindowOptions> {
         Runtime::native_window_options(self)
     }
@@ -803,6 +829,9 @@ impl HostIntegration for Runtime {
     }
     fn clear_focus(&mut self) {
         Runtime::clear_focus(self)
+    }
+    fn forget_suspended_focus(&mut self) {
+        Runtime::forget_suspended_focus(self)
     }
     fn cancel_input(&mut self) -> Result<(), RuntimeError> {
         Runtime::cancel_input(self)

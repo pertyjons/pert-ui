@@ -317,6 +317,11 @@ impl Runtime {
         }
         focus_result
     }
+    // Documented on `crate::host::HostIntegration::forget_suspended_focus`.
+    pub(crate) fn forget_suspended_focus(&mut self) {
+        self.window.resume_modal = false;
+        self.window.resume_focus = None;
+    }
 
     // Documented on `crate::host::HostIntegration::clear_focus`.
     pub(crate) fn clear_focus(&mut self) {
@@ -325,6 +330,11 @@ impl Runtime {
         }
         self.cancel_held(crate::HeldCancellation::FocusLost);
         let recipients = self.input_recipients();
+        self.remember_modal_focus();
+        if self.window.shared.visible.get() {
+            // The host says that the window, though shown, has no focus.
+            self.window.resume_modal = false;
+        }
         self.close_all_surfaces(crate::SurfaceDismissal::WindowFocusLost);
         // Modal chains survive native focus loss; clearing physical input must
         // not turn switching applications into an implicit dialog response.

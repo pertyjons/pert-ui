@@ -51,6 +51,11 @@ history (this file at commit f5fde76).
   in the turn another window's closed, a dialog closed while its window is hidden
   no longer blocks the others, and `Runtime::reparent` clears focus in the window
   that shows the moved component.
+- Fixed windows that are hidden or closed: a dialog open while its window was hidden
+  has focus again when it is shown, a failing window request no longer cancels the
+  ones queued after it, and a refused close of a detached window goes to
+  `App::on_window_error` instead of `App::on_error`. Custom hosts use the added
+  `HostIntegration::forget_suspended_focus` and `HostIntegration::detached_close_refusal`.
 - Changed redocking to focus what was focused last in the detached window instead of
   what was focused when it was detached.
 

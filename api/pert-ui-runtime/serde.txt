@@ -5614,8 +5614,10 @@ pub fn pert_ui_runtime::Runtime::commit_detach(&mut self, pert_ui_runtime::Prepa
 pub fn pert_ui_runtime::Runtime::complete_capture(&self, &pert_ui_runtime::CaptureJob, core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_runtime::CaptureError>) -> bool
 pub fn pert_ui_runtime::Runtime::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::Runtime::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
+pub fn pert_ui_runtime::Runtime::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -5727,8 +5729,10 @@ pub fn pert_ui_runtime::host::HostIntegration::commit_detach(&mut self, pert_ui_
 pub fn pert_ui_runtime::host::HostIntegration::complete_capture(&self, &pert_ui_runtime::CaptureJob, core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_runtime::CaptureError>) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::host::HostIntegration::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
+pub fn pert_ui_runtime::host::HostIntegration::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::HostIntegration::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::host::HostIntegration::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -5763,8 +5767,10 @@ pub fn pert_ui_runtime::Runtime::commit_detach(&mut self, pert_ui_runtime::Prepa
 pub fn pert_ui_runtime::Runtime::complete_capture(&self, &pert_ui_runtime::CaptureJob, core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_runtime::CaptureError>) -> bool
 pub fn pert_ui_runtime::Runtime::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::Runtime::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
+pub fn pert_ui_runtime::Runtime::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -9964,8 +9970,10 @@ pub fn pert_ui_runtime::Runtime::commit_detach(&mut self, pert_ui_runtime::Prepa
 pub fn pert_ui_runtime::Runtime::complete_capture(&self, &pert_ui_runtime::CaptureJob, core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_runtime::CaptureError>) -> bool
 pub fn pert_ui_runtime::Runtime::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::Runtime::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
+pub fn pert_ui_runtime::Runtime::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -11580,8 +11588,10 @@ pub fn pert_ui_runtime::testing::HostIntegration::commit_detach(&mut self, pert_
 pub fn pert_ui_runtime::testing::HostIntegration::complete_capture(&self, &pert_ui_runtime::CaptureJob, core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_runtime::CaptureError>) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::testing::HostIntegration::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
+pub fn pert_ui_runtime::testing::HostIntegration::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::testing::HostIntegration::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::testing::HostIntegration::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -11616,8 +11626,10 @@ pub fn pert_ui_runtime::Runtime::commit_detach(&mut self, pert_ui_runtime::Prepa
 pub fn pert_ui_runtime::Runtime::complete_capture(&self, &pert_ui_runtime::CaptureJob, core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_runtime::CaptureError>) -> bool
 pub fn pert_ui_runtime::Runtime::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::Runtime::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
+pub fn pert_ui_runtime::Runtime::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -18652,8 +18664,10 @@ pub fn pert_ui_runtime::Runtime::commit_detach(&mut self, pert_ui_runtime::Prepa
 pub fn pert_ui_runtime::Runtime::complete_capture(&self, &pert_ui_runtime::CaptureJob, core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_runtime::CaptureError>) -> bool
 pub fn pert_ui_runtime::Runtime::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::Runtime::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
+pub fn pert_ui_runtime::Runtime::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>

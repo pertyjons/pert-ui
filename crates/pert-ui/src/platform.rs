@@ -141,6 +141,9 @@ struct Runner {
     command_recovery: ComponentRecovery,
     service_recovery: ComponentRecovery,
     closing: Vec<PendingClose>,
+    /// Accepted window requests not yet attempted. They outlive a failure of
+    /// the one before them and continue once its backoff ends.
+    window_requests: std::collections::VecDeque<crate::PresentationRequest>,
     app: Running,
     proxy: EventLoopProxy<UserEvent>,
     display: winit::event_loop::OwnedDisplayHandle,
@@ -178,6 +181,7 @@ impl Runner {
             command_recovery: ComponentRecovery::default(),
             service_recovery: ComponentRecovery::default(),
             closing: Vec::new(),
+            window_requests: std::collections::VecDeque::new(),
             app,
             proxy,
             display,
@@ -271,8 +275,10 @@ impl Runner {
             // A hide released focus above; a shown window restores it once
             // the backoff ends, in its next redraw.
             Ok(())
+        } else if self.current.window_focused && self.current.presentable() {
+            self.focus(true)
         } else {
-            self.focus(self.current.window_focused && self.current.presentable())
+            Ok(())
         }
     }
     fn window_focused(&mut self, focused: bool, backing_off: bool) -> Result<(), AppError> {
@@ -872,6 +878,7 @@ impl ApplicationHandler<UserEvent> for Runner {
     }
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         self.closing.clear();
+        self.window_requests.clear();
         self.app.host.runtime.shutdown();
     }
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
@@ -1034,6 +1041,8 @@ struct NativeState {
     size: PhysicalSize<u32>,
     motion: motion::Motion,
     occluded: bool,
+    /// Whether the runtime was last told that this window is hidden.
+    hidden: bool,
     /// Native keyboard focus as the window's focus events last reported it.
     /// A window has none until its first gain.
     window_focused: bool,
@@ -1071,6 +1080,7 @@ impl NativeState {
             size: PhysicalSize::new(0, 0),
             motion: motion::Motion::default(),
             occluded: false,
+            hidden: false,
             window_focused: false,
             surface_blocked: false,
             exposed: false,
@@ -1157,10 +1167,17 @@ impl NativeState {
         runtime: &mut crate::Runtime,
         visible: bool,
     ) -> Result<(), AppError> {
-        if !visible {
+        // A repeated hide has no focus to release, and releasing would end what
+        // is held in the active window.
+        if !visible && !self.hidden {
             self.focus(runtime, false)?;
         }
         runtime.set_window_visible(visible)?;
+        if std::mem::replace(&mut self.hidden, !visible) && visible && !self.window_focused {
+            // Shown without keyboard focus: a dialog the hide suspended must
+            // not take it. Its field returns with the window's focus.
+            runtime.forget_suspended_focus();
+        }
         Ok(())
     }
     /// Queues a pointer position the window system reported.
@@ -1194,7 +1211,8 @@ impl NativeState {
     }
     /// Releases this window's focus, remembering the focused widget, or
     /// restores the remembered widget; one that is no longer focusable here
-    /// passes focus to the next focusable widget instead.
+    /// passes focus to the next focusable widget instead, unless the flush
+    /// before it already focused another, such as in a resumed dialog.
     fn focus(&mut self, runtime: &mut crate::Runtime, focused: bool) -> Result<(), AppError> {
         if focused {
             // Whether the widget can take focus is known only once the changes
@@ -1211,7 +1229,9 @@ impl NativeState {
                 if runtime.window_of(&id).ok().as_ref() != Some(&self.root)
                     || (self.restore_requires_focusable && !runtime.can_focus(&id)?)
                 {
-                    runtime.focus_next(crate::FocusDirection::Forward)?;
+                    if runtime.focused().is_none() {
+                        runtime.focus_next(crate::FocusDirection::Forward)?;
+                    }
                     return Ok(());
                 }
                 match runtime.focus(&id) {
@@ -1219,7 +1239,9 @@ impl NativeState {
                     Err(
                         RuntimeError::Hidden | RuntimeError::Unmounted | RuntimeError::ModalBlocked,
                     ) => {
-                        runtime.focus_next(crate::FocusDirection::Forward)?;
+                        if runtime.focused().is_none() {
+                            runtime.focus_next(crate::FocusDirection::Forward)?;
+                        }
                     }
                     Err(error) => return Err(error.into()),
                 }

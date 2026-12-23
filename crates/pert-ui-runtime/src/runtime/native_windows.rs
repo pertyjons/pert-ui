@@ -59,9 +59,11 @@ pub(super) struct WindowData {
     /// Visible opt-ins in navigation order at the last surface synchronization.
     pub(super) unfocused_keys: Vec<u64>,
     pub(super) surfaces: Vec<surfaces::ActiveSurface>,
-    /// Whether a flush of this hidden window found a modal it suspends, which
-    /// gets focus again once the window is shown.
+    /// Whether hiding this window suspended a modal, which gets focus again
+    /// once the window is shown.
     pub(super) resume_modal: bool,
+    /// What had focus in an open modal when focus was last cleared.
+    pub(super) resume_focus: Option<WidgetId>,
     pub(super) surface_error: Option<RuntimeError>,
     pub(super) deferred_surface_dismissals: BTreeMap<u64, crate::SurfaceDismissal>,
     /// The compass side each shown help surface took when it was first laid
@@ -133,6 +135,7 @@ impl WindowData {
             unfocused_keys: Vec::new(),
             surfaces: Vec::new(),
             resume_modal: false,
+            resume_focus: None,
             surface_error: None,
             deferred_surface_dismissals: BTreeMap::new(),
             help_sides: std::cell::RefCell::default(),
@@ -406,6 +409,7 @@ impl Runtime {
         }
         if !visible {
             self.clear_focus();
+            self.window.resume_modal = !self.window.surfaces.is_empty();
         }
         self.native_hiding = !visible;
         for root in self.root_order() {
@@ -826,10 +830,7 @@ impl Runtime {
             .clone()
             .ok_or(RuntimeError::NotDetached)?;
         self.validate_move(&view)?;
-        let destination = view.0.logical_parent().map_or_else(
-            || self.primary_window(),
-            |parent| NativeWindowId(parent.window()),
-        );
+        let destination = self.return_destination(&view);
         self.admit_return(&view, &destination)?;
         self.movement_cleanup(&view)?;
         // Cleanup callbacks can hide or retire the destination.
@@ -1327,6 +1328,23 @@ impl Runtime {
             window,
             self.contains_window(window),
             title.into(),
+        )
+    }
+    // Documented on `crate::host::HostIntegration::detached_close_refusal`.
+    pub(crate) fn detached_close_refusal(&self) -> Option<RuntimeError> {
+        let view = self.detached_view()?;
+        if self.native_window_options()?.closing_policy() != DetachedClosePolicy::Redock {
+            return None;
+        }
+        self.validate_move(&view)
+            .and_then(|()| self.admit_return(&view, &self.return_destination(&view)))
+            .err()
+    }
+    /// The window a detached view returns to: its owner's, or the main one.
+    fn return_destination(&self, view: &WidgetId) -> NativeWindowId {
+        view.0.logical_parent().map_or_else(
+            || self.primary_window(),
+            |parent| NativeWindowId(parent.window()),
         )
     }
     // Documented on `crate::host::HostIntegration::close_detached_window`.

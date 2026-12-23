@@ -541,6 +541,19 @@ impl Runtime {
             self.window.surface_error.get_or_insert(error);
         }
     }
+    /// Remembers the focused component if a modal holds it. Without focus the
+    /// earlier record stays: a host reports the lost focus before the hide.
+    pub(super) fn remember_modal_focus(&mut self) {
+        if let Some(id) = self.window.focus.clone() {
+            self.window.resume_focus = Some(id).filter(|id| self.in_open_modal(id));
+        }
+    }
+    fn in_open_modal(&self, id: &WidgetId) -> bool {
+        self.window
+            .surfaces
+            .iter()
+            .any(|surface| surface.kind.modal() && self.descendant(id.0.serial, surface.root))
+    }
     pub(super) fn close_all_surfaces(&mut self, reason: SurfaceDismissal) {
         let owners: Vec<_> = self
             .window
@@ -910,7 +923,6 @@ impl Runtime {
                     })
                 })
                 .collect();
-            self.window.resume_modal |= !suspended.is_empty();
             self.window.surfaces = suspended;
         }
         // Open modals this pass has not reached yet conflict too: a new one
@@ -1118,20 +1130,29 @@ impl Runtime {
         // Hiding the window took focus from a modal it only suspended.
         if self.window.shared.visible.get()
             && std::mem::take(&mut self.window.resume_modal)
-            && let Some((root, kind)) = self
-                .window
-                .surfaces
-                .iter()
-                .rev()
-                .find(|surface| surface.kind.modal())
-                .map(|surface| (surface.root, surface.kind))
-            && !self
-                .window
-                .focus
-                .as_ref()
-                .is_some_and(|id| self.descendant(id.0.serial, root))
+            && self.window.focus.is_none()
         {
-            self.focus_into_surface(root, kind)?;
+            let held = self
+                .window
+                .resume_focus
+                .take()
+                .filter(|id| self.in_open_modal(id));
+            // The dialog that held focus, unless another one now blocks it.
+            let modals = || self.window.surfaces.iter().rev().filter(|s| s.kind.modal());
+            let modal = modals()
+                .find(|surface| {
+                    held.as_ref().is_some_and(|id| {
+                        self.descendant(id.0.serial, surface.root)
+                            && self.modal_allows(surface.root)
+                    })
+                })
+                .or_else(|| modals().next())
+                .map(|surface| (surface.root, surface.kind));
+            match (held, modal) {
+                (Some(id), _) if self.can_focus(&id)? => self.focus_without_reveal(&id)?,
+                (_, Some((root, kind))) => self.focus_into_surface(root, kind)?,
+                _ => {}
+            }
         }
         Ok(())
     }

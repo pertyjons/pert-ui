@@ -67,6 +67,108 @@ fn hiding_then_showing_a_window_restores_its_focused_widget() -> Result<(), AppE
     Ok(())
 }
 
+/// A dialog suspended by a hide gets focus back only with the window's own:
+/// a resize or a redraw can show a window that is not the active one.
+#[test]
+fn showing_an_inactive_window_leaves_its_dialog_without_focus() -> Result<(), AppError> {
+    use crate::{Dialog, DialogController, DialogStatus, Element, TextField};
+    for active in [false, true] {
+        let mut runtime = crate::noto_runtime();
+        runtime.set_viewport(crate::Viewport::new(400.0, 300.0, 1.0)?)?;
+        let controller = DialogController::new(&runtime);
+        let field = |key| Element::new(key, TextField::new(runtime.signal(String::new())));
+        let (anchor, content) = (field("anchor"), field("name"));
+        let root = runtime.mount_tree(Element::new(
+            "root",
+            Dialog::new(controller.clone(), anchor, content),
+        ))?;
+        runtime.flush(Duration::ZERO)?;
+        controller.open()?;
+        runtime.flush(Duration::ZERO)?;
+        let name = runtime.find(&root, &["dialog", "name"])?;
+        assert!(name.is_some());
+        assert_eq!(runtime.focused(), name);
+        let mut state = NativeState::new(runtime.primary_window());
+        state.window_focused(&mut runtime, true, false)?;
+        state.apply_visibility(&mut runtime, false)?;
+        state.window_focused = active;
+        state.apply_visibility(&mut runtime, true)?;
+        runtime.flush(Duration::from_millis(1))?;
+        assert_eq!(controller.status().get()?, DialogStatus::Open);
+        assert_eq!(runtime.focused(), name.clone().filter(|_| active));
+        state.window_focused = true;
+        state.focus(&mut runtime, true)?;
+        assert_eq!(runtime.focused(), name);
+    }
+    Ok(())
+}
+
+/// Hiding a hidden window again, or showing it without focus, leaves a key
+/// held in the active window alone.
+#[test]
+fn a_hidden_windows_changes_keep_a_held_key_in_the_active_window() -> Result<(), AppError> {
+    use crate::{Column, Element, Label, View};
+    let mut runtime = crate::noto_runtime();
+    let panel = View::new(Element::new("away", Label::new("Away")));
+    let root = runtime.mount_tree(Element::new(
+        "root",
+        Column::new([Element::new("panel", panel)]),
+    ))?;
+    let panel = runtime.find(&root, &["panel"])?;
+    let panel = panel.ok_or(RuntimeError::Unmounted)?;
+    let main = runtime.primary_window();
+    let prepared = runtime.prepare_detach(&panel, crate::NativeWindowOptions::new("Panel")?)?;
+    let detached = runtime.commit_detach(prepared)?;
+    let mut state = NativeState::new(detached.clone());
+    state.apply_visibility(&mut runtime, false)?;
+    runtime.select_window(&main)?;
+    runtime.key_input(crate::KeyCode::ShiftLeft, crate::KeyAction::Press)?;
+    runtime.select_window(&detached)?;
+    for visible in [false, true] {
+        state.apply_visibility(&mut runtime, visible)?;
+        assert!(runtime.keyboard().modifiers().shift, "visible: {visible}");
+    }
+    Ok(())
+}
+
+/// The flush before a restore can focus a resumed dialog's first field
+/// itself; the restore does not step past it to the next one.
+#[test]
+fn a_resumed_dialog_whose_field_was_disabled_focuses_its_first_field() -> Result<(), AppError> {
+    use crate::{Button, Column, Dialog, DialogController, Element};
+    let mut runtime = crate::noto_runtime();
+    runtime.set_viewport(crate::Viewport::new(400.0, 300.0, 1.0)?)?;
+    let controller = DialogController::new(&runtime);
+    let enabled = runtime.signal(true);
+    let button = |key| Element::new(key, Button::new(key, |_| Ok(())));
+    let third = Button::new("three", |_| Ok(())).enabled(enabled.read_only());
+    let content = Column::new([button("one"), button("two"), Element::new("three", third)]);
+    let root = runtime.mount_tree(Element::new(
+        "root",
+        Dialog::new(
+            controller.clone(),
+            button("anchor"),
+            Element::new("form", content),
+        ),
+    ))?;
+    runtime.flush(Duration::ZERO)?;
+    controller.open()?;
+    runtime.flush(Duration::ZERO)?;
+    let find = |runtime: &Runtime, key| runtime.find(&root, &["dialog", "form", key]);
+    let one = find(&runtime, "one")?;
+    let three = find(&runtime, "three")?.ok_or(RuntimeError::Unmounted)?;
+    runtime.focus(&three)?;
+    let mut state = NativeState::new(runtime.primary_window());
+    state.window_focused = true;
+    state.apply_visibility(&mut runtime, false)?;
+    enabled.set(false)?;
+    state.apply_visibility(&mut runtime, true)?;
+    state.focus(&mut runtime, true)?;
+    assert!(one.is_some());
+    assert_eq!(runtime.focused(), one);
+    Ok(())
+}
+
 struct Timed(Rc<Cell<u32>>);
 impl Component for Timed {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {

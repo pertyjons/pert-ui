@@ -1,8 +1,8 @@
-error[E0046]: not all trait items implemented, missing: `flush_windows`, `flush_commands`, `has_command_requests`, `application_deadline`, `service_deadline`, `service_application`, `service_inspection`, `set_wake_delivery`, `select_window`, `current_window`, `set_window_visible`, `set_presentation_rate`, `presentation_rate`, `needs_paint`, `invalidate`, `has_presentation_requests`, `take_presentation_requests`, `prepare_detach`, `commit_detach`, `redock`, `close_detached_window`, `native_window_options`, `text_preedit`, `text_preedit_to`, `text_input_to`, `text_input_state`, `cursor_icon`, `clear_focus`, `cancel_input`, `captures_supported`, `pending_captures`, `capture_scene`, `complete_capture`, `set_clipboard`, `take_shutdown_errors`
+error[E0046]: not all trait items implemented, missing: `flush_windows`, `flush_commands`, `has_command_requests`, `application_deadline`, `service_deadline`, `service_application`, `service_inspection`, `set_wake_delivery`, `select_window`, `current_window`, `set_window_visible`, `set_presentation_rate`, `presentation_rate`, `needs_paint`, `invalidate`, `has_presentation_requests`, `take_presentation_requests`, `prepare_detach`, `commit_detach`, `redock`, `close_detached_window`, `detached_close_refusal`, `native_window_options`, `text_preedit`, `text_preedit_to`, `text_input_to`, `text_input_state`, `cursor_icon`, `clear_focus`, `forget_suspended_focus`, `cancel_input`, `captures_supported`, `pending_captures`, `capture_scene`, `complete_capture`, `set_clipboard`, `take_shutdown_errors`
  --> ui/h01_hostintegration_impl.rs:4:1
   |
 4 | impl HostIntegration for MyRuntime {}
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `flush_windows`, `flush_commands`, `has_command_requests`, `application_deadline`, `service_deadline`, `service_application`, `service_inspection`, `set_wake_delivery`, `select_window`, `current_window`, `set_window_visible`, `set_presentation_rate`, `presentation_rate`, `needs_paint`, `invalidate`, `has_presentation_requests`, `take_presentation_requests`, `prepare_detach`, `commit_detach`, `redock`, `close_detached_window`, `native_window_options`, `text_preedit`, `text_preedit_to`, `text_input_to`, `text_input_state`, `cursor_icon`, `clear_focus`, `cancel_input`, `captures_supported`, `pending_captures`, `capture_scene`, `complete_capture`, `set_clipboard`, `take_shutdown_errors` in implementation
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `flush_windows`, `flush_commands`, `has_command_requests`, `application_deadline`, `service_deadline`, `service_application`, `service_inspection`, `set_wake_delivery`, `select_window`, `current_window`, `set_window_visible`, `set_presentation_rate`, `presentation_rate`, `needs_paint`, `invalidate`, `has_presentation_requests`, `take_presentation_requests`, `prepare_detach`, `commit_detach`, `redock`, `close_detached_window`, `detached_close_refusal`, `native_window_options`, `text_preedit`, `text_preedit_to`, `text_input_to`, `text_input_state`, `cursor_icon`, `clear_focus`, `forget_suspended_focus`, `cancel_input`, `captures_supported`, `pending_captures`, `capture_scene`, `complete_capture`, `set_clipboard`, `take_shutdown_errors` in implementation
   |
   = help: implement the missing item: `fn flush_windows(&mut self, _: Duration) -> Result<FlushReport, RuntimeError> { todo!() }`
   = help: implement the missing item: `fn flush_commands(&mut self) -> Result<(), RuntimeError> { todo!() }`
@@ -25,6 +25,7 @@ error[E0046]: not all trait items implemented, missing: `flush_windows`, `flush_
   = help: implement the missing item: `fn commit_detach(&mut self, _: PreparedDetach) -> Result<NativeWindowId, RuntimeError> { todo!() }`
   = help: implement the missing item: `fn redock(&mut self, _: &NativeWindowId) -> Result<(), RuntimeError> { todo!() }`
   = help: implement the missing item: `fn close_detached_window(&mut self) -> Result<PresentationStatus, RuntimeError> { todo!() }`
+  = help: implement the missing item: `fn detached_close_refusal(&self) -> Option<RuntimeError> { todo!() }`
   = help: implement the missing item: `fn native_window_options(&self) -> Option<&NativeWindowOptions> { todo!() }`
   = help: implement the missing item: `fn text_preedit(&mut self, _: &TextPreedit) -> Result<(), RuntimeError> { todo!() }`
   = help: implement the missing item: `fn text_preedit_to(&mut self, _: &WidgetId, _: u64, _: &TextPreedit) -> Result<bool, RuntimeError> { todo!() }`
@@ -32,6 +33,7 @@ error[E0046]: not all trait items implemented, missing: `flush_windows`, `flush_
   = help: implement the missing item: `fn text_input_state(&self) -> Option<(WidgetId, TextInputState)> { todo!() }`
   = help: implement the missing item: `fn cursor_icon(&self) -> CursorIcon { todo!() }`
   = help: implement the missing item: `fn clear_focus(&mut self) { todo!() }`
+  = help: implement the missing item: `fn forget_suspended_focus(&mut self) { todo!() }`
   = help: implement the missing item: `fn cancel_input(&mut self) -> Result<(), RuntimeError> { todo!() }`
   = help: implement the missing item: `fn captures_supported(&self) -> bool { todo!() }`
   = help: implement the missing item: `fn pending_captures(&self) -> Vec<CaptureJob> { todo!() }`

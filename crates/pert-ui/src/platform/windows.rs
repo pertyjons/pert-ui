@@ -161,10 +161,11 @@ impl Runner {
         &mut self,
         event_loop: &ActiveEventLoop,
     ) -> Result<(), AppError> {
-        for request in self.app.host.runtime.take_presentation_requests()? {
-            if event_loop.exiting() {
-                break;
-            }
+        self.window_requests
+            .extend(self.app.host.runtime.take_presentation_requests()?);
+        while !event_loop.exiting()
+            && let Some(request) = self.window_requests.pop_front()
+        {
             if let crate::PresentationAction::Close(root) = request.action() {
                 self.begin_close(event_loop, root.clone(), Some(request))?;
                 continue;
@@ -172,10 +173,10 @@ impl Runner {
             let status = self
                 .presentation_action(event_loop, request.action())
                 .unwrap_or_else(crate::PresentationStatus::Failed);
+            request.complete(status.clone())?;
             if let crate::PresentationStatus::Failed(error) = &status {
                 self.app.handle_window_error(error)?;
             }
-            request.complete(status)?;
             self.retire_windows()?;
             self.app.host.runtime.select_window(&self.current.root)?;
         }
@@ -229,6 +230,9 @@ impl Runner {
             event_loop.exit();
             Ok(crate::PresentationStatus::Closed)
         } else {
+            if let Some(refusal) = self.app.host.runtime.detached_close_refusal() {
+                return Ok(crate::PresentationStatus::Failed(refusal.into()));
+            }
             let status = self.app.host.runtime.close_detached_window()?;
             self.retire_windows()?;
             Ok(status)
@@ -262,8 +266,8 @@ impl Runner {
         if !self.app.host.runtime.contains_window(&window) {
             if let Some(request) = request {
                 let failure = crate::WindowError::Runtime(RuntimeError::Unmounted);
+                request.complete(crate::PresentationStatus::Failed(failure.clone()))?;
                 self.app.handle_window_error(&failure)?;
-                request.complete(crate::PresentationStatus::Failed(failure))?;
             }
             return Ok(());
         }
@@ -291,7 +295,7 @@ impl Runner {
         let (released, admission) = match admission {
             Ok(admission) => admission,
             Err(error) => {
-                return Self::finish_close_requests(request.into_iter().collect(), Err(error));
+                return self.finish_close_requests(request.into_iter().collect(), Err(error));
             }
         };
         let accepted = match admission {
@@ -301,7 +305,7 @@ impl Runner {
                 // failure to restore it goes to error recovery afterwards.
                 let restored =
                     crate::app::close::restore_focus(&mut self.app.host.runtime, released);
-                Self::finish_close_requests(
+                self.finish_close_requests(
                     request.into_iter().collect(),
                     Ok(crate::PresentationStatus::CloseRejected),
                 )?;
@@ -309,10 +313,8 @@ impl Runner {
             }
             crate::NativeCloseAction::Defer(decision) => {
                 if let Err(error) = self.app.host.runtime.read_signal(&decision) {
-                    return Self::finish_close_requests(
-                        request.into_iter().collect(),
-                        Err(error.into()),
-                    );
+                    return self
+                        .finish_close_requests(request.into_iter().collect(), Err(error.into()));
                 }
                 self.closing.push(PendingClose {
                     window,
@@ -323,9 +325,19 @@ impl Runner {
             }
         };
         let result = self.apply_close(event_loop, &window, accepted);
-        Self::finish_close_requests(request.into_iter().collect(), result)
+        let restored = if matches!(result, Ok(crate::PresentationStatus::Failed(_))) {
+            // The window stays open, as after `KeepOpen`.
+            crate::app::close::restore_focus(&mut self.app.host.runtime, released)
+        } else {
+            Ok(())
+        };
+        self.finish_close_requests(request.into_iter().collect(), result)?;
+        restored.map_err(AppError::from)
     }
+    /// Completes `requests` with the outcome of a close, then reports a refused
+    /// one, so that the receipts hold the refusal even if the report fails.
     fn finish_close_requests(
+        &mut self,
         requests: Vec<crate::PresentationRequest>,
         result: Result<crate::PresentationStatus, AppError>,
     ) -> Result<(), AppError> {
@@ -333,6 +345,9 @@ impl Runner {
             Ok(status) => {
                 for request in requests {
                     request.complete(status.clone())?;
+                }
+                if let crate::PresentationStatus::Failed(refusal) = &status {
+                    self.app.handle_window_error(refusal)?;
                 }
                 Ok(())
             }
@@ -372,7 +387,7 @@ impl Runner {
             let accepted = action == crate::WindowCloseAction::Close;
             let pending = self.closing.remove(index);
             let result = self.apply_close(event_loop, &pending.window, accepted);
-            Self::finish_close_requests(pending.requests, result)?;
+            self.finish_close_requests(pending.requests, result)?;
         }
         Ok(())
     }

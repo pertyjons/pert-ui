@@ -497,3 +497,45 @@ fn a_surface_made_modal_just_before_its_window_hides_keeps_its_conflicts() -> Te
     assert!(!s.dismissed.get());
     Ok(())
 }
+
+#[test]
+fn a_shown_window_focuses_what_had_focus_in_its_suspended_dialog() -> TestResult {
+    for flush_hidden in [false, true] {
+        for inactive in [false, true] {
+            let mut ui = crate::support::noto_runtime();
+            ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
+            let controller = DialogController::new(&ui);
+            let field = |key| Element::new(key, TextField::new(ui.signal(String::new())));
+            let content = Element::new("form", Column::new([field("one"), field("two")]));
+            let root = ui.mount_tree(Element::new(
+                "root",
+                Dialog::new(controller.clone(), field("anchor"), content),
+            ))?;
+            ui.flush(ui.now())?;
+            controller.open()?;
+            ui.flush(ui.now())?;
+            let two = ui.find(&root, &["dialog", "form", "two"])?;
+            let two = two.ok_or("not mounted")?;
+            ui.focus(&two)?;
+            // A host reports the lost focus before the hidden window.
+            ui.clear_focus();
+            ui.set_window_visible(false)?;
+            ui.flush_windows(ui.now())?;
+            if flush_hidden {
+                ui.flush(ui.now())?;
+            }
+            ui.set_window_visible(true)?;
+            if inactive {
+                ui.clear_focus();
+            }
+            ui.flush_windows(ui.now())?;
+            assert_eq!(controller.status().get()?, DialogStatus::Open);
+            assert_eq!(
+                ui.focused(),
+                (!inactive).then_some(two),
+                "flushed while hidden: {flush_hidden}, shown inactive: {inactive}"
+            );
+        }
+    }
+    Ok(())
+}

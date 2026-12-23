@@ -379,7 +379,13 @@ disabled) or modal-blocked component leaves focus cleared. The affected windows
 are flushed again first, so what the policy changed applies before that check;
 since that flush and focusing's reveal can retry a failing update, nothing is
 restored during backoff. `Defer` and
-`Close` restore nothing. Whatever the decision, the native
+`Close` restore nothing. An accepted close that the runtime refuses, because the
+view holds an open modal dialog or its destination is hidden, leaves the window
+open, restores focus as a synchronous `KeepOpen` does, fails its receipts with the
+refusal and reports it through `App::on_window_error`, as a refused redock
+request; after a `Defer` nothing is restored. A failure in one window request
+leaves the ones queued after it for when error recovery continues.
+Whatever the decision, the native
 host forgets the component an affected window recorded to focus on
 reactivation. `HeadlessApp::admit_close` runs the same admission without a
 window; coalescing repeated requests while a decision is deferred, the

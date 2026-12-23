@@ -2,8 +2,8 @@
 
 Status: Active. State, input and rendering were reviewed at commit 93bd0950; their
 fixes are in 0.3.195 to 0.3.198, see the end. Text, live data and
-windows/overlays were reviewed at f5e0ee9d; of those, W1-W4, W6, W10 and W11 are
-fixed in 0.3.199.
+windows/overlays were reviewed at f5e0ee9d; of those, W1-W8, W10 and W11 are
+fixed in 0.3.199 and 0.3.200.
 
 Scope: package map, then the six flows from end to end. Phase 2 (generalize and
 simplify) and phase 3 (visual and API consistency) remain.
@@ -382,3 +382,25 @@ Each has a test that failed before the fix.
 - Open, low: a controller whose dialog ended while its window was hidden
   answers `DialogBusy` to `open` until that window is shown.
 - Not run: a native desktop.
+
+## Fixed in 0.3.200
+
+- **W5**: a modal remembers what had focus in it, and the flush after its window is
+  shown focuses that. A host that shows a window without keyboard focus calls
+  the new `HostIntegration::forget_suspended_focus`, as the native and web hosts do.
+  Tested headlessly.
+- **W7**: `App::on_window_error` gets an expected refusal, the window stays open and an
+  immediate close gives focus back. The host asks the new
+  `HostIntegration::detached_close_refusal` first, which is tested.
+- **W8**: the native host keeps unattempted requests until recovery continues. Read
+  only: no test drives the native event loop with a failing close.
+- Codex reviewed two versions and found 13 defects in W5 and W7; ten are fixed. The
+  others are W12 and W13.
+- **W12** low, read, left: a dialog that opens or ends in an inactive window moves
+  focus within that window at once, also when the window was hidden meanwhile
+  (`surfaces.rs`, admission and opener focus). The runtime does not know which window
+  is active, so this holds for every focus change made there.
+- **W13** low, read, left: two rare ways past the close check. A cleanup callback that
+  hides the redock destination fails the close through `App::on_error`, and a dialog
+  that `App::on_close` opens before it returns `Close` is redocked as if closed, since
+  its session starts at the next flush.

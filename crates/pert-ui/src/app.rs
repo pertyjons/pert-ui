@@ -908,6 +908,9 @@ impl<S: 'static> App<S> {
     /// invoking window; return [`NativeCloseAction::Defer`] with its decision
     /// signal to preserve all windows while waiting.
     /// Errors abort closing and follow on_error without replaying the request.
+    /// An accepted close the runtime refuses, such as a redock while the view
+    /// holds an open modal dialog or its owner is hidden, leaves the window open
+    /// and goes to [`Self::on_window_error`] instead.
     ///
     /// # Close order
     ///
@@ -961,7 +964,8 @@ impl<S: 'static> App<S> {
     ///    and focusing, which reveals the component, are why nothing is
     ///    restored while a window is in component-error backoff. On
     ///    [`NativeCloseAction::Defer`] and
-    ///    [`NativeCloseAction::Close`] nothing is restored; when a deferred
+    ///    [`NativeCloseAction::Close`] nothing is restored, unless the runtime
+    ///    refuses that close and the window stays open; when a deferred
     ///    decision keeps the window open, the policy or its confirmation
     ///    decides where focus goes. Whatever the decision, a component an
     ///    affected window recorded to focus again on reactivation is
@@ -990,7 +994,8 @@ impl<S: 'static> App<S> {
         self.handlers.close = Some(Box::new(handler));
         self
     }
-    /// Reports failed asynchronous native presentation, including tab drag failure.
+    /// Reports failed asynchronous native presentation, including tab drag failure
+    /// and an accepted close the runtime refuses.
     /// The receipt retains the typed failure independently. Called on the UI
     /// thread after failed preparation/cleanup, with the
     /// [application state](Self#application-state) after the runtime;
