@@ -171,8 +171,6 @@ Settled against the code afterwards:
   the shared modifiers before the key is delivered.
 - Open, low: winit on macOS reports a modifier key before the new modifiers, so
   the press handler of Shift itself reads Shift as up.
-- Open: the web host paints after one flush, so T2 costs it a logged error and
-  one frame.
 
 ## Fixed in 0.3.196
 
@@ -183,8 +181,7 @@ Settled against the code afterwards:
   that flush; both hosts use them.
 - The web host binds a composition to the editor it started in and ignores the
   repeated `input` event after its end. A change of editor ends the browser's
-  composition through a focus change. Compiled and reviewed, not run in a
-  browser; the web package has no tests.
+  composition through a focus change. Run in Chrome since 0.3.197.
 - Open, low: if the native host reconciles while the focused caret is clipped,
   the preedit stays in the field until its next change. In the same state an
   event noted without delivery can mark a composition that has ended, until the
@@ -192,3 +189,25 @@ Settled against the code afterwards:
 - Open question: text from an ordinary key press has the same gap between
   `command_key_input` and `text_input`, and still goes to whatever has focus when
   it is delivered.
+
+## Fixed in 0.3.197
+
+`scripts/gate.sh web-browser` drives the web host in headless Chrome and Firefox
+with the browsers' own input. In Chrome it failed for each entry below except
+where noted, and passes now.
+
+- I4, I5, I6, I7, I10, I11, I12, R4, R5. I12 was reproduced as a shortcut that
+  focuses a field and then types its own key there.
+- I13, with focus restoration when the page is shown again.
+- The web host now flushes until the scene can be painted, as the native one
+  does (left open in 0.3.195). Read only, no check covers it.
+- Open, low: the base of a shifted key is known only on the digit row of layouts
+  that type digits without Shift, and where a key types what a US layout does,
+  because browsers do not report it.
+- Open, low (Codex): when the page cancels a key's default after the host saw it,
+  the same character entered by other means before the key's release is dropped.
+- By choice: a press into the canvas from another control of the page does not
+  give the earlier widget its focus back; on macOS every held key ends with
+  Command, since the browser does not tell which still are held.
+- Not run: IME and focus loss in Firefox, whose headless page never has focus;
+  Safari, macOS, Windows, Android and an installed IME.

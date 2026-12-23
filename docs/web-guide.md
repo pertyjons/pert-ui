@@ -21,7 +21,8 @@ To see a complete browser application built on `pert-ui-web`, inspect
 > Note: `crates/pert-ui-web` and `apps/web-gallery` currently live outside the
 > default desktop Cargo workspace (`exclude` in root `Cargo.toml`) so desktop
 > workspace members and packaging stay isolated while web support matures
-> (`scripts/gate.sh web` checks the `wasm32` build across all web crates).
+> (`scripts/gate.sh web` checks the `wasm32` build across all web crates, and
+> `scripts/gate.sh web-browser` drives the host in installed browsers).
 
 ## Prerequisites
 
@@ -239,7 +240,7 @@ Open `http://127.0.0.1:8080/` in a browser.
 | IME & mobile keyboards | Native OS IME | Hidden `<textarea>` positioned at the focused caret routing `composition*` and fallback `input` events into `text_preedit_to` / `text_input_to`. |
 | Primary shortcuts | `Cmd` on macOS, `Ctrl` on Linux/Windows | `Ctrl` on Linux/Windows; on macOS browsers `pert-ui-web` maps `Cmd` (`metaKey`) to `Modifiers::PRIMARY`. |
 | Profiling & inspection | Full wall-clock `Instant` spans | Profiling counts calls and nesting safely with zero span duration (`Instant::now` is avoided on `wasm32`). `Pending::wait` / `wait_timeout` check immediately without blocking. |
-| Frame budget | Hardware limits | Physical canvas backing store is bounded to `FrameImage::MAX_BYTES` (64 MiB) so both WebGPU and CPU fallback stay safe on high-DPI displays. |
+| Frame budget | Hardware limits | Physical canvas backing store is bounded to `FrameImage::MAX_BYTES` (64 MiB), and each side to the WebGPU device's texture limit or 16384 pixels on the CPU, so both stay safe on high-DPI displays. A canvas past a limit is drawn at a lower scale. |
 
 ## Keeping bundle size small
 

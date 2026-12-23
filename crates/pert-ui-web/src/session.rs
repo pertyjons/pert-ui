@@ -10,7 +10,10 @@ use crate::{
     ime::WebIme,
     renderer::WebPresenter,
 };
-use pert_ui::host::{CursorIcon, DisplayList, HostIntegration, Point, Runtime};
+use pert_ui::host::{
+    CommandKeyInput, CursorIcon, DisplayList, HostIntegration, Point, Runtime, WidgetId,
+};
+use pert_ui::{FocusDirection, RuntimeError};
 use std::{
     cell::{Cell, RefCell},
     fmt,
@@ -110,6 +113,29 @@ impl<S: 'static> Drop for WebSession<S> {
     }
 }
 
+/// When a failed update or paint is tried again.
+#[derive(Default)]
+pub(crate) struct FrameRetry {
+    failures: u32,
+    pub(crate) at_ms: Option<f64>,
+}
+
+impl FrameRetry {
+    pub(crate) fn waiting(&self, now_ms: f64) -> bool {
+        self.at_ms.is_some_and(|at| now_ms < at)
+    }
+
+    /// Waits 100 ms after the first failure, doubling up to 1.6 s.
+    pub(crate) fn record(&mut self, succeeded: bool, now_ms: f64) {
+        if succeeded {
+            *self = Self::default();
+        } else {
+            self.at_ms = Some(now_ms + f64::from(100_u32 << self.failures.min(4)));
+            self.failures += 1;
+        }
+    }
+}
+
 pub(crate) struct SessionState<S> {
     pub(crate) window: web_sys::Window,
     pub(crate) canvas: HtmlCanvasElement,
@@ -122,10 +148,26 @@ pub(crate) struct SessionState<S> {
     pub(crate) ime: WebIme,
     pub(crate) is_mac: bool,
     pub(crate) pointer_captured: Rc<Cell<bool>>,
+    /// The DOM `buttons` bits whose press the runtime received, all of the
+    /// pointer in `gesture`.
+    pub(crate) held_buttons: u16,
+    /// The DOM pointer whose buttons are held. The runtime knows one pointer,
+    /// so the others are ignored meanwhile.
+    pub(crate) gesture: Option<i32>,
+    /// The last press of each key the browser has not reported released.
+    pub(crate) held_keys: Vec<CommandKeyInput>,
+    /// The widget to focus when the page has focus again, and whether it could
+    /// take focus when it lost it.
+    pub(crate) restore_focus: Option<(WidgetId, bool)>,
+    pub(crate) update_retry: FrameRetry,
+    pub(crate) paint_retry: FrameRetry,
+    /// Whether a held V was left to the browser's `paste` event, which ended it.
+    pub(crate) pasted_key: bool,
     pub(crate) on_frame: Option<FrameHook<S>>,
     pub(crate) has_active_work: Option<ActiveWorkFn<S>>,
     pub(crate) on_stats: Rc<RefCell<Option<StatsCallback>>>,
-    pub(crate) start_ms: f64,
+    /// Page time at runtime time zero.
+    pub(crate) start_ms: Cell<f64>,
     pub(crate) last_tick_ms: f64,
     pub(crate) last_pointer: Point,
     pub(crate) last_cursor: CursorIcon,
@@ -143,8 +185,64 @@ pub(crate) struct SessionState<S> {
 
 impl<S> SessionState<S> {
     pub(crate) fn runtime_now(&self) -> Duration {
-        let elapsed_ms = (performance_now(&self.window) - self.start_ms).max(0.0);
-        Duration::from_secs_f64(elapsed_ms / 1000.0)
+        let page_ms = performance_now(&self.window);
+        let runtime = self.runtime.now();
+        let elapsed = (page_ms - self.start_ms.get()).max(0.0) / 1000.0;
+        let elapsed = Duration::try_from_secs_f64(elapsed).unwrap_or(runtime);
+        if runtime > elapsed {
+            // The application flushed ahead of this clock, which goes on from
+            // there, so that timers keep their length.
+            self.start_ms.set(page_ms - runtime.as_secs_f64() * 1000.0);
+            return runtime;
+        }
+        elapsed
+    }
+
+    /// Forgets the held buttons after the runtime's input was cancelled; what
+    /// the browser still reports of them starts nothing.
+    pub(crate) fn end_gesture(&mut self) {
+        self.pointer_captured.set(false);
+        self.held_buttons = 0;
+        self.gesture = None;
+    }
+
+    /// Clears the runtime's focus and the input the browser no longer reports,
+    /// remembering the focused widget.
+    pub(crate) fn release_focus(&mut self) {
+        self.ime.reset();
+        self.end_gesture();
+        // The page and its element both report one loss; the first counts.
+        if let Some(id) = self.runtime.focused() {
+            let focusable = self.runtime.can_focus(&id).unwrap_or(false);
+            self.restore_focus = Some((id, focusable));
+        }
+        self.runtime.clear_focus();
+    }
+
+    /// Focuses the remembered widget, or the next one when it no longer takes
+    /// focus, unless the application focused another meanwhile.
+    pub(crate) fn restore_focus(&mut self) -> Result<(), RuntimeError> {
+        if self.restore_focus.is_none() {
+            return Ok(());
+        }
+        let now = self.runtime_now();
+        self.runtime.flush_windows(now)?;
+        let Some((id, focusable)) = self.restore_focus.take() else {
+            return Ok(());
+        };
+        if self.runtime.focused().is_some() {
+            return Ok(());
+        }
+        let refused = focusable && !self.runtime.can_focus(&id).unwrap_or(false);
+        if !refused {
+            match self.runtime.focus(&id) {
+                Err(
+                    RuntimeError::Hidden | RuntimeError::Unmounted | RuntimeError::ModalBlocked,
+                ) => {}
+                result => return result,
+            }
+        }
+        self.runtime.focus_next(FocusDirection::Forward)
     }
 
     pub(crate) fn sync_cursor(&mut self) {

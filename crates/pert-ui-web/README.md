@@ -18,5 +18,12 @@ automatically to **CPU rendering** (`pert-ui-cpu` over Canvas 2D) otherwise.
   while idle or when the browser tab is hidden)
 - Zero `unsafe` code (`#![forbid(unsafe_code)]`)
 
+## Checks
+
+`scripts/gate.sh web-browser` builds `tests/browser/app.rs` and drives it in
+headless Chrome, and in Firefox where installed. It needs Node 22 and the
+`wasm-bindgen` CLI version in the web guide; `CHROME` and `FIREFOX` name other
+executables.
+
 See the [web guide](../../docs/web-guide.md) for a complete walkthrough and
 [`apps/web-gallery`](../../apps/web-gallery/) for a full application example.

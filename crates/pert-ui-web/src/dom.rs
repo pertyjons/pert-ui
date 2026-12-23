@@ -6,9 +6,12 @@ use std::fmt;
 use wasm_bindgen::JsValue;
 use web_sys::{HtmlCanvasElement, console};
 
+/// The canvas's viewport and backing store, scaled down as a whole when a side
+/// would exceed `max_side` physical pixels or the area a frame's budget.
 pub(crate) fn measure_canvas(
     window: &web_sys::Window,
     canvas: &HtmlCanvasElement,
+    max_side: u32,
 ) -> Result<(Viewport, PhysicalExtent), WebAppError> {
     let rect = canvas.get_bounding_client_rect();
     let css_w = rect.width().max(1.0);
@@ -22,11 +25,13 @@ pub(crate) fn measure_canvas(
     let mut phys_w = (css_w * scale).round().max(1.0) as u32;
     let mut phys_h = (css_h * scale).round().max(1.0) as u32;
     let max_pixels = (FrameImage::MAX_BYTES / 4) as f64;
-    let pixels = f64::from(phys_w) * f64::from(phys_h);
-    if pixels > max_pixels {
-        let shrink = (max_pixels / pixels).sqrt();
-        scale *= shrink;
-        // Floor guarantees `phys_w * phys_h * 4 <= FrameImage::MAX_BYTES`.
+    if f64::from(phys_w) * f64::from(phys_h) > max_pixels || phys_w.max(phys_h) > max_side {
+        // From the unrounded size, so that rounding down keeps both limits.
+        let (exact_w, exact_h) = (css_w * scale, css_h * scale);
+        scale *= (max_pixels / (exact_w * exact_h))
+            .sqrt()
+            .min(f64::from(max_side) / exact_w.max(exact_h))
+            .min(1.0);
         phys_w = (css_w * scale).floor().max(1.0) as u32;
         phys_h = (css_h * scale).floor().max(1.0) as u32;
     }

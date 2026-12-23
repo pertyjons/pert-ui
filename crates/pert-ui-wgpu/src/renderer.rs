@@ -414,6 +414,12 @@ impl Renderer {
     pub fn extent(&self) -> Option<PhysicalExtent> {
         self.extent
     }
+    /// The longest surface side in physical pixels the device supports;
+    /// [`Self::resize`] rejects an extent with a longer one.
+    #[must_use]
+    pub fn max_surface_side(&self) -> u32 {
+        self.device.limits().max_texture_dimension_2d
+    }
 
     /// Configures the surface for a physical-pixel extent.
     ///

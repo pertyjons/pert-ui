@@ -9,7 +9,7 @@ use crate::{
     session::SessionState,
 };
 use pert_ui::host::{
-    DisplayList, HostIntegration, PresentationAction, PresentationStatus, WindowError,
+    DisplayList, DrawError, HostIntegration, PresentationAction, PresentationStatus, WindowError,
 };
 use std::{
     cell::RefCell,
@@ -78,7 +78,11 @@ pub(crate) fn handle_resize<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
         if session.shutdown {
             return;
         }
-        let Ok((viewport, extent)) = measure_canvas(&session.window, &session.canvas) else {
+        let Ok((viewport, extent)) = measure_canvas(
+            &session.window,
+            &session.canvas,
+            session.presenter.max_side(),
+        ) else {
             return;
         };
         if session.canvas.width() == extent.width()
@@ -116,6 +120,11 @@ fn recover_with_cpu_fallback<S: 'static>(
             console::warn_1(&JsValue::from_str(
                 "pert-ui-web: WebGPU device lost; recovered by falling back to CPU rendering",
             ));
+            // The old canvas takes the pointer's remaining events with it.
+            session.end_gesture();
+            if let Err(error) = session.runtime.cancel_input() {
+                log_error("cancel_input", &error);
+            }
             let extent = scene.viewport().frame_extent();
             apply_canvas_buffer_size(&fresh_canvas, extent);
             let _ = fresh_canvas.set_attribute("tabindex", "0");
@@ -139,6 +148,9 @@ fn recover_with_cpu_fallback<S: 'static>(
     }
 }
 
+/// The most flushes one frame makes before its paint fails.
+const FRAME_FLUSHES: usize = 8;
+
 pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     let mut emitted_stats: Option<(Rc<RefCell<Option<StatsCallback>>>, FrameStats)> = None;
     let mut retry_next_frame = false;
@@ -155,7 +167,6 @@ pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
         let delta_ms = (frame_start - session.last_tick_ms).clamp(0.0, 250.0);
         session.last_tick_ms = frame_start;
         let delta = Duration::from_secs_f64(delta_ms / 1000.0);
-        let now = session.runtime_now();
 
         {
             let SessionState {
@@ -169,29 +180,25 @@ pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
             }
         }
 
-        if let Err(error) = session.runtime.flush_windows(now) {
-            log_error("flush_windows", &error);
-        }
-        if handle_presentation_requests(&mut session)
-            && let Err(error) = session.runtime.flush_windows(now)
-        {
-            log_error("flush_windows (post-presentation)", &error);
-        }
-        session.sync_cursor();
-        let focus_target = session.sync_ime();
-
-        let scene = if session.runtime.needs_paint() {
+        // Each failure waits before the next attempt; input still flushes.
+        let updated = !session.update_retry.waiting(frame_start) && {
+            let updated = update(&mut session);
+            session.update_retry.record(updated, frame_start);
+            updated
+        };
+        let paints = session.runtime.needs_paint();
+        let scene = if updated && paints && !session.paint_retry.waiting(frame_start) {
             session.pending_scene = None;
-            match session.runtime.paint() {
-                Ok(scene) => Some(scene),
-                Err(error) => {
-                    log_error("paint", &error);
-                    None
-                }
-            }
+            let scene = settled_scene(&mut session);
+            session.paint_retry.record(scene.is_ok(), frame_start);
+            scene.inspect_err(|error| log_error("paint", error)).ok()
         } else {
             session.pending_scene.take()
         };
+
+        // After the last flush, which may have moved focus.
+        session.sync_cursor();
+        let focus_target = session.sync_ime();
 
         if let Some(scene) = scene {
             let extent = scene.viewport().frame_extent();
@@ -240,6 +247,8 @@ pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     if let Some(scene) = lost_scene
         && recover_with_cpu_fallback(state, scene)
     {
+        // The new renderer may draw shorter sides.
+        handle_resize(state);
         retry_next_frame = true;
     }
 
@@ -257,6 +266,49 @@ pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     } else {
         schedule_if_needed(state);
     }
+}
+
+/// Flushes the runtime and answers its presentation requests; `false` when a
+/// flush failed.
+fn update<S>(session: &mut SessionState<S>) -> bool {
+    // Sampled after the frame hook, which may have flushed.
+    let now = session.runtime_now();
+    let mut updated = session.runtime.flush_windows(now);
+    if let Err(error) = &updated {
+        log_error("flush_windows", error);
+    }
+    if handle_presentation_requests(session) {
+        let now = session.runtime_now();
+        let answered = session.runtime.flush_windows(now);
+        if let Err(error) = &answered {
+            log_error("flush_windows (post-presentation)", error);
+        }
+        updated = updated.and(answered);
+    }
+    updated.is_ok()
+}
+
+/// Paints the flushed runtime, flushing again while a flush queued work for the
+/// next one, as the native host does.
+fn settled_scene<S>(session: &mut SessionState<S>) -> Result<DisplayList, DrawError> {
+    // The time stands still, so a short timer is not due again each time.
+    let now = session.runtime_now();
+    for _ in 1..FRAME_FLUSHES {
+        match session.runtime.paint() {
+            Err(DrawError::PendingUpdates)
+                if session
+                    .runtime
+                    .next_deadline()
+                    .is_some_and(|due| due <= session.runtime.now()) =>
+            {
+                session
+                    .runtime
+                    .flush_windows(now.max(session.runtime.now()))?;
+            }
+            scene => return scene,
+        }
+    }
+    session.runtime.paint()
 }
 
 /// Processes queued presentation requests; returns `true` if any were handled.
@@ -304,11 +356,19 @@ pub(crate) fn schedule_if_needed<S: 'static>(state: &Rc<RefCell<SessionState<S>>
             .has_active_work
             .as_ref()
             .is_some_and(|predicate| predicate(&session.runtime, &session.app_state));
-        if session.runtime.needs_paint()
-            || session.pending_scene.is_some()
+        let now_ms = performance_now(&session.window);
+        // When a failed paint is tried again, if it waits for that.
+        let paint_ms = session
+            .paint_retry
+            .at_ms
+            .filter(|at| session.runtime.needs_paint() && now_ms < *at);
+        if external_active || session.pending_scene.is_some() {
+            (true, None)
+        } else if session.update_retry.waiting(now_ms) {
+            (false, session.update_retry.at_ms)
+        } else if (session.runtime.needs_paint() && paint_ms.is_none())
             || session.runtime.has_command_requests()
             || session.runtime.has_presentation_requests()
-            || external_active
         {
             (true, None)
         } else if let Some(deadline) = session.runtime.application_deadline() {
@@ -317,11 +377,11 @@ pub(crate) fn schedule_if_needed<S: 'static>(state: &Rc<RefCell<SessionState<S>>
                 (true, None)
             } else {
                 let remaining = deadline.saturating_sub(now);
-                let target = performance_now(&session.window) + remaining.as_secs_f64() * 1000.0;
-                (false, Some(target))
+                let target = now_ms + remaining.as_secs_f64() * 1000.0;
+                (false, Some(paint_ms.map_or(target, |at| at.min(target))))
             }
         } else {
-            (false, None)
+            (false, paint_ms)
         }
     };
 

@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>pert-ui browser checks</title>
+<style>
+  body { margin: 0; }
+  canvas { width: 400px; height: 300px; display: block; outline: none; }
+</style>
+<canvas id="canvas"></canvas>
+<input id="outside" />
+<script type="module">
+  import init, { Checks } from "./pkg/app.js";
+  const platform = new URLSearchParams(location.search).get("platform");
+  if (platform) Object.defineProperty(navigator, "platform", { value: platform });
+  const bytes = async (url) => new Uint8Array(await (await fetch(url)).arrayBuffer());
+  window.errors = [];
+  const report = console.error;
+  console.error = (...args) => { window.errors.push(args.join(" ")); report(...args); };
+  window.requested = 0;
+  const frame = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => { window.requested += 1; return frame(f); };
+  try {
+    const [, sans, mono] = await Promise.all([init(), bytes("./NotoSans.ttf"), bytes("./NotoSansMono.ttf")]);
+    window.app = await Checks.start(document.getElementById("canvas"), sans, mono);
+  } catch (error) {
+    window.failed = String(error);
+  }
+</script>

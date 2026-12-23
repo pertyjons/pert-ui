@@ -30,6 +30,14 @@ history (this file at commit f5fde76).
   hosts use them, so composed text no longer reaches a field that takes focus
   while it is delivered.
 
+- Fixed browser input in `pert-ui-web`: buttons pressed together, repeated
+  Command shortcuts on macOS and Ctrl+Shift+digit shortcuts all work; a shortcut
+  that focuses a field no longer types into it; pasting an item without text
+  no longer inserts earlier text; and focus returns to its widget with the page.
+  A page control keeps its focus when the application moves its own, a failing
+  update or paint is retried with pauses, and a canvas side stays within the
+  device's limit. Added `pert_ui_wgpu::Renderer::max_surface_side`.
+
 - Added an animated tube scroller with a rippling reflection to the gallery
   Welcome page and a static title for reduced motion.
 

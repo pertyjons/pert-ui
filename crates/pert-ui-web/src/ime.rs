@@ -22,10 +22,9 @@ pub(crate) struct WebIme {
     pub(crate) composing: bool,
     /// Set while a [`FocusMove::Interrupt`] is being applied.
     interrupting: bool,
-    /// Set when `keydown` already delivered committed text on this turn so a
-    /// subsequent DOM `input` event on the hidden `<textarea>` does not insert
-    /// the same character twice.
-    pub(crate) keydown_delivered_text: bool,
+    /// The last `keydown`'s text, which the runtime already inserted or refused,
+    /// until the DOM `input` event that repeats it on the hidden `<textarea>`.
+    pub(crate) settled_text: Option<String>,
 }
 
 /// The DOM focus change [`WebIme::reconcile`] asks for, made by
@@ -52,7 +51,7 @@ impl WebIme {
             composition: None,
             composing: false,
             interrupting: false,
-            keydown_delivered_text: false,
+            settled_text: None,
         }
     }
 
@@ -109,11 +108,13 @@ impl WebIme {
         };
         let element: &web_sys::HtmlElement = if let Some((_, state)) = ui.text_input_state() {
             position_textarea(input, canvas, state.caret);
-            // Re-focus the hidden textarea whenever the target changed OR
-            // when DOM focus sits on the canvas (e.g. clicking again inside
-            // an already-focused editor), without stealing focus from
-            // unrelated controls outside the app.
-            if is_active_element(input) || !(changed || is_active_element(canvas)) {
+            // Re-focus the hidden textarea when DOM focus sits on the canvas
+            // (e.g. clicking again inside an already-focused editor) or, for a
+            // new target, nowhere. Another control of the page keeps it; the
+            // editor gets it when focus returns to the canvas.
+            if is_active_element(input)
+                || !(is_active_element(canvas) || changed && nothing_active(canvas))
+            {
                 return FocusMove::Keep;
             }
             input
@@ -178,7 +179,7 @@ impl WebIme {
     }
 
     /// Handles fallback `input` events from mobile virtual keyboards or voice
-    /// dictation when `keydown` did not already insert the text. Some browsers
+    /// dictation, whose `keydown` carries no text. Some browsers
     /// report a composition's text once more after its end; `composed` marks
     /// that event, whose text `composition_end` has already handled.
     pub(crate) fn fallback_input(
@@ -197,11 +198,8 @@ impl WebIme {
             }
             None => return Ok(()),
         };
-        if composed {
-            return Ok(());
-        }
-        if self.keydown_delivered_text {
-            self.keydown_delivered_text = false;
+        let settled = self.settled_text.take();
+        if composed || settled.is_some_and(|text| text == value) {
             return Ok(());
         }
         let Some((id, session)) = self.current_target(ui) else {
@@ -217,7 +215,7 @@ impl WebIme {
     pub(crate) fn reset(&mut self) {
         self.composing = false;
         self.composition = None;
-        self.keydown_delivered_text = false;
+        self.settled_text = None;
         if let Some(input) = &self.input {
             input.set_value("");
         }
@@ -289,16 +287,28 @@ fn position_textarea(
     let _ = style.set_property("height", &format!("{height:.1}px"));
 }
 
-fn is_active_element(element: &web_sys::Element) -> bool {
-    let Some(window) = web_sys::window() else {
-        return false;
-    };
-    let Some(document) = window.document() else {
-        return false;
-    };
-    document
-        .active_element()
-        .is_some_and(|active| active.is_same_node(Some(element)))
+pub(crate) fn is_active_element(element: &web_sys::Element) -> bool {
+    active_element(element).is_some_and(|active| active.is_same_node(Some(element)))
+}
+
+/// Whether no element beside `element` has DOM focus.
+fn nothing_active(element: &web_sys::Element) -> bool {
+    // A shadow root reports none while the page around it has focus.
+    active_element(element).is_none()
+        && element
+            .owner_document()
+            .and_then(|document| document.active_element())
+            .is_none_or(|active| active.tag_name().eq_ignore_ascii_case("body"))
+        || active_element(element)
+            .is_some_and(|active| active.tag_name().eq_ignore_ascii_case("body"))
+}
+
+/// The focused element of the document or shadow root `element` is in.
+fn active_element(element: &web_sys::Element) -> Option<web_sys::Element> {
+    js_sys::Reflect::get(&element.get_root_node(), &"activeElement".into())
+        .ok()?
+        .dyn_into()
+        .ok()
 }
 
 fn sanitized_preedit(text: &str) -> Result<TextPreedit, RuntimeError> {

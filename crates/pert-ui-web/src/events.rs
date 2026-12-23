@@ -4,7 +4,7 @@ use crate::{
     WebAppError,
     dom::log_error,
     frame::{handle_resize, request_raf, schedule_if_needed},
-    ime::FocusMove,
+    ime::{FocusMove, is_active_element},
     keyboard,
     session::SessionState,
 };
@@ -89,13 +89,12 @@ pub(crate) fn attach_listeners<S: 'static>(
     {
         let weak = Rc::downgrade(state);
         let canvas = canvas.clone();
-        let captured = pointer_captured.clone();
         guards.push(add_listener::<DomPointerEvent>(
             &canvas_target,
             "pointerdown",
             move |event| {
                 let Some(state) = weak.upgrade() else { return };
-                on_pointer_button(&state, &canvas, &captured, &event, true);
+                on_pointer_button(&state, &canvas, &event, true);
             },
         )?);
     }
@@ -104,13 +103,12 @@ pub(crate) fn attach_listeners<S: 'static>(
     {
         let weak = Rc::downgrade(state);
         let canvas = canvas.clone();
-        let captured = pointer_captured.clone();
         guards.push(add_listener::<DomPointerEvent>(
             &canvas_target,
             "pointerup",
             move |event| {
                 let Some(state) = weak.upgrade() else { return };
-                on_pointer_button(&state, &canvas, &captured, &event, false);
+                on_pointer_button(&state, &canvas, &event, false);
             },
         )?);
     }
@@ -122,11 +120,10 @@ pub(crate) fn attach_listeners<S: 'static>(
             &canvas_target,
             "pointerleave",
             move |event| {
-                if !event.is_primary() {
-                    return;
-                }
                 let Some(state) = weak.upgrade() else { return };
-                on_pointer_leave(&state);
+                if follows_pointer(&state, &event) {
+                    on_pointer_leave(&state);
+                }
             },
         )?);
     }
@@ -134,17 +131,14 @@ pub(crate) fn attach_listeners<S: 'static>(
     // Pointer cancel aborts active gestures cleanly.
     {
         let weak = Rc::downgrade(state);
-        let captured = pointer_captured.clone();
         guards.push(add_listener::<DomPointerEvent>(
             &canvas_target,
             "pointercancel",
             move |event| {
-                if !event.is_primary() {
-                    return;
-                }
-                captured.set(false);
                 let Some(state) = weak.upgrade() else { return };
-                cancel_session_input(&state);
+                if follows_pointer(&state, &event) {
+                    cancel_session_input(&state);
+                }
             },
         )?);
     }
@@ -159,14 +153,10 @@ pub(crate) fn attach_listeners<S: 'static>(
             &canvas_target,
             "lostpointercapture",
             move |event| {
-                if !event.is_primary() {
-                    return;
-                }
-                if !captured.replace(false) {
-                    return;
-                }
                 let Some(state) = weak.upgrade() else { return };
-                cancel_session_input(&state);
+                if follows_pointer(&state, &event) && captured.replace(false) {
+                    cancel_session_input(&state);
+                }
             },
         )?);
     }
@@ -298,27 +288,36 @@ pub(crate) fn attach_listeners<S: 'static>(
     // Focus leaving both canvas and hidden IME textarea (or window blur) runs
     // the runtime's normal focus-loss path (`clear_focus`) so editors invoke
     // `focus_lost` and save drafts, while ignoring internal canvas <-> IME hops.
+    // Focus coming back restores the widget that had it.
     {
         let weak = Rc::downgrade(state);
         let canvas_node: web_sys::Node = canvas.clone().into();
         let ime_node: Option<web_sys::Node> = ime_input.map(|el| el.clone().into());
         for target in &key_targets {
-            let weak = weak.clone();
-            let canvas_node = canvas_node.clone();
-            let ime_node = ime_node.clone();
-            guards.push(add_listener::<FocusEvent>(target, "blur", move |event| {
-                if let Some(related) = event.related_target()
-                    && let Ok(next_node) = related.dyn_into::<web_sys::Node>()
-                    && (next_node.is_same_node(Some(&canvas_node))
-                        || ime_node
-                            .as_ref()
-                            .is_some_and(|ime| next_node.is_same_node(Some(ime))))
-                {
-                    return;
-                }
-                let Some(state) = weak.upgrade() else { return };
-                blur_session_focus(&state);
-            })?);
+            for (name, handle) in [
+                (
+                    "blur",
+                    blur_session_focus::<S> as fn(&Rc<RefCell<SessionState<S>>>),
+                ),
+                ("focus", restore_session_focus::<S>),
+            ] {
+                let weak = weak.clone();
+                let canvas_node = canvas_node.clone();
+                let ime_node = ime_node.clone();
+                guards.push(add_listener::<FocusEvent>(target, name, move |event| {
+                    if let Some(related) = event.related_target()
+                        && let Ok(other_node) = related.dyn_into::<web_sys::Node>()
+                        && (other_node.is_same_node(Some(&canvas_node))
+                            || ime_node
+                                .as_ref()
+                                .is_some_and(|ime| other_node.is_same_node(Some(ime))))
+                    {
+                        return;
+                    }
+                    let Some(state) = weak.upgrade() else { return };
+                    handle(&state);
+                })?);
+            }
         }
     }
     {
@@ -360,11 +359,22 @@ pub(crate) fn attach_listeners<S: 'static>(
                     && !session.shutdown
                 {
                     session.visible = visible;
+                    if !visible {
+                        session.release_focus();
+                    }
                     if let Err(error) = session.runtime.set_window_visible(visible) {
                         log_error("set_window_visible", &error);
                     }
                 }
                 if visible {
+                    // The page may have had its focus back before this.
+                    let focused = document.has_focus().unwrap_or(false)
+                        && state.try_borrow().is_ok_and(|session| {
+                            session.ime.has_dom_focus() || is_active_element(&session.canvas)
+                        });
+                    if focused {
+                        restore_session_focus(&state);
+                    }
                     request_raf(&state);
                 }
             },
@@ -411,15 +421,31 @@ fn blur_session_focus<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
         if session.shutdown {
             return;
         }
-        session.ime.reset();
-        session.pointer_captured.set(false);
         let now = session.runtime_now();
         if let Err(error) = session.runtime.flush_windows(now) {
             log_error("flush_windows (blur)", &error);
         }
-        session.runtime.clear_focus();
+        session.release_focus();
         session.sync_cursor();
     }
+    schedule_if_needed(state);
+}
+
+/// Gives a widget back the focus it had when the page lost it.
+fn restore_session_focus<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
+    let focus_move = {
+        let Ok(mut session) = state.try_borrow_mut() else {
+            return;
+        };
+        if session.shutdown || !session.visible {
+            return;
+        }
+        if let Err(error) = session.restore_focus() {
+            log_error("restore_focus", &error);
+        }
+        session.sync_ime()
+    };
+    apply_focus_move(state, focus_move);
     schedule_if_needed(state);
 }
 
@@ -432,6 +458,7 @@ fn cancel_session_input<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
             return;
         }
         session.ime.reset();
+        session.end_gesture();
         if let Err(error) = session.runtime.cancel_input() {
             log_error("cancel_input", &error);
         }
@@ -447,8 +474,19 @@ fn pointer_position(canvas: &HtmlCanvasElement, event: &web_sys::MouseEvent) -> 
     Point::new(x, y).ok()
 }
 
+/// Whether `event` is of the pointer the runtime follows: the one holding
+/// buttons, else the primary one of any device.
+fn follows_pointer<S>(state: &Rc<RefCell<SessionState<S>>>, event: &DomPointerEvent) -> bool {
+    state
+        .try_borrow()
+        .is_ok_and(|session| match session.gesture {
+            Some(pointer) => pointer == event.pointer_id(),
+            None => event.is_primary(),
+        })
+}
+
 fn on_pointer_move<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &DomPointerEvent) {
-    if !event.is_primary() {
+    if !follows_pointer(state, event) {
         return;
     }
     let focus_target = {
@@ -474,9 +512,11 @@ fn on_pointer_move<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &Dom
             return;
         };
         session.last_pointer = pos;
-        if let Err(error) = session
-            .runtime
-            .pointer_input(PointerEvent::new(pos, PointerKind::Move))
+        // While one button is held, others change in `pointermove` events.
+        if !deliver_buttons(&mut session, event, pos)
+            && let Err(error) = session
+                .runtime
+                .pointer_input(PointerEvent::new(pos, PointerKind::Move))
         {
             log_error("pointer_input (move)", &error);
         }
@@ -487,33 +527,84 @@ fn on_pointer_move<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &Dom
     schedule_if_needed(state);
 }
 
+/// Delivers the presses and releases since the last pointer event, found from
+/// `buttons`, and returns whether there were any. Only the button the event
+/// names counts as pressed: one pressed outside the canvas is not.
+fn deliver_buttons<S>(session: &mut SessionState<S>, event: &DomPointerEvent, pos: Point) -> bool {
+    let now = event.buttons();
+    let released = session.held_buttons & !now;
+    let pressed = button_bit(event.button()) & now & !session.held_buttons;
+    session.held_buttons = (session.held_buttons & now) | pressed;
+    // Capture lasts from the first press to the last release.
+    let pointer = event.pointer_id();
+    if session.held_buttons == 0 {
+        // Clear before releasing so the resulting `lostpointercapture` event
+        // is recognized as expected rather than an unexpected interruption.
+        session.end_gesture();
+        let _ = session.canvas.release_pointer_capture(pointer);
+    } else if session.gesture.is_none() {
+        session.gesture = Some(pointer);
+        let captured = session.canvas.set_pointer_capture(pointer).is_ok();
+        session.pointer_captured.set(captured);
+    }
+    for (bits, kind) in [
+        (released, PointerKind::Release as fn(PointerButton) -> _),
+        (pressed, PointerKind::Press),
+    ] {
+        for bit in (0..u16::BITS as u16).filter(|bit| bits & (1 << bit) != 0) {
+            let button = match bit {
+                0 => PointerButton::Primary,
+                1 => PointerButton::Secondary,
+                2 => PointerButton::Middle,
+                3 => PointerButton::Back,
+                4 => PointerButton::Forward,
+                other => PointerButton::Other(other),
+            };
+            let input = PointerEvent::new(pos, kind(button));
+            if let Err(error) = session.runtime.pointer_input(input) {
+                log_error("pointer_input", &error);
+            }
+        }
+    }
+    released | pressed != 0
+}
+
+/// The `buttons` bit of a DOM `button` number, which orders the middle and
+/// secondary buttons the other way; none for -1, no change.
+fn button_bit(button: i16) -> u16 {
+    let bit = match button {
+        1 => 2,
+        2 => 1,
+        other => other,
+    };
+    u32::try_from(bit)
+        .ok()
+        .and_then(|bit| 1_u16.checked_shl(bit))
+        .unwrap_or(0)
+}
+
 fn on_pointer_button<S: 'static>(
     state: &Rc<RefCell<SessionState<S>>>,
     canvas: &HtmlCanvasElement,
-    pointer_captured: &Rc<Cell<bool>>,
     event: &DomPointerEvent,
     pressed: bool,
 ) {
-    if !event.is_primary() {
+    if !follows_pointer(state, event) {
         return;
     }
-    // Check whether the hidden IME textarea currently owns DOM focus without
-    // holding a mutable borrow across DOM focus/capture calls.
-    let ime_focused = state
-        .try_borrow()
-        .is_ok_and(|session| session.ime.has_dom_focus());
     if pressed {
+        // Focus moves outside the borrow. The press chooses what it focuses, so
+        // the widget the page's focus loss left behind is not restored first.
+        let ime_focused = state.try_borrow_mut().is_ok_and(|mut session| {
+            let focused = session.ime.has_dom_focus();
+            if !focused && !is_active_element(canvas) {
+                session.restore_focus = None;
+            }
+            focused
+        });
         if !ime_focused {
             let _ = canvas.focus();
         }
-        if canvas.set_pointer_capture(event.pointer_id()).is_ok() {
-            pointer_captured.set(true);
-        }
-    } else if event.buttons() == 0 {
-        // Clear before releasing so the resulting `lostpointercapture` event
-        // is recognized as expected rather than an unexpected interruption.
-        pointer_captured.set(false);
-        let _ = canvas.release_pointer_capture(event.pointer_id());
     }
     let focus_target = {
         let Ok(mut session) = state.try_borrow_mut() else {
@@ -536,22 +627,7 @@ fn on_pointer_button<S: 'static>(
         }
         let pos = pointer_position(&session.canvas, mouse).unwrap_or(session.last_pointer);
         session.last_pointer = pos;
-        let button = match mouse.button() {
-            0 => PointerButton::Primary,
-            1 => PointerButton::Middle,
-            2 => PointerButton::Secondary,
-            3 => PointerButton::Back,
-            4 => PointerButton::Forward,
-            other => PointerButton::Other(other.max(0) as u16),
-        };
-        let kind = if pressed {
-            PointerKind::Press(button)
-        } else {
-            PointerKind::Release(button)
-        };
-        if let Err(error) = session.runtime.pointer_input(PointerEvent::new(pos, kind)) {
-            log_error("pointer_input", &error);
-        }
+        deliver_buttons(&mut session, event, pos);
         session.sync_cursor();
         session.sync_ime()
     };
@@ -625,6 +701,62 @@ fn on_wheel<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &WheelEvent
     schedule_if_needed(state);
 }
 
+/// Tracks held keys and releases those whose `keyup` the browser never sent.
+/// macOS browsers send none for a key released while Command is held, and no
+/// browser does for one released outside the page.
+fn release_unreported_keys<S>(session: &mut SessionState<S>, input: CommandKeyInput) {
+    let command = matches!(input.physical, KeyCode::SuperLeft | KeyCode::SuperRight);
+    let commands_end = session.is_mac
+        && command
+        && input.action == KeyAction::Release
+        && !session.runtime.keyboard().modifiers().control;
+    let (released, held) = std::mem::take(&mut session.held_keys)
+        .into_iter()
+        .partition::<Vec<_>, _>(|key| match input.action {
+            // A held key repeats; a second press means it was released.
+            KeyAction::Press => key.physical == input.physical,
+            // Whether one held before Command still is cannot be known; ending
+            // its action early is better than never.
+            _ => commands_end && key.physical != input.physical && !is_modifier(key.physical),
+        });
+    session.held_keys = held;
+    for key in released {
+        // Cancelled input ended it already.
+        if !session.runtime.keyboard().is_pressed(key.physical) {
+            continue;
+        }
+        let release = CommandKeyInput {
+            action: KeyAction::Release,
+            ..key
+        };
+        if let Err(error) = session.runtime.command_key_input(release) {
+            log_error("command_key_input (missing keyup)", &error);
+        }
+    }
+    match input.action {
+        KeyAction::Press => session.held_keys.push(input),
+        KeyAction::Release => session
+            .held_keys
+            .retain(|key| key.physical != input.physical),
+        KeyAction::Repeat => {}
+    }
+}
+
+fn is_modifier(key: KeyCode) -> bool {
+    matches!(
+        key,
+        KeyCode::ShiftLeft
+            | KeyCode::ShiftRight
+            | KeyCode::ControlLeft
+            | KeyCode::ControlRight
+            | KeyCode::AltLeft
+            | KeyCode::AltRight
+            | KeyCode::SuperLeft
+            | KeyCode::SuperRight
+            | KeyCode::CapsLock
+    )
+}
+
 fn on_key<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &KeyboardEvent, pressed: bool) {
     let focus_target = {
         let Ok(mut session) = state.try_borrow_mut() else {
@@ -637,6 +769,11 @@ fn on_key<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &KeyboardEven
         // Let the browser's `paste` event handle Primary+V so external system
         // clipboard contents are loaded into `WebClipboard` before dispatch.
         if pressed && !session.ime.composing && keyboard::is_primary_paste(event, is_mac) {
+            session.pasted_key = true;
+            return;
+        }
+        // The paste already pressed and released it.
+        if event.code() == "KeyV" && std::mem::take(&mut session.pasted_key) && !pressed {
             return;
         }
         if pressed && !session.ime.composing && keyboard::should_prevent_default(event, is_mac) {
@@ -660,16 +797,19 @@ fn on_key<S: 'static>(state: &Rc<RefCell<SessionState<S>>>, event: &KeyboardEven
             KeyAction::Release
         };
         let input = keyboard::command_input(event, action, mods, session.ime.composing);
-        session.ime.keydown_delivered_text = false;
+        release_unreported_keys(&mut session, input);
+        session.ime.settled_text = (pressed
+            && !session.ime.composing
+            && !event.default_prevented()
+            && keyboard::types_text(event, mods))
+        .then(|| event.key());
         match session.runtime.command_key_input(input) {
             Ok(dispatch) => {
                 if let Some(text) =
                     keyboard::admitted_text(&dispatch, pressed, session.ime.composing, event)
+                    && let Err(error) = session.runtime.text_input(&text)
                 {
-                    session.ime.keydown_delivered_text = true;
-                    if let Err(error) = session.runtime.text_input(&text) {
-                        log_error("text_input", &error);
-                    }
+                    log_error("text_input", &error);
                 }
             }
             Err(error) => log_error("command_key_input", &error),
@@ -699,10 +839,16 @@ fn on_paste<S: 'static>(
         return;
     }
     event.prevent_default();
+    // `None` when the browser's clipboard is empty: text copied here may not
+    // have been allowed there, so it stays.
     let pasted = event
         .clipboard_data()
-        .and_then(|data| data.get_data("text/plain").ok())
-        .filter(|text| !text.is_empty());
+        .filter(|data| data.types().length() > 0)
+        .map(|data| {
+            data.get_data("text/plain")
+                .ok()
+                .filter(|text| !text.is_empty())
+        });
     let focus_target = {
         let Ok(mut session) = state.try_borrow_mut() else {
             return;
@@ -739,9 +885,11 @@ fn on_paste<S: 'static>(
             action: KeyAction::Release,
             ..press
         };
+        release_unreported_keys(&mut session, press);
         if let Err(error) = session.runtime.command_key_input(press) {
             log_error("command_key_input (paste press)", &error);
         }
+        release_unreported_keys(&mut session, release);
         if let Err(error) = session.runtime.command_key_input(release) {
             log_error("command_key_input (paste release)", &error);
         }

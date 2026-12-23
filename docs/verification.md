@@ -216,6 +216,14 @@ HTTP (`http://127.0.0.1:8080`), confirming WebGPU rendering (including isolated
 sRGB layers) and CPU Canvas 2D fallback. Chrome presented faster than Firefox;
 Safari, Windows, macOS and mobile browsers have no execution evidence yet.
 
+On 2026-12-23, `scripts/gate.sh web-browser` passed in headless Chrome 159 and
+Firefox 162 on Fedora 45 (`x86_64`) with the CPU renderer. It drives
+`pert-ui-web` through the browsers' remote protocols: typing, chorded buttons,
+shortcuts, paste, page focus, IME composition, paint failures and canvas limits.
+Composition and focus loss ran in Chrome only, with composition events the
+browser created on request rather than an installed IME. macOS behavior was
+imitated, and mobile browsers did not run.
+
 On 2026-12-21, the injected native drag check passed on Fedora 45 Workstation,
 GNOME/Wayland, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770,
 Mesa 26.3.2-2. The window scale was 1. The check verified opaque preview

@@ -26,9 +26,10 @@ impl WebClipboard {
 
     /// Replaces the buffered clipboard text with plain text received from a
     /// browser `paste` event so the runtime's synchronous `read_text` sees
-    /// external clipboard contents.
-    pub(crate) fn set_from_paste(&self, text: String) {
-        *self.text.borrow_mut() = Some(text);
+    /// external clipboard contents, or with none when the pasted item has no
+    /// text.
+    pub(crate) fn set_from_paste(&self, text: Option<String>) {
+        *self.text.borrow_mut() = text;
     }
 }
 

@@ -13,6 +13,12 @@ use std::sync::{
 use wasm_bindgen::{Clamped, JsCast, JsValue};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageData, console};
 
+/// The longest side every WebGPU device supports, for the size measured before
+/// the device exists.
+pub(crate) const MIN_DEVICE_SIDE: u32 = 8192;
+/// The longest side a Canvas 2D backing store has in every current browser.
+const MAX_CANVAS_SIDE: u32 = 16_384;
+
 /// Result of presenting one frame.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PresentOutcome {
@@ -107,6 +113,14 @@ impl WebPresenter {
         match self {
             Self::WebGpu { .. } => ActiveRenderer::WebGpu,
             Self::Cpu { .. } => ActiveRenderer::Cpu,
+        }
+    }
+
+    /// The longest canvas side in physical pixels this presenter draws.
+    pub(crate) fn max_side(&self) -> u32 {
+        match self {
+            Self::WebGpu { renderer, .. } => renderer.max_surface_side(),
+            Self::Cpu { .. } => MAX_CANVAS_SIDE,
         }
     }
 

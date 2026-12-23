@@ -8,8 +8,8 @@ use crate::{
     frame::{arm_dpr_watcher, step_frame},
     ime::WebIme,
     keyboard,
-    renderer::WebPresenter,
-    session::SessionState,
+    renderer::{MIN_DEVICE_SIDE, WebPresenter},
+    session::{FrameRetry, SessionState},
 };
 use pert_ui::host::{CursorIcon, FontSource, HostIntegration, Point, Runtime};
 use std::{
@@ -181,7 +181,7 @@ impl<S: 'static> WebApp<S> {
         if let Some(document) = window.document() {
             document.set_title(&self.title);
         }
-        let (_, initial_extent) = measure_canvas(&window, &canvas)?;
+        let (_, initial_extent) = measure_canvas(&window, &canvas, MIN_DEVICE_SIDE)?;
         apply_canvas_buffer_size(&canvas, initial_extent);
 
         let (mut presenter, canvas) =
@@ -190,7 +190,7 @@ impl<S: 'static> WebApp<S> {
         // Re-check visibility and size AFTER awaiting async WebGPU setup so a
         // tab transition or layout change during initialization is not missed.
         let visible = window.document().is_none_or(|doc| !doc.hidden());
-        let (viewport, extent) = measure_canvas(&window, &canvas)?;
+        let (viewport, extent) = measure_canvas(&window, &canvas, presenter.max_side())?;
         apply_canvas_buffer_size(&canvas, extent);
         if extent != initial_extent {
             presenter.resize(extent)?;
@@ -225,10 +225,17 @@ impl<S: 'static> WebApp<S> {
             ime,
             is_mac,
             pointer_captured: pointer_captured.clone(),
+            held_buttons: 0,
+            gesture: None,
+            held_keys: Vec::new(),
+            restore_focus: None,
+            update_retry: FrameRetry::default(),
+            paint_retry: FrameRetry::default(),
+            pasted_key: false,
             on_frame: self.on_frame,
             has_active_work: self.has_active_work,
             on_stats,
-            start_ms: now_ms,
+            start_ms: Cell::new(now_ms),
             last_tick_ms: now_ms,
             last_pointer: Point::new(0.0, 0.0)
                 .map_err(|error| WebAppError::Viewport(error.to_string()))?,

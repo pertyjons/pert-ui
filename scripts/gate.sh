@@ -28,6 +28,8 @@ Profiles:
   api               Regenerate `api/` listings and fail if any tracked listing differs.
   feature-matrix    Run the supported feature configurations across pert-ui crates.
   web               Check wasm32-unknown-unknown builds for runtime, wgpu, gallery, pert-ui-web and web-gallery.
+  web-browser       Drive pert-ui-web in headless Chrome, and in Firefox where installed
+                    (needs Node 22 and the wasm-bindgen CLI; not part of CI).
   packaging         Inspect and verify publishable library packages.
   dev-local         Run workspace-dev, diagnostics, consistency and doc-hygiene.
 EOF
@@ -240,9 +242,30 @@ run_web() {
         -p pert-ui-example-plot-records \
         -p pert-ui-example-text-editor \
         -p pert-ui-example-tone-curve -- -D warnings
-    cargo clippy --locked --manifest-path crates/pert-ui-web/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
+    cargo clippy --locked --manifest-path crates/pert-ui-web/Cargo.toml --target wasm32-unknown-unknown --lib --examples -- -D warnings
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked --manifest-path crates/pert-ui-web/Cargo.toml --target wasm32-unknown-unknown --no-deps
     cargo clippy --locked --manifest-path apps/web-gallery/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
+    section_end
+}
+
+run_web_browser() {
+    local web="crates/pert-ui-web"
+    local served="$web/target/browser-checks"
+
+    section_start "pert-ui-web in a browser"
+    cargo build --locked --manifest-path "$web/Cargo.toml" --target-dir "$web/target" \
+        --target wasm32-unknown-unknown --example browser-checks
+    mkdir -p "$served"
+    wasm-bindgen --target web --no-typescript --out-dir "$served/pkg" --out-name app \
+        "$web/target/wasm32-unknown-unknown/debug/examples/browser_checks.wasm"
+    cp "$web/tests/browser/index.html" crates/pert-ui-noto/assets/NotoSans.ttf \
+        crates/pert-ui-noto/assets/NotoSansMono.ttf "$served/"
+    node "$web/tests/browser/run.mjs" "$served" chrome
+    if command -v "${FIREFOX:-firefox}" >/dev/null 2>&1; then
+        node "$web/tests/browser/run.mjs" "$served" firefox
+    else
+        echo "note: Firefox not found; its checks did not run."
+    fi
     section_end
 }
 
@@ -279,7 +302,7 @@ for profile in "$@"; do
             usage
             exit 0
             ;;
-        fmt|clippy|test|examples|doc|workspace-dev|workspace-release|loom|diagnostics|consistency|doc-hygiene|api-update|api|feature-matrix|web|packaging|dev-local)
+        fmt|clippy|test|examples|doc|workspace-dev|workspace-release|loom|diagnostics|consistency|doc-hygiene|api-update|api|feature-matrix|web|web-browser|packaging|dev-local)
             ;;
         *)
             echo "scripts/gate.sh: unknown profile '$profile'" >&2
@@ -306,6 +329,7 @@ for profile in "$@"; do
         api) run_api ;;
         feature-matrix) run_feature_matrix ;;
         web) run_web ;;
+        web-browser) run_web_browser ;;
         packaging) run_packaging ;;
         dev-local) run_dev_local ;;
     esac

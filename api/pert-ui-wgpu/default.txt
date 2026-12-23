@@ -75,6 +75,7 @@ pub const pert_ui_wgpu::Renderer::LAYER_BUDGET: u64
 pub const pert_ui_wgpu::Renderer::READBACK_TIMEOUT: core::time::Duration
 pub const pert_ui_wgpu::Renderer::STROKE_COVERAGE_BUDGET: u64
 pub fn pert_ui_wgpu::Renderer::extent(&self) -> core::option::Option<pert_ui_scene::viewport::PhysicalExtent>
+pub fn pert_ui_wgpu::Renderer::max_surface_side(&self) -> u32
 pub fn pert_ui_wgpu::Renderer::new(impl core::convert::Into<wgpu::api::surface::SurfaceTarget<'static>>, pert_ui_scene::viewport::PhysicalExtent, impl core::ops::function::Fn(pert_ui_wgpu::Notice) + core::marker::Send + core::marker::Sync + 'static) -> core::result::Result<Self, pert_ui_wgpu::RenderError>
 pub fn pert_ui_wgpu::Renderer::recreate(&mut self, impl core::convert::Into<wgpu::api::surface::SurfaceTarget<'static>>) -> core::result::Result<(), pert_ui_wgpu::RenderError>
 pub fn pert_ui_wgpu::Renderer::render(&mut self, pert_ui_scene::display_list::DisplayList, impl core::ops::function::FnOnce()) -> core::result::Result<pert_ui_wgpu::Frame, pert_ui_wgpu::RenderError>

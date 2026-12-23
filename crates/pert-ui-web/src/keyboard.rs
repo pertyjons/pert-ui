@@ -223,6 +223,42 @@ fn printable_key_text(key: &str) -> Option<&str> {
     }
 }
 
+/// The character `ch`'s key types without Shift, which browsers do not report.
+/// The digit row carries its digit on every layout that types another
+/// character with Shift, but not where Shift types the digit (French); other
+/// keys are known only where they type what a US layout does.
+fn unshifted(code: &str, ch: char, shift: bool) -> char {
+    if !shift || ch.is_ascii_digit() {
+        return ch.to_ascii_lowercase();
+    }
+    if let Some(digit) = code.strip_prefix("Digit").and_then(|d| d.chars().next()) {
+        return digit;
+    }
+    match (code, ch) {
+        ("Minus", '_') => '-',
+        ("Equal", '+') => '=',
+        ("BracketLeft", '{') => '[',
+        ("BracketRight", '}') => ']',
+        ("Backslash", '|') => '\\',
+        ("Semicolon", ':') => ';',
+        ("Quote", '"') => '\'',
+        ("Backquote", '~') => '`',
+        ("Comma", '<') => ',',
+        ("Period", '>') => '.',
+        ("Slash", '?') => '/',
+        _ => ch.to_ascii_lowercase(),
+    }
+}
+
+/// Whether the browser may insert `event`'s own character into a focused text
+/// element, so that an `input` event follows.
+pub(crate) fn types_text(event: &web_sys::KeyboardEvent, modifiers: Modifiers) -> bool {
+    printable_key_text(&event.key()).is_some()
+        && !event.is_composing()
+        && !modifiers.super_key
+        && (!modifiers.control || modifiers.alt)
+}
+
 /// Builds a [`CommandKeyInput`] from a DOM keyboard event.
 pub(crate) fn command_input(
     event: &web_sys::KeyboardEvent,
@@ -237,7 +273,9 @@ pub(crate) fn command_input(
     let logical = translate_logical(&key);
     // Unshifted base character for common command shortcuts (e.g. Shift+Ctrl+P).
     let base = match logical {
-        Some(CommandKey::Character(ch)) => Some(CommandKey::Character(ch.to_ascii_lowercase())),
+        Some(CommandKey::Character(ch)) => {
+            Some(CommandKey::Character(unshifted(&code, ch, modifiers.shift)))
+        }
         other => other,
     };
     let composing = ime_composing
