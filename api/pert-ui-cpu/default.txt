@@ -17,6 +17,8 @@ impl core::convert::From<pert_ui_cpu::CpuRenderError> for pert_ui_scene::error::
 pub fn pert_ui_scene::error::CaptureRenderError::from(pert_ui_cpu::CpuRenderError) -> Self
 impl core::convert::From<pert_ui_scene::error::SceneError> for pert_ui_cpu::CpuRenderError
 pub fn pert_ui_cpu::CpuRenderError::from(pert_ui_scene::error::SceneError) -> Self
+impl core::convert::From<pert_ui_scene::layers::prepare::LayerPrepareError> for pert_ui_cpu::CpuRenderError
+pub fn pert_ui_cpu::CpuRenderError::from(pert_ui_scene::layers::prepare::LayerPrepareError) -> Self
 impl core::convert::From<pert_ui_scene::shapes::prepare::ShapePrepareError> for pert_ui_cpu::CpuRenderError
 pub fn pert_ui_cpu::CpuRenderError::from(pert_ui_scene::shapes::prepare::ShapePrepareError) -> Self
 impl core::error::Error for pert_ui_cpu::CpuRenderError

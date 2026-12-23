@@ -51,6 +51,8 @@ impl core::cmp::PartialEq for pert_ui_wgpu::RenderError
 pub fn pert_ui_wgpu::RenderError::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_scene::error::SceneError> for pert_ui_wgpu::RenderError
 pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::error::SceneError) -> Self
+impl core::convert::From<pert_ui_scene::layers::prepare::LayerPrepareError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::layers::prepare::LayerPrepareError) -> Self
 impl core::convert::From<pert_ui_scene::render_limits::LimitError> for pert_ui_wgpu::RenderError
 pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::render_limits::LimitError) -> Self
 impl core::convert::From<pert_ui_scene::shapes::prepare::ShapePrepareError> for pert_ui_wgpu::RenderError

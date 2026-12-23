@@ -427,6 +427,35 @@ impl core::marker::Unpin for pert_ui_scene::Inner
 impl core::marker::UnsafeUnpin for pert_ui_scene::Inner
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Inner
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Inner
+#[non_exhaustive] pub enum pert_ui_scene::LayerPrepareError
+pub pert_ui_scene::LayerPrepareError::Limit(pert_ui_scene::LimitError)
+pub pert_ui_scene::LayerPrepareError::Scene(pert_ui_scene::SceneError)
+pub pert_ui_scene::LayerPrepareError::Shape(pert_ui_scene::ShapePrepareError)
+impl core::clone::Clone for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::LayerPrepareError
+impl core::cmp::PartialEq for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::LimitError> for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::from(pert_ui_scene::LimitError) -> Self
+impl core::convert::From<pert_ui_scene::SceneError> for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::from(pert_ui_scene::SceneError) -> Self
+impl core::convert::From<pert_ui_scene::ShapePrepareError> for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::from(pert_ui_scene::ShapePrepareError) -> Self
+impl core::error::Error for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::LayerPrepareError
+impl core::marker::Freeze for pert_ui_scene::LayerPrepareError
+impl core::marker::Send for pert_ui_scene::LayerPrepareError
+impl core::marker::Sync for pert_ui_scene::LayerPrepareError
+impl core::marker::Unpin for pert_ui_scene::LayerPrepareError
+impl core::marker::UnsafeUnpin for pert_ui_scene::LayerPrepareError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::LayerPrepareError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::LayerPrepareError
 #[non_exhaustive] pub enum pert_ui_scene::LimitError
 pub pert_ui_scene::LimitError::FrameSize
 pub pert_ui_scene::LimitError::FrameSize::height: u32
@@ -479,6 +508,8 @@ impl core::convert::From<pert_ui_scene::LimitError> for pert_ui_scene::CaptureRe
 pub fn pert_ui_scene::CaptureRenderError::from(pert_ui_scene::LimitError) -> Self
 impl core::convert::From<pert_ui_scene::LimitError> for pert_ui_scene::FrameError
 pub fn pert_ui_scene::FrameError::from(pert_ui_scene::LimitError) -> Self
+impl core::convert::From<pert_ui_scene::LimitError> for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::from(pert_ui_scene::LimitError) -> Self
 impl core::error::Error for pert_ui_scene::LimitError
 impl core::fmt::Debug for pert_ui_scene::LimitError
 pub fn pert_ui_scene::LimitError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -774,6 +805,8 @@ impl core::convert::From<pert_ui_scene::PathError> for pert_ui_scene::SceneError
 pub fn pert_ui_scene::SceneError::from(pert_ui_scene::PathError) -> Self
 impl core::convert::From<pert_ui_scene::SceneError> for pert_ui_scene::CaptureRenderError
 pub fn pert_ui_scene::CaptureRenderError::from(pert_ui_scene::SceneError) -> Self
+impl core::convert::From<pert_ui_scene::SceneError> for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::from(pert_ui_scene::SceneError) -> Self
 impl core::convert::From<pert_ui_scene::StrokePrepareError> for pert_ui_scene::SceneError
 pub fn pert_ui_scene::SceneError::from(pert_ui_scene::StrokePrepareError) -> Self
 impl core::error::Error for pert_ui_scene::SceneError
@@ -894,6 +927,8 @@ impl core::cmp::PartialEq for pert_ui_scene::ShapePrepareError
 pub fn pert_ui_scene::ShapePrepareError::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_scene::ShapePrepareError> for pert_ui_scene::CaptureRenderError
 pub fn pert_ui_scene::CaptureRenderError::from(pert_ui_scene::ShapePrepareError) -> Self
+impl core::convert::From<pert_ui_scene::ShapePrepareError> for pert_ui_scene::LayerPrepareError
+pub fn pert_ui_scene::LayerPrepareError::from(pert_ui_scene::ShapePrepareError) -> Self
 impl core::error::Error for pert_ui_scene::ShapePrepareError
 impl core::fmt::Debug for pert_ui_scene::ShapePrepareError
 pub fn pert_ui_scene::ShapePrepareError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -1613,6 +1648,29 @@ impl core::marker::Unpin for pert_ui_scene::PreparedCorner
 impl core::marker::UnsafeUnpin for pert_ui_scene::PreparedCorner
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PreparedCorner
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PreparedCorner
+pub struct pert_ui_scene::PreparedLayer
+impl pert_ui_scene::PreparedLayer
+pub const fn pert_ui_scene::PreparedLayer::clip(&self) -> core::option::Option<&pert_ui_scene::PreparedShape>
+pub const fn pert_ui_scene::PreparedLayer::depth(&self) -> u32
+pub fn pert_ui_scene::PreparedLayer::of_scene(&pert_ui_scene::DisplayList, core::option::Option<&pert_ui_scene::FrameMapping>) -> core::result::Result<alloc::vec::Vec<Self>, pert_ui_scene::LayerPrepareError>
+pub const fn pert_ui_scene::PreparedLayer::opacity(&self) -> pert_ui_scene::Opacity
+pub const fn pert_ui_scene::PreparedLayer::parent(&self) -> core::option::Option<usize>
+pub const fn pert_ui_scene::PreparedLayer::span(&self) -> core::option::Option<[u32; 4]>
+impl core::clone::Clone for pert_ui_scene::PreparedLayer
+pub fn pert_ui_scene::PreparedLayer::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::PreparedLayer
+pub fn pert_ui_scene::PreparedLayer::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::PreparedLayer
+pub fn pert_ui_scene::PreparedLayer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::PreparedLayer
+impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedLayer
+impl core::marker::Freeze for pert_ui_scene::PreparedLayer
+impl core::marker::Send for pert_ui_scene::PreparedLayer
+impl core::marker::Sync for pert_ui_scene::PreparedLayer
+impl core::marker::Unpin for pert_ui_scene::PreparedLayer
+impl core::marker::UnsafeUnpin for pert_ui_scene::PreparedLayer
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PreparedLayer
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PreparedLayer
 pub struct pert_ui_scene::PreparedShadow
 impl pert_ui_scene::PreparedShadow
 pub fn pert_ui_scene::PreparedShadow::coverage(&self, u32, u32) -> f32

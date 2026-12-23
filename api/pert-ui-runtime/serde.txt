@@ -44,6 +44,7 @@ pub use pert_ui_runtime::ImageSampling
 pub use pert_ui_runtime::Incarnation
 pub use pert_ui_runtime::Inner
 pub use pert_ui_runtime::LayerClip
+pub use pert_ui_runtime::LayerPrepareError
 pub use pert_ui_runtime::Length
 pub use pert_ui_runtime::LimitError
 pub use pert_ui_runtime::LineCap
@@ -76,6 +77,7 @@ pub use pert_ui_runtime::PhysicalExtent
 pub use pert_ui_runtime::Point
 pub use pert_ui_runtime::PowerExponent
 pub use pert_ui_runtime::PreparedCorner
+pub use pert_ui_runtime::PreparedLayer
 pub use pert_ui_runtime::PreparedPaint
 pub use pert_ui_runtime::PreparedShadow
 pub use pert_ui_runtime::PreparedShape
@@ -5166,6 +5168,7 @@ pub struct pert_ui_runtime::host::FontDiscoveryRequest<'a>
 impl<'a> pert_ui_runtime::FontDiscoveryRequest<'a>
 pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::candidate_budget(&self) -> usize
 pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::rejected_families(&self) -> &'a [u64]
+pub fn pert_ui_runtime::FontDiscoveryRequest<'a>::required_chars(&self) -> impl core::iter::traits::iterator::Iterator<Item = char> + use<'a>
 pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::style(&self) -> pert_ui_runtime::FontStyle
 pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::text(&self) -> &'a str
 pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::weight(&self) -> pert_ui_runtime::FontWeight
@@ -17188,6 +17191,7 @@ pub struct pert_ui_runtime::FontDiscoveryRequest<'a>
 impl<'a> pert_ui_runtime::FontDiscoveryRequest<'a>
 pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::candidate_budget(&self) -> usize
 pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::rejected_families(&self) -> &'a [u64]
+pub fn pert_ui_runtime::FontDiscoveryRequest<'a>::required_chars(&self) -> impl core::iter::traits::iterator::Iterator<Item = char> + use<'a>
 pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::style(&self) -> pert_ui_runtime::FontStyle
 pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::text(&self) -> &'a str
 pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::weight(&self) -> pert_ui_runtime::FontWeight

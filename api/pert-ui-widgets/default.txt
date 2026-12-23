@@ -382,7 +382,7 @@ pub mod pert_ui_widgets::live
 pub use pert_ui_widgets::live::<<pert_ui_runtime::live::*>>
 pub struct pert_ui_widgets::live::LevelMeter
 impl pert_ui_widgets::LevelMeter
-pub fn pert_ui_widgets::LevelMeter::color(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
+pub fn pert_ui_widgets::LevelMeter::color_role(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
 pub fn pert_ui_widgets::LevelMeter::new(pert_ui_runtime::live_data::series::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
 pub fn pert_ui_widgets::LevelMeter::orientation(self, pert_ui_runtime::layout::constraints::Orientation) -> Self
 pub fn pert_ui_widgets::LevelMeter::peak_hold(self, core::time::Duration) -> Self
@@ -406,7 +406,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::LevelMeter
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::LevelMeter
 pub struct pert_ui_widgets::live::Trace
 impl pert_ui_widgets::Trace
-pub fn pert_ui_widgets::Trace::color(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
+pub fn pert_ui_widgets::Trace::color_role(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
 pub fn pert_ui_widgets::Trace::new(pert_ui_runtime::live_data::series::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
 pub fn pert_ui_widgets::Trace::running_signal(self, impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Trace
@@ -2989,6 +2989,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Group
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Group
 pub struct pert_ui_widgets::prelude::HistoryButtons<T>
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_widgets::HistoryButtons<T>
+pub fn pert_ui_widgets::HistoryButtons<T>::disabled(self) -> Self
 pub fn pert_ui_widgets::HistoryButtons<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::HistoryButtons<T>::new(pert_ui_widgets::NavigationHistory<T>, pert_ui_runtime::layout::element::Element, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::context::EventContext, &pert_ui_widgets::HistoryEntry<T>) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::runtime::component::Component for pert_ui_widgets::HistoryButtons<T>
@@ -9150,6 +9151,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Group
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Group
 pub struct pert_ui_widgets::HistoryButtons<T>
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_widgets::HistoryButtons<T>
+pub fn pert_ui_widgets::HistoryButtons<T>::disabled(self) -> Self
 pub fn pert_ui_widgets::HistoryButtons<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::HistoryButtons<T>::new(pert_ui_widgets::NavigationHistory<T>, pert_ui_runtime::layout::element::Element, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::context::EventContext, &pert_ui_widgets::HistoryEntry<T>) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::runtime::component::Component for pert_ui_widgets::HistoryButtons<T>
@@ -9760,7 +9762,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Label
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Label
 pub struct pert_ui_widgets::LevelMeter
 impl pert_ui_widgets::LevelMeter
-pub fn pert_ui_widgets::LevelMeter::color(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
+pub fn pert_ui_widgets::LevelMeter::color_role(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
 pub fn pert_ui_widgets::LevelMeter::new(pert_ui_runtime::live_data::series::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
 pub fn pert_ui_widgets::LevelMeter::orientation(self, pert_ui_runtime::layout::constraints::Orientation) -> Self
 pub fn pert_ui_widgets::LevelMeter::peak_hold(self, core::time::Duration) -> Self
@@ -11758,7 +11760,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Tooltip
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Tooltip
 pub struct pert_ui_widgets::Trace
 impl pert_ui_widgets::Trace
-pub fn pert_ui_widgets::Trace::color(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
+pub fn pert_ui_widgets::Trace::color_role(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
 pub fn pert_ui_widgets::Trace::new(pert_ui_runtime::live_data::series::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
 pub fn pert_ui_widgets::Trace::running_signal(self, impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Trace
