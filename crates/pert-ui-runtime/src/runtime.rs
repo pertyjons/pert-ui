@@ -491,6 +491,8 @@ impl Runtime {
             closed: Cell::new(false),
             now: Cell::new(Duration::ZERO),
             scale_settle: Cell::new(None),
+            font_search: Cell::new(None),
+            font_search_rest: Cell::new(None),
             stretched: RefCell::new(Vec::new()),
             text: text.clone(),
             clipboard: RefCell::new(None),

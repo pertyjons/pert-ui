@@ -17,6 +17,10 @@ access to installed desktop fonts through [`system_fonts`].
   collections are inspected before reading full table payloads. Faces carrying
   bitmap-color tables (`sbix`, `CBDT`, `CBLC`) or lacking outline tables
   (`glyf`, `CFF `, `CFF2`) are skipped cleanly.
+- **Bounded search:** A search for a missing character inspects a limited number
+  of faces at a time and continues on later flushes. A font file that exists but
+  cannot be read is skipped; `FontManager::unreadable_fallback_fonts` lists the
+  first 64.
 - **Session stability:** Admitted faces (including individual faces extracted
   from `.ttc`/`.otc` collections) are read via bounded file I/O and pinned in
   memory, so shaping and rasterization never retain path-backed files or reload

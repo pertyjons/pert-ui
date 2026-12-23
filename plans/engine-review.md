@@ -3,7 +3,7 @@
 Status: Active. State, input and rendering were reviewed at commit 93bd0950; their
 fixes are in 0.3.195 to 0.3.198, see the end. Text, live data and
 windows/overlays were reviewed at f5e0ee9d; of those, W1-W8, W10 and W11 are
-fixed in 0.3.199 and 0.3.200.
+fixed in 0.3.199 and 0.3.200, and X1-X6 in 0.3.201.
 
 Scope: package map, then the six flows from end to end. Phase 2 (generalize and
 simplify) and phase 3 (visual and API consistency) remain.
@@ -404,3 +404,41 @@ Each has a test that failed before the fix.
   hides the redock destination fails the close through `App::on_error`, and a dialog
   that `App::on_close` opens before it returns `Close` is redocked as if closed, since
   its session starts at the next flush.
+
+## Fixed in 0.3.201
+
+- **X1**: `Editor` and `Document` keep the insertion byte beside the visible selection until
+  the caret moves or the text changes from outside; undo and redo restore it.
+- **S17** not done: sharing the rule between the two packages would need public API, so
+  both have the same few lines.
+- **X2**: a component whose text waits for a font search is marked in its font
+  dependency mask. 50 ms later only those components are prepared again. Every
+  character's search gets one budget a turn, and after 256 turns the character
+  counts as absent. More than 4096 missing characters at once are not all searched
+  for, so the turns always end. A turn leaves gestures alone, hidden components do
+  not wait, and a run ends a second after nobody waits.
+- **X4**: the search goes on past a family that cannot be admitted, and ends when no
+  more families can be.
+- **S16**: a search ends as found, absent or unfinished; only the last is retried.
+- **X6**: the budget is checked before each face, and the position within a family is
+  kept between queries. Admitting a matching family still reads all its faces.
+- **X3**: a fallback face that cannot be read is skipped and listed by
+  `FontManager::unreadable_fallback_fonts`; debug builds also print it. A default font
+  or the catalog still fails.
+- **X5**: the number is corrected. **S18** is left.
+- Codex reviewed three versions. In the first it found nine defects, all fixed: retries were
+  counted for all searches together, which could wake an idle application for
+  ever, and a completion or a concealed field used another place than typing. It
+  also found five older defects. Two are fixed: a refused reveal of a concealed
+  field no longer leaves offsets in the wrong text, which could panic, and the
+  system search keeps its position in one candidate list.
+- **X7** medium, read, left: `TXT/shape.rs` tries one admitted family per shaping pass for
+  a character the primary font draws blank, so with 15 unsuitable ones the box
+  stays. No later turn goes on, since the position is not kept.
+- **X8** medium, read, left: `DocumentLayout::place` after `replace_selection` and before the
+  next arrangement reads the old rows, so its offset can lie outside the text.
+- **X10** low, read, left: when the primary font claims a character but shapes it to a
+  missing glyph, a fallback family admitted earlier for another character is not
+  tried first for it, and the character is remembered as absent.
+- **X9** low, read, left: `Document` keeps the width of its line-number margin when a digit was
+  measured before its fallback font was found.

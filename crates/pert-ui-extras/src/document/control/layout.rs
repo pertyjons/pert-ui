@@ -64,7 +64,7 @@ impl DocumentLayout {
         let DocumentSource::Fixed(doc) = &mut self.0.source else {
             unreachable!("layout has a fixed source")
         };
-        let range = self.0.selection.range();
+        let range = self.0.selection.edit_range();
         let (next, change) = doc.replace(range.clone(), text)?;
         if let Some(c) = &change {
             let (i, n) = extent(doc, &c.removed);
@@ -74,7 +74,7 @@ impl DocumentLayout {
                 .heights
                 .splice(i, n, extent(&next, &c.inserted).1);
         }
-        self.0.selection = Selection::caret(snap(&next, range.start + text.len()));
+        self.0.selection = Selection::after_edit(&next, range.start + text.len());
         self.0.preferred_x = None;
         self.0.view.get_mut().reveal = true;
         self.0.doc = Some(next.clone());
@@ -126,6 +126,7 @@ impl DocumentLayout {
             anchor,
             focus,
             local: None,
+            insertion: None,
         };
         self.0.view.get_mut().reveal = true;
         Ok(())
@@ -160,6 +161,7 @@ impl DocumentLayout {
         let s = &mut self.0.selection;
         s.focus = at;
         s.local = Some(hit);
+        s.insertion = None;
         if extension == SelectionExtension::Collapse {
             s.anchor = at;
         }

@@ -68,6 +68,12 @@ right-to-left line draws at the paragraph's left edge before scrolling.
 This keeps the revealed caret aligned with its IME anchor, including beside
 line numbers. Text offsets and hit testing retain the original geometry.
 
+A typed or committed character can join its neighbours into one grapheme
+cluster, where no caret fits. The caret then draws at the cluster's start, but
+the editors keep the byte after the insertion, and typing, preedit and deletion
+continue there until the caret moves or the text changes from outside. Undo and
+redo restore it.
+
 ## Draft policy
 
 These rules bind the built-in editors: `TextField`, `TextArea`,

@@ -829,7 +829,7 @@ checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 
 [[package]]
 name = "pert-ui"
-version = "0.3.200"
+version = "0.3.201"
 dependencies = [
  "pert-ui-cpu",
  "pert-ui-runtime",
@@ -839,7 +839,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-core"
-version = "0.3.200"
+version = "0.3.201"
 dependencies = [
  "loom",
  "thiserror",
@@ -847,7 +847,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-cpu"
-version = "0.3.200"
+version = "0.3.201"
 dependencies = [
  "pert-ui-scene",
  "thiserror",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-runtime"
-version = "0.3.200"
+version = "0.3.201"
 dependencies = [
  "parley",
  "pert-ui-core",
@@ -868,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-scene"
-version = "0.3.200"
+version = "0.3.201"
 dependencies = [
  "miniz_oxide",
  "thiserror",
@@ -876,7 +876,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-web"
-version = "0.3.200"
+version = "0.3.201"
 dependencies = [
  "js-sys",
  "pert-ui",
@@ -890,7 +890,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-wgpu"
-version = "0.3.200"
+version = "0.3.201"
 dependencies = [
  "pert-ui-scene",
  "pollster",
@@ -900,7 +900,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-widgets"
-version = "0.3.200"
+version = "0.3.201"
 dependencies = [
  "pert-ui-core",
  "pert-ui-runtime",

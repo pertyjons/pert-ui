@@ -5,6 +5,8 @@ use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 use support::{find, frame};
 
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
 fn setup(text: &str, multi: bool) -> (Runtime, WidgetId, Signal<String>) {
     let mut ui = support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
@@ -1634,4 +1636,71 @@ fn rtl_word_delete_follows_logical_order() {
     ui.key_input(KeyCode::Delete, KeyAction::Release).unwrap();
     ui.key_input(word_mod, KeyAction::Release).unwrap();
     assert_eq!(value.get().unwrap(), " עולם");
+}
+
+/// What is typed inside a joined character continues where it ended, though
+/// the caret can only rest at the character's start.
+#[test]
+fn typing_continues_inside_a_character_it_joined() -> TestResult {
+    let (ra, ka, virama, ya, saa) = ("\u{930}", "\u{915}", "\u{94d}", "\u{92f}", "\u{938}\u{93e}");
+    for multi in [false, true] {
+        let (mut ui, _, value) = setup(&format!("{ra}{saa}"), multi);
+        key(&mut ui, KeyCode::Home);
+        key(&mut ui, KeyCode::ArrowRight);
+        for text in [ka, virama, ya] {
+            ui.text_input(text)?;
+            frame(&mut ui);
+        }
+        assert_eq!(value.get()?, format!("{ra}{ka}{virama}{ya}{saa}"));
+        // Undo comes back to where the virama ended, and typing goes on there.
+        command(&mut ui, KeyCode::KeyZ);
+        assert_eq!(value.get()?, format!("{ra}{ka}{virama}{saa}"));
+        ui.text_input(ra)?;
+        frame(&mut ui);
+        assert_eq!(value.get()?, format!("{ra}{ka}{virama}{ra}{saa}"));
+    }
+    Ok(())
+}
+#[test]
+fn a_joiner_between_emoji_keeps_the_place_until_the_caret_moves() -> TestResult {
+    let (woman, laptop, joiner) = ("\u{1f469}", "\u{1f4bb}", "\u{200d}");
+    let joined = format!("{woman}{joiner}{laptop}");
+    let typed = |then: &[KeyCode]| -> Result<String, RuntimeError> {
+        let (mut ui, _, value) = setup(&format!("{woman}{laptop}"), false);
+        key(&mut ui, KeyCode::Home);
+        key(&mut ui, KeyCode::ArrowRight);
+        ui.text_input(joiner)?;
+        frame(&mut ui);
+        assert_eq!(value.get()?, joined);
+        for code in then {
+            key(&mut ui, *code);
+        }
+        ui.text_input("x")?;
+        frame(&mut ui);
+        value.get()
+    };
+    assert_eq!(typed(&[])?, format!("{woman}{joiner}x{laptop}"));
+    // The joined character is one caret stop; moving leaves its inside.
+    assert_eq!(typed(&[KeyCode::End])?, format!("{joined}x"));
+    assert_eq!(typed(&[KeyCode::Home])?, format!("x{joined}"));
+    let back = [KeyCode::ArrowRight, KeyCode::ArrowLeft];
+    assert_eq!(typed(&back)?, format!("x{joined}"));
+    // Deletion starts from the same place as typing.
+    assert_eq!(typed(&[KeyCode::Backspace])?, format!("x{laptop}"));
+    assert_eq!(typed(&[KeyCode::Delete])?, format!("{woman}{joiner}x"));
+    Ok(())
+}
+#[test]
+fn composition_continues_inside_a_joined_character() -> TestResult {
+    let (mut ui, _, value) = setup("\u{930}\u{938}\u{93e}", false);
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::ArrowRight);
+    ui.text_input("\u{915}\u{94d}")?;
+    frame(&mut ui);
+    ui.text_preedit(&TextPreedit::new("\u{92f}", None)?)?;
+    frame(&mut ui);
+    ui.text_input("\u{92f}")?;
+    frame(&mut ui);
+    assert_eq!(value.get()?, "\u{930}\u{915}\u{94d}\u{92f}\u{938}\u{93e}");
+    Ok(())
 }

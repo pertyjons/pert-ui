@@ -8,6 +8,15 @@ impl FontSubscribers {
     pub(super) fn track(&mut self, node: &Rc<Node>) {
         self.0.insert(node.serial, Rc::downgrade(node));
     }
+    /// Whether the last preparation of a visible component read any of `mask`.
+    /// A hidden one is prepared again when it is shown.
+    fn any_visible(&self, mask: u64) -> bool {
+        self.0.values().filter_map(Weak::upgrade).any(|node| {
+            node.visible.get()
+                && (node.font_layout.iter().any(|r| r.get() & mask != 0)
+                    || node.font_paint.get() & mask != 0)
+        })
+    }
     fn notify(&mut self, changed: u64) {
         if changed == 0 {
             return;
@@ -28,10 +37,74 @@ impl FontSubscribers {
             true
         });
         for (node, kind) in invalidated {
-            if kind == Invalidation::Layout && node.visible.get() {
+            // A new default font ends the gestures on what it moves. A search
+            // that goes on seldom changes anything, and moves no more than any
+            // other new content.
+            if kind == Invalidation::Layout
+                && node.visible.get()
+                && changed != crate::text::UNFINISHED_SEARCH
+            {
                 node.window().theme_geometry_change.set(true);
             }
             node.invalidate(kind);
+        }
+    }
+}
+/// How long the missing-glyph boxes of an unfinished font search stand before
+/// it goes on. Every turn reads font files on the UI thread, so a long search
+/// leaves the application time in between.
+const FONT_SEARCH_PACE: Duration = Duration::from_millis(50);
+/// How long no visible component has to wait for a font search before the run
+/// of searches ends. A component whose layout was invalidated does not count
+/// until it is measured, so a shorter pause does not mean that nobody waits.
+const FONT_SEARCH_REST: Duration = Duration::from_secs(1);
+impl Shared {
+    /// When an unfinished font search goes on, or `None` without one that a
+    /// visible component waits for.
+    pub(crate) fn font_search_deadline(&self) -> Option<Duration> {
+        let (active, unfinished) = self.text.search_state();
+        // Asked also when none is unfinished, since the rest starts now.
+        if !active || !self.font_search_awaited() || !unfinished {
+            return None;
+        }
+        let due = self
+            .font_search
+            .get()
+            .unwrap_or_else(|| self.now.get().saturating_add(FONT_SEARCH_PACE));
+        self.font_search.set(Some(due));
+        Some(due)
+    }
+    #[cfg(test)]
+    pub(crate) fn font_search_active(&self) -> bool {
+        self.text.search_state().0
+    }
+    /// Whether a visible component waits, and since when none does.
+    fn font_search_awaited(&self) -> bool {
+        let awaited = self
+            .font_subscribers
+            .borrow()
+            .any_visible(crate::text::UNFINISHED_SEARCH);
+        let since = self.font_search_rest.get().unwrap_or(self.now.get());
+        self.font_search_rest.set((!awaited).then_some(since));
+        awaited
+    }
+    /// Prepares the texts of unfinished font searches again when it is time, and
+    /// ends the run of searches when nobody has waited for one for a while.
+    pub(super) fn continue_font_search(&self, now: Duration) {
+        if self.font_search_deadline().is_some_and(|due| due <= now) {
+            self.font_search.set(None);
+            self.text.continue_search();
+            self.font_subscribers
+                .borrow_mut()
+                .notify(crate::text::UNFINISHED_SEARCH);
+        } else if self
+            .font_search_rest
+            .get()
+            .is_some_and(|since| now.saturating_sub(since) >= FONT_SEARCH_REST)
+        {
+            self.text.end_search();
+            self.font_search.set(None);
+            self.font_search_rest.set(None);
         }
     }
 }
@@ -136,6 +209,27 @@ impl FontManager {
         shared
             .text
             .with_service(|s| Ok(s.registry.register_family(&mut s.fonts, faces)?))
+    }
+    /// Fallback fonts that were skipped because their files could not be read,
+    /// each distinct failure once and oldest first. Failures after the first 64
+    /// are not kept. A provider can leave out a file that no longer exists, as
+    /// `pert-ui-system-fonts` does.
+    ///
+    /// A missing character then uses the next font that covers it. In debug
+    /// builds each listed failure is also written to standard error.
+    /// A default font that cannot be read is an error instead. Empty without
+    /// [`FontSource::with_discovery`](crate::FontSource::with_discovery).
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down.
+    pub fn unreadable_fallback_fonts(
+        &self,
+    ) -> Result<Vec<crate::FontDiscoveryError>, RuntimeError> {
+        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
+        shared.readable()?;
+        shared
+            .text
+            .with_service(|s| Ok(s.registry.unreadable_fonts().to_vec()))
     }
     /// Returns the currently resolved font family for a semantic role without subscribing.
     ///

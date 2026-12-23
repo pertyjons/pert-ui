@@ -453,7 +453,10 @@ stays free of OS font-service dependencies and takes a `FontSource` explicitly
 `FontSource::with_discovery`). A minimal built-in icon subset covers standard
 `Icon` roles regardless of text font source. Text shaping, layout and coverage
 preparation are retained and bounded. Font and text admission limits are
-reported as typed errors. Rich text can combine spans and icons; the same text
+reported as typed errors. Font fallback inspects a bounded number of faces per
+prepared text; an unfinished search shows the glyph it has and continues on
+later flushes, and an unreadable fallback file is skipped and listed by
+`FontManager::unreadable_fallback_fonts`. Rich text can combine spans and icons; the same text
 service supports labels and editable fields. Consumers may register font and
 icon replacements through the public manager APIs, or pin deterministic fixed
 fonts such as the optional `pert-ui-noto` crate. Asset attribution and licenses

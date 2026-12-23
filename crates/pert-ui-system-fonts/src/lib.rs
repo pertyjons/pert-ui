@@ -67,15 +67,20 @@ fn create_session() -> Result<Box<dyn FontDiscovery>, FontDiscoveryError> {
         shared: false,
         system_fonts: true,
     });
-    Ok(Box::new(SystemDiscovery {
+    Ok(Box::new(session(collection)))
+}
+
+fn session(collection: Collection) -> SystemDiscovery {
+    SystemDiscovery {
         collection,
         skipped_faces: HashSet::new(),
+        unreadable_faces: HashSet::new(),
         family_ids: HashMap::new(),
         next_provider_id: 1,
         sorted_catalog: None,
         candidates_by_scripts: HashMap::new(),
         cursors: HashMap::new(),
-    }))
+    }
 }
 
 #[derive(Clone, Eq, Hash, PartialEq)]
@@ -92,13 +97,23 @@ struct SystemDiscovery {
     skipped_faces: HashSet<CacheKey>,
     family_ids: HashMap<FamilyId, u64>,
     next_provider_id: u64,
+    /// Faces whose files gave an error in a fallback search. A default font
+    /// among them is still read, so that its error is returned.
+    unreadable_faces: HashSet<CacheKey>,
     sorted_catalog: Option<Vec<(String, FamilyId)>>,
     candidates_by_scripts: HashMap<Vec<[u8; 4]>, Vec<FamilyId>>,
-    /// Resumable catalog scan positions per visible-cluster key so searches
-    /// interrupted by the per-operation candidate budget continue cleanly on
-    /// subsequent operations and eventually reach `not_found`.
-    cursors: HashMap<String, usize>,
+    /// Resumable catalog scan positions per search so those interrupted by the
+    /// per-operation candidate budget continue cleanly on subsequent operations
+    /// and eventually reach `not_found`.
+    cursors: HashMap<SearchKey, Position>,
 }
+
+/// The visible characters, weight and style searched for: the last two order
+/// a family's faces, which a position counts.
+type SearchKey = (String, u32, bool);
+
+/// The next candidate family and the next of its ordered faces.
+type Position = (usize, usize);
 
 impl fmt::Debug for SystemDiscovery {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -165,13 +180,47 @@ impl SystemDiscovery {
         }
     }
 
-    /// Loads all distinct drawable faces of `id` while incrementally enforcing
-    /// [`FontSource::MAX_DISCOVERED_FACES`] and
+    /// [`Self::load_face`] for a fallback, where a face that cannot be read is
+    /// added to `unreadable` and skipped from then on: another font can cover
+    /// the character, and failing would fail every flush that shows it.
+    fn load_fallback_face(
+        &mut self,
+        info: &FontInfo,
+        unreadable: &mut Vec<FontDiscoveryError>,
+    ) -> Option<FontData> {
+        let (face, _) = sfnt::split_face_index(info.index());
+        let key = match info.source().kind() {
+            SourceKind::Path(path) => CacheKey::Path(path.to_path_buf(), face),
+            SourceKind::Memory(blob) => CacheKey::Memory(blob.id(), face),
+        };
+        if self.unreadable_faces.contains(&key) {
+            return None;
+        }
+        match self.load_face(info) {
+            Ok(data) => data,
+            Err(error) => {
+                self.unreadable_faces.insert(key);
+                unreadable.push(error);
+                None
+            }
+        }
+    }
+
+    fn set_cursor(&mut self, key: SearchKey, position: Position) {
+        if self.cursors.len() >= MAX_CURSORS {
+            self.cursors.clear();
+        }
+        self.cursors.insert(key, position);
+    }
+
+    /// Loads all distinct drawable faces of `id` with `load` while
+    /// incrementally enforcing [`FontSource::MAX_DISCOVERED_FACES`] and
     /// [`FontSource::MAX_DISCOVERED_TOTAL_BYTES`] before allocating further
     /// payloads.
     fn load_complete_family(
         &mut self,
         id: FamilyId,
+        mut load: impl FnMut(&mut Self, &FontInfo) -> Result<Option<FontData>, FontDiscoveryError>,
     ) -> Result<Option<DiscoveredFamily>, FontDiscoveryError> {
         let Some(family) = self.collection.family(id) else {
             return Ok(None);
@@ -191,7 +240,7 @@ impl SystemDiscovery {
             if dedup_key.0.is_some() && !seen_keys.insert(dedup_key) {
                 continue;
             }
-            if let Some(data) = self.load_face(info)? {
+            if let Some(data) = load(self, info)? {
                 let len = data.as_bytes().len();
                 if loaded_bytes
                     .checked_add(len)
@@ -330,7 +379,7 @@ impl FontDiscovery for SystemDiscovery {
             }
         }
         for id in candidates {
-            if let Some(family) = self.load_complete_family(id)? {
+            if let Some(family) = self.load_complete_family(id, Self::load_face)? {
                 return Ok(Some(family));
             }
         }
@@ -354,64 +403,68 @@ impl FontDiscovery for SystemDiscovery {
             return Ok(FallbackDiscovery::not_found(0));
         }
 
-        let cursor_key: String = visible_chars.iter().collect();
-        let candidates = self.candidate_families_for_fallback(request.text());
-        let start_idx = self.cursors.get(&cursor_key).copied().unwrap_or(0);
+        let cursor_key: SearchKey = (
+            visible_chars.iter().collect(),
+            request.weight().get().to_bits(),
+            !matches!(request.style(), FontStyle::Normal),
+        );
+        let candidates = self.candidate_families_for_fallback(&cursor_key.0);
+        let (mut idx, mut next_face) = self.cursors.get(&cursor_key).copied().unwrap_or((0, 0));
         let mut checked = 0usize;
-        let mut idx = start_idx;
+        let mut unreadable = Vec::new();
 
-        while idx < candidates.len() {
-            let id = candidates[idx];
+        while let Some(&id) = candidates.get(idx) {
             let pid = self.provider_id(id);
             if request.rejected_families().contains(&pid) {
-                idx += 1;
+                (idx, next_face) = (idx + 1, 0);
                 continue;
             }
             // Enforce budget BEFORE calling `self.collection.family(id)` so
             // lazy OS family metadata resolution stays bounded per operation.
             if checked >= budget {
-                if self.cursors.len() >= MAX_CURSORS {
-                    self.cursors.clear();
-                }
-                self.cursors.insert(cursor_key, idx);
-                return Ok(FallbackDiscovery::budget_exhausted(checked));
+                self.set_cursor(cursor_key, (idx, next_face));
+                return Ok(FallbackDiscovery::budget_exhausted(checked).with_unreadable(unreadable));
             }
-            idx += 1;
-
-            let Some(family) = self.collection.family(id) else {
-                checked += 1;
-                continue;
-            };
-            let ordered_faces =
-                order_faces_by_closeness(family.fonts(), request.weight(), request.style());
+            let faces = self.collection.family(id).map_or_else(Vec::new, |family| {
+                order_faces_by_closeness(family.fonts(), request.weight(), request.style())
+            });
+            // A large family can take several operations, so the budget is
+            // checked again before each of its faces.
             let mut matched = false;
-            let mut faces_inspected = 0usize;
-            for face_info in ordered_faces {
-                faces_inspected += 1;
-                if let Some(face_data) = self.load_face(&face_info)?
+            let mut inspected = 0usize;
+            for face_info in faces.iter().skip(next_face).take(budget - checked) {
+                inspected += 1;
+                if let Some(face_data) = self.load_fallback_face(face_info, &mut unreadable)
                     && face_covers_with_outline(&face_data, &visible_chars)
                 {
                     matched = true;
                     break;
                 }
             }
-            checked += faces_inspected.max(1);
+            next_face += inspected;
+            checked += inspected.max(1);
+            if !matched && next_face < faces.len() {
+                continue;
+            }
+            (idx, next_face) = (idx + 1, 0);
             if matched {
                 // Admit the complete deduplicated family so regular, bold and
                 // italic weights/styles stay available regardless of discovery order.
-                if let Some(discovered) = self.load_complete_family(id)? {
-                    // Keep cursor at `idx` so if the runtime rejects this
-                    // family after shaping, the next query resumes here.
-                    if self.cursors.len() >= MAX_CURSORS {
-                        self.cursors.clear();
-                    }
-                    self.cursors.insert(cursor_key, idx);
-                    return Ok(FallbackDiscovery::found(discovered, checked));
+                let family = self.load_complete_family(id, |session, info| {
+                    Ok(session.load_fallback_face(info, &mut unreadable))
+                })?;
+                if let Some(discovered) = family {
+                    // Keep the cursor after this family so if the runtime
+                    // rejects it after shaping, the next query resumes there.
+                    self.set_cursor(cursor_key, (idx, next_face));
+                    return Ok(
+                        FallbackDiscovery::found(discovered, checked).with_unreadable(unreadable)
+                    );
                 }
             }
         }
         self.cursors.remove(&cursor_key);
-        Ok(FallbackDiscovery::not_found(checked))
+        Ok(FallbackDiscovery::not_found(checked).with_unreadable(unreadable))
     }
 }
 

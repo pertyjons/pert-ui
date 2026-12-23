@@ -102,6 +102,32 @@ impl TextCache {
             TextCacheState::Pending(_) => Err(TextError::Font.into()),
         }
     }
+    /// Whether the run of font searches has anything left, and whether one of
+    /// them waits to go on. Never creates the service.
+    pub(crate) fn search_state(&self) -> (bool, bool) {
+        self.state.try_borrow().map_or((false, false), |state| {
+            if let TextCacheState::Ready(service) = &*state {
+                (service.search.active(), service.search.unfinished)
+            } else {
+                (false, false)
+            }
+        })
+    }
+    /// Lets the unfinished searches go on in the texts prepared from now on.
+    pub(crate) fn continue_search(&self) {
+        self.with_search(fallback::SearchRun::next_turn);
+    }
+    /// Forgets the run of font searches: no component waits for one.
+    pub(crate) fn end_search(&self) {
+        self.with_search(fallback::SearchRun::end);
+    }
+    fn with_search(&self, f: impl FnOnce(&mut fallback::SearchRun)) {
+        if let Ok(mut state) = self.state.try_borrow_mut()
+            && let TextCacheState::Ready(service) = &mut *state
+        {
+            f(&mut service.search);
+        }
+    }
     pub(crate) fn clear(&self) {
         *self.state.borrow_mut() = TextCacheState::Closed;
     }
@@ -190,6 +216,7 @@ pub(crate) struct TextService {
     pub(super) rasterizer: raster::GlyphRasterizer,
     pub(super) paragraphs: raster::tiles::ParagraphCache,
     pub(super) cache: prepared::PreparedCache,
+    pub(super) search: fallback::SearchRun,
     /// Renders coverage at preparation, as before it became lazy, so unit
     /// tests can read it; a test of laziness turns it off.
     #[cfg(test)]
@@ -276,6 +303,7 @@ impl TextService {
             rasterizer: raster::GlyphRasterizer::new(),
             paragraphs: Default::default(),
             cache: prepared::PreparedCache::default(),
+            search: fallback::SearchRun::default(),
             #[cfg(test)]
             eager_coverage: true,
             phase_glyphs: LruCache::new(4096, CACHE_BYTES),
@@ -317,7 +345,17 @@ impl TextService {
         request: TextRequest<'_>,
     ) -> Result<TextLayout, RuntimeError> {
         let mut budget = fallback::FallbackBudget::new();
-        self.prepare_plain_with_budget(text, request, &mut budget)
+        let layout = self.prepare_plain_with_budget(text, request, &mut budget)?;
+        self.note_search(&budget, request.reads);
+        Ok(layout)
+    }
+    /// Marks the component reading `reads` for preparation when its unfinished
+    /// font search goes on.
+    pub(super) fn note_search(&mut self, budget: &fallback::FallbackBudget, reads: &Cell<u64>) {
+        if budget.unfinished {
+            reads.set(reads.get() | fallback::UNFINISHED_SEARCH);
+            self.search.unfinished = true;
+        }
     }
     fn prepare_plain_with_budget(
         &mut self,
@@ -595,7 +633,9 @@ impl TextService {
         }
         let resolved = self.resolve(text, request)?;
         let mut budget = fallback::FallbackBudget::new();
-        self.prepare_resolved(resolved, request, None, &mut budget)
+        let layout = self.prepare_resolved(resolved, request, None, &mut budget)?;
+        self.note_search(&budget, request.reads);
+        Ok(layout)
     }
     /// Unwrapped logical width of plain text, shaped without rasterizing.
     pub(super) fn plain_width(
@@ -694,6 +734,7 @@ impl TextService {
                 && !broken
                 && let Some(full) = self.fit_whole(text, request, width, &mut budget)?
             {
+                self.note_search(&budget, request.reads);
                 return Ok(FittedText {
                     layout: full,
                     shown: None,
@@ -761,6 +802,7 @@ impl TextService {
                         }
                         self.fits.push_back((key, kept));
                     }
+                    self.note_search(&budget, request.reads);
                     return Ok(FittedText {
                         layout,
                         shown: Some(shown),

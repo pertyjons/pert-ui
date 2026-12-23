@@ -341,56 +341,36 @@ impl TextService {
                 if self.registry.is_negative_cached(&neg_key) {
                     continue;
                 }
-                if budget.remaining_candidates == 0 {
-                    budget.hit_limit = true;
-                    break;
-                }
                 let mut rejected: Vec<u64> = self.registry.rejected_admission_ids().collect();
-                for &fam in &span_families[defect.span_index] {
+                let tried = tried_by_range.get(&defect.range).into_iter().flatten();
+                for &fam in span_families[defect.span_index].iter().chain(tried) {
                     if let Some(pid) = self.registry.family_provider_id(fam)
                         && !rejected.contains(&pid)
                     {
                         rejected.push(pid);
                     }
                 }
-                if let Some(tried) = tried_by_range.get(&defect.range) {
-                    for &fam in tried {
-                        if let Some(pid) = self.registry.family_provider_id(fam)
-                            && !rejected.contains(&pid)
-                        {
-                            rejected.push(pid);
-                        }
-                    }
-                }
-                let request = FontDiscoveryRequest::new(
-                    cluster_text,
-                    defect.weight,
-                    defect.style,
-                    &rejected,
-                    budget.remaining_candidates,
-                );
-                let outcome = self.registry.discover_fallback(&request)?;
-                let checked = outcome.candidates_checked();
-                budget.remaining_candidates = budget.remaining_candidates.saturating_sub(checked);
-                if outcome.is_budget_exhausted() {
-                    budget.remaining_candidates = 0;
-                    budget.hit_limit = true;
-                    break;
-                }
-                let Some(discovered) = outcome.into_family() else {
-                    pass_queried.insert(neg_key.clone(), None);
-                    if tried_by_range.get(&defect.range).is_none_or(Vec::is_empty) {
+                let fam_idx = match self.search_font(&neg_key, rejected, budget)? {
+                    fallback::FontSearch::Found(family) => family,
+                    fallback::FontSearch::Absent => {
+                        pass_queried.insert(neg_key.clone(), None);
+                        // Admitted families are tried before this is asked, so
+                        // it holds whichever of them stayed blank.
+                        self.search.end_absent(&neg_key);
                         self.registry.insert_negative_cache(neg_key);
+                        continue;
                     }
-                    continue;
-                };
-                let Some(fam_idx) =
-                    self.registry
-                        .admit_discovered_family(&mut self.fonts, discovered, true)
-                else {
-                    budget.hit_limit = true;
-                    pass_queried.insert(neg_key, None);
-                    continue;
+                    fallback::FontSearch::Unfinished => {
+                        budget.hit_limit = true;
+                        budget.unfinished = true;
+                        pass_queried.insert(neg_key, None);
+                        continue;
+                    }
+                    fallback::FontSearch::Refused => {
+                        budget.hit_limit = true;
+                        pass_queried.insert(neg_key, None);
+                        continue;
+                    }
                 };
                 pass_queried.insert(neg_key.clone(), Some(fam_idx));
                 let tried = tried_by_range.entry(defect.range.clone()).or_default();
@@ -417,6 +397,73 @@ impl TextService {
             }
         }
         unreachable!("fallback loop returns on the final pass")
+    }
+
+    /// Asks discovery for a family covering the text of `key`, besides those in
+    /// `rejected`, until one is admitted, none is left or the budget is used
+    /// up. A search that used up its budget waits for the next turn. A family
+    /// the runtime cannot admit, such as one too large for what remains of the
+    /// byte limit, is passed over for the next.
+    fn search_font(
+        &mut self,
+        key: &registry::NegativeKey,
+        mut rejected: Vec<u64>,
+        budget: &mut fallback::FallbackBudget,
+    ) -> Result<fallback::FontSearch, RuntimeError> {
+        use fallback::FontSearch;
+        if self.search.waits(key) {
+            return Ok(FontSearch::Unfinished);
+        }
+        if self.search.refuses(key) {
+            return Ok(FontSearch::Refused);
+        }
+        let mut searched = false;
+        loop {
+            // Nothing more can be admitted, so looking further is useless.
+            if self.registry.discovery_full() {
+                return Ok(FontSearch::Absent);
+            }
+            if budget.remaining_candidates == 0 {
+                return Ok(if self.search.wait(key, searched) {
+                    FontSearch::Unfinished
+                } else {
+                    FontSearch::Absent
+                });
+            }
+            let request = FontDiscoveryRequest::new(
+                &key.text,
+                key.weight,
+                key.style,
+                &rejected,
+                budget.remaining_candidates,
+            );
+            let outcome = self.registry.discover_fallback(&request)?;
+            searched = true;
+            if outcome.is_budget_exhausted() {
+                budget.remaining_candidates = 0;
+                continue;
+            }
+            // Every answer costs something, so the loop ends for any provider.
+            budget.remaining_candidates = budget
+                .remaining_candidates
+                .saturating_sub(outcome.candidates_checked().max(1));
+            let Some(family) = outcome.into_family() else {
+                return Ok(FontSearch::Absent);
+            };
+            let id = family.id();
+            if let Some(index) =
+                self.registry
+                    .admit_discovered_family(&mut self.fonts, family, true)
+            {
+                return Ok(FontSearch::Found(index));
+            }
+            if rejected.contains(&id) {
+                // A provider that repeats a family it was told to skip has
+                // no other to offer.
+                return Ok(FontSearch::Absent);
+            }
+            rejected.push(id);
+        }
     }
 
     /// One Parley build of `key` with its span `families`, optional range-scoped

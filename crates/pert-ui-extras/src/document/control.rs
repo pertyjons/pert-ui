@@ -157,6 +157,11 @@ pub struct DocumentSelection {
     anchor: usize,
     focus: usize,
     local: Option<TextSelection>,
+    /// Where the last edit ended, when that is inside the grapheme cluster the
+    /// caret rests before: what is typed next belongs there, since a virama or
+    /// a joiner binds the character before it to the one after. Cleared by
+    /// placing the caret.
+    insertion: Option<usize>,
 }
 impl Selection {
     /// Fixed end of the selection.
@@ -176,11 +181,25 @@ impl Selection {
     pub fn range(self) -> Range<usize> {
         self.anchor.min(self.focus)..self.anchor.max(self.focus)
     }
+    /// What an edit replaces: the selection, or the place inside a cluster
+    /// where the last edit ended.
+    fn edit_range(self) -> Range<usize> {
+        self.insertion.map_or_else(|| self.range(), |at| at..at)
+    }
+    /// The caret after an edit of `doc` that ended at `at`.
+    fn after_edit(doc: &TextDocument, at: usize) -> Self {
+        let caret = snap(doc, at);
+        Self {
+            insertion: (caret != at).then_some(at),
+            ..Self::caret(caret)
+        }
+    }
     fn caret(at: usize) -> Self {
         Self {
             anchor: at,
             focus: at,
             local: None,
+            insertion: None,
         }
     }
 }
@@ -442,6 +461,7 @@ impl Control {
                 anchor,
                 focus,
                 local: None,
+                insertion: None,
             };
             let v = self.view.get_mut();
             v.reveal = true;
@@ -1092,17 +1112,11 @@ impl Control {
         let Some(doc) = self.doc.as_ref() else {
             return Ok(false);
         };
+        let end = range.start + text.len();
         let Ok((next, change)) = doc.replace(range, text) else {
             return Ok(false);
         };
-        let to = Selection::caret(snap(
-            &next,
-            change
-                .as_ref()
-                .map_or(self.selection.range().start + text.len(), |c| {
-                    c.inserted.end
-                }),
-        ));
+        let to = Selection::after_edit(&next, end);
         self.commit_edit(cx, next, change, to)
     }
 
@@ -1198,7 +1212,7 @@ impl Control {
         {
             return Ok(Unavailable);
         }
-        let range = self.selection.range();
+        let range = self.selection.edit_range();
         match cmd {
             TextCommand::SelectAll if !doc.is_empty() => {
                 let end = doc.len();
@@ -1208,6 +1222,7 @@ impl Control {
                     anchor: 0,
                     focus: end,
                     local: None,
+                    insertion: None,
                 };
                 cx.invalidate(Invalidation::Layout);
             }
@@ -1275,7 +1290,7 @@ impl Control {
         self.composing = true;
         self.view.get_mut().reveal = true;
         let Some(doc) = &self.doc else { return Ok(()) };
-        let r = self.selection.range();
+        let r = self.selection.edit_range();
         if let Ok((doc, _)) = doc.replace(r.clone(), pre.text()) {
             let cursor = pre.cursor_byte_range();
             let hide = cursor.is_none();
@@ -1291,6 +1306,7 @@ impl Control {
                 anchor: snap(&doc, r.start + cursor.start),
                 focus: snap(&doc, r.start + cursor.end),
                 local: None,
+                insertion: None,
             };
             self.projection = Some(Projection {
                 doc,
@@ -1336,6 +1352,7 @@ impl Control {
         let local = layout.at_point(Point::new(*self.preferred_x.get_or_insert(caret.x()), y)?);
         self.selection.focus = doc.tree.start(index) + local.focus_byte();
         self.selection.local = Some(local);
+        self.selection.insertion = None;
         if !extend {
             self.selection.anchor = self.selection.focus;
         }
@@ -1438,6 +1455,7 @@ impl Control {
             self.selection.local = Some(local);
         }
         self.selection.focus = at;
+        self.selection.insertion = None;
         if !shift {
             self.selection.anchor = at
         }
@@ -1547,7 +1565,7 @@ impl Control {
                 let Some(doc) = &self.doc else {
                     return Ok(false);
                 };
-                let mut range = self.selection.range();
+                let mut range = self.selection.edit_range();
                 if range.is_empty() {
                     if e.code == Backspace {
                         range.start = adjacent(doc, range.start, false)
@@ -1694,6 +1712,7 @@ impl Control {
                         self.drag_unit = Some((unit == 2, span.clone()));
                     }
                 }
+                self.selection.insertion = None;
                 if let Some((_, base)) = &self.drag_unit {
                     let before = span.start < base.start;
                     self.selection.anchor = if before { base.end } else { base.start };
@@ -1984,7 +2003,7 @@ impl Component for Document {
             if !text.is_empty()
                 && let Some(text) = normalize(text)
             {
-                let accepted = self.0.replace(cx, self.0.selection.range(), &text)?;
+                let accepted = self.0.replace(cx, self.0.selection.edit_range(), &text)?;
                 if accepted && !composing {
                     self.0.suggest_after_edit(cx, Some(&text))?;
                 }
@@ -2090,6 +2109,7 @@ impl Component for Document {
                     .at_point(Point::new(p.x() - v.origin_x(), y - row.y)?);
                 c.selection.focus = row.start + hit.focus_byte();
                 c.selection.local = Some(hit);
+                c.selection.insertion = None;
             }
             cx.invalidate(Invalidation::Layout);
             cx.set_timer(std::time::Duration::from_millis(16))?;

@@ -81,9 +81,9 @@ impl Runtime {
     /// still computing is not included: the runtime learns of it only when
     /// its result arrives. Otherwise it is the earliest of the selected
     /// window's update deadlines and event timers and the shared work's
-    /// deadlines: interval timers, view-scale settling and polled live
-    /// sources. Another window's own deadlines are not included; a host that
-    /// drives every window reads
+    /// deadlines: interval timers, view-scale settling, unfinished font
+    /// searches and polled live sources. Another window's own deadlines are not
+    /// included; a host that drives every window reads
     /// [`HostIntegration::application_deadline`](crate::host::HostIntegration::application_deadline).
     #[must_use]
     pub fn next_deadline(&self) -> Option<Duration> {
@@ -122,6 +122,7 @@ impl Runtime {
             timer,
             self.interval_deadline(),
             self.shared.scale_settle_deadline(),
+            self.shared.font_search_deadline(),
             self.shared.source_deadline(self.shared.now.get()),
         ]
         .into_iter()
@@ -295,6 +296,7 @@ impl Runtime {
         let now = self.shared.now.get();
         self.promote_due_deadlines(now);
         self.settle_view_scale(now);
+        self.shared.continue_font_search(now);
         let mut count = self.settle_notification_presentation()?;
         drop(external_origin);
         let mut notification_error = None;

@@ -4963,6 +4963,8 @@ pub fn pert_ui_runtime::FallbackDiscovery::found(pert_ui_runtime::DiscoveredFami
 pub fn pert_ui_runtime::FallbackDiscovery::into_family(self) -> core::option::Option<pert_ui_runtime::DiscoveredFamily>
 pub const fn pert_ui_runtime::FallbackDiscovery::is_budget_exhausted(&self) -> bool
 pub const fn pert_ui_runtime::FallbackDiscovery::not_found(usize) -> Self
+pub fn pert_ui_runtime::FallbackDiscovery::unreadable(&self) -> &[pert_ui_runtime::FontDiscoveryError]
+pub fn pert_ui_runtime::FallbackDiscovery::with_unreadable(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontDiscoveryError>) -> Self
 impl core::clone::Clone for pert_ui_runtime::FallbackDiscovery
 pub fn pert_ui_runtime::FallbackDiscovery::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_runtime::FallbackDiscovery
@@ -16446,6 +16448,8 @@ pub fn pert_ui_runtime::FallbackDiscovery::found(pert_ui_runtime::DiscoveredFami
 pub fn pert_ui_runtime::FallbackDiscovery::into_family(self) -> core::option::Option<pert_ui_runtime::DiscoveredFamily>
 pub const fn pert_ui_runtime::FallbackDiscovery::is_budget_exhausted(&self) -> bool
 pub const fn pert_ui_runtime::FallbackDiscovery::not_found(usize) -> Self
+pub fn pert_ui_runtime::FallbackDiscovery::unreadable(&self) -> &[pert_ui_runtime::FontDiscoveryError]
+pub fn pert_ui_runtime::FallbackDiscovery::with_unreadable(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontDiscoveryError>) -> Self
 impl core::clone::Clone for pert_ui_runtime::FallbackDiscovery
 pub fn pert_ui_runtime::FallbackDiscovery::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_runtime::FallbackDiscovery
@@ -16582,6 +16586,7 @@ pub fn pert_ui_runtime::FontManager::register(&self, pert_ui_runtime::FontData) 
 pub fn pert_ui_runtime::FontManager::register_family(&self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>) -> core::result::Result<pert_ui_runtime::FontFamilyId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::reset_default(&self, pert_ui_runtime::FontRole) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::set_default(&self, pert_ui_runtime::FontRole, impl core::convert::Into<pert_ui_runtime::FontFamilyId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FontManager::unreadable_fallback_fonts(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::FontDiscoveryError>, pert_ui_runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_runtime::FontManager
 pub fn pert_ui_runtime::FontManager::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_runtime::FontManager

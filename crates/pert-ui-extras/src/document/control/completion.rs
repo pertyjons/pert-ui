@@ -147,7 +147,9 @@ impl Document {
     /// The string `triggers` lists extra characters such as `".:"` (empty
     /// for none). Typing a trigger requests suggestions even after punctuation.
     /// Ctrl+Space (also Command+Space on macOS if delivered) works at any
-    /// collapsed caret in an editable document. A selection suppresses requests.
+    /// collapsed caret in an editable document. A selection suppresses requests,
+    /// and so does an edit that joined characters into one grapheme cluster and
+    /// ended inside it, until the caret moves or typing leaves the cluster.
     /// Committing IME preedit does not trigger a request.
     /// Keep the callback fast and side-effect free. It owns parsing and ranking.
     ///
@@ -381,6 +383,9 @@ impl Control {
             || self.thumb.is_some()
             || self.menu.visible()
             || !self.selection.range().is_empty()
+            // A completion replaces whole grapheme clusters, and typing goes on
+            // inside one.
+            || self.selection.insertion.is_some()
             || !self.can_write()?
         {
             return Ok(());

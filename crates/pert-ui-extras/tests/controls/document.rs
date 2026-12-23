@@ -1680,3 +1680,77 @@ fn fixed_decorations_hide_during_composition_and_return_on_undo() -> Result {
     assert_eq!(diagnostic_rects(&mut ui), marks);
     Ok(())
 }
+
+/// What is typed inside a joined character continues where it ended, though
+/// the caret can only rest at the character's start.
+#[test]
+fn typing_continues_inside_a_character_it_joined() -> Result {
+    let (ra, ka, virama, ya, saa) = ("\u{930}", "\u{915}", "\u{94d}", "\u{92f}", "\u{938}\u{93e}");
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let signal = ui.signal(TextDocument::new(&format!("a\n{ra}{saa}"))?);
+    let id = ui.mount_tree(Element::new("editor", Document::edit(signal.clone())))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    for code in [KeyCode::ArrowDown, KeyCode::Home, KeyCode::ArrowRight] {
+        key(&mut ui, code);
+        frame(&mut ui);
+    }
+    let text = || signal.get().map(|doc| doc.to_string());
+    for part in [ka, virama, ya] {
+        ui.text_input(part)?;
+        frame(&mut ui);
+    }
+    assert_eq!(text()?, format!("a\n{ra}{ka}{virama}{ya}{saa}"));
+    chord(&mut ui, KeyCode::KeyZ);
+    frame(&mut ui);
+    ui.text_input(ra)?;
+    frame(&mut ui);
+    assert_eq!(text()?, format!("a\n{ra}{ka}{virama}{ra}{saa}"));
+    chord(&mut ui, KeyCode::KeyZ);
+    frame(&mut ui);
+    // Moving away and back leaves the inside of the joined character.
+    key(&mut ui, KeyCode::ArrowRight);
+    key(&mut ui, KeyCode::ArrowLeft);
+    ui.text_input("x")?;
+    frame(&mut ui);
+    assert_eq!(text()?, format!("a\n{ra}x{ka}{virama}{saa}"));
+    Ok(())
+}
+#[test]
+fn layout_edits_continue_inside_a_character_they_joined() -> Result {
+    let mut layout = DocumentLayout::new(TextDocument::new("\u{930}\u{938}\u{93e}")?);
+    layout.select(3, 3)?;
+    let mut text = String::new();
+    for part in ["\u{915}", "\u{94d}", "\u{92f}"] {
+        text = layout.replace_selection(part)?.0.to_string();
+    }
+    assert_eq!(text, "\u{930}\u{915}\u{94d}\u{92f}\u{938}\u{93e}");
+    Ok(())
+}
+#[test]
+fn completions_wait_while_typing_is_inside_a_joined_character() -> Result {
+    let (woman, laptop, joiner) = ("\u{1f469}", "\u{1f4bb}", "\u{200d}");
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 160., 1.)?)?;
+    let doc = ui.signal(TextDocument::new(&format!("{woman}{laptop}"))?);
+    let provider = |doc: &TextDocument, at: usize, _: CompletionTrigger| {
+        vec![DocumentCompletion::new(doc, at..at, "offer", "offer", 5).unwrap()]
+    };
+    let editor = Document::edit(doc).completion_provider("", provider);
+    let id = ui.mount_tree(Element::new("editor", editor))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    key(&mut ui, KeyCode::ArrowRight);
+    ui.text_input(joiner)?;
+    frame(&mut ui);
+    chord(&mut ui, KeyCode::Space);
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_none());
+    key(&mut ui, KeyCode::End);
+    chord(&mut ui, KeyCode::Space);
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_some());
+    Ok(())
+}

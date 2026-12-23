@@ -1590,6 +1590,7 @@ impl Runtime {
             .chain(self.shared.source_deadline(self.now()))
             .chain(self.interval_deadline())
             .chain(self.shared.scale_settle_deadline().filter(|_| presentable))
+            .chain(self.shared.font_search_deadline().filter(|_| presentable))
             .min()
     }
     // Documented on `crate::host::HostIntegration::flush_windows`.

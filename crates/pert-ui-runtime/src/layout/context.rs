@@ -151,7 +151,7 @@ impl MeasureContext<'_> {
     /// prepared at the scale it was last prepared at until then.
     ///
     /// Width is optional logical wrapping space. The UI-local service caches at
-    /// most 128 preparations and 16 MiB total for coverage and owned cache metadata,
+    /// most 4096 preparations and 16 MiB total for coverage and owned cache metadata,
     /// evicting oldest entries. Width changes that preserve all positioned glyphs
     /// and raster bounds reuse the same coverage. Valid preparations exceeding
     /// the cache budget remain usable without being cached.

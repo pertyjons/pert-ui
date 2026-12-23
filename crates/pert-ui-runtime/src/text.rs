@@ -31,6 +31,7 @@ mod style;
 mod tabs;
 use cache::{CACHE_BYTES, CachedText, Key, LruCache, RasterSignature};
 pub use error::{TextError, TextLimit};
+pub(crate) use fallback::UNFINISHED_SEARCH;
 pub use fit::{FittedText, HighlightError, TextOverflow};
 pub(crate) use fonts::FONT_ROLES;
 pub use fonts::{FontData, FontError, FontFamilyId, FontId, FontRole, FontSource, IconGlyph};

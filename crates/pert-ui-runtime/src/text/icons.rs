@@ -183,7 +183,8 @@ crate::tables::variant_list! {
 // Font roles and icons share one `u64` dependency mask; past 64 bits a shift
 // would panic in debug builds and alias another role in release builds.
 const _: () = assert!(
-    super::fonts::FONT_ROLES.len() + ICONS.len() <= u64::BITS as usize,
+    // The top bit is `UNFINISHED_SEARCH`.
+    super::fonts::FONT_ROLES.len() + ICONS.len() < u64::BITS as usize,
     "font roles and icons no longer fit one u64 dependency mask"
 );
 impl Icon {

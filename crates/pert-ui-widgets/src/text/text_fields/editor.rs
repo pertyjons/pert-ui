@@ -73,11 +73,39 @@ impl Horizontal {
         Rect::new(x.clamp(0.0, (extent - w).max(0.0)), y, w, h)
     }
 }
+/// An editor's selection in its shown text and, after an edit that ended inside
+/// a grapheme cluster, the byte of the real text where it ended. The selection
+/// can only rest at the cluster's start, but what is typed next belongs at that
+/// byte: a virama or a joiner binds the character before it to the one after.
+/// Placing the selection forgets the byte.
+#[derive(Default)]
+pub(super) struct EditSelection {
+    selection: Cell<TextSelection>,
+    insertion: Cell<Option<usize>>,
+}
+impl EditSelection {
+    pub(super) fn get(&self) -> TextSelection {
+        self.selection.get()
+    }
+    pub(super) fn set(&self, selection: TextSelection) {
+        self.selection.set(selection);
+        self.insertion.set(None);
+    }
+    pub(super) fn insertion(&self) -> Option<usize> {
+        self.insertion.get()
+    }
+    /// Keeps `insertion` with the selection just placed.
+    pub(super) fn set_insertion(&self, insertion: Option<usize>) {
+        self.insertion.set(insertion);
+    }
+}
 #[derive(Clone)]
 pub(super) struct Snapshot<M> {
     pub(super) payload: M,
     pub(super) text: String,
     pub(super) selection: TextSelection,
+    /// [`EditSelection::insertion`] beside `selection`.
+    pub(super) insertion: Option<usize>,
     /// The selection's offsets are in the concealed form of `text`.
     pub(super) masked: bool,
 }
@@ -149,7 +177,7 @@ pub(super) struct Editor<M = ()> {
     pub(super) report: RejectionReport,
     /// The application's callback after a save wrote the binding.
     pub(super) saved: SaveReport<str>,
-    pub(super) selection: Cell<TextSelection>,
+    pub(super) selection: EditSelection,
     pub(super) prepared: RefCell<Option<Prepared>>,
     pub(super) scroll: Cell<[f32; 2]>,
     pub(super) reveal: Cell<bool>,
@@ -262,7 +290,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             rejection: None,
             report: RejectionReport::default(),
             saved: SaveReport::default(),
-            selection: Cell::default(),
+            selection: EditSelection::default(),
             prepared: RefCell::new(None),
             area: Cell::new(None),
             bar_extents: Cell::new(scrollbar::ScrollbarMetrics::STANDARD),
@@ -336,8 +364,12 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             real
         }
     }
-    /// The selection, which lives in the shown text, as a range of `self.text`.
+    /// What an edit replaces: the selection, which lives in the shown text, as
+    /// a range of `self.text`, or where the last edit ended inside a cluster.
     pub(super) fn real_range(&self) -> Range<usize> {
+        if let Some(at) = self.selection.insertion() {
+            return at..at;
+        }
         let range = self.selection.get().byte_range();
         if self.masked() {
             revealed_offset(&self.text, range.start)..revealed_offset(&self.text, range.end)
@@ -414,6 +446,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return Ok(());
         }
         let selection = self.selection.get();
+        let insertion = self.selection.insertion();
         let masked = self.masked();
         let real = |offset| {
             if masked {
@@ -424,12 +457,20 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         };
         let (anchor, focus) = (real(selection.anchor_byte()), real(selection.focus_byte()));
         self.revealed = revealed;
-        let layout = self.layout_of(cx, &self.text)?;
+        let layout = match self.layout_of(cx, &self.text) {
+            Ok(layout) => layout,
+            Err(error) => {
+                // The selection still counts in the other form of the text.
+                self.revealed = !revealed;
+                return Err(error);
+            }
+        };
         self.selection.set(TextSelection::snapped(
             &layout,
             self.shown_offset(&self.text, anchor),
             self.shown_offset(&self.text, focus),
         ));
+        self.selection.set_insertion(insertion);
         self.changed(cx);
         Ok(())
     }

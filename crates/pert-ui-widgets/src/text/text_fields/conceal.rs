@@ -8,11 +8,11 @@ pub(super) const CONCEAL_DOT: &str = "\u{2022}";
 pub(super) fn concealed_text(text: &str) -> String {
     CONCEAL_DOT.repeat(text.graphemes(true).count())
 }
-/// The offset in [`concealed_text`] of the grapheme boundary at or after the
+/// The offset in [`concealed_text`] of the grapheme boundary at or before the
 /// byte offset `real` of `text`.
 pub(super) fn concealed_offset(text: &str, real: usize) -> usize {
     text.grapheme_indices(true)
-        .take_while(|(index, _)| *index < real)
+        .take_while(|(index, grapheme)| index + grapheme.len() <= real)
         .count()
         * CONCEAL_DOT.len()
 }

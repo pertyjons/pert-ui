@@ -77,6 +77,10 @@ pub(crate) struct Shared {
     /// When the next component a continuous zoom stretched is prepared again;
     /// `None` while nothing is stretched. See [`VIEW_SCALE_SETTLE`].
     pub(super) scale_settle: Cell<Option<Duration>>,
+    /// When unfinished font searches go on, once something asked.
+    pub(super) font_search: Cell<Option<Duration>>,
+    /// Since when no visible component waits for one, while a run is left.
+    pub(super) font_search_rest: Cell<Option<Duration>>,
     /// Components drawn from coverage prepared at an earlier view scale, each at
     /// most once, in any window.
     pub(super) stretched: RefCell<Vec<Weak<Node>>>,
@@ -265,8 +269,6 @@ impl Shared {
         };
         crate::tooling::service::answer(&services, runtime, flush_error);
     }
-    /// The earliest drain any active source needs, or `now` when a wake is
-    /// pending or a source has a visible subscriber but is not yet active.
     /// When a component a continuous zoom stretched is due to be prepared, or
     /// `None` when none is still mounted. Drops what was removed, so a removed
     /// view leaves no deadline behind.
@@ -280,6 +282,8 @@ impl Shared {
         }
         Some(due)
     }
+    /// The earliest drain any active source needs, or `now` when a wake is
+    /// pending or a source has a visible subscriber but is not yet active.
     pub(crate) fn source_deadline(&self, now: Duration) -> Option<Duration> {
         if self.wake.is_pending()
             || self.source_wake_carry.get()

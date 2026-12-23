@@ -59,6 +59,19 @@ history (this file at commit f5fde76).
 - Changed redocking to focus what was focused last in the detached window instead of
   what was focused when it was detached.
 
+- Fixed typing where characters join: the next character lands after the one just
+  typed also inside a joined cluster, such as Devanagari conjuncts and emoji
+  joined by a zero-width joiner, in text fields and `Document`.
+- Fixed a possible panic when a concealed field is edited after its text was too large
+  to reveal.
+- Fixed missing-glyph boxes that stayed although an installed font has the
+  character: an unfinished font search continues on later flushes and
+  `Runtime::next_deadline` includes it. A font family over the limits no longer
+  ends the search, and one large family no longer exceeds the search budget.
+- Changed an unreadable fallback font file from an error of every flush to a
+  skipped font, listed by the added `FontManager::unreadable_fallback_fonts`. A
+  `FontDiscovery` provider reports one with `FallbackDiscovery::with_unreadable`.
+
 - Added an animated tube scroller with a rippling reflection to the gallery
   Welcome page and a static title for reduced motion.
 

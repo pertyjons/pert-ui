@@ -350,16 +350,21 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                     payload: self.payload,
                     text: self.text.clone(),
                     selection: self.selection.get(),
+                    insertion: self.selection.insertion(),
                     masked,
                 },
             );
             self.redo.clear();
         }
-        let caret = self.shown_offset(&candidate, range.start + insert.len());
+        let end = range.start + insert.len();
+        let caret = self.shown_offset(&candidate, end);
         self.text = candidate;
         self.payload = payload;
         self.selection
             .set(TextSelection::snapped(&layout, caret, caret));
+        if self.real_range().start != end {
+            self.selection.set_insertion(Some(end));
+        }
         self.preedit = None;
         self.changed(cx);
         Ok(true)
@@ -414,7 +419,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         let range = self
             .preedit
             .as_ref()
-            .map_or_else(|| self.selection.get().byte_range(), |(_, r)| r.clone());
+            .map_or_else(|| self.real_range(), |(_, r)| r.clone());
         let mut candidate = self.text.clone();
         candidate.replace_range(range.clone(), text.text());
         // A composition that would not fit, in bytes or in what one text
@@ -469,9 +474,11 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 payload: std::mem::replace(&mut self.payload, snapshot.payload),
                 text: std::mem::replace(&mut self.text, snapshot.text),
                 selection: self.selection.get(),
+                insertion: self.selection.insertion(),
                 masked: self.masked(),
             };
             self.selection.set(selection);
+            self.selection.set_insertion(snapshot.insertion);
             if redo {
                 self.redo.pop_back();
                 Self::push(&mut self.undo, old);

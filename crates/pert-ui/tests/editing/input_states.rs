@@ -858,3 +858,69 @@ fn a_count_typed_wider_than_any_repeated_digit_is_not_cut() {
         }
     }
 }
+
+#[test]
+fn a_reveal_that_cannot_be_prepared_leaves_the_concealed_text_editable() {
+    let mut ui = crate::support::noto_runtime();
+    let text = "W".repeat(1000);
+    let secret = ui.signal(text.clone());
+    let field = TextField::new(secret.clone())
+        .concealed(true)
+        .revealable(true);
+    mount(&mut ui, field);
+    key(&mut ui, KeyCode::End);
+    // The dots fit, while the letters are too wide to prepare.
+    ui.key_input(KeyCode::AltLeft, KeyAction::Press).unwrap();
+    assert!(ui.key_input(KeyCode::F8, KeyAction::Press).is_err());
+    ui.key_input(KeyCode::F8, KeyAction::Release).unwrap();
+    ui.key_input(KeyCode::AltLeft, KeyAction::Release).unwrap();
+    assert_eq!(
+        details(&ui, "field").properties["revealed"],
+        InspectValue::Bool(false)
+    );
+    ui.text_input("x").unwrap();
+    frame(&mut ui);
+    assert_eq!(secret.get().unwrap(), format!("{text}x"));
+}
+
+#[test]
+fn a_joiner_keeps_its_place_while_concealed_and_revealed() {
+    let (woman, laptop, joiner) = ("\u{1f469}", "\u{1f4bb}", "\u{200d}");
+    let paint = |ui: &mut Runtime| {
+        ui.flush(ui.now()).unwrap();
+        ui.paint().unwrap().commands().to_vec()
+    };
+    for reveal in [false, true] {
+        let mut ui = crate::support::noto_runtime();
+        let secret = ui.signal(format!("{woman}{laptop}"));
+        let field = TextField::new(secret.clone())
+            .concealed(true)
+            .revealable(true);
+        mount(&mut ui, field);
+        let primary = KeyCode::primary();
+        for typed in [false, true] {
+            key(&mut ui, KeyCode::Home);
+            key(&mut ui, KeyCode::ArrowRight);
+            ui.text_input(joiner).unwrap();
+            frame(&mut ui);
+            if reveal {
+                chord(&mut ui, KeyCode::AltLeft, KeyCode::F8);
+            }
+            if typed {
+                ui.text_input("x").unwrap();
+                frame(&mut ui);
+                assert_eq!(secret.get().unwrap(), format!("{woman}{joiner}x{laptop}"));
+            } else {
+                // The caret shows before the joined character, where Home is.
+                let shown = paint(&mut ui);
+                key(&mut ui, KeyCode::Home);
+                assert_eq!(shown, paint(&mut ui), "revealed: {reveal}");
+                if reveal {
+                    chord(&mut ui, KeyCode::AltLeft, KeyCode::F8);
+                }
+                chord(&mut ui, primary, KeyCode::KeyZ);
+                assert_eq!(secret.get().unwrap(), format!("{woman}{laptop}"));
+            }
+        }
+    }
+}

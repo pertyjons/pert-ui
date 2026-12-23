@@ -182,6 +182,7 @@ impl TextService {
             },
             &mut budget,
         )?;
+        self.note_search(&budget, request.reads);
         cache_key.fallback_generation = self.registry.fallback_generation();
         let size = Size::new(layout.full_width() / px, layout.height() / px)?;
         let mut ink = Ink {

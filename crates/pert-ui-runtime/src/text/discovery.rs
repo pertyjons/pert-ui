@@ -165,15 +165,17 @@ impl<'a> FontDiscoveryRequest<'a> {
 /// Outcome of one [`FontDiscovery::fallback`] query.
 ///
 /// Distinguishes a found family, definitive absence for the session, and an
-/// incomplete search cut short by the per-operation candidate budget. Only
-/// definitive absence ([`Self::not_found`]) may be permanently negative-cached
-/// by the runtime.
+/// incomplete search cut short by the per-operation candidate budget. The
+/// runtime remembers definitive absence ([`Self::not_found`]), and treats a
+/// search that is cut short too many times as absence
+/// ([`Self::budget_exhausted`]).
 #[derive(Clone, Debug)]
 #[must_use]
 pub struct FallbackDiscovery {
     family: Option<DiscoveredFamily>,
     candidates_checked: usize,
     budget_exhausted: bool,
+    unreadable: Vec<FontDiscoveryError>,
 }
 
 impl FallbackDiscovery {
@@ -184,6 +186,7 @@ impl FallbackDiscovery {
             family: Some(family),
             candidates_checked,
             budget_exhausted: false,
+            unreadable: Vec::new(),
         }
     }
 
@@ -195,19 +198,47 @@ impl FallbackDiscovery {
             family: None,
             candidates_checked,
             budget_exhausted: false,
+            unreadable: Vec::new(),
         }
     }
 
     /// The search stopped after reaching
     /// [`FontDiscoveryRequest::candidate_budget`] (`candidates_checked` faces
-    /// examined) without proving absence. The runtime does not permanently
-    /// negative-cache this outcome.
+    /// examined) without proving absence. The text shows the glyph it has
+    /// meanwhile, a missing-glyph box or a blank one, and the runtime asks again
+    /// on a later flush, so the next query must go on where this one stopped. A
+    /// character counts as absent when its search has ended this way 256 times.
+    /// With more than 4096 missing characters at once, the runtime leaves the
+    /// rest until their text is prepared for another reason.
     pub const fn budget_exhausted(candidates_checked: usize) -> Self {
         Self {
             family: None,
             candidates_checked,
             budget_exhausted: true,
+            unreadable: Vec::new(),
         }
+    }
+
+    /// Adds the failures of candidate fonts this query passed over because
+    /// they could not be read. The search goes on without them, and the runtime
+    /// lists them in
+    /// [`FontManager::unreadable_fallback_fonts`](crate::FontManager::unreadable_fallback_fonts).
+    pub fn with_unreadable(
+        mut self,
+        failures: impl IntoIterator<Item = FontDiscoveryError>,
+    ) -> Self {
+        self.unreadable.extend(failures);
+        self
+    }
+
+    /// Failures of the candidate fonts this query passed over.
+    #[must_use]
+    pub fn unreadable(&self) -> &[FontDiscoveryError] {
+        &self.unreadable
+    }
+
+    pub(crate) fn take_unreadable(&mut self) -> Vec<FontDiscoveryError> {
+        std::mem::take(&mut self.unreadable)
     }
 
     /// The discovered family, if one was found.
@@ -320,11 +351,13 @@ pub trait FontDiscovery: fmt::Debug {
     ///
     /// Candidates must be inspected in deterministic order, skipping any family
     /// ID in `request.rejected_families()` and checking at most
-    /// `request.candidate_budget()` faces.
+    /// `request.candidate_budget()` faces. A candidate that cannot be read is
+    /// skipped and reported with [`FallbackDiscovery::with_unreadable`], since
+    /// one broken font file must not stop the application.
     ///
     /// # Errors
-    /// Returns [`FontDiscoveryError`] if querying the catalog or reading font
-    /// bytes failed.
+    /// Returns [`FontDiscoveryError`] if querying the catalog failed. The error
+    /// fails the flush that needed the font.
     fn fallback(
         &mut self,
         request: &FontDiscoveryRequest<'_>,

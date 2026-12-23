@@ -82,6 +82,16 @@ pub(crate) struct NegativeKey {
     pub(crate) primary_family: usize,
 }
 
+impl NegativeKey {
+    /// Its approximate size in a cache.
+    pub(super) fn bytes(&self) -> usize {
+        size_of::<Self>() + self.text.capacity()
+    }
+}
+
+/// The most distinct unreadable fallback fonts a runtime remembers.
+const MAX_UNREADABLE: usize = 64;
+
 pub(crate) struct Registry {
     pub(super) owner: Rc<()>,
     pub(super) faces: Vec<RegisteredFace>,
@@ -108,6 +118,8 @@ pub(crate) struct Registry {
     discovered_fallback_indices: Vec<usize>,
     discovered_blob_ids: HashSet<u64>,
     rejected_admission_ids: HashSet<u64>,
+    /// Distinct failures of fallback fonts that were skipped, in order.
+    unreadable: Vec<FontDiscoveryError>,
     fallback_generation: u64,
     negative_cache: LruCache<NegativeKey, ()>,
     override_repairs: LruCache<NegativeKey, usize>,
@@ -143,6 +155,7 @@ impl Registry {
             discovered_fallback_indices: Vec::new(),
             discovered_blob_ids: HashSet::new(),
             rejected_admission_ids: HashSet::new(),
+            unreadable: Vec::new(),
             fallback_generation: 0,
             negative_cache: LruCache::new(MAX_NEGATIVE_CACHE_ENTRIES, MAX_NEGATIVE_CACHE_BYTES),
             override_repairs: LruCache::new(MAX_NEGATIVE_CACHE_ENTRIES, MAX_NEGATIVE_CACHE_BYTES),
@@ -339,7 +352,19 @@ impl Registry {
         let Some(session) = self.ensure_discovery()? else {
             return Ok(FallbackDiscovery::not_found(0));
         };
-        session.fallback(request)
+        let mut outcome = session.fallback(request)?;
+        for error in outcome.take_unreadable() {
+            if self.unreadable.len() < MAX_UNREADABLE && !self.unreadable.contains(&error) {
+                #[cfg(debug_assertions)]
+                eprintln!("[pert-ui fonts] Skipped an unreadable fallback font: {error}");
+                self.unreadable.push(error);
+            }
+        }
+        Ok(outcome)
+    }
+
+    pub(crate) fn unreadable_fonts(&self) -> &[FontDiscoveryError] {
+        &self.unreadable
     }
 
     pub(crate) fn is_negative_cached(&mut self, key: &NegativeKey) -> bool {
@@ -347,13 +372,14 @@ impl Registry {
     }
 
     pub(crate) fn insert_negative_cache(&mut self, key: NegativeKey) {
-        let bytes = size_of::<NegativeKey>() + key.text.capacity();
+        let bytes = key.bytes();
         self.negative_cache.insert(key, (), bytes);
     }
 
     /// Atomically validates and admits a discovered family under one immutable
     /// synthetic family name. Returns `None` if no valid drawable faces remain
-    /// or if a discovered session budget would be exceeded.
+    /// or if a discovered session budget would be exceeded. A refused family
+    /// is not asked for again: faces stay invalid and the budgets only shrink.
     pub(crate) fn admit_discovered_family(
         &mut self,
         context: &mut parley::FontContext,
@@ -373,37 +399,10 @@ impl Registry {
             return Some(existing);
         }
         let faces = validate_discovered_family_faces(&raw_faces);
-        if faces.is_empty() {
+        let Some((projected_bytes, batch_blobs)) = self.admissible(&faces, is_fallback) else {
             self.rejected_admission_ids.insert(provider_id);
             return None;
-        }
-        if is_fallback && self.discovered_fallback_families >= FontSource::MAX_DISCOVERED_FAMILIES {
-            return None;
-        }
-        if self
-            .discovered_faces
-            .checked_add(faces.len())
-            .is_none_or(|total| total > FontSource::MAX_DISCOVERED_FACES)
-        {
-            return None;
-        }
-        let mut projected_bytes = self.discovered_bytes;
-        let mut batch_blobs = HashSet::new();
-        for data in &faces {
-            let bytes = data.bytes();
-            if bytes.len() > FontSource::MAX_DISCOVERED_FACE_BYTES {
-                self.rejected_admission_ids.insert(provider_id);
-                return None;
-            }
-            let key = data.blob_key();
-            if !self.discovered_blobs.contains(&key) && batch_blobs.insert(key) {
-                projected_bytes = projected_bytes.checked_add(bytes.len())?;
-                if projected_bytes > FontSource::MAX_DISCOVERED_TOTAL_BYTES {
-                    return None;
-                }
-            }
-        }
-
+        };
         let family_index = self.families.len();
         let family_name = format!("pert-ui-sys-family-{family_index}");
         let mut blobs = Vec::with_capacity(faces.len());
@@ -448,6 +447,43 @@ impl Registry {
         self.discovered_bytes = projected_bytes;
         self.discovered_by_id.insert(provider_id, family_index);
         Some(family_index)
+    }
+
+    /// The discovered bytes after admitting `faces` and their new blobs, or
+    /// `None` when there are none or a session budget would be exceeded.
+    fn admissible(
+        &self,
+        faces: &[FontData],
+        is_fallback: bool,
+    ) -> Option<(usize, HashSet<(usize, usize)>)> {
+        let count = self.discovered_faces.checked_add(faces.len())?;
+        if faces.is_empty()
+            || count > FontSource::MAX_DISCOVERED_FACES
+            || (is_fallback
+                && self.discovered_fallback_families >= FontSource::MAX_DISCOVERED_FAMILIES)
+        {
+            return None;
+        }
+        let mut bytes = self.discovered_bytes;
+        let mut blobs = HashSet::new();
+        for data in faces {
+            let len = data.bytes().len();
+            if len > FontSource::MAX_DISCOVERED_FACE_BYTES {
+                return None;
+            }
+            let key = data.blob_key();
+            if !self.discovered_blobs.contains(&key) && blobs.insert(key) {
+                bytes = bytes.checked_add(len)?;
+            }
+        }
+        (bytes <= FontSource::MAX_DISCOVERED_TOTAL_BYTES).then_some((bytes, blobs))
+    }
+
+    /// Whether no further fallback family can be admitted, whatever its size.
+    pub(crate) fn discovery_full(&self) -> bool {
+        self.discovered_fallback_families >= FontSource::MAX_DISCOVERED_FAMILIES
+            || self.discovered_faces >= FontSource::MAX_DISCOVERED_FACES
+            || self.discovered_bytes >= FontSource::MAX_DISCOVERED_TOTAL_BYTES
     }
 
     pub(crate) fn register(
