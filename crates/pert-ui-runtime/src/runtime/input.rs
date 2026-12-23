@@ -474,6 +474,7 @@ impl Runtime {
         self.keyboard.clear();
         self.shared.modifiers.set(crate::Modifiers::default());
         self.window.buttons.clear();
+        self.window.dismissed_buttons.clear();
         self.window.shared.held_buttons.set(0);
         self.window.shared.requested_focus.borrow_mut().take();
         self.window.restore_focus = false;

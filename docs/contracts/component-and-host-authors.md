@@ -412,6 +412,23 @@ the facade's `host` page carries a complete host loop. A host takes on what
   retitle the host dropped unfinished, asks for a title the host refused only
   once the view's title changes, and after a full request queue asks again
   250 ms later.
+- **Failures.** The runtime cancels input only for errors the input caused
+  ([failure cleanup](#failure-cleanup-in-components)). `App` cancels a
+  window's input whenever flushing, painting or giving input to that window
+  fails, because it then drops the window's key, button and text input until its
+  retry, and a release dropped there would leave its press held. A failure of
+  application-wide work, such as a mailbox handler it services outside a flush,
+  cancels nothing. A host that keeps delivering input leaves the decision to the
+  runtime.
+- **Modifiers.** Focus loss and input cancellation clear the modifiers. A host
+  whose window system reports them only when they change passes the last report
+  to `Runtime::native_modifiers` again before the next key, button or wheel
+  event.
+- **Focus.** A host that gives a window its focus back asks `Runtime::can_focus`
+  first, since `Runtime::focus` also focuses a control disabled meanwhile.
+- **Queued work.** A flush can queue a command for the next one, and
+  `Runtime::paint` then returns `DrawError::PendingUpdates`. The host flushes
+  again before it paints; `App` does so within the same redraw.
 - **Closing.** `Runtime::request_close` lists the steps a host other than
   `App` follows to admit a close ([closing a window](input-focus.md#closing-a-window)).
 - **Shutdown.** Hosts using `Runtime` directly drain

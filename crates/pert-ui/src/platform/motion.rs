@@ -28,6 +28,11 @@ impl Motion {
         self.outside = false;
         self.pending = true;
     }
+    /// Queues that the pointer left the window, in place of a queued move.
+    pub(super) fn queue_leave(&mut self) {
+        self.outside = true;
+        self.pending = true;
+    }
     pub(super) fn discard(&mut self) {
         self.pending = false;
     }

@@ -1419,7 +1419,25 @@ impl ChildInfo {
     }
 }
 
+impl WindowShared {
+    /// Whether this window's components wait for update, layout or the hover
+    /// refresh that follows layout.
+    pub(super) fn presentation_pending(&self) -> bool {
+        !self.pending.borrow().is_empty()
+            || self.layout_pending.get()
+            || self.stack_hover_pending.get()
+    }
+}
+
 impl WindowData {
+    /// Whether this window's next flush has presentation to settle, a queued
+    /// callback error to return or focus to restore.
+    pub(super) fn unsettled(&self) -> bool {
+        self.shared.presentation_pending()
+            || !self.focus_errors.is_empty()
+            || self.surface_error.is_some()
+            || self.restore_focus
+    }
     // Focus failures retain FIFO order, followed by the earliest coalesced
     // surface failure. This does not imply cross-window chronological ordering.
     pub(super) fn drain_cleanup_errors(&mut self) -> impl Iterator<Item = RuntimeError> + '_ {
@@ -1429,13 +1447,7 @@ impl WindowData {
         if !self.shared.visible.get() {
             return None;
         }
-        if !self.focus_errors.is_empty()
-            || self.surface_error.is_some()
-            || self.restore_focus
-            || self.shared.stack_hover_pending.get()
-            || !self.shared.pending.borrow().is_empty()
-            || self.shared.layout_pending.get()
-        {
+        if self.unsettled() {
             Some(now)
         } else {
             let update = self
@@ -1463,26 +1475,25 @@ impl Runtime {
         if self.shared.closed.get() {
             return None;
         }
-        if !self.shared.tasks.borrow().is_empty()
-            || self.drag_needs_service()
-            || !self.shared.computations.borrow().is_empty()
-            || self.has_presentation_requests()
-            || !self.shared.command_requests.borrow().is_empty()
-            || !self.shared.requested_removals.borrow().is_empty()
-            || !self.shared.requested_moves.borrow().is_empty()
-            || !self.shared.requested_children.borrow().is_empty()
-            || !self.shared.requested_text_commands.borrow().is_empty()
-            || !self.shared.reveal_requests.borrow().is_empty()
-            || self.shared.has_deferred()
-            || self.shared.notifications_due()
-        {
-            return Some(self.now());
-        }
-        // A stretched component is prepared by whichever visible root flushes
-        // first; with every root hidden, nothing is due.
+        // Only a shown root's flush applies component requests, reveals and
+        // drags, and prepares a stretched component; with every root hidden
+        // they wait without being due.
         let presentable = std::iter::once(&self.window)
             .chain(self.parked_windows.values())
             .any(|window| window.shared.visible.get());
+        if !self.shared.tasks.borrow().is_empty()
+            || !self.shared.computations.borrow().is_empty()
+            || self.has_presentation_requests()
+            || !self.shared.command_requests.borrow().is_empty()
+            || self.shared.has_deferred()
+            || self.shared.notifications_due()
+            || (presentable
+                && (self.shared.component_requests_pending()
+                    || !self.shared.reveal_requests.borrow().is_empty()
+                    || self.drag_needs_service()))
+        {
+            return Some(self.now());
+        }
         std::iter::once(&self.window)
             .chain(self.parked_windows.values())
             .filter_map(|window| window.deadline(self.now()))
@@ -1530,13 +1541,16 @@ impl Runtime {
                     }
                 }
                 // With every root hidden no flush delivers the application's
-                // work, and a queued task or mailbox value would keep the
-                // application due forever: the service delivers deferred
-                // tasks, interval timers and mailbox values once. A task
+                // work, and a queued command, task or mailbox value would
+                // keep the application due forever: the service delivers
+                // deferred tasks, interval timers and mailbox values once,
+                // and the commands run after it, since a command flushes
+                // first and would take the service's error as its own. A task
                 // queued with `EventContext::defer_while_shown` whose widget
                 // is not shown is cancelled, as that method documents.
                 if !flushed {
                     self.service_application(now.max(self.now()))?;
+                    self.dispatch_queued_commands()?;
                 }
                 Ok(FlushReport {
                     components_updated: count,

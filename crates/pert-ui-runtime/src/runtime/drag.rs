@@ -419,6 +419,8 @@ impl Runtime {
             }
             PointerKind::Release(button) => {
                 self.window.buttons.remove(&button);
+                // The release a dismissing press waited for ends here.
+                self.window.dismissed_buttons.remove(&button);
             }
             _ => {}
         }

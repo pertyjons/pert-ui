@@ -15,6 +15,17 @@ history (this file at commit f5fde76).
   outside the viewport: `reveal`, a newly set active item and the End key now
   finish with measured line sizes.
 
+- Fixed work left behind by a flush: text commands requested while it refreshes
+  hover are delivered by the same flush, a command invoked by a timer no longer
+  makes the native window report a component failure, and requests that wait
+  for a shown window no longer keep `application_deadline` due while every
+  window is hidden. `flush_windows` then also finishes queued commands.
+
+- Fixed native input after a component failure or a focus change: held
+  modifiers, the IME state, the pointer position and a focus gain survive the
+  retry delay, a popup's dismissing press no longer swallows a later release,
+  and reactivating a window skips a control disabled meanwhile.
+
 - Added an animated tube scroller with a rippling reflection to the gallery
   Welcome page and a static title for reduced motion.
 

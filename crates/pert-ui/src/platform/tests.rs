@@ -308,3 +308,121 @@ fn only_a_surface_extent_limit_keeps_the_window_alive() {
         Err(AppError::Surface(_))
     ));
 }
+
+/// A focused text field in a window of its own, enabled for composition.
+fn composing_window() -> Result<(crate::Runtime, NativeState, crate::Signal<String>), AppError> {
+    let mut runtime = crate::noto_runtime();
+    runtime.set_viewport(crate::Viewport::new(200.0, 100.0, 1.0)?)?;
+    let text = runtime.signal(String::new());
+    let field = runtime.mount_tree(crate::Element::new(
+        "field",
+        crate::TextField::new(text.clone()),
+    ))?;
+    runtime.flush(Duration::ZERO)?;
+    runtime.focus(&field)?;
+    runtime.flush(Duration::ZERO)?;
+    let mut state = NativeState::new(runtime.primary_window());
+    state.ime.reconcile(&runtime);
+    Ok((runtime, state, text))
+}
+
+/// The window system enables the IME once per session, so an `Enabled` that
+/// arrives while the window backs off still admits the text that follows.
+#[test]
+fn an_ime_enabled_during_backoff_commits_text_after_it() -> Result<(), AppError> {
+    use winit::event::Ime;
+    let (mut runtime, mut state, text) = composing_window()?;
+    // The failure cancels the field's session, and the host starts a new one.
+    runtime.cancel_input()?;
+    assert!(state.ime.reconcile(&runtime));
+    state.note_undelivered(&runtime, &WindowEvent::Ime(Ime::Enabled));
+    let preedit = Ime::Preedit("a".into(), None);
+    state.note_undelivered(&runtime, &WindowEvent::Ime(preedit));
+    assert!(state.ime.composing, "key text stays with the IME");
+    state.ime.receive(&mut runtime, Ime::Commit("å".into()))?;
+    assert_eq!(text.get()?, "å");
+    // An event of a session the field has left changes nothing.
+    runtime.cancel_input()?;
+    state.note_undelivered(&runtime, &WindowEvent::Ime(Ime::Enabled));
+    let preedit = Ime::Preedit("stale".into(), None);
+    state.note_undelivered(&runtime, &WindowEvent::Ime(preedit));
+    assert!(!state.ime.composing);
+    state.ime.reconcile(&runtime);
+    state
+        .ime
+        .receive(&mut runtime, Ime::Commit("stale".into()))?;
+    assert_eq!(text.get()?, "å");
+    Ok(())
+}
+
+struct Hover(std::rc::Rc<std::cell::Cell<bool>>);
+impl crate::Component for Hover {
+    fn update(&mut self, _: &mut crate::UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn hover_changed(&mut self, _: &mut crate::EventContext, hovered: bool) {
+        self.0.set(hovered);
+    }
+}
+
+/// The pointer's place is followed through a backoff, so hover and cursor are
+/// right when the window recovers without waiting for another move.
+#[test]
+fn pointer_moves_during_backoff_reach_the_runtime_after_it() -> Result<(), AppError> {
+    let mut runtime = crate::noto_runtime();
+    runtime.set_viewport(crate::Viewport::new(200.0, 100.0, 1.0)?)?;
+    let hovered = std::rc::Rc::new(std::cell::Cell::new(false));
+    runtime.mount_tree(crate::Element::new("target", Hover(hovered.clone())))?;
+    runtime.flush(Duration::ZERO)?;
+    let mut state = NativeState::new(runtime.primary_window());
+    let device_id = winit::event::DeviceId::dummy();
+    let position = winit::dpi::PhysicalPosition::new(5.0, 5.0);
+    state.note_undelivered(
+        &runtime,
+        &WindowEvent::CursorMoved {
+            device_id,
+            position,
+        },
+    );
+    assert!(!hovered.get(), "nothing is delivered during the backoff");
+    state.motion.flush(&mut runtime)?;
+    assert!(hovered.get());
+    state.note_undelivered(&runtime, &WindowEvent::CursorLeft { device_id });
+    state.motion.flush(&mut runtime)?;
+    assert!(!hovered.get());
+    Ok(())
+}
+
+/// A gain whose leading flush failed is still a gain: the loss that follows
+/// releases focus and input.
+#[test]
+fn a_focus_gain_withheld_by_a_failure_still_ends_with_the_loss() -> Result<(), AppError> {
+    let (mut runtime, mut state, _) = composing_window()?;
+    state.note_undelivered(&runtime, &WindowEvent::Focused(true));
+    assert!(state.window_focused(&mut runtime, false, false)?);
+    assert_eq!(runtime.focused(), None);
+    Ok(())
+}
+
+/// The window system reports modifiers when they change, so the host states
+/// them again after a cancellation cleared them.
+#[test]
+fn input_events_restate_the_held_modifiers() -> Result<(), AppError> {
+    use winit::keyboard::ModifiersState;
+    let mut runtime = crate::noto_runtime();
+    // Before any report the runtime derives them from the held keys.
+    HeldModifiers::default().restate(&mut runtime)?;
+    runtime.key_input(crate::KeyCode::ShiftLeft, crate::KeyAction::Press)?;
+    assert!(runtime.keyboard().modifiers().shift);
+    let held = HeldModifiers::reported(ModifiersState::CONTROL.into());
+    held.restate(&mut runtime)?;
+    runtime.cancel_input()?;
+    assert!(!runtime.keyboard().modifiers().control);
+    held.restate(&mut runtime)?;
+    assert!(runtime.keyboard().modifiers().control);
+    assert!(reads_modifiers(&WindowEvent::ModifiersChanged(
+        ModifiersState::CONTROL.into()
+    )));
+    assert!(!reads_modifiers(&WindowEvent::Focused(false)));
+    Ok(())
+}

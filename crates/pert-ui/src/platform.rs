@@ -36,7 +36,7 @@ mod motion;
 pub(crate) mod presenter;
 mod schedule;
 mod windows;
-use schedule::{ComponentRecovery, DeviceRecovery, SurfaceRetries};
+use schedule::{ComponentRecovery, DeviceRecovery, SurfaceRetries, reselect, settled_scene};
 use windows::PendingClose;
 
 struct GpuEvent {
@@ -151,6 +151,9 @@ struct Runner {
     /// to retry, which `run` returns at exit as it returns a surviving
     /// window's. One is kept: selection among several is unspecified.
     retired_error: Option<AppError>,
+    /// The modifiers the window system last reported. It reports changes only,
+    /// while the runtime forgets them whenever it cancels input.
+    modifiers: HeldModifiers,
     #[cfg(test)]
     smoke: Option<Smoke>,
 }
@@ -182,6 +185,7 @@ impl Runner {
             generation: 0,
             error: None,
             retired_error: None,
+            modifiers: HeldModifiers::default(),
             #[cfg(test)]
             smoke: None,
         }
@@ -281,16 +285,6 @@ impl Runner {
         }
         Ok(())
     }
-    fn modifiers_changed(&mut self, modifiers: winit::event::Modifiers) -> Result<(), AppError> {
-        let modifiers = modifiers.state();
-        self.app.host.runtime.native_modifiers(crate::Modifiers {
-            shift: modifiers.shift_key(),
-            control: modifiers.control_key(),
-            alt: modifiers.alt_key(),
-            super_key: modifiers.super_key(),
-        })?;
-        Ok(())
-    }
     fn mouse_input(
         &mut self,
         state: ElementState,
@@ -332,6 +326,7 @@ impl Runner {
         }
     }
     fn pointer(&mut self, kind: crate::PointerKind) -> Result<(), AppError> {
+        self.flush_motion(self.modifiers)?;
         self.current.motion.send(&mut self.app.host.runtime, kind)?;
         Ok(())
     }
@@ -440,12 +435,7 @@ impl Runner {
         &mut self,
         position: winit::dpi::PhysicalPosition<f64>,
     ) -> Result<(), AppError> {
-        let scale = self.app.host.runtime.viewport().scale();
-        let Ok(point) = crate::Point::new((position.x / scale) as f32, (position.y / scale) as f32)
-        else {
-            return Ok(());
-        };
-        self.current.motion.queue_at_scale(point, scale);
+        self.current.pointer_moved(&self.app.host.runtime, position);
         Ok(())
     }
     /// Shows the runtime's cursor for the pointer's current hit region,
@@ -538,16 +528,23 @@ impl Runner {
         }
         if self.current.window_focused && self.current.restore_focus.is_some() {
             self.focus(true)?;
+            // Its flush may have retired this window, whose motion then
+            // belongs to no other.
+            if self.reselect_current()?.is_none() {
+                return Ok(());
+            }
         }
-        self.current.motion.flush(&mut self.app.host.runtime)?;
+        self.flush_motion(self.modifiers)?;
         // A callback in the flush may have selected another window, or
         // retired this one's root; another window's scene must not reach
         // this window's renderer. `about_to_wait` closes a retired window.
-        if !self.flush_current()? {
+        let now = self.start.elapsed();
+        let Some(scene) = settled_scene(&mut self.app.host.runtime, &self.current.root, now)?
+        else {
+            self.current.dirty = true;
             return Ok(());
-        }
+        };
         self.sync_cursor();
-        let scene = self.app.host.runtime.paint()?;
         if let (Some(renderer), Some(window)) = (&mut self.current.renderer, &self.current.window) {
             match renderer
                 .render(scene, || window.pre_present_notify())
@@ -647,6 +644,14 @@ impl Runner {
             self.app.host.runtime.complete_capture(&job, frame);
         }
     }
+    /// Delivers queued pointer motion with `modifiers`, which a cancellation
+    /// may have cleared in the runtime since.
+    fn flush_motion(&mut self, modifiers: HeldModifiers) -> Result<(), AppError> {
+        let runtime = &mut self.app.host.runtime;
+        modifiers.restate(runtime)?;
+        self.current.motion.flush(runtime)?;
+        Ok(())
+    }
     fn focus(&mut self, focused: bool) -> Result<(), AppError> {
         self.current.focus(&mut self.app.host.runtime, focused)
     }
@@ -735,6 +740,11 @@ impl ApplicationHandler<UserEvent> for Runner {
         }
     }
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // Motion queued before a change is delivered with the old modifiers.
+        let earlier_modifiers = self.modifiers;
+        if let WindowEvent::ModifiersChanged(modifiers) = &event {
+            self.modifiers = HeldModifiers::reported(*modifiers);
+        }
         match self.select_native(id) {
             Ok(true) => {}
             Ok(false) => return,
@@ -758,15 +768,19 @@ impl ApplicationHandler<UserEvent> for Runner {
                     | WindowEvent::RedrawRequested
             )
         {
+            self.current
+                .note_undelivered(&self.app.host.runtime, &event);
             return;
         }
         // Button, wheel and leave boundaries flush through `pointer` below.
         // Focus loss must release input before a failed pending update can exit.
         if flushes_motion_first(&event)
             && !backing_off
-            && let Err(error) = self.current.motion.flush(&mut self.app.host.runtime)
+            && let Err(error) = self.flush_motion(earlier_modifiers)
         {
-            self.fail(event_loop, error.into());
+            self.current
+                .note_undelivered(&self.app.host.runtime, &event);
+            self.fail(event_loop, error);
             return;
         }
         if matches!(
@@ -796,10 +810,19 @@ impl ApplicationHandler<UserEvent> for Runner {
                 Ok(None) if is_key_release(&event) => {}
                 Ok(None) => return,
                 Err(error) => {
+                    self.current
+                        .note_undelivered(&self.app.host.runtime, &event);
                     self.fail(event_loop, error);
                     return;
                 }
             }
+        }
+        if reads_modifiers(&event)
+            && !backing_off
+            && let Err(error) = self.modifiers.restate(&mut self.app.host.runtime)
+        {
+            self.fail(event_loop, error.into());
+            return;
         }
         let result = match event {
             WindowEvent::CloseRequested => {
@@ -814,7 +837,6 @@ impl ApplicationHandler<UserEvent> for Runner {
                 is_synthetic: false,
                 ..
             } => self.native_key(event),
-            WindowEvent::ModifiersChanged(modifiers) => self.modifiers_changed(modifiers),
             WindowEvent::Ime(event) => self.native_ime(event),
             WindowEvent::CursorMoved { position, .. } => self.cursor_moved(position),
             WindowEvent::CursorLeft { .. } => self.pointer(crate::PointerKind::Leave),
@@ -1030,6 +1052,9 @@ struct NativeState {
     recovery: SurfaceRetries,
     component_recovery: ComponentRecovery,
     restore_focus: Option<WidgetId>,
+    /// Whether `restore_focus` was focusable when it lost focus. A widget the
+    /// application focused although it is not gets its focus back anyway.
+    restore_requires_focusable: bool,
     ime: ime::NativeIme,
     ime_area: Option<(crate::Rect, f64)>,
     /// The cursor last shown, so an unchanged one is not set again.
@@ -1056,6 +1081,7 @@ impl NativeState {
             recovery: SurfaceRetries::default(),
             component_recovery: ComponentRecovery::default(),
             restore_focus: None,
+            restore_requires_focusable: false,
             ime: ime::NativeIme::default(),
             ime_area: None,
             cursor: None,
@@ -1137,13 +1163,54 @@ impl NativeState {
         runtime.set_window_visible(visible)?;
         Ok(())
     }
+    /// Queues a pointer position the window system reported.
+    fn pointer_moved(
+        &mut self,
+        runtime: &crate::Runtime,
+        position: winit::dpi::PhysicalPosition<f64>,
+    ) {
+        let scale = runtime.viewport().scale();
+        if let Ok(point) =
+            crate::Point::new((position.x / scale) as f32, (position.y / scale) as f32)
+        {
+            self.motion.queue_at_scale(point, scale);
+        }
+    }
+    /// Keeps the lasting state of an event a component failure withholds from
+    /// the runtime. The window system reports each of these once, so losing
+    /// one would leave the window wrong after recovery: where the pointer is,
+    /// whether the IME is enabled and whether the window has focus. Key,
+    /// button and text input is dropped, as the failure cancelled its context.
+    fn note_undelivered(&mut self, runtime: &crate::Runtime, event: &WindowEvent) {
+        match event {
+            WindowEvent::CursorMoved { position, .. } => self.pointer_moved(runtime, *position),
+            WindowEvent::CursorLeft { .. } => self.motion.queue_leave(),
+            WindowEvent::Ime(event) => self.ime.note(runtime, event),
+            // A redraw restores the remembered widget once the window has
+            // focus again.
+            WindowEvent::Focused(true) => self.window_focused = true,
+            _ => {}
+        }
+    }
     /// Releases this window's focus, remembering the focused widget, or
     /// restores the remembered widget; one that is no longer focusable here
     /// passes focus to the next focusable widget instead.
     fn focus(&mut self, runtime: &mut crate::Runtime, focused: bool) -> Result<(), AppError> {
         if focused {
+            // Whether the widget can take focus is known only once the changes
+            // made while the window was inactive or hidden have settled.
+            if self.restore_focus.is_some() {
+                runtime.flush(runtime.now())?;
+                if reselect(runtime, &self.root)?.is_none() {
+                    return Ok(());
+                }
+            }
             if let Some(id) = self.restore_focus.take() {
-                if runtime.window_of(&id).ok().as_ref() != Some(&self.root) {
+                // A widget disabled meanwhile takes no focus, which
+                // `Runtime::focus` would give it.
+                if runtime.window_of(&id).ok().as_ref() != Some(&self.root)
+                    || (self.restore_requires_focusable && !runtime.can_focus(&id)?)
+                {
                     runtime.focus_next(crate::FocusDirection::Forward)?;
                     return Ok(());
                 }
@@ -1160,6 +1227,7 @@ impl NativeState {
         } else {
             self.motion.discard();
             if let Some(id) = runtime.focused() {
+                self.restore_requires_focusable = runtime.can_focus(&id)?;
                 self.restore_focus = Some(id);
             }
             runtime.clear_focus();
@@ -1174,6 +1242,35 @@ impl NativeState {
         self.retry_at = None;
         self.surface_blocked = false;
     }
+}
+
+/// The modifiers the window system last reported, `None` before its first
+/// report, when the runtime derives them from the held keys.
+#[derive(Clone, Copy, Default)]
+struct HeldModifiers(Option<crate::Modifiers>);
+impl HeldModifiers {
+    fn reported(modifiers: winit::event::Modifiers) -> Self {
+        let modifiers = modifiers.state();
+        Self(Some(crate::Modifiers {
+            shift: modifiers.shift_key(),
+            control: modifiers.control_key(),
+            alt: modifiers.alt_key(),
+            super_key: modifiers.super_key(),
+        }))
+    }
+    fn restate(self, runtime: &mut crate::Runtime) -> Result<(), RuntimeError> {
+        self.0
+            .map_or(Ok(()), |modifiers| runtime.native_modifiers(modifiers))
+    }
+}
+
+/// Whether the runtime must know the held modifiers before `event`: it is a
+/// change of them, or a key. Pointer input restates them with its motion.
+fn reads_modifiers(event: &WindowEvent) -> bool {
+    matches!(
+        event,
+        WindowEvent::ModifiersChanged(_) | WindowEvent::KeyboardInput { .. }
+    )
 }
 
 /// Whether coalesced pointer motion is delivered before `event`, preserving

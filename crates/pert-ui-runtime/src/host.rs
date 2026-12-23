@@ -153,8 +153,9 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// Flushes eligible roots at a shared time, retaining the selected root.
     /// Only each root's pending components run; static roots do not rebuild.
     /// Returns the total update count and earliest application deadline.
-    /// When every root is hidden, it calls [`Self::service_application`]
-    /// instead, so a deferred task or mailbox value cannot keep
+    /// When every root is hidden, it calls [`Self::service_application`] and
+    /// then runs the queued commands instead, so a command, deferred task or
+    /// mailbox value cannot keep
     /// [`Self::application_deadline`] due without being delivered.
     ///
     /// # Errors
@@ -182,7 +183,10 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// Whether command admission is pending independently of visible render work.
     fn has_command_requests(&self) -> bool;
     /// Earliest eligible work across all roots, independent of selected/focused
-    /// window. Known hidden roots are excluded. Native hosts additionally account
+    /// window. Known hidden roots are excluded, and so are, while every root is
+    /// hidden, reveals and the requests components made of each other (moves,
+    /// removals, child descriptions and text commands), which the flush of a
+    /// shown root applies. Native hosts additionally account
     /// for OS redraw availability and recovery deadlines; reading never polls.
     fn application_deadline(&self) -> Option<Duration>;
     /// When [`Self::service_application`] next has work: the current
@@ -489,6 +493,10 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// Does not call `focus_lost`, save drafts or replay the failed event. Custom
     /// components must release held actions without activating application commands.
     /// Pending updates and diagnostic errors remain available for repair and retry.
+    /// The modifiers are cleared with the keys although the operating system may
+    /// still hold them, as [`Self::clear_focus`] does: a host whose window system
+    /// reports modifiers only when they change passes the last report to
+    /// [`Runtime::native_modifiers`] again before the next input.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;

@@ -71,7 +71,7 @@ withholds a redraw, `HostIntegration::service_application` delivers the same
 application work instead: deferred tasks, due interval ticks and mailbox
 values. The native `App` calls it on every event-loop turn after scheduling
 its windows, and `HostIntegration::flush_windows` when every root is hidden,
-so this work never waits for a window to be shown. A flush nested in a
+before it runs the queued commands, so this work never waits for a window to be shown. A flush nested in a
 deferred task delivers no further deferred tasks, and one nested in a mailbox
 handler no further mailbox values ([calling the runtime from
 callbacks](input-focus.md#calling-the-runtime-from-callbacks)).

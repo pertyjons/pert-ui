@@ -363,3 +363,112 @@ fn withheld_redraw_suspends_live_updates_until_compositor_resumes() -> Result<()
     assert!(runtime.next_deadline().is_some_and(|time| time > now));
     Ok(())
 }
+
+/// Invokes a command from a timer, `left` times in a row through the action.
+struct Invoker {
+    command: Rc<std::cell::RefCell<Option<crate::CommandId>>>,
+}
+impl Component for Invoker {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn timer_elapsed(&mut self, cx: &mut crate::EventContext) -> Result<(), RuntimeError> {
+        if let Some(command) = self.command.borrow().as_ref() {
+            let context = cx.command_context(crate::CommandSource::Programmatic);
+            let _receipt = cx.invoke_command(command, context)?;
+        }
+        Ok(())
+    }
+}
+
+/// A command invoked while a redraw flushes runs in the next flush, which the
+/// redraw makes before it paints instead of failing the window; one that never
+/// stops being invoked is still reported.
+#[test]
+fn a_redraw_runs_the_commands_its_flush_queued_before_it_paints() -> Result<(), AppError> {
+    let mut runtime = crate::noto_runtime();
+    runtime.set_viewport(crate::Viewport::new(100.0, 100.0, 1.0)?)?;
+    let command = Rc::new(std::cell::RefCell::new(None));
+    let id = runtime.mount_tree(crate::Element::new(
+        "invoker",
+        Invoker {
+            command: command.clone(),
+        },
+    ))?;
+    let (runs, repeat) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+    let (count, left, again, target) = (runs.clone(), repeat.clone(), command.clone(), id.clone());
+    *command.borrow_mut() = Some(runtime.register_command(
+        "Count",
+        crate::CommandScope::Application,
+        Vec::new(),
+        move |ui, context| {
+            count.set(count.get() + 1);
+            if left.get() > 0 {
+                left.set(left.get() - 1);
+                let command = again.borrow().clone().ok_or(RuntimeError::Unmounted)?;
+                let context = context.clone();
+                let _receipt = ui.event(&target, |cx| cx.invoke_command(&command, context))??;
+            }
+            Ok(())
+        },
+    )?);
+    runtime.flush(Duration::ZERO)?;
+    let root = runtime.primary_window();
+    let mut now = Duration::ZERO;
+    for (chained, ran) in [(0, 1), (3, 4)] {
+        runs.set(0);
+        repeat.set(chained);
+        runtime.event(&id, |cx| cx.set_timer(Duration::from_millis(1)))??;
+        now += Duration::from_millis(2);
+        assert!(settled_scene(&mut runtime, &root, now)?.is_some());
+        assert_eq!(runs.get(), ran);
+    }
+    repeat.set(u32::MAX);
+    runtime.event(&id, |cx| cx.set_timer(Duration::from_millis(1)))??;
+    now += Duration::from_millis(2);
+    assert!(matches!(
+        settled_scene(&mut runtime, &root, now),
+        Err(AppError::Drawing(crate::DrawError::PendingUpdates))
+    ));
+    Ok(())
+}
+
+/// Reactivation passes focus on from a widget disabled while the window was
+/// inactive, and gives it back to one that was focused without being focusable.
+#[test]
+fn reactivation_skips_a_widget_disabled_meanwhile() -> Result<(), AppError> {
+    let mut runtime = crate::noto_runtime();
+    runtime.set_viewport(crate::Viewport::new(320.0, 100.0, 1.0)?)?;
+    let enabled = runtime.signal(true);
+    let root = runtime.mount_tree(crate::Element::new(
+        "root",
+        crate::Column::new([
+            crate::Element::new(
+                "first",
+                crate::Button::new("First", |_| Ok(())).enabled(enabled.read_only()),
+            ),
+            crate::Element::new("second", crate::Button::new("Second", |_| Ok(()))),
+            crate::Element::new("label", crate::Label::new("Label")),
+        ]),
+    ))?;
+    runtime.flush(Duration::ZERO)?;
+    let find = |runtime: &crate::Runtime, key| {
+        runtime
+            .find(&root, &[key])
+            .map(|id| id.ok_or(RuntimeError::Unmounted))
+    };
+    let (first, second) = (find(&runtime, "first")??, find(&runtime, "second")??);
+    let label = find(&runtime, "label")??;
+    let mut state = NativeState::new(runtime.primary_window());
+    runtime.focus(&first)?;
+    state.focus(&mut runtime, false)?;
+    // Restoring settles the change first; no flush has seen it yet.
+    enabled.set(false)?;
+    state.focus(&mut runtime, true)?;
+    assert_eq!(runtime.focused(), Some(second));
+    runtime.focus(&label)?;
+    state.focus(&mut runtime, false)?;
+    state.focus(&mut runtime, true)?;
+    assert_eq!(runtime.focused(), Some(label));
+    Ok(())
+}

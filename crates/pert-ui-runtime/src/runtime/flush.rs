@@ -96,18 +96,10 @@ impl Runtime {
             || !self.shared.command_requests.borrow().is_empty()
             || !self.shared.reveal_requests.borrow().is_empty()
             || self.shared.has_deferred()
-            || !self.window.focus_errors.is_empty()
-            || self.window.surface_error.is_some()
-            || self.window.restore_focus
-            || self.window.shared.stack_hover_pending.get()
-            || !self.shared.requested_removals.borrow().is_empty()
-            || !self.shared.requested_moves.borrow().is_empty()
-            || !self.shared.requested_children.borrow().is_empty()
-            || !self.shared.requested_text_commands.borrow().is_empty()
-            || !self.window.shared.pending.borrow().is_empty()
-            || self.window.shared.layout_pending.get()
+            || self.window.unsettled()
+            || self.shared.component_requests_pending()
             || self.shared.inspection_pending()
-            || self.notifications_pending()
+            || self.shared.notifications_due()
         {
             return Some(self.shared.now.get());
         }
@@ -387,10 +379,10 @@ impl Runtime {
             self.apply_requested_focus()?;
             self.refresh_stack_hover(had_layout)?;
             self.service_drag()?;
-            // Ending a drag can request another hover/layout wave.
-            if self.window.shared.pending.borrow().is_empty()
-                && !self.window.shared.layout_pending.get()
-                && !self.window.shared.stack_hover_pending.get()
+            // Ending a drag can request another hover/layout wave, and the
+            // callbacks of the later steps can request what earlier ones apply.
+            if !self.window.shared.presentation_pending()
+                && !self.shared.component_requests_pending()
                 && self.shared.computations.borrow().is_empty()
             {
                 break;
@@ -401,18 +393,10 @@ impl Runtime {
 
     pub(super) fn notification_presentation_pending(&self) -> bool {
         self.geometry_pending()
-            || !self.window.shared.pending.borrow().is_empty()
-            || self.window.shared.layout_pending.get()
-            || !self.window.focus_errors.is_empty()
-            || self.window.surface_error.is_some()
-            || self.window.restore_focus
+            || self.window.unsettled()
             || self.window.shared.requested_focus.borrow().is_some()
-            || self.window.shared.stack_hover_pending.get()
             || !self.shared.computations.borrow().is_empty()
-            || !self.shared.requested_removals.borrow().is_empty()
-            || !self.shared.requested_moves.borrow().is_empty()
-            || !self.shared.requested_children.borrow().is_empty()
-            || !self.shared.requested_text_commands.borrow().is_empty()
+            || self.shared.component_requests_pending()
             || self.drag_needs_service_in_window()
     }
 

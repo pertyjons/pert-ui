@@ -13,4 +13,5 @@ pub(crate) fn noto_runtime() -> pert_ui_runtime::Runtime {
 
 mod diagnostics;
 mod parameter_delivery;
+mod pending_work;
 mod runtime;

@@ -54,13 +54,8 @@ impl Runtime {
         if !self.shared.command_requests.borrow().is_empty()
             || !self.window.focus_errors.is_empty()
             || self.window.restore_focus
-            || self.window.shared.stack_hover_pending.get()
-            || !self.shared.requested_removals.borrow().is_empty()
-            || !self.shared.requested_moves.borrow().is_empty()
-            || !self.shared.requested_children.borrow().is_empty()
-            || !self.shared.requested_text_commands.borrow().is_empty()
-            || !self.window.shared.pending.borrow().is_empty()
-            || self.window.shared.layout_pending.get()
+            || self.window.shared.presentation_pending()
+            || self.shared.component_requests_pending()
         {
             return Err(crate::DrawError::PendingUpdates);
         }
@@ -700,13 +695,8 @@ impl Runtime {
                 !capture.handle.is_cancelled() && capture.window == self.window.shared.serial
             })
             || self.window.restore_focus
-            || self.window.shared.stack_hover_pending.get()
-            || !self.shared.requested_removals.borrow().is_empty()
-            || !self.shared.requested_moves.borrow().is_empty()
-            || !self.shared.requested_children.borrow().is_empty()
-            || !self.shared.requested_text_commands.borrow().is_empty()
-            || self.window.shared.layout_pending.get()
-            || !self.window.shared.pending.borrow().is_empty()
+            || self.window.shared.presentation_pending()
+            || self.shared.component_requests_pending()
             || self.entries.values().any(|entry| {
                 Rc::ptr_eq(&entry.node.window(), &self.window.shared)
                     && entry.node.is_presented()

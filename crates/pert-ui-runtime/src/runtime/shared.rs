@@ -143,6 +143,14 @@ impl Shared {
             .write_text(text)
             .map_err(Into::into)
     }
+    /// Whether a component asked for a removal, move, child description or
+    /// text command that the next flush of a shown window applies.
+    pub(super) fn component_requests_pending(&self) -> bool {
+        !self.requested_removals.borrow().is_empty()
+            || !self.requested_moves.borrow().is_empty()
+            || !self.requested_children.borrow().is_empty()
+            || !self.requested_text_commands.borrow().is_empty()
+    }
     /// Marks every live window's composed scene stale, for a change that alters
     /// pixels without touching any component.
     pub(super) fn damage_scenes(&self) {

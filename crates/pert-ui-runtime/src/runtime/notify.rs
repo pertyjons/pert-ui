@@ -330,25 +330,11 @@ impl Shared {
 }
 
 impl Runtime {
-    /// Whether a mounted component in any visible window waits for delivery.
-    pub(super) fn notifications_pending(&self) -> bool {
-        let mut queue = self.shared.notifications.borrow_mut();
-        queue.retain(|request| {
-            request
-                .node
-                .upgrade()
-                .is_some_and(|node| node.mounted.get())
-        });
-        queue
-            .iter()
-            .filter_map(|request| request.node.upgrade())
-            .any(|node| node.window().visible.get())
-    }
     /// Settles any visible pending frontier before returning from input.
     /// Provenance distinguishes this dispatch from older and external requests;
     /// a failed unrelated request must not cancel the current gesture.
     pub(super) fn deliver_input_notifications(&mut self) -> Result<(), RuntimeError> {
-        if self.notifications_pending() {
+        if self.shared.notifications_due() {
             self.flush(self.shared.now.get())?;
         }
         Ok(())

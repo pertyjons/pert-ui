@@ -26,30 +26,43 @@ impl NativeIme {
     pub(super) fn wanted(&self) -> bool {
         self.target.is_some()
     }
-    pub(super) fn receive(&mut self, ui: &mut Runtime, event: Ime) -> Result<(), RuntimeError> {
-        ui.flush(ui.now())?;
-        // Never accept a commit using the previous recipient/session, even if
-        // redraw/about_to_wait has not yet reconciled platform state.
+    /// Follows the state an event reports without delivering its text. An
+    /// event of another recipient or session changes nothing: reconciling
+    /// starts that one over.
+    pub(super) fn note(&mut self, ui: &Runtime, event: &Ime) {
         if self.target.is_none() || self.target != Self::target(ui) {
-            return Ok(());
+            return;
         }
         match event {
             Ime::Enabled => self.enabled = true,
             Ime::Disabled => {
                 self.enabled = false;
                 self.composing = false;
-                ui.text_preedit(&TextPreedit::new("", None)?)?;
             }
+            // The IME composes whether or not its preedit can be shown, so key
+            // text stays with it until it commits.
+            Ime::Preedit(text, _) if self.enabled => self.composing = !text.is_empty(),
+            Ime::Commit(_) if self.enabled => self.composing = false,
+            _ => {}
+        }
+    }
+    pub(super) fn receive(&mut self, ui: &mut Runtime, event: Ime) -> Result<(), RuntimeError> {
+        let flushed = ui.flush(ui.now());
+        self.note(ui, &event);
+        flushed?;
+        // Never accept a commit using the previous recipient/session, even if
+        // redraw/about_to_wait has not yet reconciled platform state.
+        if self.target.is_none() || self.target != Self::target(ui) {
+            return Ok(());
+        }
+        match event {
+            Ime::Disabled => ui.text_preedit(&TextPreedit::new("", None)?)?,
             Ime::Preedit(text, cursor) if self.enabled => {
-                // The IME composes whether or not its preedit can be shown,
-                // so key text stays with it until it commits.
-                self.composing = !text.is_empty();
                 // winit reports the composition selection as a `(start, end)` pair.
                 let cursor = cursor.map(|(start, end)| start..end);
                 ui.text_preedit(&preedit(text, cursor)?)?;
             }
             Ime::Commit(text) if self.enabled => {
-                self.composing = false;
                 if let Some(text) = commit(&text) {
                     ui.text_input(&text)?;
                 }

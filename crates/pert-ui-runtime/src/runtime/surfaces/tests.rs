@@ -194,3 +194,19 @@ fn application_dialog_downgrade_releases_application_blocker() {
     assert_eq!(ui.window.surfaces[0].kind, SurfaceKind::ContextMenu);
     ui.focus(&opener).unwrap();
 }
+
+/// The release a dismissing press waits for never comes once input is
+/// cancelled or a drag has taken it, so the button's next release is its own.
+#[test]
+fn a_cancelled_or_dragged_release_does_not_swallow_the_next_one() {
+    use crate::{Point, PointerButton, PointerEvent, PointerKind};
+    let (mut ui, ..) = fixture(SurfaceKind::ContextMenu);
+    ui.window.dismissed_buttons.insert(PointerButton::Primary);
+    ui.cancel_input().unwrap();
+    assert!(ui.window.dismissed_buttons.is_empty());
+    ui.window.dismissed_buttons.insert(PointerButton::Secondary);
+    let release = PointerKind::Release(PointerButton::Secondary);
+    ui.drag_pointer(PointerEvent::new(Point::default(), release))
+        .unwrap();
+    assert!(ui.window.dismissed_buttons.is_empty());
+}

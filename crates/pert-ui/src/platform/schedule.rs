@@ -144,6 +144,61 @@ fn presentation_deadline(
     }
 }
 
+pub(super) fn reselect(
+    runtime: &mut crate::Runtime,
+    root: &crate::NativeWindowId,
+) -> Result<Option<bool>, AppError> {
+    if !runtime.contains_window(root) {
+        return Ok(None);
+    }
+    let changed = runtime.current_window() != *root;
+    if changed {
+        runtime.select_window(root)?;
+    }
+    Ok(Some(changed))
+}
+
+/// How many flushes one redraw makes before it paints. Work a flush queues for
+/// the next one, such as a command invoked by a timer, takes one more each.
+const REDRAW_FLUSHES: usize = 8;
+
+/// Flushes `root` until it can be painted and paints it. Another flush follows
+/// when a callback selected another window, whose flush may have left this
+/// one's updates pending, or when the flush queued work for the next. `None`
+/// when the root was retired or callbacks kept selecting another window.
+///
+/// # Errors
+/// Forwards the flush's, the selection's and the paint's errors;
+/// [`crate::DrawError::PendingUpdates`] when every flush queued more work.
+pub(super) fn settled_scene(
+    runtime: &mut crate::Runtime,
+    root: &crate::NativeWindowId,
+    now: Duration,
+) -> Result<Option<crate::DisplayList>, AppError> {
+    let mut remaining = REDRAW_FLUSHES;
+    loop {
+        remaining -= 1;
+        // The time stands still between the flushes, so a short timer is not
+        // due again in each; a callback may have flushed ahead of it.
+        runtime.flush(now.max(runtime.now()))?;
+        match reselect(runtime, root)? {
+            None => return Ok(None),
+            Some(true) if remaining == 0 => return Ok(None),
+            Some(true) => continue,
+            Some(false) => {}
+        }
+        match runtime.paint() {
+            // A component may return the same error without queued work.
+            Err(crate::DrawError::PendingUpdates)
+                if remaining > 0
+                    && runtime
+                        .next_deadline()
+                        .is_some_and(|time| time <= runtime.now()) => {}
+            scene => return Ok(Some(scene?)),
+        }
+    }
+}
+
 impl Runner {
     pub(super) fn recover_device(&mut self, message: String) -> Result<(), AppError> {
         self.device_recovery.device_lost(message)?;
@@ -189,35 +244,7 @@ impl Runner {
     /// # Errors
     /// Forwards the runtime's selection error.
     pub(super) fn reselect_current(&mut self) -> Result<Option<bool>, AppError> {
-        let runtime = &mut self.app.host.runtime;
-        if !runtime.contains_window(&self.current.root) {
-            return Ok(None);
-        }
-        let changed = runtime.current_window() != self.current.root;
-        if changed {
-            runtime.select_window(&self.current.root)?;
-        }
-        Ok(Some(changed))
-    }
-    /// Flushes the current window, flushing it again when a callback
-    /// selected another window, whose flush may have left this one's updates
-    /// pending. `false` when the root was retired or did not settle in two
-    /// attempts; the window then keeps its damage for a later turn.
-    ///
-    /// # Errors
-    /// Forwards the flush's and the selection's errors.
-    pub(super) fn flush_current(&mut self) -> Result<bool, AppError> {
-        for _ in 0..2 {
-            let now = self.runtime_now();
-            self.app.host.runtime.flush(now)?;
-            match self.reselect_current()? {
-                None => return Ok(false),
-                Some(false) => return Ok(true),
-                Some(true) => {}
-            }
-        }
-        self.current.dirty = true;
-        Ok(false)
+        reselect(&mut self.app.host.runtime, &self.current.root)
     }
     /// Admits queued commands and window requests, retires closed windows
     /// and schedules every remaining window, returning the earliest
@@ -329,9 +356,9 @@ impl Runner {
             // Coalesced motion is delivered once per turn while no redraw is
             // outstanding; during one, the redraw delivers it.
             if !self.current.redraw_pending
-                && let Err(error) = self.current.motion.flush(&mut self.app.host.runtime)
+                && let Err(error) = self.flush_motion(self.modifiers)
             {
-                return self.fail(event_loop, error.into());
+                return self.fail(event_loop, error);
             }
             let ready = updates_ready(
                 &self.app.host.runtime,
