@@ -27,6 +27,7 @@ mod library_label_sources;
 mod name_sources;
 mod placeholder_sources;
 mod progress;
+mod readable;
 mod scrollbar_emphasis;
 mod shadows;
 mod text_fitting;

@@ -197,6 +197,9 @@ impl Component for VirtualList {
         // within it, so a row that loses focus stops being pinned promptly.
         let _ = cx.focus_within();
         self.focused = cx.focused();
+        if let Some(column) = &self.marked_by {
+            self.outline = cx.read_paint(column)?.is_none();
+        }
         let items = cx.read(&self.items)?;
         let replaced = self.snapshot.as_ref() != Some(&items) || !self.rows_current;
         if let Some(range) = &mut self.ranges {
@@ -1193,16 +1196,13 @@ impl Component for VirtualList {
             && let Some((_, key)) = self.mounted.iter().find(|(mounted, _)| *mounted == index)
         {
             let slot = self.slot(index)?.intersection(Rect::from_size(size));
-            let multiple = self
-                .selection
-                .as_ref()
-                .is_some_and(|selection| selection.mode() == crate::SelectionMode::Multiple);
             if slot.is_empty() {
             } else if !self.selected.contains(key) {
                 painter.focus_ring(slot, Shape::RECTANGLE)?;
-            } else if multiple {
-                // Among several selected rows the fill cannot tell which one
-                // the keyboard acts on; one band in the row's text color can.
+            } else {
+                // The focused fill differs from the resting one mostly in hue
+                // and cannot tell which of several selected rows the keyboard
+                // acts on; one band in the row's text color shows both.
                 let width = Length::new(painter.metric(MetricRole::FocusWidth))?;
                 painter.stroke_shape(
                     slot,
@@ -1211,7 +1211,6 @@ impl Component for VirtualList {
                     painter.color(ColorRole::OnSelection),
                 )?;
             }
-            // A single selection's one selected row shows focus by its fill.
         }
         if let Some(ListDropMark::Into(index)) = self.mark {
             let slot = self.slot(index)?.intersection(Rect::from_size(size));

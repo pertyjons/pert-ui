@@ -7,6 +7,27 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- The focused, selected row of a single-selection list, tree or file browser gets
+  the `OnSelection` band that multiple selections already had, a focused table
+  marks its active row until a column is active, and an `InlineToggle` that is
+  on shows hover and press.
+- The gallery's Dracula, VS Code Light Modern and Classic Aqua themes keep
+  supporting, matched and status text readable on hovered and selected rows,
+  show the segments that are not chosen and the focus ring on pressed buttons,
+  and keep the same readability rules as the built-in palettes.
+- Added `Palette::from_base`, which makes a palette from an application's own
+  background, text and accent with guaranteed text contrasts, or returns
+  `PaletteError::LowContrast` below `Palette::MINIMUM_BASE_CONTRAST`. The gallery's
+  new Nord theme uses it. `Palette::mode` tells which mode a palette is for.
+- Added `Theme`, one value with both palettes, the surface recipes and every
+  density's measurements, and `ThemeManager::{theme, set_theme, update_theme,
+  theme_binding}` to read, replace, change and follow it in one step. The mode,
+  density and existing setters are unchanged. `Palette::with_color` and
+  `Palette::with_default_color` are now `const`.
+- Added `Theme::with_metric_in_all_densities`, which sets a measurement such as the
+  corner radius or a text size in every density at once.
+  The gallery's measurements page can copy one density's style to the others.
+
 - Made the look and API of the controls more consistent:
   - A read-only `MultiSelect`, and a read-only or disabled `SegmentedControl` or
     `InlineChoice`, take the outlined frame of an inactive `Select`.

@@ -72,6 +72,7 @@ disabled presentation.
 | [Light](control-matrix-light.png) | Built-in light (`light`) | The built-in light palette. |
 | [Violet](control-matrix-violet.png) | Violet (`violet`) | The dark palette made from the Violet seed color. |
 | [Dracula](control-matrix-dracula.png) | Dracula (`dracula`) | The Presets page's Dracula theme. |
+| [Nord](control-matrix-nord.png) | Nord (`nord`) | The Presets page's Nord theme, made from a background, a text and an accent color. |
 | [VS Code Light Modern](control-matrix-code.png) | VS Code Light Modern (`code`) | The Presets page's VS Code Light Modern theme. |
 | [Classic Aqua](control-matrix-aqua.png) | Classic Aqua (`aqua`) | The Presets page's Classic Aqua theme, with glossy buttons and title bars. |
 
@@ -124,12 +125,12 @@ magick -delay 300 -loop 0 amiga-scrollers.png welcome.png toolbar.png tool-windo
 The theme tour is rebuilt from the scale-2 captures in the same way:
 
 ```sh
-for theme in dark light violet dracula code aqua; do
+for theme in dark light violet dracula nord code aqua; do
   cargo run --locked -p pert-ui-gallery -- --screenshot --scale 2 --theme "$theme" \
     matrix window "docs/screenshots/control-matrix-$theme.png"
 done
 cd docs/screenshots
 magick -delay 250 -loop 0 control-matrix-dark.png control-matrix-light.png \
-  control-matrix-violet.png control-matrix-dracula.png control-matrix-code.png \
+  control-matrix-violet.png control-matrix-dracula.png control-matrix-nord.png control-matrix-code.png \
   control-matrix-aqua.png -strip -quality 90 -define webp:method=6 theme-tour.webp
 ```

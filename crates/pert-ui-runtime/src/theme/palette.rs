@@ -2,7 +2,7 @@
 
 use crate::{
     Color, OpaqueColor,
-    theme::{metrics::ThemeMode, seed},
+    theme::{base, metrics::ThemeMode, seed},
 };
 
 /// Semantic color token resolved by [`crate::Painter::color`].
@@ -96,7 +96,8 @@ pub enum ColorRole {
     /// Fill of an action control while it is pressed: buttons, inline toggles,
     /// stepper buttons, a chip's remove button and an activatable swatch's
     /// outline. Follows `Primary` by default, so a pressed control takes the
-    /// accent; override it when the accent is too close to `Button` for a press
+    /// accent; an inline toggle that is on already has it and shows a step away
+    /// from it while the two are equal. Override it when the accent is too close to `Button` for a press
     /// to show.
     ButtonPressed,
     /// Text and icons on `ButtonPressed`. Follows `OnPrimary` by default,
@@ -104,8 +105,8 @@ pub enum ColorRole {
     OnButtonPressed,
     /// Fill of the segments of a segmented choice that are not chosen.
     Tab,
-    /// Fill of the chosen segment of a segmented choice, of a pressed inline
-    /// toggle and of an expanded tool window's stripe button. A tab strip
+    /// Fill of the chosen segment of a segmented choice, of a read-only inline
+    /// toggle that is on and of an expanded tool window's stripe button. A tab strip
     /// uses neither fill: its selected title is outlined in `Divider` with a
     /// `Primary` accent.
     TabSelected,
@@ -122,17 +123,18 @@ pub enum ColorRole {
     Selection,
     /// Fill behind the selected rows of a list, a tree, a table or a file
     /// browser while it has keyboard focus, and behind the highlighted row
-    /// of a quick pick, which the keyboard acts on. The stronger fill is how
-    /// such a collection shows focus on a selected row, which gets no focus
-    /// ring. Built-in palettes give it more of the accent than `Selection`
-    /// at the same relative luminance, so content that is readable on one is
-    /// as readable on the other. The role does not follow `Selection`: a
+    /// of a quick pick, which the keyboard acts on. While focused, the
+    /// active selected row also gets an `OnSelection` band. A table with an
+    /// active column outlines that cell instead, focused or not. Built-in
+    /// palettes give it more of the accent than `Selection` at the same
+    /// relative luminance, so content that is readable on one is as readable
+    /// on the other. The role does not follow `Selection`: a
     /// custom palette that overrides `Selection` alone keeps the built-in
     /// or seeded accent here, so it normally overrides both.
     SelectionFocused,
     /// Text and icons on `Selection` and `SelectionFocused`. Follows
     /// `OnSurface` by default, so a selected row keeps the color of the rows
-    /// around it.
+    /// around it. Also the band around the active row or cell of a selection.
     OnSelection,
     /// Resting border of panels and floating surfaces, visible without
     /// selection or focus. Follows `Divider` by default; override it to frame
@@ -449,7 +451,8 @@ pub(crate) const COLOR_SOURCES: [Source; COLOR_ROLE_COUNT] = {
 ///
 /// A palette starts from one built-in mode's defaults, [`Palette::dark`] or
 /// [`Palette::light`], or from those defaults recolored from seed colors,
-/// [`Palette::from_seeds`], and stores an optional override per role. A role
+/// [`Palette::from_seeds`], or from colors solved around an application's own
+/// background, text and accent, [`Palette::from_base`], and stores an optional override per role. A role
 /// without an override resolves to its base value for that mode or, when it
 /// follows another role (see [`ColorRole::follows`]), to its source's current
 /// color.
@@ -460,7 +463,7 @@ pub(crate) const COLOR_SOURCES: [Source; COLOR_ROLE_COUNT] = {
 /// override of a source should still read well on the fills its followers are
 /// drawn on.
 ///
-/// Equality compares the starting mode, the seeds and the overrides, not the
+/// Equality compares the starting mode, the seeds or base colors and the overrides, not the
 /// resolved colors: a palette with an override equal to the default compares
 /// unequal to one without it, and so do palettes seeded from different colors
 /// that resolve alike.
@@ -487,16 +490,41 @@ pub(crate) const COLOR_SOURCES: [Source; COLOR_ROLE_COUNT] = {
 #[must_use]
 pub struct Palette {
     mode: ThemeMode,
-    seeds: Option<Seeds>,
+    generated: Option<Generated>,
     overrides: [Option<Color>; COLOR_ROLE_COUNT],
 }
-/// The seeds a palette was generated from and the base colors they gave.
+/// The colors a palette was generated from and the base values they gave.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Seeds {
-    primary: OpaqueColor,
-    secondary: Option<OpaqueColor>,
+struct Generated {
+    origin: Origin,
     colors: [Color; COLOR_ROLE_COUNT],
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Origin {
+    Seeds {
+        primary: OpaqueColor,
+        secondary: Option<OpaqueColor>,
+    },
+    Base {
+        background: OpaqueColor,
+        text: OpaqueColor,
+        accent: OpaqueColor,
+    },
+}
+
+/// Why [`Palette::from_base`] could not make a palette.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[non_exhaustive]
+pub enum PaletteError {
+    /// The text and the background have less contrast than
+    /// [`Palette::MINIMUM_BASE_CONTRAST`].
+    #[error(
+        "text and background need a contrast of at least {}:1",
+        Palette::MINIMUM_BASE_CONTRAST
+    )]
+    LowContrast,
+}
+
 impl Default for Palette {
     fn default() -> Self {
         Self::dark()
@@ -514,7 +542,7 @@ impl Palette {
     const fn built_in(mode: ThemeMode) -> Self {
         Self {
             mode,
-            seeds: None,
+            generated: None,
             overrides: [None; COLOR_ROLE_COUNT],
         }
     }
@@ -589,24 +617,103 @@ impl Palette {
     ) -> Self {
         Self {
             mode,
-            seeds: Some(Seeds {
-                primary,
-                secondary,
+            generated: Some(Generated {
+                origin: Origin::Seeds { primary, secondary },
                 colors: seed::generate(mode, primary, secondary),
             }),
             overrides: [None; COLOR_ROLE_COUNT],
         }
     }
+    /// The least contrast ratio of text against background that
+    /// [`Self::from_base`] accepts.
+    pub const MINIMUM_BASE_CONTRAST: f32 = base::MINIMUM_CONTRAST;
+
+    /// A palette around an application's own background, text and accent.
+    ///
+    /// The palette is dark when `text` is the lighter of the two, and light
+    /// otherwise; [`Self::mode`] tells which, for installing it. `Background` and `OnSurface`
+    /// are exactly the given colors. `Primary` is exactly `accent` where that
+    /// reaches 3:1 against `Surface`, and otherwise the nearest lightness of its hue
+    /// that does.
+    ///
+    /// Surfaces, buttons and other neutral roles take the background's hue;
+    /// selections, links, the focus ring and `Secondary` turn with the
+    /// accent, keeping their small built-in hue distances from it; status colors and `Highlight`
+    /// keep their built-in hues. The fills keep their built-in contrast steps
+    /// as far as the text leaves room for them.
+    ///
+    /// These minimum contrasts hold for every accepted base:
+    ///
+    /// - 4.5:1 for every fill with its `On…` role, and 6:1 for selected text;
+    /// - 4.5:1 for `Muted`, `Highlight`, `Error`, `Warning`, `Info` and `Success` on
+    ///   `Background`, `Surface`, `SurfaceHover`, `SurfaceContainer`, `Tab`, `Selection` and
+    ///   `SelectionFocused`, and for `Link` on `Background` and `Surface`;
+    /// - 3:1 for `Outline` and `Primary` on `Surface`, and for `FocusRing` on
+    ///   `Background`, `Surface` and `SurfaceContainer`.
+    ///
+    /// Fills also stay apart: selected text keeps 1.2:1 against `Surface` and
+    /// `SurfaceHover`, and a focus ring 1.5:1 against `Primary`.
+    ///
+    /// Contrast does not measure hue: a text or accent close to a status hue
+    /// resembles that status or `Highlight`. The result is an ordinary palette, as
+    /// from [`Self::from_seeds`]: overrides apply on top without being checked, and
+    /// [`Self::with_default_color`] returns to the generated value.
+    ///
+    /// Use [`Self::from_seeds`] to recolor the built-in look, and this to choose the
+    /// background and text yourself.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Color, ColorRole, OpaqueColor, Palette, PaletteError};
+    ///
+    /// let hex = |text| OpaqueColor::try_from(Color::from_hex(text).unwrap()).unwrap();
+    /// let nord = Palette::from_base(hex("#2e3440"), hex("#eceff4"), hex("#88c0d0"))?;
+    /// assert_eq!(nord.color(ColorRole::Background).to_hex(), "#2e3440");
+    /// assert_eq!(nord.color(ColorRole::Primary).to_hex(), "#88c0d0");
+    ///
+    /// // Gray text on gray leaves no room for hover and selection.
+    /// let faint = Palette::from_base(hex("#404040"), hex("#a0a0a0"), hex("#88c0d0"));
+    /// assert_eq!(faint, Err(PaletteError::LowContrast));
+    /// # Ok::<(), PaletteError>(())
+    /// ```
+    ///
+    /// # Errors
+    /// [`PaletteError::LowContrast`] when the text has less than
+    /// [`Self::MINIMUM_BASE_CONTRAST`] against the background.
+    pub fn from_base(
+        background: OpaqueColor,
+        text: OpaqueColor,
+        accent: OpaqueColor,
+    ) -> Result<Self, PaletteError> {
+        let colors = base::generate(background, text, accent).ok_or(PaletteError::LowContrast)?;
+        Ok(Self {
+            mode: base::mode(background, text),
+            generated: Some(Generated {
+                origin: Origin::Base {
+                    background,
+                    text,
+                    accent,
+                },
+                colors,
+            }),
+            overrides: [None; COLOR_ROLE_COUNT],
+        })
+    }
+    /// The mode this palette was made for, whose defaults it starts from. A
+    /// [`Self::from_base`] palette takes it from its two colors.
+    pub const fn mode(&self) -> ThemeMode {
+        self.mode
+    }
     /// Returns one role's straight-alpha linear color without tracking a dependency:
-    /// its override, otherwise its seeded or built-in value for this palette's
+    /// its override, otherwise its generated or built-in value for this palette's
     /// mode or the current color of the role it follows.
     pub const fn color(&self, role: ColorRole) -> Color {
         if let Some(color) = self.overrides[role as usize] {
             return color;
         }
         match COLOR_SOURCES[role as usize] {
-            Source::Own { dark, light } => match &self.seeds {
-                Some(seeds) => seeds.colors[role as usize],
+            Source::Own { dark, light } => match &self.generated {
+                Some(generated) => generated.colors[role as usize],
                 None => match self.mode {
                     ThemeMode::Dark => dark,
                     ThemeMode::Light => light,
@@ -619,14 +726,14 @@ impl Palette {
     /// Overrides one role, leaving every other override unchanged. The role keeps
     /// this color even when it follows another role whose color changes later,
     /// and roles that follow it take the new color.
-    pub fn with_color(mut self, role: ColorRole, color: Color) -> Self {
+    pub const fn with_color(mut self, role: ColorRole, color: Color) -> Self {
         self.overrides[role as usize] = Some(color);
         self
     }
     /// Removes one role's override: a role that follows another resumes
-    /// following it, and any other role returns to its seeded or built-in
+    /// following it, and any other role returns to its generated or built-in
     /// value for this palette's mode. A role without an override is unchanged.
-    pub fn with_default_color(mut self, role: ColorRole) -> Self {
+    pub const fn with_default_color(mut self, role: ColorRole) -> Self {
         self.overrides[role as usize] = None;
         self
     }

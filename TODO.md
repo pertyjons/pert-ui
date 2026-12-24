@@ -46,6 +46,23 @@ without instruction.
   `MetricRole::BorderWidth` thick, so a theme with border width 0 shows only the
   handles. Give both a minimum thickness, and check the other sliders alike.
 
+- [ ] 2026-12-24 `crates/pert-ui-widgets/src/controls` `Button`, `InlineToggle`,
+  `Checkbox` — State feedback: a control that becomes enabled while the pointer
+  rests on it keeps its resting look until the pointer moves, since it ignored
+  the move while disabled. Set the hover state from `UpdateContext::hovered`
+  when a control becomes interactive, and test it with a bound permission.
+- [ ] 2026-12-24 `crates/pert-ui-runtime/src/theme/palette.rs` `COLOR_SOURCES` —
+  Readability of the built-in palettes: in the dark one, `TextSelection` is only
+  1.06:1 against `SurfaceHover`, so selected text in a hovered field is marked by
+  hue alone, and a file browser's `Error` text on a selected row reaches only
+  3.4:1 (4.3:1 in the light palette). Adjust the values and add both pairs to
+  `assert_readable` in `crates/pert-ui/tests/presentation/readable.rs`.
+- [ ] 2026-12-24 `crates/pert-ui-widgets/src/controls/choice.rs` and `select` —
+  Readability: a closed grouped `Select` draws its group prefix in `Muted` on its
+  button fill, which under the pointer is `ButtonHover`: 3.2:1 in the built-in dark
+  palette, below 4.5:1 for text. Use the button's own foreground for the prefix
+  while hovered, or change the fills, and add the pair to `assert_readable`.
+
 ## Needs another platform
 
 Native evidence that cannot be produced on the development machine. Each

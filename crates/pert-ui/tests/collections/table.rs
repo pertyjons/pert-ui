@@ -885,6 +885,37 @@ fn the_active_cell_moves_with_the_arrows_and_scrolls_its_column_into_view() -> T
     );
     tap(&mut ui, KeyCode::Enter);
     assert_eq!(*activated.borrow(), [("r1".to_owned(), None)]);
+    // Without a column the selected row itself is outlined, while focused.
+    let theme = ui.theme();
+    let primary = Color::from_srgb8(0, 255, 255, 255);
+    theme.set_color(theme.mode()?, ColorRole::OnSelection, primary)?;
+    ui.flush(ui.now())?;
+    let header = ThemeMetrics::default().metric(MetricRole::ControlHeight);
+    let row = support::colored(&ui.paint()?, primary);
+    assert!(!row.is_empty());
+    assert!(
+        row.iter().all(|rect| rect.y() >= header + ROW - 0.01
+            && rect.y() + rect.height() <= header + 2.0 * ROW + 0.01),
+        "{row:?}"
+    );
+    let across = |rects: &[Rect]| {
+        let left = rects.iter().map(|r| r.x()).fold(f32::MAX, f32::min);
+        let right = rects.iter().map(|r| r.x() + r.width()).fold(0., f32::max);
+        right - left
+    };
+    let whole = across(&row);
+    // An active column narrows the mark to its cell, and clearing it on the
+    // same row brings the whole row's mark back.
+    let column = state.active_column().get()?;
+    tap(&mut ui, KeyCode::ArrowRight);
+    let cell = across(&support::colored(&ui.paint()?, primary));
+    assert!(0. < cell && cell < whole, "{cell} of {whole}");
+    state.set_active_column(column)?;
+    ui.flush(ui.now())?;
+    assert_eq!(support::colored(&ui.paint()?, primary), row);
+    Driver::new(&mut ui).clear_focus()?;
+    assert!(!support::uses(&ui.paint()?, primary));
+    ui.focus(&body)?;
 
     // Right enters the first column, then walks to the last and stops there.
     tap(&mut ui, KeyCode::ArrowRight);
@@ -913,10 +944,6 @@ fn the_active_cell_moves_with_the_arrows_and_scrolls_its_column_into_view() -> T
 
     // Exactly one cell is outlined: row r2, column d. Its row is selected,
     // so the outline is one band in the selection's text color.
-    let theme = ui.theme();
-    let primary = Color::from_srgb8(0, 255, 255, 255);
-    theme.set_color(theme.mode()?, ColorRole::OnSelection, primary)?;
-    ui.flush(ui.now())?;
     let outlined: Vec<Rect> = ui
         .paint()?
         .commands()
@@ -925,7 +952,6 @@ fn the_active_cell_moves_with_the_arrows_and_scrolls_its_column_into_view() -> T
         .filter_map(support::extent)
         .collect();
     assert!(!outlined.is_empty());
-    let header = ThemeMetrics::default().metric(MetricRole::ControlHeight);
     assert!(
         outlined.iter().all(|rect| rect.x() >= 100.0 - 0.01
             && rect.x() + rect.width() <= 250.0 + 0.01

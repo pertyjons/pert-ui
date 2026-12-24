@@ -538,12 +538,6 @@ impl<T: Clone> Signal<T> {
 }
 
 impl<T: PartialEq> Signal<T> {
-    pub(crate) fn publish_copy(&self, value: T)
-    where
-        T: Copy,
-    {
-        self.publish_trusted(value);
-    }
     /// Live revision publication may defer presentation-only readers behind clips.
     pub(crate) fn publish_presentation_copy(&self, value: T)
     where

@@ -320,6 +320,8 @@ returns to the mode or density where the change was made. A drag is one step.
 **Presets** shows ready-made themes as small previews; press one to try it. Each
 selects its own light or dark mode. The flat examples draw on the [Dracula palette](https://draculatheme.com/contribute)
 and [VS Code Light Modern](https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/light_modern.json).
+Nord takes its background, text and accent from the
+[Nord palette](https://www.nordtheme.com/docs/colors-and-palettes) and generates the rest.
 Classic Aqua uses a blue gloss inspired by early macOS. **Make a theme from one
 color** applies a seed to both palettes as you pick it.
 
@@ -561,8 +563,8 @@ addressable key path, or `key:KEY` for the one shown component with that key,
 found through inspection and scrolled into view when the page has only one.
 `--theme` installs a theme before the gallery mounts: `dark`, the built-in
 dark theme and the default; `light`, the built-in light theme; `violet`, the
-dark palette made from the Violet seed color; or `dracula`, `code` or `aqua`,
-the Presets page's Dracula, VS Code Light Modern and Classic Aqua themes. The printed line
+dark palette made from the Violet seed color; or `dracula`, `nord`, `code` or `aqua`,
+the Presets page's Dracula, Nord, VS Code Light Modern and Classic Aqua themes. The printed line
 names the captured region and whether it was clipped. An AI assistant or a
 script can use it to look at a page or a single component:
 

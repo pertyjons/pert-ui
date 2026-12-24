@@ -86,9 +86,9 @@ page stays on screen for three seconds.
 
 The Control matrix page in each of the gallery's themes: the built-in dark
 and light themes, a palette made from one violet color, and the Dracula,
-VS Code Light Modern and Classic Aqua presets.
+Nord, VS Code Light Modern and Classic Aqua presets.
 
-![The gallery's Control matrix page in six themes, one after another](docs/screenshots/theme-tour.webp)
+![The gallery's Control matrix page in seven themes, one after another](docs/screenshots/theme-tour.webp)
 
 Overlapping in-view windows can contain ordinary controls and nested tabs.
 

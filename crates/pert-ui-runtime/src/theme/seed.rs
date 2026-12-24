@@ -16,7 +16,7 @@ use crate::{
 
 /// How a role is generated from the seeds.
 #[derive(Clone, Copy, PartialEq)]
-enum Class {
+pub(super) enum Class {
     /// Takes the primary seed's hue rotation and full chroma factor.
     Accent,
     /// Takes the secondary seed's transform, or the primary one without it.
@@ -29,7 +29,7 @@ enum Class {
     Follower,
 }
 
-const fn class(role: ColorRole) -> Class {
+pub(super) const fn class(role: ColorRole) -> Class {
     use ColorRole::*;
     match role {
         Primary | FocusRing | PrimaryContainer | TextSelection | Link | TabSelected | Selection
@@ -93,9 +93,9 @@ fn try_generate(
     primary: OpaqueColor,
     secondary: Option<OpaqueColor>,
 ) -> [Option<Color>; COLOR_ROLE_COUNT] {
-    let primary = Transform::mapping(built_in(ColorRole::Primary, mode), primary);
+    let primary = Transform::mapping(built_in(ColorRole::Primary, mode), primary.into());
     let secondary = secondary.map_or(primary, |seed| {
-        Transform::mapping(built_in(ColorRole::Secondary, mode), seed)
+        Transform::mapping(built_in(ColorRole::Secondary, mode), seed.into())
     });
     let own = |role: ColorRole| {
         let color = built_in(role, mode);
@@ -113,7 +113,7 @@ fn try_generate(
 }
 
 /// The built-in value of a role with its own value, or of the role it follows.
-fn built_in(role: ColorRole, mode: ThemeMode) -> Color {
+pub(super) fn built_in(role: ColorRole, mode: ThemeMode) -> Color {
     match COLOR_SOURCES[role as usize] {
         Source::Own { dark, light } => match mode {
             ThemeMode::Dark => dark,
@@ -125,14 +125,14 @@ fn built_in(role: ColorRole, mode: ThemeMode) -> Color {
 
 /// The hue rotation and chroma factor that map a reference color onto a seed.
 #[derive(Clone, Copy)]
-struct Transform {
+pub(super) struct Transform {
     rotation: f64,
     chroma: f64,
 }
 impl Transform {
-    fn mapping(reference: Color, seed: OpaqueColor) -> Self {
+    pub(super) fn mapping(reference: Color, seed: Color) -> Self {
         let reference = Lch::of(reference);
-        let seed = Lch::of(Color::from(seed));
+        let seed = Lch::of(seed);
         Self {
             rotation: seed.hue - reference.hue,
             // A built-in reference is saturated; an achromatic one would
@@ -142,6 +142,14 @@ impl Transform {
             } else {
                 0.0
             },
+        }
+    }
+    /// The hue and chroma this gives a color; its lightness is kept.
+    pub(super) fn apply(self, color: Lch) -> Lch {
+        Lch {
+            chroma: color.chroma * self.chroma,
+            hue: color.hue + self.rotation,
+            ..color
         }
     }
 }
@@ -162,7 +170,7 @@ fn recolor(color: Color, transform: Transform, max_factor: f64) -> Option<Color>
 /// `target` that lies in the sRGB gamut. Luminance is not monotonic in
 /// lightness at every chroma outside the gamut, so each candidate is accepted
 /// only on its own result; chroma zero, a gray, is accepted for any target.
-fn solve(target: f64, chroma: f64, hue: f64) -> Option<[f64; 3]> {
+pub(super) fn solve(target: f64, chroma: f64, hue: f64) -> Option<[f64; 3]> {
     if let Some(rgb) = accept(target, chroma, hue) {
         return Some(rgb);
     }
@@ -211,19 +219,19 @@ fn accept(target: f64, chroma: f64, hue: f64) -> Option<[f64; 3]> {
 
 /// WCAG 2.x relative luminance of linear sRGB channels, as
 /// [`OpaqueColor::relative_luminance`] measures it.
-fn luminance([red, green, blue]: [f64; 3]) -> f64 {
+pub(super) fn luminance([red, green, blue]: [f64; 3]) -> f64 {
     0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
 /// An Oklch color: Oklab lightness, chroma and hue in radians.
 #[derive(Clone, Copy, Debug)]
-struct Lch {
+pub(super) struct Lch {
     lightness: f64,
-    chroma: f64,
-    hue: f64,
+    pub(super) chroma: f64,
+    pub(super) hue: f64,
 }
 impl Lch {
-    fn of(color: Color) -> Self {
+    pub(super) fn of(color: Color) -> Self {
         let [red, green, blue, _] = color.channels().map(f64::from);
         Self::from_linear([red, green, blue])
     }

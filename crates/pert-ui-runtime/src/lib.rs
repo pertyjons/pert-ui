@@ -180,7 +180,8 @@ pub use signal::{
     CombineInput, CombineInputs, DescribeContext, ReadSignal, ReceiptStatus, Signal, StateOwner,
 };
 pub use theme::metrics::{Density, MetricRole, Spacing, ThemeMetrics, ThemeMode};
-pub use theme::palette::{ColorRole, Palette};
+pub use theme::palette::{ColorRole, Palette, PaletteError};
+pub use theme::value::Theme;
 pub use tooling::diagnostics::{
     BorderInspection, BoxModelInspection, ComponentDetails, ComponentInspection, DebugMode,
     DebugOverlay, EventKind, EventRecord, EventStatus, InspectValue, InspectionSnapshot,

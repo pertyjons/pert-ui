@@ -7,24 +7,24 @@ Part of the [state, composition and interaction contracts](../contracts.md).
 A `Palette` is an owned value with a base and an optional override per
 `ColorRole`. The base is a built-in mode's defaults or, from
 `Palette::from_seeds`, those defaults recolored once at construction from seed
-colors. A role resolves to its override, otherwise its base value, and a role
+colors, or, from `Palette::from_base`, values solved once around given colors. A role resolves to its override, otherwise its base value, and a role
 that follows another (`ColorRole::follows`) takes its source's current color;
 following copies and never computes. An override is kept exactly, and
 `Palette::with_default_color` removes it: a follower resumes following its
 source's current color, which may itself be overridden, and any other role
-returns to its base value, the seeded value on a seeded palette and the
-built-in value otherwise.
+returns to its base value, the generated value on a palette from seeds or a
+base and the built-in value otherwise.
 
 Three fills mark a chosen item, by how long the mark lasts. `Primary` with
 `OnPrimary` marks the row a menu or a choice popup would act on, which moves
 with the pointer and the arrow keys. `Selection` marks selected rows in lists, trees,
 tables and file browsers, whose content keeps its own colors. While such a
 collection has keyboard focus its selected rows take `SelectionFocused`
-instead, which is how it shows focus on a selected row: only an active row
-that is not selected gets the focus ring. Where the fill cannot name the
-active item, one `OnSelection` band does: around the active row among the
-selected rows of a multiple selection, and around a table's active cell on a
-selected row. `SelectionFocused` with
+instead. The two fills have nearly the same luminance, so the fill alone does
+not show focus: the active row also gets one `OnSelection` band when it is
+selected and the focus ring when it is not. Once a column is
+active, a table outlines its active cell in the same two ways instead of its
+row, whether or not it has focus. `SelectionFocused` with
 `OnSelection` also marks the highlighted row of a quick pick, where match
 highlights stay readable. `TabSelected`
 with `OnTab` marks the chosen segment and an expanded tool window's stripe
@@ -37,11 +37,32 @@ Seeding keeps every generated role's built-in WCAG relative luminance and
 alpha, so the built-in luminance contrasts hold; it does not measure hue, and
 a seed near a status hue makes the accent resemble that status.
 
-Equality compares the base, including the seeds, and the overrides, not resolved
+`Palette::from_base` starts from an application's own background, text and
+accent instead. It measures levels, WCAG luminance plus 0.05, from `Surface`:
+fills keep their built-in quotient to it, the framed button fills share what
+the text leaves, the hover moves in where selected text needs the room, and each ink moves out until it reads on every fill it is
+drawn on. The only failure is too little contrast between text and background;
+`Palette::MINIMUM_BASE_CONTRAST` leaves room for every step. Background and text
+are kept exactly; the accent moves only when it would not stand out from
+`Surface`.
+
+Equality compares the base, including the seeds or base colors, and the overrides, not resolved
 colors. `ThemeManager` stores one palette per mode and repaints only the
 readers of roles whose resolved color changed; a changed resolved
 `Background` also marks every window's scene for presentation, since the
 scene carries it, even without a component that reads the role.
+
+### One theme value
+
+A `Theme` holds what an author sets: a palette and paint recipes per mode and
+metrics per density. What a person chooses stays outside it: the selected mode
+and density, fonts, icons, zoom and motion. `ThemeManager` stores one `Theme`,
+and every narrower setter changes a part of it, so all of them share the same
+comparison and invalidation. Replacing it publishes each observed binding at
+most once and invalidates only readers of values that differ in the active mode
+and density. `palette_binding` and `metrics_binding` report the active part;
+`theme_binding` reports every stored change. A `Theme` is not a persisted
+document.
 
 ### Theme paints
 

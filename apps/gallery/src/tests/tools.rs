@@ -5,6 +5,10 @@ use pert_ui::testing::*;
 #[cfg(debug_assertions)]
 use pert_ui::{DebugOverlay, ValidationCode};
 use pert_ui::{Palette, TextEditError, ThemeMode, Workspace};
+use readable::{assert_highlight_differs, assert_readable, contrast};
+
+#[path = "../../../../crates/pert-ui/tests/presentation/readable.rs"]
+mod readable;
 
 #[test]
 fn reset_sun_gradient_fill_follows_hover_and_keyboard_focus() {
@@ -252,7 +256,10 @@ fn gallery_seed_presets_seed_both_palettes_and_blue_restores_them() {
     open(&mut ui, &root, "theme-presets");
     ui.paint().unwrap();
     let red = find(&ui, &root, "seed-red");
+    let look = ui.theme().theme_binding().unwrap();
+    let revision = look.revision();
     click(&mut ui, &red);
+    assert_eq!(look.revision(), revision + 1, "both modes in one change");
     for (mode, built_in) in [
         (ThemeMode::Dark, Palette::dark()),
         (ThemeMode::Light, Palette::light()),
@@ -585,6 +592,64 @@ fn ready_made_themes_apply_across_pages_and_undo_returns_to_the_previous_one() {
         }
     );
     assert!(ui.validation_report().issues.is_empty());
+}
+
+/// The ready-made themes keep every rule the built-in palettes keep, and what
+/// their own rows, fields and focus ring need besides.
+#[test]
+fn ready_made_themes_keep_text_readable_and_fills_apart() {
+    use ColorRole::*;
+    for theme in crate::pages::tools::theme_studio::ready_made().unwrap() {
+        let ratio =
+            |a, b| contrast(theme.palette.color(a), theme.palette.color(b)).expect("opaque");
+        assert_readable(theme.name, &theme.palette).unwrap();
+        assert_highlight_differs(theme.name, &theme.palette);
+        for (over, under) in [
+            (Selection, Surface),
+            (SelectionFocused, Surface),
+            (Selection, SurfaceContainer),
+            (Button, Surface),
+            (ButtonHover, Button),
+            (TabSelected, Tab),
+        ] {
+            let ratio = ratio(over, under);
+            assert!(
+                ratio > 1.07,
+                "{} {over:?} on {under:?}: {ratio:.2}",
+                theme.name
+            );
+        }
+        // A pressed button and a toggle that is on have the accent as fill.
+        let ring = ratio(FocusRing, Primary);
+        assert!(ring >= 1.5, "{} ring on the accent: {ring:.2}", theme.name);
+        // The built-in palettes do not keep these; TODO.md records it.
+        if ["studio-dark", "studio-light"].contains(&theme.key) {
+            continue;
+        }
+        let marked = ratio(TextSelection, SurfaceHover);
+        assert!(
+            marked > 1.2,
+            "{} selected text in a hovered field: {marked:.2}",
+            theme.name
+        );
+        // File errors and the tracker's columns are status text on rows.
+        for ink in [Error, Warning, Success, Info, Muted] {
+            for fill in [
+                Background,
+                Surface,
+                SurfaceHover,
+                Selection,
+                SelectionFocused,
+            ] {
+                let ratio = ratio(ink, fill);
+                assert!(
+                    ratio >= 4.5,
+                    "{} {ink:?} on {fill:?}: {ratio:.2}",
+                    theme.name
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -1217,6 +1282,48 @@ fn measurements_edit_the_active_density_in_place_and_restore() {
     press(&mut ui, KeyCode::Enter);
     assert_eq!(current(MetricRole::MicroSize), 10.);
     assert!(text(&ui, "status")[0].starts_with("Micro size:"));
+}
+
+#[test]
+fn a_densitys_style_can_be_used_in_every_density_and_undone() {
+    use pert_ui::{Density, ThemeMetrics};
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-metrics");
+    let view = page(&ui, &root, "theme-metrics");
+    let theme = ui.theme();
+    use MetricRole::*;
+    let style = [
+        (CornerRadius, 9),
+        (BorderWidth, 3),
+        (FocusWidth, 4),
+        (BodySize, 15),
+        (HeadingSize, 20),
+        (MicroSize, 11),
+        (CaptionSize, 13),
+        (MonospaceSize, 16),
+    ];
+    let with = |metrics: ThemeMetrics, changes: &[(MetricRole, u16)]| {
+        changes.iter().fold(metrics, |metrics, &(role, px)| {
+            metrics.with_metric(role, px.into()).unwrap()
+        })
+    };
+    let compact = ThemeMetrics::for_density(Density::Compact);
+    let styled = with(with(compact, &style), &[(ItemGap, 9)]);
+    theme.set_metrics(Density::Compact, styled).unwrap();
+    theme.set_density(Density::Compact).unwrap();
+    settle(&mut ui);
+    let before = theme.theme().unwrap();
+    let share = find(&ui, &view, "share-style");
+    click(&mut ui, &share);
+    for density in [Density::Standard, Density::Comfortable] {
+        let metrics = theme.metrics(density).unwrap();
+        let expected = with(ThemeMetrics::for_density(density), &style);
+        assert_eq!(metrics, expected, "the gap keeps its own value");
+    }
+    assert_eq!(theme.metrics(Density::Compact).unwrap(), styled);
+    let undo = find(&ui, &view, "undo");
+    click(&mut ui, &undo);
+    assert_eq!(theme.theme().unwrap(), before);
 }
 
 #[test]

@@ -99,6 +99,30 @@ fill that marks state, such as the selected strip of a mixer; a change of the
 binding or of the theme repaints it without layout.
 The last literal/role builder wins. Existing [`Color`] constants stay fixed.
 
+## A complete theme
+
+A [`Theme`] holds both palettes, the surface recipes and every density's
+measurements in one value. [`ThemeManager::set_theme`] installs it in one step and
+keeps the mode and density the person chose; [`ThemeManager::update_theme`]
+changes several parts at once, and [`Theme::default`] is the built-in look.
+[`ThemeManager::theme_binding`] follows every edit, also of the mode and
+densities that are not shown.
+
+```rust
+use pert_ui::{Color, ColorRole, FontSource, Runtime, Theme, ThemeMode};
+
+let ui = Runtime::with_fonts(FontSource::none());
+let theme = ui.theme();
+let contrast = Theme::default()
+    .with_color(ThemeMode::Dark, ColorRole::Outline, Color::WHITE)
+    .with_color(ThemeMode::Light, ColorRole::Outline, Color::from_srgb8(0, 0, 0, 255));
+let previous = theme.theme()?;
+theme.set_theme(contrast)?;
+// Return to the earlier look, whatever it was.
+theme.set_theme(previous)?;
+# Ok::<(), pert_ui::RuntimeError>(())
+```
+
 ## Seed palettes
 
 [`Palette::from_seeds`] recolors a mode's built-in palette from a brand color,
@@ -141,6 +165,28 @@ seed does the same beside `Success`. Choose a seed away from the status hues,
 or override `Primary` or the status role. Without a secondary seed,
 `Secondary` keeps the built-in hue distance from the accent, and a gray seed
 makes both gray.
+
+## Your own background and text
+
+Seeds keep the built-in lightness of every color. When an application has its own
+background and text colors, [`Palette::from_base`] makes the rest from those two
+and an accent. The palette is dark or light by which of the two is lighter, and
+the text contrasts its documentation lists hold for every base it accepts. Text
+and background need [`Palette::MINIMUM_BASE_CONTRAST`]; below that it returns
+[`PaletteError`].
+
+```rust
+use pert_ui::{Color, FontSource, OpaqueColor, Palette, Runtime, ThemeMode};
+
+let color = |hex| -> Result<OpaqueColor, Box<dyn std::error::Error>> {
+    Ok(OpaqueColor::try_from(Color::from_hex(hex)?)?)
+};
+let paper = Palette::from_base(color("#fbf1c7")?, color("#3c3836")?, color("#af3a03")?)?;
+let ui = Runtime::with_fonts(FontSource::none());
+assert_eq!(paper.mode(), ThemeMode::Light);
+ui.theme().set_palette(paper.mode(), paper)?;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 Custom graphics adapters must clear to `DisplayList::background()` before drawing
 its commands. Custom hosts check
@@ -209,6 +255,21 @@ ui.mount_tree(Element::new("content",
 ui.flush(std::time::Duration::ZERO)?;
 ui.paint()?;
 # Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Each density stores every measurement, also those that do not vary with spacing.
+[`Theme::with_metric_in_all_densities`] sets one in all three, so a corner radius,
+a line width or a text size stays the same when the density changes:
+
+```rust
+use pert_ui::{FontSource, Length, MetricRole, Runtime};
+let ui = Runtime::with_fonts(FontSource::none());
+ui.theme().update_theme(|theme| {
+    Ok(theme
+        .with_metric_in_all_densities(MetricRole::CornerRadius, Length::from(8))?
+        .with_metric_in_all_densities(MetricRole::BodySize, Length::from(15))?)
+})?;
+# Ok::<(), pert_ui::RuntimeError>(())
 ```
 
 Custom components read [`MeasureContext::metric`] during layout or [`Painter::metric`]

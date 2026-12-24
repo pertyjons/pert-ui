@@ -39,7 +39,7 @@ Without a mode, opens the native component gallery. Modes:
                                    render PAGE (a page key, or - for the first)
                                    headlessly on the CPU at scale N (default 1)
                                    in theme NAME (dark, the default, light,
-                                   violet, dracula, code or aqua),
+                                   violet, dracula, nord, code or aqua),
                                    and write a PNG of TARGET: window,
                                    region:X,Y,W,H, path:A/B or key:KEY
   --help                           print this help";
@@ -149,7 +149,9 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
                         theme = take("a theme")?
                             .to_str()
                             .and_then(checks::screenshot::ScreenshotTheme::named)
-                            .ok_or("--theme accepts dark, light, violet, dracula, code or aqua")?;
+                            .ok_or(
+                                "--theme accepts dark, light, violet, dracula, nord, code or aqua",
+                            )?;
                         seen_theme = true;
                     } else {
                         break;

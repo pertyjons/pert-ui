@@ -1,4 +1,5 @@
 //! Public theme management, role dependencies and retained widget behavior.
+use super::readable::{assert_highlight_differs, assert_readable, contrast};
 use crate::support;
 use pert_ui::testing::{Driver, HostIntegration};
 use pert_ui::*;
@@ -231,6 +232,14 @@ impl Component for Lifecycle {
             self.0.set_mode(ThemeMode::Light),
             Err(RuntimeError::WriteDuringUpdate)
         );
+        assert_eq!(
+            self.0.set_theme(Theme::default()),
+            Err(RuntimeError::WriteDuringUpdate)
+        );
+        let refused = self
+            .0
+            .update_theme(|_| unreachable!("a refused update runs nothing"));
+        assert_eq!(refused, Err(RuntimeError::WriteDuringUpdate));
         Ok(())
     }
     fn measure(
@@ -242,6 +251,14 @@ impl Component for Lifecycle {
             self.0.set_mode(ThemeMode::Light),
             Err(RuntimeError::WriteDuringLayout)
         );
+        assert_eq!(
+            self.0.set_theme(Theme::default()),
+            Err(RuntimeError::WriteDuringLayout)
+        );
+        let refused = self
+            .0
+            .update_theme(|_| unreachable!("a refused update runs nothing"));
+        assert_eq!(refused, Err(RuntimeError::WriteDuringLayout));
         Ok(Size::from([20, 20]))
     }
     fn paint(&self, _: &mut Painter) -> std::result::Result<(), DrawError> {
@@ -249,6 +266,14 @@ impl Component for Lifecycle {
             self.0.set_mode(ThemeMode::Light),
             Err(RuntimeError::WriteDuringPaint)
         );
+        assert_eq!(
+            self.0.set_theme(Theme::default()),
+            Err(RuntimeError::WriteDuringPaint)
+        );
+        let refused = self
+            .0
+            .update_theme(|_| unreachable!("a refused update runs nothing"));
+        assert_eq!(refused, Err(RuntimeError::WriteDuringPaint));
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
@@ -256,6 +281,14 @@ impl Component for Lifecycle {
             self.0.set_mode(ThemeMode::Light),
             Err(RuntimeError::WriteDuringInspection)
         );
+        assert_eq!(
+            self.0.set_theme(Theme::default()),
+            Err(RuntimeError::WriteDuringInspection)
+        );
+        let refused = self
+            .0
+            .update_theme(|_| unreachable!("a refused update runs nothing"));
+        assert_eq!(refused, Err(RuntimeError::WriteDuringInspection));
         ComponentDetails::default()
     }
 }
@@ -369,158 +402,11 @@ fn scrollbars_follow_role_overrides_without_remeasuring_content() -> Result {
     Ok(())
 }
 
-/// The public WCAG measurement; every role this test compares is opaque in
-/// both built-in palettes, so a translucent one fails the test.
-fn contrast(a: Color, b: Color) -> std::result::Result<f32, TranslucentColorError> {
-    Ok(OpaqueColor::try_from(a)?.contrast_ratio(OpaqueColor::try_from(b)?))
-}
-
 #[test]
 fn built_in_palettes_keep_readable_foregrounds_and_visible_outlines() -> Result {
-    assert_readable("dark", &Palette::dark())?;
-    assert_readable("light", &Palette::light())
-}
-
-/// The readability every built-in and seeded palette keeps: text and
-/// supporting contrast pairs, container and selection separation, and a
-/// highlight that differs from body text in hue.
-fn assert_readable(mode: &str, palette: &Palette) -> Result {
-    use ColorRole::*;
-    let text = [
-        (Primary, OnPrimary),
-        (Secondary, OnSecondary),
-        (Error, OnError),
-        (Warning, OnWarning),
-        (Info, OnInfo),
-        (Success, OnSuccess),
-        (Background, OnSurface),
-        (Surface, OnSurface),
-        (SurfaceHover, OnSurface),
-        (Button, OnButton),
-        (ButtonHover, OnButton),
-        (ButtonPressed, OnButtonPressed),
-        (Tab, OnTab),
-        (TabSelected, OnTab),
-        (Selection, OnSelection),
-        (SelectionFocused, OnSelection),
-        (SurfaceContainer, OnSurfaceContainer),
-        (PrimaryContainer, OnPrimaryContainer),
-        (SecondaryContainer, OnSecondaryContainer),
-        (ErrorContainer, OnErrorContainer),
-        (WarningContainer, OnWarningContainer),
-        (InfoContainer, OnInfoContainer),
-        (SuccessContainer, OnSuccessContainer),
-        (TextSelection, OnTextSelection),
-        (Surface, Link),
-        (Background, Link),
-        (Surface, Highlight),
-        (SurfaceHover, Highlight),
-        (Background, Highlight),
-        // A quick pick marks matches on its highlighted row.
-        (Selection, Highlight),
-        (SelectionFocused, Highlight),
-        (Surface, Muted),
-        (Background, Muted),
-        (SurfaceHover, Muted),
-        (SurfaceContainer, Muted),
-        (Tab, Muted),
-        (SecondaryContainer, Muted),
-        (Background, Error),
-        (Surface, Error),
-        (SurfaceContainer, Error),
-        // A Field paints its warning message in Warning on these.
-        (Background, Warning),
-        (Surface, Warning),
-        (SurfaceContainer, Warning),
-    ];
-    // Only non-text component boundaries and focus indicators use the 3:1
-    // minimum. The focus ring's outer band borders the surroundings.
-    let supporting = [
-        (Surface, Outline),
-        (Surface, Primary),
-        (Surface, Error),
-        (Background, FocusRing),
-        (Surface, FocusRing),
-    ];
-    for (minimum, pairs) in [(4.5, &text[..]), (3.0, &supporting[..])] {
-        for (fill, foreground) in pairs {
-            let ratio = contrast(palette.color(*fill), palette.color(*foreground))?;
-            assert!(
-                ratio >= minimum,
-                "{mode} {foreground:?} on {fill:?}: {ratio:.2} < {minimum}"
-            );
-        }
-    }
-    assert!(
-        contrast(palette.color(SurfaceContainer), palette.color(Button))? > 1.2,
-        "{mode} static containers must not read as buttons"
-    );
-    assert!(
-        contrast(palette.color(SurfaceContainer), palette.color(Surface))? > 1.2,
-        "{mode} static containers must stand out from their panel"
-    );
-    // Whatever fill lies under the focus ring, one of its two bands differs
-    // from it, since the bands differ this much from each other.
-    let bands = contrast(palette.color(FocusRing), palette.color(FocusRingContrast))?;
-    assert!(bands >= 4.5, "{mode} focus ring bands: {bands:.2}");
-    // A hover is painted over panels, the window background and static
-    // containers, such as a floating title, and must show on each.
-    for under in [Surface, Background, SurfaceContainer] {
-        let ratio = contrast(palette.color(SurfaceHover), palette.color(under))?;
-        assert!(
-            ratio > 1.07,
-            "{mode} SurfaceHover must show on {under:?}: {ratio:.3}"
-        );
-    }
-    // A selection sits inside ordinary body text, so its foreground must stay
-    // close to the unselected text rather than merely clearing the text minimum.
-    assert!(
-        contrast(palette.color(TextSelection), palette.color(OnTextSelection))? >= 6.0,
-        "{mode} selected text must stay as readable as the text around it"
-    );
-    assert!(
-        contrast(palette.color(TextSelection), palette.color(Surface))? > 1.2,
-        "{mode} a selection must be visible against the field it sits in"
-    );
-    // A link stands beside ordinary text and must not read as it.
-    assert!(
-        contrast(palette.color(Link), palette.color(OnSurface))? > 1.5,
-        "{mode} link text must differ from body text"
-    );
-    // A highlight sits inside body text and differs from it in hue, which
-    // luminance contrast alone does not measure.
-    let [hr, hg, hb, _] = palette.color(Highlight).channels();
-    let [tr, tg, tb, _] = palette.color(OnSurface).channels();
-    assert!(
-        (hr - tr).abs().max((hg - tg).abs()).max((hb - tb).abs()) > 0.2,
-        "{mode} highlighted text must differ from body text"
-    );
-    // Scrollbar thumbs are translucent over Surface and Background; resting
-    // thumbs must remain visible and hovered thumbs clear 3:1 UI contrast.
-    let composite = |fg: Color, bg: Color| -> std::result::Result<Color, SceneError> {
-        let [fr, fg_, fb, fa] = fg.channels();
-        let [br, bg_, bb, _] = bg.channels();
-        Color::from_linear(
-            fr * fa + br * (1.0 - fa),
-            fg_ * fa + bg_ * (1.0 - fa),
-            fb * fa + bb * (1.0 - fa),
-            1.0,
-        )
-    };
-    for under in [Surface, Background] {
-        let bg = palette.color(under);
-        let rest = composite(palette.color(ScrollbarThumb), bg)?;
-        let hover = composite(palette.color(ScrollbarThumbHover), bg)?;
-        let rest_ratio = contrast(bg, rest)?;
-        let hover_ratio = contrast(bg, hover)?;
-        assert!(
-            rest_ratio >= 1.5,
-            "{mode} ScrollbarThumb over {under:?}: {rest_ratio:.2} < 1.5"
-        );
-        assert!(
-            hover_ratio >= 3.0,
-            "{mode} ScrollbarThumbHover over {under:?}: {hover_ratio:.2} < 3.0"
-        );
+    for (mode, palette) in [("dark", Palette::dark()), ("light", Palette::light())] {
+        assert_readable(mode, &palette)?;
+        assert_highlight_differs(mode, &palette);
     }
     Ok(())
 }
@@ -892,6 +778,165 @@ fn every_seeded_palette_keeps_the_built_in_readability() -> Result {
             }
         }
     }
+    Ok(())
+}
+
+/// Themes whose colors a first, stricter design could not place, and a sweep of
+/// backgrounds, texts and accents down to the smallest accepted contrast.
+#[test]
+fn every_palette_from_a_base_keeps_the_built_in_readability() -> Result {
+    use ColorRole::*;
+    let hex = |text: &str| -> std::result::Result<_, Box<dyn std::error::Error>> {
+        Ok(OpaqueColor::try_from(Color::from_hex(text)?)?)
+    };
+    let check = |name: &str, palette: &Palette| -> Result {
+        assert_readable(name, palette)?;
+        let ratio = |a, b| contrast(palette.color(a), palette.color(b));
+        for ink in [Error, Warning, Info, Success, Highlight, Muted] {
+            for fill in [
+                SurfaceHover,
+                SurfaceContainer,
+                Tab,
+                Selection,
+                SelectionFocused,
+            ] {
+                let ratio = ratio(ink, fill)?;
+                assert!(ratio >= 4.5, "{name} {ink:?} on {fill:?}: {ratio:.2}");
+            }
+        }
+        for (over, under) in [
+            (Selection, Surface),
+            (SelectionFocused, Surface),
+            (ButtonHover, Button),
+            (TabSelected, Tab),
+            (Button, Surface),
+        ] {
+            let ratio = ratio(over, under)?;
+            assert!(ratio > 1.07, "{name} {over:?} on {under:?}: {ratio:.3}");
+        }
+        let marked = ratio(TextSelection, SurfaceHover)?;
+        assert!(
+            marked > 1.2,
+            "{name} selected text in a hovered field: {marked:.2}"
+        );
+        assert!(
+            ratio(FocusRing, Primary)? >= 1.5,
+            "{name} ring on the accent"
+        );
+        Ok(())
+    };
+    for (name, background, text, accent) in [
+        ("Dracula", "#282a36", "#f8f8f2", "#bd93f9"),
+        ("Nord", "#2e3440", "#eceff4", "#88c0d0"),
+        ("Gruvbox dark", "#282828", "#ebdbb2", "#fe8019"),
+        ("Gruvbox light", "#fbf1c7", "#3c3836", "#af3a03"),
+        ("Solarized dark", "#002b36", "#fdf6e3", "#268bd2"),
+        ("Tailwind blue", "#282a36", "#f8f8f2", "#2563eb"),
+        ("Amber on white", "#ffffff", "#000000", "#f59e0b"),
+        ("VS Code Light", "#ffffff", "#3b3b3b", "#005fb8"),
+        ("Gray", "#404040", "#ffffff", "#808080"),
+        ("Black", "#000000", "#ffffff", "#ffffff"),
+        ("White", "#ffffff", "#000000", "#ffffff"),
+    ] {
+        let [ground, ink, brand] = [hex(background)?, hex(text)?, hex(accent)?];
+        let palette = Palette::from_base(ground, ink, brand)?;
+        assert_eq!(palette.color(Background), ground.into(), "{name}");
+        assert_eq!(palette.color(OnSurface), ink.into(), "{name}");
+        check(name, &palette)?;
+    }
+    let gray = |level: u8| OpaqueColor::try_from(Color::from_srgb8(level, level, level, 255));
+    let base = |ground: OpaqueColor, ink, accent: OpaqueColor| -> Result {
+        let palette = Palette::from_base(ground, ink, accent)?;
+        let name = format!("{ground:?} {ink:?} {accent:?}");
+        check(&name, &palette)?;
+        // The accent is kept wherever it stands out from the surface.
+        let surface = OpaqueColor::try_from(palette.color(Surface))?;
+        let lighter = accent.relative_luminance() > surface.relative_luminance();
+        let clear =
+            lighter == (palette.mode() == ThemeMode::Dark) && accent.contrast_ratio(surface) >= 3.0;
+        assert_eq!(palette.color(Primary) == accent.into(), clear, "{name}");
+        Ok(())
+    };
+    // Accents on either side of 3:1 by the last bit of an `f32`.
+    let linear = |r, g, b| -> std::result::Result<_, Box<dyn std::error::Error>> {
+        Ok(OpaqueColor::try_from(Color::from_linear(r, g, b, 1.0)?)?)
+    };
+    let edge = 0.133_333_37;
+    for (ground, accent) in [
+        (0.5, linear(0.677_985_97, 0.001, 0.0)?),
+        (1.0, linear(0.3, 0.3, 0.3)?),
+        (0.467_478_9, linear(edge, 0.133_333_39, edge)?),
+    ] {
+        base(linear(ground, ground, ground)?, gray(0)?, accent)?;
+    }
+    let vivid = ["#ff0000", "#00ff00", "#0000ff"].map(hex);
+    let vivid = vivid
+        .into_iter()
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut limits = 0;
+    let tints = [[0, 0, 0], [60, 0, 0], [0, 0, 233], [0, 80, 90]];
+    for (level, tint) in (0..=255_u8)
+        .step_by(5)
+        .flat_map(|level| tints.map(|tint| (level, tint)))
+    {
+        let [r, g, b] = tint.map(|add: u8| add.max(level));
+        let ground = OpaqueColor::try_from(Color::from_srgb8(r, g, b, 255))?;
+        // The accepted text closest to the limit, on each side, and the first
+        // one refused.
+        let enough = |ink: &u8| -> bool {
+            gray(*ink).is_ok_and(|ink| ground.contrast_ratio(ink) >= Palette::MINIMUM_BASE_CONTRAST)
+        };
+        let refused = |ink: Option<u8>| -> Result {
+            if let Some(ink) = ink {
+                let palette = Palette::from_base(ground, gray(ink)?, vivid[0]);
+                assert_eq!(palette, Err(PaletteError::LowContrast));
+            }
+            Ok(())
+        };
+        let light = (0..=255).find(|ink| *ink > level && enough(ink));
+        let dark = (0..=255).rev().find(|ink| *ink < level && enough(ink));
+        refused(light.and_then(|ink| ink.checked_sub(1)))?;
+        refused(dark.and_then(|ink| ink.checked_add(1)))?;
+        for ink in [light, dark].into_iter().flatten() {
+            limits += 1;
+            for accent in (0..=255).step_by(15) {
+                base(ground, gray(ink)?, gray(accent)?)?;
+            }
+            for accent in &vivid {
+                base(ground, gray(ink)?, *accent)?;
+            }
+        }
+        // And the most contrast there is.
+        for ink in [0, 255].into_iter().filter(enough) {
+            base(ground, gray(ink)?, vivid[2])?;
+        }
+    }
+    assert!(limits > 50, "{limits}");
+    Ok(())
+}
+
+#[test]
+fn a_palette_from_a_base_returns_to_its_generated_colors() -> Result {
+    let hex = |text: &str| -> std::result::Result<_, Box<dyn std::error::Error>> {
+        Ok(OpaqueColor::try_from(Color::from_hex(text)?)?)
+    };
+    let palette = |accent| -> std::result::Result<_, Box<dyn std::error::Error>> {
+        Ok(Palette::from_base(
+            hex("#2e3440")?,
+            hex("#eceff4")?,
+            hex(accent)?,
+        )?)
+    };
+    let nord = palette("#88c0d0")?;
+    let own = nord.with_color(ColorRole::Surface, Color::BACKGROUND);
+    assert_ne!(own, nord);
+    assert_eq!(own.with_default_color(ColorRole::Surface), nord);
+    assert_ne!(
+        nord.color(ColorRole::Surface),
+        Palette::dark().color(ColorRole::Surface)
+    );
+    assert_ne!(nord, palette("#a3be8c")?);
+    assert_eq!(nord.mode(), ThemeMode::Dark);
     Ok(())
 }
 
@@ -1331,6 +1376,222 @@ fn metrics_observer_tracks_active_profile_only() -> Result {
     assert_eq!(snapshot.get()?, edited);
     theme.set_metrics(Density::Compact, before)?;
     assert_eq!(snapshot.get()?, before);
+    Ok(())
+}
+
+fn sized(role: MetricRole, pixels: u16) -> std::result::Result<ThemeMetrics, GeometryError> {
+    ThemeMetrics::for_density(Density::Standard).with_metric(role, pixels.into())
+}
+
+#[test]
+fn a_theme_holds_what_the_narrow_setters_store() -> Result {
+    let ui = crate::support::noto_runtime();
+    let theme = ui.theme();
+    assert_eq!(theme.theme()?, Theme::default());
+    let (dark, light) = (ThemeMode::Dark, ThemeMode::Light);
+    let gloss = ThemePaint::solid(ColorRole::Secondary);
+    let metrics = sized(MetricRole::CornerRadius, 9)?;
+    theme.set_color(light, ColorRole::Primary, Color::ACCENT)?;
+    theme.set_group_paint(dark, PaintGroup::PanelSurface, gloss.clone())?;
+    theme.set_paint(light, PaintRole::ButtonFrame, gloss.clone())?;
+    theme.set_metrics(Density::Comfortable, metrics)?;
+    let expected = Theme::default()
+        .with_color(light, ColorRole::Primary, Color::ACCENT)
+        .with_group_paint(dark, PaintGroup::PanelSurface, gloss.clone())
+        .with_paint(light, PaintRole::ButtonFrame, gloss.clone())
+        .with_metrics(Density::Comfortable, metrics);
+    assert_eq!(theme.theme()?, expected);
+    assert_eq!(
+        expected.group_paint_override(dark, PaintGroup::PanelSurface),
+        Some(&gloss)
+    );
+    assert_eq!(expected.paint_override(dark, PaintRole::ButtonFrame), None);
+
+    // The mode and density a person chose stay when the look is replaced.
+    theme.set_mode(light)?;
+    theme.set_density(Density::Comfortable)?;
+    assert!(theme.set_theme(Theme::default())?);
+    assert!(!theme.set_theme(Theme::default())?);
+    assert_eq!(theme.mode()?, light);
+    assert_eq!(theme.density()?, Density::Comfortable);
+    assert_eq!(theme.palette(light)?, Palette::light());
+    assert_eq!(
+        theme.group_paint_override(dark, PaintGroup::PanelSurface)?,
+        None
+    );
+    assert_eq!(
+        theme.metrics(Density::Comfortable)?,
+        ThemeMetrics::for_density(Density::Comfortable)
+    );
+    // Removing recipes leaves the palette, and equals never having set them.
+    assert_eq!(
+        expected
+            .clone()
+            .with_default_group_paint(dark, PaintGroup::PanelSurface)
+            .with_default_paint(light, PaintRole::ButtonFrame)
+            .with_metrics(
+                Density::Comfortable,
+                ThemeMetrics::for_density(Density::Comfortable)
+            ),
+        Theme::default().with_color(light, ColorRole::Primary, Color::ACCENT)
+    );
+    let cleared = expected
+        .with_default_paints(light)
+        .with_default_color(light, ColorRole::Primary);
+    assert_eq!(cleared.paint_override(light, PaintRole::ButtonFrame), None);
+    assert_eq!(cleared.palette(light), Palette::light());
+    Ok(())
+}
+
+#[test]
+fn replacing_a_theme_repaints_only_the_readers_of_active_differences() -> Result {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(100., 100., 1.)?)?;
+    let error = mount(&mut ui, "error", ColorRole::Error, false);
+    let success = mount(&mut ui, "success", ColorRole::Success, false);
+    draw(&mut ui);
+    let theme = ui.theme();
+    let count = |ui: &mut Runtime, next: Theme| {
+        let before = (error.2.get(), success.2.get());
+        theme.set_theme(next).unwrap();
+        let wants = ui.needs_paint();
+        draw(ui);
+        (error.2.get() - before.0, success.2.get() - before.1, wants)
+    };
+    let look = Theme::default().with_color(ThemeMode::Dark, ColorRole::Error, Color::ACCENT);
+    assert_eq!(count(&mut ui, look.clone()), (1, 0, true));
+    // The other mode, and densities that are not selected, schedule nothing.
+    let look = look
+        .with_color(ThemeMode::Light, ColorRole::Success, Color::ACCENT)
+        .with_metrics(Density::Compact, sized(MetricRole::ItemGap, 99)?);
+    assert_eq!(count(&mut ui, look.clone()), (0, 0, false));
+    // The window's background is in no component's hands.
+    let look = look.with_color(ThemeMode::Dark, ColorRole::Background, Color::ACCENT);
+    assert_eq!(count(&mut ui, look), (0, 0, true));
+    assert_eq!(ui.paint()?.background(), Color::ACCENT);
+    Ok(())
+}
+
+#[test]
+fn a_style_measurement_reaches_every_density_and_can_still_differ() -> Result {
+    let densities = [Density::Compact, Density::Standard, Density::Comfortable];
+    let look = Theme::default().with_metric_in_all_densities(MetricRole::CornerRadius, 9.into())?;
+    for density in densities {
+        let expected =
+            ThemeMetrics::for_density(density).with_metric(MetricRole::CornerRadius, 9.into())?;
+        assert_eq!(look.metrics(density), expected, "{density:?}");
+    }
+    let compact = ThemeMetrics::for_density(Density::Compact);
+    let look = look.with_metrics(Density::Compact, compact);
+    assert_eq!(look.metrics(Density::Compact), compact);
+    assert_eq!(
+        look.metrics(Density::Comfortable)
+            .metric(MetricRole::CornerRadius),
+        9.
+    );
+    assert_eq!(
+        look.with_metric_in_all_densities(MetricRole::BodySize, 0.into()),
+        Err(GeometryError::Empty)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_new_theme_ends_a_press_only_when_it_moves_the_layout() -> Result {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(200., 100., 1.)?)?;
+    let clicks = Rc::new(Cell::new(0));
+    let counted = clicks.clone();
+    let button = ui.mount_tree(Element::new(
+        "button",
+        Button::new("Save", move |_| {
+            counted.set(counted.get() + 1);
+            Ok(())
+        }),
+    ))?;
+    draw(&mut ui);
+    let center = ui.bounds(&button)?.ok_or("laid out")?.center();
+    let click = |ui: &mut Runtime, look: Theme| {
+        support::pointer_at(ui, center, PointerKind::Press(PointerButton::Primary));
+        ui.theme().set_theme(look).unwrap();
+        draw(ui);
+        support::pointer_at(ui, center, PointerKind::Release(PointerButton::Primary));
+        clicks.replace(0)
+    };
+    let look = Theme::default()
+        .with_color(ThemeMode::Dark, ColorRole::Button, Color::ACCENT)
+        .with_metric_in_all_densities(MetricRole::ItemGap, 40.into())?;
+    assert_eq!(click(&mut ui, look.clone()), 1, "colors keep the press");
+    let taller = look.with_metric_in_all_densities(MetricRole::ControlHeight, 50.into())?;
+    assert_eq!(click(&mut ui, taller), 0, "new sizes end it");
+    Ok(())
+}
+
+#[test]
+fn a_theme_update_is_one_change_or_none() -> Result {
+    let ui = crate::support::noto_runtime();
+    let theme = ui.theme();
+    let (whole, palette, metrics) = (
+        theme.theme_binding()?,
+        theme.palette_binding()?,
+        theme.metrics_binding()?,
+    );
+    let revision = whole.revision();
+    // Choosing a mode or density, or changing nothing, is no change of the theme.
+    theme.set_mode(ThemeMode::Light)?;
+    theme.set_mode(ThemeMode::Dark)?;
+    theme.set_density(Density::Compact)?;
+    theme.set_density(Density::Standard)?;
+    assert!(!theme.update_theme(Ok)?);
+    assert_eq!(whole.revision(), revision);
+    let changed = theme.update_theme(|theme| {
+        Ok(theme
+            .with_color(ThemeMode::Dark, ColorRole::Error, Color::ACCENT)
+            .with_color(ThemeMode::Light, ColorRole::Error, Color::ACCENT)
+            .with_metrics(Density::Standard, sized(MetricRole::ItemGap, 20)?))
+    })?;
+    assert!(changed);
+    assert_eq!(whole.revision(), revision + 1);
+    assert_eq!(whole.get()?, theme.theme()?);
+    assert_eq!(palette.get()?.color(ColorRole::Error), Color::ACCENT);
+    assert_eq!(metrics.get()?.metric(MetricRole::ItemGap), 20.);
+
+    // The binding follows edits that the active-only bindings do not report.
+    let active = (palette.revision(), metrics.revision());
+    theme.set_metrics(Density::Compact, sized(MetricRole::ItemGap, 1)?)?;
+    assert_eq!((palette.revision(), metrics.revision()), active);
+    assert_eq!(
+        whole
+            .get()?
+            .metrics(Density::Compact)
+            .metric(MetricRole::ItemGap),
+        1.
+    );
+    assert_eq!(metrics.get()?.metric(MetricRole::ItemGap), 20.);
+    let before = theme.theme()?;
+    let failed = theme.update_theme(|theme| {
+        let _ = theme.with_color(ThemeMode::Dark, ColorRole::Error, Color::WHITE);
+        Err(GeometryError::Empty.into())
+    });
+    assert_eq!(failed, Err(GeometryError::Empty.into()));
+    assert_eq!(theme.theme()?, before);
+    // What the closure writes past its copy is its own change.
+    let inner = theme.clone();
+    let failed = theme.update_theme(|_| {
+        inner.set_color(ThemeMode::Light, ColorRole::Error, Color::WHITE)?;
+        Err(GeometryError::Empty.into())
+    });
+    assert!(failed.is_err());
+    let own = before.with_color(ThemeMode::Light, ColorRole::Error, Color::WHITE);
+    assert_eq!(theme.theme()?, own);
+    drop(ui);
+    let mut ran = false;
+    let closed = theme.update_theme(|theme| {
+        ran = true;
+        Ok(theme)
+    });
+    assert_eq!((closed, ran), (Err(RuntimeError::Closed), false));
+    assert_eq!(theme.theme(), Err(RuntimeError::Closed));
     Ok(())
 }
 

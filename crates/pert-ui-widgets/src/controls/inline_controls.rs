@@ -16,6 +16,12 @@ use crate::{
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// How far the accent of a toggle that is on moves away from its
+/// foreground under the pointer, and while pressed: enough to see beside the resting accent in
+/// both built-in palettes.
+const HOVER_STEP: f32 = 0.2;
+const PRESS_STEP: f32 = 0.4;
+
 /// A latched square toggle for toolbars and channel strips, showing an icon or
 /// a glyph of at most two characters. Bind it to a UI-local `Signal<bool>` or
 /// boolean [`Parameter`], or supply the value with [`Self::controlled`].
@@ -24,7 +30,11 @@ use std::rc::Rc;
 /// `ControlPaddingX`. It rests frameless like title-bar actions, fills with
 /// `SurfaceHover` on hover, `ButtonPressed` with `OnButtonPressed` content
 /// while pressed and, when on, `Primary` with `OnPrimary` content like a
-/// checked checkbox. Primary release inside or a
+/// checked checkbox. While on, the fill moves a step from `Primary` toward
+/// `OnSurface` or `Surface`, whichever keeps its content easier to read, on
+/// hover and a longer one while pressed; a palette whose
+/// `ButtonPressed` differs from `Primary` shows that color for the press
+/// instead. Primary release inside or a
 /// matched unmodified Enter/Space release toggles the value once or
 /// proposes the change on a controlled toggle. OS repeats do not activate it.
 /// Escape, focus loss, hiding and removal cancel pending activation; an idle
@@ -100,6 +110,32 @@ fn first_glyph(name: &str) -> RichText {
     RichText::from(leading_clusters(name, 1))
 }
 impl InlineToggle {
+    /// The fill of a toggle that is on, moved by `step` toward the neutral that
+    /// leaves its foreground easiest to read. Readability comes first: the fill
+    /// does not move where the accent equals that neutral, nor where both steps
+    /// would take the foreground below the text minimum. Contrast is undefined
+    /// for a translucent color, so such a fill or foreground keeps it in place.
+    fn stepped(&self, p: &Painter, fill: Color, step: f32) -> Result<Color, DrawError> {
+        let content = p.color(if self.input.pressed() {
+            ColorRole::OnButtonPressed
+        } else {
+            ColorRole::OnPrimary
+        });
+        let contrast = |fill| match (OpaqueColor::try_from(content), OpaqueColor::try_from(fill)) {
+            (Ok(content), Ok(fill)) => content.contrast_ratio(fill),
+            _ => 0.0,
+        };
+        let text = fill.mix(p.color(ColorRole::OnSurface), step)?;
+        let surface = fill.mix(p.color(ColorRole::Surface), step)?;
+        let moved = if contrast(surface) > contrast(text) {
+            surface
+        } else {
+            text
+        };
+        let rest = contrast(fill);
+        let readable = rest > 0.0 && contrast(moved) >= rest.min(4.5);
+        Ok(if readable { moved } else { fill })
+    }
     /// Creates an enabled toggle named `name`, showing the name's first
     /// character (grapheme cluster) until [`Self::icon`] or [`Self::glyph`] replaces it.
     ///
@@ -579,7 +615,38 @@ impl Component for InlineToggle {
             None
         };
         if let Some(role) = fill {
-            p.fill_shape(rect, shape, p.color(role))?;
+            let color = p.color(role);
+            // A toggle that is on already has the accent, so it answers the
+            // pointer by a step away from its own foreground. A press color of
+            // its own is kept as it is.
+            let step = if !(self.checked && enabled) {
+                0.0
+            } else if !pressed {
+                if self.input.hovered() {
+                    HOVER_STEP
+                } else {
+                    0.0
+                }
+            } else if color == p.color(ColorRole::Primary) {
+                PRESS_STEP
+            } else {
+                0.0
+            };
+            let mut style = ShapeStyle::fill(color);
+            if step > 0.0 {
+                let stepped = self.stepped(p, color, step)?;
+                style = ShapeStyle::fill(stepped);
+                let ring = p.metric(MetricRole::FocusWidth);
+                if self.input.focused() && ring > 0.0 && stepped != color {
+                    // The step may come close to the focus ring's color, so the
+                    // resting fill stays as a band beside the ring, twice the
+                    // ring across, or of a one-pixel one if it is thinner.
+                    let half = 0.5 * size.width().min(size.height());
+                    let band = (2.0 * ring.max(1.0)).min(half);
+                    style = style.with_border(Length::new(band)?, color);
+                }
+            }
+            p.draw_shape(rect, shape, style)?;
         }
         if let Some(text) = self.prepared.borrow().as_ref() {
             let color = p.color(if read_only {

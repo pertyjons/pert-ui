@@ -404,11 +404,7 @@ pub(crate) fn palette_seeds(
                         })?;
                         match seed {
                             Some(seed) => apply_seeds(theme, seed, None),
-                            None => {
-                                theme.set_palette(ThemeMode::Dark, Palette::dark())?;
-                                theme.set_palette(ThemeMode::Light, Palette::light())?;
-                                Ok(())
-                            }
+                            None => set_palettes(theme, Palette::dark(), Palette::light()),
                         }
                     })
                 }),
@@ -656,8 +652,16 @@ fn apply_seeds(
         .map(OpaqueColor::try_from)
         .transpose()
         .map_err(ApplicationError::new)?;
-    for mode in [ThemeMode::Dark, ThemeMode::Light] {
-        theme.set_palette(mode, Palette::from_seeds(mode, primary, secondary))?;
-    }
+    let seeded = |mode| Palette::from_seeds(mode, primary, secondary);
+    set_palettes(theme, seeded(ThemeMode::Dark), seeded(ThemeMode::Light))
+}
+
+/// Replaces both palettes in one change.
+fn set_palettes(theme: &ThemeManager, dark: Palette, light: Palette) -> Result<(), RuntimeError> {
+    theme.update_theme(|theme| {
+        Ok(theme
+            .with_palette(ThemeMode::Dark, dark)
+            .with_palette(ThemeMode::Light, light))
+    })?;
     Ok(())
 }

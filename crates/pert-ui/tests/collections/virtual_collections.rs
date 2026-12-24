@@ -301,7 +301,7 @@ fn a_rejected_write_leaves_the_range_anchor_where_it_was() -> TestResult {
 }
 
 #[test]
-fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResult {
+fn a_focused_list_marks_its_active_selected_row_with_one_band() -> TestResult {
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let ring = Color::from_srgb8(255, 0, 255, 255);
@@ -374,7 +374,8 @@ fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResul
         (vec![ROW, ROW * 3.0], vec![ROW * 2.0])
     );
     assert_eq!(band(&mut ui), none);
-    // A single selection's selected row needs no band: its fill is the mark.
+    // A single selection's row gets the same band, and only with focus: the
+    // two fills differ too little in luminance to show it.
     let single = ListSelection::new(&ui, SelectionMode::Single);
     ui.unmount(&list)?;
     let list = ui.mount_tree(Element::new(
@@ -384,10 +385,17 @@ fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResul
     ui.flush(ui.now())?;
     single.select(["item-1".to_owned()])?;
     single.set_active(Some("item-1".into()))?;
+    // The list took over the focus of the one it replaced.
+    pert_ui::testing::Driver::new(&mut ui).clear_focus()?;
+    ui.flush(ui.now())?;
+    assert_eq!(band(&mut ui), none);
     ui.focus(&list)?;
     ui.flush(ui.now())?;
-    assert_eq!(seen(&mut ui, ColorRole::SelectionFocused).0, [ROW]);
-    assert_eq!(band(&mut ui), none);
+    assert_eq!(
+        seen(&mut ui, ColorRole::SelectionFocused),
+        (vec![ROW], vec![])
+    );
+    assert_eq!(band(&mut ui), [ROW]);
     Ok(())
 }
 

@@ -362,6 +362,21 @@ const METRIC_SECTIONS: &[(&str, Diagram, &[MetricRole])] = {
     ]
 };
 
+/// The measurements that belong to the look rather than to the spacing.
+const STYLE: [MetricRole; 8] = {
+    use MetricRole::*;
+    [
+        CornerRadius,
+        BorderWidth,
+        FocusWidth,
+        BodySize,
+        HeadingSize,
+        MicroSize,
+        CaptionSize,
+        MonospaceSize,
+    ]
+};
+
 pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, GalleryError> {
     let theme = desk.theme();
     let active = theme.metrics_binding()?;
@@ -489,6 +504,24 @@ pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, Gallery
         })
         .leading_icon(Icon::Refresh)
     };
+    let share = {
+        let desk = desk.clone();
+        Button::new("Copy style to all densities", move |cx| {
+            let density = desk.theme().density()?;
+            desk.edit(cx.now(), Edit::Once, |theme| {
+                let from = theme.metrics(density)?;
+                theme.update_theme(|theme| {
+                    STYLE.into_iter().try_fold(theme, |theme, role| {
+                        let value = Length::new(from.metric(role))?;
+                        Ok(theme.with_metric_in_all_densities(role, value)?)
+                    })
+                })?;
+                Ok(())
+            })?;
+            desk.say("Every density has these corners, line widths and text sizes.")
+        })
+        .leading_icon(Icon::Copy)
+    };
     let fields = Follow::new(
         active,
         Form::new(sections).key("metric-grid"),
@@ -504,7 +537,10 @@ pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, Gallery
         panel(
             "density-choice",
             "Density",
-            [switch.key("density-switch"), reset.key("restore-density")],
+            [
+                switch.key("density-switch"),
+                Wrap::new([reset.key("restore-density"), share.key("share-style")]).key("actions"),
+            ],
         ),
         fields.key("measurement-editor"),
     ]))

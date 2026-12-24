@@ -122,9 +122,10 @@ enum HeaderGesture {
 /// modified chords except Alt column moves and optional Shift cell range
 /// extension are left to command bindings). A press on a cell
 /// sets its column as well as its row. The cell is outlined in place of the
-/// list's row mark, shown whenever a column is active: on a selected row by one
+/// list's row mark, shown whenever a column is active; until then a focused
+/// table marks its active row as a list does. The cell's mark is, on a selected row, one
 /// [`ColorRole::OnSelection`](crate::ColorRole::OnSelection) band of [`MetricRole::FocusWidth`](crate::MetricRole::FocusWidth), and on a row
-/// that is not selected by the [`ColorRole::FocusRing`](crate::ColorRole::FocusRing) ring. Enter runs [`Table::on_activate`] with the row and the column,
+/// that is not selected, the [`ColorRole::FocusRing`](crate::ColorRole::FocusRing) ring. Enter runs [`Table::on_activate`] with the row and the column,
 /// except on a cell the table edits in place ([cell editing](#cell-editing)).
 /// Cells themselves are not Tab stops; interactive content inside a cell keeps
 /// its own input, including its own Tab stop unless
@@ -567,8 +568,8 @@ impl Table {
                 VirtualList::new(controller.0.items.read_only(), row_height)?
                     .selection(controller.selection())
                     .controller(controller.0.reveal.clone())
-                    // The active cell is outlined by its row instead.
-                    .active_outline(false)
+                    // The row outlines the active cell instead, once there is one.
+                    .outline_without(controller.active_column())
                     // The table's horizontal bar crosses the rows' bar.
                     .crossing_bar({
                         let shared = controller.0.shared.clone();

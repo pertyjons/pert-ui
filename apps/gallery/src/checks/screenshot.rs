@@ -36,6 +36,8 @@ pub(crate) enum ScreenshotTheme {
     Violet,
     /// The Dracula preset.
     Dracula,
+    /// The Nord preset, made from its background, text and accent.
+    Nord,
     /// The VS Code Light Modern preset.
     Code,
     /// The Classic Aqua preset with its glossy buttons and title bars.
@@ -44,11 +46,12 @@ pub(crate) enum ScreenshotTheme {
 
 impl ScreenshotTheme {
     /// The names `--theme` accepts, in the order the usage lists them.
-    pub(crate) const NAMES: [(&'static str, Self); 6] = [
+    pub(crate) const NAMES: [(&'static str, Self); 7] = [
         ("dark", Self::Dark),
         ("light", Self::Light),
         ("violet", Self::Violet),
         ("dracula", Self::Dracula),
+        ("nord", Self::Nord),
         ("code", Self::Code),
         ("aqua", Self::Aqua),
     ];
@@ -76,6 +79,7 @@ impl ScreenshotTheme {
             }
             Self::Light => "studio-light",
             Self::Dracula => "studio-dracula",
+            Self::Nord => "studio-nord",
             Self::Code => "studio-code",
             Self::Aqua => "studio-aqua",
         };

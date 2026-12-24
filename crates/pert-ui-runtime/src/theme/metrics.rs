@@ -27,6 +27,9 @@ pub enum Density {
     /// Larger controls and more space, with unchanged text size.
     Comfortable,
 }
+crate::tables::variant_list! {
+    pub(crate) const DENSITIES: Density = [Compact, Standard, Comfortable];
+}
 impl Density {
     /// This density's column in a `[Compact, Standard, Comfortable]` table row,
     /// by name, so reordering the variants cannot swap columns.
@@ -40,7 +43,7 @@ impl Density {
 }
 
 /// One value per density, selected by an exhaustive match.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PerDensity<T> {
     compact: T,
     standard: T,
@@ -54,7 +57,7 @@ impl<T> PerDensity<T> {
             Density::Comfortable => &self.comfortable,
         }
     }
-    pub(crate) fn get_mut(&mut self, density: Density) -> &mut T {
+    pub(crate) const fn get_mut(&mut self, density: Density) -> &mut T {
         match density {
             Density::Compact => &mut self.compact,
             Density::Standard => &mut self.standard,

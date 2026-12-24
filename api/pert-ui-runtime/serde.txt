@@ -14205,6 +14205,27 @@ impl core::marker::Unpin for pert_ui_runtime::PaintRole
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintRole
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintRole
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintRole
+#[non_exhaustive] pub enum pert_ui_runtime::PaletteError
+pub pert_ui_runtime::PaletteError::LowContrast
+impl core::clone::Clone for pert_ui_runtime::PaletteError
+pub fn pert_ui_runtime::PaletteError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PaletteError
+impl core::cmp::PartialEq for pert_ui_runtime::PaletteError
+pub fn pert_ui_runtime::PaletteError::eq(&self, &Self) -> bool
+impl core::error::Error for pert_ui_runtime::PaletteError
+impl core::fmt::Debug for pert_ui_runtime::PaletteError
+pub fn pert_ui_runtime::PaletteError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_runtime::PaletteError
+pub fn pert_ui_runtime::PaletteError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::PaletteError
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaletteError
+impl core::marker::Freeze for pert_ui_runtime::PaletteError
+impl core::marker::Send for pert_ui_runtime::PaletteError
+impl core::marker::Sync for pert_ui_runtime::PaletteError
+impl core::marker::Unpin for pert_ui_runtime::PaletteError
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaletteError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaletteError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaletteError
 pub enum pert_ui_runtime::ParagraphDirection
 pub pert_ui_runtime::ParagraphDirection::Auto
 pub pert_ui_runtime::ParagraphDirection::LeftToRight
@@ -17927,12 +17948,15 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Painter
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Painter
 pub struct pert_ui_runtime::Palette
 impl pert_ui_runtime::Palette
+pub const pert_ui_runtime::Palette::MINIMUM_BASE_CONTRAST: f32
 pub const fn pert_ui_runtime::Palette::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::color::Color
 pub const fn pert_ui_runtime::Palette::dark() -> Self
+pub fn pert_ui_runtime::Palette::from_base(pert_ui_scene::color::OpaqueColor, pert_ui_scene::color::OpaqueColor, pert_ui_scene::color::OpaqueColor) -> core::result::Result<Self, pert_ui_runtime::PaletteError>
 pub fn pert_ui_runtime::Palette::from_seeds(pert_ui_runtime::ThemeMode, pert_ui_scene::color::OpaqueColor, core::option::Option<pert_ui_scene::color::OpaqueColor>) -> Self
 pub const fn pert_ui_runtime::Palette::light() -> Self
-pub fn pert_ui_runtime::Palette::with_color(self, pert_ui_runtime::ColorRole, pert_ui_scene::color::Color) -> Self
-pub fn pert_ui_runtime::Palette::with_default_color(self, pert_ui_runtime::ColorRole) -> Self
+pub const fn pert_ui_runtime::Palette::mode(&self) -> pert_ui_runtime::ThemeMode
+pub const fn pert_ui_runtime::Palette::with_color(self, pert_ui_runtime::ColorRole, pert_ui_scene::color::Color) -> Self
+pub const fn pert_ui_runtime::Palette::with_default_color(self, pert_ui_runtime::ColorRole) -> Self
 impl core::clone::Clone for pert_ui_runtime::Palette
 pub fn pert_ui_runtime::Palette::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::Palette
@@ -19357,6 +19381,38 @@ impl core::marker::Unpin for pert_ui_runtime::TextSpan
 impl core::marker::UnsafeUnpin for pert_ui_runtime::TextSpan
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextSpan
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextSpan
+pub struct pert_ui_runtime::Theme
+impl pert_ui_runtime::Theme
+pub fn pert_ui_runtime::Theme::group_paint_override(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintGroup) -> core::option::Option<&pert_ui_runtime::ThemePaint>
+pub const fn pert_ui_runtime::Theme::metrics(&self, pert_ui_runtime::Density) -> pert_ui_runtime::ThemeMetrics
+pub fn pert_ui_runtime::Theme::paint_override(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintRole) -> core::option::Option<&pert_ui_runtime::ThemePaint>
+pub const fn pert_ui_runtime::Theme::palette(&self, pert_ui_runtime::ThemeMode) -> pert_ui_runtime::Palette
+pub const fn pert_ui_runtime::Theme::with_color(self, pert_ui_runtime::ThemeMode, pert_ui_runtime::ColorRole, pert_ui_scene::color::Color) -> Self
+pub const fn pert_ui_runtime::Theme::with_default_color(self, pert_ui_runtime::ThemeMode, pert_ui_runtime::ColorRole) -> Self
+pub fn pert_ui_runtime::Theme::with_default_group_paint(self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintGroup) -> Self
+pub fn pert_ui_runtime::Theme::with_default_paint(self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintRole) -> Self
+pub fn pert_ui_runtime::Theme::with_default_paints(self, pert_ui_runtime::ThemeMode) -> Self
+pub fn pert_ui_runtime::Theme::with_group_paint(self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintGroup, pert_ui_runtime::ThemePaint) -> Self
+pub fn pert_ui_runtime::Theme::with_metric_in_all_densities(self, pert_ui_runtime::MetricRole, pert_ui_scene::primitives::Length) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub const fn pert_ui_runtime::Theme::with_metrics(self, pert_ui_runtime::Density, pert_ui_runtime::ThemeMetrics) -> Self
+pub fn pert_ui_runtime::Theme::with_paint(self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintRole, pert_ui_runtime::ThemePaint) -> Self
+pub const fn pert_ui_runtime::Theme::with_palette(self, pert_ui_runtime::ThemeMode, pert_ui_runtime::Palette) -> Self
+impl core::clone::Clone for pert_ui_runtime::Theme
+pub fn pert_ui_runtime::Theme::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::Theme
+pub fn pert_ui_runtime::Theme::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::Theme
+pub fn pert_ui_runtime::Theme::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::Theme
+pub fn pert_ui_runtime::Theme::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::Theme
+impl core::marker::Freeze for pert_ui_runtime::Theme
+impl core::marker::Send for pert_ui_runtime::Theme
+impl core::marker::Sync for pert_ui_runtime::Theme
+impl core::marker::Unpin for pert_ui_runtime::Theme
+impl core::marker::UnsafeUnpin for pert_ui_runtime::Theme
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Theme
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Theme
 pub struct pert_ui_runtime::ThemeCoord
 impl pert_ui_runtime::ThemeCoord
 pub const fn pert_ui_runtime::ThemeCoord::fraction(self) -> f32
@@ -19398,6 +19454,10 @@ pub fn pert_ui_runtime::ThemeManager::set_metrics(&self, pert_ui_runtime::Densit
 pub fn pert_ui_runtime::ThemeManager::set_mode(&self, pert_ui_runtime::ThemeMode) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_paint(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintRole, pert_ui_runtime::ThemePaint) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_palette(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::Palette) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::set_theme(&self, pert_ui_runtime::Theme) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::theme(&self) -> core::result::Result<pert_ui_runtime::Theme, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::theme_binding(&self) -> core::result::Result<pert_ui_runtime::ReadSignal<pert_ui_runtime::Theme>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::update_theme(&self, impl core::ops::function::FnOnce(pert_ui_runtime::Theme) -> core::result::Result<pert_ui_runtime::Theme, pert_ui_runtime::RuntimeError>) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_runtime::ThemeManager
 pub fn pert_ui_runtime::ThemeManager::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_runtime::ThemeManager

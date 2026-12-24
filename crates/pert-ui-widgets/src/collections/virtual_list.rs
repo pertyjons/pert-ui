@@ -123,10 +123,8 @@ impl core::fmt::Debug for ListSource {
 /// fill beneath their content: [`ColorRole::SelectionFocused`] while the list
 /// has focus and [`ColorRole::Selection`] otherwise. While the list has focus,
 /// an active item that is not selected gets the [`ColorRole::FocusRing`] ring.
-/// A selected one shows focus by its fill, to which
-/// [`SelectionMode::Multiple`](crate::SelectionMode::Multiple) adds one
-/// [`ColorRole::OnSelection`] band of [`MetricRole::FocusWidth`](crate::MetricRole::FocusWidth), since
-/// several rows can share the fill. An interactive row uses SurfaceHover
+/// A selected one gets one [`ColorRole::OnSelection`] band of
+/// [`MetricRole::FocusWidth`](crate::MetricRole::FocusWidth) over its fill. An interactive row uses SurfaceHover
 /// beneath its content while hovered, with selection taking precedence.
 /// Interactive content inside an item keeps its own input, hover feedback and
 /// Tab stop. With one lane the arrows across the
@@ -237,6 +235,8 @@ pub struct VirtualList {
     scroll_state: Option<ScrollState>,
     notifier: Option<crate::Notifier>,
     outline: bool,
+    /// A column marks the active item instead of the outline while it is set.
+    marked_by: Option<ReadSignal<Option<String>>>,
     /// Whether an owner's scrollbar crosses this list's at the far end, so
     /// the thumb stops a lane short of the corner.
     crossing: Option<Rc<dyn Fn() -> bool>>,
@@ -467,6 +467,7 @@ impl VirtualList {
             ranges: None,
             range_drag: None,
             outline: true,
+            marked_by: None,
             crossing: None,
             item_stops: true,
             keep: None,
@@ -560,11 +561,17 @@ impl VirtualList {
     }
 
     /// Whether an active item that is not selected gets the list's outline
-    /// while it has focus, and a selected one its band in a multiple
-    /// selection; true by default. An owner that marks the active item itself, as a table does
-    /// for its active cell, turns it off.
+    /// while it has focus, and a selected one its band; true by default. An owner that always
+    /// marks the active item itself turns it off.
     pub fn active_outline(mut self, outline: bool) -> Self {
         self.outline = outline;
+        self
+    }
+
+    /// Leaves the active item's mark to the owner while `column` holds one, as
+    /// a table does for its active cell.
+    pub(crate) fn outline_without(mut self, column: ReadSignal<Option<String>>) -> Self {
+        self.marked_by = Some(column);
         self
     }
 

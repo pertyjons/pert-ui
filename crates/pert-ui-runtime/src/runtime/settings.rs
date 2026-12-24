@@ -68,11 +68,15 @@ impl<T: Copy + PartialEq + 'static> Observed<T> {
         });
         signal.read_only()
     }
-    /// Publishes a changed setting to its observers, if any.
+}
+
+impl<T: PartialEq + 'static> Observed<T> {
+    /// Publishes a changed setting to its observers, if any. The type's
+    /// equality and drop must run no user code.
     pub(crate) fn publish(&self, value: T) {
         let signal = self.0.borrow().upgrade();
         if let Some(signal) = signal {
-            signal.publish_copy(value);
+            signal.publish_trusted(value);
         }
     }
 }
@@ -114,6 +118,7 @@ pub(crate) struct SettingsSignals {
     pub(crate) density: Observed<crate::Density>,
     pub(crate) metrics: Observed<crate::ThemeMetrics>,
     pub(crate) palette: Observed<crate::Palette>,
+    pub(crate) theme: Observed<crate::Theme>,
     pub(crate) zoom: Observed<UiZoom>,
     pub(crate) motion: Observed<MotionPreference>,
     pub(crate) text_rendering: Observed<TextRenderingMode>,

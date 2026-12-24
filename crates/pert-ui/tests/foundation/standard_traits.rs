@@ -213,6 +213,7 @@ fn state_owners_handles_contexts_and_backends_implement_debug() {
     debug::<FormFields>();
     debug::<ContextMenuController>();
     debug::<ThemeManager>();
+    debug::<Theme>();
     debug::<FontManager>();
     debug::<IconManager>();
     debug::<UiSettings>();

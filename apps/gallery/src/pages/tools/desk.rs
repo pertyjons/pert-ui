@@ -2,8 +2,8 @@
 //! history covers presets, colors, surfaces and measurements.
 use crate::GalleryError;
 use pert_ui::{
-    Density, PaintGroup, PaintRole, Palette, ThemeManager, ThemeMetrics, ThemeMode, ThemePaint,
-    component::*, prelude::*,
+    Density, PaintGroup, PaintRole, Palette, Theme, ThemeManager, ThemeMetrics, ThemeMode,
+    ThemePaint, component::*, prelude::*,
 };
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -15,6 +15,25 @@ pub(super) fn built_in(mode: ThemeMode) -> Palette {
         ThemeMode::Dark => Palette::dark(),
         ThemeMode::Light => Palette::light(),
     }
+}
+
+/// The groups a ready-made theme's finish covers.
+const FINISHED: [PaintGroup; 2] = [PaintGroup::ControlSurface, PaintGroup::HeaderSurface];
+
+/// `theme` with one mode's look replaced: its colors, and a finish on buttons
+/// and titles or flat surfaces.
+pub(super) fn with_mode(
+    theme: Theme,
+    mode: ThemeMode,
+    palette: Palette,
+    finish: Option<&ThemePaint>,
+) -> Theme {
+    let flat = theme.with_palette(mode, palette).with_default_paints(mode);
+    finish.into_iter().fold(flat, |theme, paint| {
+        FINISHED.into_iter().fold(theme, |theme, group| {
+            theme.with_group_paint(mode, group, paint.clone())
+        })
+    })
 }
 
 /// The families that have members, in the order their first member appears.
@@ -101,55 +120,45 @@ fn moved_metrics(
     })
 }
 
-/// The theme's fills in both modes, without the palettes.
-#[derive(Clone, PartialEq)]
-pub(super) struct Fills {
-    groups: Vec<(ThemeMode, PaintGroup, Option<ThemePaint>)>,
-    roles: Vec<(ThemeMode, PaintRole, Option<ThemePaint>)>,
-}
-impl Fills {
-    fn capture(theme: &ThemeManager) -> Result<Self, RuntimeError> {
-        let mut fills = Self {
-            groups: Vec::new(),
-            roles: Vec::new(),
-        };
-        for mode in MODES {
-            for group in groups() {
-                let paint = theme.group_paint_override(mode, group)?;
-                fills.groups.push((mode, group, paint));
-            }
-            for &role in PaintRole::ALL {
-                let paint = theme.paint_override(mode, role)?;
-                fills.roles.push((mode, role, paint));
-            }
+/// `now` with every single value that differs between `from` and `to` as `to`
+/// has it, so that what else changed stays.
+fn moved_theme(now: &Theme, from: &Theme, to: &Theme) -> Result<Theme, RuntimeError> {
+    let mut next = now.clone();
+    for mode in MODES {
+        let [now, from_colors, to_colors] = [&next, from, to].map(|theme| theme.palette(mode));
+        next = next.with_palette(mode, moved_palette(now, from_colors, to_colors));
+        for group in groups() {
+            let [from, to] = [from, to].map(|theme| theme.group_paint_override(mode, group));
+            next = match to {
+                _ if from == to => next,
+                Some(paint) => next.with_group_paint(mode, group, paint.clone()),
+                None => next.with_default_group_paint(mode, group),
+            };
         }
-        Ok(fills)
+        for &role in PaintRole::ALL {
+            let [from, to] = [from, to].map(|theme| theme.paint_override(mode, role));
+            next = match to {
+                _ if from == to => next,
+                Some(paint) => next.with_paint(mode, role, paint.clone()),
+                None => next.with_default_paint(mode, role),
+            };
+        }
     }
-    /// Whether a mode has exactly this finish on `finished` and nothing else.
-    pub(super) fn only(
-        &self,
-        mode: ThemeMode,
-        finished: &[PaintGroup],
-        finish: Option<&ThemePaint>,
-    ) -> bool {
-        self.groups
-            .iter()
-            .filter(|(of, ..)| *of == mode)
-            .all(|(_, group, paint)| paint.as_ref() == finish.filter(|_| finished.contains(group)))
-            && self
-                .roles
-                .iter()
-                .filter(|(of, ..)| *of == mode)
-                .all(|(.., paint)| paint.is_none())
+    for density in DENSITIES {
+        let metrics = moved_metrics(
+            next.metrics(density),
+            from.metrics(density),
+            to.metrics(density),
+        )?;
+        next = next.with_metrics(density, metrics);
     }
+    Ok(next)
 }
 
 /// Everything an edit can change, and where the person was looking.
 #[derive(Clone, PartialEq)]
 struct State {
-    palettes: [Palette; 2],
-    fills: Fills,
-    metrics: [ThemeMetrics; 3],
+    theme: Theme,
     seeds: Seeds,
     mode: ThemeMode,
     density: Density,
@@ -159,21 +168,7 @@ impl State {
     /// This state with what differs between `from` and `to` as `to` has it.
     fn moved(&self, from: &Self, to: &Self) -> Result<Self, RuntimeError> {
         let mut next = self.clone();
-        for (index, palette) in next.palettes.iter_mut().enumerate() {
-            *palette = moved_palette(*palette, from.palettes[index], to.palettes[index]);
-        }
-        let fills = |next: &mut Fills, from: &Fills, to: &Fills| {
-            for (index, (.., paint)) in next.groups.iter_mut().enumerate() {
-                *paint = moved(paint, &from.groups[index].2, &to.groups[index].2);
-            }
-            for (index, (.., paint)) in next.roles.iter_mut().enumerate() {
-                *paint = moved(paint, &from.roles[index].2, &to.roles[index].2);
-            }
-        };
-        fills(&mut next.fills, &from.fills, &to.fills);
-        for (index, metrics) in next.metrics.iter_mut().enumerate() {
-            *metrics = moved_metrics(*metrics, from.metrics[index], to.metrics[index])?;
-        }
+        next.theme = moved_theme(&self.theme, &from.theme, &to.theme)?;
         next.seeds = moved(&self.seeds, &from.seeds, &to.seeds);
         next.mode = moved(&self.mode, &from.mode, &to.mode);
         next.density = moved(&self.density, &from.density, &to.density);
@@ -237,7 +232,6 @@ struct Inner {
     theme: ThemeManager,
     status: Signal<String>,
     revision: Signal<u64>,
-    fills: Signal<Fills>,
     seeds: Signal<Seeds>,
     available: Signal<(bool, bool)>,
     history: RefCell<History>,
@@ -255,7 +249,6 @@ impl ThemeDesk {
     pub(crate) fn new(ui: &Runtime, status: &Signal<String>) -> Result<Self, RuntimeError> {
         let theme = ui.theme();
         Ok(Self(Rc::new(Inner {
-            fills: ui.signal(Fills::capture(&theme)?),
             seeds: ui.signal(Seeds::built_in()),
             theme,
             status: status.clone(),
@@ -271,9 +264,6 @@ impl ThemeDesk {
     pub(super) fn revision(&self) -> ReadSignal<u64> {
         self.0.revision.read_only()
     }
-    pub(super) fn fills(&self) -> ReadSignal<Fills> {
-        self.0.fills.read_only()
-    }
     /// The seeds that undo restores. Set them inside an edit.
     pub(super) fn seeds(&self) -> &Signal<Seeds> {
         &self.0.seeds
@@ -283,11 +273,8 @@ impl ThemeDesk {
     }
     fn capture(&self) -> Result<State, RuntimeError> {
         let theme = &self.0.theme;
-        let [compact, standard, comfortable] = DENSITIES.map(|density| theme.metrics(density));
         Ok(State {
-            palettes: [theme.palette(MODES[0])?, theme.palette(MODES[1])?],
-            fills: Fills::capture(theme)?,
-            metrics: [compact?, standard?, comfortable?],
+            theme: theme.theme()?,
             seeds: self.0.seeds.get()?,
             mode: theme.mode()?,
             density: theme.density()?,
@@ -297,48 +284,21 @@ impl ThemeDesk {
     /// or density where that is seen.
     fn restore(&self, from: &State, to: &State) -> Result<(), RuntimeError> {
         let theme = &self.0.theme;
-        let now = self.capture()?;
-        let mut colors = from.mode != to.mode;
-        for (index, mode) in MODES.into_iter().enumerate() {
-            let (from, to) = (from.palettes[index], to.palettes[index]);
-            if from != to {
-                theme.set_palette(mode, moved_palette(now.palettes[index], from, to))?;
-                colors = true;
-            }
-        }
-        for (from, to) in from.fills.groups.iter().zip(&to.fills.groups) {
-            if from != to {
-                match to.2.clone() {
-                    Some(paint) => theme.set_group_paint(to.0, to.1, paint)?,
-                    None => theme.reset_group_paint(to.0, to.1)?,
-                };
-                colors = true;
-            }
-        }
-        for (from, to) in from.fills.roles.iter().zip(&to.fills.roles) {
-            if from != to {
-                match to.2.clone() {
-                    Some(paint) => theme.set_paint(to.0, to.1, paint)?,
-                    None => theme.reset_paint(to.0, to.1)?,
-                };
-                colors = true;
-            }
-        }
-        let mut sizes = false;
-        for (index, density) in DENSITIES.into_iter().enumerate() {
-            let (from, to) = (from.metrics[index], to.metrics[index]);
-            if from != to {
-                theme.set_metrics(density, moved_metrics(now.metrics[index], from, to)?)?;
-                sizes = true;
-            }
-        }
+        theme.update_theme(|now| moved_theme(&now, &from.theme, &to.theme))?;
         if from.seeds != to.seeds {
             self.0.seeds.set_changed(to.seeds)?;
         }
-        if colors {
+        // The first theme with the measurements of the other: what still differs
+        // is seen in a mode, and the rest in a density.
+        let sized = DENSITIES
+            .into_iter()
+            .fold(from.theme.clone(), |theme, density| {
+                theme.with_metrics(density, to.theme.metrics(density))
+            });
+        if from.mode != to.mode || sized != to.theme {
             theme.set_mode(to.mode)?;
         }
-        if sizes {
+        if sized != from.theme {
             theme.set_density(to.density)?;
         }
         Ok(())
@@ -491,19 +451,7 @@ impl ThemeDesk {
             (!history.undo.is_empty(), !history.redo.is_empty())
         };
         self.0.available.set_changed(available)?;
-        self.0.fills.set_changed(Fills::capture(&self.0.theme)?)?;
         self.0.revision.update(|revision| *revision += 1)
-    }
-    /// Puts a mode's colors and fills back to what the library ships.
-    pub(super) fn restore_mode(theme: &ThemeManager, mode: ThemeMode) -> Result<(), RuntimeError> {
-        theme.set_palette(mode, built_in(mode))?;
-        for group in groups() {
-            theme.reset_group_paint(mode, group)?;
-        }
-        for &role in PaintRole::ALL {
-            theme.reset_paint(mode, role)?;
-        }
-        Ok(())
     }
     /// What the pages share: which mode is edited, undo, redo and a fresh start.
     pub(crate) fn toolbar(&self, ui: &Runtime) -> Result<Element, GalleryError> {
@@ -540,7 +488,10 @@ impl ThemeDesk {
             let desk = self.clone();
             Button::new("Reset this mode", move |cx| {
                 let mode = desk.0.theme.mode()?;
-                desk.replace(cx.now(), |theme| Self::restore_mode(theme, mode))?;
+                desk.replace(cx.now(), |theme| {
+                    theme.update_theme(|theme| Ok(with_mode(theme, mode, built_in(mode), None)))?;
+                    Ok(())
+                })?;
                 desk.say(format!("Restored the built-in {mode:?} theme."))
             })
             .leading_icon(Icon::Refresh)
