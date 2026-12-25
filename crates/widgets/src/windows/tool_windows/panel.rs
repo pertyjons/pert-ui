@@ -671,9 +671,12 @@ impl Component for Panel {
         let mut width: f32 = 0.0;
         let mut height: f32 = control;
         for index in 0..cx.len() {
-            let size = cx.measure(index, Constraints::new(available.width(), None)?)?;
+            let is_chrome = matches!(cx.key(index)?, "actions" | "options" | "hide");
+            let constraints = Constraints::new(available.width(), None)?
+                .with_stretched_width(!is_chrome && available.width().is_some());
+            let size = cx.measure(index, constraints)?;
             width = width.max(size.width());
-            if !matches!(cx.key(index)?, "actions" | "options" | "hide") {
+            if !is_chrome {
                 height += size.height();
             }
         }

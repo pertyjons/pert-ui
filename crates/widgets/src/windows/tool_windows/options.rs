@@ -4,7 +4,7 @@
 //! it.
 //! The same rows make the context menu of its stripe button.
 use super::model::{self, Link, Model, Window};
-use super::{EdgeMode, StripeGroup, ToolEdge, ToolWindowMode};
+use super::{EdgeMode, StripeGroup, ToolEdge, ToolWindowMode, ToolWindowOptionIcons};
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
@@ -15,10 +15,10 @@ pub(super) struct Options {
     link: Rc<Link>,
     key: String,
     title: Caption,
-    /// The edges holding panels, the string table and the title when the
-    /// menu was built; the menu is built again when one changes, and after a
-    /// re-description.
-    built: Option<(Vec<ToolEdge>, UiStrings, String)>,
+    /// The edges holding panels, the string table, the title and the option
+    /// icons when the menu was built; the menu is built again when one
+    /// changes, and after a re-description.
+    built: Option<(Vec<ToolEdge>, UiStrings, String, ToolWindowOptionIcons)>,
     generation: u64,
 }
 impl Options {
@@ -155,6 +155,7 @@ fn mode_item(
     target: ToolWindowMode,
     item_key: &str,
     label: &str,
+    icon: Option<&IconSource>,
 ) -> Result<MenuItem, RuntimeError> {
     let (link, key) = (builder.link.clone(), builder.key.to_owned());
     let current = builder.revision.map(move |_| {
@@ -169,7 +170,7 @@ fn mode_item(
     )?;
     let checked = current.map(move |mode| *mode == target)?;
     let (action_link, action_key) = (builder.link.clone(), builder.key.to_owned());
-    Ok(MenuItem::new(item_key, label, move |_| {
+    let mut item = MenuItem::new(item_key, label, move |_| {
         let model = action_link.model();
         let allowed = model.borrow().mode_permission(&action_key, target);
         if !allowed.get()? {
@@ -186,7 +187,11 @@ fn mode_item(
     })
     // One of the three presentations is current: an exclusive mark.
     .selected_signal(checked)
-    .enabled(enabled))
+    .enabled(enabled);
+    if let Some(icon) = icon {
+        item = item.leading_icon(icon.clone());
+    }
+    Ok(item)
 }
 
 fn items(
@@ -195,13 +200,14 @@ fn items(
     strings: &UiStrings,
 ) -> Result<Vec<MenuItem>, RuntimeError> {
     let (link, key) = (builder.link, builder.key);
-    let (movable, reorderable, overlayable) = {
+    let (movable, reorderable, overlayable, option_icons) = {
         let model = link.model();
         let model = model.borrow();
         (
             model.move_permission(key),
             model.reorder_permission(key),
             model.overlay_permission(key),
+            model.option_icons.clone(),
         )
     };
     // Where the tool window sits: its edge, its stripe group and its place
@@ -211,7 +217,7 @@ fn items(
     let mut movable_rows: Vec<ReadSignal<bool>> = Vec::new();
     for edge in edges.iter().copied() {
         let (action_link, action_key) = (link.clone(), key.to_owned());
-        let item = MenuItem::new(
+        let mut item = MenuItem::new(
             format!("move-{}", edge.name()),
             builder.strings.text(edge.move_role()),
             move |_| {
@@ -228,6 +234,9 @@ fn items(
                 })
             },
         );
+        if let Some(icon) = option_icons.edge(edge) {
+            item = item.leading_icon(icon.clone());
+        }
         let check: fn(&Model, &Window) -> bool = match edge {
             ToolEdge::Left => |_, window| window.edge != ToolEdge::Left,
             ToolEdge::Right => |_, window| window.edge != ToolEdge::Right,
@@ -337,14 +346,17 @@ fn items(
             None => row,
         });
     }
-    let moves = MenuItem::submenu("move", strings.text(StringRole::ToolWindowMove), items);
+    let mut moves = MenuItem::submenu("move", strings.text(StringRole::ToolWindowMove), items);
+    if let Some(icon) = option_icons.move_submenu.as_ref() {
+        moves = moves.leading_icon(icon.clone());
+    }
     let mut items = vec![match any {
         Some(any) => moves.enabled(any),
         None => moves.disabled(),
     }];
     items.push(MenuItem::separator());
     let (action_link, action_key) = (link.clone(), key.to_owned());
-    let mode = MenuItem::new(
+    let mut mode = MenuItem::new(
         "overlay",
         builder.strings.text(StringRole::ToolWindowOverlay),
         move |_| {
@@ -360,6 +372,9 @@ fn items(
         },
     )
     .checked_signal(builder.holds(|_, window| window.overlay)?);
+    if let Some(icon) = option_icons.overlay.as_ref() {
+        mode = mode.leading_icon(icon.clone());
+    }
     items.push(builder.enable(mode, &overlayable, |_, window| {
         window.mode == ToolWindowMode::Docked
     })?);
@@ -377,7 +392,13 @@ fn items(
             StringRole::ToolWindowOpenWindow,
         ),
     ] {
-        items.push(mode_item(builder, target, item_key, strings.text(role))?);
+        items.push(mode_item(
+            builder,
+            target,
+            item_key,
+            strings.text(role),
+            option_icons.mode(target),
+        )?);
     }
     Ok(items)
 }
@@ -484,8 +505,8 @@ pub(super) struct ContextOptions {
     edge: ToolEdge,
     request: Rc<MenuRequest>,
     /// What the rows were last built for: the opening, the edges holding
-    /// panels and the strings.
-    built: Option<(u64, Vec<ToolEdge>, UiStrings)>,
+    /// panels, the strings and the option icons.
+    built: Option<(u64, Vec<ToolEdge>, UiStrings, ToolWindowOptionIcons)>,
     /// Whether the panel is shown, as the last update decided.
     shown: bool,
 }
@@ -535,9 +556,12 @@ impl Component for ContextOptions {
         let Some(key) = self.request.target.borrow().clone() else {
             return Ok(());
         };
-        let edges = panel_edges(&model.borrow());
+        let (edges, option_icons) = {
+            let model = model.borrow();
+            (panel_edges(&model), model.option_icons.clone())
+        };
         let strings = cx.strings()?;
-        let built = (generation, edges, strings);
+        let built = (generation, edges, strings, option_icons);
         if self.built.as_ref() == Some(&built) {
             return Ok(());
         }
@@ -602,10 +626,18 @@ impl Component for Options {
         let model = self.link.model();
         let revision = model::revision(&model, cx);
         cx.read(&revision)?;
-        let edges = panel_edges(&model.borrow());
+        let (edges, option_icons) = {
+            let model = model.borrow();
+            (panel_edges(&model), model.option_icons.clone())
+        };
         let strings = cx.strings()?;
         self.title.update_paint(cx)?;
-        let built = (edges.clone(), strings.clone(), self.title.text().to_owned());
+        let built = (
+            edges.clone(),
+            strings.clone(),
+            self.title.text().to_owned(),
+            option_icons,
+        );
         if self.built.as_ref() == Some(&built) {
             return Ok(());
         }

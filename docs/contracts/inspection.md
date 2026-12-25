@@ -43,6 +43,22 @@ the owned DTO does not reproduce the scope walk. Its serialized field is require
 and nullable, and a present blank name is invalid. Workspace schema 2 and its
 address markers are unchanged.
 
+`ComponentInspection::help_owner` (added in inspection schema 27) reports the
+incarnation whose delayed tooltip help explains a component, resolved at
+`Detail::Semantics` and above from `Semantics::provides_help` (which `Tooltip`
+sets for its wrapped anchor and embedded help controls such as `InlineToggle`,
+`InlineChoice` and tool-window stripes set for themselves). Automatic ellipsis
+help on `Label`, `DragTooltip`, `Field::help` (already in
+`Semantics::description`) and `Tooltip` popups do not populate `help_owner`, and
+a `Tooltip` wrapping a non-structural layout container does not mark children
+inside that container. `Runtime::query` walks the same structural/composite
+ancestor chain so query results agree with full snapshots.
+
+`Runtime::press_target` reports what a pointer press at a window-logical point
+would reach first (`PressTarget`) without flushing or changing hover, focus,
+capture, surfaces or the selected window, using the last committed layout and
+the same surface-press classification as `Runtime::pointer_input`.
+
 Unknown geometry remains absent until measured. `ComponentInspection::visible`
 says only that presentation is enabled: a component with no visible area, such
 as one scrolled out of view, has an empty clip, and neither says whether the

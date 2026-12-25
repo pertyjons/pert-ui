@@ -285,6 +285,18 @@ pub struct ComponentInspection {
     /// itself) it is the naming ancestor above that composite. The name is
     /// already copied into `details.semantics`.
     pub labelled_by: Option<u64>,
+    /// The component whose delayed tooltip help explains this component,
+    /// resolved at [`Detail::Semantics`](crate::Detail::Semantics) and above
+    /// (`None` below `Detail::Semantics`, where `Component::inspect` does not
+    /// run). A component that declares [`Semantics::provides_help`] for itself
+    /// (such as `InlineToggle`, `InlineChoice` or a tool-window stripe) reports
+    /// its own `id`; a control wrapped in a `Tooltip` (including `Menu::icon`'s
+    /// trigger and composites such as `Menu` or `InlineSelect`) reports the
+    /// `Tooltip`'s `id`. Automatic ellipsis help on a `Label`, `DragTooltip`
+    /// and `Field::help` (already reported in [`Semantics::description`]) do
+    /// not populate this field, and a `Tooltip`'s own popup subtree never
+    /// inherits it. Schema 27 added this field.
+    pub help_owner: Option<u64>,
     /// Explicitly supplied component/layout data.
     pub details: ComponentDetails,
 }
@@ -506,7 +518,7 @@ impl InspectionSnapshot {
     /// external inspector that reads several revisions compares the version
     /// before decoding and treats an unknown revision as unsupported rather
     /// than reinterpreting it.
-    pub const SCHEMA_VERSION: u32 = 26;
+    pub const SCHEMA_VERSION: u32 = 27;
     /// The most events history retains. Recording one more evicts the oldest
     /// and counts it in [`Self::dropped_events`].
     pub const MAX_EVENTS: usize = 256;

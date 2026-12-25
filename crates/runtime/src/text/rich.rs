@@ -404,7 +404,9 @@ impl RichText {
         }
         (size, gap, sizes)
     }
-    pub(crate) fn has_icons(&self) -> bool {
+    /// Returns whether this rich text contains any inline icon spans.
+    #[must_use]
+    pub fn has_icons(&self) -> bool {
         self.parts.iter().any(|p| matches!(p, Inline::Icon(..)))
     }
     pub(crate) fn has_gaps(&self) -> bool {

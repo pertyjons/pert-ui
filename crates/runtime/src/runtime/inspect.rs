@@ -67,7 +67,16 @@ impl Runtime {
             .values()
             .map(|entry| self.describe_component(entry, crate::Detail::Full))
             .collect();
-        name_children(&mut components, &self.structural_serials());
+        let structural = self.structural_serials();
+        name_children(&mut components, &structural);
+        let surface_roots = self.surface_root_serials(self.entries.keys().copied());
+        let presentation_parents = self.presentation_parent_map(self.entries.keys().copied());
+        resolve_help_owners(
+            &mut components,
+            &structural,
+            &surface_roots,
+            &presentation_parents,
+        );
         let parameters = {
             let mut registered = self.parameters.borrow_mut();
             registered.retain(|weak| weak.strong_count() > 0);
@@ -107,6 +116,33 @@ impl Runtime {
             .iter()
             .filter(|(_, entry)| entry.addressing == crate::layout::Addressing::Structural)
             .map(|(serial, _)| *serial)
+            .collect()
+    }
+
+    /// Incarnations among `serials` that are promoted surface roots (declared
+    /// by their owner's `Component::child_surface`).
+    fn surface_root_serials(
+        &self,
+        serials: impl IntoIterator<Item = u64>,
+    ) -> std::collections::BTreeSet<u64> {
+        serials
+            .into_iter()
+            .filter(|serial| self.surface_kind(*serial).is_some())
+            .collect()
+    }
+
+    /// Maps each incarnation in `serials` to its presentation parent serial
+    /// (`None` at native window roots, including detached subtrees).
+    fn presentation_parent_map(
+        &self,
+        serials: impl IntoIterator<Item = u64>,
+    ) -> BTreeMap<u64, Option<u64>> {
+        serials
+            .into_iter()
+            .filter_map(|serial| {
+                let entry = self.entries.get(&serial)?;
+                Some((serial, entry.node.presentation_parent_serial()))
+            })
             .collect()
     }
 
@@ -214,6 +250,7 @@ impl Runtime {
         }
         crate::ComponentInspection {
             labelled_by: None,
+            help_owner: None,
             id: serial,
             key: entry.key.clone(),
             exposed_part: entry.exposed_part.clone(),
@@ -355,18 +392,36 @@ impl Runtime {
         }
         let wanted: std::collections::BTreeSet<u64> = serials.iter().copied().collect();
         let mut with_parents: std::collections::BTreeSet<u64> = wanted.clone();
-        // A naming parent may sit above a chain of internal structure.
+        // A naming or tooltip-providing parent may sit above internal
+        // structure (such as Tooltip -> structural anchor -> control, or
+        // Tooltip -> structural anchor -> composite -> structural anchor -> part).
+        // Walk both logical parents (for `name_children`) and presentation
+        // parents (for `resolve_help_owners`, which stops at detached window
+        // roots).
         for serial in serials {
-            let mut current = self.entries.get(serial);
-            while let Some(entry) = current {
-                let Some(parent) = entry.node.logical_parent_serial() else {
-                    break;
-                };
-                with_parents.insert(parent);
-                if entry.addressing != crate::layout::Addressing::Structural {
-                    break;
+            for follow_presentation in [false, true] {
+                let mut current = self.entries.get(serial);
+                while let Some(entry) = current {
+                    let parent = if follow_presentation {
+                        entry.node.presentation_parent_serial()
+                    } else {
+                        entry.node.logical_parent_serial()
+                    };
+                    let Some(parent) = parent else {
+                        break;
+                    };
+                    with_parents.insert(parent);
+                    let parent_structural = self
+                        .entries
+                        .get(&parent)
+                        .is_some_and(|p| p.addressing == crate::layout::Addressing::Structural);
+                    if entry.addressing != crate::layout::Addressing::Structural
+                        && !parent_structural
+                    {
+                        break;
+                    }
+                    current = self.entries.get(&parent);
                 }
-                current = self.entries.get(&parent);
             }
         }
         let mut components: Vec<_> = with_parents
@@ -385,7 +440,15 @@ impl Runtime {
                     .is_some_and(|entry| entry.addressing == crate::layout::Addressing::Structural)
             })
             .collect();
+        let surface_roots = self.surface_root_serials(with_parents.iter().copied());
+        let presentation_parents = self.presentation_parent_map(with_parents.iter().copied());
         name_children(&mut components, &structural);
+        resolve_help_owners(
+            &mut components,
+            &structural,
+            &surface_roots,
+            &presentation_parents,
+        );
         components.retain(|component| wanted.contains(&component.id));
         components
     }
@@ -546,6 +609,81 @@ fn name_children(
             semantics.warning = *warning && description.is_some();
         }
         semantics.invalid |= invalid;
+    }
+}
+
+// Resolves delayed tooltip help coverage into `ComponentInspection::help_owner`.
+// A component declaring `provides_help` for itself (non-Tooltip role) owns its
+// own help; a `SemanticRole::Tooltip` wrapper with `provides_help` covers its
+// wrapped anchor control along the presentation parent chain through structural
+// wrappers and a composite's own structural parts, stopping at promoted surface
+// roots (so Tooltip popups and menu/dialog popups never inherit an enclosing
+// Tooltip), at native window roots (such as detached views), and at
+// non-structural layout containers like Column. A `Tooltip` wrapper itself
+// never receives a `help_owner`, even when nested inside another.
+fn resolve_help_owners(
+    components: &mut [crate::ComponentInspection],
+    structural: &std::collections::BTreeSet<u64>,
+    surface_roots: &std::collections::BTreeSet<u64>,
+    presentation_parents: &BTreeMap<u64, Option<u64>>,
+) {
+    let providers: BTreeMap<u64, crate::SemanticRole> = components
+        .iter()
+        .filter_map(|component| {
+            let semantics = component.details.semantics.as_ref()?;
+            semantics
+                .provides_help
+                .then_some((component.id, semantics.role))
+        })
+        .collect();
+    if providers.is_empty() {
+        return;
+    }
+    let tree: BTreeMap<u64, (Option<u64>, bool)> = components
+        .iter()
+        .map(|component| {
+            (
+                component.id,
+                (
+                    presentation_parents.get(&component.id).copied().flatten(),
+                    component.details.semantics.is_some(),
+                ),
+            )
+        })
+        .collect();
+    for component in components {
+        let Some(semantics) = component.details.semantics.as_ref() else {
+            continue;
+        };
+        if semantics.role == crate::SemanticRole::Tooltip {
+            continue;
+        }
+        if semantics.provides_help {
+            component.help_owner = Some(component.id);
+            continue;
+        }
+        let mut child = component.id;
+        let mut parent = presentation_parents.get(&child).copied().flatten();
+        let found = loop {
+            if surface_roots.contains(&child) {
+                break None;
+            }
+            let Some(serial) = parent else { break None };
+            if providers.get(&serial) == Some(&crate::SemanticRole::Tooltip) {
+                break Some(serial);
+            }
+            match tree.get(&serial) {
+                Some(&(above, has_semantics))
+                    if structural.contains(&child)
+                        || (structural.contains(&serial) && !has_semantics) =>
+                {
+                    child = serial;
+                    parent = above;
+                }
+                _ => break None,
+            }
+        };
+        component.help_owner = found;
     }
 }
 

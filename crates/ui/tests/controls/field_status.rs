@@ -855,3 +855,206 @@ fn status_builders_replace_each_other_and_the_form() {
     press(&mut ui, &submit);
     assert_eq!(*submitting.found.borrow(), Some(false));
 }
+
+#[test]
+fn field_help_wraps_to_stretched_parent_width_without_widening_unstretched_columns() {
+    let help =
+        "A long description explaining how this short value interacts with the rest of the graph.";
+
+    // Stretched Column at root: Field wraps help to the stretched column width.
+    let mut stretched_ui = ui();
+    stretched_ui
+        .set_viewport(Viewport::new(360.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let stretched_root = stretched_ui
+        .mount_tree(Element::new(
+            "col",
+            Column::new([
+                Element::new(
+                    "field",
+                    Field::new(Element::new("short", Label::new("Osc"))).help(help),
+                ),
+                Element::new("next", Label::new("Next")),
+            ])
+            .align(Align::Stretch),
+        ))
+        .unwrap();
+    draw(&mut stretched_ui);
+    let stretched_h = stretched_ui
+        .bounds(&find(&stretched_ui, &stretched_root, "field").unwrap())
+        .unwrap()
+        .unwrap()
+        .height();
+
+    // Unstretched Column (default Align::Start): Field stays narrow and keeps
+    // the full narrow-wrapped height so arranged text never overflows.
+    let mut start_ui = ui();
+    start_ui
+        .set_viewport(Viewport::new(360.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let start_root = start_ui
+        .mount_tree(Element::new(
+            "col",
+            Column::new([
+                Element::new(
+                    "field",
+                    Field::new(Element::new("short", Label::new("Osc"))).help(help),
+                ),
+                Element::new("next", Label::new("Next")),
+            ]),
+        ))
+        .unwrap();
+    draw(&mut start_ui);
+    let start_bounds = start_ui
+        .bounds(&find(&start_ui, &start_root, "field").unwrap())
+        .unwrap()
+        .unwrap();
+    assert!(
+        start_bounds.width() < 80.0,
+        "unstretched column keeps narrow field width: {}",
+        start_bounds.width()
+    );
+    assert!(
+        start_bounds.height() > stretched_h + 20.0,
+        "stretched column should be noticeably shorter than narrow wrap: stretched={stretched_h}, start={}",
+        start_bounds.height()
+    );
+
+    // Stretched Column nested inside an unstretched Column must NOT claim
+    // stretching to the outer viewport width (which would under-measure height).
+    let mut nested_ui = ui();
+    nested_ui
+        .set_viewport(Viewport::new(360.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let nested_root = nested_ui
+        .mount_tree(Element::new(
+            "outer",
+            Column::new([Element::new(
+                "inner",
+                Column::new([Element::new(
+                    "field",
+                    Field::new(Element::new("short", Label::new("Osc"))).help(help),
+                )])
+                .align(Align::Stretch),
+            )]),
+        ))
+        .unwrap();
+    draw(&mut nested_ui);
+    let nested_bounds = nested_ui
+        .bounds(&find(&nested_ui, &nested_root, "field").unwrap())
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        nested_bounds.height(),
+        start_bounds.height(),
+        "nested stretched column under Align::Start must preserve narrow height"
+    );
+
+    // Vertical ScrollArea around stretched Column forwards stretched width.
+    let mut scroll_ui = ui();
+    scroll_ui
+        .set_viewport(Viewport::new(360.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let scroll_root = scroll_ui
+        .mount_tree(Element::new(
+            "scroll",
+            ScrollArea::new(Element::new(
+                "col",
+                Column::new([Element::new(
+                    "field",
+                    Field::new(Element::new("short", Label::new("Osc"))).help(help),
+                )])
+                .align(Align::Stretch),
+            )),
+        ))
+        .unwrap();
+    draw(&mut scroll_ui);
+    let scroll_h = scroll_ui
+        .bounds(&find(&scroll_ui, &scroll_root, "field").unwrap())
+        .unwrap()
+        .unwrap()
+        .height();
+    assert_eq!(scroll_h, stretched_h);
+
+    // Grid and Form both stretch cell widths, so Field help wraps to the cell.
+    let mut grid_ui = ui();
+    grid_ui
+        .set_viewport(Viewport::new(360.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let grid_root = grid_ui
+        .mount_tree(Element::new(
+            "grid",
+            Grid::new(
+                [Track::weighted(1.0).unwrap()],
+                [Element::new(
+                    "field",
+                    Field::new(Element::new("short", Label::new("Osc"))).help(help),
+                )],
+            )
+            .unwrap(),
+        ))
+        .unwrap();
+    draw(&mut grid_ui);
+    let grid_h = grid_ui
+        .bounds(&find(&grid_ui, &grid_root, "field").unwrap())
+        .unwrap()
+        .unwrap()
+        .height();
+    assert_eq!(grid_h, stretched_h);
+
+    let mut form_ui = ui();
+    form_ui
+        .set_viewport(Viewport::new(360.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let form_root = form_ui
+        .mount_tree(Element::new(
+            "form",
+            Form::new([Element::new(
+                "field",
+                Field::new(Element::new("short", Label::new("Osc"))).help(help),
+            )]),
+        ))
+        .unwrap();
+    draw(&mut form_ui);
+    let form_h = form_ui
+        .bounds(&find(&form_ui, &form_root, "field").unwrap())
+        .unwrap()
+        .unwrap()
+        .height();
+    assert_eq!(form_h, stretched_h);
+
+    // LeftRight SplitPane pane advertises stretched width so Field wraps at pane width.
+    let mut split_ui = ui();
+    split_ui
+        .set_viewport(Viewport::new(480.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let split_root = split_ui
+        .mount_tree(Element::new(
+            "col",
+            Column::new([Element::new(
+                "split",
+                SplitPane::new(
+                    SplitAxis::LeftRight,
+                    Element::new(
+                        "field",
+                        Field::new(Element::new("short", Label::new("Osc"))).help(help),
+                    ),
+                    Element::new("side", Label::new("Side")),
+                )
+                .sizing(SplitSizing::ratio(0.75).unwrap()),
+            )])
+            .align(Align::Stretch),
+        ))
+        .unwrap();
+    draw(&mut split_ui);
+    let split_h = split_ui
+        .bounds(&find(&split_ui, &split_root, "field").unwrap())
+        .unwrap()
+        .unwrap()
+        .height();
+    assert!(
+        split_h < start_bounds.height(),
+        "SplitPane pane should wrap Field help at pane width ({split_h} < {})",
+        start_bounds.height()
+    );
+}

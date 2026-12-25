@@ -189,6 +189,12 @@ impl Runtime {
             .as_ref()
             .is_some_and(|session| session.window == self.window.shared.serial)
     }
+    pub(super) fn drag_source_in(&self, window_serial: u64) -> Option<WidgetId> {
+        self.drag
+            .as_ref()
+            .filter(|session| session.window == window_serial)
+            .map(|session| WidgetId(session.source.clone()))
+    }
 
     /// Whether `serial` belongs to the mounted preview, which takes no part in
     /// hit testing, navigation or workspace addressing.

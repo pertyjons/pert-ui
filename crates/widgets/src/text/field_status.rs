@@ -552,9 +552,16 @@ struct Prepared {
 /// separated by half the theme ItemGap. A block with no text takes no space, so
 /// a field with help text does not reflow when a one-line message replaces it.
 ///
-/// The control alone decides the field's preferred width, and the label, help
-/// and message wrap to it: text never widens the field, so a status change never
-/// resizes the control. The control fills the allocated width and keeps its own
+/// The control alone decides the field's preferred width, and when measured
+/// without a stretched width offer the label, help and message wrap to that
+/// control width so text never widens an unstretched column. When a parent
+/// advertises a stretched width via
+/// [`Constraints::with_stretched_width`](crate::Constraints::with_stretched_width)
+/// (such as [`PropertyGrid`](crate::PropertyGrid), [`Grid`](crate::Grid),
+/// [`Form`](crate::Form), [`Column`](crate::Column) with [`Align::Stretch`](crate::Align::Stretch),
+/// [`SplitPane`](crate::SplitPane), or [`Tabs`](crate::Tabs)), the label, help and message wrap at that wider
+/// width during measurement so the field reserves its real height rather than
+/// narrow control-width lines. The control fills the allocated width and keeps its own
 /// measured height, limited by what the label and message leave. Focus, input,
 /// cursor and the control's own disabled or read-only state are untouched: the
 /// field is not focusable and handles no input. Hiding the control with
@@ -901,11 +908,19 @@ impl Component for Field {
         if cx.len() != 1 {
             return Err(LayoutError::InvalidChild.into());
         }
-        let control = cx.measure(0, Constraints::new(available.width(), None)?)?;
-        // The control alone decides the width and the text wraps to it. Were the
-        // text allowed to widen the field, a shorter message replacing a longer
-        // help line would narrow the field and resize the control with it.
-        let (label, message) = self.texts(cx, Some(control.width()))?;
+        let control = cx.measure(
+            0,
+            Constraints::new(available.width(), None)?
+                .with_stretched_width(available.stretched_width().is_some()),
+        )?;
+        // The control alone decides the field's width, and the text wraps to
+        // it. Were the text allowed to widen the field, a shorter message
+        // replacing a longer help line would narrow the field and resize the
+        // control with it. When the parent stretches the field to the offered
+        // width, however, arrange will wrap the text at that width, so measure
+        // its height there.
+        let text_width = available.stretched_width().unwrap_or(control.width());
+        let (label, message) = self.texts(cx, Some(text_width))?;
         let gap = Self::gap(cx);
         Ok(Size::new(
             control.width(),
@@ -928,7 +943,10 @@ impl Component for Field {
         // The control keeps its own measured height, limited by what is left, so
         // text that wraps differently in a wider allocation never resizes it.
         let height = cx
-            .measure(0, Constraints::new(Some(size.width()), None)?)?
+            .measure(
+                0,
+                Constraints::new(Some(size.width()), None)?.with_stretched_width(true),
+            )?
             .height()
             .min((size.height() - top - Self::block(&message, gap)).max(0.0));
         let control = Rect::new(0.0, top, size.width(), height)?;

@@ -609,8 +609,11 @@ ui.mount_tree(Element::new("appearance", SegmentedControl::new(mode, [
 leading caption and a trailing value/unit, sized for toolbars, channel strips and
 status bars. They are separate types from [`Slider`], [`IntegerInput`] and
 [`DecimalInput`], not a mode of them, and they follow the ordinary theme metrics, so
-density scales them like every other control. Click the value or press Enter/F2
-to type; drag it horizontally to adjust. Focused arrows/wheel step; Shift adjusts
+density scales them like every other control. Click the value, press Enter/F2,
+or type an unclaimed numeric starter (digit, sign, or decimal separator) while
+focused and editable to enter text mode with the resting value replaced (command
+bindings still win at rest before text mode opens); drag the value horizontally
+to adjust. Focused arrows/wheel step; Shift adjusts
 finely. The slider retains its parameter transactions. Local number drags save on
 release and resting key/wheel steps save immediately; text drafts save on
 Enter/focus loss. Escape cancels. Slider text cancels on focus loss, following

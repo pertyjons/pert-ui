@@ -1442,6 +1442,10 @@ impl Component for PickPanel {
         }
         Ok(())
     }
+    fn modal_backdrop(&self, point: Point) -> Option<ModalBackdrop> {
+        (self.shared.modal.get() && self.frame.get().is_some_and(|frame| !frame.contains(point)))
+            .then_some(ModalBackdrop::Dismisses)
+    }
     fn pointer_input(
         &mut self,
         cx: &mut EventContext,

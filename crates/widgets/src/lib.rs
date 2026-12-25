@@ -142,7 +142,7 @@ pub use windows::layer::{
 };
 pub use windows::tool_windows::{
     EdgeMode, Expansion, StripeGroup, ToolEdge, ToolWindow, ToolWindowChange, ToolWindowChangeKind,
-    ToolWindowController, ToolWindowLayout, ToolWindowMode,
+    ToolWindowController, ToolWindowLayout, ToolWindowMode, ToolWindowOptionIcons,
 };
 
 /// The names an application's first program writes, for
@@ -304,7 +304,8 @@ pub mod windowing {
         EdgeMode, Expansion, FloatingWindow, RegionEdge, RegionLayout, SplitAxis, SplitPane,
         SplitRule, SplitSizing, StripeGroup, ToolEdge, ToolWindow, ToolWindowChange,
         ToolWindowChangeKind, ToolWindowController, ToolWindowLayout, ToolWindowMode,
-        WindowCloseAction, WindowController, WindowLayer, WindowPlacement, WindowStatus,
+        ToolWindowOptionIcons, WindowCloseAction, WindowController, WindowLayer, WindowPlacement,
+        WindowStatus,
     };
     #[doc(no_inline)]
     pub use pert_ui_runtime::windowing::*;

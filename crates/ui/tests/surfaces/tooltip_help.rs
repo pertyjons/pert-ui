@@ -1476,3 +1476,434 @@ fn a_modified_escape_leaves_shown_help_to_its_command() {
     assert_eq!(hits.get(), 1, "the modified Escape reaches its command");
     assert!(tooltip_open(&ui), "and leaves the help shown");
 }
+
+#[test]
+fn help_owner_reports_tooltip_and_embedded_help_without_leaking_to_popups_or_containers() {
+    let mut ui = self::ui();
+    let toggle_val = ui.signal(false);
+    let choice_val = ui.signal(0_u8);
+    let select_val = ui.signal(0_u8);
+    let text_val = ui.signal(String::new());
+    let menu_plain =
+        Menu::new(&ui, "Plain menu", vec![MenuItem::new("a", "A", |_| Ok(()))]).unwrap();
+    let menu_icon = Menu::icon(
+        &ui,
+        Icon::Settings,
+        "Icon menu",
+        vec![MenuItem::new("b", "B", |_| Ok(()))],
+    )
+    .unwrap();
+    let inline_select = InlineSelect::new(
+        &ui,
+        select_val,
+        [Choice::new(0_u8, "Sine"), Choice::new(1_u8, "Saw")],
+    )
+    .unwrap();
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([
+                Element::new("bare-icon", Button::icon(Icon::Save, "Save", |_| Ok(()))),
+                Element::new(
+                    "wrapped-tip",
+                    Tooltip::new(
+                        Element::new("helped-icon", Button::icon(Icon::Undo, "Undo", |_| Ok(()))),
+                        "Undo last change",
+                    ),
+                ),
+                Element::new(
+                    "empty-tip",
+                    Tooltip::new(
+                        Element::new("empty-helped", Button::icon(Icon::Redo, "Redo", |_| Ok(()))),
+                        "",
+                    ),
+                ),
+                Element::new(
+                    "menu-tip",
+                    Tooltip::new(Element::new("wrapped-menu", menu_plain), "Menu help"),
+                ),
+                Element::new("icon-menu", menu_icon),
+                Element::new(
+                    "select-tip",
+                    Tooltip::new(
+                        Element::new("wrapped-select", inline_select),
+                        "Waveform help",
+                    ),
+                ),
+                Element::new(
+                    "group-tip",
+                    Tooltip::new(
+                        Element::new(
+                            "group-col",
+                            Column::new([Element::new(
+                                "inner-btn",
+                                Button::new("Inside column", |_| Ok(())),
+                            )]),
+                        ),
+                        "Container tip",
+                    ),
+                ),
+                Element::new("inline-toggle", InlineToggle::new(toggle_val, "Mute")),
+                Element::new(
+                    "inline-choice",
+                    InlineChoice::new(choice_val, [Choice::new(0_u8, "A"), Choice::new(1_u8, "B")])
+                        .unwrap(),
+                ),
+                Element::new(
+                    "field",
+                    Field::new(Element::new("field-input", TextField::new(text_val)))
+                        .label("Name")
+                        .help("Supporting text"),
+                ),
+                Element::new(
+                    "ellipsis",
+                    Label::new("Very long label text that clips").overflow(TextOverflow::Ellipsis),
+                ),
+            ]),
+        ))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+
+    let snapshot = ui.inspect();
+    let by_key = |key: &str| {
+        snapshot
+            .components
+            .iter()
+            .find(|c| c.key == key)
+            .unwrap_or_else(|| panic!("missing component {key}"))
+    };
+    let by_id = |id: &WidgetId| {
+        let serial = ui.inspection_id(id).unwrap();
+        snapshot
+            .components
+            .iter()
+            .find(|c| c.id == serial)
+            .expect("component by id")
+    };
+
+    // Bare icon button vs Tooltip-wrapped icon button.
+    assert_eq!(by_key("bare-icon").help_owner, None);
+    let wrapped_tip_id = by_key("wrapped-tip").id;
+    assert_eq!(by_key("helped-icon").help_owner, Some(wrapped_tip_id));
+    assert_eq!(
+        by_key("wrapped-tip").help_owner,
+        None,
+        "Tooltip itself does not report itself as explained"
+    );
+
+    // Fixed empty tooltip text does not count as help.
+    assert_eq!(by_key("empty-helped").help_owner, None);
+
+    // Tooltip popup labels never inherit help_owner.
+    let tip_popup_help = ui
+        .find_descendant(&find(&ui, &root, "wrapped-tip").unwrap(), "help")
+        .unwrap()
+        .unwrap();
+    assert_eq!(by_id(&tip_popup_help).help_owner, None);
+
+    // Menu::icon trigger and Tooltip-wrapped Menu::new / InlineSelect.
+    let icon_menu_trigger = ui
+        .find_descendant(&find(&ui, &root, "icon-menu").unwrap(), "button")
+        .unwrap()
+        .unwrap();
+    let icon_menu_tip = ui
+        .find_descendant(&find(&ui, &root, "icon-menu").unwrap(), "trigger")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        by_id(&icon_menu_trigger).help_owner,
+        Some(ui.inspection_id(&icon_menu_tip).unwrap())
+    );
+    let wrapped_menu_trigger = ui
+        .find_descendant(&find(&ui, &root, "wrapped-menu").unwrap(), "trigger")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        by_id(&wrapped_menu_trigger).help_owner,
+        Some(by_key("menu-tip").id)
+    );
+    // Inside InlineSelect -> Select -> Popover -> "anchor" (Container) -> "anchor" (SelectAnchor).
+    let select_anchor_id = snapshot
+        .components
+        .iter()
+        .find(|c| {
+            c.details
+                .semantics
+                .as_ref()
+                .is_some_and(|s| s.role == SemanticRole::ComboBox)
+        })
+        .expect("SelectAnchor ComboBox")
+        .id;
+    assert_eq!(
+        snapshot
+            .components
+            .iter()
+            .find(|c| c.id == select_anchor_id)
+            .unwrap()
+            .help_owner,
+        Some(by_key("select-tip").id)
+    );
+
+    // A Tooltip wrapping a non-structural Column does not mark buttons inside it.
+    assert_eq!(by_key("inner-btn").help_owner, None);
+
+    // Embedded help owners report themselves.
+    assert_eq!(
+        by_key("inline-toggle").help_owner,
+        Some(by_key("inline-toggle").id)
+    );
+    assert_eq!(
+        by_key("inline-choice").help_owner,
+        Some(by_key("inline-choice").id)
+    );
+
+    // Field::help (in description) and Label ellipsis help do not set help_owner.
+    assert_eq!(by_key("field-input").help_owner, None);
+    assert_eq!(by_key("ellipsis").help_owner, None);
+
+    // Runtime::query at Detail::Semantics agrees with Runtime::inspect,
+    // and below Detail::Semantics help_owner stays None.
+    for target_id in [
+        by_key("helped-icon").id,
+        ui.inspection_id(&wrapped_menu_trigger).unwrap(),
+        select_anchor_id,
+        by_key("inline-toggle").id,
+        by_key("bare-icon").id,
+    ] {
+        let expected = snapshot
+            .components
+            .iter()
+            .find(|c| c.id == target_id)
+            .unwrap()
+            .help_owner;
+        let sem_query = ui
+            .query(&InspectionQuery::components(Selector::id(target_id)).detail(Detail::Semantics));
+        assert_eq!(sem_query.components[0].help_owner, expected);
+        let min_query = ui
+            .query(&InspectionQuery::components(Selector::id(target_id)).detail(Detail::Geometry));
+        assert_eq!(min_query.components[0].help_owner, None);
+    }
+}
+
+#[test]
+fn help_owner_follows_bound_tooltips_icons_stripes_open_menus_nesting_and_detach() {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(640.0, 400.0, 1.0).unwrap())
+        .unwrap();
+    let dynamic_tip = ui.signal(String::new());
+    let open_menu =
+        Menu::new(&ui, "Tools", vec![MenuItem::new("item", "Run", |_| Ok(()))]).unwrap();
+    let tw_controller = ToolWindowController::new();
+    let tw = ToolWindowLayout::new(Element::new("center", Label::new("Center")))
+        .controller(&tw_controller)
+        .show_names(false)
+        .edge(ToolEdge::Right, EdgeMode::Stripe)
+        .window(
+            ToolWindow::new("files", "Files", Element::new("list", Label::new("Files")))
+                .edge(ToolEdge::Left)
+                .icon(Icon::Folder),
+        );
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([
+                Element::new(
+                    "dyn-tip",
+                    Tooltip::new(
+                        Element::new("dyn-btn", Button::new("Dynamic", |_| Ok(()))),
+                        dynamic_tip.read_only(),
+                    ),
+                ),
+                Element::new(
+                    "icon-tip",
+                    Tooltip::new(
+                        Element::new("icon-btn", Button::new("IconTip", |_| Ok(()))),
+                        RichText::new().icon(Icon::Info),
+                    ),
+                ),
+                Element::new(
+                    "outer-tip",
+                    Tooltip::new(
+                        Element::new(
+                            "inner-tip",
+                            Tooltip::new(
+                                Element::new("nested-btn", Button::new("Nested", |_| Ok(()))),
+                                "Inner help",
+                            ),
+                        ),
+                        "Outer help",
+                    ),
+                ),
+                Element::new(
+                    "menu-tip",
+                    Tooltip::new(Element::new("m", open_menu), "Tools menu"),
+                ),
+                Element::new(
+                    "detach-tip",
+                    Tooltip::new(
+                        Element::new("detach-btn", Button::new("Detachable", |_| Ok(()))),
+                        "Primary window help",
+                    ),
+                ),
+                Element::new("tw", tw),
+            ]),
+        ))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+
+    let inspect_owner = |ui: &Runtime, key: &str| {
+        let snap = ui.inspect();
+        let comp = snap
+            .components
+            .iter()
+            .find(|c| c.key == key)
+            .unwrap_or_else(|| panic!("missing {key}"));
+        let q =
+            ui.query(&InspectionQuery::components(Selector::id(comp.id)).detail(Detail::Semantics));
+        assert_eq!(
+            q.components[0].help_owner, comp.help_owner,
+            "query and inspect agree for {key}"
+        );
+        comp.help_owner
+    };
+
+    // 1. Bound tooltip empty -> non-empty -> empty updates provides_help and help_owner.
+    let dyn_tip_id = ui
+        .inspection_id(&find(&ui, &root, "dyn-tip").unwrap())
+        .unwrap();
+    assert_eq!(inspect_owner(&ui, "dyn-btn"), None);
+    dynamic_tip.set("Saved status".into()).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    assert_eq!(inspect_owner(&ui, "dyn-btn"), Some(dyn_tip_id));
+    dynamic_tip.set("   ".into()).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    assert_eq!(inspect_owner(&ui, "dyn-btn"), None);
+
+    // 2. Icon-only RichText tooltip counts as providing help.
+    let icon_tip_id = ui
+        .inspection_id(&find(&ui, &root, "icon-tip").unwrap())
+        .unwrap();
+    assert_eq!(inspect_owner(&ui, "icon-btn"), Some(icon_tip_id));
+
+    // 3. Nested Tooltip wrapper itself never inherits help_owner from outer Tooltip.
+    assert_eq!(inspect_owner(&ui, "inner-tip"), None);
+    let inner_tip_id = ui
+        .inspection_id(&find(&ui, &root, "inner-tip").unwrap())
+        .unwrap();
+    assert_eq!(inspect_owner(&ui, "nested-btn"), Some(inner_tip_id));
+
+    // 4. Open Menu inside a Tooltip: popup items/panel keep help_owner == None.
+    let menu_trigger = ui
+        .find_descendant(&find(&ui, &root, "m").unwrap(), "trigger")
+        .unwrap()
+        .unwrap();
+    pert_ui::testing::Driver::new(&mut ui)
+        .click(&menu_trigger)
+        .unwrap();
+    let now = ui.now();
+    ui.flush(now).unwrap();
+    let snap = ui.inspect();
+    let open_list = snap
+        .components
+        .iter()
+        .find(|c| {
+            c.visible
+                && c.details
+                    .semantics
+                    .as_ref()
+                    .is_some_and(|s| s.role == SemanticRole::Menu && !s.items.is_empty())
+        })
+        .expect("open menu surface");
+    assert_eq!(open_list.help_owner, None);
+    pert_ui::testing::Driver::new(&mut ui)
+        .key(KeyCode::Escape)
+        .unwrap();
+    let now = ui.now();
+    ui.flush(now).unwrap();
+
+    // 5. Stripe: icon-only stripe provides help for itself; named stripe does not.
+    let left_stripe = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| {
+            c.details.semantics.as_ref().is_some_and(|s| {
+                s.role == SemanticRole::Toolbar && s.name.as_deref() == Some("Left tool windows")
+            })
+        })
+        .expect("left stripe");
+    assert_eq!(left_stripe.help_owner, Some(left_stripe.id));
+    assert!(
+        left_stripe
+            .details
+            .semantics
+            .as_ref()
+            .unwrap()
+            .provides_help
+    );
+
+    let empty_stripe = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| {
+            c.details.semantics.as_ref().is_some_and(|s| {
+                s.role == SemanticRole::Toolbar && s.name.as_deref() == Some("Right tool windows")
+            })
+        })
+        .expect("empty right stripe");
+    assert!(
+        !empty_stripe
+            .details
+            .semantics
+            .as_ref()
+            .unwrap()
+            .provides_help
+    );
+    assert_eq!(empty_stripe.help_owner, None);
+
+    tw_controller.set_show_names(true).unwrap();
+    let now = ui.now();
+    ui.flush(now).unwrap();
+    let named_stripe = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.id == left_stripe.id)
+        .unwrap();
+    assert!(
+        !named_stripe
+            .details
+            .semantics
+            .as_ref()
+            .unwrap()
+            .provides_help
+    );
+    assert_eq!(named_stripe.help_owner, None);
+
+    // 6. Detaching a Tooltip's child into another native window drops help_owner;
+    //    redocking restores it.
+    let detach_tip_id = ui
+        .inspection_id(&find(&ui, &root, "detach-tip").unwrap())
+        .unwrap();
+    let detach_btn = find(&ui, &root, "detach-btn").unwrap();
+    assert_eq!(inspect_owner(&ui, "detach-btn"), Some(detach_tip_id));
+    let prepared = ui
+        .prepare_detach(&detach_btn, NativeWindowOptions::new("Detached").unwrap())
+        .unwrap();
+    let second = ui.commit_detach(prepared).unwrap();
+    ui.select_window(&second).unwrap();
+    ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
+        .unwrap();
+    let now = ui.now();
+    ui.flush(now).unwrap();
+    assert_eq!(
+        inspect_owner(&ui, "detach-btn"),
+        None,
+        "detached view must not inherit Tooltip ownership across native windows"
+    );
+    ui.redock(&second).unwrap();
+    let now = ui.now();
+    ui.flush(now).unwrap();
+    assert_eq!(inspect_owner(&ui, "detach-btn"), Some(detach_tip_id));
+}

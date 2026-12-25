@@ -1646,6 +1646,26 @@ impl core::marker::Unpin for pert_ui_runtime::MetricRole
 impl core::marker::UnsafeUnpin for pert_ui_runtime::MetricRole
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::MetricRole
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::MetricRole
+pub enum pert_ui_runtime::component::ModalBackdrop
+pub pert_ui_runtime::component::ModalBackdrop::Blocks
+pub pert_ui_runtime::component::ModalBackdrop::Dismisses
+impl core::clone::Clone for pert_ui_runtime::ModalBackdrop
+pub fn pert_ui_runtime::ModalBackdrop::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ModalBackdrop
+impl core::cmp::PartialEq for pert_ui_runtime::ModalBackdrop
+pub fn pert_ui_runtime::ModalBackdrop::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ModalBackdrop
+pub fn pert_ui_runtime::ModalBackdrop::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ModalBackdrop
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ModalBackdrop
+impl core::marker::Forget for pert_ui_runtime::ModalBackdrop
+impl core::marker::Freeze for pert_ui_runtime::ModalBackdrop
+impl core::marker::Send for pert_ui_runtime::ModalBackdrop
+impl core::marker::Sync for pert_ui_runtime::ModalBackdrop
+impl core::marker::Unpin for pert_ui_runtime::ModalBackdrop
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ModalBackdrop
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ModalBackdrop
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ModalBackdrop
 pub enum pert_ui_runtime::component::MotionPreference
 pub pert_ui_runtime::component::MotionPreference::Full
 pub pert_ui_runtime::component::MotionPreference::Reduced
@@ -2830,7 +2850,9 @@ impl pert_ui_runtime::Constraints
 pub const fn pert_ui_runtime::Constraints::bounded(pert_ui_scene::primitives::Size) -> Self
 pub const fn pert_ui_runtime::Constraints::height(self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::Constraints::new(core::option::Option<f32>, core::option::Option<f32>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub const fn pert_ui_runtime::Constraints::stretched_width(self) -> core::option::Option<f32>
 pub const fn pert_ui_runtime::Constraints::width(self) -> core::option::Option<f32>
+pub const fn pert_ui_runtime::Constraints::with_stretched_width(self, bool) -> Self
 impl core::clone::Clone for pert_ui_runtime::Constraints
 pub fn pert_ui_runtime::Constraints::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::Constraints
@@ -3668,6 +3690,7 @@ pub fn pert_ui_runtime::RichText::as_plain(&self) -> core::option::Option<&str>
 pub fn pert_ui_runtime::RichText::check_limits(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::RichText::first_line(&self) -> (Self, bool)
 pub fn pert_ui_runtime::RichText::gap(self) -> Self
+pub fn pert_ui_runtime::RichText::has_icons(&self) -> bool
 pub fn pert_ui_runtime::RichText::icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::RichText::is_empty(&self) -> bool
 pub fn pert_ui_runtime::RichText::leading_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
@@ -3751,6 +3774,7 @@ pub pert_ui_runtime::component::Semantics::items: alloc::vec::Vec<pert_ui_runtim
 pub pert_ui_runtime::component::Semantics::name: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::component::Semantics::names_children: bool
 pub pert_ui_runtime::component::Semantics::protected: bool
+pub pert_ui_runtime::component::Semantics::provides_help: bool
 pub pert_ui_runtime::component::Semantics::read_only: bool
 pub pert_ui_runtime::component::Semantics::required: bool
 pub pert_ui_runtime::component::Semantics::role: pert_ui_runtime::SemanticRole
@@ -3769,6 +3793,7 @@ pub fn pert_ui_runtime::Semantics::name(self, impl core::convert::Into<alloc::st
 pub const fn pert_ui_runtime::Semantics::names_children(self) -> Self
 pub const fn pert_ui_runtime::Semantics::new(pert_ui_runtime::SemanticRole) -> Self
 pub fn pert_ui_runtime::Semantics::protected(self, bool) -> Self
+pub const fn pert_ui_runtime::Semantics::provides_help(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::read_only(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::required(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::role(self, pert_ui_runtime::SemanticRole) -> Self
@@ -4257,6 +4282,7 @@ pub fn pert_ui_runtime::component::Component::keyboard_event(&mut self, &mut per
 pub fn pert_ui_runtime::component::Component::layout_position(&self) -> pert_ui_scene::primitives::Point
 pub fn pert_ui_runtime::component::Component::measure(&self, &pert_ui_runtime::MeasureContext<'_>, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::component::Component::measure_limits(&self, &pert_ui_runtime::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::component::Component::modal_backdrop(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::ModalBackdrop>
 pub fn pert_ui_runtime::component::Component::mounted(&mut self)
 pub fn pert_ui_runtime::component::Component::opacity(&self) -> pert_ui_scene::layers::Opacity
 pub fn pert_ui_runtime::component::Component::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -5861,6 +5887,7 @@ pub fn pert_ui_runtime::Runtime::drag_active(&self) -> bool
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::focus_next(&mut self, pert_ui_runtime::FocusDirection) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::pointer_input(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::press_target(&self, &pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::PressTarget, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fonts(&self) -> pert_ui_runtime::FontManager
 pub fn pert_ui_runtime::Runtime::icons(&self) -> pert_ui_runtime::IconManager
@@ -6444,6 +6471,30 @@ impl core::marker::Unpin for pert_ui_runtime::Invalidation
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Invalidation
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Invalidation
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Invalidation
+#[non_exhaustive] pub enum pert_ui_runtime::inspection::ModalScope
+pub pert_ui_runtime::inspection::ModalScope::Application
+pub pert_ui_runtime::inspection::ModalScope::None
+pub pert_ui_runtime::inspection::ModalScope::View
+pub pert_ui_runtime::inspection::ModalScope::Window
+impl core::clone::Clone for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ModalScope
+impl core::cmp::PartialEq for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ModalScope
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ModalScope
+impl core::marker::Forget for pert_ui_runtime::ModalScope
+impl core::marker::Freeze for pert_ui_runtime::ModalScope
+impl core::marker::Send for pert_ui_runtime::ModalScope
+impl core::marker::Sync for pert_ui_runtime::ModalScope
+impl core::marker::Unpin for pert_ui_runtime::ModalScope
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ModalScope
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ModalScope
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ModalScope
 pub enum pert_ui_runtime::inspection::OverlapPolicy
 pub pert_ui_runtime::inspection::OverlapPolicy::Allow
 pub pert_ui_runtime::inspection::OverlapPolicy::Disallow
@@ -6504,6 +6555,31 @@ impl core::marker::Unpin for pert_ui_runtime::PaintInspection
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintInspection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintInspection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintInspection
+pub enum pert_ui_runtime::inspection::PressTarget
+pub pert_ui_runtime::inspection::PressTarget::Blocked
+pub pert_ui_runtime::inspection::PressTarget::Blocked::scope: pert_ui_runtime::ModalScope
+pub pert_ui_runtime::inspection::PressTarget::Blocked::surface: pert_ui_runtime::WidgetId
+pub pert_ui_runtime::inspection::PressTarget::Captured(pert_ui_runtime::WidgetId)
+pub pert_ui_runtime::inspection::PressTarget::Component(pert_ui_runtime::WidgetId)
+pub pert_ui_runtime::inspection::PressTarget::Dismisses(pert_ui_runtime::WidgetId)
+pub pert_ui_runtime::inspection::PressTarget::Drag(pert_ui_runtime::WidgetId)
+pub pert_ui_runtime::inspection::PressTarget::Nothing
+impl core::clone::Clone for pert_ui_runtime::PressTarget
+pub fn pert_ui_runtime::PressTarget::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PressTarget
+impl core::cmp::PartialEq for pert_ui_runtime::PressTarget
+pub fn pert_ui_runtime::PressTarget::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::PressTarget
+pub fn pert_ui_runtime::PressTarget::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PressTarget
+impl core::marker::Forget for pert_ui_runtime::PressTarget
+impl core::marker::Freeze for pert_ui_runtime::PressTarget
+impl !core::marker::Send for pert_ui_runtime::PressTarget
+impl !core::marker::Sync for pert_ui_runtime::PressTarget
+impl core::marker::Unpin for pert_ui_runtime::PressTarget
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PressTarget
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PressTarget
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PressTarget
 pub enum pert_ui_runtime::inspection::ProfileOperation
 pub pert_ui_runtime::inspection::ProfileOperation::Application
 pub pert_ui_runtime::inspection::ProfileOperation::Arrange
@@ -6975,6 +7051,7 @@ pub pert_ui_runtime::inspection::ComponentInspection::details: pert_ui_runtime::
 pub pert_ui_runtime::inspection::ComponentInspection::dirty: core::option::Option<pert_ui_runtime::Invalidation>
 pub pert_ui_runtime::inspection::ComponentInspection::exposed_part: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::inspection::ComponentInspection::focused: bool
+pub pert_ui_runtime::inspection::ComponentInspection::help_owner: core::option::Option<u64>
 pub pert_ui_runtime::inspection::ComponentInspection::id: u64
 pub pert_ui_runtime::inspection::ComponentInspection::key: alloc::string::String
 pub pert_ui_runtime::inspection::ComponentInspection::labelled_by: core::option::Option<u64>
@@ -7487,6 +7564,7 @@ pub pert_ui_runtime::inspection::Semantics::items: alloc::vec::Vec<pert_ui_runti
 pub pert_ui_runtime::inspection::Semantics::name: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::inspection::Semantics::names_children: bool
 pub pert_ui_runtime::inspection::Semantics::protected: bool
+pub pert_ui_runtime::inspection::Semantics::provides_help: bool
 pub pert_ui_runtime::inspection::Semantics::read_only: bool
 pub pert_ui_runtime::inspection::Semantics::required: bool
 pub pert_ui_runtime::inspection::Semantics::role: pert_ui_runtime::SemanticRole
@@ -7505,6 +7583,7 @@ pub fn pert_ui_runtime::Semantics::name(self, impl core::convert::Into<alloc::st
 pub const fn pert_ui_runtime::Semantics::names_children(self) -> Self
 pub const fn pert_ui_runtime::Semantics::new(pert_ui_runtime::SemanticRole) -> Self
 pub fn pert_ui_runtime::Semantics::protected(self, bool) -> Self
+pub const fn pert_ui_runtime::Semantics::provides_help(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::read_only(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::required(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::role(self, pert_ui_runtime::SemanticRole) -> Self
@@ -9553,7 +9632,9 @@ impl pert_ui_runtime::Constraints
 pub const fn pert_ui_runtime::Constraints::bounded(pert_ui_scene::primitives::Size) -> Self
 pub const fn pert_ui_runtime::Constraints::height(self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::Constraints::new(core::option::Option<f32>, core::option::Option<f32>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub const fn pert_ui_runtime::Constraints::stretched_width(self) -> core::option::Option<f32>
 pub const fn pert_ui_runtime::Constraints::width(self) -> core::option::Option<f32>
+pub const fn pert_ui_runtime::Constraints::with_stretched_width(self, bool) -> Self
 impl core::clone::Clone for pert_ui_runtime::Constraints
 pub fn pert_ui_runtime::Constraints::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::Constraints
@@ -10001,6 +10082,7 @@ pub fn pert_ui_runtime::RichText::as_plain(&self) -> core::option::Option<&str>
 pub fn pert_ui_runtime::RichText::check_limits(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::RichText::first_line(&self) -> (Self, bool)
 pub fn pert_ui_runtime::RichText::gap(self) -> Self
+pub fn pert_ui_runtime::RichText::has_icons(&self) -> bool
 pub fn pert_ui_runtime::RichText::icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::RichText::is_empty(&self) -> bool
 pub fn pert_ui_runtime::RichText::leading_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
@@ -10179,6 +10261,7 @@ pub fn pert_ui_runtime::Runtime::drag_active(&self) -> bool
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::focus_next(&mut self, pert_ui_runtime::FocusDirection) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::pointer_input(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::press_target(&self, &pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::PressTarget, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fonts(&self) -> pert_ui_runtime::FontManager
 pub fn pert_ui_runtime::Runtime::icons(&self) -> pert_ui_runtime::IconManager
@@ -11316,6 +11399,7 @@ pub pert_ui_runtime::testing::ComponentInspection::details: pert_ui_runtime::Com
 pub pert_ui_runtime::testing::ComponentInspection::dirty: core::option::Option<pert_ui_runtime::Invalidation>
 pub pert_ui_runtime::testing::ComponentInspection::exposed_part: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::testing::ComponentInspection::focused: bool
+pub pert_ui_runtime::testing::ComponentInspection::help_owner: core::option::Option<u64>
 pub pert_ui_runtime::testing::ComponentInspection::id: u64
 pub pert_ui_runtime::testing::ComponentInspection::key: alloc::string::String
 pub pert_ui_runtime::testing::ComponentInspection::labelled_by: core::option::Option<u64>
@@ -11685,6 +11769,7 @@ pub pert_ui_runtime::testing::Semantics::items: alloc::vec::Vec<pert_ui_runtime:
 pub pert_ui_runtime::testing::Semantics::name: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::testing::Semantics::names_children: bool
 pub pert_ui_runtime::testing::Semantics::protected: bool
+pub pert_ui_runtime::testing::Semantics::provides_help: bool
 pub pert_ui_runtime::testing::Semantics::read_only: bool
 pub pert_ui_runtime::testing::Semantics::required: bool
 pub pert_ui_runtime::testing::Semantics::role: pert_ui_runtime::SemanticRole
@@ -11703,6 +11788,7 @@ pub fn pert_ui_runtime::Semantics::name(self, impl core::convert::Into<alloc::st
 pub const fn pert_ui_runtime::Semantics::names_children(self) -> Self
 pub const fn pert_ui_runtime::Semantics::new(pert_ui_runtime::SemanticRole) -> Self
 pub fn pert_ui_runtime::Semantics::protected(self, bool) -> Self
+pub const fn pert_ui_runtime::Semantics::provides_help(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::read_only(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::required(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::role(self, pert_ui_runtime::SemanticRole) -> Self
@@ -14161,6 +14247,26 @@ impl core::marker::Unpin for pert_ui_runtime::MetricRole
 impl core::marker::UnsafeUnpin for pert_ui_runtime::MetricRole
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::MetricRole
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::MetricRole
+pub enum pert_ui_runtime::ModalBackdrop
+pub pert_ui_runtime::ModalBackdrop::Blocks
+pub pert_ui_runtime::ModalBackdrop::Dismisses
+impl core::clone::Clone for pert_ui_runtime::ModalBackdrop
+pub fn pert_ui_runtime::ModalBackdrop::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ModalBackdrop
+impl core::cmp::PartialEq for pert_ui_runtime::ModalBackdrop
+pub fn pert_ui_runtime::ModalBackdrop::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ModalBackdrop
+pub fn pert_ui_runtime::ModalBackdrop::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ModalBackdrop
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ModalBackdrop
+impl core::marker::Forget for pert_ui_runtime::ModalBackdrop
+impl core::marker::Freeze for pert_ui_runtime::ModalBackdrop
+impl core::marker::Send for pert_ui_runtime::ModalBackdrop
+impl core::marker::Sync for pert_ui_runtime::ModalBackdrop
+impl core::marker::Unpin for pert_ui_runtime::ModalBackdrop
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ModalBackdrop
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ModalBackdrop
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ModalBackdrop
 #[non_exhaustive] pub enum pert_ui_runtime::ModalScope
 pub pert_ui_runtime::ModalScope::Application
 pub pert_ui_runtime::ModalScope::None
@@ -14536,6 +14642,31 @@ impl core::marker::Unpin for pert_ui_runtime::PresentationStatus
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PresentationStatus
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PresentationStatus
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PresentationStatus
+pub enum pert_ui_runtime::PressTarget
+pub pert_ui_runtime::PressTarget::Blocked
+pub pert_ui_runtime::PressTarget::Blocked::scope: pert_ui_runtime::ModalScope
+pub pert_ui_runtime::PressTarget::Blocked::surface: pert_ui_runtime::WidgetId
+pub pert_ui_runtime::PressTarget::Captured(pert_ui_runtime::WidgetId)
+pub pert_ui_runtime::PressTarget::Component(pert_ui_runtime::WidgetId)
+pub pert_ui_runtime::PressTarget::Dismisses(pert_ui_runtime::WidgetId)
+pub pert_ui_runtime::PressTarget::Drag(pert_ui_runtime::WidgetId)
+pub pert_ui_runtime::PressTarget::Nothing
+impl core::clone::Clone for pert_ui_runtime::PressTarget
+pub fn pert_ui_runtime::PressTarget::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PressTarget
+impl core::cmp::PartialEq for pert_ui_runtime::PressTarget
+pub fn pert_ui_runtime::PressTarget::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::PressTarget
+pub fn pert_ui_runtime::PressTarget::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PressTarget
+impl core::marker::Forget for pert_ui_runtime::PressTarget
+impl core::marker::Freeze for pert_ui_runtime::PressTarget
+impl !core::marker::Send for pert_ui_runtime::PressTarget
+impl !core::marker::Sync for pert_ui_runtime::PressTarget
+impl core::marker::Unpin for pert_ui_runtime::PressTarget
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PressTarget
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PressTarget
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PressTarget
 pub enum pert_ui_runtime::ProfileOperation
 pub pert_ui_runtime::ProfileOperation::Application
 pub pert_ui_runtime::ProfileOperation::Arrange
@@ -16676,6 +16807,7 @@ pub pert_ui_runtime::ComponentInspection::details: pert_ui_runtime::ComponentDet
 pub pert_ui_runtime::ComponentInspection::dirty: core::option::Option<pert_ui_runtime::Invalidation>
 pub pert_ui_runtime::ComponentInspection::exposed_part: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::ComponentInspection::focused: bool
+pub pert_ui_runtime::ComponentInspection::help_owner: core::option::Option<u64>
 pub pert_ui_runtime::ComponentInspection::id: u64
 pub pert_ui_runtime::ComponentInspection::key: alloc::string::String
 pub pert_ui_runtime::ComponentInspection::labelled_by: core::option::Option<u64>
@@ -16707,7 +16839,9 @@ impl pert_ui_runtime::Constraints
 pub const fn pert_ui_runtime::Constraints::bounded(pert_ui_scene::primitives::Size) -> Self
 pub const fn pert_ui_runtime::Constraints::height(self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::Constraints::new(core::option::Option<f32>, core::option::Option<f32>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub const fn pert_ui_runtime::Constraints::stretched_width(self) -> core::option::Option<f32>
 pub const fn pert_ui_runtime::Constraints::width(self) -> core::option::Option<f32>
+pub const fn pert_ui_runtime::Constraints::with_stretched_width(self, bool) -> Self
 impl core::clone::Clone for pert_ui_runtime::Constraints
 pub fn pert_ui_runtime::Constraints::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::Constraints
@@ -18859,6 +18993,7 @@ pub fn pert_ui_runtime::RichText::as_plain(&self) -> core::option::Option<&str>
 pub fn pert_ui_runtime::RichText::check_limits(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::RichText::first_line(&self) -> (Self, bool)
 pub fn pert_ui_runtime::RichText::gap(self) -> Self
+pub fn pert_ui_runtime::RichText::has_icons(&self) -> bool
 pub fn pert_ui_runtime::RichText::icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::RichText::is_empty(&self) -> bool
 pub fn pert_ui_runtime::RichText::leading_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
@@ -19037,6 +19172,7 @@ pub fn pert_ui_runtime::Runtime::drag_active(&self) -> bool
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::focus_next(&mut self, pert_ui_runtime::FocusDirection) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::pointer_input(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::press_target(&self, &pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::PressTarget, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fonts(&self) -> pert_ui_runtime::FontManager
 pub fn pert_ui_runtime::Runtime::icons(&self) -> pert_ui_runtime::IconManager
@@ -19193,6 +19329,7 @@ pub pert_ui_runtime::Semantics::items: alloc::vec::Vec<pert_ui_runtime::Semantic
 pub pert_ui_runtime::Semantics::name: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::Semantics::names_children: bool
 pub pert_ui_runtime::Semantics::protected: bool
+pub pert_ui_runtime::Semantics::provides_help: bool
 pub pert_ui_runtime::Semantics::read_only: bool
 pub pert_ui_runtime::Semantics::required: bool
 pub pert_ui_runtime::Semantics::role: pert_ui_runtime::SemanticRole
@@ -19211,6 +19348,7 @@ pub fn pert_ui_runtime::Semantics::name(self, impl core::convert::Into<alloc::st
 pub const fn pert_ui_runtime::Semantics::names_children(self) -> Self
 pub const fn pert_ui_runtime::Semantics::new(pert_ui_runtime::SemanticRole) -> Self
 pub fn pert_ui_runtime::Semantics::protected(self, bool) -> Self
+pub const fn pert_ui_runtime::Semantics::provides_help(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::read_only(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::required(self, bool) -> Self
 pub const fn pert_ui_runtime::Semantics::role(self, pert_ui_runtime::SemanticRole) -> Self
@@ -20430,6 +20568,7 @@ pub fn pert_ui_runtime::Component::keyboard_event(&mut self, &mut pert_ui_runtim
 pub fn pert_ui_runtime::Component::layout_position(&self) -> pert_ui_scene::primitives::Point
 pub fn pert_ui_runtime::Component::measure(&self, &pert_ui_runtime::MeasureContext<'_>, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Component::measure_limits(&self, &pert_ui_runtime::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Component::modal_backdrop(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::ModalBackdrop>
 pub fn pert_ui_runtime::Component::mounted(&mut self)
 pub fn pert_ui_runtime::Component::opacity(&self) -> pert_ui_scene::layers::Opacity
 pub fn pert_ui_runtime::Component::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>

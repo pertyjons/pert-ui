@@ -279,11 +279,17 @@ description_debug!(DecimalInput);
 /// uses [`TextStyle::Monospace`] and its unit shares that style and baseline;
 /// the secondary caption uses [`TextStyle::Caption`].
 ///
-/// Click the value or press Enter/F2 to type; drag it horizontally to step once
-/// per four logical pixels after a four-pixel activation threshold. Drags
-/// preview locally and save on release; focused arrows and the wheel save
-/// each step immediately outside text mode. Shift uses the fine step. Text
-/// mode keeps the Enter and
+/// Click the value, press Enter/F2, or type an unclaimed numeric starter
+/// (ASCII digit, `+`, `-`, Unicode minus `−` when a localized format is set,
+/// or decimal separator for decimals) while focused and editable to enter text
+/// mode. Typing a starter replaces the resting value with the typed text (with
+/// the caret at the end and the resting value saved as the first undo step);
+/// command bindings still take priority over printable keys at rest because
+/// the row is not an active text editor until text mode opens. Drag the value
+/// horizontally to step once per four logical pixels after a four-pixel
+/// activation threshold. Drags preview locally and save on release; focused
+/// arrows and the wheel save each step immediately outside text mode. Shift
+/// uses the fine step. Text mode keeps the Enter and
 /// focus-loss save, Escape cancel, IME, clipboard and undo rules of
 /// [`IntegerInput`], including its text commands; outside text mode the row
 /// answers [`TextCommand::BeginEdit`] by entering text mode as Enter/F2 does,
@@ -320,8 +326,9 @@ description_debug!(DecimalInput);
 /// ui.focus(&field)?;
 /// ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
 /// assert_eq!(count.get()?, 9); // resting steps save immediately
-/// ui.key_input(KeyCode::F2, KeyAction::Press)?;
-/// ui.text_input("42")?;
+/// // Typing a numeric starter at rest opens text mode with the typed text.
+/// ui.text_input("4")?;
+/// ui.text_input("2")?;
 /// ui.key_input(KeyCode::Enter, KeyAction::Press)?;
 /// assert_eq!(count.get()?, 42);
 /// # Ok::<(), pert_ui::RuntimeError>(())
@@ -365,6 +372,7 @@ trait Number: Copy + PartialEq + PartialOrd + std::fmt::Display + 'static {
     const STEP: Self;
     /// The role that refuses text this kind of number cannot parse.
     const UNPARSABLE: crate::StringRole;
+    const IS_DECIMAL: bool;
     fn finite(self) -> bool;
     // Inspection only; an i64 beyond 2^53 loses precision here, which is why the
     // exact value stays available as text in the `value` property.
@@ -381,6 +389,7 @@ impl Number for i64 {
     const MAX: Self = Self::MAX;
     const STEP: Self = 1;
     const UNPARSABLE: crate::StringRole = crate::StringRole::NotAWholeNumber;
+    const IS_DECIMAL: bool = false;
     fn to_f64(self) -> f64 {
         self as f64
     }
@@ -419,6 +428,7 @@ impl Number for f64 {
     const MAX: Self = Self::MAX;
     const STEP: Self = 0.1;
     const UNPARSABLE: crate::StringRole = crate::StringRole::NotANumber;
+    const IS_DECIMAL: bool = true;
     fn to_f64(self) -> f64 {
         self
     }
@@ -2019,6 +2029,33 @@ impl<T: Number> NumberEditor<T> {
             .begin_text(cx, value, value.format(self.precision))?;
         Ok(TextCommandOutcome::Handled)
     }
+    /// Starts text mode on a resting editable inline row when the user types a
+    /// numeric starter character (digit, sign, or decimal separator for
+    /// decimals), replacing the resting value with `text` as an undoable edit.
+    fn typed_begin(&mut self, cx: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+        if !self.field.inline
+            || self.field.editing
+            || !self.field.accepts_typed_start(text, T::IS_DECIMAL)
+        {
+            return Ok(());
+        }
+        self.sync(self.source.current()?)?;
+        if !self.field.inline
+            || self.field.editing
+            || self.held()
+            || !self.field.editor.enabled
+            || self.field.editor.read_only
+        {
+            return Ok(());
+        }
+        let Ok(value) = self.draft() else {
+            return Ok(());
+        };
+        let _ = self
+            .field
+            .begin_typed_text(cx, value, value.format(self.precision), text)?;
+        Ok(())
+    }
     /// Steps the draft from its own value. A step into the draft is
     /// normalized when the draft is saved; an `immediate` step is saved next,
     /// so one the normalizer or validation refuses is not taken. Returns
@@ -2785,7 +2822,9 @@ macro_rules! number_shared {
                 text: &str,
             ) -> Result<(), RuntimeError> {
                 if self.0.field.inline && !self.0.field.editing {
-                    return Ok(());
+                    let outcome = self.0.typed_begin(cx, text);
+                    self.0.note_modified();
+                    return outcome;
                 }
                 let outcome = self.0.field.editor.insert(cx, text).map(|_| ());
                 self.0.note_modified();

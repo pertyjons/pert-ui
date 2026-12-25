@@ -702,13 +702,15 @@ impl Component for InlineToggle {
         d.properties
             .insert("help_open".into(), InspectValue::Bool(self.help.shown()));
         d.validation.interactive = self.interactive();
+        let provides_help = !name.trim().is_empty();
         d.semantics = Some(
             Semantics::new(SemanticRole::Switch)
                 .name(name)
                 .value(SemanticValue::Bool(self.checked))
                 .read_only(self.shows_read_only())
                 .disabled(!self.interactive() && !self.shows_read_only())
-                .actions(self.interactive().then_some(SemanticAction::Toggle)),
+                .actions(self.interactive().then_some(SemanticAction::Toggle))
+                .provides_help(provides_help),
         );
         d
     }

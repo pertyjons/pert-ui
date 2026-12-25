@@ -754,3 +754,146 @@ fn ui_locked() -> Result<Runtime, Box<dyn std::error::Error>> {
     flush(&mut ui);
     Ok(ui)
 }
+
+#[test]
+fn stretched_field_help_reserves_height_for_editor_column_width()
+-> Result<(), Box<dyn std::error::Error>> {
+    let help =
+        "Controls the primary synthesis generator and its harmonic balance across the voice.";
+    let mut ui = ui();
+    ui.set_viewport(Viewport::new(420.0, 320.0, 1.0)?)?;
+    let label_w = 100.0;
+    let count = ui.signal(42_i64);
+    let root = ui.mount_tree(Element::new(
+        "grid",
+        PropertyGrid::new([
+            Property::new(
+                "kind",
+                "Kind",
+                Element::new("kind-val", Label::new("Oscillator")),
+            )
+            .help(help),
+            Property::new(
+                "count",
+                "Voices",
+                Element::new("count-val", InlineInteger::new(count)),
+            )
+            .help(help),
+            Property::new(
+                "next",
+                "Next",
+                Element::new("next-val", Label::new("After")),
+            ),
+        ])
+        .label_width(Length::new(label_w)?),
+    ))?;
+    flush(&mut ui);
+
+    let gap = ui
+        .theme()
+        .metrics(Density::Standard)?
+        .metric(MetricRole::ItemGap);
+    let kind_row = ui.find(&root, &["kind"])?.unwrap();
+    let count_row = ui.find(&root, &["count"])?.unwrap();
+    let next_row = ui.find(&root, &["next"])?.unwrap();
+    let kind_val = ui.find(&root, &["kind", "kind-val"])?.unwrap();
+    let kind_bounds = ui.bounds(&kind_row)?.unwrap();
+    let count_bounds = ui.bounds(&count_row)?.unwrap();
+    let next_bounds = ui.bounds(&next_row)?.unwrap();
+    let kind_val_bounds = ui.bounds(&kind_val)?.unwrap();
+    let editor_width = kind_bounds.width();
+
+    // Measure the same help text wrapped directly at the editor column width
+    // and at the narrow "Oscillator" label width so we verify exact height.
+    let mut probe = self::ui();
+    probe.set_viewport(Viewport::new(editor_width, 320.0, 1.0)?)?;
+    let wide_help_root = probe.mount_tree(Element::new(
+        "col",
+        Column::new([Element::new(
+            "h",
+            Label::new(help).style(TextStyle::Caption),
+        )]),
+    ))?;
+    flush(&mut probe);
+    let wide_help_h = probe
+        .bounds(&probe.find(&wide_help_root, &["h"])?.unwrap())?
+        .unwrap()
+        .height();
+
+    let mut narrow_probe = self::ui();
+    narrow_probe.set_viewport(Viewport::new(
+        kind_val_bounds.width().min(80.0),
+        320.0,
+        1.0,
+    )?)?;
+    let narrow_help_root = narrow_probe.mount_tree(Element::new(
+        "col",
+        Column::new([Element::new(
+            "h",
+            Label::new(help).style(TextStyle::Caption),
+        )]),
+    ))?;
+    flush(&mut narrow_probe);
+    let narrow_help_h = narrow_probe
+        .bounds(&narrow_probe.find(&narrow_help_root, &["h"])?.unwrap())?
+        .unwrap()
+        .height();
+    assert!(
+        narrow_help_h > wide_help_h + 20.0,
+        "fixture help must wrap into noticeably more lines at narrow width: narrow={narrow_help_h}, wide={wide_help_h}"
+    );
+
+    // Field gap is ItemGap / 2 (Field::gap); next row starts one ItemGap after
+    // the field's bottom (control + field_gap + wide_help_h).
+    let expected_field_h = kind_val_bounds.height() + (gap / 2.0) + wide_help_h;
+    assert!(
+        (kind_bounds.height() - expected_field_h).abs() < 1.0,
+        "expected field height {expected_field_h}, got {} (narrow would be {})",
+        kind_bounds.height(),
+        kind_val_bounds.height() + (gap / 2.0) + narrow_help_h
+    );
+    assert!(
+        (count_bounds.y() - (kind_bounds.y() + kind_bounds.height() + gap)).abs() < 1.0,
+        "second row should start one ItemGap below wrapped help"
+    );
+    assert!(
+        (next_bounds.y() - (count_bounds.y() + count_bounds.height() + gap)).abs() < 1.0,
+        "third row should start one ItemGap below InlineInteger help"
+    );
+
+    // A padded Container wrapping a Field inside PropertyGrid forwards the
+    // stretched width minus padding.
+    let mut padded = self::ui();
+    padded.set_viewport(Viewport::new(420.0, 320.0, 1.0)?)?;
+    let padded_root = padded.mount_tree(Element::new(
+        "grid",
+        PropertyGrid::new([
+            Property::new(
+                "wrapped",
+                "Wrapped",
+                Element::new(
+                    "box",
+                    Container::new(Element::new(
+                        "field",
+                        Field::new(Element::new("val", Label::new("Oscillator"))).help(help),
+                    ))
+                    .padding(Length::new(8.0)?),
+                ),
+            ),
+            Property::new(
+                "after",
+                "After",
+                Element::new("after-val", Label::new("End")),
+            ),
+        ])
+        .label_width(Length::new(label_w)?),
+    ))?;
+    flush(&mut padded);
+    let boxed = padded.find(&padded_root, &["wrapped"])?.unwrap();
+    let boxed_h = padded.bounds(&boxed)?.unwrap().height();
+    assert!(
+        boxed_h < kind_val_bounds.height() + narrow_help_h,
+        "padded Container inside PropertyGrid should forward stretched width: got {boxed_h}"
+    );
+    Ok(())
+}

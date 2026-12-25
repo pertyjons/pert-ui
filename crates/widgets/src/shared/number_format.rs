@@ -43,6 +43,12 @@ pub struct NumberFormat<T> {
     pub(crate) parse: Parse<T>,
     unit: Option<Format<T>>,
     pub(crate) edit_unit: Option<String>,
+    /// Decimal separator accepted by a localized decimal format, for starting
+    /// inline typing when it differs from `.` and `,`.
+    pub(crate) decimal_separator: Option<char>,
+    /// Whether this format accepts Unicode minus (`−`, U+2212), as
+    /// [`NumberLocale`] formats do.
+    pub(crate) unicode_minus: bool,
 }
 
 /// Shows the hint and the edit unit, not the format and parse callbacks, so
@@ -64,6 +70,8 @@ impl<T> Clone for NumberFormat<T> {
             parse: self.parse.clone(),
             unit: self.unit.clone(),
             edit_unit: self.edit_unit.clone(),
+            decimal_separator: self.decimal_separator,
+            unicode_minus: self.unicode_minus,
         }
     }
 }
@@ -76,6 +84,8 @@ impl<T> NumberFormat<T> {
             (Some(a), Some(b)) => {
                 a.hint == b.hint
                     && a.edit_unit == b.edit_unit
+                    && a.decimal_separator == b.decimal_separator
+                    && a.unicode_minus == b.unicode_minus
                     && Rc::ptr_eq(&a.display, &b.display)
                     && Rc::ptr_eq(&a.edit, &b.edit)
                     && Rc::ptr_eq(&a.parse, &b.parse)
@@ -109,6 +119,8 @@ impl<T> NumberFormat<T> {
             parse: Rc::new(parse),
             unit: None,
             edit_unit: None,
+            decimal_separator: None,
+            unicode_minus: false,
         }
     }
     /// Overrides initial editing text, for example with unrounded display units.
@@ -462,31 +474,43 @@ impl NumberFormat<f64> {
     /// or the shortest exact text when `places` is `None`, parsed with
     /// [`NumberLocale::parse_decimal`]. Editing text uses the same locale with
     /// the shortest exact text, so starting an edit never rounds the value.
-    /// `width_hint` reserves the value slot as for [`Self::new`].
+    /// `width_hint` reserves the value slot as for [`Self::new`]. When
+    /// installed on an [`InlineDecimal`](crate::InlineDecimal), direct
+    /// type-to-edit also accepts `locale.decimal()` and Unicode minus (`−`) as
+    /// starters. Localized constructors are provided for `f64` and `i64`;
+    /// [`InlineSlider::format`](crate::InlineSlider::format) takes a custom
+    /// `NumberFormat<f32>`.
     pub fn localized_decimal(
         locale: NumberLocale,
         places: Option<u8>,
         width_hint: impl Into<String>,
     ) -> Self {
-        Self::new(
+        let mut format = Self::new(
             width_hint,
             move |value| locale.format_decimal(value, places),
             move |text| locale.parse_decimal(text),
         )
-        .edit_text(move |value| locale.format_decimal(value, None))
+        .edit_text(move |value| locale.format_decimal(value, None));
+        format.decimal_separator = Some(locale.decimal());
+        format.unicode_minus = true;
+        format
     }
 }
 
 impl NumberFormat<i64> {
     /// An integer format written in `locale` with its grouping, parsed with
     /// [`NumberLocale::parse_integer`]. `width_hint` reserves the value slot as
-    /// for [`Self::new`].
+    /// for [`Self::new`]. When installed on an
+    /// [`InlineInteger`](crate::InlineInteger), direct type-to-edit also
+    /// accepts Unicode minus (`−`) as a starter.
     pub fn localized_integer(locale: NumberLocale, width_hint: impl Into<String>) -> Self {
-        Self::new(
+        let mut format = Self::new(
             width_hint,
             move |value| locale.format_integer(value),
             move |text| locale.parse_integer(text),
-        )
+        );
+        format.unicode_minus = true;
+        format
     }
 }
 

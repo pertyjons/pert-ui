@@ -832,3 +832,383 @@ fn restyling_an_open_slider_preserves_its_draft_selection_and_session() {
     frame(&mut ui);
     assert_eq!(parameter.snapshot().get().unwrap().base, 4.2);
 }
+
+#[test]
+fn typing_a_numeric_starter_opens_inline_text_mode_and_preserves_escape_undo_and_commands() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    // 1. InlineInteger: focus holding 20, type 80 (both as separate keystrokes
+    //    and as a single multi-char text_input), Enter commits once; Escape
+    //    restores 20; read-only/disabled/non-starter/decimal-starter ignored.
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
+        .unwrap();
+    let saves = Rc::new(Cell::new(0usize));
+    let saves_cb = saves.clone();
+    let int_val = ui.signal(20_i64);
+    let ro_val = ui.signal(7_i64);
+    let dec_val = ui.signal(1.5_f64);
+    let locale_val = ui.signal(3.0_f64);
+    let (param, _host) = ui
+        .parameter(
+            ParameterId::new(1, 2, "gain").unwrap(),
+            ParameterSpec::new("Gain", -60.0, 12.0, 0.0).unwrap(),
+        )
+        .unwrap();
+    let locale = NumberLocale::new(',', Some(' ')).unwrap();
+    let root = ui
+        .mount_tree(Element::new(
+            "col",
+            Column::new([
+                Element::new(
+                    "int",
+                    InlineInteger::new(int_val.clone()).on_save(move |_, _| {
+                        saves_cb.set(saves_cb.get() + 1);
+                        Ok(())
+                    }),
+                ),
+                Element::new("ro", InlineInteger::new(ro_val.clone()).read_only()),
+                Element::new("dec", InlineDecimal::new(dec_val.clone())),
+                Element::new(
+                    "loc",
+                    InlineDecimal::new(locale_val.clone()).format(NumberFormat::localized_decimal(
+                        locale,
+                        Some(1),
+                        "99,9",
+                    )),
+                ),
+                Element::new("slider", InlineSlider::new(param.clone())),
+            ]),
+        ))
+        .unwrap();
+    frame(&mut ui);
+
+    let int_id = ui.find(&root, &["int"]).unwrap().unwrap();
+    let ro_id = ui.find(&root, &["ro"]).unwrap().unwrap();
+    let dec_id = ui.find(&root, &["dec"]).unwrap().unwrap();
+    let loc_id = ui.find(&root, &["loc"]).unwrap().unwrap();
+    let slider_id = ui.find(&root, &["slider"]).unwrap().unwrap();
+
+    // Multi-char text_input("80") + Enter -> 80 after one save.
+    ui.focus(&int_id).unwrap();
+    frame(&mut ui);
+    // Letters and decimal separators do not start editing on InlineInteger.
+    ui.text_input("a").unwrap();
+    ui.text_input(".").unwrap();
+    assert_eq!(ui.focused(), Some(int_id.clone()));
+    ui.text_input("80").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(int_val.get().unwrap(), 80);
+    assert_eq!(saves.get(), 1);
+
+    // Separate native-style keystrokes: '2', '0' then Escape restores 80.
+    ui.focus(&int_id).unwrap();
+    frame(&mut ui);
+    let send_digit = |ui: &mut Runtime, code: KeyCode, ch: char| {
+        let dispatch = ui
+            .command_key_input(CommandKeyInput {
+                physical: code,
+                action: KeyAction::Press,
+                base: Some(CommandKey::Character(ch)),
+                logical: Some(CommandKey::Character(ch)),
+                has_text: true,
+                composing: false,
+            })
+            .unwrap();
+        assert!(dispatch.deliver_text, "unbound digit '{ch}' delivers text");
+        let mut buf = [0u8; 4];
+        ui.text_input(ch.encode_utf8(&mut buf)).unwrap();
+        ui.command_key_input(CommandKeyInput {
+            physical: code,
+            action: KeyAction::Release,
+            base: Some(CommandKey::Character(ch)),
+            logical: Some(CommandKey::Character(ch)),
+            has_text: false,
+            composing: false,
+        })
+        .unwrap();
+    };
+    send_digit(&mut ui, KeyCode::Digit2, '2');
+    send_digit(&mut ui, KeyCode::Digit0, '0');
+    key(&mut ui, KeyCode::Escape);
+    frame(&mut ui);
+    assert_eq!(int_val.get().unwrap(), 80);
+    assert_eq!(saves.get(), 1);
+
+    // Undo after starting by typing restores the previous value (80 -> type 9 -> undo -> 80).
+    ui.focus(&int_id).unwrap();
+    frame(&mut ui);
+    ui.text_input("9").unwrap();
+    frame(&mut ui);
+    let primary = KeyCode::primary();
+    ui.key_input(primary, KeyAction::Press).unwrap();
+    key(&mut ui, KeyCode::KeyZ);
+    ui.key_input(primary, KeyAction::Release).unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(int_val.get().unwrap(), 80);
+
+    // Read-only inline integer ignores typed digits.
+    ui.focus(&ro_id).unwrap();
+    frame(&mut ui);
+    ui.text_input("99").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(ro_val.get().unwrap(), 7);
+
+    // InlineDecimal starts on '.', ',' and '-' (including localized comma + Unicode minus).
+    ui.focus(&dec_id).unwrap();
+    frame(&mut ui);
+    ui.text_input(".25").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(dec_val.get().unwrap(), 0.25);
+
+    ui.focus(&loc_id).unwrap();
+    frame(&mut ui);
+    ui.text_input("\u{2212}4,5").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(locale_val.get().unwrap(), -4.5);
+
+    // InlineSlider starts editing on typed sign/digits and commits on Enter;
+    // Escape cancels without changing base; control chars never open a session.
+    ui.focus(&slider_id).unwrap();
+    frame(&mut ui);
+    ui.text_input("1\n2").unwrap();
+    frame(&mut ui);
+    assert_eq!(ui.focused(), Some(slider_id.clone()));
+    assert!(param.snapshot().get().unwrap().edit_source.is_none());
+
+    ui.text_input("-6.5").unwrap();
+    key(&mut ui, KeyCode::Escape);
+    frame(&mut ui);
+    assert_eq!(param.snapshot().get().unwrap().base, 0.0);
+
+    ui.focus(&slider_id).unwrap();
+    frame(&mut ui);
+    ui.text_input("-6.5").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(param.snapshot().get().unwrap().base, -6.5);
+}
+
+#[test]
+fn typing_starter_respects_commands_localized_integer_slider_busy_and_parameter_rows() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(420.0, 260.0, 1.0).unwrap())
+        .unwrap();
+
+    // Register a competing application shortcut on plain '5'.
+    let cmd_runs = Rc::new(Cell::new(0usize));
+    let cmd_cb = cmd_runs.clone();
+    ui.register_command(
+        "Jump 5",
+        CommandScope::Application,
+        vec![KeyChord::new(
+            CommandKey::Character('5'),
+            Modifiers::default(),
+        )],
+        move |_, _| {
+            cmd_cb.set(cmd_cb.get() + 1);
+            Ok(())
+        },
+    )
+    .unwrap();
+
+    let int_val = ui.signal(10_i64);
+    let loc_int = ui.signal(12_i64);
+    let semi_dec = ui.signal(1.0_f64);
+    let (slider_param, _slider_host) = ui
+        .parameter(
+            ParameterId::new(2, 1, "level").unwrap(),
+            ParameterSpec::new("Level", -10.0, 10.0, 2.0).unwrap(),
+        )
+        .unwrap();
+    let (int_param, _int_host) = ui
+        .parameter(
+            ParameterId::new(2, 2, "voices").unwrap(),
+            ParameterSpec::stepped("Voices", 1_i64, 64_i64, 8_i64).unwrap(),
+        )
+        .unwrap();
+    let (dec_param, _dec_host) = ui
+        .parameter(
+            ParameterId::new(2, 3, "cutoff").unwrap(),
+            ParameterSpec::new("Cutoff", 20.0_f32, 20000.0_f32, 1000.0_f32).unwrap(),
+        )
+        .unwrap();
+    let (ro_param, _ro_host) = ui
+        .parameter(
+            ParameterId::new(2, 4, "locked").unwrap(),
+            ParameterSpec::stepped("Locked", 0_i64, 10_i64, 4_i64).unwrap(),
+        )
+        .unwrap();
+    let semi_locale = NumberLocale::new(';', None).unwrap();
+    let int_locale = NumberLocale::new(',', Some(' ')).unwrap();
+
+    let root = ui
+        .mount_tree(Element::new(
+            "col",
+            Column::new([
+                Element::new("int", InlineInteger::new(int_val.clone())),
+                Element::new(
+                    "loc-int",
+                    InlineInteger::new(loc_int.clone())
+                        .format(NumberFormat::localized_integer(int_locale, "9 999")),
+                ),
+                Element::new(
+                    "semi-dec",
+                    InlineDecimal::new(semi_dec.clone()).format(NumberFormat::localized_decimal(
+                        semi_locale,
+                        Some(2),
+                        "99;99",
+                    )),
+                ),
+                Element::new("slider", InlineSlider::new(slider_param.clone())),
+                Element::new("p-int", InlineInteger::for_parameter(int_param.clone())),
+                Element::new("p-dec", InlineDecimal::for_parameter(dec_param.clone())),
+                Element::new(
+                    "p-ro",
+                    InlineInteger::for_parameter(ro_param.clone()).read_only(),
+                ),
+            ]),
+        ))
+        .unwrap();
+    frame(&mut ui);
+
+    let int_id = ui.find(&root, &["int"]).unwrap().unwrap();
+    let loc_int_id = ui.find(&root, &["loc-int"]).unwrap().unwrap();
+    let semi_dec_id = ui.find(&root, &["semi-dec"]).unwrap().unwrap();
+    let slider_id = ui.find(&root, &["slider"]).unwrap().unwrap();
+    let p_int_id = ui.find(&root, &["p-int"]).unwrap().unwrap();
+    let p_dec_id = ui.find(&root, &["p-dec"]).unwrap().unwrap();
+    let p_ro_id = ui.find(&root, &["p-ro"]).unwrap().unwrap();
+
+    // 1. At rest, the bound command '5' wins over type-to-edit.
+    let press_five = |ui: &mut Runtime| {
+        let dispatch = ui
+            .command_key_input(CommandKeyInput {
+                physical: KeyCode::Digit5,
+                action: KeyAction::Press,
+                base: Some(CommandKey::Character('5')),
+                logical: Some(CommandKey::Character('5')),
+                has_text: true,
+                composing: false,
+            })
+            .unwrap();
+        ui.command_key_input(CommandKeyInput {
+            physical: KeyCode::Digit5,
+            action: KeyAction::Release,
+            base: Some(CommandKey::Character('5')),
+            logical: Some(CommandKey::Character('5')),
+            has_text: false,
+            composing: false,
+        })
+        .unwrap();
+        dispatch
+    };
+    ui.focus(&int_id).unwrap();
+    frame(&mut ui);
+    let at_rest = press_five(&mut ui);
+    assert!(!at_rest.deliver_text, "command shortcut wins at rest");
+    assert_eq!(cmd_runs.get(), 1);
+    assert_eq!(int_val.get().unwrap(), 10);
+
+    // Once text mode opens on an unbound digit ('3'), '5' goes to the draft instead.
+    ui.text_input("3").unwrap();
+    let in_edit = press_five(&mut ui);
+    assert!(in_edit.deliver_text, "in text mode, '5' inserts into draft");
+    ui.text_input("5").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(cmd_runs.get(), 1);
+    assert_eq!(int_val.get().unwrap(), 35);
+
+    // 2. Localized integer accepts Unicode minus and non-standard decimal
+    //    separator ';' opens text mode on InlineDecimal.
+    ui.focus(&loc_int_id).unwrap();
+    frame(&mut ui);
+    ui.text_input("\u{2212}25").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(loc_int.get().unwrap(), -25);
+
+    ui.focus(&semi_dec_id).unwrap();
+    frame(&mut ui);
+    ui.text_input(";75").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(semi_dec.get().unwrap(), 0.75);
+
+    // 3. InlineSlider undo restores resting value, and typing while holding a
+    //    pointer press on the value slot is ignored (self.busy() guard).
+    ui.focus(&slider_id).unwrap();
+    frame(&mut ui);
+    ui.text_input("7").unwrap();
+    let primary = KeyCode::primary();
+    ui.key_input(primary, KeyAction::Press).unwrap();
+    key(&mut ui, KeyCode::KeyZ);
+    ui.key_input(primary, KeyAction::Release).unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(slider_param.snapshot().get().unwrap().base, 2.0);
+
+    let slider_rect = ui.bounds(&slider_id).unwrap().unwrap();
+    let value_pt = Point::new(
+        slider_rect.x() + slider_rect.width() - 8.0,
+        slider_rect.y() + slider_rect.height() / 2.0,
+    )
+    .unwrap();
+    ui.pointer_input(PointerEvent::new(
+        value_pt,
+        PointerKind::Press(PointerButton::Primary),
+    ))
+    .unwrap();
+    ui.text_input("9").unwrap();
+    frame(&mut ui);
+    assert_eq!(
+        ui.inspect()
+            .components
+            .iter()
+            .find(|c| c.key == "slider")
+            .and_then(|c| c.details.properties.get("text_editing")),
+        Some(&InspectValue::Bool(false)),
+        "typing while holding value slot press must not open text mode"
+    );
+    ui.pointer_input(PointerEvent::new(
+        value_pt,
+        PointerKind::Release(PointerButton::Primary),
+    ))
+    .unwrap();
+    // Press+release without dragging opens text mode normally; cancel it.
+    key(&mut ui, KeyCode::Escape);
+    frame(&mut ui);
+
+    // 4. Parameter-backed InlineInteger / InlineDecimal support type-to-edit,
+    //    and read-only parameter rows ignore typed starters.
+    ui.focus(&p_int_id).unwrap();
+    frame(&mut ui);
+    ui.text_input("16").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(int_param.snapshot().get().unwrap().base, 16);
+
+    ui.focus(&p_dec_id).unwrap();
+    frame(&mut ui);
+    ui.text_input("440.5").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(dec_param.snapshot().get().unwrap().base, 440.5);
+
+    ui.focus(&p_ro_id).unwrap();
+    frame(&mut ui);
+    ui.text_input("9").unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(ro_param.snapshot().get().unwrap().base, 4);
+}

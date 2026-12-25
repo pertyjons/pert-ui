@@ -2,6 +2,34 @@
 use super::*;
 use crate::{Point, Rect, Size, layout::rect};
 
+/// Pure routing classification for a pointer press against a window's active
+/// interactive surfaces, shared by [`Runtime::surface_pointer`] and
+/// [`Runtime::press_target`].
+pub(super) enum SurfacePress {
+    /// No surface intercepts the press; proceed to capture and hit testing.
+    Pass,
+    /// An active modal surface in this window blocks the press.
+    ModalBlocked { root: u64, scope: crate::ModalScope },
+    /// An outside press dismisses nonmodal surface(s) and consumes the press.
+    DismissAll { topmost: u64, owners: Vec<u64> },
+    /// A press inside a parent nonmodal surface dismisses an open submenu and
+    /// continues to reach the parent menu.
+    DismissSubmenu { owners: Vec<u64> },
+}
+
+pub(super) fn modal_scope_of(kind: SurfaceKind) -> Option<crate::ModalScope> {
+    match kind {
+        SurfaceKind::ApplicationDialog => Some(crate::ModalScope::Application),
+        SurfaceKind::Dialog => Some(crate::ModalScope::Window),
+        SurfaceKind::ViewDialog => Some(crate::ModalScope::View),
+        SurfaceKind::Popover
+        | SurfaceKind::Tooltip
+        | SurfaceKind::Notification
+        | SurfaceKind::Submenu
+        | SurfaceKind::ContextMenu => None,
+    }
+}
+
 /// Presentation and input policy for an owner's promoted child subtree.
 ///
 /// A pointer press inside an admitted interactive surface keeps focus that is
@@ -507,7 +535,7 @@ impl Runtime {
             crate::ModalScope::None => false,
         }
     }
-    fn modal_allows_among(&self, serial: u64, surfaces: &[ActiveSurface]) -> bool {
+    pub(super) fn modal_allows_among(&self, serial: u64, surfaces: &[ActiveSurface]) -> bool {
         if self
             .shared
             .application_modal
@@ -755,6 +783,115 @@ impl Runtime {
         }
         Ok(false)
     }
+    pub(super) fn cross_window_application_modal(
+        &self,
+        window: &native_windows::WindowShared,
+    ) -> Option<u64> {
+        self.shared
+            .application_modal
+            .get()
+            .into_iter()
+            .chain(self.application_modals())
+            .find(|&root| {
+                self.application_modal_active(root)
+                    && self.entries.get(&root).is_some_and(|entry| {
+                        !std::ptr::eq(Rc::as_ptr(&entry.node.window()), window)
+                    })
+            })
+    }
+    pub(super) fn blocking_modal_in(
+        &self,
+        window: &native_windows::WindowData,
+        point: crate::Point,
+    ) -> Option<(u64, crate::ModalScope)> {
+        if let Some(root) = self
+            .shared
+            .application_modal
+            .get()
+            .into_iter()
+            .chain(self.application_modals())
+            .find(|&root| self.application_modal_active(root))
+        {
+            return Some((root, crate::ModalScope::Application));
+        }
+        let mut view_match = None;
+        for surface in window.surfaces.iter().rev() {
+            match self.active_modal_kind(surface.root) {
+                Some(SurfaceKind::ApplicationDialog) => {
+                    return Some((surface.root, crate::ModalScope::Application));
+                }
+                Some(SurfaceKind::Dialog) => {
+                    return Some((surface.root, crate::ModalScope::Window));
+                }
+                Some(SurfaceKind::ViewDialog)
+                    if view_match.is_none()
+                        && self
+                            .entries
+                            .get(&surface.owner)
+                            .and_then(|entry| {
+                                entry
+                                    .node
+                                    .committed_geometry()
+                                    .and_then(|_| entry.node.clip.get())
+                            })
+                            .is_some_and(|clip| clip.contains(point)) =>
+                {
+                    view_match = Some((surface.root, crate::ModalScope::View));
+                }
+                _ => {}
+            }
+        }
+        view_match
+    }
+    pub(super) fn classify_surface_press(
+        &self,
+        surfaces: &[ActiveSurface],
+        point: crate::Point,
+        outside: bool,
+    ) -> SurfacePress {
+        let committed_clip = |serial| {
+            self.entries.get(&serial).and_then(|entry| {
+                entry
+                    .node
+                    .committed_geometry()
+                    .and_then(|_| entry.node.clip.get())
+            })
+        };
+        let Some(top) = surfaces.iter().rev().find(|s| {
+            s.kind.interactive()
+                && (s.kind != SurfaceKind::ViewDialog
+                    || committed_clip(s.owner).is_some_and(|r| r.contains(point)))
+        }) else {
+            return SurfacePress::Pass;
+        };
+        let inside = |root| committed_clip(root).is_some_and(|r| !outside && r.contains(point));
+        if inside(top.root) {
+            return SurfacePress::Pass;
+        }
+        if let Some(scope) = modal_scope_of(top.kind) {
+            return SurfacePress::ModalBlocked {
+                root: top.root,
+                scope,
+            };
+        }
+        let mut owners = Vec::new();
+        let mut parent_press = false;
+        for s in surfaces.iter().rev().filter(|s| s.kind.nonmodal()) {
+            if inside(s.root) {
+                parent_press = top.kind == SurfaceKind::Submenu;
+                break;
+            }
+            owners.push(s.owner);
+        }
+        if parent_press {
+            SurfacePress::DismissSubmenu { owners }
+        } else {
+            SurfacePress::DismissAll {
+                topmost: top.root,
+                owners,
+            }
+        }
+    }
     pub(super) fn surface_pointer(
         &mut self,
         event: crate::PointerEvent,
@@ -768,55 +905,34 @@ impl Runtime {
         let PointerKind::Press(button) = event.kind() else {
             return Ok(false);
         };
-        let Some(top) = self.window.surfaces.iter().rev().find(|s| {
-            s.kind.interactive()
-                && (s.kind != SurfaceKind::ViewDialog
-                    || self
-                        .entries
-                        .get(&s.owner)
-                        .and_then(|e| e.node.clip.get())
-                        .is_some_and(|r| r.contains(event.position())))
-        }) else {
-            return Ok(false);
-        };
-        let inside = |root| {
-            self.entries
-                .get(&root)
-                .and_then(|e| e.node.clip.get())
-                .is_some_and(|r| !event.is_outside() && r.contains(event.position()))
-        };
-        if inside(top.root) {
-            return Ok(false);
-        }
-        if top.kind.modal() {
-            self.window.dismissed_buttons.insert(button);
-            self.window.claimed_buttons.insert(button);
-            return Ok(true);
-        }
-        let mut owners = Vec::new();
-        let mut parent_press = false;
-        for s in self
-            .window
-            .surfaces
-            .iter()
-            .rev()
-            .filter(|s| s.kind.nonmodal())
-        {
-            if inside(s.root) {
-                parent_press = top.kind == SurfaceKind::Submenu;
-                break;
+        match self.classify_surface_press(
+            &self.window.surfaces,
+            event.position(),
+            event.is_outside(),
+        ) {
+            SurfacePress::Pass => Ok(false),
+            SurfacePress::ModalBlocked { .. } => {
+                self.window.dismissed_buttons.insert(button);
+                self.window.claimed_buttons.insert(button);
+                Ok(true)
             }
-            owners.push(s.owner);
+            SurfacePress::DismissAll { owners, .. } => {
+                self.window.dismissed_buttons.insert(button);
+                self.window.claimed_buttons.insert(button);
+                for owner in owners {
+                    self.dismiss_owner(owner, SurfaceDismissal::OutsidePress)?;
+                }
+                self.flush(self.shared.now.get())?;
+                Ok(true)
+            }
+            SurfacePress::DismissSubmenu { owners } => {
+                for owner in owners {
+                    self.dismiss_owner(owner, SurfaceDismissal::OutsidePress)?;
+                }
+                self.flush(self.shared.now.get())?;
+                Ok(false)
+            }
         }
-        if !parent_press {
-            self.window.dismissed_buttons.insert(button);
-            self.window.claimed_buttons.insert(button);
-        }
-        for owner in owners {
-            self.dismiss_owner(owner, SurfaceDismissal::OutsidePress)?;
-        }
-        self.flush(self.shared.now.get())?;
-        Ok(!parent_press)
     }
     pub(super) fn sync_surfaces(&mut self) -> Result<(), RuntimeError> {
         let mut previous = self.window.surfaces.clone();

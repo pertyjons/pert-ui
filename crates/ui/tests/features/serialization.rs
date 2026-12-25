@@ -746,13 +746,13 @@ fn with_version(text: &str, version: u32) -> String {
 }
 
 fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(text: &str) {
-    for version in [25, 27] {
+    for version in [26, 28] {
         let error = serde_json::from_str::<T>(&with_version(text, version))
             .expect_err("another revision is rejected")
             .to_string();
         assert!(
             error.starts_with(&format!(
-                "inspection schema version {version} is not supported (this build writes 26)"
+                "inspection schema version {version} is not supported (this build writes 27)"
             )),
             "{error}"
         );
@@ -760,13 +760,13 @@ fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(tex
 }
 
 #[test]
-fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_26() -> TestResult {
-    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 26);
+fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_27() -> TestResult {
+    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 27);
     let mut ui = ui()?;
     let rows = ui.mount_tree(Element::new("rows", TwoRows))?;
     ui.flush(Duration::ZERO)?;
     let snapshot = ui.inspect();
-    assert_eq!(snapshot.schema_version, 26);
+    assert_eq!(snapshot.schema_version, 27);
     let items = |components: &[ComponentInspection]| -> Vec<Option<[f32; 4]>> {
         components
             .iter()
@@ -783,11 +783,11 @@ fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_26() -> 
     );
     assert_eq!(items(&round_trip(&query)?.components), expected);
 
-    // Empty envelopes decode at 26, and no other revision does.
+    // Empty envelopes decode at 27, and no other revision does.
     let empty = serde_json::to_string(&crate::support::noto_runtime().inspect())?;
     assert_eq!(
         serde_json::from_str::<InspectionSnapshot>(&empty)?.schema_version,
-        26
+        27
     );
     rejects_other_revisions::<InspectionSnapshot>(&empty);
     let empty_query = serde_json::to_string(&ui.query(&InspectionQuery::new()))?;
@@ -831,6 +831,65 @@ fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_26() -> 
         round_trip(&ValidationSeverity::Advisory)?,
         ValidationSeverity::Advisory
     );
+
+    // Schema 27 help_owner and provides_help round-trip when populated, and
+    // omitting either required field is rejected.
+    let mut tip_ui = self::ui()?;
+    let tip_root = tip_ui.mount_tree(Element::new(
+        "tip",
+        Tooltip::new(
+            Element::new("btn", Button::new("Save", |_| Ok(()))),
+            "Save document",
+        ),
+    ))?;
+    tip_ui.flush(Duration::ZERO)?;
+    let tip_id = tip_ui.inspection_id(&tip_root)?;
+    let tip_snap = tip_ui.inspect();
+    let decoded_snap = round_trip(&tip_snap)?;
+    let decoded_tip = decoded_snap
+        .components
+        .iter()
+        .find(|c| c.key == "tip")
+        .expect("tip component");
+    let decoded_btn = decoded_snap
+        .components
+        .iter()
+        .find(|c| c.key == "btn")
+        .expect("btn component");
+    assert!(
+        decoded_tip
+            .details
+            .semantics
+            .as_ref()
+            .unwrap()
+            .provides_help
+    );
+    assert_eq!(decoded_btn.help_owner, Some(tip_id));
+
+    let btn_id = tip_ui.find_descendant(&tip_root, "btn")?.unwrap();
+    let tip_query = tip_ui.query(
+        &InspectionQuery::components(Selector::id(tip_ui.inspection_id(&btn_id)?))
+            .detail(Detail::Semantics),
+    );
+    let decoded_query = round_trip(&tip_query)?;
+    assert_eq!(decoded_query.components[0].help_owner, Some(tip_id));
+
+    let tip_json = serde_json::to_string(&tip_snap)?;
+    let without_owner = tip_json.replacen(&format!(r#","help_owner":{tip_id}"#), "", 1);
+    assert_ne!(without_owner, tip_json);
+    let decoded_without_owner = serde_json::from_str::<InspectionSnapshot>(&without_owner)?;
+    assert_eq!(
+        decoded_without_owner
+            .components
+            .iter()
+            .find(|c| c.key == "btn")
+            .unwrap()
+            .help_owner,
+        None
+    );
+    let without_provides = tip_json.replacen(r#","provides_help":true"#, "", 1);
+    assert_ne!(without_provides, tip_json);
+    assert!(serde_json::from_str::<InspectionSnapshot>(&without_provides).is_err());
     Ok(())
 }
 
@@ -844,20 +903,29 @@ fn the_schema_version_is_written_first_and_read_wherever_it_is() -> TestResult {
         &ui.query(&InspectionQuery::components(Selector::key("rows")).detail(Detail::Semantics)),
     )?;
     for text in [&snapshot, &query] {
-        assert!(text.starts_with(r#"{"schema_version":26,"#), "{text}");
+        assert!(text.starts_with(r#"{"schema_version":27,"#), "{text}");
     }
     // Moved to the end, the version is still checked.
     let moved = |text: &str, version: u32| {
-        let body = text.replacen(r#""schema_version":26,"#, "", 1);
+        let body = text.replacen(r#""schema_version":27,"#, "", 1);
         format!(
             r#"{},"schema_version":{version}}}"#,
             body.strip_suffix('}').unwrap_or(&body)
         )
     };
-    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 26)).is_ok());
-    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 26)).is_ok());
-    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 25)).is_err());
-    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 25)).is_err());
+    assert!(
+        serde_json::from_str::<InspectionSnapshot>(&moved(
+            &snapshot,
+            InspectionSnapshot::SCHEMA_VERSION
+        ))
+        .is_ok()
+    );
+    assert!(
+        serde_json::from_str::<QueryResult>(&moved(&query, InspectionSnapshot::SCHEMA_VERSION))
+            .is_ok()
+    );
+    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 26)).is_err());
+    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 26)).is_err());
     Ok(())
 }
 

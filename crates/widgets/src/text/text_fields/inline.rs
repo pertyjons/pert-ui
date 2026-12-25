@@ -213,6 +213,59 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             .as_ref()
             .map_or_else(|| fallback(&text), |f| (f.parse)(&text))
     }
+    pub(crate) fn accepts_typed_start(&self, text: &str, decimal: bool) -> bool {
+        let Some(first) = text.chars().next() else {
+            return false;
+        };
+        if first.is_ascii_digit() || matches!(first, '+' | '-') {
+            return true;
+        }
+        if let Some(format) = &self.format {
+            if format.unicode_minus && first == '\u{2212}' {
+                return true;
+            }
+            if decimal && format.decimal_separator == Some(first) {
+                return true;
+            }
+        }
+        decimal && matches!(first, '.' | ',')
+    }
+    pub(crate) fn validate_typed_text(
+        &self,
+        cx: &EventContext,
+        typed: &str,
+    ) -> Result<bool, RuntimeError> {
+        if typed.is_empty() || self.editor.validate(typed).is_err() {
+            return Ok(false);
+        }
+        match cx.text(typed, None, self.editor.style) {
+            Ok(_) => Ok(true),
+            Err(RuntimeError::Text(TextError::TooLarge(_))) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+    pub(crate) fn begin_typed_text(
+        &mut self,
+        cx: &mut EventContext,
+        value: T,
+        fallback: String,
+        typed: &str,
+    ) -> Result<bool, RuntimeError> {
+        if !self.validate_typed_text(cx, typed)? {
+            return Ok(false);
+        }
+        self.begin_text(cx, value, fallback)?;
+        let result = if let Some(slot) = &self.draft_slot {
+            slot.draft.replace(cx, typed, None).map(|_| ())
+        } else {
+            self.editor.insert(cx, typed).map(|_| ())
+        };
+        if let Err(error) = result {
+            self.stop_text();
+            return Err(error);
+        }
+        Ok(true)
+    }
     pub(crate) fn begin_text(
         &mut self,
         cx: &mut EventContext,

@@ -1592,11 +1592,15 @@ impl Runtime {
     }
 
     pub(super) fn root_order(&self) -> Vec<u64> {
+        self.root_order_in(&self.window.shared)
+    }
+
+    pub(super) fn root_order_in(&self, window: &native_windows::WindowShared) -> Vec<u64> {
         self.entries
             .iter()
             .filter(|(_, e)| {
                 e.node.presentation_parent_serial().is_none()
-                    && Rc::ptr_eq(&e.node.window(), &self.window.shared)
+                    && std::ptr::eq(Rc::as_ptr(&e.node.window()), window)
             })
             .map(|(id, _)| *id)
             .collect()
@@ -1638,6 +1642,12 @@ impl Runtime {
     pub(super) fn drawing_order(&self) -> Vec<(u64, bool)> {
         self.ordered_tree(true, false)
     }
+    pub(super) fn drawing_order_in(
+        &self,
+        window: &native_windows::WindowShared,
+    ) -> Vec<(u64, bool)> {
+        self.ordered_tree_in(window, true, false)
+    }
     /// Drawing order without the components an empty clip removes entirely,
     /// except non-opaque components (which remain in order so scene composition
     /// opens and closes their group opacity layer around unclipped descendants).
@@ -1658,6 +1668,14 @@ impl Runtime {
             .collect()
     }
     fn ordered_tree(&self, stacking: bool, composing: bool) -> Vec<(u64, bool)> {
+        self.ordered_tree_in(&self.window.shared, stacking, composing)
+    }
+    fn ordered_tree_in(
+        &self,
+        window: &native_windows::WindowShared,
+        stacking: bool,
+        composing: bool,
+    ) -> Vec<(u64, bool)> {
         let previous = self.shared.phase.replace(Phase::Inspect);
         let _guard = InspectionGuard {
             shared: self.shared.clone(),
@@ -1727,7 +1745,7 @@ impl Runtime {
         // A drag preview draws above every view and surface, and is absent from
         // keyboard navigation.
         let preview = self.drag_preview_root();
-        for root in self.root_order() {
+        for root in self.root_order_in(window) {
             if Some(root) == preview {
                 continue;
             }
@@ -1760,7 +1778,7 @@ impl Runtime {
         if stacking
             && let Some(root) = preview
             && let Some(entry) = self.entries.get(&root)
-            && Rc::ptr_eq(&entry.node.window(), &self.window.shared)
+            && std::ptr::eq(Rc::as_ptr(&entry.node.window()), window)
         {
             visit(
                 self,
@@ -2510,7 +2528,10 @@ impl Runtime {
                 self.arrange_node(serial, placement, root, staged)?;
                 continue;
             }
-            self.measure_node(serial, Constraints::bounded(size))?;
+            self.measure_node(
+                serial,
+                Constraints::bounded(size).with_stretched_width(true),
+            )?;
             self.arrange_node(serial, root, root, staged)?;
         }
         Ok(())

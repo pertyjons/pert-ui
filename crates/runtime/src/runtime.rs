@@ -22,7 +22,7 @@ mod node;
 pub(crate) mod notify;
 #[cfg(debug_assertions)]
 mod overlay;
-mod pointer;
+pub(crate) mod pointer;
 pub(crate) mod presentation;
 pub(crate) mod reveal;
 pub(crate) mod settings;

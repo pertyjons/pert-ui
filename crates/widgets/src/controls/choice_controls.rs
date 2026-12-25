@@ -875,7 +875,8 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             }))
             .read_only(self.focusable() && self.read_only)
             .disabled(!self.focusable())
-            .actions((self.focusable() && self.editable).then_some(SemanticAction::Select)),
+            .actions((self.focusable() && self.editable).then_some(SemanticAction::Select))
+            .provides_help(self.inline),
         );
         if self.inline {
             d.properties

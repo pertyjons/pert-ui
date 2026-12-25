@@ -412,6 +412,22 @@ impl Runtime {
     pub fn contains_window(&self, window: &NativeWindowId) -> bool {
         self.native_windows().contains(window)
     }
+    /// Borrows `window`'s retained data without selecting it.
+    pub(super) fn window_data(&self, window: &NativeWindowId) -> Result<&WindowData, RuntimeError> {
+        if !std::ptr::eq(window.0.runtime.as_ptr(), Rc::as_ptr(&self.shared)) {
+            return Err(RuntimeError::ForeignRuntime);
+        }
+        if !window.0.mounted.get() {
+            return Err(RuntimeError::Unmounted);
+        }
+        if Rc::ptr_eq(&self.window.shared, &window.0) {
+            Ok(&self.window)
+        } else {
+            self.parked_windows
+                .get(&window.0.serial)
+                .ok_or(RuntimeError::Unmounted)
+        }
+    }
     // Documented on `crate::host::HostIntegration::set_window_visible`.
     pub(crate) fn set_window_visible(&mut self, visible: bool) -> Result<(), RuntimeError> {
         self.shared.writable()?;

@@ -39,7 +39,12 @@ edit's pending reveal. Prepared-layout/input-state freshness is unchanged.
 `TextField` and `TextArea` edit UI-local text with selection, clipboard and IME
 composition. `DraftEditor` embeds a text session within an existing component;
 numeric and inline controls can show formatted values while keeping the same
-mounted identity during an edit. Preedit is separate from committed text.
+mounted identity during an edit. Typing an unclaimed numeric starter character
+(ASCII digits, `+`, `-`, plus `.` and `,` for decimals, and the locale's
+decimal separator or Unicode minus `−` for `NumberFormat::localized_*`) while
+a resting editable `InlineInteger`, `InlineDecimal` or `InlineSlider` holds
+focus opens text mode immediately with the typed text replacing the resting
+value as an undoable edit; bound command shortcuts keep priority at rest. Preedit is separate from committed text.
 Escape cancels a draft; confirmation parses and validates it before committing.
 External binding changes, focus loss, revocation, hiding and close admission
 follow the [draft policy](#draft-policy).

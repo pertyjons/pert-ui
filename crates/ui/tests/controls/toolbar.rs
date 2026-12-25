@@ -1053,3 +1053,405 @@ fn the_strip_omits_leading_repeated_and_trailing_separators() {
         1
     );
 }
+
+#[test]
+fn shrinkable_toolbar_group_truncates_before_others_collapse_and_reexpands() {
+    let long_title = "Pattern 30 · Pattern FX → Master Reverb Send";
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(1280.0, 100.0, 1.0).unwrap())
+        .unwrap();
+
+    // Multi-control shrinkable group without any `with_grow` is rejected.
+    let rejected = Toolbar::new(
+        &ui,
+        [ToolGroup::new(
+            "bad",
+            [
+                Element::new("a", Label::new("One")),
+                Element::new("b", Label::new("Two")),
+            ],
+        )
+        .shrink_to(Length::new(60.0).unwrap())],
+    );
+    assert_eq!(rejected.unwrap_err(), LayoutError::InvalidChild);
+
+    let bar = Toolbar::new(
+        &ui,
+        [
+            ToolGroup::new(
+                "title",
+                [Element::new(
+                    "name",
+                    Label::new(long_title).overflow(TextOverflow::Ellipsis),
+                )],
+            )
+            .shrink_to(Length::new(100.0).unwrap())
+            .essential(),
+            ToolGroup::spacer("spacer"),
+            ToolGroup::new(
+                "transport",
+                [button("play", Icon::PlayArrow), button("stop", Icon::Stop)],
+            ),
+            ToolGroup::new(
+                "edit",
+                [button("undo", Icon::Undo), button("redo", Icon::Redo)],
+            ),
+        ],
+    )
+    .unwrap();
+    let root = ui.mount_tree(bar.key("toolbar")).unwrap();
+    frame(&mut ui);
+
+    let title_id = find(&ui, &root, "title").unwrap();
+    let name_id = find(&ui, &root, "name").unwrap();
+    let full_title_w = ui.bounds(&title_id).unwrap().unwrap().width();
+    assert_eq!(
+        property(&ui, "name", "truncated"),
+        InspectValue::Bool(false),
+        "at 1280px the whole name is visible"
+    );
+    assert_eq!(
+        property(&ui, "toolbar", "collapsed"),
+        InspectValue::Number(0.0)
+    );
+
+    // Narrow to a width where full title + groups do not fit, but title shrunk
+    // above its 100px minimum fits without collapsing any group.
+    let transport_w = ui
+        .bounds(&find(&ui, &root, "transport").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    let edit_w = ui
+        .bounds(&find(&ui, &root, "edit").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    let mid_width = (full_title_w * 0.5).max(120.0) + transport_w + edit_w + 64.0;
+    ui.set_viewport(Viewport::new(mid_width, 100.0, 1.0).unwrap())
+        .unwrap();
+    frame(&mut ui);
+    frame(&mut ui);
+    assert_eq!(
+        property(&ui, "toolbar", "collapsed"),
+        InspectValue::Number(0.0),
+        "title shrinks before any group collapses to overflow"
+    );
+    let shrunk_w = ui.bounds(&title_id).unwrap().unwrap().width();
+    assert!(
+        shrunk_w < full_title_w && shrunk_w >= 100.0,
+        "title width {shrunk_w} should lie in [100.0, {full_title_w})"
+    );
+    assert_eq!(
+        property(&ui, "name", "truncated"),
+        InspectValue::Bool(true),
+        "label actually truncates with ellipsis when shrunk"
+    );
+
+    // Narrow below minimum + siblings: non-essential group collapses while the
+    // essential shrinkable title stays visible at >= 100px and re-expands into
+    // space freed by the collapse.
+    let tight_width = 100.0 + transport_w + edit_w;
+    ui.set_viewport(Viewport::new(tight_width, 100.0, 1.0).unwrap())
+        .unwrap();
+    frame(&mut ui);
+    frame(&mut ui);
+    assert!(
+        matches!(property(&ui, "toolbar", "collapsed"), InspectValue::Number(n) if n >= 1.0),
+        "groups collapse once title hits its minimum"
+    );
+    let after_collapse_w = ui.bounds(&title_id).unwrap().unwrap().width();
+    assert!(
+        after_collapse_w >= 100.0,
+        "essential shrinkable group keeps at least its floor: {after_collapse_w}"
+    );
+    assert_eq!(find(&ui, &root, "name"), Some(name_id.clone()));
+
+    // Widen back to 1280px: everything returns and full title is restored.
+    ui.set_viewport(Viewport::new(1280.0, 100.0, 1.0).unwrap())
+        .unwrap();
+    frame(&mut ui);
+    frame(&mut ui);
+    assert_eq!(
+        property(&ui, "toolbar", "collapsed"),
+        InspectValue::Number(0.0)
+    );
+    assert_eq!(ui.bounds(&title_id).unwrap().unwrap().width(), full_title_w);
+    assert_eq!(
+        property(&ui, "name", "truncated"),
+        InspectValue::Bool(false)
+    );
+}
+
+#[test]
+fn shrinkable_toolbar_mixed_groups_multiple_groups_overflow_and_wrap() {
+    // 1. Mixed multi-control shrinkable group whose ungrown sibling exceeds
+    //    `shrink_to` never overlaps the adjacent group.
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(800.0, 100.0, 1.0).unwrap())
+        .unwrap();
+    let bar = Toolbar::new(
+        &ui,
+        [
+            ToolGroup::new(
+                "mixed",
+                [
+                    Element::new("fixed", Button::new("Long Fixed Action", |_| Ok(()))),
+                    Element::new(
+                        "title",
+                        Label::new("Very long pattern description for toolbar")
+                            .overflow(TextOverflow::Ellipsis),
+                    )
+                    .with_grow(1),
+                ],
+            )
+            .shrink_to(Length::new(60.0).unwrap())
+            .essential(),
+            ToolGroup::new(
+                "peer",
+                [Element::new("peer-btn", Button::new("Peer", |_| Ok(())))],
+            ),
+        ],
+    )
+    .unwrap();
+    let root = ui.mount_tree(bar.key("toolbar")).unwrap();
+    frame(&mut ui);
+    let fixed_w = ui
+        .bounds(&find(&ui, &root, "fixed").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    let peer_w = ui
+        .bounds(&find(&ui, &root, "peer").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    assert!(fixed_w > 60.0);
+
+    // Narrow to where mixed group is squeezed hard while peer still stays on strip
+    // or collapses once mixed reaches its real floor (>= fixed_w).
+    for width in [
+        fixed_w + peer_w + 48.0,
+        fixed_w + peer_w + 16.0,
+        fixed_w + 40.0,
+    ] {
+        ui.set_viewport(Viewport::new(width, 100.0, 1.0).unwrap())
+            .unwrap();
+        frame(&mut ui);
+        frame(&mut ui);
+        let fixed_rect = ui
+            .bounds(&find(&ui, &root, "fixed").unwrap())
+            .unwrap()
+            .unwrap();
+        let mixed_rect = ui
+            .bounds(&find(&ui, &root, "mixed").unwrap())
+            .unwrap()
+            .unwrap();
+        assert!(
+            fixed_rect.x() + fixed_rect.width() <= mixed_rect.x() + mixed_rect.width() + 0.5,
+            "ungrown sibling must stay inside its group allocation at {width}px"
+        );
+        if collapsed_keys(&ui).is_empty() {
+            let peer_rect = ui
+                .bounds(&find(&ui, &root, "peer").unwrap())
+                .unwrap()
+                .unwrap();
+            assert!(
+                mixed_rect.x() + mixed_rect.width() <= peer_rect.x() + 0.5,
+                "mixed group must not overlap adjacent peer at {width}px"
+            );
+        }
+    }
+
+    // 2. Multiple shrinkable groups share deficit proportionally, and a short
+    //    shrinkable group narrower than `shrink_to` never expands to `minimum`.
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(900.0, 100.0, 1.0).unwrap())
+        .unwrap();
+    let bar = Toolbar::new(
+        &ui,
+        [
+            ToolGroup::new(
+                "short",
+                [Element::new(
+                    "short-lbl",
+                    Label::new("Hi").overflow(TextOverflow::Ellipsis),
+                )],
+            )
+            .shrink_to(Length::new(120.0).unwrap())
+            .essential(),
+            ToolGroup::new(
+                "left",
+                [Element::new(
+                    "left-lbl",
+                    Label::new("Left channel strip long track name")
+                        .overflow(TextOverflow::Ellipsis),
+                )],
+            )
+            .shrink_to(Length::new(80.0).unwrap())
+            .essential(),
+            ToolGroup::new(
+                "right",
+                [Element::new(
+                    "right-lbl",
+                    Label::new("Right channel strip long track name")
+                        .overflow(TextOverflow::Ellipsis),
+                )],
+            )
+            .shrink_to(Length::new(80.0).unwrap())
+            .essential(),
+        ],
+    )
+    .unwrap();
+    let root = ui.mount_tree(bar.key("toolbar")).unwrap();
+    frame(&mut ui);
+    let short_nat = ui
+        .bounds(&find(&ui, &root, "short").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    let left_nat = ui
+        .bounds(&find(&ui, &root, "left").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    let right_nat = ui
+        .bounds(&find(&ui, &root, "right").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    assert!(
+        short_nat < 120.0,
+        "short label must not expand up to shrink_to minimum: {short_nat}"
+    );
+    let shared_width = short_nat + left_nat + right_nat - 80.0;
+    ui.set_viewport(Viewport::new(shared_width, 100.0, 1.0).unwrap())
+        .unwrap();
+    frame(&mut ui);
+    let left_shrunk = ui
+        .bounds(&find(&ui, &root, "left").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    let right_shrunk = ui
+        .bounds(&find(&ui, &root, "right").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    assert!(left_shrunk < left_nat && left_shrunk >= 80.0);
+    assert!(right_shrunk < right_nat && right_shrunk >= 80.0);
+
+    // 3. A collapsed single-control shrinkable group does not inflate the
+    //    overflow popup to the viewport width or stretch across a wider sibling.
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(600.0, 240.0, 1.0).unwrap())
+        .unwrap();
+    let bar = Toolbar::new(
+        &ui,
+        [
+            ToolGroup::new(
+                "keep",
+                [Element::new(
+                    "keep-btn",
+                    Button::new("Keep visible", |_| Ok(())),
+                )],
+            )
+            .essential(),
+            ToolGroup::new(
+                "wide-collapsed",
+                [Element::new(
+                    "wide-btn",
+                    Button::new("Much wider collapsed action", |_| Ok(())),
+                )],
+            )
+            .collapse_first(),
+            ToolGroup::new(
+                "shrink-collapsed",
+                [Element::new("small-btn", Button::new("OK", |_| Ok(())))],
+            )
+            .shrink_to(Length::new(20.0).unwrap())
+            .collapse_first(),
+        ],
+    )
+    .unwrap();
+    let root = ui.mount_tree(bar.key("toolbar")).unwrap();
+    frame(&mut ui);
+    let small_nat = ui
+        .bounds(&find(&ui, &root, "small-btn").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    ui.set_viewport(Viewport::new(150.0, 240.0, 1.0).unwrap())
+        .unwrap();
+    frame(&mut ui);
+    frame(&mut ui);
+    let more = find(&ui, &root, "more").unwrap();
+    ui.focus(&find(&ui, &more, "button").unwrap()).unwrap();
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    let small_in_overflow = ui
+        .bounds(&find(&ui, &root, "small-btn").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    let wide_in_overflow = ui
+        .bounds(&find(&ui, &root, "wide-btn").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    assert!(wide_in_overflow > small_nat);
+    assert!(
+        (small_in_overflow - small_nat).abs() < 1.0,
+        "collapsed shrinkable button should stay near natural width {small_nat}, got {small_in_overflow}"
+    );
+
+    // 4. ToolbarOverflow::Wrap shrinks shrinkable groups down to their floor
+    //    before wrapping peers onto a second line.
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(600.0, 120.0, 1.0).unwrap())
+        .unwrap();
+    let bar = Toolbar::new(
+        &ui,
+        [
+            ToolGroup::new(
+                "title",
+                [Element::new(
+                    "lbl",
+                    Label::new("Wrap mode shrinkable song title label")
+                        .overflow(TextOverflow::Ellipsis),
+                )],
+            )
+            .shrink_to(Length::new(80.0).unwrap()),
+            ToolGroup::new("peer", [Element::new("act", Button::new("Go", |_| Ok(())))]),
+        ],
+    )
+    .unwrap()
+    .overflow(ToolbarOverflow::Wrap);
+    let root = ui.mount_tree(bar.key("toolbar")).unwrap();
+    frame(&mut ui);
+    let title_nat = ui
+        .bounds(&find(&ui, &root, "title").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    let peer_nat = ui
+        .bounds(&find(&ui, &root, "peer").unwrap())
+        .unwrap()
+        .unwrap()
+        .width();
+    // Narrow below natural total, but above floor (80) + peer + padding: stays 1 line.
+    let one_line_w = (80.0 + peer_nat + 48.0).min(title_nat + peer_nat - 20.0);
+    ui.set_viewport(Viewport::new(one_line_w, 120.0, 1.0).unwrap())
+        .unwrap();
+    frame(&mut ui);
+    assert_eq!(
+        property(&ui, "toolbar", "lines"),
+        InspectValue::Number(1.0),
+        "Wrap should shrink before wrapping when floors fit"
+    );
+    // Narrow below floor (80) + peer: wraps onto 2 lines.
+    ui.set_viewport(Viewport::new(80.0 + peer_nat * 0.5, 120.0, 1.0).unwrap())
+        .unwrap();
+    frame(&mut ui);
+    assert_eq!(property(&ui, "toolbar", "lines"), InspectValue::Number(2.0));
+}

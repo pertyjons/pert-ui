@@ -657,7 +657,10 @@ impl ScrollArea {
                 } else {
                     None
                 },
-            )?,
+            )?
+            .with_stretched_width(
+                self.axes != ScrollAxes::Horizontal && available.stretched_width().is_some(),
+            ),
         )
     }
     fn scroll(
@@ -833,7 +836,10 @@ impl Component for ScrollArea {
             self.bar_extents
                 .set(scrollbar::ScrollbarMetrics::read(cx.measurement()));
         }
-        let content = self.content(cx.measurement(), Constraints::bounded(size))?;
+        let content = self.content(
+            cx.measurement(),
+            Constraints::bounded(size).with_stretched_width(true),
+        )?;
         let extent = Size::new(
             content.width().max(size.width()),
             if self.axes == ScrollAxes::None {

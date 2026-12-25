@@ -168,8 +168,10 @@ Registered commands may carry an optional presentation icon
 which `Button::command`, `MenuItem::command` and `CommandPalette` adopt as
 their leading icon without duplicating it on `Button::command_icon`.
 `PickItem::icon`, `NavigationHistory::visit_with_icon` (through
-`HistoryNavigator`) and `DocumentCompletion::icon` attach optional leading
-icons to picker, history and completion rows; when any row in an opened picker
+`HistoryNavigator`), `DocumentCompletion::icon` and
+`ToolWindowLayout::option_icons` (through `ToolWindowOptionIcons`) attach
+optional leading icons to picker, history, completion and tool-window menu
+rows; when any row in an opened picker
 (or a completion list wide enough for at least 24 logical pixels of label text
 beside the icon) carries an icon, every row reserves the same leading icon
 column so labels align across standard icons, custom glyphs and iconless rows.
@@ -199,6 +201,16 @@ origin. Focus and selection alone must never reflow content.
 
 While focus is inside a `Field`, the control owns the outline. The wrapper
 keeps its warning or error message and restores its status border on blur.
+When a parent stretches a `Field` horizontally (`Constraints::with_stretched_width`,
+as `PropertyGrid`, `Grid`, `Form`, `Column::align(Align::Stretch)` and forwarding
+containers do), `Field::measure` wraps its label, help and status text at the
+stretched width while keeping its own reported width equal to its control's;
+unstretched parents keep narrow wrapping to the control's width.
+
+Empty plain or rich `Label` content measures as zero size by default;
+`Label::reserve_line(true)` keeps the height of one line of the label's
+`TextFormat` (or width when turned a quarter turn) while keeping its semantic
+name absent (`None`).
 
 Slider and drag-face outlines keep separate readouts clear on either axis.
 A control reporting its own error keeps a single error-colored border on

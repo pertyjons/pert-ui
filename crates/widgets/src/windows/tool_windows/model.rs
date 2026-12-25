@@ -3,6 +3,7 @@
 //! the changes not yet reported.
 use super::{
     EdgeMode, StripeGroup, ToolEdge, ToolWindowChange, ToolWindowChangeKind, ToolWindowMode,
+    ToolWindowOptionIcons,
 };
 use crate::*;
 use std::{
@@ -12,7 +13,7 @@ use std::{
 };
 
 /// A value per edge, addressed by [`ToolEdge`] rather than by position.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct PerEdge<T> {
     pub(super) left: T,
     pub(super) right: T,
@@ -254,6 +255,8 @@ pub(super) struct Model {
     pub(super) center_min_height: Option<Length>,
     /// What the user may do, by capability.
     pub(super) permissions: Permissions,
+    /// Optional host-supplied icons for built-in panel and stripe menu rows.
+    pub(super) option_icons: ToolWindowOptionIcons,
     /// The native windows presenting detached panels, by tool window key, as
     /// the layout last saw its children.
     pub(super) detached: BTreeMap<String, NativeWindowId>,
@@ -337,6 +340,7 @@ impl Model {
             center_min_width: None,
             center_min_height: None,
             permissions: Permissions::allowed(),
+            option_icons: ToolWindowOptionIcons::default(),
             detached: BTreeMap::new(),
             home: None,
             window_titles: crate::windows::titles::WindowTitles::default(),

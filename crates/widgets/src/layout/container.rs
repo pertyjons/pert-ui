@@ -596,7 +596,8 @@ impl Component for Container {
             available
                 .height()
                 .map(|v| (f64::from(v) - 2.0 * f64::from(y)).max(0.0) as f32),
-        )?;
+        )?
+        .with_stretched_width(available.stretched_width().is_some());
         let child = if cx.is_empty() {
             Size::ZERO
         } else {

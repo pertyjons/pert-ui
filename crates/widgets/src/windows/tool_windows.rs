@@ -337,6 +337,90 @@ impl ToolWindowChange {
     }
 }
 
+/// Optional leading icons for the built-in rows of a [`ToolWindowLayout`]'s
+/// panel options menu and stripe context menu.
+///
+/// Every slot is unset by default and the built-in menus show text only.
+/// Setting any slot applies the same glyph to both menus while preserving
+/// check and radio marks, accessible labels and keyboard actions. Within each
+/// menu level, rows without an icon align their captions with rows that have
+/// one, following [`MenuItem::leading_icon`]. Supplying a custom
+/// [`IconGlyph`] registered on another runtime reports
+/// [`FontError::ForeignFont`] during layout when the menu opens.
+///
+/// ```
+/// # use pert_ui_widgets as pert_ui;
+/// use pert_ui::{
+///     Element, Icon, Label, ToolEdge, ToolWindow, ToolWindowLayout, ToolWindowOptionIcons,
+/// };
+///
+/// let icons = ToolWindowOptionIcons::new()
+///     .with_dock(Icon::Download)
+///     .with_window(Icon::OpenInNew)
+///     .with_edge(ToolEdge::Left, Icon::ChevronLeft)
+///     .with_edge(ToolEdge::Right, Icon::ChevronRight);
+/// let layout = ToolWindowLayout::new(Element::new("center", Label::new("Editor")))
+///     .option_icons(icons)
+///     .window(ToolWindow::new("files", "Files", Element::new("list", Label::new("Files"))));
+/// # let _ = layout;
+/// ```
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[must_use]
+pub struct ToolWindowOptionIcons {
+    move_submenu: Option<IconSource>,
+    edges: model::PerEdge<Option<IconSource>>,
+    overlay: Option<IconSource>,
+    dock: Option<IconSource>,
+    float: Option<IconSource>,
+    window: Option<IconSource>,
+}
+impl ToolWindowOptionIcons {
+    /// Creates an empty icon set with no built-in option icons.
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Sets the leading icon for the "Move" submenu row.
+    pub fn with_move_submenu(mut self, icon: impl Into<IconSource>) -> Self {
+        self.move_submenu = Some(icon.into());
+        self
+    }
+    /// Sets the leading icon for moving a tool window to `edge`.
+    pub fn with_edge(mut self, edge: ToolEdge, icon: impl Into<IconSource>) -> Self {
+        *self.edges.get_mut(edge) = Some(icon.into());
+        self
+    }
+    /// Sets the leading icon for the "Overlay" toggle row.
+    pub fn with_overlay(mut self, icon: impl Into<IconSource>) -> Self {
+        self.overlay = Some(icon.into());
+        self
+    }
+    /// Sets the leading icon for the "Dock" mode row.
+    pub fn with_dock(mut self, icon: impl Into<IconSource>) -> Self {
+        self.dock = Some(icon.into());
+        self
+    }
+    /// Sets the leading icon for the "Float" mode row.
+    pub fn with_float(mut self, icon: impl Into<IconSource>) -> Self {
+        self.float = Some(icon.into());
+        self
+    }
+    /// Sets the leading icon for the "Open in window" (detach) mode row.
+    pub fn with_window(mut self, icon: impl Into<IconSource>) -> Self {
+        self.window = Some(icon.into());
+        self
+    }
+    pub(super) fn edge(&self, edge: ToolEdge) -> Option<&IconSource> {
+        self.edges.get(edge).as_ref()
+    }
+    pub(super) fn mode(&self, mode: ToolWindowMode) -> Option<&IconSource> {
+        match mode {
+            ToolWindowMode::Docked => self.dock.as_ref(),
+            ToolWindowMode::Floating => self.float.as_ref(),
+            ToolWindowMode::Window => self.window.as_ref(),
+        }
+    }
+}
+
 /// One tool window of a [`ToolWindowLayout`]: a key, a title, an optional
 /// icon, the edge and group it belongs to, and its content.
 ///

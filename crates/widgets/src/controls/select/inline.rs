@@ -33,6 +33,8 @@ use crate::*;
 /// ```
 ///
 /// Re-describing the dropdown under the same key follows [`Select`].
+/// `InlineSelect` shows no delayed tooltip help of its own; wrap it in
+/// [`Tooltip`](crate::Tooltip) when help is needed.
 #[must_use]
 pub struct InlineSelect<T>(Select<T>);
 description_debug!(InlineSelect<T>);

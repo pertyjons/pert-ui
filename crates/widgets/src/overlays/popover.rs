@@ -312,6 +312,7 @@ impl Component for Popover {
 pub struct Tooltip {
     content: Option<(Element, Element)>,
     shadow: Option<(Shadow, crate::shared::chrome::ShadowColor)>,
+    help_text: crate::shared::caption::Caption,
     timer: HelpTimer,
 }
 description_debug!(Tooltip);
@@ -319,7 +320,9 @@ impl Tooltip {
     /// Wraps an anchor with default-styled help text and a 500 ms show delay.
     /// The text is a [`TextSource`]: fixed plain or rich content, or a binding
     /// the help follows, for controls whose accessible name changes with their
-    /// state. Text changes remeasure the help when needed. The panel follows
+    /// state. Text changes remeasure the help when needed and update
+    /// [`Semantics::provides_help`] (true when the current content has
+    /// non-whitespace text or an inline icon). The panel follows
     /// its content width, and its text wraps at `MetricRole::TooltipMaxWidth`
     /// or the window width; a wider anchor does not stretch short help text.
     /// Help text its [`Label`] cannot prepare, such
@@ -327,7 +330,9 @@ impl Tooltip {
     /// label documents, and the panel is then empty rather than showing
     /// earlier text.
     pub fn new(anchor: Element, text: impl Into<TextSource>) -> Self {
-        Self::with_help(anchor, Label::new(text).clearing_refused())
+        let text = text.into();
+        let help_text = crate::shared::caption::Caption::new(text.clone());
+        Self::with_help(anchor, Label::new(text).clearing_refused(), help_text)
     }
     /// Wraps an anchor that presents a registered command, such as a
     /// [`Button::command_icon`](crate::Button::command_icon), with help naming
@@ -357,11 +362,12 @@ impl Tooltip {
             })?;
         Ok(Self::new(anchor, help))
     }
-    fn with_help(anchor: Element, help: Label) -> Self {
+    fn with_help(anchor: Element, help: Label, help_text: crate::shared::caption::Caption) -> Self {
         let help = help.style(HELP_TEXT).color_role(ColorRole::OnTooltip);
         Self {
             content: Some((anchor, Element::new("help", help).structural())),
             shadow: None,
+            help_text,
             timer: HelpTimer::default(),
         }
     }
@@ -379,6 +385,12 @@ impl Tooltip {
     }
 }
 impl Component for Tooltip {
+    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
+        let shadow_changed = self.shadow != next.shadow;
+        let help_changed = self.help_text.reconcile(next.help_text);
+        self.shadow = next.shadow;
+        (shadow_changed || help_changed).then_some(Invalidation::Paint)
+    }
     fn take_children(&mut self) -> Vec<Element> {
         let Some((anchor, help)) = self.content.take() else {
             return Vec::new();
@@ -389,6 +401,7 @@ impl Component for Tooltip {
         ]
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.help_text.update_paint(cx)?;
         let (hovered, focused) = (cx.hovered(), cx.focus_within());
         self.timer.update(cx, hovered, focused)
     }
@@ -453,7 +466,11 @@ impl Component for Tooltip {
         let mut d = ComponentDetails::default();
         d.properties
             .insert("open".into(), InspectValue::Bool(self.timer.shown()));
-        d.semantics = Some(Semantics::new(SemanticRole::Tooltip).expanded(self.timer.shown()));
+        d.semantics = Some(
+            Semantics::new(SemanticRole::Tooltip)
+                .expanded(self.timer.shown())
+                .provides_help(self.help_text.has_visible_content()),
+        );
         d
     }
 }

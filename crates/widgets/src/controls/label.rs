@@ -17,10 +17,12 @@ use std::cell::{Cell, RefCell};
 /// inspection and, when it is within [`TextEditError::MAX_TEXT_BYTES`], shows
 /// as delayed help while the pointer rests on a truncated label.
 ///
-/// Empty plain text, with no icon, measures as zero size, as an empty
-/// [`Field`](crate::Field) block does, so a label that shows a message only
-/// some of the time takes no height without one; a container's gap beside it
-/// remains. [`Show`](crate::Show) removes it entirely.
+/// Empty plain text, with no icon, measures as zero size by default, as an
+/// empty [`Field`](crate::Field) block does, so a label that shows a message
+/// only some of the time takes no height without one; a container's gap beside
+/// it remains. [`Self::reserve_line`] keeps the height of one line of the
+/// label's text style while it is empty so neighboring controls do not shift,
+/// and [`Show`](crate::Show) removes it entirely.
 ///
 /// Inspection reports a [`SemanticRole::Label`] whose name is the label's
 /// text. An empty label has no name: [`Semantics::name`](crate::Semantics::name)
@@ -46,8 +48,9 @@ use std::cell::{Cell, RefCell};
 ///
 /// Re-describing the label under the same key applies its text or binding,
 /// adornments, format (style, weight, font style and decorations), rotation,
-/// overflow, color, role and shadow; a changed color, role or shadow repaints
-/// without layout. Changing the overflow mode resets the truncated-text help.
+/// overflow, line reservation, color, role and shadow; a changed color, role
+/// or shadow repaints without layout. Changing the overflow mode resets the
+/// truncated-text help.
 #[must_use]
 pub struct Label {
     caption: Caption,
@@ -69,6 +72,8 @@ pub struct Label {
     /// Whether a refusal clears the last prepared text instead of keeping it,
     /// for help, where stale text would mislead.
     clears_refused: bool,
+    /// Whether empty content still measures as one line of `format`.
+    reserve_line: bool,
     help: HelpTimer,
     shadow: Option<(crate::Shadow, crate::shared::chrome::ShadowColor)>,
 }
@@ -103,6 +108,7 @@ impl Label {
             measured: Cell::new(None),
             refusal: RefCell::new(None),
             clears_refused: false,
+            reserve_line: false,
             help: HelpTimer::default(),
             shadow: None,
         }
@@ -214,6 +220,50 @@ impl Label {
     /// ```
     pub fn overflow(mut self, overflow: TextOverflow) -> Self {
         self.overflow = overflow;
+        self
+    }
+    /// Keeps the height of one line of the label's text format while its
+    /// content is empty, so sibling controls do not shift when a status
+    /// message appears and clears. Default is `false` (empty content measures
+    /// as zero size).
+    ///
+    /// Width remains zero while empty, and the label's semantic name remains
+    /// absent (`None`). When turned by a quarter turn ([`Self::turned`]), the
+    /// reserved line extent lies along the cross axis (width). Preparing the
+    /// empty line uses the label's font role, so unlike the default empty
+    /// measurement it requires a font for that role.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{Column, Element, FontData, FontSource, Label, Runtime, Viewport};
+    /// use std::time::Duration;
+    ///
+    /// let mut ui = Runtime::with_fonts(FontSource::fixed(
+    ///     FontData::from_static(pert_ui_noto::SANS),
+    ///     FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// )?);
+    /// ui.set_viewport(Viewport::new(240.0, 120.0, 1.0)?)?;
+    /// let status = ui.signal(String::new());
+    /// let root = ui.mount_tree(Element::new(
+    ///     "root",
+    ///     Column::new([
+    ///         Element::new("status", Label::new(status.read_only()).reserve_line(true)),
+    ///         Element::new("after", Label::new("Controls")),
+    ///     ]),
+    /// ))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// let after = ui.find(&root, &["after"])?.unwrap();
+    /// let empty_y = ui.bounds(&after)?.unwrap().y();
+    /// let sem = ui.inspect().components.into_iter().find(|c| c.key == "status").unwrap();
+    /// assert_eq!(sem.details.semantics.unwrap().name, None);
+    ///
+    /// status.set(String::from("Saved"))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// assert_eq!(ui.bounds(&after)?.unwrap().y(), empty_y);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn reserve_line(mut self, reserve: bool) -> Self {
+        self.reserve_line = reserve;
         self
     }
     /// Prepares the label's content for a line `line` logical pixels long,
@@ -374,14 +424,17 @@ impl Component for Label {
         Ok(())
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let layout =
-            self.turn != next.turn || self.format != next.format || self.overflow != next.overflow;
+        let layout = self.turn != next.turn
+            || self.format != next.format
+            || self.overflow != next.overflow
+            || self.reserve_line != next.reserve_line;
         let layout = self.caption.reconcile(next.caption) | layout;
         let paint =
             self.color != next.color || self.role != next.role || self.shadow != next.shadow;
         self.shadow = next.shadow;
         self.format = next.format;
         self.turn = next.turn;
+        self.reserve_line = next.reserve_line;
         self.color = next.color;
         self.role = next.role;
         if self.overflow != next.overflow {
@@ -416,9 +469,12 @@ impl Component for Label {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        // Empty plain text takes no space, as an empty `Field` block does.
+        // Empty plain text takes no space by default, as an empty `Field`
+        // block does, unless `reserve_line` keeps one line of its text style.
         let content = self.caption.display();
-        if content.is_empty() || content.as_plain().is_some_and(str::is_empty) {
+        if !self.reserve_line
+            && (content.is_empty() || content.as_plain().is_some_and(str::is_empty))
+        {
             self.measured.set(Some(Size::ZERO));
             return Ok(Size::ZERO);
         }

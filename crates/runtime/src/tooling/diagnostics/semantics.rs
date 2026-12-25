@@ -591,6 +591,14 @@ pub struct Semantics {
     /// how a wrapped control is named and how its error or warning reaches
     /// the control.
     pub names_children: bool,
+    /// Whether this component provides delayed tooltip help: for itself when
+    /// its role is not [`SemanticRole::Tooltip`] (as `InlineToggle`,
+    /// `InlineChoice` and a tool-window stripe do), or for its wrapped anchor
+    /// when its role is [`SemanticRole::Tooltip`] (as `Tooltip` does). The
+    /// runtime resolves this into
+    /// [`ComponentInspection::help_owner`](crate::ComponentInspection::help_owner).
+    /// Schema 27 added this field.
+    pub provides_help: bool,
 }
 impl Semantics {
     /// Creates semantics with a role and nothing else known.
@@ -611,6 +619,7 @@ impl Semantics {
             required: false,
             protected: false,
             names_children: false,
+            provides_help: false,
         }
     }
     /// Replaces the role, for an owner that presents another component's
@@ -744,6 +753,15 @@ impl Semantics {
     #[must_use]
     pub const fn names_children(mut self) -> Self {
         self.names_children = true;
+        self
+    }
+    /// Marks this component as providing delayed tooltip help (for itself, or
+    /// for its wrapped anchor when its role is [`SemanticRole::Tooltip`]);
+    /// resolved into
+    /// [`ComponentInspection::help_owner`](crate::ComponentInspection::help_owner).
+    #[must_use]
+    pub const fn provides_help(mut self, provides_help: bool) -> Self {
+        self.provides_help = provides_help;
         self
     }
     /// Restores the documented invariants the builders keep, for semantics

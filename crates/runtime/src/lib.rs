@@ -138,6 +138,7 @@ pub use runtime::native_windows::{
     PresentationReceipt, PresentationRequest, PresentationStatus, WindowError,
 };
 pub use runtime::notify::{ChangeOrigin, Notifier, SelectionChange};
+pub use runtime::pointer::{ModalBackdrop, PressTarget};
 pub use runtime::presentation::PresentationRate;
 pub use runtime::reveal::{
     ChildReveal, ListRevealReceipt, ListRevealStatus, RevealOutcome, RevealReceipt, RevealRefusal,
@@ -346,8 +347,8 @@ pub mod component {
     };
     #[doc(no_inline)]
     pub use crate::{
-        Constraints, CursorIcon, Point, Rect, Size, SizeLimits, SurfaceDismissal, SurfaceKind,
-        Transform2D, ViewScale, ViewTransform, Viewport,
+        Constraints, CursorIcon, ModalBackdrop, Point, Rect, Size, SizeLimits, SurfaceDismissal,
+        SurfaceKind, Transform2D, ViewScale, ViewTransform, Viewport,
     };
     #[doc(no_inline)]
     pub use crate::{
@@ -496,12 +497,13 @@ pub mod inspection {
         FailurePhase, FailureSite, FlushReport, FrameError, FrameImage, GradientExtend,
         GradientRangePolicy, GradientSpace, InspectValue, InspectedRamp, InspectionClient,
         InspectionQuery, InspectionReply, InspectionService, InspectionSnapshot, Invalidation,
-        KeyEvent, LimitError, NativeWindowId, OverlapPolicy, PaintInspection, ParameterInspection,
-        Pending, ProfileOperation, ProfileSample, ProfileSnapshot, ProfileStats, QueryResult, Rect,
-        RequestError, ResourceKind, Selector, SemanticAction, SemanticItem, SemanticRole,
-        SemanticValue, Semantics, ShortcutBinding, ShortcutScope, SourceInspection, ValidationCode,
-        ValidationHints, ValidationIssue, ValidationMarker, ValidationReport, ValidationSeverity,
-        Viewport, WaitError, WindowInspection,
+        KeyEvent, LimitError, ModalScope, NativeWindowId, OverlapPolicy, PaintInspection,
+        ParameterInspection, Pending, PressTarget, ProfileOperation, ProfileSample,
+        ProfileSnapshot, ProfileStats, QueryResult, Rect, RequestError, ResourceKind, Selector,
+        SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics, ShortcutBinding,
+        ShortcutScope, SourceInspection, ValidationCode, ValidationHints, ValidationIssue,
+        ValidationMarker, ValidationReport, ValidationSeverity, Viewport, WaitError,
+        WindowInspection,
     };
 }
 

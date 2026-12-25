@@ -626,7 +626,10 @@ impl PropertyGrid {
                     (fitted.into_layout(), truncated)
                 }
             };
-            let editor = cx.measure(index, Constraints::new(editor_width, None)?)?;
+            let editor = cx.measure(
+                index,
+                Constraints::new(editor_width, None)?.with_stretched_width(true),
+            )?;
             widest = widest.max(editor.width());
             let text_height = text.size().height();
             let offset = if text_height < line && editor.height() >= line {

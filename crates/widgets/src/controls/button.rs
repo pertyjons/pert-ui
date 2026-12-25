@@ -64,7 +64,9 @@ pub(crate) type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), Runt
 /// Re-describing the button under the same key applies its text or text
 /// binding, leading/trailing adornments, icon-only and frameless presentation,
 /// enablement and action; hover
-/// and an armed activation are retained while it stays enabled.
+/// and an armed activation are retained while it stays enabled. Buttons show
+/// no delayed tooltip help of their own; wrap them in [`Tooltip`](crate::Tooltip)
+/// (or [`Tooltip::command`](crate::Tooltip::command)) when help is needed.
 #[must_use]
 pub struct Button {
     /// The caption, or an icon-only button's action name.

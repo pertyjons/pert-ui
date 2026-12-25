@@ -106,7 +106,10 @@ impl Form {
             let mut sizes = Vec::with_capacity(end - start);
             let mut height = 0.0_f32;
             for index in start..end {
-                let size = cx.measure(index, Constraints::new(Some(cell_width), None)?)?;
+                let size = cx.measure(
+                    index,
+                    Constraints::new(Some(cell_width), None)?.with_stretched_width(true),
+                )?;
                 height = height.max(size.height());
                 sizes.push(size);
             }

@@ -52,7 +52,7 @@ pub enum Invalidation {
 /// | Text editing | [`text_key_event`](Self::text_key_event), [`text_input`](Self::text_input), [`text_preedit`](Self::text_preedit), [`text_input_state`](Self::text_input_state), [`text_command`](Self::text_command) |
 /// | Drag and drop | [`drag_event`](Self::drag_event), [`drag_finished`](Self::drag_finished) |
 /// | Layout | [`measure`](Self::measure), [`arrange`](Self::arrange), [`size_limits`](Self::size_limits), [`measure_limits`](Self::measure_limits), [`fills_row_height`](Self::fills_row_height), [`layout_position`](Self::layout_position), [`clips_children`](Self::clips_children), [`child_transform`](Self::child_transform) |
-/// | Children and surfaces | [`child_visible`](Self::child_visible), [`child_surface`](Self::child_surface), [`dismiss_surface`](Self::dismiss_surface), [`stacks_children`](Self::stacks_children), [`child_stacking_priority`](Self::child_stacking_priority), [`accepts_hidden_redock`](Self::accepts_hidden_redock), [`child_redocked`](Self::child_redocked), [`can_reveal`](Self::can_reveal), [`reveal`](Self::reveal), [`reveal_child`](Self::reveal_child) |
+/// | Children and surfaces | [`child_visible`](Self::child_visible), [`child_surface`](Self::child_surface), [`dismiss_surface`](Self::dismiss_surface), [`modal_backdrop`](Self::modal_backdrop), [`stacks_children`](Self::stacks_children), [`child_stacking_priority`](Self::child_stacking_priority), [`accepts_hidden_redock`](Self::accepts_hidden_redock), [`child_redocked`](Self::child_redocked), [`can_reveal`](Self::can_reveal), [`reveal`](Self::reveal), [`reveal_child`](Self::reveal_child) |
 /// | Painting | [`paint`](Self::paint), [`paint_foreground`](Self::paint_foreground) |
 /// | Notifications | [`deliver_notifications`](Self::deliver_notifications) |
 /// | Inspection and search | [`inspect`](Self::inspect), [`conceals_input`](Self::conceals_input), [`content_rows`](Self::content_rows), [`try_content_rows`](Self::try_content_rows) |
@@ -1482,6 +1482,28 @@ pub trait Component: std::any::Any {
     /// ```
     fn hit_test_foreground(&self, _point: crate::Point) -> bool {
         false
+    }
+    /// Classifies a direct hit on this component as a modal surface backdrop
+    /// for [`Runtime::press_target`](crate::Runtime::press_target), in
+    /// component-local logical pixels.
+    ///
+    /// The default returns `None`, so a direct hit reports
+    /// [`PressTarget::Component`](crate::PressTarget::Component). A modal
+    /// surface root that fills the window or owning view with a scrim returns
+    /// `Some(ModalBackdrop::Blocks)` over its blocking scrim so
+    /// [`Runtime::press_target`](crate::Runtime::press_target) reports
+    /// [`PressTarget::Blocked`](crate::PressTarget::Blocked) while keeping the
+    /// scrim as a real pointer barrier for hit testing, scroll and
+    /// `HostIntegration::pointer_hits_ui`; a modal backdrop whose press closes
+    /// the surface returns `Some(ModalBackdrop::Dismisses)` so
+    /// [`Runtime::press_target`](crate::Runtime::press_target) reports
+    /// [`PressTarget::Dismisses`](crate::PressTarget::Dismisses).
+    ///
+    /// Ignored unless this component is currently the root of an active modal
+    /// surface. This UI-thread query must be read-only, without signal writes,
+    /// scheduling or changes to retained state.
+    fn modal_backdrop(&self, _point: crate::Point) -> Option<crate::ModalBackdrop> {
+        None
     }
     /// Called once after a successful mount, before the first update.
     fn mounted(&mut self) {}

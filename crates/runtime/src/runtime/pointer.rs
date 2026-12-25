@@ -1,30 +1,224 @@
 use super::*;
-use crate::{InputOutcome, PointerEvent, PointerKind};
+use crate::{InputOutcome, ModalScope, NativeWindowId, PointerEvent, PointerKind};
+
+/// How a direct hit on an active modal surface root's backdrop is classified
+/// by [`Runtime::press_target`], returned from
+/// [`Component::modal_backdrop`](crate::Component::modal_backdrop).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ModalBackdrop {
+    /// The backdrop blocks presses behind the modal surface, reporting
+    /// [`PressTarget::Blocked`].
+    Blocks,
+    /// A press on the backdrop dismisses the modal surface, reporting
+    /// [`PressTarget::Dismisses`].
+    Dismisses,
+}
+
+/// What a pointer press at a window-logical point would reach first, returned
+/// by [`Runtime::press_target`] without flushing or changing hover, focus,
+/// capture or surface state.
+///
+/// Reflects the last committed layout and currently admitted surfaces. A real
+/// press flushes pending updates first, hides shown tooltip help, and may
+/// bubble from [`Self::Component`] to ancestors if ignored.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PressTarget {
+    /// First component whose `pointer_input` would be offered the press.
+    ///
+    /// When an open submenu sits over its parent menu and the point lies inside
+    /// the parent menu, this returns the parent menu component that the press
+    /// reaches after dismissing the submenu. A disabled control still reports
+    /// `Component` when it intercepts presses at that point.
+    Component(WidgetId),
+    /// Active pointer-capture owner in this window, wherever the point lies.
+    Captured(WidgetId),
+    /// Active drag session in this window owns pointer transitions; holds its
+    /// source component.
+    Drag(WidgetId),
+    /// An outside press (or a press on a dismissing modal backdrop such as a
+    /// modal quick picker's scrim) would dismiss open surface(s) and be
+    /// consumed without reaching components behind them; holds the topmost
+    /// dismissed surface root.
+    Dismisses(WidgetId),
+    /// An active modal surface blocks the press (including an
+    /// `ApplicationDialog` in another window, or a press on a dialog's
+    /// blocking scrim); holds the blocking modal surface root and its
+    /// [`ModalScope`].
+    Blocked {
+        /// Root component of the blocking modal surface (possibly in another
+        /// window for [`ModalScope::Application`]).
+        surface: WidgetId,
+        /// Scope of the blocking modal surface.
+        scope: ModalScope,
+    },
+    /// Nothing in the window would claim the press (empty background, outside
+    /// the viewport, or only pass-through, tooltip or unmeasured components).
+    Nothing,
+}
 
 impl Runtime {
-    pub(super) fn pointer_hit(&self, point: crate::Point) -> Option<u64> {
+    /// Reports what a pointer press at `point` (in `window`'s logical
+    /// coordinates) would reach first, without flushing or mutating hover,
+    /// focus, capture, surfaces or the selected window.
+    ///
+    /// Follows the same routing precedence as [`Self::pointer_input`] on the
+    /// last committed layout: active drag in `window`, cross-window
+    /// application modal, topmost interactive surface in `window`, active
+    /// pointer capture in `window`, frontmost non-pass-through hit test (with
+    /// [`Component::modal_backdrop`](crate::Component::modal_backdrop)
+    /// classification for modal scrim hits), and modal fallback. Shown
+    /// tooltips are transparent to the query (though a real press hides them).
+    /// Components whose geometry has not committed in `window` yet (such as
+    /// right after detachment or redocking, before the destination flushes)
+    /// are excluded.
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Closed`] after shutdown,
+    /// [`RuntimeError::ForeignRuntime`] if `window` belongs to another
+    /// runtime, [`RuntimeError::Unmounted`] if `window` has been retired, and
+    /// [`RuntimeError::Hidden`] if `window` is currently host-hidden.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{
+    ///     Component, Constraints, Element, MeasureContext, Point, PressTarget,
+    ///     Runtime, Size, UpdateContext, Viewport,
+    /// };
+    /// use std::time::Duration;
+    ///
+    /// struct BoxView;
+    /// impl Component for BoxView {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), pert_ui::RuntimeError> {
+    ///         Ok(())
+    ///     }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, pert_ui::RuntimeError> {
+    ///         Ok(Size::from([100, 40]))
+    ///     }
+    /// }
+    ///
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
+    /// let root = ui.mount_tree(Element::new("box", BoxView))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// let window = ui.primary_window();
+    /// assert_eq!(
+    ///     ui.press_target(&window, Point::new(20.0, 20.0)?)?,
+    ///     PressTarget::Component(root)
+    /// );
+    /// assert_eq!(
+    ///     ui.press_target(&window, Point::new(250.0, 20.0)?)?,
+    ///     PressTarget::Nothing
+    /// );
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn press_target(
+        &self,
+        window: &NativeWindowId,
+        point: crate::Point,
+    ) -> Result<PressTarget, RuntimeError> {
+        if self.shared.is_closed() {
+            return Err(RuntimeError::Closed);
+        }
+        let data = self.window_data(window)?;
+        if !data.shared.visible.get() {
+            return Err(RuntimeError::Hidden);
+        }
         let previous = self.shared.phase.replace(Phase::Inspect);
         let _guard = InspectionGuard {
             shared: self.shared.clone(),
             previous,
         };
-        self.drawing_order()
+        if let Some(source) = self.drag_source_in(data.shared.serial) {
+            return Ok(PressTarget::Drag(source));
+        }
+        if let Some(root) = self.cross_window_application_modal(&data.shared)
+            && let Some(entry) = self.entries.get(&root)
+        {
+            return Ok(PressTarget::Blocked {
+                surface: WidgetId(entry.node.clone()),
+                scope: ModalScope::Application,
+            });
+        }
+        match self.classify_surface_press(&data.surfaces, point, false) {
+            surfaces::SurfacePress::ModalBlocked { root, scope } => {
+                if let Some(entry) = self.entries.get(&root) {
+                    return Ok(PressTarget::Blocked {
+                        surface: WidgetId(entry.node.clone()),
+                        scope,
+                    });
+                }
+            }
+            surfaces::SurfacePress::DismissAll { topmost, .. } => {
+                if let Some(entry) = self.entries.get(&topmost) {
+                    return Ok(PressTarget::Dismisses(WidgetId(entry.node.clone())));
+                }
+            }
+            surfaces::SurfacePress::Pass | surfaces::SurfacePress::DismissSubmenu { .. } => {}
+        }
+        if let Some(serial) = data.shared.capture.get()
+            && let Some(entry) = self.entries.get(&serial)
+            && self.modal_allows_among(serial, &data.surfaces)
+        {
+            return Ok(PressTarget::Captured(WidgetId(entry.node.clone())));
+        }
+        if let Some(serial) = self.pointer_hit_in(data, point)
+            && let Some(entry) = self.entries.get(&serial)
+        {
+            if let Some(kind) = self.active_modal_kind(serial)
+                && let Some(scope) = surfaces::modal_scope_of(kind)
+                && let Some(local) = entry.node.committed_window_to_local(point)
+                && let Some(backdrop) = entry.component.modal_backdrop(local)
+            {
+                let surface = WidgetId(entry.node.clone());
+                return Ok(match backdrop {
+                    ModalBackdrop::Blocks => PressTarget::Blocked { surface, scope },
+                    ModalBackdrop::Dismisses => PressTarget::Dismisses(surface),
+                });
+            }
+            return Ok(PressTarget::Component(WidgetId(entry.node.clone())));
+        }
+        if let Some((root, scope)) = self.blocking_modal_in(data, point)
+            && let Some(entry) = self.entries.get(&root)
+        {
+            return Ok(PressTarget::Blocked {
+                surface: WidgetId(entry.node.clone()),
+                scope,
+            });
+        }
+        Ok(PressTarget::Nothing)
+    }
+
+    pub(super) fn pointer_hit(&self, point: crate::Point) -> Option<u64> {
+        self.pointer_hit_in(&self.window, point)
+    }
+
+    pub(super) fn pointer_hit_in(
+        &self,
+        window: &native_windows::WindowData,
+        point: crate::Point,
+    ) -> Option<u64> {
+        let previous = self.shared.phase.replace(Phase::Inspect);
+        let _guard = InspectionGuard {
+            shared: self.shared.clone(),
+            previous,
+        };
+        self.drawing_order_in(&window.shared)
             .into_iter()
             .rev()
             .find_map(|(serial, foreground)| {
                 let entry = &self.entries[&serial];
+                let local = entry.node.committed_window_to_local(point)?;
                 if !entry
                     .node
                     .clip
                     .get()
                     .is_some_and(|clip| clip.contains(point))
                     || self.tooltip_node(serial)
-                    || !self.modal_allows(serial)
+                    || !self.modal_allows_among(serial, &window.surfaces)
                     || self.in_drag_preview(serial)
                 {
                     return None;
                 }
-                let local = entry.node.window_to_local(point)?;
                 let hits = if foreground {
                     entry.component.hit_test_foreground(local)
                 } else if entry.pass_through {

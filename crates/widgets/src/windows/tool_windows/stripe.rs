@@ -1580,11 +1580,25 @@ impl Component for Stripe {
                 }
             })
             .collect::<Vec<_>>();
+        let has_help = if placed.is_empty() {
+            !model.names
+                && items
+                    .iter()
+                    .any(|item| item.name.as_deref().is_some_and(|n| !n.trim().is_empty()))
+        } else {
+            placed.iter().any(|button| {
+                !button.named
+                    && model
+                        .window(&button.key)
+                        .is_some_and(|window| !window.title.trim().is_empty())
+            })
+        };
         let mut details = ComponentDetails {
             semantics: Some(
                 Semantics::new(SemanticRole::Toolbar)
                     .name(self.name.as_str())
-                    .items(items),
+                    .items(items)
+                    .provides_help(has_help),
             ),
             ..ComponentDetails::default()
         };

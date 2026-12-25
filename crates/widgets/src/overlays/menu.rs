@@ -615,6 +615,9 @@ type Opener = Rc<dyn Fn(&EventContext) -> Result<(), RuntimeError>>;
 /// then `items` in that panel's scope for the nested list. The slash is literal;
 /// stable keys, rather than captions, select these parts. Application/workspace
 /// addresses and semantic naming are independent of these exposed names.
+/// [`Menu::icon`] wraps its trigger in a [`Tooltip`](crate::Tooltip) showing its
+/// name; text-trigger menus (`Menu::new`, `Menu::with_state`) show no tooltip
+/// help of their own and can be wrapped in [`Tooltip`](crate::Tooltip).
 ///
 /// ```
 /// # use pert_ui_widgets as pert_ui;

@@ -3656,6 +3656,7 @@ pub fn pert_ui_widgets::Label::format(self, impl core::convert::Into<pert_ui_run
 pub fn pert_ui_widgets::Label::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Label::new(impl core::convert::Into<pert_ui_runtime::text::source::TextSource>) -> Self
 pub fn pert_ui_widgets::Label::overflow(self, pert_ui_runtime::text::fit::TextOverflow) -> Self
+pub fn pert_ui_widgets::Label::reserve_line(self, bool) -> Self
 pub fn pert_ui_widgets::Label::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Label::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::theme::palette::ColorRole) -> Self
 pub fn pert_ui_widgets::Label::strikethrough(self, bool) -> Self
@@ -5187,6 +5188,7 @@ pub fn pert_ui_widgets::ToolGroup::collapse_first(self) -> Self
 pub fn pert_ui_widgets::ToolGroup::essential(self) -> Self
 pub fn pert_ui_widgets::ToolGroup::new(impl core::convert::Into<alloc::string::String>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 pub fn pert_ui_widgets::ToolGroup::separator(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn pert_ui_widgets::ToolGroup::shrink_to(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_widgets::ToolGroup::spacer(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_widgets::ToolGroup::visible_signal(self, impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ToolGroup
@@ -5246,6 +5248,7 @@ pub fn pert_ui_widgets::Tooltip::inspect(&self) -> pert_ui_runtime::tooling::dia
 pub fn pert_ui_widgets::Tooltip::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Tooltip::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Tooltip::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Tooltip::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::Tooltip
@@ -6073,6 +6076,7 @@ pub fn pert_ui_widgets::ToolWindowLayout::locked(self) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::movable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::new(pert_ui_runtime::layout::element::Element) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::context::EventContext, &pert_ui_widgets::ToolWindowChange) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::option_icons(self, pert_ui_widgets::ToolWindowOptionIcons) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::overlayable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::persist(self, bool) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::reorderable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -6110,6 +6114,33 @@ impl core::marker::Unpin for pert_ui_widgets::ToolWindowLayout
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ToolWindowLayout
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ToolWindowLayout
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ToolWindowLayout
+pub struct pert_ui_widgets::windowing::ToolWindowOptionIcons
+impl pert_ui_widgets::ToolWindowOptionIcons
+pub fn pert_ui_widgets::ToolWindowOptionIcons::new() -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_dock(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_edge(self, pert_ui_widgets::ToolEdge, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_float(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_move_submenu(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_overlay(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_window(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+impl core::clone::Clone for pert_ui_widgets::ToolWindowOptionIcons
+pub fn pert_ui_widgets::ToolWindowOptionIcons::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::ToolWindowOptionIcons
+impl core::cmp::PartialEq for pert_ui_widgets::ToolWindowOptionIcons
+pub fn pert_ui_widgets::ToolWindowOptionIcons::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::ToolWindowOptionIcons
+pub fn pert_ui_widgets::ToolWindowOptionIcons::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::ToolWindowOptionIcons
+pub fn pert_ui_widgets::ToolWindowOptionIcons::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ToolWindowOptionIcons
+impl core::marker::Forget for pert_ui_widgets::ToolWindowOptionIcons
+impl core::marker::Freeze for pert_ui_widgets::ToolWindowOptionIcons
+impl !core::marker::Send for pert_ui_widgets::ToolWindowOptionIcons
+impl !core::marker::Sync for pert_ui_widgets::ToolWindowOptionIcons
+impl core::marker::Unpin for pert_ui_widgets::ToolWindowOptionIcons
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ToolWindowOptionIcons
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ToolWindowOptionIcons
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ToolWindowOptionIcons
 pub struct pert_ui_widgets::windowing::WindowController
 impl pert_ui_widgets::WindowController
 pub fn pert_ui_widgets::WindowController::close(&self) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
@@ -10096,6 +10127,7 @@ pub fn pert_ui_widgets::Label::format(self, impl core::convert::Into<pert_ui_run
 pub fn pert_ui_widgets::Label::leading_icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
 pub fn pert_ui_widgets::Label::new(impl core::convert::Into<pert_ui_runtime::text::source::TextSource>) -> Self
 pub fn pert_ui_widgets::Label::overflow(self, pert_ui_runtime::text::fit::TextOverflow) -> Self
+pub fn pert_ui_widgets::Label::reserve_line(self, bool) -> Self
 pub fn pert_ui_widgets::Label::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::color::Color) -> Self
 pub fn pert_ui_widgets::Label::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::theme::palette::ColorRole) -> Self
 pub fn pert_ui_widgets::Label::strikethrough(self, bool) -> Self
@@ -11974,6 +12006,7 @@ pub fn pert_ui_widgets::ToolGroup::collapse_first(self) -> Self
 pub fn pert_ui_widgets::ToolGroup::essential(self) -> Self
 pub fn pert_ui_widgets::ToolGroup::new(impl core::convert::Into<alloc::string::String>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 pub fn pert_ui_widgets::ToolGroup::separator(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn pert_ui_widgets::ToolGroup::shrink_to(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_widgets::ToolGroup::spacer(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_widgets::ToolGroup::visible_signal(self, impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ToolGroup
@@ -12106,6 +12139,7 @@ pub fn pert_ui_widgets::ToolWindowLayout::locked(self) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::movable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::new(pert_ui_runtime::layout::element::Element) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::context::EventContext, &pert_ui_widgets::ToolWindowChange) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::option_icons(self, pert_ui_widgets::ToolWindowOptionIcons) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::overlayable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::persist(self, bool) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::reorderable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -12143,6 +12177,33 @@ impl core::marker::Unpin for pert_ui_widgets::ToolWindowLayout
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ToolWindowLayout
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ToolWindowLayout
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ToolWindowLayout
+pub struct pert_ui_widgets::ToolWindowOptionIcons
+impl pert_ui_widgets::ToolWindowOptionIcons
+pub fn pert_ui_widgets::ToolWindowOptionIcons::new() -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_dock(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_edge(self, pert_ui_widgets::ToolEdge, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_float(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_move_submenu(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_overlay(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindowOptionIcons::with_window(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+impl core::clone::Clone for pert_ui_widgets::ToolWindowOptionIcons
+pub fn pert_ui_widgets::ToolWindowOptionIcons::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::ToolWindowOptionIcons
+impl core::cmp::PartialEq for pert_ui_widgets::ToolWindowOptionIcons
+pub fn pert_ui_widgets::ToolWindowOptionIcons::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::ToolWindowOptionIcons
+pub fn pert_ui_widgets::ToolWindowOptionIcons::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::ToolWindowOptionIcons
+pub fn pert_ui_widgets::ToolWindowOptionIcons::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ToolWindowOptionIcons
+impl core::marker::Forget for pert_ui_widgets::ToolWindowOptionIcons
+impl core::marker::Freeze for pert_ui_widgets::ToolWindowOptionIcons
+impl !core::marker::Send for pert_ui_widgets::ToolWindowOptionIcons
+impl !core::marker::Sync for pert_ui_widgets::ToolWindowOptionIcons
+impl core::marker::Unpin for pert_ui_widgets::ToolWindowOptionIcons
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ToolWindowOptionIcons
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ToolWindowOptionIcons
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ToolWindowOptionIcons
 pub struct pert_ui_widgets::Toolbar
 impl pert_ui_widgets::Toolbar
 pub fn pert_ui_widgets::Toolbar::attached_below(self) -> Self
@@ -12190,6 +12251,7 @@ pub fn pert_ui_widgets::Tooltip::inspect(&self) -> pert_ui_runtime::tooling::dia
 pub fn pert_ui_widgets::Tooltip::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Tooltip::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Tooltip::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Tooltip::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::Tooltip

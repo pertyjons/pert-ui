@@ -310,6 +310,18 @@ impl Node {
         )
         .ok()
     }
+    /// Maps a window-logical point into this component's local space using its
+    /// last committed layout scale in its current window, or `None` if no
+    /// layout has committed this node in its current window yet.
+    pub(super) fn committed_window_to_local(&self, point: crate::Point) -> Option<crate::Point> {
+        let scale = f64::from(self.committed_geometry()?);
+        let [x, y, _, _] = self.bounds.get()?.values();
+        crate::Point::new(
+            ((f64::from(point.x()) - f64::from(x)) / scale) as f32,
+            ((f64::from(point.y()) - f64::from(y)) / scale) as f32,
+        )
+        .ok()
+    }
     pub(super) fn window(&self) -> Rc<native_windows::WindowShared> {
         self.window.borrow().clone()
     }

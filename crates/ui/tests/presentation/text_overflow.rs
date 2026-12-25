@@ -357,3 +357,179 @@ fn highlighted_text_paints_through_the_highlight_role() {
     ));
     ui.paint().unwrap();
 }
+
+#[test]
+fn empty_label_with_reserve_line_keeps_one_line_height_without_accessible_name() {
+    for (scale, zoom) in [(1.0, 1.0), (1.0, 1.25), (1.25, 1.0)] {
+        let mut ui = crate::support::noto_runtime();
+        ui.set_viewport(Viewport::new(320.0, 160.0, scale).unwrap())
+            .unwrap();
+        ui.ui_settings()
+            .set_zoom(UiZoom::try_from(zoom).unwrap())
+            .unwrap();
+        let status = ui.signal(String::new());
+        let root = ui
+            .mount_tree(Element::new(
+                "col",
+                Column::new([
+                    Element::new("status", Label::new(status.read_only()).reserve_line(true)),
+                    Element::new("action", Button::new("Apply", |_| Ok(()))),
+                ]),
+            ))
+            .unwrap();
+        ui.flush(ui.now()).unwrap();
+        let action = ui.find(&root, &["action"]).unwrap().unwrap();
+        let status_id = ui.find(&root, &["status"]).unwrap().unwrap();
+        let empty_action = ui.bounds(&action).unwrap().unwrap();
+        let empty_status = ui.bounds(&status_id).unwrap().unwrap();
+        assert!(empty_status.height() > 0.0, "empty label reserves a line");
+        assert_eq!(empty_status.width(), 0.0);
+        let sem = component(&ui, "status").details.semantics.unwrap();
+        assert_eq!(
+            sem.name, None,
+            "empty reserved label has no accessible name"
+        );
+        assert_eq!(
+            property(&ui, "status", "text"),
+            Some(InspectValue::Text(String::new()))
+        );
+
+        status.set(String::from("Applied 2 transforms")).unwrap();
+        ui.flush(ui.now()).unwrap();
+        assert_eq!(
+            ui.bounds(&action).unwrap().unwrap(),
+            empty_action,
+            "setting status text must not move sibling button (scale={scale}, zoom={zoom})"
+        );
+        assert_eq!(
+            ui.bounds(&status_id).unwrap().unwrap().height(),
+            empty_status.height()
+        );
+
+        status.set(String::new()).unwrap();
+        ui.flush(ui.now()).unwrap();
+        assert_eq!(
+            ui.bounds(&action).unwrap().unwrap(),
+            empty_action,
+            "clearing status text must keep sibling button bounds (scale={scale}, zoom={zoom})"
+        );
+        assert_eq!(
+            component(&ui, "status").details.semantics.unwrap().name,
+            None
+        );
+    }
+
+    // Default reserve_line(false) still collapses empty labels to zero height,
+    // and re-describing to reserve_line(true) updates layout.
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
+        .unwrap();
+    let root = ui
+        .mount_tree(Element::new(
+            "col",
+            Column::new([
+                Element::new("status", Label::new("")),
+                Element::new("action", Button::new("Apply", |_| Ok(()))),
+            ]),
+        ))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let status_id = ui.find(&root, &["status"]).unwrap().unwrap();
+    let action_id = ui.find(&root, &["action"]).unwrap().unwrap();
+    let collapsed_y = ui.bounds(&action_id).unwrap().unwrap().y();
+    assert_eq!(ui.bounds(&status_id).unwrap().unwrap().height(), 0.0);
+
+    ui.reconcile_children(
+        &root,
+        vec![
+            Element::new("status", Label::new("").reserve_line(true)),
+            Element::new("action", Button::new("Apply", |_| Ok(()))),
+        ],
+    )
+    .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let reserved_height = ui.bounds(&status_id).unwrap().unwrap().height();
+    assert!(reserved_height > 0.0);
+    assert_eq!(
+        ui.bounds(&action_id).unwrap().unwrap().y(),
+        collapsed_y + reserved_height
+    );
+
+    // Ellipsis, empty RichText, and QuarterTurn::Left all reserve one line.
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
+        .unwrap();
+    let root = ui
+        .mount_tree(Element::new(
+            "col",
+            Column::new([
+                Element::new(
+                    "ellipsis",
+                    Label::new("")
+                        .overflow(TextOverflow::Ellipsis)
+                        .reserve_line(true),
+                ),
+                Element::new("rich", Label::new(RichText::new()).reserve_line(true)),
+                Element::new(
+                    "turned-empty",
+                    Label::new("").turned(QuarterTurn::Left).reserve_line(true),
+                ),
+                Element::new("turned-text", Label::new("Mix").turned(QuarterTurn::Left)),
+            ]),
+        ))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let ellipsis = ui.find(&root, &["ellipsis"]).unwrap().unwrap();
+    let rich = ui.find(&root, &["rich"]).unwrap().unwrap();
+    let turned_empty = ui.find(&root, &["turned-empty"]).unwrap().unwrap();
+    let turned_text = ui.find(&root, &["turned-text"]).unwrap().unwrap();
+    assert_eq!(
+        ui.bounds(&ellipsis).unwrap().unwrap().height(),
+        reserved_height
+    );
+    assert_eq!(
+        property(&ui, "ellipsis", "truncated"),
+        Some(InspectValue::Bool(false))
+    );
+    assert_eq!(ui.bounds(&rich).unwrap().unwrap().height(), reserved_height);
+    assert_eq!(
+        ui.bounds(&turned_empty).unwrap().unwrap().width(),
+        ui.bounds(&turned_text).unwrap().unwrap().width()
+    );
+    ui.paint().unwrap();
+
+    // Styled empty rich text span also reserves one line, and FontSource::none()
+    // reports TextError::NoFont when reserve_line(true) measures an empty label.
+    let mut styled_ui = crate::support::noto_runtime();
+    styled_ui
+        .set_viewport(Viewport::new(320.0, 120.0, 1.0).unwrap())
+        .unwrap();
+    let styled_root = styled_ui
+        .mount_tree(Element::new(
+            "col",
+            Column::new([Element::new(
+                "styled-empty",
+                Label::new(RichText::new().text("")).reserve_line(true),
+            )]),
+        ))
+        .unwrap();
+    styled_ui.flush(styled_ui.now()).unwrap();
+    let styled_empty = styled_ui
+        .find(&styled_root, &["styled-empty"])
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        styled_ui.bounds(&styled_empty).unwrap().unwrap().height(),
+        reserved_height
+    );
+
+    let mut no_font_ui = Runtime::with_fonts(FontSource::none());
+    no_font_ui
+        .set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
+        .unwrap();
+    no_font_ui
+        .mount_tree(Element::new("empty", Label::new("").reserve_line(true)))
+        .unwrap();
+    let err = no_font_ui.flush(Duration::ZERO).unwrap_err();
+    assert_eq!(err, RuntimeError::Text(TextError::NoFont));
+}

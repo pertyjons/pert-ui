@@ -33,6 +33,10 @@ impl Caption {
     pub(crate) fn text(&self) -> &str {
         &self.text
     }
+    /// Whether the caption currently carries non-blank text or any inline icon.
+    pub(crate) fn has_visible_content(&self) -> bool {
+        !self.text.trim().is_empty() || self.content.has_icons()
+    }
     /// Unstyled text before adding the control's icon slots.
     pub(crate) fn as_plain(&self) -> Option<&str> {
         self.content.as_plain()

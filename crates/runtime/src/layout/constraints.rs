@@ -91,12 +91,20 @@ pub enum LayoutError {
 /// Available measurement space in logical pixels, with an explicit unbounded
 /// value on each axis.
 ///
+/// By default, bounded extents are upper limits: a parent may still arrange the
+/// child at the smaller width it reports. A parent that will stretch the child
+/// horizontally to the offered width marks that with
+/// [`Self::with_stretched_width`], so a child whose height depends on its
+/// arranged width (such as a form field wrapping help below a narrow control)
+/// can measure at the width it will receive.
+///
 /// This is available space, not permission to violate a child's intrinsic minimum.
 /// A component may report a larger extent, which its container clips or scrolls.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Constraints {
     width: Option<f32>,
     height: Option<f32>,
+    stretched_width: bool,
 }
 
 /// Hard outer size limits, independent of preferred measurement and allocation.
@@ -115,6 +123,7 @@ impl SizeLimits {
             maximum: Constraints {
                 width: None,
                 height: None,
+                stretched_width: false,
             },
         }
     }
@@ -152,13 +161,15 @@ impl SizeLimits {
                 (None, maximum) => maximum,
             }
         }
+        let width = axis(constraints.width, self.minimum.width(), self.maximum.width);
         Constraints {
-            width: axis(constraints.width, self.minimum.width(), self.maximum.width),
+            width,
             height: axis(
                 constraints.height,
                 self.minimum.height(),
                 self.maximum.height,
             ),
+            stretched_width: constraints.stretched_width && width.is_some(),
         }
     }
     /// Validates that each finite upper bound is at least the corresponding minimum.
@@ -171,7 +182,14 @@ impl SizeLimits {
         {
             return Err(GeometryError::InvertedBounds);
         }
-        Ok(Self { minimum, maximum })
+        Ok(Self {
+            minimum,
+            maximum: Constraints {
+                width: maximum.width,
+                height: maximum.height,
+                stretched_width: false,
+            },
+        })
     }
     /// Smallest permitted logical outer size.
     #[must_use]
@@ -227,7 +245,11 @@ impl Constraints {
         if values.into_iter().any(|v| v < 0.0) {
             return Err(GeometryError::Negative);
         }
-        Ok(Self { width, height })
+        Ok(Self {
+            width,
+            height,
+            stretched_width: false,
+        })
     }
     /// Bounded available space from a validated size.
     #[must_use]
@@ -235,6 +257,40 @@ impl Constraints {
         Self {
             width: Some(size.width()),
             height: Some(size.height()),
+            stretched_width: false,
+        }
+    }
+    /// Marks whether the parent will arrange the child at [`Self::width`]
+    /// rather than at a narrower preferred width the child reports.
+    ///
+    /// Has no effect when [`Self::width`] is `None` (an unbounded axis cannot
+    /// be stretched), so an unbounded constraint remains unstretched.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::Constraints;
+    ///
+    /// let stretched = Constraints::new(Some(320.0), None)?.with_stretched_width(true);
+    /// assert_eq!(stretched.stretched_width(), Some(320.0));
+    /// assert_eq!(Constraints::default().with_stretched_width(true).stretched_width(), None);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub const fn with_stretched_width(self, stretched: bool) -> Self {
+        Self {
+            stretched_width: stretched && self.width.is_some(),
+            ..self
+        }
+    }
+    /// Offered width in logical pixels when the parent will stretch the child
+    /// horizontally to it, or `None` when the width is unbounded or is only an
+    /// upper bound.
+    #[must_use]
+    pub const fn stretched_width(self) -> Option<f32> {
+        if self.stretched_width {
+            self.width
+        } else {
+            None
         }
     }
     /// Available width in logical pixels; `None` is unbounded.

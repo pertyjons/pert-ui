@@ -149,7 +149,8 @@ impl Headers {
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
         let metrics = Metrics::read(cx);
-        let content_space = Constraints::new(available.width(), None)?;
+        let content_space = Constraints::new(available.width(), None)?
+            .with_stretched_width(available.stretched_width().is_some());
         let mut width: f32 = 0.0;
         let mut height = 0.0;
         for row in &self.rows {
@@ -187,7 +188,10 @@ impl Headers {
             y += height;
             if let Some(index) = visible_index(cx.measurement(), &row.key)? {
                 y += cx.measurement().metric(MetricRole::ItemGap);
-                let content = cx.measure(index, Constraints::new(Some(size.width()), None)?)?;
+                let content = cx.measure(
+                    index,
+                    Constraints::new(Some(size.width()), None)?.with_stretched_width(true),
+                )?;
                 cx.place(index, Rect::new(0.0, y, size.width(), content.height())?)?;
                 y += content.height();
             }

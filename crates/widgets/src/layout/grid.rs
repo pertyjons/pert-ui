@@ -509,7 +509,7 @@ impl Grid {
         for (index, size) in sizes.iter_mut().enumerate() {
             *size = cx.measure(
                 index,
-                Constraints::new(Some(widths[index % columns]), None)?,
+                Constraints::new(Some(widths[index % columns]), None)?.with_stretched_width(true),
             )?;
             rows[index / columns] = rows[index / columns].max(size.height());
         }
@@ -697,7 +697,10 @@ impl EqualCells {
         let mut sizes = Vec::with_capacity(cx.len());
         for (index, span) in self.spans.iter().enumerate() {
             let width = self.extent(column, *span);
-            let size = cx.measure(index, Constraints::new(Some(width), None)?)?;
+            let size = cx.measure(
+                index,
+                Constraints::new(Some(width), None)?.with_stretched_width(true),
+            )?;
             let row = self.cells[index].0;
             heights[row] = heights[row].max(size.height());
             sizes.push((width, size.height()));

@@ -25,6 +25,7 @@ mod narrow_window_titles;
 mod native_titles;
 mod pointer_items;
 mod popups;
+mod press_target;
 mod resize_grips;
 mod scroll_axes;
 mod splits;

@@ -344,6 +344,33 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         }
         Ok(())
     }
+    fn typed_begin(&mut self, cx: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+        if !self.field.inline
+            || self.field.editing
+            || !self.editable()
+            || self.busy()
+            || !self.field.accepts_typed_start(text, true)
+        {
+            return Ok(());
+        }
+        if !self.field.validate_typed_text(cx, text)? {
+            return Ok(());
+        }
+        if self.begin(cx)? {
+            match self
+                .field
+                .begin_typed_text(cx, self.value, self.value.to_string(), text)
+            {
+                Ok(true) => {}
+                Ok(false) => self.edit = None,
+                Err(error) => {
+                    self.edit = None;
+                    return Err(error);
+                }
+            }
+        }
+        Ok(())
+    }
     fn step_text(&mut self, cx: &mut EventContext, up: bool) -> Result<(), RuntimeError> {
         if !self.field.can_step_text() {
             return Ok(());
@@ -1805,6 +1832,9 @@ macro_rules! numeric_widget {
                 cx: &mut EventContext,
                 text: &str,
             ) -> Result<(), RuntimeError> {
+                if self.0.field.inline && !self.0.field.editing {
+                    return self.0.typed_begin(cx, text);
+                }
                 self.0.field.text(cx, text)
             }
             fn text_preedit(
@@ -2051,7 +2081,7 @@ numeric_widget!(
     f32,
     true,
     None,
-    "A one-line parameter row with a caption, a short track, an editable value and a unit, sharing one Tab stop. Inline controls fit toolbars, channel strips and status bars at ControlHeight and follow the ordinary theme metrics for density and zoom. The secondary caption uses `TextStyle::Caption`; the value and unit default to `TextStyle::Monospace` on one baseline. Click the value or press Enter/F2 to type; horizontal value dragging begins after four logical pixels and uses 160 logical pixels for full travel, with Shift dividing sensitivity by ten. Track, key and wheel gestures keep the normal parameter edit protocol. Enter confirms typed values; Escape or loss of context cancels, and invalid text stays editable without changing the base. While typing, keys reach the value before application key commands, as in `TextField`, and `Runtime::text_command` acts on the typed text as the clipboard chords do; outside text mode the row is not a text editor, except that `TextCommand::BeginEdit` begins text mode as Enter/F2 does, requesting focus for it, and answers `Handled`. `BeginEdit` answers `Unavailable` where Enter/F2 does nothing: while the parameter takes no edit (disabled, unavailable, without edit authority or not editable), during a gesture that holds the row's edit (a pressed value, a track drag or a held step key, which then ends on its release as before), and in text mode. Inspection reports text mode as the `text_editing` property. Resting focus schedules no caret work. The caption and unit are literal presentation text outside selection, clipboard text and IME composition. Editable track and value hover uses SurfaceHover without changing row geometry."
+    "A one-line parameter row with a caption, a short track, an editable value and a unit, sharing one Tab stop. Inline controls fit toolbars, channel strips and status bars at ControlHeight and follow the ordinary theme metrics for density and zoom. The secondary caption uses `TextStyle::Caption`; the value and unit default to `TextStyle::Monospace` on one baseline. Click the value, press Enter/F2, or type an unclaimed numeric starter (digit, sign, or decimal separator) while focused and editable to enter text mode with the resting value replaced (undo restores the resting value); command bindings still take priority at rest while the row is not an active text editor. Horizontal value dragging begins after four logical pixels and uses 160 logical pixels for full travel, with Shift dividing sensitivity by ten. Track, key and wheel gestures keep the normal parameter edit protocol. Enter confirms typed values; Escape or loss of context cancels, and invalid text stays editable without changing the base. While typing, keys reach the value before application key commands, as in `TextField`, and `Runtime::text_command` acts on the typed text as the clipboard chords do; outside text mode the row is not a text editor, except that `TextCommand::BeginEdit` begins text mode as Enter/F2 does, requesting focus for it, and answers `Handled`. `BeginEdit` answers `Unavailable` where Enter/F2 does nothing: while the parameter takes no edit (disabled, unavailable, without edit authority or not editable), during a gesture that holds the row's edit (a pressed value, a track drag or a held step key, which then ends on its release as before), and in text mode. Inspection reports text mode as the `text_editing` property. Resting focus schedules no caret work. The caption and unit are literal presentation text outside selection, clipboard text and IME composition. Editable track and value hover uses SurfaceHover without changing row geometry."
 );
 numeric_widget!(DragControl<T,F>,T,false,Some(face); face,"A parameter edited by relative vertical dragging on a custom face.\nA primary press starts an edit without jumping. An unmoved release cancels\nit. Shift divides continuous drag sensitivity by ten. For stepped integers\nmovement accumulates across events, and release cancels if the value never\nchanged. Arrows and wheel move one step, Page keys a tenth of the steps\n(at least one), and Shift has no effect on integers. Double-click reset is\nopt-in through [`DragFace::reset_on_double_click`].\n\n```\n# use pert_ui_widgets as pert_ui;\nuse pert_ui::{ColorRole, Density, DragControl, DragFace, DragFaceState,\n    DrawError, Element, Length, Painter, ParameterId, ParameterSpec, Rect,\n    Runtime, Viewport};\n\n#[derive(PartialEq)]\nstruct Fill;\nimpl DragFace for Fill {\n    fn side(&self, _: Density) -> Length { Length::from(32) }\n    fn travel(&self, _: Density) -> Length { Length::from(150) }\n    fn paint(&self, p: &mut Painter, s: DragFaceState) -> Result<(), DrawError> {\n        let r = s.bounds;\n        p.fill_rect(r, p.color(ColorRole::SurfaceContainer));\n        p.fill_rect(Rect::new(r.x(), r.y(), r.width() * s.position, r.height())?,\n                    p.color(s.accent));\n        Ok(())\n    }\n}\nlet mut ui = Runtime::with_fonts(pert_ui_widgets::FontSource::none());\nui.set_viewport(Viewport::new(120.0, 100.0, 1.0)?)?;\nlet (amount, _host) = ui.parameter(ParameterId::new(1, 1, \"amount\")?,\n    ParameterSpec::new(\"Amount\", 0.0, 1.0, 0.5)?)?;\nui.mount_tree(Element::new(\"amount\", DragControl::new(amount, Fill)))?;\nui.flush(std::time::Duration::ZERO)?;\nui.paint()?;\nassert_eq!(ui.inspect().components[0].key, \"amount\");\n# Ok::<(), Box<dyn std::error::Error>>(())\n```\n");
 readout_api!(Slider, f32);

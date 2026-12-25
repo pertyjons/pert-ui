@@ -113,8 +113,10 @@ fn flow_rects(
     for index in 0..cx.len() {
         let child_available = match flow {
             Flow::Row => Constraints::new(None, available.height())?,
-            Flow::Column => Constraints::new(available.width(), None)?,
-            Flow::Wrap => available,
+            Flow::Column => Constraints::new(available.width(), None)?.with_stretched_width(
+                style.align == Align::Stretch && available.stretched_width().is_some(),
+            ),
+            Flow::Wrap => Constraints::new(available.width(), available.height())?,
         };
         let size = if let Some(size) = row_sizes.get(index) {
             *size
@@ -334,7 +336,10 @@ fn row_sizes_of(
         if !fills[index]
             && let Some(width) = finals(index)
         {
-            let measured = cx.measure(index, Constraints::new(Some(width), available.height())?)?;
+            let measured = cx.measure(
+                index,
+                Constraints::new(Some(width), available.height())?.with_stretched_width(true),
+            )?;
             *size = Size::new(width, measured.height())?;
         }
     }
@@ -349,7 +354,10 @@ fn row_sizes_of(
     for (index, size) in sizes.iter_mut().enumerate() {
         if fills[index] {
             let width = finals(index);
-            let measured = cx.measure(index, Constraints::new(width, Some(height))?)?;
+            let measured = cx.measure(
+                index,
+                Constraints::new(width, Some(height))?.with_stretched_width(width.is_some()),
+            )?;
             *size = match width {
                 Some(width) => Size::new(width, measured.height())?,
                 None => {
@@ -665,7 +673,7 @@ macro_rules! flow_component {
             fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
                 let (_, placements) = flow_rects(
                     cx.measurement(),
-                    Constraints::bounded(size),
+                    Constraints::bounded(size).with_stretched_width(true),
                     Flow::$flow,
                     self.style(cx.measurement()),
                 )?;

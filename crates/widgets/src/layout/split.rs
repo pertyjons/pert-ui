@@ -694,15 +694,25 @@ impl Component for SplitPane {
             return Ok(Size::ZERO);
         }
         if cx.len() == 1 {
-            return cx.measure(0, available);
+            return cx.measure(
+                0,
+                available.with_stretched_width(available.width().is_some()),
+            );
         }
         let along = self.axis.available(available);
         let limits = [cx.limits(0)?, cx.limits(1)?];
         let resolved = self.resolve(cx, available)?;
         let portions = along.map(|v| self.allocate((v - divider).max(0.0), limits, resolved));
         let constraints = |portion| {
-            self.axis
-                .constraints(portion, self.axis.cross_available(available))
+            let c = self
+                .axis
+                .constraints(portion, self.axis.cross_available(available))?;
+            Ok::<_, RuntimeError>(match self.axis {
+                SplitAxis::LeftRight => c.with_stretched_width(portion.is_some()),
+                SplitAxis::TopBottom => {
+                    c.with_stretched_width(available.stretched_width().is_some())
+                }
+            })
         };
         let first = cx.measure(0, constraints(portions.map(|v| v.0))?)?;
         let second = cx.measure(1, constraints(portions.map(|v| v.1))?)?;

@@ -6,6 +6,7 @@ use pert_ui::{
     commands::*,
     prelude::*,
     testing::*,
+    windowing::*,
     {
         Density, DisplayList, DrawCommand, FontData, FontError, IconGlyph, LayoutError,
         TextEditError, TextError, TextLimit, TextSource,
@@ -942,6 +943,333 @@ fn inline_readout_leading_and_icon_only_captions_stay_fixed_width_and_keep_name_
         masks_in(&overflow_scene, overflow_bounds).len(),
         icon_masks.len(),
         "overflow readout must still paint its icon + value + unit"
+    );
+    Ok(())
+}
+
+#[test]
+fn tool_window_option_icons_match_in_panel_and_stripe_menus_across_themes() -> Result {
+    fn open_menu_items(ui: &Runtime) -> Vec<(Option<String>, Option<bool>)> {
+        ui.inspect()
+            .components
+            .into_iter()
+            .filter(|c| c.visible)
+            .filter_map(|c| c.details.semantics)
+            .filter(|s| s.role == SemanticRole::Menu && !s.items.is_empty())
+            .flat_map(|s| s.items)
+            .map(|item| (item.name, item.checked))
+            .collect()
+    }
+
+    fn menu_panel_bounds(ui: &Runtime) -> Vec<Rect> {
+        let mut rects: Vec<Rect> = ui
+            .inspect()
+            .components
+            .into_iter()
+            .filter(|c| {
+                c.visible
+                    && c.details
+                        .semantics
+                        .as_ref()
+                        .is_some_and(|s| s.role == SemanticRole::Menu && !s.items.is_empty())
+            })
+            .filter_map(|c| c.details.box_model.border_box)
+            .map(|[x, y, w, h]| Rect::new(x, y, w, h).unwrap())
+            .collect();
+        rects.sort_by(|a, b| a.x().total_cmp(&b.x()));
+        rects
+    }
+
+    fn menu_masks(scene: &DisplayList, menu_rect: Rect) -> Vec<Vec<u8>> {
+        let masks = scene.masks();
+        scene
+            .commands()
+            .iter()
+            .filter_map(|cmd| match cmd {
+                DrawCommand::DrawMask {
+                    rect,
+                    clip: Some(clip),
+                    mask,
+                    ..
+                } if menu_rect.contains(rect.center())
+                    && clip.x() >= menu_rect.x() - 0.5
+                    && clip.y() >= menu_rect.y() - 0.5
+                    && clip.x() + clip.width() <= menu_rect.x() + menu_rect.width() + 0.5
+                    && clip.y() + clip.height() <= menu_rect.y() + menu_rect.height() + 0.5 =>
+                {
+                    Some(masks[mask.index()].pixels().to_vec())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn build_layout(
+        controller: &ToolWindowController,
+        icons: Option<ToolWindowOptionIcons>,
+    ) -> ToolWindowLayout {
+        let layout = ToolWindowLayout::new(Element::new("center", Label::new("Center")))
+            .edge(ToolEdge::Left, EdgeMode::Stripe)
+            .edge(ToolEdge::Right, EdgeMode::Stripe)
+            .edge(ToolEdge::Top, EdgeMode::Panels)
+            .edge(ToolEdge::Bottom, EdgeMode::Panels)
+            .window(
+                ToolWindow::new(
+                    "samples",
+                    "Samples",
+                    Element::new("body", Label::new("Body")),
+                )
+                .expanded(true),
+            )
+            .controller(controller);
+        match icons {
+            Some(icons) => layout.option_icons(icons),
+            None => layout,
+        }
+    }
+
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        // Baseline text-only menu for comparison.
+        let mut plain_ui = ui(640.0, 420.0)?;
+        plain_ui.theme().set_mode(mode)?;
+        let plain_ctrl = ToolWindowController::new();
+        let plain_root =
+            plain_ui.mount_tree(Element::new("frame", build_layout(&plain_ctrl, None)))?;
+        let _ = draw(&mut plain_ui)?;
+        let plain_options = plain_ui
+            .find_descendant(&plain_root, "options")?
+            .expect("plain options");
+        let plain_trigger = plain_ui
+            .find_descendant(&plain_options, "button")?
+            .expect("plain trigger");
+        Driver::new(&mut plain_ui).click(&plain_trigger)?;
+        let plain_scene = draw(&mut plain_ui)?;
+        let plain_rect = menu_panel_bounds(&plain_ui)[0];
+        let plain_top_masks = menu_masks(&plain_scene, plain_rect).len();
+        let plain_top_items = open_menu_items(&plain_ui);
+
+        // Open Move submenu in baseline to count plain submenu masks.
+        Driver::new(&mut plain_ui).key(KeyCode::ArrowRight)?;
+        let plain_sub_scene = draw(&mut plain_ui)?;
+        let plain_rects = menu_panel_bounds(&plain_ui);
+        assert_eq!(plain_rects.len(), 2, "move submenu opens");
+        let plain_sub_masks = menu_masks(&plain_sub_scene, plain_rects[1]).len();
+
+        // Now configure custom + standard icons for all built-in option slots.
+        let mut icon_ui = ui(640.0, 420.0)?;
+        icon_ui.theme().set_mode(mode)?;
+        let move_glyph = custom_glyph(&icon_ui, 'M')?;
+        let dock_glyph = custom_glyph(&icon_ui, 'D')?;
+        let float_glyph = custom_glyph(&icon_ui, 'F')?;
+        let detach_glyph = custom_glyph(&icon_ui, 'W')?;
+        let left_glyph = custom_glyph(&icon_ui, 'L')?;
+        let right_glyph = custom_glyph(&icon_ui, 'R')?;
+        let icons = ToolWindowOptionIcons::new()
+            .with_move_submenu(move_glyph)
+            .with_overlay(Icon::Visibility)
+            .with_dock(dock_glyph)
+            .with_float(float_glyph)
+            .with_window(detach_glyph)
+            .with_edge(ToolEdge::Left, left_glyph)
+            .with_edge(ToolEdge::Right, right_glyph)
+            .with_edge(ToolEdge::Top, Icon::ChevronUp)
+            .with_edge(ToolEdge::Bottom, Icon::ChevronDown);
+
+        let ctrl = ToolWindowController::new();
+        let root = icon_ui.mount_tree(Element::new("frame", build_layout(&ctrl, Some(icons))))?;
+        let _ = draw(&mut icon_ui)?;
+
+        // 1. Open panel header options menu.
+        let options = icon_ui
+            .find_descendant(&root, "options")?
+            .expect("panel options");
+        let trigger = icon_ui
+            .find_descendant(&options, "button")?
+            .expect("panel options button");
+        Driver::new(&mut icon_ui).click(&trigger)?;
+        let panel_scene = draw(&mut icon_ui)?;
+        let panel_rect = menu_panel_bounds(&icon_ui)[0];
+        let panel_top_pixels = menu_masks(&panel_scene, panel_rect);
+        let panel_top_masks = panel_top_pixels.len();
+        let panel_top_items = open_menu_items(&icon_ui);
+        assert_eq!(
+            panel_top_masks,
+            plain_top_masks + 5,
+            "panel options top level adds 5 icon masks (move, overlay, dock, float, window) in {mode:?}"
+        );
+        assert_eq!(
+            panel_top_items, plain_top_items,
+            "accessible labels and checked/radio states stay identical in {mode:?}"
+        );
+        assert!(
+            panel_top_items
+                .iter()
+                .any(|(name, checked)| name.as_deref() == Some("Dock") && *checked == Some(true)),
+            "Dock radio mark preserved"
+        );
+        assert!(
+            panel_top_items.iter().any(
+                |(name, checked)| name.as_deref() == Some("Overlay") && *checked == Some(false)
+            ),
+            "Overlay check mark preserved"
+        );
+
+        // Open Move submenu from panel menu and inspect its 4 edge icon masks.
+        Driver::new(&mut icon_ui).key(KeyCode::ArrowRight)?;
+        let panel_sub_scene = draw(&mut icon_ui)?;
+        let panel_rects = menu_panel_bounds(&icon_ui);
+        assert_eq!(panel_rects.len(), 2);
+        let panel_sub_pixels = menu_masks(&panel_sub_scene, panel_rects[1]);
+        let panel_sub_masks = panel_sub_pixels.len();
+        assert_eq!(
+            panel_sub_masks,
+            plain_sub_masks + 4,
+            "panel Move submenu adds 4 edge icon masks in {mode:?}"
+        );
+        Driver::new(&mut icon_ui).key(KeyCode::Escape)?;
+        Driver::new(&mut icon_ui).key(KeyCode::Escape)?;
+        let _ = draw(&mut icon_ui)?;
+
+        // 2. Open stripe context menu via secondary click on the Samples stripe button.
+        let stripe_btn_bounds = icon_ui
+            .inspect()
+            .components
+            .into_iter()
+            .filter_map(|c| c.details.semantics)
+            .flat_map(|s| s.items)
+            .find(|item| item.name.as_deref() == Some("Samples"))
+            .and_then(|item| item.bounds)
+            .expect("Samples stripe item bounds");
+        let pt = Point::new(
+            stripe_btn_bounds[0] + stripe_btn_bounds[2] / 2.0,
+            stripe_btn_bounds[1] + stripe_btn_bounds[3] / 2.0,
+        )?;
+        icon_ui.pointer_input(PointerEvent::new(
+            pt,
+            PointerKind::Press(PointerButton::Secondary),
+        ))?;
+        icon_ui.pointer_input(PointerEvent::new(
+            pt,
+            PointerKind::Release(PointerButton::Secondary),
+        ))?;
+        let stripe_scene = draw(&mut icon_ui)?;
+        let stripe_rect = menu_panel_bounds(&icon_ui)[0];
+        let stripe_top_pixels = menu_masks(&stripe_scene, stripe_rect);
+        let stripe_top_masks = stripe_top_pixels.len();
+        let stripe_top_items = open_menu_items(&icon_ui);
+        assert_eq!(
+            stripe_top_masks, panel_top_masks,
+            "stripe context menu paints the same top-level icon masks in {mode:?}"
+        );
+        assert_eq!(
+            stripe_top_pixels, panel_top_pixels,
+            "stripe context menu and panel menu draw identical top-level glyphs in {mode:?}"
+        );
+        assert_eq!(stripe_top_items, panel_top_items);
+
+        // Open Move submenu in stripe context menu and verify identical edge glyphs.
+        Driver::new(&mut icon_ui).key(KeyCode::ArrowRight)?;
+        let stripe_sub_scene = draw(&mut icon_ui)?;
+        let stripe_rects = menu_panel_bounds(&icon_ui);
+        assert_eq!(stripe_rects.len(), 2);
+        assert_eq!(
+            menu_masks(&stripe_sub_scene, stripe_rects[1]),
+            panel_sub_pixels,
+            "stripe Move submenu and panel Move submenu draw identical edge glyphs in {mode:?}"
+        );
+
+        // Keyboard action still works: close submenu, arrow down to Overlay and press Enter.
+        Driver::new(&mut icon_ui).key(KeyCode::Escape)?;
+        Driver::new(&mut icon_ui).key(KeyCode::ArrowDown)?;
+        Driver::new(&mut icon_ui).key(KeyCode::Enter)?;
+        let _ = draw(&mut icon_ui)?;
+        assert!(
+            ctrl.is_overlay("samples")?,
+            "keyboard Enter on Overlay toggles overlay mode"
+        );
+    }
+
+    // Re-describing ToolWindowLayout updates option icons without losing state.
+    let mut wrap_ui = self::ui(640.0, 420.0)?;
+    let wrap_ctrl = ToolWindowController::new();
+    let wrap_root = wrap_ui.mount_tree(Element::new(
+        "wrap",
+        Container::new(Element::new("frame", build_layout(&wrap_ctrl, None))),
+    ))?;
+    let _ = draw(&mut wrap_ui)?;
+    wrap_ctrl.set_overlay("samples", true)?;
+    let _ = draw(&mut wrap_ui)?;
+    wrap_ui.reconcile_children(
+        &wrap_root,
+        vec![Element::new(
+            "frame",
+            build_layout(
+                &wrap_ctrl,
+                Some(
+                    ToolWindowOptionIcons::new()
+                        .with_dock(Icon::Download)
+                        .with_window(Icon::OpenInNew),
+                ),
+            ),
+        )],
+    )?;
+    let _ = draw(&mut wrap_ui)?;
+    assert!(
+        wrap_ctrl.is_overlay("samples")?,
+        "redescription with option_icons preserves overlay state"
+    );
+    let options = wrap_ui
+        .find_descendant(&wrap_root, "options")?
+        .expect("options");
+    let trigger = wrap_ui
+        .find_descendant(&options, "button")?
+        .expect("trigger");
+    Driver::new(&mut wrap_ui).click(&trigger)?;
+    let updated_scene = draw(&mut wrap_ui)?;
+    let updated_rect = menu_panel_bounds(&wrap_ui)[0];
+    // 5 text labels + 1 submenu chevron + 1 overlay check mark + 2 newly added icons = 9 masks
+    // (Dock's radio dot is drawn as a shape rather than a mask).
+    assert_eq!(
+        menu_masks(&updated_scene, updated_rect).len(),
+        9,
+        "re-described option icons appear in rebuilt panel menu"
+    );
+
+    // Foreign-runtime custom IconGlyph is rejected when the menu renders.
+    let other_ui = self::ui(200.0, 200.0)?;
+    let foreign_glyph = custom_glyph(&other_ui, 'X')?;
+    let mut foreign_ui = self::ui(640.0, 420.0)?;
+    let foreign_ctrl = ToolWindowController::new();
+    let foreign_root = foreign_ui.mount_tree(Element::new(
+        "frame",
+        build_layout(
+            &foreign_ctrl,
+            Some(ToolWindowOptionIcons::new().with_window(foreign_glyph)),
+        ),
+    ))?;
+    let _ = draw(&mut foreign_ui)?;
+    let foreign_options = foreign_ui
+        .find_descendant(&foreign_root, "options")?
+        .expect("foreign options");
+    let foreign_trigger = foreign_ui
+        .find_descendant(&foreign_options, "button")?
+        .expect("foreign trigger");
+    let err = Driver::new(&mut foreign_ui)
+        .click(&foreign_trigger)
+        .and_then(|()| {
+            let now = foreign_ui.now();
+            foreign_ui.flush(now)?;
+            foreign_ui.paint()?;
+            Ok(())
+        });
+    assert!(
+        matches!(
+            err,
+            Err(TestError::Runtime(RuntimeError::Font(
+                FontError::ForeignFont
+            )))
+        ),
+        "expected ForeignFont for foreign option icon, got {err:?}"
     );
     Ok(())
 }

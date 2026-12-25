@@ -50,6 +50,7 @@ pub struct ToolGroup {
     controls: Vec<Element>,
     essential: bool,
     collapse_first: bool,
+    min_width: Option<Length>,
     shown: Option<ReadSignal<bool>>,
 }
 description_debug!(ToolGroup, key = |group| group.key.as_str());
@@ -65,6 +66,7 @@ impl ToolGroup {
             controls: controls.into_iter().collect(),
             essential: false,
             collapse_first: false,
+            min_width: None,
             shown: None,
         }
     }
@@ -79,6 +81,7 @@ impl ToolGroup {
             controls: Vec::new(),
             essential: true,
             collapse_first: false,
+            min_width: None,
             shown: None,
         }
     }
@@ -91,6 +94,7 @@ impl ToolGroup {
             controls: Vec::new(),
             essential: true,
             collapse_first: false,
+            min_width: None,
             shown: None,
         }
     }
@@ -123,6 +127,50 @@ impl ToolGroup {
         }
         self
     }
+    /// Allows this group to shrink below its natural width down to `minimum`
+    /// logical pixels before the toolbar collapses groups into the overflow
+    /// surface (or wraps groups to another line under
+    /// [`ToolbarOverflow::Wrap`]). Repeated calls replace the minimum;
+    /// separators and spacers ignore it.
+    ///
+    /// When the toolbar has room, the group keeps its natural width (a short
+    /// label never expands up to `minimum`). When space is tight, shrinkable
+    /// groups absorb the shortfall in proportion to their shrinkable room down
+    /// to their effective floor — at least `minimum`, the group's ungrown
+    /// controls plus gaps, and its hard minimum, capped at natural width —
+    /// before any group collapses or wraps; if a later collapse frees width,
+    /// remaining shrinkable groups widen back toward their natural width
+    /// before spacers absorb leftover space.
+    ///
+    /// For a single-control group without an explicit [`Element::with_grow`]
+    /// weight, [`Toolbar::new`] automatically applies `with_grow(1)` so a
+    /// [`Label`](crate::Label) with [`TextOverflow::Ellipsis`] or
+    /// [`TextOverflow::MiddleEllipsis`] shortens cleanly. Multi-control
+    /// shrinkable groups must mark at least one control with
+    /// [`Element::with_grow`], or [`Toolbar::new`] returns
+    /// [`LayoutError::InvalidChild`]. Combine freely with [`Self::essential`]
+    /// or [`Self::collapse_first`].
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{Element, Label, Length, Runtime, TextOverflow, ToolGroup, Toolbar};
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let toolbar = Toolbar::new(&ui, [
+    ///     ToolGroup::new("title", [
+    ///         Element::new("name", Label::new("Pattern 30").overflow(TextOverflow::Ellipsis)),
+    ///     ])
+    ///     .shrink_to(Length::new(80.0)?)
+    ///     .essential(),
+    /// ])?;
+    /// # let _ = toolbar;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn shrink_to(mut self, minimum: Length) -> Self {
+        if self.kind == ItemKind::Group {
+            self.min_width = Some(minimum);
+        }
+        self
+    }
 }
 
 struct Meta {
@@ -130,6 +178,7 @@ struct Meta {
     kind: ItemKind,
     essential: bool,
     collapse_first: bool,
+    min_width: Option<Length>,
     shown: Option<ReadSignal<bool>>,
 }
 /// Item metadata the toolbar shares with its overflow surface and "More" button.
@@ -183,6 +232,7 @@ impl Shared {
                     || a.kind != b.kind
                     || a.essential != b.essential
                     || a.collapse_first != b.collapse_first
+                    || a.min_width != b.min_width
                     || !crate::shared::support::same_optional(&a.shown, &b.shown)
             })
     }
@@ -325,6 +375,7 @@ pub struct Toolbar {
     present: Vec<bool>,
     shown: bool,
     widths: Vec<Cell<f32>>,
+    min_widths: Vec<Cell<f32>>,
     heights: Vec<Cell<f32>>,
     more_width: Cell<Option<f32>>,
     oversized: Cell<usize>,
@@ -342,9 +393,11 @@ impl Toolbar {
     /// while it describes its children.
     ///
     /// # Errors
-    /// Returns `LayoutError::InvalidChild` for an empty group, a blank key or
-    /// the reserved keys `more` and `overflow`. Duplicate keys are rejected when
-    /// the element is mounted, like any sibling keys.
+    /// Returns `LayoutError::InvalidChild` for an empty group, a blank key,
+    /// the reserved keys `more` and `overflow`, or a multi-control group with
+    /// [`ToolGroup::shrink_to`] where no control has an [`Element::with_grow`]
+    /// weight. Duplicate keys are rejected when the element is mounted, like
+    /// any sibling keys.
     pub fn new(
         ui: &impl crate::StateOwner,
         groups: impl IntoIterator<Item = ToolGroup>,
@@ -352,7 +405,7 @@ impl Toolbar {
         let mut items = Vec::new();
         let mut strip = Vec::new();
         let mut overflow = Vec::new();
-        for group in groups {
+        for mut group in groups {
             if group.key.trim().is_empty() || group.key == MORE || group.key == OVERFLOW {
                 return Err(LayoutError::InvalidChild);
             }
@@ -360,6 +413,16 @@ impl Toolbar {
                 ItemKind::Group => {
                     if group.controls.is_empty() {
                         return Err(LayoutError::InvalidChild);
+                    }
+                    if group.min_width.is_some() {
+                        if group.controls.len() == 1 {
+                            if group.controls[0].grow() == 0 {
+                                let sole = group.controls.remove(0).with_grow(1);
+                                group.controls.push(sole);
+                            }
+                        } else if group.controls.iter().all(|c| c.grow() == 0) {
+                            return Err(LayoutError::InvalidChild);
+                        }
                     }
                     strip.push(Element::new(
                         group.key.clone(),
@@ -396,6 +459,7 @@ impl Toolbar {
                 kind: group.kind,
                 essential: group.essential,
                 collapse_first: group.collapse_first,
+                min_width: group.min_width,
                 shown: group.shown,
             });
         }
@@ -432,6 +496,7 @@ impl Toolbar {
             present: vec![true; count],
             shown: false,
             widths: (0..count).map(|_| Cell::new(0.0)).collect(),
+            min_widths: (0..count).map(|_| Cell::new(0.0)).collect(),
             heights: (0..count).map(|_| Cell::new(0.0)).collect(),
             more_width: Cell::new(None),
             oversized: Cell::new(0),
@@ -484,6 +549,16 @@ impl Toolbar {
             _ => self.widths[index].get(),
         }
     }
+    /// Smallest strip width for item `index`: natural width for ordinary items,
+    /// or `configured_min.max(child_hard_min).min(natural)` for a shrinkable
+    /// group.
+    fn floor(&self, index: usize) -> f32 {
+        let natural = self.width(index);
+        match self.shared.items[index].min_width {
+            Some(minimum) => minimum.get().max(self.min_widths[index].get()).min(natural),
+            None => natural,
+        }
+    }
     fn gap_between(&self, previous: ItemKind, next: ItemKind, gap: f32) -> f32 {
         if previous == ItemKind::Separator || next == ItemKind::Separator {
             0.0
@@ -492,7 +567,10 @@ impl Toolbar {
         }
     }
     /// Remeasures every visible child inside the ControlHeight band, retaining
-    /// widths so hidden groups still take part in overflow decisions.
+    /// natural widths and effective minimum widths (including ungrown siblings
+    /// in multi-control shrinkable groups) so hidden or shrunk groups still
+    /// take part in overflow and expansion decisions without overflowing into
+    /// adjacent groups.
     fn refresh(&self, cx: &MeasureContext<'_>) -> Result<(), RuntimeError> {
         let band = cx.metric(MetricRole::ControlHeight);
         for i in 0..cx.len() {
@@ -504,7 +582,16 @@ impl Toolbar {
                 && let Some(index) = self.shared.index(key)
             {
                 let size = cx.measure(i, Constraints::new(None, Some(band))?)?;
+                let hard_min = cx.limits(i)?.minimum().width();
+                let min_w = match self.shared.items[index].min_width {
+                    Some(minimum) => cx
+                        .measure(i, Constraints::new(Some(minimum.get()), Some(band))?)?
+                        .width()
+                        .max(hard_min),
+                    None => hard_min,
+                };
                 self.widths[index].set(size.width());
+                self.min_widths[index].set(min_w);
                 self.heights[index].set(size.height());
             }
         }
@@ -516,8 +603,9 @@ impl Toolbar {
             .unwrap_or_else(|| cx.metric(MetricRole::ControlHeight))
     }
     /// Total strip content width under a collapse set, including the trailing
-    /// "More" button when anything is collapsed.
-    fn total(&self, collapsed: &[bool], gap: f32, more: f32) -> f32 {
+    /// "More" button when anything is collapsed. When `shrink` is true,
+    /// shrinkable groups contribute their floor rather than their natural width.
+    fn total(&self, collapsed: &[bool], gap: f32, more: f32, shrink: bool) -> f32 {
         let mut total = 0.0;
         let mut previous = None;
         for (index, item) in self.shared.items.iter().enumerate() {
@@ -527,7 +615,11 @@ impl Toolbar {
             if let Some(previous) = previous {
                 total += self.gap_between(previous, item.kind, gap);
             }
-            total += self.width(index);
+            total += if shrink {
+                self.floor(index)
+            } else {
+                self.width(index)
+            };
             previous = Some(item.kind);
         }
         if collapsed.iter().any(|c| *c) {
@@ -538,7 +630,8 @@ impl Toolbar {
     fn desired(&self, inner: f32, gap: f32, more: f32) -> Vec<bool> {
         let items = &self.shared.items;
         let mut collapsed = vec![false; items.len()];
-        if self.policy == ToolbarOverflow::Wrap || self.total(&collapsed, gap, more) <= inner {
+        if self.policy == ToolbarOverflow::Wrap || self.total(&collapsed, gap, more, true) <= inner
+        {
             return collapsed;
         }
         let candidate =
@@ -560,7 +653,7 @@ impl Toolbar {
         let order: Vec<usize> = first.iter().copied().chain(rest).collect();
         for index in order {
             collapsed[index] = true;
-            if self.total(&collapsed, gap, more) <= inner {
+            if self.total(&collapsed, gap, more, true) <= inner {
                 break;
             }
         }
@@ -632,7 +725,10 @@ impl Toolbar {
         Ok(moved)
     }
 
-    /// Assigns visible strip children to lines.
+    /// Assigns visible strip children to lines. Under [`ToolbarOverflow::Wrap`],
+    /// shrinkable groups contribute their floor when deciding whether another
+    /// group fits on the current line so groups shrink down to their floor
+    /// before wrapping onto a new line.
     fn lines(
         &self,
         cx: &MeasureContext<'_>,
@@ -640,7 +736,7 @@ impl Toolbar {
         gap: f32,
     ) -> Result<Vec<Vec<Placement>>, RuntimeError> {
         let mut lines: Vec<Vec<Placement>> = vec![Vec::new()];
-        let mut x = 0.0;
+        let mut x_floor = 0.0;
         let mut previous = None;
         for i in 0..cx.len() {
             let key = cx.key(i)?;
@@ -649,17 +745,18 @@ impl Toolbar {
             };
             let kind = self.shared.items[index].kind;
             let width = self.width(index);
+            let floor = self.floor(index);
             let space = previous.map_or(0.0, |p| self.gap_between(p, kind, gap));
             if self.policy == ToolbarOverflow::Wrap
-                && x > 0.0
-                && inner.is_some_and(|inner| x + space + width > inner)
+                && x_floor > 0.0
+                && inner.is_some_and(|inner| x_floor + space + floor > inner)
             {
                 lines.push(Vec::new());
-                x = 0.0;
+                x_floor = 0.0;
             } else {
-                x += space;
+                x_floor += space;
             }
-            x += width;
+            x_floor += floor;
             previous = Some(kind);
             if let Some(line) = lines.last_mut() {
                 line.push(Placement {
@@ -691,6 +788,7 @@ impl Component for Toolbar {
             present: _,
             shown: _,
             widths: _,
+            min_widths: _,
             heights: _,
             more_width: _,
             oversized: _,
@@ -730,6 +828,7 @@ impl Component for Toolbar {
                 .collect()
         };
         self.widths = sizes(&self.widths);
+        self.min_widths = sizes(&self.min_widths);
         self.heights = sizes(&self.heights);
         self.shared = shared;
         self.policy = policy;
@@ -817,10 +916,10 @@ impl Component for Toolbar {
                         item.kind == ItemKind::Group && !item.essential && self.present[index]
                     })
                     .collect();
-                self.total(&all, gap, self.more_width(cx))
+                self.total(&all, gap, self.more_width(cx), true)
             }
             ToolbarOverflow::Wrap => (0..self.shared.items.len())
-                .map(|index| self.width(index))
+                .map(|index| self.floor(index))
                 .fold(0.0, f32::max),
         };
         Ok(SizeLimits::at_least(Size::new(
@@ -838,7 +937,7 @@ impl Component for Toolbar {
         let pad_y = cx.metric(MetricRole::ControlPaddingY);
         let band = cx.metric(MetricRole::ControlHeight);
         let gap = cx.metric(MetricRole::ItemGap);
-        let full = self.total(&vec![false; self.shared.items.len()], gap, 0.0) + 2.0 * pad_x;
+        let full = self.total(&vec![false; self.shared.items.len()], gap, 0.0, false) + 2.0 * pad_x;
         let width = available.width().map_or(full, |w| w.min(full));
         let lines = match self.policy {
             ToolbarOverflow::Collapse => 1,
@@ -908,15 +1007,46 @@ impl Component for Toolbar {
             } else {
                 0.0
             };
+            // When the line's natural widths exceed `inner`, shrinkable groups
+            // give up width proportionally to their shrinkable room down to
+            // their floor; any space freed by collapsing other groups is kept
+            // by remaining shrinkable groups up to their natural widths.
+            let mut allocated: Vec<f32> = entries.iter().map(|e| e.width).collect();
+            let deficit = (f64::from(fixed) - f64::from(inner)).max(0.0);
+            if deficit > 0.0 {
+                let mut total_room = 0.0f64;
+                let rooms: Vec<f64> = entries
+                    .iter()
+                    .map(|e| {
+                        let room = (f64::from(e.width) - f64::from(self.floor(e.item))).max(0.0);
+                        total_room += room;
+                        room
+                    })
+                    .collect();
+                if total_room > 0.0 {
+                    let take_ratio = (deficit / total_room).min(1.0);
+                    for (slot, (entry, room)) in allocated.iter_mut().zip(entries.iter().zip(rooms))
+                    {
+                        if room > 0.0 {
+                            let floor = self.floor(entry.item);
+                            *slot =
+                                ((f64::from(entry.width) - room * take_ratio) as f32).max(floor);
+                        }
+                    }
+                }
+            }
             let top = pad_y + line as f32 * (band + gap);
             let mut x = pad_x;
             let mut previous = None;
-            for &Placement {
-                child,
-                item: index,
-                width,
-                height,
-            } in entries
+            for (
+                &Placement {
+                    child,
+                    item: index,
+                    width: natural_width,
+                    height,
+                },
+                alloc_width,
+            ) in entries.iter().zip(allocated)
             {
                 let kind = self.shared.items[index].kind;
                 if let Some(previous) = previous {
@@ -925,7 +1055,13 @@ impl Component for Toolbar {
                 let width = if kind == ItemKind::Spacer {
                     spare
                 } else {
-                    width
+                    alloc_width
+                };
+                let height = if kind == ItemKind::Group && width < natural_width {
+                    m.measure(child, Constraints::new(Some(width), Some(band))?)?
+                        .height()
+                } else {
+                    height
                 };
                 if height > band {
                     oversized += 1;
@@ -1129,11 +1265,21 @@ impl Component for OverflowColumn {
     ) -> Result<Size, RuntimeError> {
         let gap = cx.metric(MetricRole::ItemGap);
         let pad = cx.metric(MetricRole::ControlPaddingX);
-        let inner = Constraints::new(available.width().map(|w| (w - 2.0 * pad).max(0.0)), None)?;
+        let limit = available.width().map(|w| (w - 2.0 * pad).max(0.0));
+        let unbounded = Constraints::new(None, None)?;
         let mut width: f32 = 0.0;
         let mut height = 0.0;
         for i in 0..cx.len() {
-            let size = cx.measure(i, inner)?;
+            // Measure groups at their natural width first so a shrinkable group's
+            // `with_grow` children do not expand the overflow popup to the whole
+            // viewport width; only clamp when natural width exceeds the offer.
+            let natural = cx.measure(i, unbounded)?;
+            let size = match limit {
+                Some(limit) if natural.width() > limit => {
+                    cx.measure(i, Constraints::new(Some(limit), None)?)?
+                }
+                _ => natural,
+            };
             width = width.max(size.width());
             height += size.height() + if i > 0 { gap } else { 0.0 };
         }
@@ -1150,10 +1296,29 @@ impl Component for OverflowColumn {
             .min(size.width() / 2.0)
             .min(size.height() / 2.0);
         let inner = (size.width() - 2.0 * pad).max(0.0);
+        let unbounded = Constraints::new(None, None)?;
         let mut y = pad;
         for i in 0..cx.len() {
-            let child = cx.measure(i, Constraints::new(Some(inner), None)?)?;
-            let width = child.width().max(inner);
+            let key = cx.measurement().key(i)?;
+            let is_separator = self
+                .shared
+                .index(key)
+                .is_some_and(|index| self.shared.items[index].kind == ItemKind::Separator);
+            let (child, width) = if is_separator {
+                let child = cx.measure(i, Constraints::new(Some(inner), None)?)?;
+                (child, child.width().max(inner))
+            } else {
+                // Keep groups at their natural width unless they exceed `inner`,
+                // so a shrinkable single-control group with auto `with_grow(1)`
+                // does not stretch across a wider overflow popup.
+                let natural = cx.measure(i, unbounded)?;
+                if natural.width() > inner {
+                    let shrunk = cx.measure(i, Constraints::new(Some(inner), None)?)?;
+                    (shrunk, shrunk.width())
+                } else {
+                    (natural, natural.width())
+                }
+            };
             cx.place(i, rect(pad, y, width, child.height())?)?;
             y += child.height() + gap;
         }

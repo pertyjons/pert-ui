@@ -1268,7 +1268,8 @@ impl Component for Tabs {
                     available
                         .height()
                         .map(|height| (height - self.height.get()).max(0.0)),
-                )?,
+                )?
+                .with_stretched_width(available.width().is_some()),
             )?
         };
         let mut titles = 0.0;

@@ -385,6 +385,7 @@ impl Component for Dialog {
             Element::new(
                 "dialog",
                 DialogPanel {
+                    panel: Cell::new(None),
                     children: vec![
                         Element::new(
                             "panel",
@@ -515,6 +516,7 @@ impl Component for Dialog {
     }
 }
 struct DialogPanel {
+    panel: Cell<Option<Rect>>,
     children: Vec<Element>,
 }
 impl Component for DialogPanel {
@@ -534,15 +536,20 @@ impl Component for DialogPanel {
         let desired = cx.measure(0, Constraints::new(Some(width), Some(height))?)?;
         let w = desired.width().min(width);
         let h = desired.height().min(height);
-        cx.place(
-            0,
-            rect((size.width() - w) / 2.0, (size.height() - h) / 2.0, w, h)?,
-        )
+        let placed = rect((size.width() - w) / 2.0, (size.height() - h) / 2.0, w, h)?;
+        self.panel.set(Some(placed));
+        cx.place(0, placed)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
         p.fill_rect(Rect::from_size(size), p.color(ColorRole::Scrim));
         Ok(())
+    }
+    fn modal_backdrop(&self, point: Point) -> Option<ModalBackdrop> {
+        self.panel
+            .get()
+            .is_none_or(|panel| !panel.contains(point))
+            .then_some(ModalBackdrop::Blocks)
     }
     fn pointer_input(
         &mut self,

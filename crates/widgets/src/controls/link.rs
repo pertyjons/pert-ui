@@ -77,7 +77,8 @@ pub enum LinkUnderline {
 ///
 /// Re-describing the link under the same key applies its text or text binding,
 /// adornments, style, underline, enablement and action; hover and an armed activation are
-/// retained while it stays enabled.
+/// retained while it stays enabled. Links show no delayed tooltip help of their
+/// own; wrap them in [`Tooltip`](crate::Tooltip) when help is needed.
 #[must_use]
 pub struct Link {
     caption: Caption,

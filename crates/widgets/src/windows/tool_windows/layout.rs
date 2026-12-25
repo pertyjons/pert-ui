@@ -861,6 +861,17 @@ impl ToolWindowLayout {
         self.controller = Some(controller.clone());
         self
     }
+    /// Sets optional leading icons for the built-in rows of each panel's
+    /// options menu and each stripe's context menu.
+    ///
+    /// Repeated calls replace the previous icon set; omitting this builder
+    /// shows text-only built-in menu rows. Re-describing the layout with a
+    /// different icon set updates both menus without resetting tool window
+    /// state.
+    pub fn option_icons(self, icons: ToolWindowOptionIcons) -> Self {
+        self.model().borrow_mut().option_icons = icons;
+        self
+    }
     /// Checks the description: unique, non-reserved keys, edges that hold
     /// panels, and content keys free of the header's.
     fn validate(&self) -> Result<(), LayoutError> {
@@ -1008,6 +1019,7 @@ impl Component for ToolWindowLayout {
             model.center_min_height = described.center_min_height;
             model.described_split = described.described_split;
             model.permissions = described.permissions;
+            model.option_icons = described.option_icons;
             let incarnations: BTreeMap<String, u64> = model
                 .windows
                 .iter()
@@ -1159,7 +1171,8 @@ impl Component for ToolWindowLayout {
         for index in 0..cx.len() {
             let size = cx.measure(
                 index,
-                Constraints::new(available.width(), available.height())?,
+                Constraints::new(available.width(), available.height())?
+                    .with_stretched_width(available.width().is_some()),
             )?;
             width = width.max(size.width());
             height = height.max(size.height());

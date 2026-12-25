@@ -7,6 +7,40 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Runtime::press_target`, `PressTarget` (`Component`, `Captured`,
+  `Drag`, `Dismisses`, `Blocked`, `Nothing`, also re-exported with `ModalScope`
+  in `inspection`), and `Component::modal_backdrop` / `ModalBackdrop` (`Blocks`,
+  `Dismisses`) for side-effect-free point hit and modal/surface-interception
+  queries on any open native window (including blocking dialog scrims and
+  dismissing modal `QuickPick` backdrops).
+- Added `ToolGroup::shrink_to(Length)` so shrinkable toolbar groups shorten
+  toward their effective floor (automatically applying `with_grow(1)` to a
+  single control and requiring explicit `with_grow` on multi-control groups)
+  before other groups collapse into the overflow surface or wrap under
+  `ToolbarOverflow::Wrap`, and widen again when space returns.
+- Resting editable `InlineInteger`, `InlineDecimal` and `InlineSlider` controls
+  now open text mode directly on unclaimed typed numeric input (digits, signs,
+  decimal separators and localized `NumberLocale` separators), replacing the
+  resting value as an undoable edit while preserving command-binding priority
+  at rest and Escape cancellation.
+- **Breaking (inspection schema 27):** added `ComponentInspection::help_owner`,
+  `Semantics::provides_help`, and `RichText::has_icons` so inspection snapshots
+  and `Runtime::query` report which `Tooltip` or embedded help control explains
+  a component (stopping at surface and native window boundaries) without
+  relying on internal child keys; advanced `InspectionSnapshot::SCHEMA_VERSION`
+  from 26 to 27.
+- Added `Label::reserve_line(bool)` to keep one line of the label's text format
+  height while its content is empty without adding an accessible name.
+- Added `Constraints::{with_stretched_width, stretched_width}` so containers
+  that stretch children horizontally (`PropertyGrid`, `Grid`, `Form`,
+  `Column::align(Align::Stretch)`, `SplitPane`, `Container`, `ScrollArea`,
+  `Collapsible`, `Tabs`, `ToolWindowLayout` panels, and window roots) advertise the stretched width during measurement;
+  `Field::measure` now wraps its label and help/status text at the stretched
+  width instead of a narrower control's width.
+- Added `ToolWindowOptionIcons` and `ToolWindowLayout::option_icons` so hosts
+  can supply leading icons for the built-in Move submenu, edge destinations,
+  Overlay, Dock, Float and Open in window rows in both the panel header menu
+  and the stripe context menu.
 - Added backend-independent host-owned external textures: `ExternalTextureId`,
   `ExternalTextureAlpha` (`Premultiplied` and `Opaque`),
   `DrawCommand::DrawExternalTexture` (with `DrawCommand::draw_external_texture`),
