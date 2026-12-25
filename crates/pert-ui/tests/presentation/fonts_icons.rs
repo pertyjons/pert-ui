@@ -119,17 +119,10 @@ fn registration_is_local_atomic_and_does_not_schedule_unused_fonts() -> Result {
         Err(RuntimeError::Font(FontError::ForeignFont))
     );
     assert_eq!(
-        fonts.icon_glyph(one, '\u{10ffff}'),
+        fonts.icon_glyph(one.clone(), '\u{10ffff}'),
         Err(RuntimeError::Font(FontError::MissingGlyph('\u{10ffff}')))
     );
-    let material_icons = pert_ui_material_icons::MaterialIcons::register(&fonts)?;
-    assert_eq!(
-        material_icons.icon("absent_name"),
-        Err(RuntimeError::Font(FontError::UnknownIcon(
-            "absent_name".into()
-        )))
-    );
-    let _glyph = material_icons.icon("folder_open")?;
+    let _glyph = fonts.icon_glyph(one, 'A')?;
     let icons = ui.icons();
     drop(ui);
     assert_eq!(
@@ -253,8 +246,8 @@ fn icon_sets_are_atomic_and_selects_follow_shared_overrides() -> Result {
     )?;
     ui.mount_tree(Element::new("select", select))?;
     let before = draw(&mut ui);
-    let material_icons = pert_ui_material_icons::MaterialIcons::register(&fonts)?;
-    let glyph = material_icons.icon("close")?;
+    let custom = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
+    let glyph = fonts.icon_glyph(custom, '×')?;
     icons.set(Icon::ChevronDown, glyph.clone())?;
     let changed = draw(&mut ui);
     assert_ne!(ink(&before), ink(&changed));
@@ -264,8 +257,10 @@ fn icon_sets_are_atomic_and_selects_follow_shared_overrides() -> Result {
     );
     assert!(!ui.needs_paint());
     let other = crate::support::noto_runtime();
-    let other_icons = pert_ui_material_icons::MaterialIcons::register(&other.fonts())?;
-    let foreign = other_icons.icon("add")?;
+    let other_font = other
+        .fonts()
+        .register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
+    let foreign = other.fonts().icon_glyph(other_font, '+')?;
     assert_eq!(
         icons.set_overrides([(Icon::ChevronDown, glyph), (Icon::Close, foreign)]),
         Err(RuntimeError::Font(FontError::ForeignFont))
@@ -308,10 +303,14 @@ fn rich_binding_recollects_dependencies_and_bound_labels_keep_icons() -> Result 
     draw(&mut ui);
     content.set(RichText::new().icon(Icon::Save))?;
     draw(&mut ui);
-    let material_icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts())?;
-    ui.icons().set(Icon::Close, material_icons.icon("add")?)?;
+    let custom = ui
+        .fonts()
+        .register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
+    ui.icons()
+        .set(Icon::Close, ui.fonts().icon_glyph(custom.clone(), '+')?)?;
     assert!(!ui.needs_paint());
-    ui.icons().set(Icon::Save, material_icons.icon("add")?)?;
+    ui.icons()
+        .set(Icon::Save, ui.fonts().icon_glyph(custom.clone(), '+')?)?;
     assert!(ui.flush(Duration::ZERO)?.components_updated > 0);
     ui.paint()?;
     ui.unmount(&original)?;
@@ -325,7 +324,7 @@ fn rich_binding_recollects_dependencies_and_bound_labels_keep_icons() -> Result 
     text.set("After".into())?;
     draw(&mut ui);
     ui.icons()
-        .set(Icon::Settings, material_icons.icon("save")?)?;
+        .set(Icon::Settings, ui.fonts().icon_glyph(custom, '×')?)?;
     assert!(ui.flush(Duration::ZERO)?.components_updated > 0);
     ui.paint()?;
     ui.unmount(&id)?;
@@ -438,13 +437,13 @@ fn label_decorations_participate_in_preferred_size_and_scale() -> Result {
 fn icon_override_iteration_can_use_font_api_and_closed_runtime_stays_closed() -> Result {
     let mut ui = Some(ui());
     let icons = ui.as_ref().unwrap().icons();
-    let material_icons =
-        pert_ui_material_icons::MaterialIcons::register(&ui.as_ref().unwrap().fonts())?;
+    let fonts = ui.as_ref().unwrap().fonts();
+    let custom = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
     // Iterators are application code; evaluating one must not hold the text borrow.
     icons.set_overrides(std::iter::once_with(|| {
-        (Icon::Close, material_icons.icon("close").unwrap())
+        (Icon::Close, fonts.icon_glyph(custom.clone(), '×').unwrap())
     }))?;
-    let glyph = material_icons.icon("save")?;
+    let glyph = fonts.icon_glyph(custom, '+')?;
     let closing = std::iter::once_with(|| {
         drop(ui.take());
         (Icon::Save, glyph)

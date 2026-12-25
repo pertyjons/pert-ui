@@ -316,8 +316,11 @@ fn icon_buttons_adopt_slots_independently_of_icon_and_bound_name() -> TestResult
         );
     }
     let before = ui.paint()?;
-    let material_icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts())?;
-    ui.icons().set(Icon::Close, material_icons.icon("save")?)?;
+    let font = ui
+        .fonts()
+        .register(pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?;
+    ui.icons()
+        .set(Icon::Close, ui.fonts().icon_glyph(font, '■')?)?;
     assert!(
         ui.needs_paint(),
         "the new slot remains subscribed to icon overrides"

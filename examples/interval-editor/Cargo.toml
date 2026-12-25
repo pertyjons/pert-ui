@@ -22,7 +22,6 @@ required-features = ["native"]
 
 [dependencies]
 pert-ui = { workspace = true, default-features = false }
-pert-ui-material-icons.workspace = true
 pert-ui-noto = { workspace = true, optional = true }
 
 [lints]

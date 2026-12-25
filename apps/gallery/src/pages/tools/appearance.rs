@@ -7,7 +7,8 @@ use crate::card::Beside;
 use crate::gallery::{label, panel, wide_page};
 use diagrams::Diagram;
 use pert_ui::{
-    Density, FontFamilyId, FontRole, OpaqueColor, Palette, ThemeMetrics, component::*, prelude::*,
+    Density, FontFamilyId, FontId, FontManager, FontRole, IconGlyph, OpaqueColor, Palette,
+    ThemeMetrics, component::*, prelude::*,
 };
 
 /// Splits a role's name into words: `OnSurface` reads "Text on surface".
@@ -608,25 +609,70 @@ impl Component for FollowFonts {
     }
 }
 
-/// Names from the optional Material Icons Outlined pack catalog.
-fn material_names() -> impl Iterator<Item = &'static str> {
-    pert_ui_material_icons::MaterialIcons::names()
+/// Curated symbols present in the gallery's registered monospace font.
+const GLYPH_SAMPLES: &[(&str, &str, char)] = &[
+    ("down-triangle", "Down triangle", '▾'),
+    ("up-triangle", "Up triangle", '▴'),
+    ("right-triangle", "Right triangle", '▸'),
+    ("left-triangle", "Left triangle", '◂'),
+    ("play", "Play", '▶'),
+    ("arrow-left", "Arrow left", '←'),
+    ("arrow-right", "Arrow right", '→'),
+    ("arrow-up", "Arrow up", '↑'),
+    ("arrow-down", "Arrow down", '↓'),
+    ("arrow-both", "Double arrow", '↔'),
+    ("circle", "Circle", '●'),
+    ("ring", "Ring", '○'),
+    ("square", "Square", '■'),
+    ("outline-square", "Outline square", '□'),
+    ("diamond", "Diamond", '◆'),
+    ("lozenge", "Lozenge", '◊'),
+    ("cross", "Cross", '×'),
+    ("plus", "Plus", '+'),
+    ("minus", "Minus", '−'),
+    ("info", "Info", 'ℹ'),
+    ("bullet", "Bullet", '•'),
+    ("ellipsis", "Ellipsis", '…'),
+    ("chevron-right", "Double chevron right", '»'),
+    ("chevron-left", "Double chevron left", '«'),
+    ("degree", "Degree", '°'),
+    ("section", "Section", '§'),
+];
+
+fn resolve_glyph(
+    fonts: &FontManager,
+    glyph_font: Option<&FontId>,
+    text: &str,
+) -> Result<IconGlyph, &'static str> {
+    let Some(font) = glyph_font else {
+        return Err("Register a custom font to replace glyphs.");
+    };
+    let mut chars = text.trim().chars();
+    let (Some(ch), None) = (chars.next(), chars.next()) else {
+        return Err("Enter one character from the registered font.");
+    };
+    fonts
+        .icon_glyph(font.clone(), ch)
+        .map_err(|_| "This character is not in the registered font.")
 }
 
-fn material_browser(
+fn glyph_browser(
     ui: &Runtime,
-    material_icons: &pert_ui_material_icons::MaterialIcons,
+    glyph_font: Option<FontId>,
     draft: &Signal<String>,
 ) -> Result<Element, RuntimeError> {
-    let material_icons = material_icons.clone();
-    let source = DataSource::new(material_names().collect::<Vec<_>>())
-        .search_text(|name| name.to_string())
+    let fonts = ui.fonts();
+    let source = DataSource::new(GLYPH_SAMPLES)
+        .search_text(|(_, label, ch)| format!("{label} {ch}"))
         .list_rows(
-            |name| name.to_string(),
-            move |name| {
-                let text = match material_icons.icon(name) {
-                    Ok(glyph) => RichText::new().icon(glyph).gap().text(*name),
-                    Err(error) => RichText::from(format!("{name} · {error}")),
+            |(key, _, _)| (*key).to_owned(),
+            move |(_, label, ch)| {
+                let text = match &glyph_font {
+                    Some(font) => match fonts.icon_glyph(font.clone(), *ch) {
+                        Ok(glyph) => RichText::new().icon(glyph).gap().text(*label),
+                        Err(_) => RichText::from(format!("{ch}  {label}")),
+                    },
+                    None => RichText::from(format!("{ch}  {label}")),
                 };
                 Label::new(text).overflow(TextOverflow::Ellipsis)
             },
@@ -635,11 +681,16 @@ fn material_browser(
     let filter = ListFilter::new(ui, ui.signal(source))?.selection(selection.clone());
     let counts = filter.counts().map(|counts| match counts.shown {
         0 => "No matches. Try a shorter name.".to_owned(),
-        n => format!("{n} of {} Material icons", counts.total),
+        n => format!("{n} of {} symbols", counts.total),
     })?;
     let choose = {
         let draft = draft.clone();
-        move |_: &mut EventContext, key: &str| draft.set_changed(key.to_owned()).map(|_| ())
+        move |_: &mut EventContext, key: &str| {
+            if let Some((_, _, ch)) = GLYPH_SAMPLES.iter().find(|(sample, _, _)| *sample == key) {
+                draft.set_changed(ch.to_string())?;
+            }
+            Ok(())
+        }
     };
     let pick = choose.clone();
     let list = VirtualList::new(filter.items(), 32.)?
@@ -655,22 +706,22 @@ fn material_browser(
     let browser = CollectionFilter::new(
         ui,
         filter,
-        list.key("material-list").with_label("Material icons"),
+        list.key("glyph-list").with_label("Glyph symbols"),
     )
-    .name("Search Material icons")
-    .placeholder("Search icons, e.g. folder");
+    .name("Search symbols")
+    .placeholder("Search symbols, e.g. diamond");
     Ok(Column::new([
-        crate::gallery::stage("material-stage", 194, browser.key("material-filter")),
-        detail("material-count", counts),
+        crate::gallery::stage("glyph-stage", 194, browser.key("glyph-filter")),
+        detail("glyph-count", counts),
     ])
     .align(Align::Stretch)
-    .key("material-browser"))
+    .key("glyph-browser"))
 }
 
 pub(crate) fn typography(
     ui: &Runtime,
     status: &Signal<String>,
-    material_icons: &pert_ui_material_icons::MaterialIcons,
+    glyph_font: Option<FontId>,
 ) -> Result<Element, GalleryError> {
     let fonts = ui.fonts();
     let sans = fonts.default_font(FontRole::Body)?;
@@ -725,7 +776,7 @@ pub(crate) fn typography(
         );
     }
     let icon = ui.signal(Icon::Settings);
-    let name = ui.signal("settings".to_owned());
+    let name = ui.signal("▾".to_owned());
     let palette = ui.theme().palette_binding()?;
     let mut glyphs = Vec::new();
     for &role in Icon::ALL {
@@ -743,25 +794,28 @@ pub(crate) fn typography(
             .key(format!("choose-{role:?}")),
         );
     }
-    let browser = material_browser(ui, material_icons, &name)?;
+    let browser = glyph_browser(ui, glyph_font.clone(), &name)?;
     let apply = {
-        let (icon, name, status, icons, material_icons) = (
+        let (icon, name, status, icons, fonts, glyph_font) = (
             icon.clone(),
             name.clone(),
             status.clone(),
             ui.icons(),
-            material_icons.clone(),
+            ui.fonts(),
+            glyph_font.clone(),
         );
-        Button::new("Use this glyph", move |_| {
+        let has_font = glyph_font.is_some();
+        let button = Button::new("Use this glyph", move |_| {
             let role = icon.get()?;
-            match material_icons.icon(name.get()?.trim()) {
+            match resolve_glyph(&fonts, glyph_font.as_ref(), &name.get()?) {
                 Ok(glyph) => {
                     icons.set(role, glyph)?;
                     status.set(format!("Updated {role:?}."))
                 }
-                Err(error) => status.set(error.to_string()),
+                Err(message) => status.set(message.to_owned()),
             }
-        })
+        });
+        if has_font { button } else { button.disabled() }
     };
     let reset = {
         let icons = ui.icons();
@@ -773,11 +827,14 @@ pub(crate) fn typography(
         })
         .leading_icon(Icon::Refresh)
     };
-    let preview_icons = material_icons.clone();
-    let preview = name.map(move |name| match preview_icons.icon(name.trim()) {
-        Ok(glyph) => RichText::new().icon(glyph).gap().text("Preview"),
-        Err(_) => RichText::from("No Material icon has this name.".to_owned()),
-    })?;
+    let preview_fonts = ui.fonts();
+    let preview =
+        name.map(
+            move |name| match resolve_glyph(&preview_fonts, glyph_font.as_ref(), name) {
+                Ok(glyph) => RichText::new().icon(glyph).gap().text("Preview"),
+                Err(message) => RichText::from(message.to_owned()),
+            },
+        )?;
     let chosen = icon.map(|role| {
         RichText::new()
             .text("Glyph for ")
@@ -792,7 +849,7 @@ pub(crate) fn typography(
             [
                 detail(
                     "icon-help",
-                    "Choose a role. Select a search result or type an exact name, then press Use this glyph.",
+                    "Choose a role. Select a symbol or type one character from the registered font, then press Use this glyph.",
                 ),
                 Beside::new(
                     crate::gallery::stage(
@@ -809,7 +866,7 @@ pub(crate) fn typography(
                             .key("icon-sample"),
                         browser,
                         Field::new(TextField::new(name).key("name"))
-                            .label("Material icon name")
+                            .label("Glyph character")
                             .key("glyph-name"),
                         Label::new(preview)
                             .style(TextStyle::Heading)

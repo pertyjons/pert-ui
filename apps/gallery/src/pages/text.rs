@@ -2,7 +2,7 @@
 use crate::card::Beside;
 use crate::gallery::{intro, label, page, section, setting_segments, stage};
 use pert_ui::prelude::*;
-use pert_ui::{FontData, FontRole, GeometryError, RegionLayout, TextRenderingMode};
+use pert_ui::{FontId, FontRole, GeometryError, RegionLayout, TextRenderingMode};
 
 pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, crate::GalleryError> {
     let settings = ui.ui_settings();
@@ -851,43 +851,17 @@ fn truncation_example() -> Result<Element, GeometryError> {
 
 pub(crate) fn fonts_and_icons(
     ui: &Runtime,
-    alternate_font: Option<FontData>,
-    material_icons: &pert_ui_material_icons::MaterialIcons,
-    material_symbols: &pert_ui_material_symbols::MaterialSymbols,
+    alternate: Option<FontId>,
 ) -> Result<Element, crate::GalleryError> {
     let fonts = ui.fonts();
-    let alternate = alternate_font
-        .map(|data| fonts.register(data))
-        .transpose()?;
     let with_alt = |span: TextSpan| match &alternate {
         Some(font) => span.font(font.clone()),
         None => span,
     };
-    let alternate_icon = material_icons.icon("expand_circle_down")?;
-    let symbol_samples = [
-        (
-            "Match case",
-            Icon::MatchCase,
-            material_symbols.icon("match_case")?,
-        ),
-        (
-            "Match word",
-            Icon::WholeWord,
-            material_symbols.icon("match_word")?,
-        ),
-        (
-            "Settings",
-            Icon::Settings,
-            material_symbols.icon("settings")?,
-        ),
-        ("Search", Icon::Search, material_symbols.icon("search")?),
-        ("Save", Icon::Save, material_symbols.icon("save")?),
-        (
-            "Folder",
-            Icon::Folder,
-            material_symbols.icon("folder_open")?,
-        ),
-    ];
+    let alternate_icon = alternate
+        .as_ref()
+        .map(|font| fonts.icon_glyph(font.clone(), '▾'))
+        .transpose()?;
     let status = ui.signal("Ready".to_owned());
     let rich = RichText::new()
         .icon(Icon::Settings)
@@ -1086,13 +1060,17 @@ pub(crate) fn fonts_and_icons(
                 Element::new(
                     "icon-actions",
                     Wrap::new([
-                        Element::new(
-                            "alternate-icon",
-                            Button::new("Change expand icon", move |_| {
-                                icon_manager.set(Icon::ChevronDown, alternate_icon.clone())
+                        Element::new("alternate-icon", {
+                            let has_glyph = alternate_icon.is_some();
+                            let button = Button::new("Change expand icon", move |_| {
+                                if let Some(glyph) = &alternate_icon {
+                                    icon_manager.set(Icon::ChevronDown, glyph.clone())?;
+                                }
+                                Ok(())
                             })
-                            .leading_icon(Icon::ChevronDown),
-                        ),
+                            .leading_icon(Icon::ChevronDown);
+                            if has_glyph { button } else { button.disabled() }
+                        }),
                         Element::new(
                             "default-icons",
                             Button::new("Restore icons", move |_| reset_icons.set_overrides([]))
@@ -1101,26 +1079,6 @@ pub(crate) fn fonts_and_icons(
                     ]),
                 ),
             ],
-        ),
-        section(
-            "icon-packs",
-            "Built-in roles alongside Material Symbols",
-            [Element::new(
-                "symbol-comparison",
-                Wrap::new(symbol_samples.into_iter().map(|(title, builtin, symbol)| {
-                    Element::new(
-                        title,
-                        Label::new(
-                            RichText::new()
-                                .icon(builtin)
-                                .gap()
-                                .icon(symbol)
-                                .gap()
-                                .text(title),
-                        ),
-                    )
-                })),
-            )],
         ),
         section(
             "icon-catalog",

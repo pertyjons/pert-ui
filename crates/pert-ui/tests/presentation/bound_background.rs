@@ -132,9 +132,11 @@ fn the_pause_icon_draws_and_can_be_replaced() -> TestResult {
     ))?;
     frame(&mut ui, 0)?;
     // Like every role it can be replaced and restored.
-    let material_icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts())?;
+    let font = ui
+        .fonts()
+        .register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
     let icons = ui.icons();
-    icons.set(Icon::Pause, material_icons.icon("pause_circle")?)?;
+    icons.set(Icon::Pause, ui.fonts().icon_glyph(font, '●')?)?;
     frame(&mut ui, 1)?;
     icons.reset(Icon::Pause)?;
     frame(&mut ui, 2)?;
@@ -148,8 +150,10 @@ fn navigation_roles_draw_and_accept_overrides() -> TestResult {
         ui.set_viewport(Viewport::new(200., 100., 1.)?)?;
         ui.mount_tree(Element::new("step", Button::icon(role, "Step", |_| Ok(()))))?;
         frame(&mut ui, 0)?;
-        let material_icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts())?;
-        ui.icons().set(role, material_icons.icon("pause_circle")?)?;
+        let font = ui
+            .fonts()
+            .register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
+        ui.icons().set(role, ui.fonts().icon_glyph(font, '●')?)?;
         frame(&mut ui, 1)?;
         ui.icons().reset(role)?;
         frame(&mut ui, 2)?;

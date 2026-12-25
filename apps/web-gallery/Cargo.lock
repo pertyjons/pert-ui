@@ -1024,7 +1024,6 @@ name = "pert-ui-example-interval-editor"
 version = "0.3.212"
 dependencies = [
  "pert-ui",
- "pert-ui-material-icons",
 ]
 
 [[package]]
@@ -1088,22 +1087,6 @@ version = "0.3.212"
 dependencies = [
  "pert-ui",
  "pert-ui-extras",
- "pert-ui-material-icons",
- "pert-ui-material-symbols",
-]
-
-[[package]]
-name = "pert-ui-material-icons"
-version = "0.3.212"
-dependencies = [
- "pert-ui-runtime",
-]
-
-[[package]]
-name = "pert-ui-material-symbols"
-version = "0.3.212"
-dependencies = [
- "pert-ui-runtime",
 ]
 
 [[package]]

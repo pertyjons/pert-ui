@@ -7,6 +7,12 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- **Breaking:** removed the optional `pert-ui-material-icons` and
+  `pert-ui-material-symbols` crates; register an icon or symbol font directly
+  with `FontManager::register` and resolve glyphs via `FontManager::icon_glyph`
+  (or use SVG icons), while standard `Icon` roles continue to use the minimal
+  built-in subset in `pert-ui-runtime`.
+
 - The focused, selected row of a single-selection list, tree or file browser gets
   the `OnSelection` band that multiple selections already had, a focused table
   marks its active row until a column is active, and an `InlineToggle` that is

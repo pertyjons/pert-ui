@@ -21,10 +21,7 @@ pixel-identical when its mask narrows.
 
 `MaterialIconsOutlined-Builtin.otf` is a minimal subset containing only the
 glyphs mapped by `Icon::ALL` in `src/text/icons.rs`, so built-in controls
-always render regardless of font source or optional icon packs. The complete
-unmodified Material Icons Outlined font and its full snake_case catalog live in
-the optional `pert-ui-material-icons` package, and Material Symbols Outlined
-lives in `pert-ui-material-symbols`.
+always render regardless of font source.
 
 ### Modification notice (Apache License 2.0, section 4(b))
 
@@ -51,7 +48,7 @@ tables) while preserving CFF outlines, hinting and metrics identically.
 | `LICENSE-MaterialIcons.txt` | 11,357 | `58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd` |
 
 Library `Icon` roles map to glyphs in this built-in subset. Applications can
-register optional icon packs (`pert-ui-material-icons`,
-`pert-ui-material-symbols`) or their own font bytes and override individual
-roles or an entire role mapping through `IconManager`. Builds use only
-checked-in assets, without downloads, font generation or system discovery.
+register their own icon or symbol font bytes with `FontManager::register` and
+override individual roles or an entire role mapping through `IconManager`.
+Builds use only checked-in assets, without downloads, font generation or system
+discovery.

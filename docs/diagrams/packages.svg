@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="1230" viewBox="0 0 960 1230" role="img" aria-labelledby="title desc">
   <title id="title">pert-ui packages and their dependencies</title>
-  <desc id="desc">Applications may add pert-ui-extras, which depends on the public facade, optional icon packs (pert-ui-material-icons, pert-ui-material-symbols), the optional OS font discovery adapter (pert-ui-system-fonts), which depend on pert-ui-runtime, and the optional standalone pert-ui-noto asset crate. The facade depends on pert-ui-widgets, pert-ui-runtime and, through optional features, on pert-ui-system-fonts, pert-ui-wgpu and pert-ui-cpu. pert-ui-widgets depends on pert-ui-runtime. Both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.</desc>
+  <desc id="desc">Applications may add pert-ui-extras, which depends on the public facade, the optional OS font discovery adapter (pert-ui-system-fonts), which depends on pert-ui-runtime, and the optional standalone pert-ui-noto asset crate. The facade depends on pert-ui-widgets, pert-ui-runtime and, through optional features, on pert-ui-system-fonts, pert-ui-wgpu and pert-ui-cpu. pert-ui-widgets depends on pert-ui-runtime. Both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.</desc>
   <style>
     .bg { fill: #f8fafc; }
     .text { fill: #0f172a; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -99,21 +99,14 @@
   <text class="text muted body" x="163" y="244">Public facade with default features disabled</text>
   <path class="edge" d="M302 257 V284" marker-end="url(#arrow)"/>
 
-  <path class="edge optional" d="M395 176 V190 H575 V203" marker-end="url(#arrow)"/>
-  <path class="edge" d="M585 176 V203" marker-end="url(#arrow)"/>
-  <rect class="noto" x="475" y="205" width="230" height="52" rx="8"/>
-  <text class="text name mono accent-noto" x="489" y="225">pert-ui-material-icons</text>
-  <text class="text muted small" x="489" y="244">/ -symbols · optional icon packs</text>
-
   <rect class="noto" x="720" y="205" width="200" height="52" rx="8"/>
   <text class="text name mono accent-noto" x="734" y="225">pert-ui-system-fonts</text>
   <text class="text muted small" x="734" y="244">Optional OS font discovery</text>
 
   <!-- Facade optional system-fonts feature -> pert-ui-system-fonts -->
   <path class="edge optional" d="M775 286 V259" marker-end="url(#arrow)"/>
-  <!-- Icon packs & system-fonts -> pert-ui-runtime -->
-  <path class="edge optional" d="M590 257 V270 H942 V720 H745" marker-end="url(#arrow)"/>
-  <path class="edge optional" d="M920 231 H942" />
+  <!-- pert-ui-system-fonts -> pert-ui-runtime -->
+  <path class="edge optional" d="M920 231 H942 V720 H745" marker-end="url(#arrow)"/>
 
   <g transform="translate(0 70)">
   <!-- Facade -->

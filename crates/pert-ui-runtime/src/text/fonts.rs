@@ -3,8 +3,7 @@ use super::discovery::{DiscoveryFactory, FontDiscovery, FontDiscoveryError};
 use std::{collections::HashSet, fmt, rc::Rc, sync::Arc};
 
 // Built-in standard icon roles subset; optional Noto text fonts live in the
-// separate `pert-ui-noto` crate, and optional full icon packs live in
-// `pert-ui-material-icons` and `pert-ui-material-symbols`.
+// separate `pert-ui-noto` crate.
 pub(crate) static MATERIAL_ICONS: &[u8] =
     include_bytes!("../../assets/MaterialIconsOutlined-Builtin.otf");
 

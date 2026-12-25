@@ -474,8 +474,7 @@ Native `App::new` defaults to operating-system font discovery through
 [`FontRole::Monospace`] lazily from installed desktop fonts with per-cluster
 fallback for additional scripts). Built-in icons always use the minimal
 built-in Material Icons Outlined subset shipped with `pert-ui-runtime` (Apache
-2.0). Optional fixed fonts (such as `pert-ui-noto`, SIL OFL 1.1) and optional
-full icon packs (`pert-ui-material-icons`, `pert-ui-material-symbols`) are
+2.0). Optional fixed fonts (such as `pert-ui-noto`, SIL OFL 1.1) live in
 separate crates that applications opt into directly; distributing applications
 must retain applicable font notices.
 
@@ -637,20 +636,19 @@ ui.mount_tree(Element::new("close", Tooltip::new(
 
 An icon font swap needs a codepoint mapping because different fonts use different
 characters for the same symbol. `icon_glyph` validates a character in one exact
-registered font; no icon fallback occurs. For the complete Material Icons Outlined
-or Material Symbols Outlined catalogs, register the optional
-`pert-ui-material-icons` or `pert-ui-material-symbols` icon pack once during
-startup and keep the handle for read-only lookups. `set_overrides` atomically
-replaces all role overrides; omitted roles use the built-in subset for standard
-`Icon` roles. Duplicate roles and foreign fonts reject the entire change.
+registered font; no icon fallback occurs. Register your own icon or symbol font
+once during startup with [`FontManager::register`], build [`IconGlyph`] values
+with [`FontManager::icon_glyph`], and assign them through `ui.icons()`.
+`set_overrides` atomically replaces all role overrides; omitted roles use the
+built-in subset for standard `Icon` roles. Duplicate roles and foreign fonts
+reject the entire change.
 
 ```rust
-use pert_ui::{Icon, Runtime};
-use pert_ui_material_icons::MaterialIcons;
+use pert_ui::{FontData, Icon, Runtime};
 
 let ui = Runtime::with_fonts(pert_ui::FontSource::none());
-let pack = MaterialIcons::register(&ui.fonts())?;
-let alternate = pack.icon("expand_circle_down")?;
+let font = ui.fonts().register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
+let alternate = ui.fonts().icon_glyph(font, '▾')?;
 ui.icons().set(Icon::ChevronDown, alternate)?;
 // Existing selects and custom uses of ChevronDown follow this mapping.
 ui.icons().set_overrides([])?;

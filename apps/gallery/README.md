@@ -365,11 +365,11 @@ compare the border and focus outlines. In Spacing, the distance between the
 two groups follows Section gap and the space between lines follows Item gap.
 The picker is drawn at one third of its size. Large values can extend past
 the preview edges without changing the saved measurement.
-**Typeface & glyphs** assigns fonts to text roles and Material glyphs to
-icon roles. Choose a tile to target a role. Search the Material Icons Outlined
-catalog, then select a result to preview it. You can also type a name such as
-`folder_open` directly into Material icon name. **Use this glyph** updates the
-role throughout the gallery. **Restore glyph** returns it to its default.
+**Typeface & glyphs** assigns fonts to text roles and custom font glyphs to
+icon roles. Choose a tile to target a role. Search the symbol list or type any
+character present in the registered font into Glyph character to preview it.
+**Use this glyph** updates the role throughout the gallery. **Restore glyph**
+returns it to its default.
 Font and icon changes have their own restore actions outside the undo history.
 
 The Themes page also compares nested/untitled/frameless groups, a content Divider,

@@ -19,7 +19,6 @@ use grid::{Host, IntervalGrid};
 use levels::Levels;
 use model::{History, Interval, IntervalId, RowId, Sheet, Snapshot, Target, View};
 use pert_ui::{windowing::*, *};
-use pert_ui_material_icons::MaterialIcons;
 use std::{
     cell::{OnceCell, RefCell},
     collections::BTreeSet,
@@ -60,7 +59,6 @@ struct Editor {
     can_undo: Signal<bool>,
     can_redo: Signal<bool>,
     message: Signal<String>,
-    material_icons: MaterialIcons,
     root: OnceCell<WidgetId>,
 }
 
@@ -350,15 +348,13 @@ impl Editor {
 
     /// What is open, and the settings of the view below.
     fn pattern_bar(self: &Rc<Self>) -> Result<Container> {
-        let material =
-            |name| Ok::<IconSource, RuntimeError>(self.material_icons.icon(name)?.into());
         let timeline = &self.pattern;
-        let button = |key: &str, icon, name, run: fn(&Timeline, Duration) -> Result| {
+        let button = |key: &str, icon: Icon, name, run: fn(&Timeline, Duration) -> Result| {
             let timeline = timeline.clone();
             let button = Button::icon(icon, name, move |cx| run(&timeline, cx.now()));
             Element::new(key, button.frameless())
         };
-        let toggle = |key: &str, signal: &Signal<bool>, icon, name| {
+        let toggle = |key: &str, signal: &Signal<bool>, icon: Icon, name| {
             Element::new(key, InlineToggle::new(signal.clone(), name).icon(icon))
         };
         let (open, ghosts) = (self.clone(), self.clone());
@@ -369,32 +365,22 @@ impl Editor {
             move |id| open.open(id),
         );
         let ghosts = InlineToggle::new(self.ghosts.clone(), "Notes of other patterns")
-            .icon(material("layers")?)
+            .icon(Icon::Visibility)
             .on_change(move |_, _| ghosts.refresh());
         let row = Row::new([
             Element::new("title", title).with_grow(1),
-            toggle(
-                "follow",
-                &self.follow,
-                material("my_location")?,
-                "Follow playback",
-            ),
+            toggle("follow", &self.follow, Icon::Link, "Follow playback"),
             Element::new("ghosts", ghosts),
-            toggle(
-                "velocity",
-                &self.velocity,
-                material("equalizer")?,
-                "Velocity",
-            ),
-            button("zoom-out", material("zoom_out")?, "Zoom out", |of, now| {
+            toggle("velocity", &self.velocity, Icon::Tune, "Velocity"),
+            button("zoom-out", Icon::Remove, "Zoom out", |of, now| {
                 of.zoom(now, 1.0 / 1.5, 0.0)
             }),
-            button("zoom-in", material("zoom_in")?, "Zoom in", |of, now| {
+            button("zoom-in", Icon::Add, "Zoom in", |of, now| {
                 of.zoom(now, 1.5, 0.0)
             }),
             button(
                 "fit",
-                material("fit_screen")?,
+                Icon::Refresh,
                 "Show the whole pattern",
                 Timeline::fit,
             ),
@@ -719,7 +705,6 @@ fn build(ui: &mut Runtime) -> Result<Rc<Editor>> {
         message: ui.signal(
             "Double-click a pattern to open it. Drag an interval, or an edge of it.".to_owned(),
         ),
-        material_icons: MaterialIcons::register(&ui.fonts())?,
         root: OnceCell::new(),
     });
     app.refresh()?;

@@ -58,15 +58,18 @@ fn metric_diagrams_paint_at_the_editor_limits() {
 }
 
 #[test]
-fn material_names_are_unique_and_resolve_in_the_icon_pack() {
+fn glyph_samples_are_unique_and_resolve_in_noto_mono() {
     let ui = crate::noto_runtime();
-    let material_icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts()).unwrap();
+    let font = ui
+        .fonts()
+        .register(pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))
+        .unwrap();
     let mut keys = std::collections::BTreeSet::new();
-    for name in material_names() {
-        assert!(keys.insert(name), "{name}");
-        assert!(material_icons.icon(name).is_ok(), "{name}");
+    for &(key, _, ch) in GLYPH_SAMPLES {
+        assert!(keys.insert(key), "{key}");
+        assert!(ui.fonts().icon_glyph(font.clone(), ch).is_ok(), "{key}");
     }
-    assert!(keys.contains("folder_open"));
+    assert!(keys.contains("diamond"));
 }
 
 #[test]

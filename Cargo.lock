@@ -1793,8 +1793,6 @@ dependencies = [
  "arboard",
  "image",
  "pert-ui-cpu",
- "pert-ui-material-icons",
- "pert-ui-material-symbols",
  "pert-ui-noto",
  "pert-ui-runtime",
  "pert-ui-system-fonts",
@@ -1850,7 +1848,6 @@ name = "pert-ui-example-interval-editor"
 version = "0.3.212"
 dependencies = [
  "pert-ui",
- "pert-ui-material-icons",
  "pert-ui-noto",
 ]
 
@@ -1924,26 +1921,7 @@ version = "0.3.212"
 dependencies = [
  "pert-ui",
  "pert-ui-extras",
- "pert-ui-material-icons",
- "pert-ui-material-symbols",
  "pert-ui-noto",
-]
-
-[[package]]
-name = "pert-ui-material-icons"
-version = "0.3.212"
-dependencies = [
- "pert-ui-material-symbols",
- "pert-ui-noto",
- "pert-ui-runtime",
-]
-
-[[package]]
-name = "pert-ui-material-symbols"
-version = "0.3.212"
-dependencies = [
- "pert-ui-noto",
- "pert-ui-runtime",
 ]
 
 [[package]]

@@ -94,9 +94,8 @@ license or the Apache License 2.0, at your option; both texts are included in
 this package. Built-in standard `Icon` roles use a minimal Material Icons
 Outlined subset under Apache 2.0 (shipped with `pert-ui-runtime`). Native
 `App::new` defaults to operating-system fonts via `pert-ui-system-fonts`;
-optional checked-in text fonts (`pert-ui-noto`, SIL OFL 1.1) and full icon
-packs (`pert-ui-material-icons`, `pert-ui-material-symbols`) are separate
-packages.
+optional checked-in text fonts (`pert-ui-noto`, SIL OFL 1.1) are a separate
+package.
 
 [serde-snapshot]: https://docs.rs/pert-ui/latest/pert_ui/struct.InspectionSnapshot.html
 [serde-profile]: https://docs.rs/pert-ui/latest/pert_ui/struct.ProfileSnapshot.html

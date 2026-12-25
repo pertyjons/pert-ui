@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
 # Regenerates the minimal built-in icon font (`MaterialIconsOutlined-Builtin.otf`)
 # containing only the glyphs referenced by `Icon::ALL` in `src/text/icons.rs`,
-# subsetted from the unmodified `MaterialIconsOutlined-Regular.otf` shipped in
-# `crates/pert-ui-material-icons/assets/`. No Cargo build or test runs this script.
+# subsetted from an upstream `MaterialIconsOutlined-Regular.otf` file passed as
+# `$1`. No Cargo build or test runs this script.
+#
+# Usage:
+#   ./generate-builtin.sh <path-to-MaterialIconsOutlined-Regular.otf>
 #
 # Requires: hb-subset (HarfBuzz 15.0.0 was used to generate the checked-in file)
 # and python3.
 set -euo pipefail
 
+if [ "$#" -ne 1 ]; then
+    echo "Usage: $0 <path-to-MaterialIconsOutlined-Regular.otf>" >&2
+    exit 2
+fi
+
 dir="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$dir/../../.." && pwd)"
-source_otf="${1:-$repo_root/crates/pert-ui-material-icons/assets/MaterialIconsOutlined-Regular.otf}"
+source_otf="$1"
 icons_rs="$repo_root/crates/pert-ui-runtime/src/text/icons.rs"
 output="$dir/MaterialIconsOutlined-Builtin.otf"
 

@@ -79,8 +79,6 @@ winit = { workspace = true, features = ["wayland", "wayland-dlopen", "wayland-cs
 softbuffer = { workspace = true, features = ["wayland", "wayland-dlopen"], optional = true }
 
 [dev-dependencies]
-pert-ui-material-icons.workspace = true
-pert-ui-material-symbols.workspace = true
 pert-ui-noto.workspace = true
 serde.workspace = true
 serde_json.workspace = true

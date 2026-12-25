@@ -445,11 +445,9 @@ fn callback_only_redescription_keeps_generated_parts_without_updates() {
 }
 
 #[test]
-fn the_history_icons_have_glyphs_in_the_material_icons_pack() {
-    let ui = crate::support::noto_runtime();
-    let icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts()).unwrap();
-    for name in ["arrow_back", "arrow_forward", "history"] {
-        assert!(icons.icon(name).is_ok(), "{name}");
+fn the_history_icons_are_present_in_the_builtin_icon_roles() {
+    for role in [Icon::Back, Icon::Forward, Icon::History] {
+        assert!(Icon::ALL.contains(&role), "{role:?}");
     }
 }
 
