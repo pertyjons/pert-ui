@@ -1,6 +1,6 @@
 // A stroke's covered tiles, composited from its region of a coverage page.
 // The vertices are the scene's ordinary ones; `offset` carries, the same in
-// every vertex of a quad, the step from a frame pixel to its texel in the
+// every vertex of a quad, the step from an attachment pixel to its texel in the
 // page.
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,

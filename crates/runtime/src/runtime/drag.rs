@@ -412,18 +412,25 @@ impl Runtime {
     pub(super) fn drag_pointer(
         &mut self,
         event: PointerEvent,
-    ) -> Result<InputOutcome, RuntimeError> {
+    ) -> Result<crate::PointerDispatch, RuntimeError> {
+        let mut released_claimed = false;
         match event.kind() {
             PointerKind::Press(button) => {
                 self.window.buttons.insert(button);
+                self.window.claimed_buttons.insert(button);
             }
             PointerKind::Release(button) => {
                 self.window.buttons.remove(&button);
+                released_claimed = self.window.claimed_buttons.remove(&button);
                 // The release a dismissing press waited for ends here.
-                self.window.dismissed_buttons.remove(&button);
+                released_claimed |= self.window.dismissed_buttons.remove(&button);
             }
             _ => {}
         }
+        let claimed_by_ui = match event.kind() {
+            PointerKind::Release(_) => released_claimed,
+            _ => true,
+        };
         self.window
             .shared
             .held_buttons
@@ -436,7 +443,10 @@ impl Runtime {
             if released {
                 self.window.shared.capture.set(None);
             }
-            return prepared.map(|()| InputOutcome::Handled);
+            return prepared.map(|()| crate::PointerDispatch {
+                outcome: InputOutcome::Handled,
+                claimed_by_ui,
+            });
         }
         if let Err(error) = prepared {
             if self.shared.notification_error_cancels_input(released) {
@@ -469,7 +479,12 @@ impl Runtime {
             {
                 self.resolve_drag()?;
             }
-            return self.finish_drag(true);
+            return self
+                .finish_drag(true)
+                .map(|outcome| crate::PointerDispatch {
+                    outcome,
+                    claimed_by_ui,
+                });
         }
         if let PointerKind::Scroll(_) = event.kind()
             && let Some(hit) = position.and_then(|point| self.pointer_hit(point))
@@ -477,7 +492,7 @@ impl Runtime {
             // The wheel still scrolls what is under the pointer, so a long list
             // can be travelled with the button held.
             let scrolled = self
-                .dispatch_pointer(hit, event)
+                .deliver_pointer_to(hit, event)
                 .and_then(|_| self.flush(self.shared.now.get()));
             if let Err(error) = scrolled {
                 if self.shared.notification_error_cancels_input(false) {
@@ -486,11 +501,17 @@ impl Runtime {
                 return Err(error);
             }
             if self.drag.is_none() {
-                return Ok(InputOutcome::Handled);
+                return Ok(crate::PointerDispatch {
+                    outcome: InputOutcome::Handled,
+                    claimed_by_ui,
+                });
             }
         }
         self.resolve_drag()?;
-        Ok(InputOutcome::Handled)
+        Ok(crate::PointerDispatch {
+            outcome: InputOutcome::Handled,
+            claimed_by_ui,
+        })
     }
 
     /// Ends the session because a participant failed; every other participant is

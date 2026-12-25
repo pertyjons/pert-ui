@@ -109,6 +109,10 @@ run_listings() {
     listing pert-ui-widgets default
     listing pert-ui-cpu default
     listing pert-ui-wgpu default
+    listing pert-ui-wgpu no-default-wgpu31 --no-default-features --features wgpu31
+    listing pert-ui-wgpu no-default-wgpu30 --no-default-features --features wgpu30
+    listing pert-ui-wgpu no-default-wgpu30-wgpu31 --no-default-features --features wgpu30,wgpu31
+    listing pert-ui-wgpu wgpu30 --features wgpu30
     listing pert-ui-extras default
     listing pert-ui-extras no-default --no-default-features
     listing pert-ui-extras plot --features plot

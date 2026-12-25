@@ -4,11 +4,38 @@ Hardware graphics adapter for the owned `pert-ui-runtime::DisplayList` contract.
 The normal application entry point is `pert-ui::App`; it selects and drives this
 adapter automatically. UI components and drawing commands do not depend on wgpu.
 
-This advanced backend crate exposes wgpu surface-target interop explicitly for
-native hosts. It owns devices, surfaces and vertex buffers, but no event loop,
-component state or application data. Linux uses Vulkan, Windows DX12 and
-macOS Metal. Hardware integrated/discrete adapters and an sRGB surface are required;
-there is no software, GLES or X11 fallback. This is not a callback-safe API.
+This advanced backend crate exposes wgpu interop explicitly in two forms:
+- `Renderer` (enabled by the default `surface` feature, on `wgpu` 31) owns a
+  `wgpu::Instance`, `wgpu::Surface`, `wgpu::Adapter`, `wgpu::Device`,
+  `wgpu::Queue`, and presentation lifecycle for standalone native or WebGPU
+  windows (no event loop, component state, or application data).
+- `SceneShared` and `SceneRenderer` render `DisplayList`s into host-owned
+  `wgpu::Device`, `wgpu::Queue`, `wgpu::CommandEncoder`, and `wgpu::TextureView`
+  resources without owning a window or surface or installing device callbacks,
+  and are `Send + Sync` on native targets. `TargetSpec` supports full-attachment
+  and signed sub-viewport placement, `TargetLoad` selects preservation (`Load`)
+  or scissored opaque/premultiplied clearing, `SceneRenderer::prepare_arc`
+  offers O(1) `Arc::ptr_eq` reuse, and `EncodedFrame` / `mark_submitted` guard
+  stroke-coverage reuse across generations.
+
+## Cargo features
+
+- `default = ["wgpu31", "surface"]`: full `wgpu` 31 support (embedded
+  `SceneShared`/`SceneRenderer` plus surface-owning `Renderer`/`Frame`/`Notice`).
+- `wgpu31`: embedded `SceneShared` and `SceneRenderer` on `wgpu` 31 at the crate
+  root without `surface`.
+- `surface`: implies `wgpu31` and adds `Renderer`, `Frame`, and `Notice`.
+- `wgpu30`: additive `v30` module providing embedded `v30::SceneShared` and
+  `v30::SceneRenderer` on `wgpu` 30 (and re-exporting the crate-root
+  `TargetSpec`, `TargetLoad`, `EncodedFrame`, `RenderError`, `LimitError`, and
+  `ResourceKind` types). Using `default-features = false, features = ["wgpu30"]`
+  avoids pulling `wgpu` 31 into the dependency graph, and enabling `wgpu30`
+  alongside `default` unifies cleanly in workspaces. At least one of `wgpu31` or
+  `wgpu30` must be enabled.
+
+Linux uses Vulkan, Windows DX12, macOS Metal, and WebAssembly WebGPU. Hardware
+integrated/discrete adapters and 8-bit sRGB targets are required; there is no
+software, GLES or X11 fallback. This is not a callback-safe API.
 
 Solid rectangles, retained 8-bit coverage masks for CPU-shaped text and shapes, and
 premultiplied sRGB color images are drawn with straight-alpha linear colors and

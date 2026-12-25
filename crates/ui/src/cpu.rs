@@ -46,4 +46,6 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 #[doc(inline)]
-pub use pert_ui_cpu::{CpuRenderError, CpuRenderer};
+pub use pert_ui_cpu::{
+    CpuRenderError, CpuRenderer, ExternalTextureResolver, ExternalTextureSnapshot,
+};

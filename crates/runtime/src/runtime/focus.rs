@@ -345,6 +345,7 @@ impl Runtime {
         });
         self.window.surfaces = surfaces;
         self.window.dismissed_buttons.clear();
+        self.window.claimed_buttons.clear();
         self.update_hover_path(None);
         let _timing = self
             .shared

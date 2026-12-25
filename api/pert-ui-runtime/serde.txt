@@ -23,6 +23,8 @@ pub use pert_ui_runtime::EditOutcome
 pub use pert_ui_runtime::EditSequence
 pub use pert_ui_runtime::EditSource
 pub use pert_ui_runtime::EditToken
+pub use pert_ui_runtime::ExternalTextureAlpha
+pub use pert_ui_runtime::ExternalTextureId
 pub use pert_ui_runtime::FillRule
 pub use pert_ui_runtime::FrameError
 pub use pert_ui_runtime::FrameImage
@@ -609,6 +611,8 @@ pub use pert_ui_runtime::component::CornerKind
 pub use pert_ui_runtime::component::CornerPosition
 pub use pert_ui_runtime::component::DisplayList
 pub use pert_ui_runtime::component::DrawCommand
+pub use pert_ui_runtime::component::ExternalTextureAlpha
+pub use pert_ui_runtime::component::ExternalTextureId
 pub use pert_ui_runtime::component::FillRule
 pub use pert_ui_runtime::component::GradientExtend
 pub use pert_ui_runtime::component::GradientRangePolicy
@@ -3146,6 +3150,7 @@ pub fn pert_ui_runtime::Element::label_source(&self) -> core::option::Option<&pe
 pub fn pert_ui_runtime::Element::map_children(self, impl core::ops::function::FnMut(Self) -> Self) -> Self
 pub fn pert_ui_runtime::Element::new<C: pert_ui_runtime::Component + 'static>(impl core::convert::Into<alloc::string::String>, C) -> Self
 pub fn pert_ui_runtime::Element::part(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn pert_ui_runtime::Element::pass_through(&self) -> bool
 pub fn pert_ui_runtime::Element::rich_label(&self) -> core::option::Option<&pert_ui_runtime::RichText>
 pub fn pert_ui_runtime::Element::searchable(&self) -> bool
 pub fn pert_ui_runtime::Element::slot(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -3156,6 +3161,7 @@ pub fn pert_ui_runtime::Element::with_detachable(self, impl core::convert::Into<
 pub fn pert_ui_runtime::Element::with_grow(self, u16) -> Self
 pub fn pert_ui_runtime::Element::with_label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Element::with_label_leading(self, core::option::Option<pert_ui_runtime::IconSource>) -> Self
+pub fn pert_ui_runtime::Element::with_pass_through(self, bool) -> Self
 pub fn pert_ui_runtime::Element::with_rich_label(self, pert_ui_runtime::RichText) -> Self
 pub fn pert_ui_runtime::Element::with_searchable(self, bool) -> Self
 pub fn pert_ui_runtime::Element::workspace_collision_slot(self) -> Self
@@ -3244,6 +3250,35 @@ impl core::marker::Unpin for pert_ui_runtime::EventContext
 impl core::marker::UnsafeUnpin for pert_ui_runtime::EventContext
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EventContext
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EventContext
+pub struct pert_ui_runtime::component::ExternalTextureOptions
+impl pert_ui_runtime::ExternalTextureOptions
+pub const fn pert_ui_runtime::ExternalTextureOptions::alpha(self) -> pert_ui_scene::resources::ExternalTextureAlpha
+pub const fn pert_ui_runtime::ExternalTextureOptions::new() -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::sampling(self) -> pert_ui_scene::resources::ImageSampling
+pub const fn pert_ui_runtime::ExternalTextureOptions::tint(self) -> pert_ui_scene::color::Color
+pub const fn pert_ui_runtime::ExternalTextureOptions::turn(self) -> pert_ui_scene::transform::QuarterTurn
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_alpha(self, pert_ui_scene::resources::ExternalTextureAlpha) -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_sampling(self, pert_ui_scene::resources::ImageSampling) -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_tint(self, pert_ui_scene::color::Color) -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_turn(self, pert_ui_scene::transform::QuarterTurn) -> Self
+impl core::clone::Clone for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Forget for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Freeze for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Send for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Sync for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Unpin for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ExternalTextureOptions
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ExternalTextureOptions
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ExternalTextureOptions
 pub struct pert_ui_runtime::component::FontWeight(_)
 impl pert_ui_runtime::FontWeight
 pub const pert_ui_runtime::FontWeight::BLACK: Self
@@ -3543,6 +3578,7 @@ impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::clip_children_shape(&mut self, pert_ui_scene::layers::LayerClip)
 pub const fn pert_ui_runtime::Painter::clip_rect(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::color::Color
+pub fn pert_ui_runtime::Painter::draw_external_texture(&mut self, pert_ui_scene::resources::ExternalTextureId, pert_ui_scene::primitives::Rect, pert_ui_runtime::ExternalTextureOptions)
 pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling)
 pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::color::Color)
 pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn)
@@ -4071,6 +4107,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextLayout
 pub struct pert_ui_runtime::component::TextPreedit
 impl pert_ui_runtime::TextPreedit
 pub fn pert_ui_runtime::TextPreedit::cursor_byte_range(&self) -> core::option::Option<core::ops::range::Range<usize>>
+pub fn pert_ui_runtime::TextPreedit::empty() -> Self
 pub fn pert_ui_runtime::TextPreedit::new(impl core::convert::Into<alloc::string::String>, core::option::Option<core::ops::range::Range<usize>>) -> core::result::Result<Self, pert_ui_runtime::TextEditError>
 pub fn pert_ui_runtime::TextPreedit::text(&self) -> &str
 impl core::clone::Clone for pert_ui_runtime::TextPreedit
@@ -4377,7 +4414,10 @@ pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::ThemeMetrics
 pub fn pert_ui_runtime::ThemeMetrics::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub mod pert_ui_runtime::host
+pub use pert_ui_runtime::host::Color
 pub use pert_ui_runtime::host::DisplayList
+pub use pert_ui_runtime::host::ExternalTextureAlpha
+pub use pert_ui_runtime::host::ExternalTextureId
 pub use pert_ui_runtime::host::FrameImage
 pub use pert_ui_runtime::host::LimitError
 pub use pert_ui_runtime::host::PhysicalExtent
@@ -4719,6 +4759,28 @@ impl core::marker::Unpin for pert_ui_runtime::FontStyle
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FontStyle
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontStyle
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontStyle
+pub enum pert_ui_runtime::host::InputOutcome
+pub pert_ui_runtime::host::InputOutcome::Handled
+pub pert_ui_runtime::host::InputOutcome::Ignored
+impl core::clone::Clone for pert_ui_runtime::InputOutcome
+pub fn pert_ui_runtime::InputOutcome::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::InputOutcome
+impl core::cmp::PartialEq for pert_ui_runtime::InputOutcome
+pub fn pert_ui_runtime::InputOutcome::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::InputOutcome
+pub fn pert_ui_runtime::InputOutcome::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::InputOutcome
+pub fn pert_ui_runtime::InputOutcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::InputOutcome
+impl core::marker::StructuralPartialEq for pert_ui_runtime::InputOutcome
+impl core::marker::Forget for pert_ui_runtime::InputOutcome
+impl core::marker::Freeze for pert_ui_runtime::InputOutcome
+impl core::marker::Send for pert_ui_runtime::InputOutcome
+impl core::marker::Sync for pert_ui_runtime::InputOutcome
+impl core::marker::Unpin for pert_ui_runtime::InputOutcome
+impl core::marker::UnsafeUnpin for pert_ui_runtime::InputOutcome
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::InputOutcome
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InputOutcome
 pub enum pert_ui_runtime::host::Invalidation
 pub pert_ui_runtime::host::Invalidation::Layout
 pub pert_ui_runtime::host::Invalidation::Paint
@@ -4884,6 +4946,53 @@ impl core::marker::Unpin for pert_ui_runtime::KeyCode
 impl core::marker::UnsafeUnpin for pert_ui_runtime::KeyCode
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::KeyCode
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::KeyCode
+#[non_exhaustive] pub enum pert_ui_runtime::host::ModalScope
+pub pert_ui_runtime::host::ModalScope::Application
+pub pert_ui_runtime::host::ModalScope::None
+pub pert_ui_runtime::host::ModalScope::View
+pub pert_ui_runtime::host::ModalScope::Window
+impl core::clone::Clone for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ModalScope
+impl core::cmp::PartialEq for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ModalScope
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ModalScope
+impl core::marker::Forget for pert_ui_runtime::ModalScope
+impl core::marker::Freeze for pert_ui_runtime::ModalScope
+impl core::marker::Send for pert_ui_runtime::ModalScope
+impl core::marker::Sync for pert_ui_runtime::ModalScope
+impl core::marker::Unpin for pert_ui_runtime::ModalScope
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ModalScope
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ModalScope
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ModalScope
+#[non_exhaustive] pub enum pert_ui_runtime::host::NativeImeEvent
+pub pert_ui_runtime::host::NativeImeEvent::Commit(alloc::string::String)
+pub pert_ui_runtime::host::NativeImeEvent::Disabled
+pub pert_ui_runtime::host::NativeImeEvent::Enabled
+pub pert_ui_runtime::host::NativeImeEvent::Preedit
+pub pert_ui_runtime::host::NativeImeEvent::Preedit::cursor: core::option::Option<core::ops::range::Range<usize>>
+pub pert_ui_runtime::host::NativeImeEvent::Preedit::text: alloc::string::String
+impl core::clone::Clone for pert_ui_runtime::host::NativeImeEvent
+pub fn pert_ui_runtime::host::NativeImeEvent::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::host::NativeImeEvent
+impl core::cmp::PartialEq for pert_ui_runtime::host::NativeImeEvent
+pub fn pert_ui_runtime::host::NativeImeEvent::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::host::NativeImeEvent
+pub fn pert_ui_runtime::host::NativeImeEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::host::NativeImeEvent
+impl core::marker::Forget for pert_ui_runtime::host::NativeImeEvent
+impl core::marker::Freeze for pert_ui_runtime::host::NativeImeEvent
+impl core::marker::Send for pert_ui_runtime::host::NativeImeEvent
+impl core::marker::Sync for pert_ui_runtime::host::NativeImeEvent
+impl core::marker::Unpin for pert_ui_runtime::host::NativeImeEvent
+impl core::marker::UnsafeUnpin for pert_ui_runtime::host::NativeImeEvent
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::host::NativeImeEvent
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::host::NativeImeEvent
 #[non_exhaustive] pub enum pert_ui_runtime::host::PointerButton
 pub pert_ui_runtime::host::PointerButton::Back
 pub pert_ui_runtime::host::PointerButton::Forward
@@ -5256,6 +5365,35 @@ impl core::marker::Unpin for pert_ui_runtime::DiscoveredFamily
 impl core::marker::UnsafeUnpin for pert_ui_runtime::DiscoveredFamily
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DiscoveredFamily
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DiscoveredFamily
+pub struct pert_ui_runtime::host::ExternalTextureOptions
+impl pert_ui_runtime::ExternalTextureOptions
+pub const fn pert_ui_runtime::ExternalTextureOptions::alpha(self) -> pert_ui_scene::resources::ExternalTextureAlpha
+pub const fn pert_ui_runtime::ExternalTextureOptions::new() -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::sampling(self) -> pert_ui_scene::resources::ImageSampling
+pub const fn pert_ui_runtime::ExternalTextureOptions::tint(self) -> pert_ui_scene::color::Color
+pub const fn pert_ui_runtime::ExternalTextureOptions::turn(self) -> pert_ui_scene::transform::QuarterTurn
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_alpha(self, pert_ui_scene::resources::ExternalTextureAlpha) -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_sampling(self, pert_ui_scene::resources::ImageSampling) -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_tint(self, pert_ui_scene::color::Color) -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_turn(self, pert_ui_scene::transform::QuarterTurn) -> Self
+impl core::clone::Clone for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Forget for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Freeze for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Send for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Sync for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Unpin for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ExternalTextureOptions
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ExternalTextureOptions
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ExternalTextureOptions
 pub struct pert_ui_runtime::host::FallbackDiscovery
 impl pert_ui_runtime::FallbackDiscovery
 pub const fn pert_ui_runtime::FallbackDiscovery::budget_exhausted(usize) -> Self
@@ -5408,6 +5546,55 @@ impl core::marker::Unpin for pert_ui_runtime::FontWeight
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FontWeight
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontWeight
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontWeight
+pub struct pert_ui_runtime::host::HostImeSession
+impl pert_ui_runtime::host::HostImeSession
+pub fn pert_ui_runtime::host::HostImeSession::is_composing(&self) -> bool
+pub fn pert_ui_runtime::host::HostImeSession::is_enabled(&self) -> bool
+pub fn pert_ui_runtime::host::HostImeSession::new() -> Self
+pub fn pert_ui_runtime::host::HostImeSession::note(&mut self, &pert_ui_runtime::Runtime, &pert_ui_runtime::host::NativeImeEvent)
+pub fn pert_ui_runtime::host::HostImeSession::receive(&mut self, &mut pert_ui_runtime::Runtime, pert_ui_runtime::host::NativeImeEvent) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::HostImeSession::reconcile(&mut self, &pert_ui_runtime::Runtime) -> bool
+pub fn pert_ui_runtime::host::HostImeSession::wanted(&self) -> bool
+impl core::clone::Clone for pert_ui_runtime::host::HostImeSession
+pub fn pert_ui_runtime::host::HostImeSession::clone(&self) -> Self
+impl core::default::Default for pert_ui_runtime::host::HostImeSession
+pub fn pert_ui_runtime::host::HostImeSession::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::host::HostImeSession
+pub fn pert_ui_runtime::host::HostImeSession::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_runtime::host::HostImeSession
+impl core::marker::Freeze for pert_ui_runtime::host::HostImeSession
+impl !core::marker::Send for pert_ui_runtime::host::HostImeSession
+impl !core::marker::Sync for pert_ui_runtime::host::HostImeSession
+impl core::marker::Unpin for pert_ui_runtime::host::HostImeSession
+impl core::marker::UnsafeUnpin for pert_ui_runtime::host::HostImeSession
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::host::HostImeSession
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::host::HostImeSession
+#[non_exhaustive] pub struct pert_ui_runtime::host::InteractionState
+pub pert_ui_runtime::host::InteractionState::dragging: bool
+pub pert_ui_runtime::host::InteractionState::focused: bool
+pub pert_ui_runtime::host::InteractionState::modal_scope: pert_ui_runtime::ModalScope
+pub pert_ui_runtime::host::InteractionState::pointer_buttons_claimed: bool
+pub pert_ui_runtime::host::InteractionState::pointer_captured: bool
+pub pert_ui_runtime::host::InteractionState::text_input_active: bool
+impl core::clone::Clone for pert_ui_runtime::InteractionState
+pub fn pert_ui_runtime::InteractionState::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::InteractionState
+impl core::cmp::PartialEq for pert_ui_runtime::InteractionState
+pub fn pert_ui_runtime::InteractionState::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::InteractionState
+pub fn pert_ui_runtime::InteractionState::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::InteractionState
+pub fn pert_ui_runtime::InteractionState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::InteractionState
+impl core::marker::StructuralPartialEq for pert_ui_runtime::InteractionState
+impl core::marker::Forget for pert_ui_runtime::InteractionState
+impl core::marker::Freeze for pert_ui_runtime::InteractionState
+impl core::marker::Send for pert_ui_runtime::InteractionState
+impl core::marker::Sync for pert_ui_runtime::InteractionState
+impl core::marker::Unpin for pert_ui_runtime::InteractionState
+impl core::marker::UnsafeUnpin for pert_ui_runtime::InteractionState
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::InteractionState
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InteractionState
 pub struct pert_ui_runtime::host::KeyDispatch
 pub pert_ui_runtime::host::KeyDispatch::deliver_text: bool
 pub pert_ui_runtime::host::KeyDispatch::event: pert_ui_runtime::KeyEvent
@@ -5564,6 +5751,28 @@ impl core::marker::Unpin for pert_ui_runtime::NativeWindowOptions
 impl core::marker::UnsafeUnpin for pert_ui_runtime::NativeWindowOptions
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::NativeWindowOptions
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::NativeWindowOptions
+#[non_exhaustive] pub struct pert_ui_runtime::host::PointerDispatch
+pub pert_ui_runtime::host::PointerDispatch::claimed_by_ui: bool
+pub pert_ui_runtime::host::PointerDispatch::outcome: pert_ui_runtime::InputOutcome
+impl core::clone::Clone for pert_ui_runtime::PointerDispatch
+pub fn pert_ui_runtime::PointerDispatch::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PointerDispatch
+impl core::cmp::PartialEq for pert_ui_runtime::PointerDispatch
+pub fn pert_ui_runtime::PointerDispatch::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::PointerDispatch
+pub fn pert_ui_runtime::PointerDispatch::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::PointerDispatch
+pub fn pert_ui_runtime::PointerDispatch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::PointerDispatch
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PointerDispatch
+impl core::marker::Forget for pert_ui_runtime::PointerDispatch
+impl core::marker::Freeze for pert_ui_runtime::PointerDispatch
+impl core::marker::Send for pert_ui_runtime::PointerDispatch
+impl core::marker::Sync for pert_ui_runtime::PointerDispatch
+impl core::marker::Unpin for pert_ui_runtime::PointerDispatch
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PointerDispatch
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PointerDispatch
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PointerDispatch
 pub struct pert_ui_runtime::host::PointerEvent
 impl pert_ui_runtime::PointerEvent
 pub const fn pert_ui_runtime::PointerEvent::is_outside(self) -> bool
@@ -5818,25 +6027,30 @@ pub fn pert_ui_runtime::Runtime::complete_capture(&self, &pert_ui_runtime::Captu
 pub fn pert_ui_runtime::Runtime::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::Runtime::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
 pub fn pert_ui_runtime::Runtime::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::dispatch_pointer(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::PointerDispatch, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
+pub fn pert_ui_runtime::Runtime::interaction_state(&self) -> pert_ui_runtime::InteractionState
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::is_closed(&self) -> bool
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::Runtime::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
+pub fn pert_ui_runtime::Runtime::pointer_hits_ui(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_runtime::Runtime::prepare_detach(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::NativeWindowOptions) -> core::result::Result<pert_ui_runtime::PreparedDetach, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::Runtime::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::scene_background(&self) -> core::option::Option<pert_ui_scene::color::Color>
 pub fn pert_ui_runtime::Runtime::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_scene_background(&mut self, core::option::Option<pert_ui_scene::color::Color>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
 pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
@@ -5881,6 +6095,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextInputState
 pub struct pert_ui_runtime::host::TextPreedit
 impl pert_ui_runtime::TextPreedit
 pub fn pert_ui_runtime::TextPreedit::cursor_byte_range(&self) -> core::option::Option<core::ops::range::Range<usize>>
+pub fn pert_ui_runtime::TextPreedit::empty() -> Self
 pub fn pert_ui_runtime::TextPreedit::new(impl core::convert::Into<alloc::string::String>, core::option::Option<core::ops::range::Range<usize>>) -> core::result::Result<Self, pert_ui_runtime::TextEditError>
 pub fn pert_ui_runtime::TextPreedit::text(&self) -> &str
 impl core::clone::Clone for pert_ui_runtime::TextPreedit
@@ -5920,6 +6135,7 @@ impl core::marker::Unpin for pert_ui_runtime::WidgetId
 impl core::marker::UnsafeUnpin for pert_ui_runtime::WidgetId
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::WidgetId
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::WidgetId
+pub const pert_ui_runtime::host::DEFAULT_SETTLE_FLUSHES: usize
 pub trait pert_ui_runtime::host::Clipboard
 pub fn pert_ui_runtime::host::Clipboard::read_text(&mut self) -> core::result::Result<alloc::string::String, pert_ui_runtime::ClipboardError>
 pub fn pert_ui_runtime::host::Clipboard::write_text(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::ClipboardError>
@@ -5938,25 +6154,30 @@ pub fn pert_ui_runtime::host::HostIntegration::complete_capture(&self, &pert_ui_
 pub fn pert_ui_runtime::host::HostIntegration::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::host::HostIntegration::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
 pub fn pert_ui_runtime::host::HostIntegration::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::HostIntegration::dispatch_pointer(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::PointerDispatch, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::host::HostIntegration::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::has_presentation_requests(&self) -> bool
+pub fn pert_ui_runtime::host::HostIntegration::interaction_state(&self) -> pert_ui_runtime::InteractionState
 pub fn pert_ui_runtime::host::HostIntegration::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::is_closed(&self) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::host::HostIntegration::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
+pub fn pert_ui_runtime::host::HostIntegration::pointer_hits_ui(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::prepare_detach(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::NativeWindowOptions) -> core::result::Result<pert_ui_runtime::PreparedDetach, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::host::HostIntegration::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::HostIntegration::scene_background(&self) -> core::option::Option<pert_ui_scene::color::Color>
 pub fn pert_ui_runtime::host::HostIntegration::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::host::HostIntegration::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::HostIntegration::set_scene_background(&mut self, core::option::Option<pert_ui_scene::color::Color>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
 pub fn pert_ui_runtime::host::HostIntegration::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
@@ -5977,25 +6198,30 @@ pub fn pert_ui_runtime::Runtime::complete_capture(&self, &pert_ui_runtime::Captu
 pub fn pert_ui_runtime::Runtime::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::Runtime::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
 pub fn pert_ui_runtime::Runtime::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::dispatch_pointer(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::PointerDispatch, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
+pub fn pert_ui_runtime::Runtime::interaction_state(&self) -> pert_ui_runtime::InteractionState
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::is_closed(&self) -> bool
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::Runtime::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
+pub fn pert_ui_runtime::Runtime::pointer_hits_ui(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_runtime::Runtime::prepare_detach(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::NativeWindowOptions) -> core::result::Result<pert_ui_runtime::PreparedDetach, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::Runtime::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::scene_background(&self) -> core::option::Option<pert_ui_scene::color::Color>
 pub fn pert_ui_runtime::Runtime::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_scene_background(&mut self, core::option::Option<pert_ui_scene::color::Color>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
 pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
@@ -6004,6 +6230,10 @@ pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option
 pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit_to(&mut self, &pert_ui_runtime::WidgetId, u64, &pert_ui_runtime::TextPreedit) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::paint_flushed(&mut pert_ui_runtime::Runtime, &pert_ui_runtime::NativeWindowId, core::time::Duration, usize) -> core::result::Result<core::option::Option<pert_ui_scene::display_list::DisplayList>, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::host::paint_settled(&mut pert_ui_runtime::Runtime, &pert_ui_runtime::NativeWindowId, core::time::Duration, usize) -> core::result::Result<core::option::Option<pert_ui_scene::display_list::DisplayList>, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::host::sanitize_commit(&str) -> core::option::Option<alloc::string::String>
+pub fn pert_ui_runtime::host::sanitize_preedit(impl core::convert::Into<alloc::string::String>, core::option::Option<core::ops::range::Range<usize>>) -> pert_ui_runtime::TextPreedit
 pub mod pert_ui_runtime::inspection
 pub use pert_ui_runtime::inspection::FrameError
 pub use pert_ui_runtime::inspection::FrameImage
@@ -9761,6 +9991,7 @@ pub fn pert_ui_runtime::Element::label_source(&self) -> core::option::Option<&pe
 pub fn pert_ui_runtime::Element::map_children(self, impl core::ops::function::FnMut(Self) -> Self) -> Self
 pub fn pert_ui_runtime::Element::new<C: pert_ui_runtime::Component + 'static>(impl core::convert::Into<alloc::string::String>, C) -> Self
 pub fn pert_ui_runtime::Element::part(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn pert_ui_runtime::Element::pass_through(&self) -> bool
 pub fn pert_ui_runtime::Element::rich_label(&self) -> core::option::Option<&pert_ui_runtime::RichText>
 pub fn pert_ui_runtime::Element::searchable(&self) -> bool
 pub fn pert_ui_runtime::Element::slot(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -9771,6 +10002,7 @@ pub fn pert_ui_runtime::Element::with_detachable(self, impl core::convert::Into<
 pub fn pert_ui_runtime::Element::with_grow(self, u16) -> Self
 pub fn pert_ui_runtime::Element::with_label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Element::with_label_leading(self, core::option::Option<pert_ui_runtime::IconSource>) -> Self
+pub fn pert_ui_runtime::Element::with_pass_through(self, bool) -> Self
 pub fn pert_ui_runtime::Element::with_rich_label(self, pert_ui_runtime::RichText) -> Self
 pub fn pert_ui_runtime::Element::with_searchable(self, bool) -> Self
 pub fn pert_ui_runtime::Element::workspace_collision_slot(self) -> Self
@@ -10341,25 +10573,30 @@ pub fn pert_ui_runtime::Runtime::complete_capture(&self, &pert_ui_runtime::Captu
 pub fn pert_ui_runtime::Runtime::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::Runtime::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
 pub fn pert_ui_runtime::Runtime::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::dispatch_pointer(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::PointerDispatch, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
+pub fn pert_ui_runtime::Runtime::interaction_state(&self) -> pert_ui_runtime::InteractionState
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::is_closed(&self) -> bool
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::Runtime::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
+pub fn pert_ui_runtime::Runtime::pointer_hits_ui(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_runtime::Runtime::prepare_detach(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::NativeWindowOptions) -> core::result::Result<pert_ui_runtime::PreparedDetach, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::Runtime::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::scene_background(&self) -> core::option::Option<pert_ui_scene::color::Color>
 pub fn pert_ui_runtime::Runtime::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_scene_background(&mut self, core::option::Option<pert_ui_scene::color::Color>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
 pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
@@ -12011,25 +12248,30 @@ pub fn pert_ui_runtime::testing::HostIntegration::complete_capture(&self, &pert_
 pub fn pert_ui_runtime::testing::HostIntegration::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::testing::HostIntegration::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
 pub fn pert_ui_runtime::testing::HostIntegration::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::testing::HostIntegration::dispatch_pointer(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::PointerDispatch, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::testing::HostIntegration::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::has_presentation_requests(&self) -> bool
+pub fn pert_ui_runtime::testing::HostIntegration::interaction_state(&self) -> pert_ui_runtime::InteractionState
 pub fn pert_ui_runtime::testing::HostIntegration::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::is_closed(&self) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::testing::HostIntegration::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
+pub fn pert_ui_runtime::testing::HostIntegration::pointer_hits_ui(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::prepare_detach(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::NativeWindowOptions) -> core::result::Result<pert_ui_runtime::PreparedDetach, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::testing::HostIntegration::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::testing::HostIntegration::scene_background(&self) -> core::option::Option<pert_ui_scene::color::Color>
 pub fn pert_ui_runtime::testing::HostIntegration::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::testing::HostIntegration::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::testing::HostIntegration::set_scene_background(&mut self, core::option::Option<pert_ui_scene::color::Color>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
 pub fn pert_ui_runtime::testing::HostIntegration::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
@@ -12050,25 +12292,30 @@ pub fn pert_ui_runtime::Runtime::complete_capture(&self, &pert_ui_runtime::Captu
 pub fn pert_ui_runtime::Runtime::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::Runtime::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
 pub fn pert_ui_runtime::Runtime::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::dispatch_pointer(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::PointerDispatch, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
+pub fn pert_ui_runtime::Runtime::interaction_state(&self) -> pert_ui_runtime::InteractionState
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::is_closed(&self) -> bool
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::Runtime::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
+pub fn pert_ui_runtime::Runtime::pointer_hits_ui(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_runtime::Runtime::prepare_detach(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::NativeWindowOptions) -> core::result::Result<pert_ui_runtime::PreparedDetach, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::Runtime::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::scene_background(&self) -> core::option::Option<pert_ui_scene::color::Color>
 pub fn pert_ui_runtime::Runtime::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_scene_background(&mut self, core::option::Option<pert_ui_scene::color::Color>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
 pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
@@ -14434,6 +14681,30 @@ impl core::marker::Unpin for pert_ui_runtime::MetricRole
 impl core::marker::UnsafeUnpin for pert_ui_runtime::MetricRole
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::MetricRole
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::MetricRole
+#[non_exhaustive] pub enum pert_ui_runtime::ModalScope
+pub pert_ui_runtime::ModalScope::Application
+pub pert_ui_runtime::ModalScope::None
+pub pert_ui_runtime::ModalScope::View
+pub pert_ui_runtime::ModalScope::Window
+impl core::clone::Clone for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ModalScope
+impl core::cmp::PartialEq for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ModalScope
+pub fn pert_ui_runtime::ModalScope::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ModalScope
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ModalScope
+impl core::marker::Forget for pert_ui_runtime::ModalScope
+impl core::marker::Freeze for pert_ui_runtime::ModalScope
+impl core::marker::Send for pert_ui_runtime::ModalScope
+impl core::marker::Sync for pert_ui_runtime::ModalScope
+impl core::marker::Unpin for pert_ui_runtime::ModalScope
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ModalScope
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ModalScope
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ModalScope
 pub enum pert_ui_runtime::MotionPreference
 pub pert_ui_runtime::MotionPreference::Full
 pub pert_ui_runtime::MotionPreference::Reduced
@@ -15806,6 +16077,8 @@ pub pert_ui_runtime::TextEditError::PreparationLimit(pert_ui_runtime::TextLimit)
 pub pert_ui_runtime::TextEditError::TooLarge
 impl pert_ui_runtime::TextEditError
 pub const pert_ui_runtime::TextEditError::MAX_TEXT_BYTES: usize
+pub fn pert_ui_runtime::TextEditError::check_multiline(&str) -> core::result::Result<(), Self>
+pub fn pert_ui_runtime::TextEditError::check_single_line(&str) -> core::result::Result<(), Self>
 impl core::clone::Clone for pert_ui_runtime::TextEditError
 pub fn pert_ui_runtime::TextEditError::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::TextEditError
@@ -17502,6 +17775,7 @@ pub fn pert_ui_runtime::Element::label_source(&self) -> core::option::Option<&pe
 pub fn pert_ui_runtime::Element::map_children(self, impl core::ops::function::FnMut(Self) -> Self) -> Self
 pub fn pert_ui_runtime::Element::new<C: pert_ui_runtime::Component + 'static>(impl core::convert::Into<alloc::string::String>, C) -> Self
 pub fn pert_ui_runtime::Element::part(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn pert_ui_runtime::Element::pass_through(&self) -> bool
 pub fn pert_ui_runtime::Element::rich_label(&self) -> core::option::Option<&pert_ui_runtime::RichText>
 pub fn pert_ui_runtime::Element::searchable(&self) -> bool
 pub fn pert_ui_runtime::Element::slot(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -17512,6 +17786,7 @@ pub fn pert_ui_runtime::Element::with_detachable(self, impl core::convert::Into<
 pub fn pert_ui_runtime::Element::with_grow(self, u16) -> Self
 pub fn pert_ui_runtime::Element::with_label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Element::with_label_leading(self, core::option::Option<pert_ui_runtime::IconSource>) -> Self
+pub fn pert_ui_runtime::Element::with_pass_through(self, bool) -> Self
 pub fn pert_ui_runtime::Element::with_rich_label(self, pert_ui_runtime::RichText) -> Self
 pub fn pert_ui_runtime::Element::with_searchable(self, bool) -> Self
 pub fn pert_ui_runtime::Element::workspace_collision_slot(self) -> Self
@@ -17650,6 +17925,35 @@ impl core::marker::Unpin for pert_ui_runtime::EventRecord
 impl core::marker::UnsafeUnpin for pert_ui_runtime::EventRecord
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EventRecord
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EventRecord
+pub struct pert_ui_runtime::ExternalTextureOptions
+impl pert_ui_runtime::ExternalTextureOptions
+pub const fn pert_ui_runtime::ExternalTextureOptions::alpha(self) -> pert_ui_scene::resources::ExternalTextureAlpha
+pub const fn pert_ui_runtime::ExternalTextureOptions::new() -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::sampling(self) -> pert_ui_scene::resources::ImageSampling
+pub const fn pert_ui_runtime::ExternalTextureOptions::tint(self) -> pert_ui_scene::color::Color
+pub const fn pert_ui_runtime::ExternalTextureOptions::turn(self) -> pert_ui_scene::transform::QuarterTurn
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_alpha(self, pert_ui_scene::resources::ExternalTextureAlpha) -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_sampling(self, pert_ui_scene::resources::ImageSampling) -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_tint(self, pert_ui_scene::color::Color) -> Self
+pub const fn pert_ui_runtime::ExternalTextureOptions::with_turn(self, pert_ui_scene::transform::QuarterTurn) -> Self
+impl core::clone::Clone for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ExternalTextureOptions
+pub fn pert_ui_runtime::ExternalTextureOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Forget for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Freeze for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Send for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Sync for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::Unpin for pert_ui_runtime::ExternalTextureOptions
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ExternalTextureOptions
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ExternalTextureOptions
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ExternalTextureOptions
 #[non_exhaustive] pub struct pert_ui_runtime::FailureSite
 pub pert_ui_runtime::FailureSite::description: alloc::vec::Vec<alloc::string::String>
 pub pert_ui_runtime::FailureSite::path: alloc::vec::Vec<alloc::string::String>
@@ -18130,6 +18434,32 @@ impl core::marker::Unpin for pert_ui_runtime::InspectionSnapshot
 impl core::marker::UnsafeUnpin for pert_ui_runtime::InspectionSnapshot
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::InspectionSnapshot
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InspectionSnapshot
+#[non_exhaustive] pub struct pert_ui_runtime::InteractionState
+pub pert_ui_runtime::InteractionState::dragging: bool
+pub pert_ui_runtime::InteractionState::focused: bool
+pub pert_ui_runtime::InteractionState::modal_scope: pert_ui_runtime::ModalScope
+pub pert_ui_runtime::InteractionState::pointer_buttons_claimed: bool
+pub pert_ui_runtime::InteractionState::pointer_captured: bool
+pub pert_ui_runtime::InteractionState::text_input_active: bool
+impl core::clone::Clone for pert_ui_runtime::InteractionState
+pub fn pert_ui_runtime::InteractionState::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::InteractionState
+impl core::cmp::PartialEq for pert_ui_runtime::InteractionState
+pub fn pert_ui_runtime::InteractionState::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::InteractionState
+pub fn pert_ui_runtime::InteractionState::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::InteractionState
+pub fn pert_ui_runtime::InteractionState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::InteractionState
+impl core::marker::StructuralPartialEq for pert_ui_runtime::InteractionState
+impl core::marker::Forget for pert_ui_runtime::InteractionState
+impl core::marker::Freeze for pert_ui_runtime::InteractionState
+impl core::marker::Send for pert_ui_runtime::InteractionState
+impl core::marker::Sync for pert_ui_runtime::InteractionState
+impl core::marker::Unpin for pert_ui_runtime::InteractionState
+impl core::marker::UnsafeUnpin for pert_ui_runtime::InteractionState
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::InteractionState
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InteractionState
 pub struct pert_ui_runtime::IntervalTimer
 impl pert_ui_runtime::IntervalTimer
 pub fn pert_ui_runtime::IntervalTimer::cancel(&self)
@@ -18483,6 +18813,7 @@ impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::clip_children_shape(&mut self, pert_ui_scene::layers::LayerClip)
 pub const fn pert_ui_runtime::Painter::clip_rect(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::color::Color
+pub fn pert_ui_runtime::Painter::draw_external_texture(&mut self, pert_ui_scene::resources::ExternalTextureId, pert_ui_scene::primitives::Rect, pert_ui_runtime::ExternalTextureOptions)
 pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling)
 pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::color::Color)
 pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn)
@@ -18716,6 +19047,28 @@ impl core::marker::Unpin for pert_ui_runtime::Permission
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Permission
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Permission
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Permission
+#[non_exhaustive] pub struct pert_ui_runtime::PointerDispatch
+pub pert_ui_runtime::PointerDispatch::claimed_by_ui: bool
+pub pert_ui_runtime::PointerDispatch::outcome: pert_ui_runtime::InputOutcome
+impl core::clone::Clone for pert_ui_runtime::PointerDispatch
+pub fn pert_ui_runtime::PointerDispatch::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PointerDispatch
+impl core::cmp::PartialEq for pert_ui_runtime::PointerDispatch
+pub fn pert_ui_runtime::PointerDispatch::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::PointerDispatch
+pub fn pert_ui_runtime::PointerDispatch::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::PointerDispatch
+pub fn pert_ui_runtime::PointerDispatch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::PointerDispatch
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PointerDispatch
+impl core::marker::Forget for pert_ui_runtime::PointerDispatch
+impl core::marker::Freeze for pert_ui_runtime::PointerDispatch
+impl core::marker::Send for pert_ui_runtime::PointerDispatch
+impl core::marker::Sync for pert_ui_runtime::PointerDispatch
+impl core::marker::Unpin for pert_ui_runtime::PointerDispatch
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PointerDispatch
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PointerDispatch
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PointerDispatch
 pub struct pert_ui_runtime::PointerEvent
 impl pert_ui_runtime::PointerEvent
 pub const fn pert_ui_runtime::PointerEvent::is_outside(self) -> bool
@@ -19370,25 +19723,30 @@ pub fn pert_ui_runtime::Runtime::complete_capture(&self, &pert_ui_runtime::Captu
 pub fn pert_ui_runtime::Runtime::current_window(&self) -> pert_ui_runtime::NativeWindowId
 pub fn pert_ui_runtime::Runtime::cursor_icon(&self) -> pert_ui_runtime::CursorIcon
 pub fn pert_ui_runtime::Runtime::detached_close_refusal(&self) -> core::option::Option<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::dispatch_pointer(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::PointerDispatch, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::forget_suspended_focus(&mut self)
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
+pub fn pert_ui_runtime::Runtime::interaction_state(&self) -> pert_ui_runtime::InteractionState
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::is_closed(&self) -> bool
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
 pub fn pert_ui_runtime::Runtime::pending_captures(&self) -> alloc::vec::Vec<pert_ui_runtime::CaptureJob>
+pub fn pert_ui_runtime::Runtime::pointer_hits_ui(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_runtime::Runtime::prepare_detach(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::NativeWindowOptions) -> core::result::Result<pert_ui_runtime::PreparedDetach, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::Runtime::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::scene_background(&self) -> core::option::Option<pert_ui_scene::color::Color>
 pub fn pert_ui_runtime::Runtime::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_scene_background(&mut self, core::option::Option<pert_ui_scene::color::Color>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
 pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
@@ -19872,6 +20230,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextLayout
 pub struct pert_ui_runtime::TextPreedit
 impl pert_ui_runtime::TextPreedit
 pub fn pert_ui_runtime::TextPreedit::cursor_byte_range(&self) -> core::option::Option<core::ops::range::Range<usize>>
+pub fn pert_ui_runtime::TextPreedit::empty() -> Self
 pub fn pert_ui_runtime::TextPreedit::new(impl core::convert::Into<alloc::string::String>, core::option::Option<core::ops::range::Range<usize>>) -> core::result::Result<Self, pert_ui_runtime::TextEditError>
 pub fn pert_ui_runtime::TextPreedit::text(&self) -> &str
 impl core::clone::Clone for pert_ui_runtime::TextPreedit

@@ -5,14 +5,21 @@ use pert_ui_scene::LimitError;
 /// Failure in hardware setup, scene preparation, command submission or surface
 /// recovery.
 ///
-/// [`RenderError::Limit`] and [`RenderError::Unconfigured`] are fixable by the
-/// host or its content and leave the renderer usable; the other variants report
+/// [`RenderError::Limit`], [`RenderError::Unconfigured`],
+/// [`RenderError::NotPrepared`], and [`RenderError::Drawing`] (for example
+/// [`pert_ui_scene::SceneError::UnresolvedExternalTexture`], which the host can
+/// resolve by registering the texture and re-encoding) are fixable by the host
+/// or its content and leave the renderer usable; the other variants report
 /// missing capabilities or genuine GPU failures.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum RenderError {
-    /// Vector fallback could not flatten or rasterize the supplied geometry,
-    /// or a stroke could not be prepared, with the errors of [`pert_ui_scene::PreparedStroke::new`].
+    /// Scene-level drawing failure: vector fallback could not flatten or
+    /// rasterize supplied geometry, a stroke could not be prepared (with the
+    /// errors of [`pert_ui_scene::PreparedStroke::new`]), or a
+    /// `DrawExternalTexture` command referenced an unregistered
+    /// [`pert_ui_scene::ExternalTextureId`]
+    /// ([`pert_ui_scene::SceneError::UnresolvedExternalTexture`]).
     #[error(transparent)]
     Drawing(#[from] pert_ui_scene::SceneError),
     /// A surface, capture or scene exceeds a documented budget or a device limit.
@@ -26,9 +33,14 @@ pub enum RenderError {
     #[error(transparent)]
     Shape(#[from] pert_ui_scene::ShapePrepareError),
     /// The renderer has no nonzero surface extent: it was created at zero size
-    /// or last resized to zero. A nonzero [`Renderer::resize`](crate::Renderer::resize) configures it.
+    /// or last resized to zero. A nonzero `Renderer::resize` configures it.
     #[error("the surface has no nonzero extent to render into")]
     Unconfigured,
+    /// No scene is currently prepared for encoding:
+    /// `SceneRenderer::prepare` or `SceneRenderer::prepare_arc` has
+    /// not yet succeeded, or the most recent preparation failed.
+    #[error("no prepared scene is available to encode")]
+    NotPrepared,
     /// The required hardware adapter, format or capability is unavailable, or a
     /// scene uses a drawing command or sampling mode this adapter does not know.
     #[error("unsupported graphics configuration: {0}")]

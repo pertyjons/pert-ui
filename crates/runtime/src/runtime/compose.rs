@@ -69,8 +69,13 @@ impl Runtime {
         };
         let viewport = self.window.shared.viewport.get();
         let palette = self.shared.theme.borrow().active();
-        let mut composition =
-            Composition::new(viewport, palette.color(crate::ColorRole::Background))?;
+        let background = self
+            .window
+            .shared
+            .scene_background
+            .get()
+            .unwrap_or_else(|| palette.color(crate::ColorRole::Background));
+        let mut composition = Composition::new(viewport, background)?;
         for (serial, foreground) in self.composition_order() {
             self.record(serial, viewport, palette)?;
             let entry = self.entries.get(&serial).ok_or(RuntimeError::Unmounted)?;
@@ -225,6 +230,37 @@ impl Runtime {
             entry.paint_dirty.set(false);
         }
         Ok(())
+    }
+
+    // Documented on `crate::host::HostIntegration::set_scene_background`.
+    pub(crate) fn set_scene_background(
+        &mut self,
+        background: Option<crate::Color>,
+    ) -> Result<(), RuntimeError> {
+        self.shared.writable()?;
+        let current = self.window.shared.scene_background.get();
+        if current == background {
+            return Ok(());
+        }
+        let theme_background = self
+            .shared
+            .theme
+            .borrow()
+            .active()
+            .color(crate::ColorRole::Background);
+        let before = current.unwrap_or(theme_background);
+        let after = background.unwrap_or(theme_background);
+        self.window.shared.scene_background.set(background);
+        if before != after {
+            self.window.shared.scene_dirty.set(true);
+        }
+        Ok(())
+    }
+
+    // Documented on `crate::host::HostIntegration::scene_background`.
+    #[must_use]
+    pub(crate) fn scene_background(&self) -> Option<crate::Color> {
+        self.window.shared.scene_background.get()
     }
 
     // Documented on `crate::host::HostIntegration::needs_paint`.

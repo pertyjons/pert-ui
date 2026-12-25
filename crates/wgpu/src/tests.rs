@@ -1,12 +1,25 @@
+#[cfg(feature = "surface")]
 mod cpu_parity;
+#[cfg(feature = "surface")]
 mod native_smoke;
+#[cfg(feature = "surface")]
 mod pass_timing_probe;
+#[cfg(feature = "surface")]
 mod realtime_probe;
 mod text_mask_tests;
 
 use crate::{
-    RenderError, Renderer,
-    geometry::{Source, geometry, vertices},
+    EncodedFrame, RenderError, SceneRenderer, SceneShared, TargetLoad, TargetSpec,
+    backend31::imp::{
+        geometry::{Source, geometry},
+        gradients,
+        pipelines::{validate_device_limits, validate_target_format},
+        retained, shapes, strokes,
+    },
+};
+#[cfg(feature = "surface")]
+use crate::{
+    Renderer,
     renderer::{Destination, readback_row_bytes, surface_alpha, unpack_readback},
 };
 use pert_ui_runtime::Element;
@@ -57,6 +70,7 @@ fn a_shape_that_cannot_be_prepared_keeps_its_typed_cause() {
     }
 }
 
+#[cfg(feature = "surface")]
 #[test]
 fn capture_rows_are_padded_only_without_unrestricted_copies() {
     // 37 pixels are 148 bytes: the pixels alone, or one 256-byte row.
@@ -68,6 +82,7 @@ fn capture_rows_are_padded_only_without_unrestricted_copies() {
     assert_eq!(readback_row_bytes(65, true), 260);
 }
 
+#[cfg(feature = "surface")]
 #[test]
 fn capture_read_back_unpacks_padded_and_swapped_rows() {
     let (width, height) = (37_u32, 3_u32);
@@ -101,9 +116,149 @@ fn capture_read_back_unpacks_padded_and_swapped_rows() {
 #[test]
 fn renderer_implements_debug() {
     fn debug<T: std::fmt::Debug>() {}
+    fn clone<T: Clone>() {}
+    #[cfg(feature = "surface")]
     debug::<Renderer>();
+    debug::<SceneShared>();
+    debug::<SceneRenderer>();
+    debug::<TargetSpec>();
+    debug::<TargetLoad>();
+    debug::<EncodedFrame>();
+    clone::<SceneShared>();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        fn send_sync<T: Send + Sync>() {}
+        send_sync::<SceneShared>();
+        send_sync::<SceneRenderer>();
+        #[cfg(feature = "surface")]
+        send_sync::<Renderer>();
+        send_sync::<TargetSpec>();
+        send_sync::<TargetLoad>();
+        send_sync::<EncodedFrame>();
+    }
 }
 
+#[test]
+fn scene_shared_accepts_only_8bit_srgb_target_formats() {
+    assert_eq!(
+        validate_target_format(wgpu::TextureFormat::Rgba8UnormSrgb),
+        Ok(())
+    );
+    assert_eq!(
+        validate_target_format(wgpu::TextureFormat::Bgra8UnormSrgb),
+        Ok(())
+    );
+    for unsupported in [
+        wgpu::TextureFormat::Rgba8Unorm,
+        wgpu::TextureFormat::Bgra8Unorm,
+        wgpu::TextureFormat::Rgba16Float,
+        wgpu::TextureFormat::Rgb10a2Unorm,
+        wgpu::TextureFormat::Depth24Plus,
+        wgpu::TextureFormat::R8Unorm,
+    ] {
+        assert!(
+            matches!(
+                validate_target_format(unsupported),
+                Err(RenderError::UnsupportedGraphics(_))
+            ),
+            "{unsupported:?} should be rejected"
+        );
+    }
+}
+
+#[test]
+fn scene_shared_rejects_devices_below_minimum_limits() {
+    assert_eq!(validate_device_limits(&wgpu::Limits::default()), Ok(()));
+    assert!(matches!(
+        validate_device_limits(&wgpu::Limits::downlevel_webgl2_defaults()),
+        Err(RenderError::UnsupportedGraphics(_))
+    ));
+    let checks: [fn(&mut wgpu::Limits); 10] = [
+        |l| l.max_texture_dimension_2d = strokes::PAGE_SIDE - 1,
+        |l| l.max_bind_groups = 1,
+        |l| l.max_bindings_per_bind_group = 2,
+        |l| l.max_dynamic_uniform_buffers_per_pipeline_layout = 0,
+        |l| l.max_storage_buffers_per_shader_stage = 2,
+        |l| l.max_storage_buffers_in_vertex_stage = 1,
+        |l| l.max_storage_buffers_in_fragment_stage = 2,
+        |l| l.max_storage_buffer_binding_size = (shapes::RECORD_BYTES as u64) - 1,
+        |l| l.max_inter_stage_shader_variables = 5,
+        |l| l.max_color_attachment_bytes_per_sample = 7,
+    ];
+    for mutate in checks {
+        let mut limits = wgpu::Limits::default();
+        mutate(&mut limits);
+        assert!(matches!(
+            validate_device_limits(&limits),
+            Err(RenderError::UnsupportedGraphics(_))
+        ));
+    }
+    let at_min_bytes = wgpu::Limits {
+        max_color_attachment_bytes_per_sample: 8,
+        ..Default::default()
+    };
+    assert_eq!(validate_device_limits(&at_min_bytes), Ok(()));
+}
+
+#[test]
+fn gradient_shift_buffer_respects_device_max_buffer_size() {
+    assert_eq!(gradients::check_shift_buffer_bytes(4, 256, 1024), Ok(1024));
+    assert_eq!(
+        gradients::check_shift_buffer_bytes(5, 256, 1024),
+        Err(RenderError::Limit(crate::LimitError::GradientRecords {
+            bytes: 1280,
+            max: 1024,
+        }))
+    );
+}
+
+#[test]
+fn empty_mapping_emits_no_batches_for_fills_masks_images_or_gradient_masks() {
+    use pert_ui_runtime::{
+        Color, Component, DrawError, Element, Gradient, ImageSampling, MaskImage, Painter, Point,
+        RasterImage, Rect, RuntimeError, UpdateContext, Viewport,
+    };
+    use std::time::Duration;
+
+    struct AllCommands;
+    impl Component for AllCommands {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+            let rect = Rect::new(0.0, 0.0, 20.0, 20.0)?;
+            let mask = MaskImage::new(2, 2, vec![255; 4])?;
+            let image = RasterImage::from_srgba8(2, 2, vec![255; 16])?;
+            let gradient = Gradient::linear(
+                Point::new(0.0, 0.0)?,
+                Point::new(10.0, 0.0)?,
+                [(0.0, Color::ACCENT), (1.0, Color::SURFACE)],
+            )?;
+            painter.fill_rect(rect, Color::ACCENT);
+            painter.draw_mask(&mask, rect, Color::ACCENT);
+            painter.draw_mask(&mask, rect, gradient);
+            painter.draw_image(&image, rect, ImageSampling::Linear);
+            Ok(())
+        }
+    }
+
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(100.0, 100.0, 1.0).unwrap())
+        .unwrap();
+    ui.mount_tree(Element::new("all", AllCommands)).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let scene = ui.paint().unwrap();
+    assert!(!scene.commands().is_empty());
+
+    let encoded = retained::RetainedGeometry::default()
+        .prepare_for(&scene, None, u64::MAX)
+        .unwrap();
+    assert!(encoded.batches.is_empty());
+    assert!(encoded.bytes.is_empty());
+    assert!(encoded.layer_passes.is_empty());
+}
+
+#[cfg(feature = "surface")]
 #[test]
 fn surface_alpha_prefers_opaque_and_rejects_undefined_policies() {
     use wgpu::CompositeAlphaMode::{Auto, Inherit, Opaque, PostMultiplied, PreMultiplied};
@@ -117,71 +272,98 @@ fn surface_alpha_prefers_opaque_and_rejects_undefined_policies() {
     }
 }
 
+#[cfg(feature = "surface")]
 #[test]
 fn destination_clear_respects_compositor_alpha_and_capture_color() {
+    use crate::backend31::imp::scene_renderer::root_pass_plan;
+    let full = TargetSpec::full(pert_ui_scene::PhysicalExtent::new(32, 32));
     let color = Color::from_linear(0.25, 0.5, 1.0, 0.5).expect("valid color");
     assert_eq!(
-        Destination::Opaque.clear(color),
-        wgpu::Color {
+        root_pass_plan(full, color, Destination::Opaque.target_load())
+            .expect("visible")
+            .load_op,
+        wgpu::LoadOp::Clear(wgpu::Color {
             r: 0.25,
             g: 0.5,
             b: 1.0,
             a: 1.0
-        }
+        })
     );
     assert_eq!(
-        Destination::Premultiplied.clear(color),
-        wgpu::Color {
+        root_pass_plan(full, color, Destination::Premultiplied.target_load())
+            .expect("visible")
+            .load_op,
+        wgpu::LoadOp::Clear(wgpu::Color {
             r: 0.125,
             g: 0.25,
             b: 0.5,
             a: 0.5
-        }
+        })
     );
     assert_eq!(
-        Destination::Premultiplied
-            .clear(Color::from_linear(1.0, 1.0, 1.0, 0.0).expect("valid color")),
-        wgpu::Color::TRANSPARENT
+        root_pass_plan(
+            full,
+            Color::from_linear(1.0, 1.0, 1.0, 0.0).expect("valid color"),
+            Destination::Premultiplied.target_load(),
+        )
+        .expect("visible")
+        .load_op,
+        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
     );
 }
 use pert_ui_runtime::{Component, DrawError, Painter, Rect, RuntimeError, UpdateContext, Viewport};
 
+#[cfg(feature = "surface")]
+#[test]
+#[ignore = "requires a native desktop session and hardware GPU adapter"]
+fn native_scene_renderer_sub_viewport_and_shared_targets() -> Result<(), Box<dyn std::error::Error>>
+{
+    native_smoke::scene_renderer_sub_viewport_and_shared_targets()
+}
+
+#[cfg(feature = "surface")]
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn native_gpu_pixel_readback() -> Result<(), Box<dyn std::error::Error>> {
     native_smoke::pixel_readback()
 }
 
+#[cfg(feature = "surface")]
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn native_damage_area_probe() -> Result<(), Box<dyn std::error::Error>> {
     native_smoke::damage_area_probe()
 }
 
+#[cfg(feature = "surface")]
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn native_pass_timing_probe() -> Result<(), Box<dyn std::error::Error>> {
     pass_timing_probe::pass_timing_probe()
 }
 
+#[cfg(feature = "surface")]
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn native_realtime_workload_probe() -> Result<(), Box<dyn std::error::Error>> {
     realtime_probe::realtime_workload_probe()
 }
 
+#[cfg(feature = "surface")]
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn native_cpu_gpu_parity() -> Result<(), Box<dyn std::error::Error>> {
     cpu_parity::cpu_gpu_parity()
 }
 
+#[cfg(feature = "surface")]
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn native_text_rendering_probe() -> Result<(), Box<dyn std::error::Error>> {
     cpu_parity::text_rendering_probe()
 }
 
+#[cfg(feature = "surface")]
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn native_zero_size_surface_is_unconfigured() -> Result<(), Box<dyn std::error::Error>> {
@@ -307,7 +489,7 @@ fn clipped_vertices_are_finite_and_follow_viewport_coordinates()
     ui.mount_tree(Element::new("huge", Huge))?;
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.25)?)?;
     ui.flush(std::time::Duration::ZERO)?;
-    let bytes = vertices(&ui.paint()?)?;
+    let bytes = geometry(&ui.paint()?.rasterized()?)?.0;
     assert_eq!(bytes.len(), 6 * 32);
     for vertex in bytes.as_chunks::<32>().0 {
         for component in vertex[..8].as_chunks::<4>().0 {

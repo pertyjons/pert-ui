@@ -9,7 +9,7 @@ mod runs;
 mod sampling;
 mod srgb;
 
-pub use renderer::{CpuRenderError, CpuRenderer};
+pub use renderer::{CpuRenderError, CpuRenderer, ExternalTextureResolver, ExternalTextureSnapshot};
 
 #[cfg(test)]
 mod tests;

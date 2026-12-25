@@ -27,6 +27,8 @@ impl Runtime {
                 let local = entry.node.window_to_local(point)?;
                 let hits = if foreground {
                     entry.component.hit_test_foreground(local)
+                } else if entry.pass_through {
+                    false
                 } else {
                     entry.component.hit_test(local)
                 };
@@ -35,6 +37,30 @@ impl Runtime {
                 }
                 Some(serial)
             })
+    }
+
+    // Documented on `crate::host::HostIntegration::pointer_hits_ui`.
+    #[must_use]
+    pub(crate) fn pointer_hits_ui(&self, point: crate::Point) -> bool {
+        self.pointer_hit(point).is_some()
+    }
+
+    // Documented on `crate::host::HostIntegration::interaction_state`.
+    #[must_use]
+    pub(crate) fn interaction_state(&self) -> crate::InteractionState {
+        let previous = self.shared.phase.replace(Phase::Inspect);
+        let _guard = InspectionGuard {
+            shared: self.shared.clone(),
+            previous,
+        };
+        crate::InteractionState {
+            pointer_captured: self.window.shared.capture.get().is_some(),
+            pointer_buttons_claimed: !self.window.claimed_buttons.is_empty(),
+            dragging: self.drag_in_window(),
+            modal_scope: self.modal_scope(),
+            focused: self.window.focus.is_some(),
+            text_input_active: self.has_text_input_focus(),
+        }
     }
     // Documented on `crate::host::HostIntegration::cursor_icon`.
     pub(crate) fn cursor_icon(&self) -> crate::CursorIcon {
@@ -381,6 +407,15 @@ impl Runtime {
     /// A previous recipient's focus-loss error is returned after delivering the
     /// press to its new target, without canceling that target's successful capture.
     pub fn pointer_input(&mut self, event: PointerEvent) -> Result<InputOutcome, RuntimeError> {
+        self.host_dispatch_pointer(event)
+            .map(|dispatch| dispatch.outcome)
+    }
+
+    // Documented on `crate::host::HostIntegration::dispatch_pointer`.
+    pub(crate) fn host_dispatch_pointer(
+        &mut self,
+        event: PointerEvent,
+    ) -> Result<crate::PointerDispatch, RuntimeError> {
         let operation = match event.kind() {
             PointerKind::Move => crate::ProfileOperation::PointerMove,
             PointerKind::Press(_) | PointerKind::Release(_) => {
@@ -397,7 +432,7 @@ impl Runtime {
         let terminal = matches!(event.kind(), PointerKind::Release(button)
             if self.window.buttons.contains(&button) && self.window.buttons.len() == 1);
         if self.drag_in_window() {
-            let outcome = self.drag_pointer(event)?;
+            let dispatch = self.drag_pointer(event)?;
             // A notification a participant requested fails the session as the
             // participant's own error would.
             if let Err(error) = self.deliver_input_notifications() {
@@ -406,7 +441,7 @@ impl Runtime {
                 }
                 return Err(error);
             }
-            return Ok(outcome);
+            return Ok(dispatch);
         }
         let owner = self.window.shared.capture.get();
         if let Some(serial) = owner
@@ -421,12 +456,20 @@ impl Runtime {
         // A source that called `start_drag` in this dispatch: adopt its session
         // now, so the very next transition is already routed as a drag.
         let result = match (result, self.service_drag()) {
-            (Ok(result), Ok(())) => Ok(result),
+            (Ok(mut dispatch), Ok(())) => {
+                if self.drag_in_window() {
+                    dispatch.claimed_by_ui = true;
+                    if let PointerKind::Press(button) = event.kind() {
+                        self.window.claimed_buttons.insert(button);
+                    }
+                }
+                Ok(dispatch)
+            }
             (Err(error), _) | (Ok(_), Err(error)) => Err(error),
         };
         // A notification the event requested fails like the event itself.
         let result =
-            result.and_then(|outcome| self.deliver_input_notifications().map(|()| outcome));
+            result.and_then(|dispatch| self.deliver_input_notifications().map(|()| dispatch));
         if result.is_err()
             && notifications.cancel_on_error(terminal)
             && let Some(serial) = self.window.shared.capture.get().or(owner)
@@ -449,7 +492,10 @@ impl Runtime {
         }
         result
     }
-    fn pointer_transition(&mut self, event: PointerEvent) -> Result<InputOutcome, RuntimeError> {
+    fn pointer_transition(
+        &mut self,
+        event: PointerEvent,
+    ) -> Result<crate::PointerDispatch, RuntimeError> {
         // Preserve capture ownership until pending zoom/density cancellation,
         // including the last release of a nonfocusable captured component.
         let geometry = if self.geometry_pending() {
@@ -457,12 +503,14 @@ impl Runtime {
         } else {
             Ok(())
         };
+        let mut released_claimed = false;
         match event.kind() {
             PointerKind::Press(button) => {
                 self.window.buttons.insert(button);
             }
             PointerKind::Release(button) => {
                 self.window.buttons.remove(&button);
+                released_claimed = self.window.claimed_buttons.remove(&button);
             }
             _ => {}
         }
@@ -474,22 +522,32 @@ impl Runtime {
         // Physical release bookkeeping also survives failed layout/hover callbacks.
         if self.window.buttons.is_empty() {
             self.window.shared.capture.set(None);
+            self.window.claimed_buttons.clear();
         }
         if let PointerKind::Release(button) = event.kind()
             && self.window.dismissed_buttons.remove(&button)
         {
-            return geometry.map(|_| InputOutcome::Handled);
+            return geometry.map(|_| crate::PointerDispatch {
+                outcome: InputOutcome::Handled,
+                claimed_by_ui: true,
+            });
         }
         geometry?;
         self.prepare_input(false)?;
         if self.surface_pointer(event)? {
+            if let PointerKind::Press(button) = event.kind() {
+                self.window.claimed_buttons.insert(button);
+            }
             // A press an interactive surface consumed still hides help.
             let hit = (!event.is_outside())
                 .then(|| self.pointer_hit(event.position()))
                 .flatten();
             let help_errors = self.help_press(event, hit);
             self.window.help_errors.extend(help_errors);
-            return Ok(InputOutcome::Handled);
+            return Ok(crate::PointerDispatch {
+                outcome: InputOutcome::Handled,
+                claimed_by_ui: true,
+            });
         }
         if self.window.shared.layout_pending.get() {
             self.flush(self.shared.now.get())?;
@@ -522,7 +580,7 @@ impl Runtime {
         if let Some(old) = old
             && Some(old.0.serial) != hit
         {
-            self.dispatch_pointer(
+            self.deliver_pointer_to(
                 old.0.serial,
                 PointerEvent::new(event.position(), PointerKind::Leave),
             )?;
@@ -540,6 +598,16 @@ impl Runtime {
                 .filter(|serial| self.entries.contains_key(serial))
         };
         let target = captured.or(hit);
+        let modal_blocks_before = !event.is_outside() && self.modal_blocks_at(event.position());
+        let press_claimed = matches!(event.kind(), PointerKind::Press(_))
+            && (target.is_some() || modal_blocks_before);
+        if let PointerKind::Press(button) = event.kind()
+            && press_claimed
+        {
+            // Latch ownership before callbacks run so a failing press callback
+            // does not surrender later moves and the matching release to the host.
+            self.window.claimed_buttons.insert(button);
+        }
         let result = if let Some(serial) = target {
             if matches!(event.kind(), PointerKind::Press(_))
                 && self.window.shared.capture.get().is_none()
@@ -610,7 +678,7 @@ impl Runtime {
                 && self.shared.computations.borrow().is_empty();
             #[cfg(debug_assertions)]
             self.flush_state.refresh_handler.set(None);
-            let outcome = self.dispatch_pointer(serial, event);
+            let outcome = self.deliver_pointer_to(serial, event);
             #[cfg(debug_assertions)]
             if settled
                 && (!self.window.shared.pending.borrow().is_empty()
@@ -632,11 +700,47 @@ impl Runtime {
         };
         if self.window.buttons.is_empty() {
             self.window.shared.capture.set(None);
+            self.window.claimed_buttons.clear();
         }
-        result
+        let outcome = result?;
+        let modal_blocks = !event.is_outside() && self.modal_blocks_at(event.position());
+        let has_capture = captured.is_some() || self.window.shared.capture.get().is_some();
+        let claimed_by_ui = match event.kind() {
+            PointerKind::Press(button) => {
+                let claimed = press_claimed || outcome == InputOutcome::Handled || modal_blocks;
+                if claimed {
+                    self.window.claimed_buttons.insert(button);
+                }
+                claimed
+            }
+            PointerKind::Release(_) => released_claimed,
+            PointerKind::Move => {
+                if self.window.buttons.is_empty() {
+                    outcome == InputOutcome::Handled || has_capture || hit.is_some() || modal_blocks
+                } else {
+                    !self.window.claimed_buttons.is_empty() || has_capture
+                }
+            }
+            PointerKind::Scroll(_) | PointerKind::Pinch(_) => {
+                outcome == InputOutcome::Handled
+                    || !self.window.claimed_buttons.is_empty()
+                    || has_capture
+                    || hit.is_some()
+                    || modal_blocks
+            }
+            PointerKind::Leave => {
+                outcome == InputOutcome::Handled
+                    || !self.window.claimed_buttons.is_empty()
+                    || has_capture
+            }
+        };
+        Ok(crate::PointerDispatch {
+            outcome,
+            claimed_by_ui,
+        })
     }
 
-    pub(super) fn dispatch_pointer(
+    pub(super) fn deliver_pointer_to(
         &mut self,
         mut serial: u64,
         event: PointerEvent,

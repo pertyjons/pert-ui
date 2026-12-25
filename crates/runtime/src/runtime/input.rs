@@ -364,6 +364,18 @@ impl Runtime {
         self.shared.clipboard_write(text)
     }
 
+    /// Whether the focused component in this window currently has an active
+    /// text-input / IME session, even when its caret is clipped out of sight.
+    pub(crate) fn has_text_input_focus(&self) -> bool {
+        let Some(id) = self.window.focus.as_ref() else {
+            return false;
+        };
+        let Some(entry) = self.entries.get(&id.0.serial) else {
+            return false;
+        };
+        id.0.visible.get() && entry.component.text_input_state().is_some()
+    }
+
     // Documented on `crate::host::HostIntegration::text_input_state`.
     pub(crate) fn text_input_state(&self) -> Option<(WidgetId, crate::TextInputState)> {
         let id = self.window.focus.as_ref()?;
@@ -521,6 +533,7 @@ impl Runtime {
         self.shared.modifiers.set(crate::Modifiers::default());
         self.window.buttons.clear();
         self.window.dismissed_buttons.clear();
+        self.window.claimed_buttons.clear();
         self.window.shared.held_buttons.set(0);
         self.window.shared.requested_focus.borrow_mut().take();
         self.window.restore_focus = false;

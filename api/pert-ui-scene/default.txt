@@ -75,6 +75,14 @@ impl core::marker::UnsafeUnpin for pert_ui_scene::CornerPosition
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::CornerPosition
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::CornerPosition
 #[non_exhaustive] pub enum pert_ui_scene::DrawCommand
+#[non_exhaustive] pub pert_ui_scene::DrawCommand::DrawExternalTexture
+pub pert_ui_scene::DrawCommand::DrawExternalTexture::alpha: pert_ui_scene::ExternalTextureAlpha
+pub pert_ui_scene::DrawCommand::DrawExternalTexture::clip: core::option::Option<pert_ui_scene::Rect>
+pub pert_ui_scene::DrawCommand::DrawExternalTexture::rect: pert_ui_scene::Rect
+pub pert_ui_scene::DrawCommand::DrawExternalTexture::sampling: pert_ui_scene::ImageSampling
+pub pert_ui_scene::DrawCommand::DrawExternalTexture::texture: pert_ui_scene::ExternalTextureId
+pub pert_ui_scene::DrawCommand::DrawExternalTexture::tint: pert_ui_scene::Color
+pub pert_ui_scene::DrawCommand::DrawExternalTexture::turn: pert_ui_scene::QuarterTurn
 pub pert_ui_scene::DrawCommand::DrawImage
 pub pert_ui_scene::DrawCommand::DrawImage::clip: core::option::Option<pert_ui_scene::Rect>
 pub pert_ui_scene::DrawCommand::DrawImage::image: pert_ui_scene::ImageId
@@ -114,6 +122,7 @@ pub pert_ui_scene::DrawCommand::PushLayer::bounds: pert_ui_scene::Rect
 pub pert_ui_scene::DrawCommand::PushLayer::clip: core::option::Option<pert_ui_scene::LayerClip>
 pub pert_ui_scene::DrawCommand::PushLayer::opacity: pert_ui_scene::Opacity
 impl pert_ui_scene::DrawCommand
+pub const fn pert_ui_scene::DrawCommand::draw_external_texture(pert_ui_scene::Rect, pert_ui_scene::ExternalTextureId, pert_ui_scene::ImageSampling, pert_ui_scene::QuarterTurn, pert_ui_scene::ExternalTextureAlpha, pert_ui_scene::Color, core::option::Option<pert_ui_scene::Rect>) -> Self
 pub const fn pert_ui_scene::DrawCommand::draw_shadow(pert_ui_scene::ShadowCaster, pert_ui_scene::Shadow, pert_ui_scene::Color, core::option::Option<pert_ui_scene::Rect>) -> Self
 pub const fn pert_ui_scene::DrawCommand::draw_shape(pert_ui_scene::ShapeGeometry, core::option::Option<pert_ui_scene::RecordedPaint>, core::option::Option<pert_ui_scene::Border>, core::option::Option<pert_ui_scene::Rect>) -> Self
 pub const fn pert_ui_scene::DrawCommand::push_layer(pert_ui_scene::Rect, core::option::Option<pert_ui_scene::LayerClip>, pert_ui_scene::Opacity) -> Self
@@ -133,6 +142,30 @@ impl core::marker::Unpin for pert_ui_scene::DrawCommand
 impl core::marker::UnsafeUnpin for pert_ui_scene::DrawCommand
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::DrawCommand
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::DrawCommand
+#[non_exhaustive] pub enum pert_ui_scene::ExternalTextureAlpha
+pub pert_ui_scene::ExternalTextureAlpha::Opaque
+pub pert_ui_scene::ExternalTextureAlpha::Premultiplied
+impl core::clone::Clone for pert_ui_scene::ExternalTextureAlpha
+pub fn pert_ui_scene::ExternalTextureAlpha::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::ExternalTextureAlpha
+impl core::cmp::PartialEq for pert_ui_scene::ExternalTextureAlpha
+pub fn pert_ui_scene::ExternalTextureAlpha::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::ExternalTextureAlpha
+pub fn pert_ui_scene::ExternalTextureAlpha::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::ExternalTextureAlpha
+pub fn pert_ui_scene::ExternalTextureAlpha::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::ExternalTextureAlpha
+pub fn pert_ui_scene::ExternalTextureAlpha::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::ExternalTextureAlpha
+impl core::marker::StructuralPartialEq for pert_ui_scene::ExternalTextureAlpha
+impl core::marker::Forget for pert_ui_scene::ExternalTextureAlpha
+impl core::marker::Freeze for pert_ui_scene::ExternalTextureAlpha
+impl core::marker::Send for pert_ui_scene::ExternalTextureAlpha
+impl core::marker::Sync for pert_ui_scene::ExternalTextureAlpha
+impl core::marker::Unpin for pert_ui_scene::ExternalTextureAlpha
+impl core::marker::UnsafeUnpin for pert_ui_scene::ExternalTextureAlpha
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ExternalTextureAlpha
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ExternalTextureAlpha
 pub enum pert_ui_scene::FillRule
 pub pert_ui_scene::FillRule::EvenOdd
 pub pert_ui_scene::FillRule::NonZero
@@ -795,6 +828,7 @@ pub pert_ui_scene::SceneError::MissingVector(pert_ui_scene::VectorId)
 pub pert_ui_scene::SceneError::Path(pert_ui_scene::PathError)
 pub pert_ui_scene::SceneError::Stroke(pert_ui_scene::StrokePrepareError)
 pub pert_ui_scene::SceneError::TooComplex
+pub pert_ui_scene::SceneError::UnresolvedExternalTexture(pert_ui_scene::ExternalTextureId)
 impl core::clone::Clone for pert_ui_scene::SceneError
 pub fn pert_ui_scene::SceneError::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_scene::SceneError
@@ -1205,6 +1239,41 @@ impl core::marker::Unpin for pert_ui_scene::DisplayListParts
 impl core::marker::UnsafeUnpin for pert_ui_scene::DisplayListParts
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::DisplayListParts
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::DisplayListParts
+pub struct pert_ui_scene::ExternalTextureId(_)
+impl pert_ui_scene::ExternalTextureId
+pub const fn pert_ui_scene::ExternalTextureId::from_raw(u64) -> core::option::Option<Self>
+pub const fn pert_ui_scene::ExternalTextureId::get(self) -> core::num::nonzero::NonZeroU64
+pub const fn pert_ui_scene::ExternalTextureId::new(core::num::nonzero::NonZeroU64) -> Self
+pub const fn pert_ui_scene::ExternalTextureId::raw(self) -> u64
+impl core::clone::Clone for pert_ui_scene::ExternalTextureId
+pub fn pert_ui_scene::ExternalTextureId::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::ExternalTextureId
+impl core::cmp::Ord for pert_ui_scene::ExternalTextureId
+pub fn pert_ui_scene::ExternalTextureId::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_scene::ExternalTextureId
+pub fn pert_ui_scene::ExternalTextureId::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_scene::ExternalTextureId
+pub fn pert_ui_scene::ExternalTextureId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<core::num::nonzero::NonZero<u64>> for pert_ui_scene::ExternalTextureId
+pub fn pert_ui_scene::ExternalTextureId::from(core::num::nonzero::NonZeroU64) -> Self
+impl core::convert::From<pert_ui_scene::ExternalTextureId> for core::num::nonzero::NonZeroU64
+pub fn core::num::nonzero::NonZeroU64::from(pert_ui_scene::ExternalTextureId) -> Self
+impl core::convert::From<pert_ui_scene::ExternalTextureId> for u64
+pub fn u64::from(pert_ui_scene::ExternalTextureId) -> Self
+impl core::fmt::Debug for pert_ui_scene::ExternalTextureId
+pub fn pert_ui_scene::ExternalTextureId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::ExternalTextureId
+pub fn pert_ui_scene::ExternalTextureId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::ExternalTextureId
+impl core::marker::StructuralPartialEq for pert_ui_scene::ExternalTextureId
+impl core::marker::Forget for pert_ui_scene::ExternalTextureId
+impl core::marker::Freeze for pert_ui_scene::ExternalTextureId
+impl core::marker::Send for pert_ui_scene::ExternalTextureId
+impl core::marker::Sync for pert_ui_scene::ExternalTextureId
+impl core::marker::Unpin for pert_ui_scene::ExternalTextureId
+impl core::marker::UnsafeUnpin for pert_ui_scene::ExternalTextureId
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ExternalTextureId
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ExternalTextureId
 pub struct pert_ui_scene::FrameImage
 impl pert_ui_scene::FrameImage
 pub const pert_ui_scene::FrameImage::MAX_BYTES: usize

@@ -1,8 +1,8 @@
 //! Scene errors and the renderer-to-host capture contract.
 
 use crate::{
-    DisplayList, FrameImage, GeometryError, GradientError, GradientId, ImageId, LimitError, MaskId,
-    PathError, ShapePrepareError, StrokePrepareError, VectorId,
+    DisplayList, ExternalTextureId, FrameImage, GeometryError, GradientError, GradientId, ImageId,
+    LimitError, MaskId, PathError, ShapePrepareError, StrokePrepareError, VectorId,
 };
 
 /// Invalid scene data, missing resource reference, or vector/stroke/layer
@@ -53,6 +53,11 @@ pub enum SceneError {
     /// message names the ID's index.
     #[error("a command refers to image {} missing from its scene", .0.index())]
     MissingImage(ImageId),
+    /// A [`DrawCommand::DrawExternalTexture`](crate::DrawCommand::DrawExternalTexture)
+    /// command refers to a host-owned external texture that is not registered
+    /// with (or could not be resolved by) the renderer.
+    #[error("external texture {} is not registered with the renderer", .0.raw())]
+    UnresolvedExternalTexture(ExternalTextureId),
     /// Gradient resource is absent from the owning scene.
     #[error("missing gradient resource {0:?}")]
     MissingGradient(GradientId),

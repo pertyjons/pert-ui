@@ -1,7 +1,7 @@
 //! Native GPU smoke checks: pixel read-back from a real hardware surface.
 //! Test evidence only, not a screenshot API; run through `pert-ui-native-checks`.
 use super::*;
-use crate::{Frame, Notice, pipelines::PassState, renderer::acquired};
+use crate::{Frame, Notice, backend31::imp::pipelines::PassState, renderer::acquired};
 use pert_ui_runtime::Element;
 use pert_ui_runtime::{
     Component, DrawError, Painter, Rect, Runtime, RuntimeError, UpdateContext, Viewport,
@@ -79,7 +79,7 @@ impl Renderer {
             (0, Color::BACKGROUND, false),
             (1, Color::TEXT, false),
         ] {
-            let before = self.vertices.clone();
+            let before = self.scene_renderer.vertices.clone();
             let mut ui = crate::noto_runtime();
             ui.set_viewport(
                 pert_ui_runtime::Viewport::new(64.0, 64.0, 1.0)
@@ -94,7 +94,7 @@ impl Renderer {
                 ui.paint()
                     .map_err(|e| RenderError::Graphics(e.to_string()))?,
             )?;
-            if (before != self.vertices) != grows {
+            if (before != self.scene_renderer.vertices) != grows {
                 return Err(RenderError::Graphics(
                     "smoke: unexpected vertex buffer allocation".into(),
                 ));
@@ -274,7 +274,7 @@ impl Renderer {
             ui.flush(Duration::ZERO)?;
             no_overlap(&ui)?;
             self.prepare_readback(ui.paint()?)?;
-            let buffer = self.vertices.clone();
+            let buffer = self.scene_renderer.vertices.clone();
             let mut update_time = Duration::ZERO;
             let mut compose_time = Duration::ZERO;
             let mut upload_time = Duration::ZERO;
@@ -291,7 +291,7 @@ impl Renderer {
                 // Submit queued writes; timing does not wait for GPU completion.
                 self.queue.submit([]);
                 upload_time += start.elapsed();
-                assert_eq!(self.vertices, buffer);
+                assert_eq!(self.scene_renderer.vertices, buffer);
             }
             assert_eq!(paints.get(), 1000);
             assert_eq!(updates.get(), 1000);
@@ -676,14 +676,19 @@ impl Renderer {
     }
 
     pub(super) fn submit_probe_pass(
-        &self,
+        &mut self,
         view: &wgpu::TextureView,
         damage: Option<[u32; 4]>,
     ) -> Result<std::time::Duration, RenderError> {
         let start = std::time::Instant::now();
         let encoder = self.encode_probe_pass(view, damage)?;
         let submission = self.queue.submit([encoder.finish()]);
-        self.atlas.mark_drawn(&self.encoded.strokes);
+        if submission.is_none() {
+            return Err(RenderError::Graphics(
+                "damage probe submission failed validation".into(),
+            ));
+        }
+        self.scene_renderer.mark_current_submitted();
         self.device
             .poll(wgpu::PollType::Wait {
                 submission_index: submission,
@@ -700,8 +705,11 @@ impl Renderer {
     ) -> Result<wgpu::CommandEncoder, RenderError> {
         let encoder = if let Some([x, y, width, height]) = damage {
             let mut encoder = self.device.create_command_encoder(&Default::default());
-            self.atlas
-                .encode(&mut encoder, &self.pipelines.strokes, &self.encoded.strokes)?;
+            self.scene_renderer.atlas.encode(
+                &mut encoder,
+                &self.scene_renderer.pipelines.strokes,
+                &self.scene_renderer.encoded.strokes,
+            )?;
             {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("damage probe scissored scene"),
@@ -717,23 +725,24 @@ impl Renderer {
                     ..Default::default()
                 });
                 pass.set_scissor_rect(x, y, width, height);
-                if let Some(vertices) = &self.vertices {
+                if let Some(vertices) = &self.scene_renderer.vertices {
                     pass.set_vertex_buffer(0, vertices.slice(..));
                 }
                 let mut state = PassState::default();
-                for batch in &self.encoded.batches {
-                    self.draw_batch(&mut pass, &mut state, batch, 0)?;
+                for batch in &self.scene_renderer.encoded.batches {
+                    self.scene_renderer
+                        .draw_batch(&mut pass, &mut state, batch, 0)?;
                 }
             }
             encoder
         } else {
-            self.encode(view, Destination::Premultiplied)?
+            self.encode(view, Destination::Premultiplied)?.0
         };
         Ok(encoder)
     }
 
     fn probe_surface_pass(
-        &self,
+        &mut self,
         candidate: Option<(&wgpu::Texture, &wgpu::TextureView, [u32; 4])>,
         window: &Window,
     ) -> Result<(std::time::Duration, std::time::Duration), RenderError> {
@@ -756,6 +765,7 @@ impl Renderer {
                 &frame.texture.create_view(&Default::default()),
                 self.presentation_destination(),
             )?
+            .0
         };
         // This experimental copy-to-surface candidate is presentation-correct
         // for opaque backgrounds. A translucent premultiplied offscreen target
@@ -783,7 +793,12 @@ impl Renderer {
             );
         }
         let submission = self.queue.submit([encoder.finish()]);
-        self.atlas.mark_drawn(&self.encoded.strokes);
+        if submission.is_none() {
+            return Err(RenderError::Graphics(
+                "surface probe submission failed validation".into(),
+            ));
+        }
+        self.scene_renderer.mark_current_submitted();
         self.device
             .poll(wgpu::PollType::Wait {
                 submission_index: submission,
@@ -825,10 +840,12 @@ impl Renderer {
             },
         );
         let vertices = self
+            .scene_renderer
             .vertices
             .as_ref()
             .ok_or_else(|| RenderError::Graphics("damage probe has no vertex buffer".into()))?;
         let batch = self
+            .scene_renderer
             .encoded
             .batches
             .last()
@@ -853,7 +870,7 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_vertex_buffer(0, vertices.slice(..));
-            pass.set_pipeline(&self.pipelines.fill);
+            pass.set_pipeline(&self.scene_renderer.pipelines.fill);
             pass.draw(batch.range.end - 6..batch.range.end, 0..1);
         }
         let submission = self.queue.submit([encoder.finish()]);
@@ -1092,7 +1109,7 @@ impl Renderer {
             );
             let background = scene.background();
             self.prepare_readback(scene)?;
-            assert_eq!(self.pipelines.images.live_uploads(), 1);
+            assert_eq!(self.scene_renderer.bound_images.live_uploads(), 1);
             let orange = Color::from_linear(
                 srgb_to_linear(230),
                 srgb_to_linear(120),
@@ -1280,10 +1297,10 @@ impl Renderer {
 
     // Native smoke only: render the retained scene into a tiny GPU attachment and
     // read its center pixel. This is test evidence, not a screenshot API.
-    pub(crate) fn verify_center_pixel(&self, expected_color: Color) -> Result<(), RenderError> {
+    pub(crate) fn verify_center_pixel(&mut self, expected_color: Color) -> Result<(), RenderError> {
         self.verify_pixel(4, 4, expected_color)
     }
-    fn verify_pixel(&self, x: u32, y: u32, expected_color: Color) -> Result<(), RenderError> {
+    fn verify_pixel(&mut self, x: u32, y: u32, expected_color: Color) -> Result<(), RenderError> {
         let rgba = self.read_pixel(x, y)?;
         let expected = expected_color.channels().map(|v| {
             if v <= 0.0031308 {
@@ -1320,7 +1337,7 @@ impl Renderer {
         prepared
     }
 
-    fn read_pixel(&self, x: u32, y: u32) -> Result<[u8; 4], RenderError> {
+    fn read_pixel(&mut self, x: u32, y: u32) -> Result<[u8; 4], RenderError> {
         use std::time::Duration;
         let image = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("smoke attachment"),
@@ -1344,7 +1361,7 @@ impl Renderer {
             mapped_at_creation: false,
         });
         let view = image.create_view(&Default::default());
-        let mut encoder = self.encode(&view, Destination::Premultiplied)?;
+        let (mut encoder, encoded) = self.encode(&view, Destination::Premultiplied)?;
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &image,
@@ -1366,8 +1383,13 @@ impl Renderer {
                 depth_or_array_layers: 1,
             },
         );
-        self.queue.submit([encoder.finish()]);
-        self.atlas.mark_drawn(&self.encoded.strokes);
+        let submission = self.queue.submit([encoder.finish()]);
+        if submission.is_none() {
+            return Err(RenderError::Graphics(
+                "smoke readback submission failed validation".into(),
+            ));
+        }
+        self.scene_renderer.mark_submitted(encoded);
         let (send, receive) = std::sync::mpsc::sync_channel(1);
         buffer
             .slice(..)
@@ -1473,6 +1495,7 @@ impl ApplicationHandler<Notice> for Harness {
             match renderer.render(self.scene.clone(), || window.pre_present_notify()) {
                 Ok(Frame::Presented) => {
                     self.error = (|| {
+                        renderer.prepare_readback(self.scene.clone())?;
                         renderer.verify_center_pixel(Color::ACCENT)?;
                         renderer.verify_translucent_capture()?;
                         renderer.verify_vertex_reuse()?;
@@ -1493,9 +1516,7 @@ impl ApplicationHandler<Notice> for Harness {
                             .paint()
                             .map_err(|e| RenderError::Graphics(e.to_string()))?;
                         let expected = light.background();
-                        renderer.scene = Some(light);
-                        renderer.vertices = None;
-                        renderer.encoded.batches.clear();
+                        renderer.prepare_readback(light)?;
                         renderer.verify_center_pixel(expected)?;
                         struct CutTab;
                         impl Component for CutTab {
@@ -1588,6 +1609,7 @@ impl ApplicationHandler<Notice> for Harness {
                         presented(
                             renderer.render(self.scene.clone(), || window.pre_present_notify())?,
                         )?;
+                        renderer.prepare_readback(self.scene.clone())?;
                         renderer.verify_center_pixel(Color::ACCENT)
                     })()
                     .err();
@@ -1760,4 +1782,214 @@ pub(super) fn zero_size() -> Result<(), Box<dyn std::error::Error>> {
         Some(error) => Err(error),
         None => Ok(()),
     }
+}
+
+/// Hardware readback check for embedded `SceneShared` + `SceneRenderer`:
+/// two renderers sharing one device before a single submit, positive & negative
+/// sub-viewport offsets compared against full render, sentinel pixels outside
+/// sub-viewports preserved across `Load` / `ClearOpaque` / `ClearPremultiplied`,
+/// failed `prepare` -> `NotPrepared` leaving encoder untouched, and crossed
+/// `EncodedFrame` token rejection.
+pub(super) fn scene_renderer_sub_viewport_and_shared_targets()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{SceneRenderer, SceneShared, TargetLoad, TargetSpec};
+
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::PRIMARY,
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::LowPower,
+        compatible_surface: None,
+        force_fallback_adapter: false,
+        ..Default::default()
+    }))
+    .map_err(|e| format!("adapter request failed: {e}"))?;
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("pert-ui scene_renderer smoke"),
+        required_features: wgpu::Features::empty(),
+        required_limits: wgpu::Limits::default(),
+        ..Default::default()
+    }))
+    .map_err(|e| format!("device request failed: {e}"))?;
+
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let shared = SceneShared::new(device.clone(), [])?;
+    let mut renderer_a = SceneRenderer::new(&shared, format)?;
+    let mut renderer_b = SceneRenderer::new(&shared, format)?;
+
+    struct SubScene;
+    impl Component for SubScene {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+            painter.fill_rect(Rect::new(4.0, 4.0, 24.0, 24.0)?, Color::ACCENT);
+            Ok(())
+        }
+    }
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(32.0, 32.0, 1.0)?)?;
+    ui.mount_tree(Element::new("sub", SubScene))?;
+    ui.flush(Duration::ZERO)?;
+    let scene = Arc::new(ui.paint()?);
+
+    let make_tex = |w: u32, h: u32| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("scene_renderer smoke target"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        })
+    };
+
+    let read_rgba = |tex: &wgpu::Texture, w: u32, h: u32| -> Result<Vec<u8>, String> {
+        let padded = (w as usize * 4).div_ceil(256) * 256;
+        let buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("scene_renderer readback"),
+            size: (padded * h as usize) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut enc = device.create_command_encoder(&Default::default());
+        enc.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buf,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded as u32),
+                    rows_per_image: Some(h),
+                },
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        let sub = queue.submit([enc.finish()]);
+        if sub.is_none() {
+            return Err("readback submission failed".into());
+        }
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        device
+            .poll(wgpu::PollType::Wait {
+                submission_index: sub,
+                timeout: Some(Duration::from_secs(5)),
+            })
+            .map_err(|e| format!("poll failed: {e}"))?;
+        rx.recv_timeout(Duration::from_secs(5))
+            .map_err(|e| format!("map recv failed: {e}"))?
+            .map_err(|e| format!("map failed: {e}"))?;
+        let mapped = buf
+            .slice(..)
+            .get_mapped_range()
+            .map_err(|e| format!("map range failed: {e}"))?;
+        let mut out = Vec::with_capacity((w * h * 4) as usize);
+        for row in 0..h as usize {
+            out.extend_from_slice(&mapped[row * padded..row * padded + w as usize * 4]);
+        }
+        drop(mapped);
+        buf.unmap();
+        Ok(out)
+    };
+
+    let tex_a = make_tex(64, 64);
+    let tex_b = make_tex(64, 64);
+    let view_a = tex_a.create_view(&Default::default());
+    let view_b = tex_b.create_view(&Default::default());
+    let sentinel = wgpu::Color {
+        r: 0.0,
+        g: 0.5,
+        b: 0.25,
+        a: 1.0,
+    };
+
+    let mut test_enc = device.create_command_encoder(&Default::default());
+    if !matches!(
+        renderer_a.encode(&mut test_enc, &view_a, TargetLoad::Load),
+        Err(RenderError::NotPrepared)
+    ) {
+        return Err("fresh SceneRenderer did not return NotPrepared".into());
+    }
+
+    let target_a = TargetSpec::sub_viewport(
+        PhysicalExtent::new(64, 64),
+        PhysicalExtent::new(32, 32),
+        [16, 12],
+    );
+    let target_b = TargetSpec::sub_viewport(
+        PhysicalExtent::new(64, 64),
+        PhysicalExtent::new(32, 32),
+        [-8, -8],
+    );
+    renderer_a.prepare_arc(&queue, Arc::clone(&scene), target_a)?;
+    renderer_b.prepare_arc(&queue, Arc::clone(&scene), target_b)?;
+
+    let mut enc = device.create_command_encoder(&Default::default());
+    for view in [&view_a, &view_b] {
+        let _pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("sentinel clear"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(sentinel),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+    }
+    let token_a = renderer_a.encode(&mut enc, &view_a, TargetLoad::ClearOpaque)?;
+    let token_b = renderer_b.encode(&mut enc, &view_b, TargetLoad::Load)?;
+    let sub = queue.submit([enc.finish()]);
+    if sub.is_none() {
+        return Err("shared dual-target submission failed".into());
+    }
+    renderer_b.mark_submitted(token_a);
+    renderer_a.mark_submitted(token_a);
+    renderer_b.mark_submitted(token_b);
+
+    let pixels_a = read_rgba(&tex_a, 64, 64)?;
+    let pixels_b = read_rgba(&tex_b, 64, 64)?;
+    let px = |buf: &[u8], x: u32, y: u32| -> [u8; 4] {
+        let i = ((y * 64 + x) * 4) as usize;
+        [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]]
+    };
+    let out_a = px(&pixels_a, 2, 2);
+    let out_b = px(&pixels_b, 50, 50);
+    if out_a[0] != 0 || out_a[1] < 150 || out_b[0] != 0 || out_b[1] < 150 {
+        return Err(format!(
+            "sentinel pixels outside sub-viewport corrupted: {out_a:?} / {out_b:?}"
+        )
+        .into());
+    }
+    let accent_a = px(&pixels_a, 24, 20);
+    let accent_b = px(&pixels_b, 8, 8);
+    if accent_a != accent_b {
+        return Err(
+            format!("sub-viewport accent pixels diverged: {accent_a:?} vs {accent_b:?}").into(),
+        );
+    }
+    Ok(())
 }

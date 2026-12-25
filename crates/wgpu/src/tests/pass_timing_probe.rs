@@ -26,8 +26,8 @@
 //! and gradient shapes count as one kind although they are two pipelines,
 //! and text batches keep their order, so their mask bindings still change.
 use super::*;
-use crate::{Notice, pipelines::PassState};
-use pert_ui_scene::{DisplayList, PhysicalExtent};
+use crate::{Notice, backend31::imp::pipelines::PassState};
+use pert_ui_scene::PhysicalExtent;
 use pert_ui_widgets::{
     Button, Checkbox, ColorRole, Column, Container, Element, Label, Length, Point, Runtime,
     TextField, TextStyle, ViewScale, ViewTransform, Viewport, ZoomController, ZoomView,
@@ -79,7 +79,7 @@ impl Kind {
                 pert_ui_scene::MaskBlend::Text => Self::Text,
                 _ => Self::Mask,
             },
-            Source::Image { .. } | Source::Layer(_) => Self::Image,
+            Source::Image { .. } | Source::ExternalTexture { .. } | Source::Layer(_) => Self::Image,
         }
     }
 }
@@ -154,7 +154,7 @@ impl Renderer {
     /// Draws the prepared scene's selected batches in one pass and returns
     /// the GPU time between the pass's begin and end, in milliseconds.
     fn timed_pass(
-        &self,
+        &mut self,
         view: &wgpu::TextureView,
         timer: &Timer,
         selection: Selection,
@@ -162,12 +162,14 @@ impl Renderer {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         // The strokes' coverage has passes of its own before the scene's, as
         // in a frame; they are outside the timed pass.
-        self.atlas
-            .encode(&mut encoder, &self.pipelines.strokes, &self.encoded.strokes)?;
-        let clear = Destination::Premultiplied.clear(
-            self.scene
-                .as_ref()
-                .map_or(Color::BACKGROUND, DisplayList::background),
+        self.scene_renderer.atlas.encode(
+            &mut encoder,
+            &self.scene_renderer.pipelines.strokes,
+            &self.scene_renderer.encoded.strokes,
+        )?;
+        let clear = crate::backend31::imp::scene_renderer::clear_color(
+            self.scene_renderer.background(),
+            crate::target::ClearKind::Premultiplied,
         );
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -188,22 +190,24 @@ impl Renderer {
                 }),
                 ..Default::default()
             });
-            if let Some(vertices) = &self.vertices {
+            if let Some(vertices) = &self.scene_renderer.vertices {
                 pass.set_vertex_buffer(0, vertices.slice(..));
             }
             let mut state = PassState::default();
             if selection == Selection::Grouped {
                 for kind in Kind::ALL {
-                    for batch in &self.encoded.batches {
+                    for batch in &self.scene_renderer.encoded.batches {
                         if Kind::of(batch.source) == kind {
-                            self.draw_batch(&mut pass, &mut state, batch, 0)?;
+                            self.scene_renderer
+                                .draw_batch(&mut pass, &mut state, batch, 0)?;
                         }
                     }
                 }
             } else {
-                for batch in &self.encoded.batches {
+                for batch in &self.scene_renderer.encoded.batches {
                     if selection.draws(Kind::of(batch.source)) {
-                        self.draw_batch(&mut pass, &mut state, batch, 0)?;
+                        self.scene_renderer
+                            .draw_batch(&mut pass, &mut state, batch, 0)?;
                     }
                 }
             }
@@ -211,7 +215,10 @@ impl Renderer {
         encoder.resolve_query_set(&timer.queries, 0..2, &timer.resolved, 0);
         encoder.copy_buffer_to_buffer(&timer.resolved, 0, &timer.read, 0, Timer::BYTES);
         let submission = self.queue.submit([encoder.finish()]);
-        self.atlas.mark_drawn(&self.encoded.strokes);
+        if submission.is_none() {
+            return Err("pass timing probe submission failed validation".into());
+        }
+        self.scene_renderer.mark_current_submitted();
         let (send, receive) = std::sync::mpsc::sync_channel(1);
         timer
             .read
@@ -313,7 +320,8 @@ impl Renderer {
             let kinds: Vec<Kind> = Kind::ALL
                 .into_iter()
                 .filter(|kind| {
-                    self.encoded
+                    self.scene_renderer
+                        .encoded
                         .batches
                         .iter()
                         .any(|b| Kind::of(b.source) == *kind)
@@ -344,6 +352,7 @@ impl Renderer {
             let (all, none) = (of(Selection::All)?, of(Selection::None)?);
             let grouped = of(Selection::Grouped)?;
             let changes = self
+                .scene_renderer
                 .encoded
                 .batches
                 .windows(2)
@@ -351,10 +360,11 @@ impl Renderer {
                 .count();
             println!(
                 "Pass timing at view scale {scale}: {} batches, {changes} changes of kind; whole pass {all:.4} ms, grouped by kind {grouped:.4} ms, empty pass {none:.4} ms",
-                self.encoded.batches.len()
+                self.scene_renderer.encoded.batches.len()
             );
             for kind in kinds {
                 let batches = self
+                    .scene_renderer
                     .encoded
                     .batches
                     .iter()

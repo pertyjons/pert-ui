@@ -31,7 +31,8 @@ pub use path::{
 pub use primitives::{GeometryError, Length, Point, Rect, Size, UiZoom};
 pub use render_limits::{LimitError, ResourceKind};
 pub use resources::{
-    ImageId, ImageSampling, MaskId, MaskImage, RasterImage, srgb_decode, srgb_encode,
+    ExternalTextureAlpha, ExternalTextureId, ImageId, ImageSampling, MaskId, MaskImage,
+    RasterImage, srgb_decode, srgb_encode,
 };
 pub use shapes::{
     ArcGeometry, Border, Boundary, Corner, CornerKind, CornerPosition, FrameMapping, Inner, Paint,

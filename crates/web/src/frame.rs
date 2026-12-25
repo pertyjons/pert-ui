@@ -9,8 +9,8 @@ use crate::{
     session::SessionState,
 };
 use pert_ui::host::{
-    DisplayList, DrawError, HostIntegration, PresentationAction, PresentationStatus, RuntimeError,
-    WindowError,
+    DEFAULT_SETTLE_FLUSHES, DisplayList, DrawError, HostIntegration, PresentationAction,
+    PresentationStatus, RuntimeError, WindowError, paint_flushed,
 };
 use std::{
     cell::RefCell,
@@ -149,9 +149,6 @@ fn recover_with_cpu_fallback<S: 'static>(
     }
 }
 
-/// The most flushes one frame makes before its paint fails.
-const FRAME_FLUSHES: usize = 8;
-
 pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
     let mut emitted_stats: Option<(Rc<RefCell<Option<StatsCallback>>>, FrameStats)> = None;
     let mut retry_next_frame = false;
@@ -201,7 +198,10 @@ pub(crate) fn step_frame<S: 'static>(state: &Rc<RefCell<SessionState<S>>>) {
             session.pending_scene = None;
             let scene = settled_scene(&mut session);
             session.paint_retry.record(scene.is_ok(), frame_start);
-            scene.inspect_err(|error| log_error("paint", error)).ok()
+            scene
+                .inspect_err(|error| log_error("paint", error))
+                .ok()
+                .flatten()
         } else {
             session.pending_scene.take()
         };
@@ -324,27 +324,17 @@ fn end_if_closed<S>(session: &mut SessionState<S>) -> bool {
     closed
 }
 
-/// Paints the flushed runtime, flushing again while a flush queued work for the
-/// next one, as the native host does.
-fn settled_scene<S>(session: &mut SessionState<S>) -> Result<DisplayList, DrawError> {
-    // The time stands still, so a short timer is not due again each time.
+/// Paints the already-flushed runtime, flushing again only while a flush queued
+/// due work for the next one, matching the native host's retry budget.
+fn settled_scene<S>(session: &mut SessionState<S>) -> Result<Option<DisplayList>, DrawError> {
     let now = session.runtime_now();
-    for _ in 1..FRAME_FLUSHES {
-        match session.runtime.paint() {
-            Err(DrawError::PendingUpdates)
-                if session
-                    .runtime
-                    .next_deadline()
-                    .is_some_and(|due| due <= session.runtime.now()) =>
-            {
-                session
-                    .runtime
-                    .flush_windows(now.max(session.runtime.now()))?;
-            }
-            scene => return scene,
-        }
-    }
-    session.runtime.paint()
+    let primary = session.runtime.primary_window();
+    paint_flushed(
+        &mut session.runtime,
+        &primary,
+        now,
+        DEFAULT_SETTLE_FLUSHES - 1,
+    )
 }
 
 /// Processes queued presentation requests; returns `true` if any were handled.

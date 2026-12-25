@@ -7,14 +7,177 @@ use crate::{
     prepare::{Checked, PreparedOp, check},
 };
 use pert_ui_scene::{
-    CaptureHost, CaptureRenderError, DisplayList, DrawCommand, FrameError, FrameImage,
-    FrameMapping, LimitError, PreparedLayer, PreparedStroke, SceneError, ShapePrepareError,
-    VectorRasterizer,
+    CaptureHost, CaptureRenderError, DisplayList, DrawCommand, ExternalTextureId, FrameError,
+    FrameImage, FrameMapping, LimitError, PreparedLayer, PreparedStroke, RasterImage, SceneError,
+    ShapePrepareError, VectorRasterizer,
 };
+use std::collections::{HashMap, hash_map::Entry};
 
 /// Maximum stacked scratch bytes held by CPU isolated layer buffers (64 MiB),
 /// separate from [`FrameImage::MAX_BYTES`].
 const CPU_LAYER_BUDGET: u64 = 64 * 1024 * 1024;
+
+/// Borrowed pixel snapshot of a host-owned external texture for one CPU render
+/// pass.
+///
+/// Pixels are row-major RGBA8 without padding in sRGB encoding, matching the
+/// representation of GPU `Rgba8UnormSrgb` readbacks and [`RasterImage::pixels`]:
+///
+/// - For [`ExternalTextureAlpha::Premultiplied`](pert_ui_scene::ExternalTextureAlpha::Premultiplied),
+///   RGB channels hold sRGB-encoded linear-premultiplied color and the alpha
+///   byte is linear coverage.
+/// - For [`ExternalTextureAlpha::Opaque`](pert_ui_scene::ExternalTextureAlpha::Opaque),
+///   RGB channels hold sRGB-encoded linear color and the alpha byte is ignored
+///   (treated as `1.0`).
+///
+/// Construct with [`Self::from_premultiplied_srgba8`] for GPU readbacks or
+/// already-premultiplied buffers without copying or double-premultiplying, or
+/// borrow an existing [`RasterImage`] with [`Self::from_raster_image`].
+#[derive(Clone, Copy, Debug)]
+#[must_use]
+pub struct ExternalTextureSnapshot<'a> {
+    width: u32,
+    height: u32,
+    pixels: &'a [u8],
+}
+
+impl<'a> ExternalTextureSnapshot<'a> {
+    /// Borrows validated, already-premultiplied (or opaque) sRGB-encoded RGBA8
+    /// pixels without copying or re-premultiplying them.
+    ///
+    /// # Errors
+    /// Returns [`SceneError::InvalidImage`] for a zero dimension, a byte count
+    /// other than `width * height * 4`, or more than [`RasterImage::MAX_BYTES`].
+    pub fn from_premultiplied_srgba8(
+        width: u32,
+        height: u32,
+        pixels: &'a [u8],
+    ) -> Result<Self, SceneError> {
+        let count = u64::from(width) * u64::from(height);
+        if count == 0
+            || count > RasterImage::MAX_BYTES as u64 / 4
+            || count * 4 != pixels.len() as u64
+        {
+            return Err(SceneError::InvalidImage {
+                width,
+                height,
+                bytes: pixels.len(),
+            });
+        }
+        Ok(Self {
+            width,
+            height,
+            pixels,
+        })
+    }
+
+    /// Borrows an already-validated, premultiplied [`RasterImage`] without
+    /// copying or re-premultiplying its pixels.
+    pub fn from_raster_image(image: &'a RasterImage) -> Self {
+        Self {
+            width: image.width(),
+            height: image.height(),
+            pixels: image.pixels(),
+        }
+    }
+
+    /// Width in pixels.
+    #[must_use]
+    pub const fn width(self) -> u32 {
+        self.width
+    }
+
+    /// Height in pixels.
+    #[must_use]
+    pub const fn height(self) -> u32 {
+        self.height
+    }
+
+    /// Borrowed row-major sRGB-encoded RGBA8 bytes without padding.
+    #[must_use]
+    pub const fn pixels(self) -> &'a [u8] {
+        self.pixels
+    }
+}
+
+/// Resolves host-owned [`ExternalTextureId`] handles into borrowed
+/// [`ExternalTextureSnapshot`] pixels during one [`CpuRenderer`] render pass.
+///
+/// Hosts pass a temporary resolver to
+/// [`CpuRenderer::render_with_external_textures`] (or
+/// [`CpuRenderer::serve_captures_with_external_textures`]) rather than storing
+/// callbacks on [`CpuRenderer`], keeping `CpuRenderer: Send + Sync`.
+///
+/// # Contract
+///
+/// - Each unique [`ExternalTextureId`] referenced anywhere in the scene
+///   (including inside skipped or zero-opacity layers) is resolved **at most
+///   once** per render, before output pixels are allocated or band-striped
+///   layers run.
+/// - Return `None` when a texture is unregistered or unavailable;
+///   [`CpuRenderer`] then refuses the frame with
+///   [`CpuRenderError::Drawing`] holding
+///   [`SceneError::UnresolvedExternalTexture`] rather than drawing synthetic
+///   placeholder pixels.
+/// - Captures containing external textures require synchronous capture service
+///   with frozen UI state and a correlated external-resource snapshot; an
+///   asynchronous render-thread readback must correlate its snapshot with the
+///   captured UI frame explicitly.
+/// - Snapshots hold sRGB-encoded premultiplied RGBA8 pixels. Hosts reading back
+///   linear or floating-point GPU textures (`Rgba8Unorm`, `Rgba16Float`) must
+///   encode them to sRGB8 (and clamp HDR values above `1.0`, which cannot be
+///   represented losslessly in 8-bit sRGB snapshots).
+///
+/// ```
+/// use pert_ui_cpu::{CpuRenderer, ExternalTextureResolver, ExternalTextureSnapshot};
+/// use pert_ui_scene::{
+///     Color, DisplayList, DrawCommand, ExternalTextureAlpha, ExternalTextureId, ImageSampling,
+///     QuarterTurn, Rect, Viewport,
+/// };
+///
+/// struct SingleTexture {
+///     id: ExternalTextureId,
+///     pixels: [u8; 4],
+/// }
+/// impl ExternalTextureResolver for SingleTexture {
+///     fn resolve(&self, id: ExternalTextureId) -> Option<ExternalTextureSnapshot<'_>> {
+///         (id == self.id)
+///             .then(|| ExternalTextureSnapshot::from_premultiplied_srgba8(1, 1, &self.pixels).ok())
+///             .flatten()
+///     }
+/// }
+///
+/// let id = ExternalTextureId::from_raw(1).expect("non-zero");
+/// let mut scene = DisplayList::new(Viewport::new(2.0, 2.0, 1.0)?, Color::BACKGROUND);
+/// scene.push(DrawCommand::draw_external_texture(
+///     Rect::new(0.0, 0.0, 2.0, 2.0)?,
+///     id,
+///     ImageSampling::Nearest,
+///     QuarterTurn::None,
+///     ExternalTextureAlpha::Opaque,
+///     Color::WHITE,
+///     None,
+/// ));
+/// let resolver = SingleTexture { id, pixels: [255, 0, 0, 0] };
+/// let mut cpu = CpuRenderer::new();
+/// let frame = cpu.render_with_external_textures(&scene, &resolver)?;
+/// assert_eq!(&frame.pixels()[..4], &[255, 0, 0, 255]);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub trait ExternalTextureResolver {
+    /// Returns the borrowed pixel snapshot for `id`, or `None` if `id` is not
+    /// registered or unavailable.
+    fn resolve(&self, id: ExternalTextureId) -> Option<ExternalTextureSnapshot<'_>>;
+}
+
+/// Empty resolver used when no external textures are supplied.
+struct NoExternalTextures;
+
+impl ExternalTextureResolver for NoExternalTextures {
+    fn resolve(&self, _id: ExternalTextureId) -> Option<ExternalTextureSnapshot<'_>> {
+        None
+    }
+}
 
 /// Why a scene could not be rendered.
 ///
@@ -23,9 +186,11 @@ const CPU_LAYER_BUDGET: u64 = 64 * 1024 * 1024;
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum CpuRenderError {
-    /// Preparing the scene's vectors failed, with the errors of
-    /// [`VectorRasterizer::prepare_fills`] for a fill and of
-    /// [`PreparedStroke::new`] for a stroke.
+    /// Scene-level drawing failure: preparing the scene's vectors failed (with
+    /// the errors of [`VectorRasterizer::prepare_fills`] for a fill and of
+    /// [`PreparedStroke::new`] for a stroke), or a `DrawExternalTexture`
+    /// command referenced an [`ExternalTextureId`] that the resolver did not
+    /// supply ([`SceneError::UnresolvedExternalTexture`]).
     #[error(transparent)]
     Drawing(#[from] SceneError),
     /// The viewport has no physical pixels, as a minimized window does.
@@ -168,6 +333,11 @@ pub struct CpuRenderer {
     pub(crate) gradient: gradients::FillCache,
 }
 
+const _: () = {
+    const fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<CpuRenderer>();
+};
+
 impl std::fmt::Debug for CpuRenderer {
     /// Shows the renderer without its retained coverage.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -184,21 +354,56 @@ impl CpuRenderer {
         Self::default()
     }
 
-    /// Renders `scene` into a frame of its viewport's physical extent.
+    /// Renders `scene` into a frame of its viewport's physical extent without
+    /// external textures.
+    ///
+    /// Any [`DrawCommand::DrawExternalTexture`] command in `scene` fails with
+    /// [`CpuRenderError::Drawing`] holding
+    /// [`SceneError::UnresolvedExternalTexture`]; use
+    /// [`Self::render_with_external_textures`] when rendering scenes that
+    /// embed host-owned textures.
     ///
     /// # Errors
     /// [`CpuRenderError::EmptyViewport`] for a viewport without physical pixels,
     /// [`CpuRenderError::Limit`] with [`LimitError::FrameSize`] beyond
     /// [`FrameImage::MAX_BYTES`], [`CpuRenderError::AllocationFailed`] when the
     /// frame's pixel buffer cannot be allocated,
-    /// [`CpuRenderError::Drawing`] when vector or gradient preparation fails,
+    /// [`CpuRenderError::Drawing`] when vector, gradient, layer or external
+    /// texture resolution fails,
     /// [`CpuRenderError::Shape`] when a shape cannot be prepared for the frame,
     /// [`CpuRenderError::InvalidReference`] for a command naming a resource its
     /// scene lacks and [`CpuRenderError::Unsupported`] for a command or sampling
     /// mode this renderer does not know. The retained vector coverage then stays
     /// as the last successful scene left it.
     pub fn render(&mut self, scene: &DisplayList) -> Result<FrameImage, CpuRenderError> {
-        self.render_frame(scene, false)
+        self.render_frame(scene, false, &NoExternalTextures)
+    }
+
+    /// Renders `scene` into a frame of its viewport's physical extent,
+    /// resolving any [`DrawCommand::DrawExternalTexture`] commands through
+    /// `resolver`.
+    ///
+    /// Every referenced [`ExternalTextureId`] (including commands inside
+    /// skipped or zero-opacity layers) is validated and resolved **once**
+    /// before vector preparation, output pixel allocation, or band-striped
+    /// layer execution. Missing IDs fail with [`CpuRenderError::Drawing`]
+    /// holding [`SceneError::UnresolvedExternalTexture`] without drawing
+    /// placeholder pixels or modifying retained state.
+    ///
+    /// For screenshots/captures of scenes with external textures, serve
+    /// captures synchronously with frozen UI state and correlated external
+    /// snapshots rather than unsynchronized background readbacks.
+    ///
+    /// # Errors
+    /// As for [`Self::render`], including [`CpuRenderError::Drawing`] holding
+    /// [`SceneError::UnresolvedExternalTexture`] when `resolver` returns `None`
+    /// for a referenced ID.
+    pub fn render_with_external_textures(
+        &mut self,
+        scene: &DisplayList,
+        resolver: &dyn ExternalTextureResolver,
+    ) -> Result<FrameImage, CpuRenderError> {
+        self.render_frame(scene, false, resolver)
     }
 
     /// Renders `scene` as an opaque native surface shows it: the frame is
@@ -220,13 +425,31 @@ impl CpuRenderer {
     /// # Errors
     /// As for [`Self::render`].
     pub fn render_opaque(&mut self, scene: &DisplayList) -> Result<FrameImage, CpuRenderError> {
-        self.render_frame(scene, true)
+        self.render_frame(scene, true, &NoExternalTextures)
+    }
+
+    /// Renders `scene` as an opaque surface while resolving any
+    /// [`DrawCommand::DrawExternalTexture`] commands through `resolver`.
+    ///
+    /// Combines the opaque background clear of [`Self::render_opaque`] with
+    /// the single-resolution external-texture contract of
+    /// [`Self::render_with_external_textures`].
+    ///
+    /// # Errors
+    /// As for [`Self::render_with_external_textures`].
+    pub fn render_opaque_with_external_textures(
+        &mut self,
+        scene: &DisplayList,
+        resolver: &dyn ExternalTextureResolver,
+    ) -> Result<FrameImage, CpuRenderError> {
+        self.render_frame(scene, true, resolver)
     }
 
     fn render_frame(
         &mut self,
         scene: &DisplayList,
         opaque: bool,
+        resolver: &dyn ExternalTextureResolver,
     ) -> Result<FrameImage, CpuRenderError> {
         let viewport = scene.viewport();
         let extent = viewport.frame_extent();
@@ -245,17 +468,29 @@ impl CpuRenderer {
         let mapping = FrameMapping::new(width, height, viewport)
             .map_err(|_| CpuRenderError::EmptyViewport)?;
         // Validate every command before allocating the frame. Shapes, shadows,
-        // and layer clips are validated by preparing them, and layer nesting /
-        // depth / scratch budget are checked up front.
+        // and layer clips are validated by preparing them, layer nesting /
+        // depth / scratch budget are checked up front, and each unique
+        // external texture ID is resolved once before any allocation or
+        // band-striped layer execution.
         let layers = PreparedLayer::of_scene(scene, Some(&mapping))?;
         check_layer_budget(&layers)?;
         let mut shapes = Vec::new();
         let mut shadows = Vec::new();
+        let mut external_textures: HashMap<ExternalTextureId, ExternalTextureSnapshot<'_>> =
+            HashMap::new();
         for command in scene.commands() {
             match check(scene, command, &mapping)? {
                 Checked::Other => {}
                 Checked::Shape(shape) => shapes.push(shape),
                 Checked::Shadow(shadow) => shadows.push(shadow),
+            }
+            if let DrawCommand::DrawExternalTexture { texture, .. } = *command
+                && let Entry::Vacant(slot) = external_textures.entry(texture)
+            {
+                let snapshot = resolver.resolve(texture).ok_or(CpuRenderError::Drawing(
+                    SceneError::UnresolvedExternalTexture(texture),
+                ))?;
+                slot.insert(snapshot);
             }
         }
         let scene = self.vectors.prepare_fills(scene)?;
@@ -364,6 +599,7 @@ impl CpuRenderer {
             scene: &scene,
             ops: &ops,
             mapping: &mapping,
+            external_textures: &external_textures,
         };
         let mut scratch = Vec::new();
         if largest_fill.is_none() {
@@ -416,10 +652,27 @@ impl CpuRenderer {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn serve_captures<H: CaptureHost>(&mut self, host: &mut H) -> usize {
+        self.serve_captures_with_external_textures(host, &NoExternalTextures)
+    }
+
+    /// Completes every capture job `host` lists while resolving any
+    /// [`DrawCommand::DrawExternalTexture`] commands through `resolver`, and
+    /// returns how many jobs completed.
+    ///
+    /// Captures with external textures must be served synchronously while UI
+    /// state is frozen and `resolver` provides snapshots correlated with that
+    /// frame (never synthetic placeholder pixels). Any unresolved texture
+    /// completes that job with `CaptureError::Drawing` wrapping
+    /// [`SceneError::UnresolvedExternalTexture`].
+    pub fn serve_captures_with_external_textures<H: CaptureHost>(
+        &mut self,
+        host: &mut H,
+        resolver: &dyn ExternalTextureResolver,
+    ) -> usize {
         let mut completed = 0;
         for job in host.pending_captures() {
             let frame = host.capture_scene(&job).and_then(|scene| {
-                self.render(&scene)
+                self.render_with_external_textures(&scene, resolver)
                     .map_err(|error| H::Error::from(CaptureRenderError::from(error)))
             });
             if host.complete_capture(&job, frame) {

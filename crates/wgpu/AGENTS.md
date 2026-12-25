@@ -8,8 +8,20 @@ changing rendering or capture behavior.
 ## Boundaries and capture
 
 - `pert-ui-wgpu` consumes the public `DisplayList`. Its explicit backend
-  interop API may accept `wgpu` surface targets, but no `wgpu` type may leak
-  into `pert-ui-runtime` or the `pert-ui` facade.
+  interop API accepts `wgpu` surface targets (`Renderer` under the `surface`
+  feature) and host-owned `wgpu::Device`, `wgpu::Queue`, `wgpu::CommandEncoder`,
+  and `wgpu::TextureView` handles (`SceneShared` / `SceneRenderer` on `wgpu` 31
+  at the crate root, and `v30::SceneShared` / `v30::SceneRenderer` on `wgpu` 30
+  under the additive `wgpu30` feature), but no `wgpu` type may leak into
+  `pert-ui-runtime` or the `pert-ui` facade.
+- `SceneShared` and `SceneRenderer` never own a window or `wgpu::Surface` and
+  never install `on_uncaptured_error` or `set_device_lost_callback` on a
+  host-supplied device; on native targets they stay `Send + Sync`.
+- Keep `wgpu` 30 vs 31 API differences isolated in `src/wgpu_compat/` so the
+  shared backend core (`src/backend/`) compiles cleanly under `wgpu31`-only,
+  `wgpu30`-only (without pulling `wgpu` 31 into the graph), and unified
+  `default + wgpu30`. All WGSL shaders must validate under `naga` 30 as well as
+  `wgpu` 31.
 - Capture uses the actual rendered frame and stable target identity, preserves
   scale, crop/clipping and frame/state correlation, and is implemented with
   real backends (no placeholder image methods).

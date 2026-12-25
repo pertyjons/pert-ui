@@ -465,6 +465,48 @@ impl Runtime {
         }
         self.surface_kind(root).filter(|kind| kind.modal())
     }
+    /// Widest active modal dialog restriction affecting the selected window.
+    pub(crate) fn modal_scope(&self) -> crate::ModalScope {
+        if self
+            .shared
+            .application_modal
+            .get()
+            .into_iter()
+            .chain(self.application_modals())
+            .any(|root| self.application_modal_active(root))
+        {
+            return crate::ModalScope::Application;
+        }
+        let mut scope = crate::ModalScope::None;
+        for surface in &self.window.surfaces {
+            match self.active_modal_kind(surface.root) {
+                Some(SurfaceKind::ApplicationDialog) => return crate::ModalScope::Application,
+                Some(SurfaceKind::Dialog) => scope = crate::ModalScope::Window,
+                Some(SurfaceKind::ViewDialog) if scope == crate::ModalScope::None => {
+                    scope = crate::ModalScope::View;
+                }
+                _ => {}
+            }
+        }
+        scope
+    }
+    /// Whether an active modal dialog blocks pointer transitions at `point`
+    /// in the selected window (always for window/application modals, and
+    /// within the owning view's clip for view modals).
+    pub(super) fn modal_blocks_at(&self, point: crate::Point) -> bool {
+        match self.modal_scope() {
+            crate::ModalScope::Application | crate::ModalScope::Window => true,
+            crate::ModalScope::View => self.window.surfaces.iter().any(|surface| {
+                self.active_modal_kind(surface.root) == Some(SurfaceKind::ViewDialog)
+                    && self
+                        .entries
+                        .get(&surface.owner)
+                        .and_then(|entry| entry.node.clip.get())
+                        .is_some_and(|clip| clip.contains(point))
+            }),
+            crate::ModalScope::None => false,
+        }
+    }
     fn modal_allows_among(&self, serial: u64, surfaces: &[ActiveSurface]) -> bool {
         if self
             .shared
@@ -748,6 +790,7 @@ impl Runtime {
         }
         if top.kind.modal() {
             self.window.dismissed_buttons.insert(button);
+            self.window.claimed_buttons.insert(button);
             return Ok(true);
         }
         let mut owners = Vec::new();
@@ -767,6 +810,7 @@ impl Runtime {
         }
         if !parent_press {
             self.window.dismissed_buttons.insert(button);
+            self.window.claimed_buttons.insert(button);
         }
         for owner in owners {
             self.dismiss_owner(owner, SurfaceDismissal::OutsidePress)?;

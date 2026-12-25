@@ -39,6 +39,7 @@ struct MetadataChange {
     label_leading: Option<crate::IconSource>,
     detachable: crate::Permission,
     searchable: bool,
+    pass_through: bool,
     grow: u16,
     column_span: std::num::NonZeroU16,
     exposed_part: Option<String>,
@@ -743,6 +744,7 @@ impl Runtime {
             }
         }
         let mut searchability_changed = false;
+        let mut pass_through_changed = false;
         for change in labels {
             let MetadataChange {
                 serial,
@@ -752,6 +754,7 @@ impl Runtime {
                 label_leading,
                 detachable,
                 searchable,
+                pass_through,
                 grow,
                 column_span,
                 exposed_part,
@@ -762,6 +765,11 @@ impl Runtime {
                 .get_mut(&serial)
                 .ok_or(RuntimeError::Unmounted)?;
             entry.exposed_part = exposed_part;
+            if entry.pass_through != pass_through {
+                entry.pass_through = pass_through;
+                entry.node.window().stack_hover_pending.set(true);
+                pass_through_changed = true;
+            }
             if !layout_changed {
                 continue;
             }
@@ -783,6 +791,9 @@ impl Runtime {
             if let Some(parent) = entry.node.logical_parent() {
                 parent.invalidate(Invalidation::Layout);
             }
+        }
+        if pass_through_changed {
+            self.note_drag_layout_change();
         }
         // A content search may have queued the children of an element that
         // has just opted out; it must not search them.
@@ -1257,7 +1268,10 @@ impl Runtime {
                     || entry.searchable != child.searchable
                     || entry.grow != child.grow
                     || entry.column_span != child.column_span;
-                if layout_changed || entry.exposed_part != child.exposed_part {
+                if layout_changed
+                    || entry.exposed_part != child.exposed_part
+                    || entry.pass_through != child.pass_through
+                {
                     changes.push(MetadataChange {
                         serial,
                         label: child.label.clone(),
@@ -1266,6 +1280,7 @@ impl Runtime {
                         label_leading: child.label_leading.clone(),
                         detachable: child.detachable.clone(),
                         searchable: child.searchable,
+                        pass_through: child.pass_through,
                         grow: child.grow,
                         column_span: child.column_span,
                         exposed_part: child.exposed_part.clone(),
@@ -1510,6 +1525,7 @@ impl Runtime {
             label_source: element.label_source,
             label_leading: element.label_leading,
             searchable: element.searchable,
+            pass_through: element.pass_through,
             grow: element.grow,
             column_span: element.column_span,
             node: node.clone(),

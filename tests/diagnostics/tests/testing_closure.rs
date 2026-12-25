@@ -81,17 +81,22 @@ const EXCLUSIONS: &[(&str, &str)] = &[
     // The scene `Runtime::paint` returns, passed on to the CPU renderer.
     ("DisplayList", "component and host"),
     // The identities of a scene's resources, which `DrawError`'s
-    // `MissingVector`, `MissingMask` and `MissingImage` hold: a test matches
-    // the variant, and the identities come from a scene it does not build.
+    // `MissingVector`, `MissingMask`, `MissingImage` and
+    // `UnresolvedExternalTexture` hold: a test matches the variant, and the
+    // identities come from a scene or host rather than `testing`.
     ("GradientId", "crate root"),
     ("VectorId", "component"),
     ("MaskId", "component"),
     ("ImageId", "component"),
+    ("ExternalTextureId", "component and host"),
     // A constructor's validation error, propagated with `?`.
     ("GeometryError", "crate root"),
     // The trait `CpuRenderer::serve_captures` uses to decouple renderers from
     // `pert-ui-runtime`; tests pass `&mut Runtime` without naming it.
     ("CaptureHost", "pert-ui-scene"),
+    // Host-supplied external texture snapshot resolver on `CpuRenderer`;
+    // ordinary headless tests render without external host textures.
+    ("ExternalTextureResolver", "cpu"),
 ];
 
 /// A type, identified by its package and its name without generics.

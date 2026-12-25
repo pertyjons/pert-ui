@@ -41,7 +41,10 @@ impl pert_ui_cpu::CpuRenderer
 pub fn pert_ui_cpu::CpuRenderer::new() -> Self
 pub fn pert_ui_cpu::CpuRenderer::render(&mut self, &pert_ui_scene::display_list::DisplayList) -> core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_cpu::CpuRenderError>
 pub fn pert_ui_cpu::CpuRenderer::render_opaque(&mut self, &pert_ui_scene::display_list::DisplayList) -> core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_cpu::CpuRenderError>
+pub fn pert_ui_cpu::CpuRenderer::render_opaque_with_external_textures(&mut self, &pert_ui_scene::display_list::DisplayList, &dyn pert_ui_cpu::ExternalTextureResolver) -> core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_cpu::CpuRenderError>
+pub fn pert_ui_cpu::CpuRenderer::render_with_external_textures(&mut self, &pert_ui_scene::display_list::DisplayList, &dyn pert_ui_cpu::ExternalTextureResolver) -> core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_cpu::CpuRenderError>
 pub fn pert_ui_cpu::CpuRenderer::serve_captures<H: pert_ui_scene::error::CaptureHost>(&mut self, &mut H) -> usize
+pub fn pert_ui_cpu::CpuRenderer::serve_captures_with_external_textures<H: pert_ui_scene::error::CaptureHost>(&mut self, &mut H, &dyn pert_ui_cpu::ExternalTextureResolver) -> usize
 impl core::default::Default for pert_ui_cpu::CpuRenderer
 pub fn pert_ui_cpu::CpuRenderer::default() -> Self
 impl core::fmt::Debug for pert_ui_cpu::CpuRenderer
@@ -54,3 +57,25 @@ impl core::marker::Unpin for pert_ui_cpu::CpuRenderer
 impl core::marker::UnsafeUnpin for pert_ui_cpu::CpuRenderer
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_cpu::CpuRenderer
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_cpu::CpuRenderer
+pub struct pert_ui_cpu::ExternalTextureSnapshot<'a>
+impl<'a> pert_ui_cpu::ExternalTextureSnapshot<'a>
+pub fn pert_ui_cpu::ExternalTextureSnapshot<'a>::from_premultiplied_srgba8(u32, u32, &'a [u8]) -> core::result::Result<Self, pert_ui_scene::error::SceneError>
+pub fn pert_ui_cpu::ExternalTextureSnapshot<'a>::from_raster_image(&'a pert_ui_scene::resources::RasterImage) -> Self
+pub const fn pert_ui_cpu::ExternalTextureSnapshot<'a>::height(self) -> u32
+pub const fn pert_ui_cpu::ExternalTextureSnapshot<'a>::pixels(self) -> &'a [u8]
+pub const fn pert_ui_cpu::ExternalTextureSnapshot<'a>::width(self) -> u32
+impl<'a> core::clone::Clone for pert_ui_cpu::ExternalTextureSnapshot<'a>
+pub fn pert_ui_cpu::ExternalTextureSnapshot<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for pert_ui_cpu::ExternalTextureSnapshot<'a>
+pub fn pert_ui_cpu::ExternalTextureSnapshot<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for pert_ui_cpu::ExternalTextureSnapshot<'a>
+impl<'a> core::marker::Forget for pert_ui_cpu::ExternalTextureSnapshot<'a>
+impl<'a> core::marker::Freeze for pert_ui_cpu::ExternalTextureSnapshot<'a>
+impl<'a> core::marker::Send for pert_ui_cpu::ExternalTextureSnapshot<'a>
+impl<'a> core::marker::Sync for pert_ui_cpu::ExternalTextureSnapshot<'a>
+impl<'a> core::marker::Unpin for pert_ui_cpu::ExternalTextureSnapshot<'a>
+impl<'a> core::marker::UnsafeUnpin for pert_ui_cpu::ExternalTextureSnapshot<'a>
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for pert_ui_cpu::ExternalTextureSnapshot<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for pert_ui_cpu::ExternalTextureSnapshot<'a>
+pub trait pert_ui_cpu::ExternalTextureResolver
+pub fn pert_ui_cpu::ExternalTextureResolver::resolve(&self, pert_ui_scene::resources::ExternalTextureId) -> core::option::Option<pert_ui_cpu::ExternalTextureSnapshot<'_>>

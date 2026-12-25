@@ -59,6 +59,85 @@ impl TextEditError {
     /// with [`Self::TooLarge`]. Passing this check does not bypass character
     /// validation or the raster limits named by [`TextLimit`](crate::TextLimit).
     pub const MAX_TEXT_BYTES: usize = 16 * 1024;
+
+    /// Validates `text` against the byte and character rules of a single-line
+    /// text editor: at most [`Self::MAX_TEXT_BYTES`] UTF-8 bytes, no control
+    /// characters (including `\n`, `\r` and `\t`) and no Unicode line or
+    /// paragraph separators (`U+2028`, `U+2029`).
+    ///
+    /// Performs no text layout or glyph preparation, so it needs no runtime and
+    /// does not check raster [`TextLimit`](crate::TextLimit) caps.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::TextEditError;
+    ///
+    /// assert_eq!(TextEditError::check_single_line("hello"), Ok(()));
+    /// assert_eq!(
+    ///     TextEditError::check_single_line("a\nb"),
+    ///     Err(TextEditError::InvalidText)
+    /// );
+    /// assert_eq!(
+    ///     TextEditError::check_single_line("a\u{2028}b"),
+    ///     Err(TextEditError::InvalidText)
+    /// );
+    /// assert_eq!(
+    ///     TextEditError::check_single_line(&"x".repeat(TextEditError::MAX_TEXT_BYTES + 1)),
+    ///     Err(TextEditError::TooLarge)
+    /// );
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`Self::TooLarge`] when `text.len() > Self::MAX_TEXT_BYTES` and
+    /// [`Self::InvalidText`] when `text` contains a disallowed control
+    /// character or Unicode line/paragraph separator.
+    pub fn check_single_line(text: &str) -> Result<(), Self> {
+        check_text_rules(text, false)
+    }
+
+    /// Validates `text` against the byte and character rules of a multiline
+    /// text editor: at most [`Self::MAX_TEXT_BYTES`] UTF-8 bytes, no control
+    /// characters except LF (`'\n'`) and horizontal tab (`'\t'`), and no
+    /// Unicode line or paragraph separators (`U+2028`, `U+2029`).
+    ///
+    /// Performs no text layout or glyph preparation, so it needs no runtime and
+    /// does not check raster [`TextLimit`](crate::TextLimit) caps.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::TextEditError;
+    ///
+    /// assert_eq!(TextEditError::check_multiline("a\nb\tc"), Ok(()));
+    /// assert_eq!(
+    ///     TextEditError::check_multiline("a\rb"),
+    ///     Err(TextEditError::InvalidText)
+    /// );
+    /// assert_eq!(
+    ///     TextEditError::check_multiline("a\u{2029}b"),
+    ///     Err(TextEditError::InvalidText)
+    /// );
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`Self::TooLarge`] when `text.len() > Self::MAX_TEXT_BYTES` and
+    /// [`Self::InvalidText`] when `text` contains a disallowed control
+    /// character or Unicode line/paragraph separator.
+    pub fn check_multiline(text: &str) -> Result<(), Self> {
+        check_text_rules(text, true)
+    }
+}
+
+fn check_text_rules(text: &str, multi: bool) -> Result<(), TextEditError> {
+    if text.len() > TextEditError::MAX_TEXT_BYTES {
+        return Err(TextEditError::TooLarge);
+    }
+    if text.chars().any(|c| {
+        (c.is_control() && !(multi && matches!(c, '\n' | '\t')))
+            || matches!(c, '\u{2028}' | '\u{2029}')
+    }) {
+        return Err(TextEditError::InvalidText);
+    }
+    Ok(())
 }
 
 /// Temporary IME text, kept separate from the committed binding.
@@ -119,6 +198,23 @@ impl TextPreedit {
             });
         }
         Ok(Self { text, cursor })
+    }
+    /// Empty preedit with no cursor range, used to clear the composition shown
+    /// without ending its session.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::TextPreedit;
+    ///
+    /// let empty = TextPreedit::empty();
+    /// assert_eq!(empty.text(), "");
+    /// assert_eq!(empty.cursor_byte_range(), None);
+    /// ```
+    pub fn empty() -> Self {
+        Self {
+            text: String::new(),
+            cursor: None,
+        }
     }
     /// Uncommitted UTF-8 content.
     pub fn text(&self) -> &str {

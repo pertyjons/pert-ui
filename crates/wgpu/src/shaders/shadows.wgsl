@@ -4,7 +4,7 @@
 struct Shadow {
     // The drawn part of the span in normalized device coordinates: l, t, r, b.
     ndc: vec4<f32>,
-    // Span origin (x, y) in frame pixels; effective sigma (0 = unblurred); unused.
+    // Span origin (x, y) in attachment pixels; effective sigma (0 = unblurred); unused.
     origin_sigma: vec4<f32>,
     // Premultiplied linear RGBA shadow color.
     color: vec4<f32>,

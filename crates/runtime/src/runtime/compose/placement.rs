@@ -455,6 +455,23 @@ impl<'a> Placer<'a> {
                     clip,
                 }
             }
+            DrawCommand::DrawExternalTexture {
+                rect,
+                texture,
+                sampling,
+                turn,
+                alpha,
+                tint,
+                clip,
+                ..
+            } => {
+                let clip = self.clip_within(self.clip, clip)?;
+                let rect = self.rect(rect)?;
+                if box_hidden(rect, clip) {
+                    return Ok(None);
+                }
+                DrawCommand::draw_external_texture(rect, texture, sampling, turn, alpha, tint, clip)
+            }
             DrawCommand::DrawShape {
                 geometry,
                 fill,
@@ -621,7 +638,9 @@ fn command_logical_bounds(
     };
     match *command {
         DrawCommand::FillRect { rect, .. } => Some(rect_edges(rect)),
-        DrawCommand::DrawMask { rect, clip, .. } | DrawCommand::DrawImage { rect, clip, .. } => {
+        DrawCommand::DrawMask { rect, clip, .. }
+        | DrawCommand::DrawImage { rect, clip, .. }
+        | DrawCommand::DrawExternalTexture { rect, clip, .. } => {
             Some(intersect_clip(rect_edges(rect), clip))
         }
         DrawCommand::DrawShape { geometry, clip, .. } => {

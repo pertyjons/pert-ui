@@ -22,6 +22,16 @@ struct VertexOutput {
     return output;
 }
 
+// Sample explicitly at the view's base mip level (0.0) so multi-mip external
+// host textures never drift into stale or unpopulated lower mips and match
+// `pert-ui-cpu`'s single-level snapshot sampling.
 @fragment fn fragment(input: VertexOutput) -> @location(0) vec4<f32> {
-    return textureSample(image, image_sampler, input.uv) * input.premul_tint;
+    return textureSampleLevel(image, image_sampler, input.uv, 0.0) * input.premul_tint;
+}
+
+// For opaque external textures, ignore the source alpha channel (treating it
+// as 1.0) before multiplying by the premultiplied tint.
+@fragment fn fragment_opaque(input: VertexOutput) -> @location(0) vec4<f32> {
+    let texel = textureSampleLevel(image, image_sampler, input.uv, 0.0);
+    return vec4<f32>(texel.rgb, 1.0) * input.premul_tint;
 }

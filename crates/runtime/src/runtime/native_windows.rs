@@ -18,6 +18,9 @@ pub(super) struct WindowShared {
     pub(super) geometry_change: Cell<Option<f64>>,
     pub(super) theme_geometry_change: Cell<bool>,
     pub(super) scene_dirty: Cell<bool>,
+    /// Optional host-supplied clear color overriding the active theme's
+    /// `ColorRole::Background` when composing this window's `DisplayList`.
+    pub(super) scene_background: Cell<Option<crate::Color>>,
     pub(super) stack_hover_pending: Cell<bool>,
     pub(super) capture: Cell<Option<u64>>,
     pub(super) requested_focus: RefCell<Option<Weak<Node>>>,
@@ -83,6 +86,12 @@ pub(super) struct WindowData {
     pub(super) help_errors: Vec<RuntimeError>,
     pub(super) surface_focus: Option<u64>,
     pub(super) dismissed_buttons: std::collections::BTreeSet<crate::PointerButton>,
+    /// Held pointer buttons whose press was claimed by the UI (hit on a
+    /// non-pass-through component, active capture/drag, popup/modal outside
+    /// press, or blocking application modal), latched until release or input
+    /// cancellation so an embedded host never receives orphaned drags or
+    /// releases.
+    pub(super) claimed_buttons: std::collections::BTreeSet<crate::PointerButton>,
     pub(super) buttons: std::collections::BTreeSet<crate::PointerButton>,
     pub(super) pointer_target: Option<WidgetId>,
     pub(super) restore_focus: bool,
@@ -113,6 +122,7 @@ impl WindowData {
                 geometry_change: Cell::new(None),
                 theme_geometry_change: Cell::new(false),
                 scene_dirty: Cell::new(false),
+                scene_background: Cell::new(None),
                 stack_hover_pending: Cell::new(false),
                 capture: Cell::new(None),
                 requested_focus: RefCell::new(None),
@@ -144,6 +154,7 @@ impl WindowData {
             help_errors: Vec::new(),
             surface_focus: None,
             dismissed_buttons: std::collections::BTreeSet::new(),
+            claimed_buttons: std::collections::BTreeSet::new(),
             buttons: std::collections::BTreeSet::new(),
             pointer_target: None,
             restore_focus: false,
@@ -524,11 +535,12 @@ impl Runtime {
             self.window.shared.pointer_position.set(None);
         }
         // A press the moved content received must not complete elsewhere: its
-        // release is swallowed. A press owned outside the subtree continues.
+        // release is swallowed. A press owned outside the UI (such as a host
+        // drag passing across the view) continues unclaimed.
         if captured || pointed {
             self.window
                 .dismissed_buttons
-                .extend(self.window.buttons.iter().copied());
+                .extend(self.window.claimed_buttons.iter().copied());
         }
         if self.drag_in_window()
             && self

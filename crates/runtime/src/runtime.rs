@@ -984,4 +984,4 @@ impl Drop for Runtime {
 mod active_source_tests;
 
 #[cfg(test)]
-mod clipboard_tests;
+pub(crate) mod clipboard_tests;

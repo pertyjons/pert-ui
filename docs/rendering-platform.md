@@ -164,7 +164,11 @@ stroke reaching half the smaller extent fills the silhouette. These paint
 choices do not change layout, permissions or input admission.
 
 Color inputs are straight linear RGBA; drawing blends premultiplied color in
-linear light and stores RGB through the sRGB attachment encoding. Native surfaces
+linear light and stores RGB through the sRGB attachment encoding. Custom hosts
+may override a window's composed `DisplayList::background` independently of
+the active theme via `HostIntegration::set_scene_background` (for example to
+clear an overlay target to transparent black while preserving
+`ColorRole::Background` for widgets). Native surfaces
 prefer opaque compositor alpha: the background retains its RGB with alpha one.
 If opaque is unavailable, premultiplied compositor alpha is required and the
 background is premultiplied before clear. Other compositor alpha policies are
@@ -589,6 +593,89 @@ existing OS window and follow their own focus and dismissal contracts.
 The initial platform matrix and the evidence for each tested contract are in
 [verification](verification.md#native-evidence). Headless compilation and tests
 do not establish native GUI or GPU behavior on an untested platform.
+
+## Embedded host GPU rendering (`SceneShared` and `SceneRenderer`)
+
+Hosts that own their own `wgpu::Device`, `wgpu::Queue`, `wgpu::CommandEncoder`,
+and render-target `wgpu::TextureView` (such as game engines or custom
+compositors) can render `DisplayList`s without creating a `pert-ui-wgpu`
+surface or letting `pert-ui` install device error/loss callbacks:
+
+- **`SceneShared`** binds permanently to one cloned `wgpu::Device`, validates
+  minimum hardware limits and supported 8-bit sRGB target formats
+  (`Rgba8UnormSrgb` and `Bgra8UnormSrgb`), caches pipelines keyed by format,
+  and shares weak content-keyed mask and image texture pools across all targets
+  on that device. On native targets `SceneShared` and `SceneRenderer` are
+  `Send + Sync`.
+- **`SceneRenderer`** owns per-target retained geometry, storage buffers,
+  gradients, stroke coverage pages, and isolated layer atlases. Multi-view
+  hosts keep one `SceneRenderer` per target per `queue.submit(...)` call (one
+  prepared generation per submit).
+- **Target placement (`TargetSpec`)** is supplied at `prepare` / `prepare_arc`
+  time (`TargetSpec::full` or `TargetSpec::sub_viewport` with signed physical
+  `origin`), so vertex NDC, analytic shapes and shadows, gradient offsets,
+  stroke composites, and isolated layer composites all land in attachment space
+  with a mandatory scissored root pass. Completely offscreen or empty targets
+  skip vector lowering and emit no render passes.
+- **Load policy (`TargetLoad`)** preserves existing pixels (`TargetLoad::Load`),
+  or clears the UI frame area (`ClearOpaque` / `ClearPremultiplied`) using
+  `LoadOp::Clear` for full attachments and `LoadOp::Load` plus a scissored
+  replace-blend quad for sub-viewports so pixels outside the sub-viewport stay
+  intact.
+- **Preflight & submission tokens:** A fresh `SceneRenderer` or one whose last
+  `prepare` failed returns `RenderError::NotPrepared` from `encode` before
+  touching the caller's `CommandEncoder`; `encode` also preflights
+  `view.texture()` metadata (2D, single-sampled, compatible format family, and
+  attachment extent) before opening passes, and returns a renderer- and
+  generation-bound `EncodedFrame` token that the host passes to
+  `mark_submitted` after `queue.submit` (on `wgpu` 31 native targets, only when
+  `queue.submit` returned `Some(_)`; on `wgpu` 30, where `queue.submit` always
+  returns a `SubmissionIndex` even when validation fails under a host error
+  handler or error scope, only after the host establishes submission succeeded,
+  or omit `mark_submitted` conservatively so stroke coverage is re-encoded next
+  frame).
+- **Features and `wgpu` 30 compatibility:** Default features are
+  `["wgpu31", "surface"]`. Embedded hosts on `wgpu` 31 can disable `surface`
+  (`default-features = false, features = ["wgpu31"]`). Hosts pinned to `wgpu`
+  30 enable the additive `wgpu30` feature
+  (`default-features = false, features = ["wgpu30"]`), which compiles without
+  pulling `wgpu` 31 into the dependency graph and exposes
+  `pert_ui_wgpu::v30::{SceneShared, SceneRenderer, ExternalTextureBinding}`
+  alongside re-exports of the
+  shared crate-root types (`TargetSpec`, `TargetLoad`, `EncodedFrame`,
+  `RenderError`, `LimitError`, `ResourceKind`). Because `v30` is additive,
+  enabling `wgpu30` alongside `default` unifies cleanly in multi-crate
+  workspaces; surface ownership (`Renderer`, `Frame`, `Notice`) remains
+  `wgpu` 31 only. Enabling neither `wgpu31` nor `wgpu30` is rejected at compile
+  time.
+- **Host-owned external textures (`DrawExternalTexture`):** Custom widgets
+  record host-owned textures via `Painter::draw_external_texture` with a
+  non-zero `ExternalTextureId` and `ExternalTextureOptions` (`ImageSampling`,
+  `QuarterTurn`, `ExternalTextureAlpha::Premultiplied` or `Opaque`, and linear
+  `tint`). `Opaque` ignores source alpha (treating it as `1.0` before tint
+  multiplication and source-over blending, suited to 3D render targets whose
+  alpha channel is undefined); `Premultiplied` matches `RasterImage` filtering
+  and blending. On `pert-ui-wgpu`, hosts validate views with
+  `ExternalTextureBinding::new` (single-sampled 2D filterable float color
+  textures with `TEXTURE_BINDING` usage) and register them per `SceneRenderer`
+  with `set_external_texture`, `remove_external_texture`, and
+  `clear_external_textures`. Swapping a view under an existing ID takes effect
+  on the next `encode` without rebuilding an unchanged `DisplayList`. Before
+  opening any render pass, `encode` preflights every referenced
+  `ExternalTextureId` in the prepared scene (including inside skipped or
+  zero-opacity layers): missing IDs fail with
+  `RenderError::Drawing(SceneError::UnresolvedExternalTexture(id))` and target
+  aliasing fails with `RenderError::Graphics` without modifying the caller's
+  `CommandEncoder`. On `pert-ui-cpu`, `CpuRenderer` stays `Send + Sync` with no
+  stored callback and resolves each unique ID once per frame via
+  `render_with_external_textures` (or `serve_captures_with_external_textures`)
+  and borrowed `ExternalTextureSnapshot` pixels (avoiding double
+  premultiplication). Ordinary renderers without a registry (`Renderer`,
+  `App`, `CpuRenderer::render`, `pert-ui-web`) never emit placeholder pixels
+  and report `SceneError::UnresolvedExternalTexture` as a recoverable component
+  failure (`AppError::Drawing`). Captures of scenes with external textures
+  require synchronous capture service with frozen UI state and a correlated
+  external-resource snapshot.
 
 ## Gradient paints
 

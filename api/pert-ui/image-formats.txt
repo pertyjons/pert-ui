@@ -21,12 +21,17 @@ pub use pert_ui::host::CaptureError
 pub use pert_ui::host::CaptureJob
 pub use pert_ui::host::Clipboard
 pub use pert_ui::host::ClipboardError
+pub use pert_ui::host::Color
 pub use pert_ui::host::CommandKey
 pub use pert_ui::host::CommandKeyInput
 pub use pert_ui::host::CursorIcon
+pub use pert_ui::host::DEFAULT_SETTLE_FLUSHES
 pub use pert_ui::host::DiscoveredFamily
 pub use pert_ui::host::DisplayList
 pub use pert_ui::host::DrawError
+pub use pert_ui::host::ExternalTextureAlpha
+pub use pert_ui::host::ExternalTextureId
+pub use pert_ui::host::ExternalTextureOptions
 pub use pert_ui::host::FallbackDiscovery
 pub use pert_ui::host::FlushReport
 pub use pert_ui::host::FontData
@@ -39,7 +44,10 @@ pub use pert_ui::host::FontSource
 pub use pert_ui::host::FontStyle
 pub use pert_ui::host::FontWeight
 pub use pert_ui::host::FrameImage
+pub use pert_ui::host::HostImeSession
 pub use pert_ui::host::HostIntegration
+pub use pert_ui::host::InputOutcome
+pub use pert_ui::host::InteractionState
 pub use pert_ui::host::Invalidation
 pub use pert_ui::host::KeyAction
 pub use pert_ui::host::KeyCode
@@ -47,12 +55,15 @@ pub use pert_ui::host::KeyDispatch
 pub use pert_ui::host::KeyboardState
 pub use pert_ui::host::LimitError
 pub use pert_ui::host::Magnification
+pub use pert_ui::host::ModalScope
 pub use pert_ui::host::Modifiers
+pub use pert_ui::host::NativeImeEvent
 pub use pert_ui::host::NativeWindowId
 pub use pert_ui::host::NativeWindowOptions
 pub use pert_ui::host::PhysicalExtent
 pub use pert_ui::host::Point
 pub use pert_ui::host::PointerButton
+pub use pert_ui::host::PointerDispatch
 pub use pert_ui::host::PointerEvent
 pub use pert_ui::host::PointerKind
 pub use pert_ui::host::PreparedDetach
@@ -68,6 +79,10 @@ pub use pert_ui::host::TextPreedit
 pub use pert_ui::host::Viewport
 pub use pert_ui::host::WidgetId
 pub use pert_ui::host::WindowError
+pub use pert_ui::host::paint_flushed
+pub use pert_ui::host::paint_settled
+pub use pert_ui::host::sanitize_commit
+pub use pert_ui::host::sanitize_preedit
 pub mod pert_ui::images
 #[non_exhaustive] pub enum pert_ui::images::ImageError
 pub pert_ui::images::ImageError::AllocationLimit

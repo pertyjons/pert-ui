@@ -10,6 +10,23 @@ impl crate::Clipboard for Memory {
     }
 }
 
+pub(crate) fn for_each_write_phase(
+    ui: &mut Runtime,
+    mut check: impl FnMut(&mut Runtime, RuntimeError),
+) {
+    for (phase, error) in [
+        (Phase::Update, RuntimeError::WriteDuringUpdate),
+        (Phase::Layout, RuntimeError::WriteDuringLayout),
+        (Phase::Paint, RuntimeError::WriteDuringPaint),
+        (Phase::Inspect, RuntimeError::WriteDuringInspection),
+        (Phase::Delivery, RuntimeError::WriteDuringDelivery),
+    ] {
+        let previous = ui.shared.phase.replace(phase);
+        check(ui, error);
+        ui.shared.phase.set(previous);
+    }
+}
+
 #[test]
 fn runtime_clipboard_text_is_refused_inside_every_phase_and_from_the_service()
 -> Result<(), RuntimeError> {

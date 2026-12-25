@@ -553,7 +553,7 @@ impl Runtime {
             let leave = if let Some(old) = self.window.pointer_target.take()
                 && let Some(point) = old_point
             {
-                self.dispatch_pointer(
+                self.deliver_pointer_to(
                     old.0.serial,
                     crate::PointerEvent::new(point, crate::PointerKind::Leave),
                 )

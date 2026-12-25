@@ -1,15 +1,8 @@
 //! The presentation surface, frame submission and offscreen captures.
 
-use crate::{
-    RenderError,
-    geometry::{Batch, MaskVariant, Source, frame_mapping, prepared_for},
-    gradients, layers,
-    pipelines::{ActivePipeline, PassState, Pipelines, Shared},
-    retained::{RetainedGeometry, changed_bytes},
-    strokes,
-};
-use pert_ui_scene::{Color, DisplayList, LimitError, PhysicalExtent};
-use std::{rc::Rc, sync::Arc, time::Duration};
+use crate::{EncodedFrame, RenderError, SceneRenderer, SceneShared, TargetLoad, TargetSpec};
+use pert_ui_scene::{DisplayList, LimitError, PhysicalExtent};
+use std::{sync::Arc, time::Duration};
 
 /// Asynchronous GPU notification. Marshal to the owning UI/event-loop thread.
 /// The callback can run on driver threads; it must not touch live UI handles.
@@ -45,7 +38,9 @@ pub enum Frame {
 ///
 /// Owns GPU resources and a native surface, but no event loop, UI runtime or timers.
 /// The standalone `pert-ui` facade selects this adapter automatically. Advanced
-/// hosts may integrate it directly. Only this explicit backend crate exposes wgpu
+/// hosts may integrate it directly, or use [`SceneShared`] and [`SceneRenderer`]
+/// when supplying their own `wgpu::Device`, `wgpu::Queue`, and render target.
+/// Only this explicit backend crate exposes wgpu
 /// surface interop; the runtime and ordinary facade APIs contain no wgpu types.
 /// A stroke is covered on the GPU: it is prepared with
 /// [`pert_ui_scene::PreparedStroke`], which flattens its curves, into
@@ -148,7 +143,7 @@ pub struct Renderer {
             reason = "retained for multi-surface sharing on native targets"
         )
     )]
-    shared: Rc<Shared>,
+    shared: SceneShared,
     instance: wgpu::Instance,
     pub(crate) surface: wgpu::Surface<'static>,
     pub(crate) adapter: wgpu::Adapter,
@@ -164,23 +159,7 @@ pub struct Renderer {
     // The configured nonzero extent, `None` until the first nonzero resize and
     // after a resize to zero.
     pub(crate) extent: Option<PhysicalExtent>,
-    pub(crate) pipelines: Pipelines,
-    pub(crate) vertices: Option<wgpu::Buffer>,
-    // The storage buffer of shape records and its binding.
-    records: Option<(wgpu::Buffer, wgpu::BindGroup)>,
-    // The storage buffer of shadow records and its binding.
-    shadow_records: Option<(wgpu::Buffer, wgpu::BindGroup)>,
-    // The storage buffer of layer composite records and its binding.
-    layer_records: Option<(wgpu::Buffer, wgpu::BindGroup)>,
-    // The coverage pages and record buffers of the frame's strokes.
-    pub(crate) gradients: gradients::Table,
-    pub(crate) atlas: strokes::Atlas,
-    layer_atlas: layers::Atlas,
-    pub(crate) scene: Option<DisplayList>,
-    // The frame mapping `scene` was prepared for.
-    mapping: Option<pert_ui_scene::FrameMapping>,
-    pub(crate) rasterizer: pert_ui_scene::VectorRasterizer,
-    pub(crate) encoded: RetainedGeometry,
+    pub(crate) scene_renderer: SceneRenderer,
 }
 
 /// Shows the configured surface extent, not the device, surface or retained
@@ -209,16 +188,16 @@ impl Renderer {
     /// pixels a side and never smaller than the surface, and is counted
     /// whole. The first page is always allowed, so a surface whose own
     /// page is larger than this still draws strokes; a further page beyond
-    /// the budget is refused with [`LimitError::StrokeCoverage`].
-    pub const STROKE_COVERAGE_BUDGET: u64 = strokes::COVERAGE_BUDGET;
+    /// the budget is refused with [`crate::LimitError::StrokeCoverage`].
+    pub const STROKE_COVERAGE_BUDGET: u64 = SceneRenderer::STROKE_COVERAGE_BUDGET;
 
     /// Byte budget for isolated layer atlas textures (256 MiB); scenes
-    /// exceeding it fail with [`LimitError::LayerBudget`].
+    /// exceeding it fail with [`crate::LimitError::LayerBudget`].
     ///
     /// Layers are packed per nesting depth into 64-pixel-aligned pages capped
     /// at the frame extent per axis. Sibling layers at the same depth do not
     /// alias atlas pixels, so their packed areas sum toward this budget.
-    pub const LAYER_BUDGET: u64 = layers::LAYER_BUDGET;
+    pub const LAYER_BUDGET: u64 = SceneRenderer::LAYER_BUDGET;
 
     /// Creates a hardware renderer for an owned native surface target.
     ///
@@ -296,8 +275,8 @@ impl Renderer {
                 notify(Notice::Lost(message));
             }
         });
-        let shared = Rc::new(Shared::new(&device)?);
-        let pipelines = shared.pipelines(&device, render_format)?;
+        let shared = SceneShared::new(device.clone(), [render_format])?;
+        let scene_renderer = SceneRenderer::new(&shared, render_format)?;
         let mut renderer = Self {
             shared,
             instance,
@@ -308,18 +287,7 @@ impl Renderer {
             config,
             render_format,
             extent: None,
-            pipelines,
-            vertices: None,
-            records: None,
-            shadow_records: None,
-            layer_records: None,
-            gradients: Default::default(),
-            atlas: Default::default(),
-            layer_atlas: Default::default(),
-            mapping: None,
-            scene: None,
-            rasterizer: Default::default(),
-            encoded: Default::default(),
+            scene_renderer,
         };
         renderer.resize(extent)?;
         Ok(renderer)
@@ -378,8 +346,8 @@ impl Renderer {
                 notify(Notice::Lost(message));
             }
         });
-        let shared = Rc::new(Shared::new_async(&device).await?);
-        let pipelines = shared.pipelines_async(&device, render_format).await?;
+        let shared = SceneShared::new_async(device.clone(), [render_format]).await?;
+        let scene_renderer = SceneRenderer::new_async(&shared, render_format).await?;
         let mut renderer = Self {
             shared,
             instance,
@@ -390,18 +358,7 @@ impl Renderer {
             config,
             render_format,
             extent: None,
-            pipelines,
-            vertices: None,
-            records: None,
-            shadow_records: None,
-            layer_records: None,
-            gradients: Default::default(),
-            atlas: Default::default(),
-            layer_atlas: Default::default(),
-            mapping: None,
-            scene: None,
-            rasterizer: Default::default(),
-            encoded: Default::default(),
+            scene_renderer,
         };
         renderer.resize(extent)?;
         Ok(renderer)
@@ -430,10 +387,10 @@ impl Renderer {
     /// [`RenderError::Unconfigured`].
     ///
     /// # Errors
-    /// [`RenderError::Limit`] with [`LimitError::SurfaceExtent`] when a dimension
-    /// exceeds the device's texture dimension; the previous configuration stays.
-    /// Asynchronous GPU failures are delivered to the startup notification
-    /// callback.
+    /// [`RenderError::Limit`] with [`LimitError::SurfaceExtent`](crate::LimitError::SurfaceExtent)
+    /// when a dimension exceeds the device's texture dimension; the previous
+    /// configuration stays. Asynchronous GPU failures are delivered to the
+    /// startup notification callback.
     pub fn resize(&mut self, extent: PhysicalExtent) -> Result<(), RenderError> {
         if extent.is_empty() {
             self.extent = None;
@@ -492,173 +449,12 @@ impl Renderer {
         &self,
         view: &wgpu::TextureView,
         destination: Destination,
-    ) -> Result<wgpu::CommandEncoder, RenderError> {
+    ) -> Result<(wgpu::CommandEncoder, EncodedFrame), RenderError> {
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        // The strokes' coverage, in passes of its own before the scene's.
-        self.atlas
-            .encode(&mut encoder, &self.pipelines.strokes, &self.encoded.strokes)?;
-        // Isolated layers in post-order (deepest depth down to 1) so the root
-        // surface pass is never split or reloaded.
-        for depth in (1..=self.encoded.max_layer_depth).rev() {
-            for (page_id, spec) in self.layer_atlas.page_specs().iter().enumerate() {
-                if spec.depth != depth {
-                    continue;
-                }
-                let page_view = self.layer_atlas.page_view(page_id)?;
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("pert-ui isolated layer"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: page_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    ..Default::default()
-                });
-                if let Some(vertices) = &self.vertices {
-                    pass.set_vertex_buffer(0, vertices.slice(..));
-                }
-                let mut state = PassState::default();
-                for layer in self
-                    .encoded
-                    .layer_passes
-                    .iter()
-                    .filter(|l| l.depth == depth && l.page_id == page_id)
-                {
-                    let [sx, sy, sw, sh] = layer.scissor;
-                    pass.set_scissor_rect(sx, sy, sw, sh);
-                    let grad_offset = layer
-                        .gradient_slot
-                        .saturating_mul(self.gradients.offset_stride());
-                    for batch in &layer.batches {
-                        self.draw_batch(&mut pass, &mut state, batch, grad_offset)?;
-                    }
-                }
-            }
-        }
-        let clear = destination.clear(
-            self.scene
-                .as_ref()
-                .map_or(Color::BACKGROUND, DisplayList::background),
-        );
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pert-ui scene"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(clear),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            if let Some(vertices) = &self.vertices {
-                pass.set_vertex_buffer(0, vertices.slice(..));
-            }
-            let mut state = PassState::default();
-            for batch in &self.encoded.batches {
-                self.draw_batch(&mut pass, &mut state, batch, 0)?;
-            }
-        }
-        Ok(encoder)
-    }
-
-    /// Draws one batch of the prepared scene into a render pass.
-    pub(crate) fn draw_batch<'a>(
-        &'a self,
-        pass: &mut wgpu::RenderPass<'a>,
-        state: &mut PassState,
-        batch: &Batch,
-        gradient_offset: u32,
-    ) -> Result<(), RenderError> {
-        let pipelines = &self.pipelines;
-        match batch.source {
-            Source::Shape | Source::GradientShape => {
-                let (_, records) = self
-                    .records
-                    .as_ref()
-                    .ok_or_else(|| RenderError::Graphics("shape records are missing".into()))?;
-                if batch.source == Source::GradientShape {
-                    state.set_pipeline(
-                        pass,
-                        ActivePipeline::GradientShape,
-                        &pipelines.shapes.gradient_pipeline,
-                    );
-                    state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
-                } else {
-                    state.set_pipeline(pass, ActivePipeline::Shape, &pipelines.shapes.pipeline);
-                }
-                pass.set_bind_group(0, records, &[]);
-                // One triangle-strip quad per record, in the batch's record range.
-                pass.draw(0..4, batch.range.clone());
-                return Ok(());
-            }
-            Source::Shadow => {
-                let (_, records) = self
-                    .shadow_records
-                    .as_ref()
-                    .ok_or_else(|| RenderError::Graphics("shadow records are missing".into()))?;
-                state.set_pipeline(pass, ActivePipeline::Shadow, &pipelines.shadows.pipeline);
-                pass.set_bind_group(0, records, &[]);
-                pass.draw(0..4, batch.range.clone());
-                return Ok(());
-            }
-            Source::Layer(page_id) => {
-                let (_, records) = self
-                    .layer_records
-                    .as_ref()
-                    .ok_or_else(|| RenderError::Graphics("layer records are missing".into()))?;
-                state.set_pipeline(pass, ActivePipeline::Layer, &pipelines.layers.pipeline);
-                pass.set_bind_group(0, records, &[]);
-                pass.set_bind_group(1, self.layer_atlas.page_binding(page_id)?, &[]);
-                state.gradient_offset = None;
-                pass.draw(0..4, batch.range.clone());
-                return Ok(());
-            }
-            Source::Stroke(page) => {
-                state.set_pipeline(pass, ActivePipeline::Stroke, &pipelines.strokes.composite);
-                pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
-            }
-            Source::GradientStroke(page) => {
-                state.set_pipeline(
-                    pass,
-                    ActivePipeline::GradientStroke,
-                    &pipelines.strokes.gradient_composite,
-                );
-                pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
-                state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
-            }
-            Source::Fill => {
-                state.set_pipeline(pass, ActivePipeline::Fill, &pipelines.fill);
-            }
-            Source::Mask { index, variant } => {
-                state.set_pipeline(
-                    pass,
-                    ActivePipeline::Mask(variant),
-                    pipelines.masks.pipeline(variant)?,
-                );
-                pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-                if variant.gradient {
-                    state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
-                }
-            }
-            Source::Image { index, filter } => {
-                state.set_pipeline(
-                    pass,
-                    ActivePipeline::Image,
-                    pipelines.images.pipeline(MaskVariant::default())?,
-                );
-                pass.set_bind_group(0, pipelines.images.bind(index, filter)?, &[]);
-            }
-        }
-        pass.draw(batch.range.clone(), 0..1);
-        Ok(())
+        let frame = self
+            .scene_renderer
+            .encode(&mut encoder, view, destination.target_load())?;
+        Ok((encoder, frame))
     }
 
     /// Renders ordered primitives and queues presentation of one nonzero surface.
@@ -676,15 +472,21 @@ impl Renderer {
     ///   [`ResourceKind::scene_budget_bytes`](crate::ResourceKind::scene_budget_bytes), a resource exceeds the device texture
     ///   dimension, its vertices exceed the device buffer or a `u32` draw range,
     ///   its shape, gradient or stroke records exceed the device's storage buffer
-    ///   binding size ([`LimitError::ShapeRecords`], [`LimitError::GradientRecords`],
-    ///   [`LimitError::StrokeRecords`]), or the coverage pages of its strokes
+    ///   binding size ([`LimitError::ShapeRecords`](crate::LimitError::ShapeRecords),
+    ///   [`LimitError::GradientRecords`](crate::LimitError::GradientRecords),
+    ///   [`LimitError::StrokeRecords`](crate::LimitError::StrokeRecords)), or the coverage pages of its strokes
     ///   exceed [`Renderer::STROKE_COVERAGE_BUDGET`]
-    ///   ([`LimitError::StrokeCoverage`]).
+    ///   ([`LimitError::StrokeCoverage`](crate::LimitError::StrokeCoverage)).
     /// - [`RenderError::Shape`] when a shape cannot be prepared for the frame:
     ///   its geometry lies beyond the range that can be evaluated, or it is
     ///   malformed.
     /// - [`RenderError::Drawing`] when the vector fallback cannot flatten or
-    ///   rasterize a path, or a gradient or stroke cannot be prepared: beyond the evaluation range or over its tile budgets.
+    ///   rasterize a path, a gradient or stroke cannot be prepared (beyond the
+    ///   evaluation range or over its tile budgets), or the scene contains a
+    ///   `DrawExternalTexture` command (the surface-owning `Renderer` has no
+    ///   external texture registry and reports
+    ///   [`pert_ui_scene::SceneError::UnresolvedExternalTexture`]; use
+    ///   [`SceneRenderer`] for host-owned external textures).
     /// - [`RenderError::UnsupportedGraphics`] for a drawing command or sampling
     ///   mode, added by a newer runtime, that this adapter does not know.
     /// - [`RenderError::Graphics`] when the scene breaks an internal invariant,
@@ -692,7 +494,7 @@ impl Renderer {
     ///
     /// A failed preparation presents nothing; the next call prepares from scratch.
     /// Acquisition validation and other GPU errors arrive through the
-    /// notification callback supplied to [`new`](Self::new).
+    /// notification callback supplied when constructing the renderer.
     pub fn render(
         &mut self,
         scene: DisplayList,
@@ -702,6 +504,7 @@ impl Renderer {
             return Ok(Frame::Occluded);
         }
         self.prepare_scene(scene)?;
+        self.scene_renderer.preflight_external_textures(None)?;
         let texture = self.surface.get_current_texture();
         if matches!(texture, wgpu::CurrentSurfaceTexture::Outdated) {
             self.surface.configure(&self.device, &self.config);
@@ -714,9 +517,17 @@ impl Renderer {
             format: Some(self.render_format),
             ..Default::default()
         });
-        let encoder = self.encode(&view, self.presentation_destination())?;
-        self.queue.submit([encoder.finish()]);
-        self.atlas.mark_drawn(&self.encoded.strokes);
+        let (encoder, encoded) = self.encode(&view, self.presentation_destination())?;
+        let submitted = self.queue.submit([encoder.finish()]);
+        #[cfg(not(target_arch = "wasm32"))]
+        if submitted.is_some() {
+            self.scene_renderer.mark_submitted(encoded);
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = submitted;
+            self.scene_renderer.mark_submitted(encoded);
+        }
         before_present();
         self.queue.present(frame);
         if suboptimal {
@@ -724,6 +535,7 @@ impl Renderer {
         }
         Ok(Frame::Presented)
     }
+
     /// Renders `scene` into an offscreen texture of the configured
     /// [`extent`](Self::extent) and reads the pixels back as an owned 8-bit sRGB
     /// RGBA frame with linear-premultiplied color encoded as sRGB. Background
@@ -781,6 +593,7 @@ impl Renderer {
             // `resize` checked the extent against this device's texture dimension
             // before configuring it, so it is not checked again here.
             self.prepare_scene(scene)?;
+            self.scene_renderer.preflight_external_textures(None)?;
             let texture = self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("pert-ui capture"),
                 size: wgpu::Extent3d {
@@ -811,7 +624,7 @@ impl Renderer {
                 mapped_at_creation: false,
             });
             let view = texture.create_view(&Default::default());
-            let mut encoder = self.encode(&view, Destination::Premultiplied)?;
+            let (mut encoder, encoded) = self.encode(&view, Destination::Premultiplied)?;
             encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo {
                     texture: &texture,
@@ -833,8 +646,10 @@ impl Renderer {
                     depth_or_array_layers: 1,
                 },
             );
-            self.queue.submit([encoder.finish()]);
-            self.atlas.mark_drawn(&self.encoded.strokes);
+            let submitted = self.queue.submit([encoder.finish()]);
+            if submitted.is_some() {
+                self.scene_renderer.mark_submitted(encoded);
+            }
             // The deadline bounds the wait for the GPU, not the preparation above.
             let deadline = std::time::Instant::now() + Self::READBACK_TIMEOUT;
             let (send, receive) = std::sync::mpsc::sync_channel(1);
@@ -866,126 +681,18 @@ impl Renderer {
                 .map_err(|e| RenderError::Graphics(e.to_string()))
         }
     }
+
     pub(crate) fn prepare_scene(&mut self, scene: DisplayList) -> Result<(), RenderError> {
-        let scene = self.rasterizer.prepare_fills(&scene)?;
-        self.prepare_rasterized(scene)
+        let extent = self.extent.unwrap_or(PhysicalExtent::new(0, 0));
+        self.scene_renderer
+            .prepare_owned(&self.queue, scene, TargetSpec::full(extent))
     }
-    // Encodes and uploads a scene whose vectors are coverage masks, except
-    // the strokes this renderer covers itself.
+
+    #[cfg(test)]
     pub(crate) fn prepare_rasterized(&mut self, scene: DisplayList) -> Result<(), RenderError> {
-        let mapping = self.extent.and_then(|extent| frame_mapping(&scene, extent));
-        if !prepared_for(self.scene.as_ref(), self.mapping, &scene, mapping) {
-            // Every failed preparation must force a full rebuild on the next call.
-            let update_gradients = self.mapping != mapping
-                || self
-                    .scene
-                    .as_ref()
-                    .is_none_or(|old| old.gradients() != scene.gradients());
-            self.scene = None;
-            let limits = self.device.limits();
-            let record_budget = limits
-                .max_storage_buffer_binding_size
-                .min(limits.max_buffer_size);
-            let layer_plan =
-                layers::plan(&scene, mapping.as_ref(), limits.max_texture_dimension_2d)?;
-            if update_gradients {
-                self.gradients.prepare(
-                    (&self.device, &self.queue),
-                    &self.pipelines.shapes.gradient_layout,
-                    scene.gradients(),
-                    mapping.as_ref(),
-                    &layer_plan.gradient_shifts,
-                    record_budget,
-                )?;
-            } else if !scene.gradients().is_empty()
-                && self.gradients.shifts_changed(&layer_plan.gradient_shifts)
-            {
-                self.gradients.update_shifts(
-                    (&self.device, &self.queue),
-                    &self.pipelines.shapes.gradient_layout,
-                    &layer_plan.gradient_shifts,
-                );
-            }
-            let encoded =
-                self.encoded
-                    .prepare_with_layers(&scene, mapping, &layer_plan, record_budget)?;
-            let bytes = &encoded.bytes;
-            let max = self.device.limits().max_buffer_size;
-            if bytes.len() as u64 > max {
-                return Err(LimitError::VertexBuffer {
-                    bytes: bytes.len() as u64,
-                    max,
-                }
-                .into());
-            }
-            self.pipelines
-                .masks
-                .prepare(&self.device, &self.queue, scene.masks())?;
-            self.pipelines
-                .images
-                .prepare(&self.device, &self.queue, scene.images())?;
-            // Nothing after this point fails, so the GPU buffers and
-            // `self.encoded`, which the next upload is compared with, change
-            // together.
-            upload_retained_buffer(
-                &self.device,
-                &self.queue,
-                &mut self.vertices,
-                "pert-ui retained vertices",
-                wgpu::BufferUsages::VERTEX,
-                &self.encoded.bytes,
-                bytes,
-                max,
-            );
-            upload_storage_binding(
-                &self.device,
-                &self.queue,
-                &mut self.records,
-                "pert-ui shape records",
-                &self.encoded.records,
-                &encoded.records,
-                record_budget,
-                |device, buffer| self.pipelines.shapes.bind(device, buffer),
-            );
-            upload_storage_binding(
-                &self.device,
-                &self.queue,
-                &mut self.shadow_records,
-                "pert-ui shadow records",
-                &self.encoded.shadow_records,
-                &encoded.shadow_records,
-                record_budget,
-                |device, buffer| self.pipelines.shadows.bind(device, buffer),
-            );
-            upload_storage_binding(
-                &self.device,
-                &self.queue,
-                &mut self.layer_records,
-                "pert-ui layer records",
-                &self.encoded.layer_records,
-                &encoded.layer_records,
-                record_budget,
-                |device, buffer| self.pipelines.layers.bind_records(device, buffer),
-            );
-            self.layer_atlas.prepare(
-                &self.device,
-                &self.pipelines.layers,
-                &layer_plan.pages,
-                self.render_format,
-            );
-            self.atlas.upload(
-                &self.device,
-                &self.queue,
-                &self.pipelines.strokes,
-                &self.encoded.strokes,
-                &encoded.strokes,
-                record_budget,
-            );
-            self.encoded = encoded;
-            self.scene = Some(scene);
-            self.mapping = mapping;
-        }
-        Ok(())
+        let extent = self.extent.unwrap_or(PhysicalExtent::new(0, 0));
+        self.scene_renderer
+            .prepare_rasterized(&self.queue, scene, TargetSpec::full(extent), None)
     }
 }
 
@@ -1031,7 +738,7 @@ impl Renderer {
         }
         let (config, render_format) =
             surface_configuration(&surface, &self.adapter, extent.width(), extent.height())?;
-        let pipelines = self.shared.pipelines(&self.device, render_format)?;
+        let scene_renderer = SceneRenderer::new(&self.shared, render_format)?;
         let mut renderer = Self {
             shared: self.shared.clone(),
             instance: self.instance.clone(),
@@ -1042,18 +749,7 @@ impl Renderer {
             config,
             render_format,
             extent: None,
-            pipelines,
-            vertices: None,
-            records: None,
-            shadow_records: None,
-            layer_records: None,
-            gradients: Default::default(),
-            atlas: Default::default(),
-            layer_atlas: Default::default(),
-            mapping: None,
-            scene: None,
-            rasterizer: Default::default(),
-            encoded: Default::default(),
+            scene_renderer,
         };
         renderer.resize(extent)?;
         Ok(renderer)
@@ -1118,88 +814,6 @@ pub(crate) fn unpack_readback(
     rgba
 }
 
-/// Uploads the changed byte range of `after` relative to `before` into `slot`,
-/// growing the GPU buffer geometrically up to `max` when needed. Returns
-/// `(replaced, uploaded_bytes)`.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn upload_retained_buffer(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    slot: &mut Option<wgpu::Buffer>,
-    label: &str,
-    usage: wgpu::BufferUsages,
-    before: &[u8],
-    after: &[u8],
-    max: u64,
-) -> (bool, usize) {
-    if after.is_empty() {
-        return (false, 0);
-    }
-    let mut upload = changed_bytes(before, after);
-    let required = after.len() as u64;
-    let replaced = slot.as_ref().is_none_or(|buffer| buffer.size() < required);
-    if replaced {
-        let capacity = required
-            .checked_next_power_of_two()
-            .unwrap_or(required)
-            .min(max)
-            .max(required);
-        upload = 0..after.len();
-        *slot = Some(device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
-            size: capacity,
-            usage: usage | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        }));
-    }
-    let uploaded = upload.len();
-    if let Some(buffer) = slot.as_ref()
-        && !upload.is_empty()
-    {
-        queue.write_buffer(buffer, upload.start as u64, &after[upload]);
-    }
-    (replaced, uploaded)
-}
-
-/// Uploads the changed part of a storage record buffer, growing it
-/// geometrically and rebuilding its bind group whenever replaced.
-#[allow(clippy::too_many_arguments)]
-fn upload_storage_binding(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    slot: &mut Option<(wgpu::Buffer, wgpu::BindGroup)>,
-    label: &str,
-    before: &[u8],
-    after: &[u8],
-    budget: u64,
-    bind: impl FnOnce(&wgpu::Device, &wgpu::Buffer) -> wgpu::BindGroup,
-) {
-    if after.is_empty() {
-        return;
-    }
-    let (mut buf, binding) = match slot.take() {
-        Some((buf, binding)) => (Some(buf), Some(binding)),
-        None => (None, None),
-    };
-    let (replaced, _) = upload_retained_buffer(
-        device,
-        queue,
-        &mut buf,
-        label,
-        wgpu::BufferUsages::STORAGE,
-        before,
-        after,
-        budget,
-    );
-    if let Some(buf) = buf {
-        let binding = match binding {
-            Some(bg) if !replaced => bg,
-            _ => bind(device, &buf),
-        };
-        *slot = Some((buf, binding));
-    }
-}
-
 // The backend each supported platform enables; the crate root rejects other
 // targets at compile time.
 pub(crate) fn backend() -> wgpu::Backends {
@@ -1241,15 +855,6 @@ pub(crate) fn acquired(
     }
 }
 
-// Rejects an extent beyond the device's 2D texture dimension.
-fn check_extent(device: &wgpu::Device, width: u32, height: u32) -> Result<(), LimitError> {
-    let max = device.limits().max_texture_dimension_2d;
-    if width > max || height > max {
-        return Err(LimitError::SurfaceExtent { width, height, max });
-    }
-    Ok(())
-}
-
 // The compositor contract applies only to presentation. Captures always retain
 // linear-premultiplied RGB before sRGB encoding, independently of the window.
 #[derive(Clone, Copy)]
@@ -1258,16 +863,10 @@ pub(crate) enum Destination {
     Premultiplied,
 }
 impl Destination {
-    pub(crate) fn clear(self, color: Color) -> wgpu::Color {
-        let [r, g, b, a] = color.channels().map(f64::from);
+    pub(crate) fn target_load(self) -> TargetLoad {
         match self {
-            Self::Opaque => wgpu::Color { r, g, b, a: 1.0 },
-            Self::Premultiplied => wgpu::Color {
-                r: r * a,
-                g: g * a,
-                b: b * a,
-                a,
-            },
+            Self::Opaque => TargetLoad::ClearOpaque,
+            Self::Premultiplied => TargetLoad::ClearPremultiplied,
         }
     }
 }
@@ -1299,12 +898,13 @@ fn surface_configuration(
 ) -> Result<(wgpu::SurfaceConfiguration, wgpu::TextureFormat), RenderError> {
     let capabilities = surface.get_capabilities(adapter);
     let alpha_mode = surface_alpha(&capabilities.alpha_modes)?;
-    let (format, render_format, view_formats) = if let Some(srgb) = capabilities
-        .formats
-        .iter()
-        .copied()
-        .find(|format| format.has_srgb_suffix())
-    {
+    let (format, render_format, view_formats) = if let Some(srgb) =
+        capabilities.formats.iter().copied().find(|format| {
+            matches!(
+                format,
+                wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb
+            )
+        }) {
         (srgb, srgb, Vec::new())
     } else if cfg!(target_arch = "wasm32") {
         let linear = capabilities
@@ -1340,6 +940,15 @@ fn surface_configuration(
     config.present_mode = wgpu::PresentMode::Fifo;
     config.desired_maximum_frame_latency = 2;
     Ok((config, render_format))
+}
+
+// Rejects an extent beyond the device's 2D texture dimension.
+fn check_extent(device: &wgpu::Device, width: u32, height: u32) -> Result<(), LimitError> {
+    let max = device.limits().max_texture_dimension_2d;
+    if width > max || height > max {
+        return Err(LimitError::SurfaceExtent { width, height, max });
+    }
+    Ok(())
 }
 
 #[cfg(test)]

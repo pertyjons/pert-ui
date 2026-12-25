@@ -1183,3 +1183,31 @@ fn a_non_finite_scale_is_non_finite_and_a_non_positive_one_is_not_positive() {
         );
     }
 }
+
+#[test]
+fn vector_rasterizer_passes_external_textures_through_unchanged() {
+    use crate::{ExternalTextureAlpha, ExternalTextureId, ImageSampling, QuarterTurn};
+
+    let viewport = Viewport::new(64.0, 64.0, 1.0).unwrap();
+    let mut scene = DisplayList::new(viewport, Color::BACKGROUND);
+    let rect = Rect::new(4.0, 6.0, 32.0, 24.0).unwrap();
+    let clip = Some(Rect::new(0.0, 0.0, 40.0, 40.0).unwrap());
+    let id = ExternalTextureId::from_raw(9).unwrap();
+    let tint = Color::from_linear(0.5, 0.75, 1.0, 0.8).unwrap();
+    let cmd = DrawCommand::draw_external_texture(
+        rect,
+        id,
+        ImageSampling::Nearest,
+        QuarterTurn::Right,
+        ExternalTextureAlpha::Opaque,
+        tint,
+        clip,
+    );
+    scene.push(cmd);
+
+    let mut rasterizer = VectorRasterizer::default();
+    let lowered_fills = rasterizer.prepare_fills(&scene).unwrap();
+    assert_eq!(lowered_fills.commands(), &[cmd]);
+    let lowered_all = rasterizer.prepare(&scene).unwrap();
+    assert_eq!(lowered_all.commands(), &[cmd]);
+}

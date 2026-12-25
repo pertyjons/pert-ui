@@ -45,18 +45,18 @@ pub use tooling::conformance::{Redescribed, RedescriptionError, check_redescript
 mod workspace;
 pub use pert_ui_scene::{
     ArcGeometry, Border, Boundary, CaptureRenderError, Color, Corner, CornerKind, CornerPosition,
-    DisplayList, DisplayListParts, DrawCommand, FillRule, FrameError, FrameImage, FrameMapping,
-    GeometryError, Gradient, GradientError, GradientExtend, GradientGeometry, GradientId,
-    GradientMapping, GradientRangePolicy, GradientSpace, GradientStops, HexColorError, ImageId,
-    ImageSampling, Inner, LayerClip, LayerPrepareError, Length, LimitError, LineCap, LineJoin,
-    MaskBlend, MaskId, MaskImage, Opacity, OpacityError, OpaqueColor, Paint, Path, PathBuilder,
-    PathElement, PathError, PhysicalExtent, Point, PreparedCorner, PreparedLayer, PreparedPaint,
-    PreparedShadow, PreparedShape, PreparedStroke, Projection, QuarterTurn, RasterImage,
-    RecordedPaint, Rect, ResourceKind, SceneError, Shadow, ShadowCaster, ShadowParameters, Shape,
-    ShapeCoverage, ShapeGeometry, ShapeParameters, ShapePrepareError, ShapeStyle, Size,
-    StrokeCoverage, StrokePrepareError, StrokeSegment, StrokeStyle, Transform2D,
-    TranslucentColorError, TriangleGeometry, UiZoom, VectorGeometry, VectorId, VectorRasterizer,
-    VectorStyle, ViewScale, ViewTransform, Viewport,
+    DisplayList, DisplayListParts, DrawCommand, ExternalTextureAlpha, ExternalTextureId, FillRule,
+    FrameError, FrameImage, FrameMapping, GeometryError, Gradient, GradientError, GradientExtend,
+    GradientGeometry, GradientId, GradientMapping, GradientRangePolicy, GradientSpace,
+    GradientStops, HexColorError, ImageId, ImageSampling, Inner, LayerClip, LayerPrepareError,
+    Length, LimitError, LineCap, LineJoin, MaskBlend, MaskId, MaskImage, Opacity, OpacityError,
+    OpaqueColor, Paint, Path, PathBuilder, PathElement, PathError, PhysicalExtent, Point,
+    PreparedCorner, PreparedLayer, PreparedPaint, PreparedShadow, PreparedShape, PreparedStroke,
+    Projection, QuarterTurn, RasterImage, RecordedPaint, Rect, ResourceKind, SceneError, Shadow,
+    ShadowCaster, ShadowParameters, Shape, ShapeCoverage, ShapeGeometry, ShapeParameters,
+    ShapePrepareError, ShapeStyle, Size, StrokeCoverage, StrokePrepareError, StrokeSegment,
+    StrokeStyle, Transform2D, TranslucentColorError, TriangleGeometry, UiZoom, VectorGeometry,
+    VectorId, VectorRasterizer, VectorStyle, ViewScale, ViewTransform, Viewport,
 };
 pub use text::editor_session::{
     EditorAttachment, EditorCompletion, EditorOutcome, EditorSession, EditorStart, EditorTrigger,
@@ -95,7 +95,7 @@ pub use layout::{
     Orientation, RowItem, SizeLimits,
 };
 pub use live_data::requests::{RequestTicket, RequestTracker, TicketStatus};
-pub use painting::painter::{DrawError, Painter};
+pub use painting::painter::{DrawError, ExternalTextureOptions, Painter};
 pub use theme::paint::{
     PaintGroup, PaintRole, ThemeCoord, ThemePaint, ThemePaintError, ThemePaintGeometry, ThemePoint,
     ThemeSource, ThemeSourceKind,
@@ -115,7 +115,8 @@ pub use input::drag::{
 };
 pub use input::gesture::{DragStep, DragTracker};
 pub use input::pointer::{
-    CursorIcon, InputOutcome, Magnification, PointerButton, PointerEvent, PointerKind,
+    CursorIcon, InputOutcome, InteractionState, Magnification, ModalScope, PointerButton,
+    PointerDispatch, PointerEvent, PointerKind,
 };
 pub use tooling::profiling::{ProfileOperation, ProfileSample, ProfileSnapshot, ProfileStats};
 mod parameter_binding;
@@ -325,12 +326,13 @@ pub mod component {
     pub use crate::{ClickCounter, DragStep, DragTracker, Easing, Transition};
     #[doc(no_inline)]
     pub use crate::{
-        Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand, FillRule,
-        FontStyle, FontWeight, Icon, IconSource, ImageId, ImageSampling, LayerClip, Length,
-        LineCap, LineJoin, MaskBlend, MaskId, MaskImage, MetricRole, Opacity, PaintRole, Painter,
-        Path, PathBuilder, PathElement, QuarterTurn, RasterImage, RichText, Shadow, ShadowCaster,
-        Shape, ShapeStyle, StrokeStyle, TextFormat, TextLayout, TextOverflow, TextStyle,
-        VectorGeometry, VectorId, VectorStyle,
+        Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand,
+        ExternalTextureAlpha, ExternalTextureId, ExternalTextureOptions, FillRule, FontStyle,
+        FontWeight, Icon, IconSource, ImageId, ImageSampling, LayerClip, Length, LineCap, LineJoin,
+        MaskBlend, MaskId, MaskImage, MetricRole, Opacity, PaintRole, Painter, Path, PathBuilder,
+        PathElement, QuarterTurn, RasterImage, RichText, Shadow, ShadowCaster, Shape, ShapeStyle,
+        StrokeStyle, TextFormat, TextLayout, TextOverflow, TextStyle, VectorGeometry, VectorId,
+        VectorStyle,
     };
     #[doc(no_inline)]
     pub use crate::{

@@ -462,6 +462,8 @@ pub(super) struct Entry {
     pub(super) label_leading: Option<crate::IconSource>,
     /// Whether the element takes part in content search (`Element::with_searchable`).
     pub(super) searchable: bool,
+    /// Whether pointer hit testing skips this element's body (`Element::with_pass_through`).
+    pub(super) pass_through: bool,
     /// The share of spare main-axis space (`Element::with_grow`).
     pub(super) grow: u16,
     /// The grid columns the element takes (`Element::with_column_span`).

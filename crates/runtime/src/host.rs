@@ -57,16 +57,23 @@
 //! [contracts.md's custom hosts]: https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/component-and-host-authors.md#custom-hosts
 use std::time::Duration;
 
+mod ime;
+mod settle;
+pub use ime::{HostImeSession, NativeImeEvent, sanitize_commit, sanitize_preedit};
+pub use settle::{DEFAULT_SETTLE_FLUSHES, paint_flushed, paint_settled};
+
 #[doc(no_inline)]
 pub use crate::{
-    CaptureError, CaptureJob, Clipboard, ClipboardError, CommandKey, CommandKeyInput, CursorIcon,
-    DiscoveredFamily, DisplayList, DrawError, FallbackDiscovery, FlushReport, FontData,
-    FontDiscovery, FontDiscoveryError, FontDiscoveryRequest, FontError, FontRole, FontSource,
-    FontStyle, FontWeight, FrameImage, Invalidation, KeyAction, KeyCode, KeyDispatch,
-    KeyboardState, LimitError, Magnification, Modifiers, NativeWindowId, NativeWindowOptions,
-    PhysicalExtent, Point, PointerButton, PointerEvent, PointerKind, PreparedDetach,
-    PresentationAction, PresentationRate, PresentationRequest, PresentationStatus, Runtime,
-    RuntimeError, SceneError, TextInputState, TextPreedit, Viewport, WidgetId, WindowError,
+    CaptureError, CaptureJob, Clipboard, ClipboardError, Color, CommandKey, CommandKeyInput,
+    CursorIcon, DiscoveredFamily, DisplayList, DrawError, ExternalTextureAlpha, ExternalTextureId,
+    ExternalTextureOptions, FallbackDiscovery, FlushReport, FontData, FontDiscovery,
+    FontDiscoveryError, FontDiscoveryRequest, FontError, FontRole, FontSource, FontStyle,
+    FontWeight, FrameImage, InputOutcome, InteractionState, Invalidation, KeyAction, KeyCode,
+    KeyDispatch, KeyboardState, LimitError, Magnification, ModalScope, Modifiers, NativeWindowId,
+    NativeWindowOptions, PhysicalExtent, Point, PointerButton, PointerDispatch, PointerEvent,
+    PointerKind, PreparedDetach, PresentationAction, PresentationRate, PresentationRequest,
+    PresentationStatus, Runtime, RuntimeError, SceneError, TextInputState, TextPreedit, Viewport,
+    WidgetId, WindowError,
 };
 
 /// The methods a host calls to drive a [`Runtime`] in place of the facade's
@@ -125,6 +132,8 @@ pub use crate::{
 ///   [`set_window_visible`](Self::set_window_visible),
 ///   [`set_presentation_rate`](Self::set_presentation_rate),
 ///   [`presentation_rate`](Self::presentation_rate),
+///   [`set_scene_background`](Self::set_scene_background),
+///   [`scene_background`](Self::scene_background),
 ///   [`needs_paint`](Self::needs_paint), [`invalidate`](Self::invalidate),
 ///   [`has_presentation_requests`](Self::has_presentation_requests),
 ///   [`take_presentation_requests`](Self::take_presentation_requests),
@@ -132,7 +141,10 @@ pub use crate::{
 ///   [`commit_detach`](Self::commit_detach), [`redock`](Self::redock),
 ///   [`close_detached_window`](Self::close_detached_window),
 ///   [`native_window_options`](Self::native_window_options).
-/// - Native input: [`text_preedit`](Self::text_preedit),
+/// - Native input: [`dispatch_pointer`](Self::dispatch_pointer),
+///   [`pointer_hits_ui`](Self::pointer_hits_ui),
+///   [`interaction_state`](Self::interaction_state),
+///   [`text_preedit`](Self::text_preedit),
 ///   [`text_preedit_to`](Self::text_preedit_to),
 ///   [`text_input_to`](Self::text_input_to),
 ///   [`text_input_state`](Self::text_input_state),
@@ -314,6 +326,46 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// The supplied ceiling for this window, absent when unknown. Unlike the
     /// scheduling fallback, this query never invents a measured display rate.
     fn presentation_rate(&self) -> Option<PresentationRate>;
+    /// Overrides the selected window's composed [`DisplayList::background`]
+    /// color without modifying the active theme or the palette components
+    /// read during painting.
+    ///
+    /// Pass `Some(color)` — for example a transparent [`Color`] when
+    /// compositing an overlay over an external 2D/3D scene — to keep widgets'
+    /// `ColorRole::Background` styling intact while controlling the root clear
+    /// color independently. Pass `None` (the default) to follow the active
+    /// theme's `ColorRole::Background`, including subsequent theme changes.
+    ///
+    /// Only marks the selected window's scene dirty when the effective
+    /// background color actually changes. Captured scenes produced by
+    /// [`Self::capture_scene`] inherit this override. Detached native windows
+    /// start with `None`, and redocking preserves the destination window's
+    /// setting. An opaque presentation surface still presents with alpha `1.0`.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::host::{Color, HostIntegration, PhysicalExtent, Runtime, Viewport};
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// ui.set_viewport(Viewport::from_physical(PhysicalExtent::new(100, 80), 1.0)?)?;
+    /// let transparent = Color::from_linear(0.0, 0.0, 0.0, 0.0)?;
+    /// ui.set_scene_background(Some(transparent))?;
+    /// assert_eq!(ui.scene_background(), Some(transparent));
+    /// assert_eq!(ui.paint()?.background(), transparent);
+    /// ui.set_scene_background(None)?;
+    /// assert_eq!(ui.scene_background(), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns only a runtime phase error (see [`Runtime`]):
+    /// [`RuntimeError::Closed`] after shutdown, and `WriteDuringUpdate`,
+    /// `WriteDuringLayout`, `WriteDuringPaint`, `WriteDuringInspection` or
+    /// `WriteDuringDelivery` when called from inside that phase.
+    fn set_scene_background(&mut self, color: Option<Color>) -> Result<(), RuntimeError>;
+    /// The host-supplied scene background override for the selected window, or
+    /// `None` when the window follows the active theme's `ColorRole::Background`.
+    #[must_use]
+    fn scene_background(&self) -> Option<Color>;
     /// Whether visible drawing or the scene background needs fresh composition.
     ///
     /// Custom hosts check this after events/flushes, then call `paint` after pending
@@ -475,6 +527,83 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// Options of the selected detached window; the main window uses App defaults.
     fn native_window_options(&self) -> Option<&NativeWindowOptions>;
     // Native input
+    /// Dispatches a pointer event identically to [`Runtime::pointer_input`]
+    /// and reports whether the UI claimed ownership of the transition.
+    ///
+    /// Use this in an embedded host (such as a game HUD over a 2D/3D viewport)
+    /// to arbitrate pointer input without guessing from [`InputOutcome`]:
+    /// presses on visible non-pass-through panels, outside presses that
+    /// dismiss a popup or hit a modal dialog, drags and matching releases of
+    /// UI-claimed buttons, and scrolls over UI or blocking modals all return
+    /// [`PointerDispatch::claimed_by_ui`] as `true`, while presses and drags
+    /// starting over pass-through or empty areas return `false`. Release
+    /// ownership always follows the matching press's ownership, even when a
+    /// control returns [`InputOutcome::Handled`] on unarmed motion or release
+    /// or when another button holds UI capture or drag. When both host and UI
+    /// hold buttons simultaneously, motion reports `claimed_by_ui = true`
+    /// while each button's release reports its own ownership.
+    ///
+    /// UI press ownership is latched before component callbacks run, so a
+    /// failing press callback does not hand subsequent moves or the release to
+    /// the host. On `Err`, a host should cancel or reset any gesture state it
+    /// tracks (just as `App` calls [`Self::cancel_input`]). Note that
+    /// [`Self::cancel_input`] and [`Self::clear_focus`] clear claimed-button
+    /// bookkeeping even if a physical button remains held.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::host::{
+    ///     HostIntegration, InputOutcome, Point, PointerButton, PointerEvent, PointerKind,
+    ///     Runtime, Viewport,
+    /// };
+    /// use pert_ui::{Component, Element, RuntimeError, UpdateContext};
+    /// use std::time::Duration;
+    ///
+    /// struct Panel;
+    /// impl Component for Panel {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    ///
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("panel", Panel))?;
+    /// ui.flush(Duration::ZERO)?;
+    ///
+    /// let press = ui.dispatch_pointer(PointerEvent::new(
+    ///     Point::new(20.0, 20.0)?,
+    ///     PointerKind::Press(PointerButton::Primary),
+    /// ))?;
+    /// // Even though Panel does not handle clicks, the UI claims the press.
+    /// assert_eq!(press.outcome, InputOutcome::Ignored);
+    /// assert!(press.claimed_by_ui);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Those of [`Runtime::pointer_input`].
+    fn dispatch_pointer(&mut self, event: PointerEvent) -> Result<PointerDispatch, RuntimeError>;
+    /// Whether `point` (in logical window pixels) hits a presented,
+    /// non-pass-through UI component in the selected window's currently
+    /// arranged scene.
+    ///
+    /// Read-only: observes the latest arranged geometry without flushing
+    /// updates, publishing signals or running event callbacks. Tooltips, drag
+    /// previews, components marked with
+    /// [`Element::with_pass_through`](crate::Element::with_pass_through) and
+    /// components blocked by an active modal dialog do not count as hits.
+    #[must_use]
+    fn pointer_hits_ui(&self, point: Point) -> bool;
+    /// Read-only snapshot of active UI interaction state for the selected
+    /// window (pointer capture, claimed buttons, active drag, widest modal
+    /// scope, keyboard focus and active text-input session).
+    ///
+    /// Observes the currently arranged state without flushing updates or
+    /// mutating state; invokes read-only component queries (`text_input_state`)
+    /// under inspection phase. `text_input_active` remains `true` while a
+    /// focused editor has an active session even if its caret is clipped out
+    /// of the viewport.
+    #[must_use]
+    fn interaction_state(&self) -> InteractionState;
     /// Dispatches temporary IME composition to the current focused component.
     /// Flushes pending binding changes first. No focus ignores
     /// the event. Adapters must discard native events from a previous focus owner,
@@ -774,6 +903,12 @@ impl HostIntegration for Runtime {
     fn presentation_rate(&self) -> Option<PresentationRate> {
         Runtime::presentation_rate(self)
     }
+    fn set_scene_background(&mut self, color: Option<Color>) -> Result<(), RuntimeError> {
+        Runtime::set_scene_background(self, color)
+    }
+    fn scene_background(&self) -> Option<Color> {
+        Runtime::scene_background(self)
+    }
     fn needs_paint(&self) -> bool {
         Runtime::needs_paint(self)
     }
@@ -810,6 +945,15 @@ impl HostIntegration for Runtime {
     }
     fn native_window_options(&self) -> Option<&NativeWindowOptions> {
         Runtime::native_window_options(self)
+    }
+    fn dispatch_pointer(&mut self, event: PointerEvent) -> Result<PointerDispatch, RuntimeError> {
+        Runtime::host_dispatch_pointer(self, event)
+    }
+    fn pointer_hits_ui(&self, point: Point) -> bool {
+        Runtime::pointer_hits_ui(self, point)
+    }
+    fn interaction_state(&self) -> InteractionState {
+        Runtime::interaction_state(self)
     }
     fn text_preedit(&mut self, preedit: &TextPreedit) -> Result<(), RuntimeError> {
         Runtime::text_preedit(self, preedit)
@@ -878,3 +1022,6 @@ pub(crate) mod sealed {
     pub trait HostIntegrationSeal {}
     impl HostIntegrationSeal for crate::Runtime {}
 }
+
+#[cfg(test)]
+mod tests;

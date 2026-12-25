@@ -2265,9 +2265,9 @@ fn check_theme_ramp_identity(renderer: &mut Renderer) -> Result<(), Box<dyn std:
         scene.gradients()[1].ramp_key()
     );
     let mapping = FrameMapping::new(SIZE, SIZE, scene.viewport())?;
-    let result = renderer.gradients.prepare(
+    let result = renderer.scene_renderer.gradients.prepare(
         (&renderer.device, &renderer.queue),
-        &renderer.pipelines.shapes.gradient_layout,
+        &renderer.scene_renderer.pipelines.shapes.gradient_layout,
         scene.gradients(),
         Some(&mapping),
         &[[0.0, 0.0]],
@@ -2279,7 +2279,7 @@ fn check_theme_ramp_identity(renderer: &mut Renderer) -> Result<(), Box<dyn std:
     ));
     renderer.render_offscreen(scene)?;
     // Each placement occupies 48 bytes and each of the two stops occupies 48 bytes.
-    assert_eq!(renderer.gradients.record_sizes(), (96, 96));
+    assert_eq!(renderer.scene_renderer.gradients.record_sizes(), (96, 96));
     Ok(())
 }
 /// Checks policy-aware replay of owned scenes, including fill and border separately.
@@ -2355,7 +2355,7 @@ fn theme_range_cases(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::
         );
         renderer.resize(extent)?;
         let gpu = renderer.render_offscreen(if large { fallback_scene.clone() } else { scene })?;
-        assert_eq!(renderer.gradients.uploaded().1, 0);
+        assert_eq!(renderer.scene_renderer.gradients.uploaded().1, 0);
         let software = cpu.render(&fallback_scene)?;
         theme.set_paint(mode, role, ThemePaint::solid(end_color))?;
         ui.flush(std::time::Duration::ZERO)?;
@@ -2505,7 +2505,7 @@ impl ApplicationHandler<Notice> for Parity {
                     Ok(())
                 })?;
                 renderer.render_offscreen(case.scene)?;
-                let (placement, stops) = renderer.gradients.uploaded();
+                let (placement, stops) = renderer.scene_renderer.gradients.uploaded();
                 println!(
                     "Gradient uploads at x={x}: {placement} placement bytes and {stops} stop bytes"
                 );

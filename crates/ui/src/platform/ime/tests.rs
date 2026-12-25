@@ -1,4 +1,5 @@
 use super::*;
+use crate::host::HostIntegration;
 use crate::*;
 use std::time::Duration;
 fn setup() -> (Runtime, NativeIme, Signal<String>) {
@@ -41,7 +42,10 @@ fn discarded_composition_cannot_commit_before_or_after_reconciliation() {
         let expected = value.get().unwrap();
         ime.receive(&mut ui, Ime::Commit("stale".into())).unwrap();
         assert_eq!(value.get().unwrap(), expected);
-        assert!(!ime.composing, "a refused commit ends the composition too");
+        assert!(
+            !ime.is_composing(),
+            "a refused commit ends the composition too"
+        );
         assert!(ime.reconcile(&ui));
         ime.receive(&mut ui, Ime::Commit("also stale".into()))
             .unwrap();
@@ -88,22 +92,22 @@ fn invalid_ime_payloads_are_filtered_at_the_adapter() {
             !composing(&ui),
             "malformed preedit clears the shown composition"
         );
-        assert!(ime.composing, "the IME still composes");
+        assert!(ime.is_composing(), "the IME still composes");
         assert_eq!(value.get().unwrap(), "original");
     }
     for text in ["a\u{0}b", "a\u{2028}b", "a\u{2029}b"] {
         assert_eq!(
-            preedit(text.into(), None).unwrap(),
-            TextPreedit::new("", None).unwrap()
+            crate::host::sanitize_preedit(text, None),
+            TextPreedit::empty()
         );
     }
     assert_eq!(
-        preedit("åä".into(), Some(2..4)).unwrap(),
+        crate::host::sanitize_preedit("åä", Some(2..4)),
         TextPreedit::new("åä", Some(2..4)).unwrap()
     );
     ime.receive(&mut ui, Ime::Commit("a\u{85}b\u{0}".into()))
         .unwrap();
-    assert!(!ime.composing);
+    assert!(!ime.is_composing());
     assert_eq!(value.get().unwrap(), "aboriginal");
     ime.receive(
         &mut ui,
@@ -148,7 +152,10 @@ fn composed_text_never_reaches_a_field_focused_while_it_is_delivered() {
             .unwrap();
         ime.receive(&mut ui, event).unwrap();
         assert_eq!(ui.focused(), Some(second));
-        assert!(!ime.composing, "a refused composition holds no key text");
+        assert!(
+            !ime.is_composing(),
+            "a refused composition holds no key text"
+        );
         assert_eq!(texts.each_ref().map(|text| text.get().unwrap()), ["", ""]);
         assert!(!ui.inspect().components.iter().any(|component| {
             component.details.properties.get("composing") == Some(&InspectValue::Bool(true))
@@ -193,5 +200,8 @@ fn a_clipped_caret_does_not_keep_the_composition() {
     assert!(ui.text_input_state().is_none());
     ime.receive(&mut ui, Ime::Disabled).unwrap();
     assert!(!composing(&ui));
-    assert!(!ime.composing && !ime.enabled, "key text is admitted again");
+    assert!(
+        !ime.is_composing() && !ime.is_enabled(),
+        "key text is admitted again"
+    );
 }

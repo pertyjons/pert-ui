@@ -1,0 +1,266 @@
+pub mod pert_ui_wgpu
+pub use pert_ui_wgpu::LimitError
+pub use pert_ui_wgpu::ResourceKind
+pub mod pert_ui_wgpu::v30
+pub use pert_ui_wgpu::v30::LimitError
+pub use pert_ui_wgpu::v30::ResourceKind
+#[non_exhaustive] pub enum pert_ui_wgpu::v30::RenderError
+pub pert_ui_wgpu::v30::RenderError::Drawing(pert_ui_scene::error::SceneError)
+pub pert_ui_wgpu::v30::RenderError::Graphics(alloc::string::String)
+pub pert_ui_wgpu::v30::RenderError::Limit(pert_ui_scene::render_limits::LimitError)
+pub pert_ui_wgpu::v30::RenderError::NotPrepared
+pub pert_ui_wgpu::v30::RenderError::Shape(pert_ui_scene::shapes::prepare::ShapePrepareError)
+pub pert_ui_wgpu::v30::RenderError::Surface(alloc::string::String)
+pub pert_ui_wgpu::v30::RenderError::Unconfigured
+pub pert_ui_wgpu::v30::RenderError::UnsupportedGraphics(alloc::string::String)
+impl core::clone::Clone for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_wgpu::RenderError
+impl core::cmp::PartialEq for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::error::SceneError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::error::SceneError) -> Self
+impl core::convert::From<pert_ui_scene::layers::prepare::LayerPrepareError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::layers::prepare::LayerPrepareError) -> Self
+impl core::convert::From<pert_ui_scene::render_limits::LimitError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::render_limits::LimitError) -> Self
+impl core::convert::From<pert_ui_scene::shapes::prepare::ShapePrepareError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::shapes::prepare::ShapePrepareError) -> Self
+impl core::error::Error for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_wgpu::RenderError
+impl core::marker::Forget for pert_ui_wgpu::RenderError
+impl core::marker::Freeze for pert_ui_wgpu::RenderError
+impl core::marker::Send for pert_ui_wgpu::RenderError
+impl core::marker::Sync for pert_ui_wgpu::RenderError
+impl core::marker::Unpin for pert_ui_wgpu::RenderError
+impl core::marker::UnsafeUnpin for pert_ui_wgpu::RenderError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::RenderError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::RenderError
+#[non_exhaustive] pub enum pert_ui_wgpu::v30::TargetLoad
+pub pert_ui_wgpu::v30::TargetLoad::ClearOpaque
+pub pert_ui_wgpu::v30::TargetLoad::ClearPremultiplied
+pub pert_ui_wgpu::v30::TargetLoad::Load
+impl core::clone::Clone for pert_ui_wgpu::TargetLoad
+pub fn pert_ui_wgpu::TargetLoad::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_wgpu::TargetLoad
+impl core::cmp::PartialEq for pert_ui_wgpu::TargetLoad
+pub fn pert_ui_wgpu::TargetLoad::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_wgpu::TargetLoad
+pub fn pert_ui_wgpu::TargetLoad::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_wgpu::TargetLoad
+impl core::marker::StructuralPartialEq for pert_ui_wgpu::TargetLoad
+impl core::marker::Forget for pert_ui_wgpu::TargetLoad
+impl core::marker::Freeze for pert_ui_wgpu::TargetLoad
+impl core::marker::Send for pert_ui_wgpu::TargetLoad
+impl core::marker::Sync for pert_ui_wgpu::TargetLoad
+impl core::marker::Unpin for pert_ui_wgpu::TargetLoad
+impl core::marker::UnsafeUnpin for pert_ui_wgpu::TargetLoad
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::TargetLoad
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::TargetLoad
+pub struct pert_ui_wgpu::v30::EncodedFrame
+impl core::clone::Clone for pert_ui_wgpu::EncodedFrame
+pub fn pert_ui_wgpu::EncodedFrame::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_wgpu::EncodedFrame
+impl core::cmp::PartialEq for pert_ui_wgpu::EncodedFrame
+pub fn pert_ui_wgpu::EncodedFrame::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_wgpu::EncodedFrame
+pub fn pert_ui_wgpu::EncodedFrame::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_wgpu::EncodedFrame
+impl core::marker::StructuralPartialEq for pert_ui_wgpu::EncodedFrame
+impl core::marker::Forget for pert_ui_wgpu::EncodedFrame
+impl core::marker::Freeze for pert_ui_wgpu::EncodedFrame
+impl core::marker::Send for pert_ui_wgpu::EncodedFrame
+impl core::marker::Sync for pert_ui_wgpu::EncodedFrame
+impl core::marker::Unpin for pert_ui_wgpu::EncodedFrame
+impl core::marker::UnsafeUnpin for pert_ui_wgpu::EncodedFrame
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::EncodedFrame
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::EncodedFrame
+pub struct pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+impl<'a> pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+pub fn pert_ui_wgpu::v30::ExternalTextureBinding<'a>::new(&'a wgpu::api::texture_view::TextureView) -> core::result::Result<Self, pert_ui_wgpu::RenderError>
+pub const fn pert_ui_wgpu::v30::ExternalTextureBinding<'a>::view(self) -> &'a wgpu::api::texture_view::TextureView
+impl<'a> core::clone::Clone for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+pub fn pert_ui_wgpu::v30::ExternalTextureBinding<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+pub fn pert_ui_wgpu::v30::ExternalTextureBinding<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+impl<'a> core::marker::Forget for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+impl<'a> core::marker::Freeze for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+impl<'a> core::marker::Send for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+impl<'a> core::marker::Sync for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+impl<'a> core::marker::Unpin for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+impl<'a> core::marker::UnsafeUnpin for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+impl<'a> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+impl<'a> !core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::v30::ExternalTextureBinding<'a>
+pub struct pert_ui_wgpu::v30::SceneRenderer
+impl pert_ui_wgpu::v30::SceneRenderer
+pub const pert_ui_wgpu::v30::SceneRenderer::LAYER_BUDGET: u64
+pub const pert_ui_wgpu::v30::SceneRenderer::STROKE_COVERAGE_BUDGET: u64
+pub fn pert_ui_wgpu::v30::SceneRenderer::background(&self) -> pert_ui_scene::color::Color
+pub fn pert_ui_wgpu::v30::SceneRenderer::clear_external_textures(&mut self)
+pub fn pert_ui_wgpu::v30::SceneRenderer::encode(&self, &mut wgpu::api::command_encoder::CommandEncoder, &wgpu::api::texture_view::TextureView, pert_ui_wgpu::TargetLoad) -> core::result::Result<pert_ui_wgpu::EncodedFrame, pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::v30::SceneRenderer::format(&self) -> wgpu_types::texture::format::TextureFormat
+pub fn pert_ui_wgpu::v30::SceneRenderer::mark_submitted(&mut self, pert_ui_wgpu::EncodedFrame)
+pub fn pert_ui_wgpu::v30::SceneRenderer::new(&pert_ui_wgpu::v30::SceneShared, wgpu_types::texture::format::TextureFormat) -> core::result::Result<Self, pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::v30::SceneRenderer::prepare(&mut self, &wgpu::api::queue::Queue, &pert_ui_scene::display_list::DisplayList, pert_ui_wgpu::TargetSpec) -> core::result::Result<(), pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::v30::SceneRenderer::prepare_arc(&mut self, &wgpu::api::queue::Queue, alloc::rcs::arc::Arc<pert_ui_scene::display_list::DisplayList>, pert_ui_wgpu::TargetSpec) -> core::result::Result<(), pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::v30::SceneRenderer::remove_external_texture(&mut self, pert_ui_scene::resources::ExternalTextureId) -> bool
+pub fn pert_ui_wgpu::v30::SceneRenderer::set_external_texture(&mut self, pert_ui_scene::resources::ExternalTextureId, pert_ui_wgpu::v30::ExternalTextureBinding<'_>) -> core::result::Result<(), pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::v30::SceneRenderer::shared(&self) -> &pert_ui_wgpu::v30::SceneShared
+impl core::fmt::Debug for pert_ui_wgpu::v30::SceneRenderer
+pub fn pert_ui_wgpu::v30::SceneRenderer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_wgpu::v30::SceneRenderer
+impl core::marker::Freeze for pert_ui_wgpu::v30::SceneRenderer
+impl core::marker::Send for pert_ui_wgpu::v30::SceneRenderer
+impl core::marker::Sync for pert_ui_wgpu::v30::SceneRenderer
+impl core::marker::Unpin for pert_ui_wgpu::v30::SceneRenderer
+impl core::marker::UnsafeUnpin for pert_ui_wgpu::v30::SceneRenderer
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::v30::SceneRenderer
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::v30::SceneRenderer
+pub struct pert_ui_wgpu::v30::SceneShared
+impl pert_ui_wgpu::v30::SceneShared
+pub fn pert_ui_wgpu::v30::SceneShared::device(&self) -> &wgpu::api::device::Device
+pub fn pert_ui_wgpu::v30::SceneShared::new(wgpu::api::device::Device, impl core::iter::traits::collect::IntoIterator<Item = wgpu_types::texture::format::TextureFormat>) -> core::result::Result<Self, pert_ui_wgpu::RenderError>
+impl core::clone::Clone for pert_ui_wgpu::v30::SceneShared
+pub fn pert_ui_wgpu::v30::SceneShared::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_wgpu::v30::SceneShared
+pub fn pert_ui_wgpu::v30::SceneShared::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_wgpu::v30::SceneShared
+impl core::marker::Freeze for pert_ui_wgpu::v30::SceneShared
+impl core::marker::Send for pert_ui_wgpu::v30::SceneShared
+impl core::marker::Sync for pert_ui_wgpu::v30::SceneShared
+impl core::marker::Unpin for pert_ui_wgpu::v30::SceneShared
+impl core::marker::UnsafeUnpin for pert_ui_wgpu::v30::SceneShared
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::v30::SceneShared
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::v30::SceneShared
+pub struct pert_ui_wgpu::v30::TargetSpec
+impl pert_ui_wgpu::TargetSpec
+pub const fn pert_ui_wgpu::TargetSpec::attachment_size(self) -> pert_ui_scene::viewport::PhysicalExtent
+pub const fn pert_ui_wgpu::TargetSpec::frame_extent(self) -> pert_ui_scene::viewport::PhysicalExtent
+pub const fn pert_ui_wgpu::TargetSpec::full(pert_ui_scene::viewport::PhysicalExtent) -> Self
+pub const fn pert_ui_wgpu::TargetSpec::origin(self) -> [i32; 2]
+pub const fn pert_ui_wgpu::TargetSpec::sub_viewport(pert_ui_scene::viewport::PhysicalExtent, pert_ui_scene::viewport::PhysicalExtent, [i32; 2]) -> Self
+pub fn pert_ui_wgpu::TargetSpec::visible_rect(self) -> core::option::Option<[u32; 4]>
+impl core::clone::Clone for pert_ui_wgpu::TargetSpec
+pub fn pert_ui_wgpu::TargetSpec::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_wgpu::TargetSpec
+impl core::cmp::PartialEq for pert_ui_wgpu::TargetSpec
+pub fn pert_ui_wgpu::TargetSpec::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_wgpu::TargetSpec
+pub fn pert_ui_wgpu::TargetSpec::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_wgpu::TargetSpec
+impl core::marker::StructuralPartialEq for pert_ui_wgpu::TargetSpec
+impl core::marker::Forget for pert_ui_wgpu::TargetSpec
+impl core::marker::Freeze for pert_ui_wgpu::TargetSpec
+impl core::marker::Send for pert_ui_wgpu::TargetSpec
+impl core::marker::Sync for pert_ui_wgpu::TargetSpec
+impl core::marker::Unpin for pert_ui_wgpu::TargetSpec
+impl core::marker::UnsafeUnpin for pert_ui_wgpu::TargetSpec
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::TargetSpec
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::TargetSpec
+#[non_exhaustive] pub enum pert_ui_wgpu::RenderError
+pub pert_ui_wgpu::RenderError::Drawing(pert_ui_scene::error::SceneError)
+pub pert_ui_wgpu::RenderError::Graphics(alloc::string::String)
+pub pert_ui_wgpu::RenderError::Limit(pert_ui_scene::render_limits::LimitError)
+pub pert_ui_wgpu::RenderError::NotPrepared
+pub pert_ui_wgpu::RenderError::Shape(pert_ui_scene::shapes::prepare::ShapePrepareError)
+pub pert_ui_wgpu::RenderError::Surface(alloc::string::String)
+pub pert_ui_wgpu::RenderError::Unconfigured
+pub pert_ui_wgpu::RenderError::UnsupportedGraphics(alloc::string::String)
+impl core::clone::Clone for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_wgpu::RenderError
+impl core::cmp::PartialEq for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::error::SceneError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::error::SceneError) -> Self
+impl core::convert::From<pert_ui_scene::layers::prepare::LayerPrepareError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::layers::prepare::LayerPrepareError) -> Self
+impl core::convert::From<pert_ui_scene::render_limits::LimitError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::render_limits::LimitError) -> Self
+impl core::convert::From<pert_ui_scene::shapes::prepare::ShapePrepareError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::shapes::prepare::ShapePrepareError) -> Self
+impl core::error::Error for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_wgpu::RenderError
+impl core::marker::Forget for pert_ui_wgpu::RenderError
+impl core::marker::Freeze for pert_ui_wgpu::RenderError
+impl core::marker::Send for pert_ui_wgpu::RenderError
+impl core::marker::Sync for pert_ui_wgpu::RenderError
+impl core::marker::Unpin for pert_ui_wgpu::RenderError
+impl core::marker::UnsafeUnpin for pert_ui_wgpu::RenderError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::RenderError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::RenderError
+#[non_exhaustive] pub enum pert_ui_wgpu::TargetLoad
+pub pert_ui_wgpu::TargetLoad::ClearOpaque
+pub pert_ui_wgpu::TargetLoad::ClearPremultiplied
+pub pert_ui_wgpu::TargetLoad::Load
+impl core::clone::Clone for pert_ui_wgpu::TargetLoad
+pub fn pert_ui_wgpu::TargetLoad::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_wgpu::TargetLoad
+impl core::cmp::PartialEq for pert_ui_wgpu::TargetLoad
+pub fn pert_ui_wgpu::TargetLoad::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_wgpu::TargetLoad
+pub fn pert_ui_wgpu::TargetLoad::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_wgpu::TargetLoad
+impl core::marker::StructuralPartialEq for pert_ui_wgpu::TargetLoad
+impl core::marker::Forget for pert_ui_wgpu::TargetLoad
+impl core::marker::Freeze for pert_ui_wgpu::TargetLoad
+impl core::marker::Send for pert_ui_wgpu::TargetLoad
+impl core::marker::Sync for pert_ui_wgpu::TargetLoad
+impl core::marker::Unpin for pert_ui_wgpu::TargetLoad
+impl core::marker::UnsafeUnpin for pert_ui_wgpu::TargetLoad
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::TargetLoad
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::TargetLoad
+pub struct pert_ui_wgpu::EncodedFrame
+impl core::clone::Clone for pert_ui_wgpu::EncodedFrame
+pub fn pert_ui_wgpu::EncodedFrame::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_wgpu::EncodedFrame
+impl core::cmp::PartialEq for pert_ui_wgpu::EncodedFrame
+pub fn pert_ui_wgpu::EncodedFrame::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_wgpu::EncodedFrame
+pub fn pert_ui_wgpu::EncodedFrame::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_wgpu::EncodedFrame
+impl core::marker::StructuralPartialEq for pert_ui_wgpu::EncodedFrame
+impl core::marker::Forget for pert_ui_wgpu::EncodedFrame
+impl core::marker::Freeze for pert_ui_wgpu::EncodedFrame
+impl core::marker::Send for pert_ui_wgpu::EncodedFrame
+impl core::marker::Sync for pert_ui_wgpu::EncodedFrame
+impl core::marker::Unpin for pert_ui_wgpu::EncodedFrame
+impl core::marker::UnsafeUnpin for pert_ui_wgpu::EncodedFrame
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::EncodedFrame
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::EncodedFrame
+pub struct pert_ui_wgpu::TargetSpec
+impl pert_ui_wgpu::TargetSpec
+pub const fn pert_ui_wgpu::TargetSpec::attachment_size(self) -> pert_ui_scene::viewport::PhysicalExtent
+pub const fn pert_ui_wgpu::TargetSpec::frame_extent(self) -> pert_ui_scene::viewport::PhysicalExtent
+pub const fn pert_ui_wgpu::TargetSpec::full(pert_ui_scene::viewport::PhysicalExtent) -> Self
+pub const fn pert_ui_wgpu::TargetSpec::origin(self) -> [i32; 2]
+pub const fn pert_ui_wgpu::TargetSpec::sub_viewport(pert_ui_scene::viewport::PhysicalExtent, pert_ui_scene::viewport::PhysicalExtent, [i32; 2]) -> Self
+pub fn pert_ui_wgpu::TargetSpec::visible_rect(self) -> core::option::Option<[u32; 4]>
+impl core::clone::Clone for pert_ui_wgpu::TargetSpec
+pub fn pert_ui_wgpu::TargetSpec::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_wgpu::TargetSpec
+impl core::cmp::PartialEq for pert_ui_wgpu::TargetSpec
+pub fn pert_ui_wgpu::TargetSpec::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_wgpu::TargetSpec
+pub fn pert_ui_wgpu::TargetSpec::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_wgpu::TargetSpec
+impl core::marker::StructuralPartialEq for pert_ui_wgpu::TargetSpec
+impl core::marker::Forget for pert_ui_wgpu::TargetSpec
+impl core::marker::Freeze for pert_ui_wgpu::TargetSpec
+impl core::marker::Send for pert_ui_wgpu::TargetSpec
+impl core::marker::Sync for pert_ui_wgpu::TargetSpec
+impl core::marker::Unpin for pert_ui_wgpu::TargetSpec
+impl core::marker::UnsafeUnpin for pert_ui_wgpu::TargetSpec
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::TargetSpec
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::TargetSpec

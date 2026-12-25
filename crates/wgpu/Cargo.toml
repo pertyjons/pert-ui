@@ -12,22 +12,36 @@ keywords = ["gui", "rendering", "wgpu"]
 categories = ["gui", "rendering"]
 include = ["/src/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
+[features]
+default = ["wgpu31", "surface"]
+# Embedded, surface-free `SceneShared` and `SceneRenderer` compiled against `wgpu` 31.
+wgpu31 = ["dep:wgpu"]
+# Surface-owning `Renderer`, `Frame`, and `Notice` compiled against `wgpu` 31.
+surface = ["wgpu31"]
+# Additive `v30` module providing embedded `SceneShared` and `SceneRenderer` on `wgpu` 30.
+wgpu30 = ["dep:wgpu30"]
+
 [dependencies]
 pert-ui-scene.workspace = true
 thiserror.workspace = true
-wgpu = { workspace = true, features = ["std", "wgsl"] }
+wgpu = { workspace = true, features = ["std", "wgsl"], optional = true }
+wgpu30 = { workspace = true, features = ["std", "wgsl"], optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 pollster.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-wgpu = { workspace = true, features = ["vulkan"] }
+wgpu = { workspace = true, features = ["vulkan"], optional = true }
+wgpu30 = { workspace = true, features = ["vulkan"], optional = true }
 [target.'cfg(target_os = "windows")'.dependencies]
-wgpu = { workspace = true, features = ["dx12"] }
+wgpu = { workspace = true, features = ["dx12"], optional = true }
+wgpu30 = { workspace = true, features = ["dx12"], optional = true }
 [target.'cfg(target_os = "macos")'.dependencies]
-wgpu = { workspace = true, features = ["metal"] }
+wgpu = { workspace = true, features = ["metal"], optional = true }
+wgpu30 = { workspace = true, features = ["metal"], optional = true }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wgpu = { workspace = true, features = ["webgpu"] }
+wgpu = { workspace = true, features = ["webgpu"], optional = true }
+wgpu30 = { workspace = true, features = ["webgpu"], optional = true }
 
 [dev-dependencies]
 # The CPU renderer, Noto reference fonts and runtime, for unit tests and the CPU/GPU parity check.
@@ -43,3 +57,7 @@ winit = { workspace = true, features = ["rwh_06"] }
 
 [lints]
 workspace = true
+
+# docs.rs documents both the default `wgpu` 31 API and the additive `v30` module.
+[package.metadata.docs.rs]
+features = ["wgpu30"]

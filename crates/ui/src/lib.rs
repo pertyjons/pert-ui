@@ -641,19 +641,23 @@ pub mod testing {
 /// # let _ = (after_paint, describe);
 /// ```
 pub mod host {
-    #[doc(inline)]
-    pub use pert_ui_runtime::host::HostIntegration;
     #[doc(no_inline)]
     pub use pert_ui_runtime::host::{
-        CaptureError, CaptureJob, Clipboard, ClipboardError, CommandKey, CommandKeyInput,
-        CursorIcon, DiscoveredFamily, DisplayList, DrawError, FallbackDiscovery, FlushReport,
-        FontData, FontDiscovery, FontDiscoveryError, FontDiscoveryRequest, FontError, FontRole,
-        FontSource, FontStyle, FontWeight, FrameImage, Invalidation, KeyAction, KeyCode,
-        KeyDispatch, KeyboardState, LimitError, Magnification, Modifiers, NativeWindowId,
-        NativeWindowOptions, PhysicalExtent, Point, PointerButton, PointerEvent, PointerKind,
-        PreparedDetach, PresentationAction, PresentationRate, PresentationRequest,
-        PresentationStatus, Runtime, RuntimeError, SceneError, TextInputState, TextPreedit,
-        Viewport, WidgetId, WindowError,
+        CaptureError, CaptureJob, Clipboard, ClipboardError, Color, CommandKey, CommandKeyInput,
+        CursorIcon, DiscoveredFamily, DisplayList, DrawError, ExternalTextureAlpha,
+        ExternalTextureId, ExternalTextureOptions, FallbackDiscovery, FlushReport, FontData,
+        FontDiscovery, FontDiscoveryError, FontDiscoveryRequest, FontError, FontRole, FontSource,
+        FontStyle, FontWeight, FrameImage, InputOutcome, InteractionState, Invalidation, KeyAction,
+        KeyCode, KeyDispatch, KeyboardState, LimitError, Magnification, ModalScope, Modifiers,
+        NativeWindowId, NativeWindowOptions, PhysicalExtent, Point, PointerButton, PointerDispatch,
+        PointerEvent, PointerKind, PreparedDetach, PresentationAction, PresentationRate,
+        PresentationRequest, PresentationStatus, Runtime, RuntimeError, SceneError, TextInputState,
+        TextPreedit, Viewport, WidgetId, WindowError,
+    };
+    #[doc(inline)]
+    pub use pert_ui_runtime::host::{
+        DEFAULT_SETTLE_FLUSHES, HostImeSession, HostIntegration, NativeImeEvent, paint_flushed,
+        paint_settled, sanitize_commit, sanitize_preedit,
     };
 }
 

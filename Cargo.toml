@@ -50,6 +50,7 @@ loom = "0.7.3"
 arboard = { version = "3.7.0", default-features = false }
 winit = { version = "0.30.13", default-features = false }
 wgpu = { version = "31.0.1", default-features = false }
+wgpu30 = { package = "wgpu", version = "30.0.2", default-features = false }
 softbuffer = { version = "0.4.8", default-features = false }
 # Only the format decoders; `rayon` would add a background thread pool.
 image = { version = "0.25.10", default-features = false }

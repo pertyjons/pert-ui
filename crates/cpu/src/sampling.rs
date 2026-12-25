@@ -1,7 +1,7 @@
 //! Filtered samples of masks and images.
 
-use crate::srgb;
-use pert_ui_scene::{ImageSampling, MaskImage, RasterImage};
+use crate::{ExternalTextureSnapshot, srgb};
+use pert_ui_scene::{ExternalTextureAlpha, ImageSampling, MaskImage, RasterImage};
 
 /// The texel coordinates and weights of bilinear filtering at `(u, v)` with
 /// clamp-to-edge addressing: two columns, two rows and their fractions.
@@ -31,15 +31,15 @@ pub(crate) fn sample_mask(mask: &MaskImage, u: f32, v: f32) -> f32 {
     top * (1.0 - fy) + bottom * fy
 }
 
-/// Linear premultiplied color of `image` at `(u, v)`.
-pub(crate) fn sample_image(
-    image: &RasterImage,
+/// Linear color of an sRGB-encoded RGBA8 buffer at `(u, v)`.
+fn sample_srgba8(
+    width: u32,
+    height: u32,
+    pixels: &[u8],
     sampling: ImageSampling,
     u: f32,
     v: f32,
 ) -> [f32; 4] {
-    let (width, height) = (image.width(), image.height());
-    let pixels = image.pixels();
     let texel = |column: usize, row: usize| {
         let start = (row * width as usize + column) * 4;
         let bytes = &pixels[start..start + 4];
@@ -70,4 +70,46 @@ pub(crate) fn sample_image(
         let bottom = c[channel] * (1.0 - fx) + d[channel] * fx;
         top * (1.0 - fy) + bottom * fy
     })
+}
+
+/// Linear premultiplied color of `image` at `(u, v)`.
+pub(crate) fn sample_image(
+    image: &RasterImage,
+    sampling: ImageSampling,
+    u: f32,
+    v: f32,
+) -> [f32; 4] {
+    sample_srgba8(
+        image.width(),
+        image.height(),
+        image.pixels(),
+        sampling,
+        u,
+        v,
+    )
+}
+
+/// Linear color of an external texture `snapshot` at `(u, v)` under `alpha`.
+///
+/// Matches `shaders/images.wgsl` (`fragment` for `Premultiplied`,
+/// `fragment_opaque` for `Opaque`, overriding alpha to `1.0`).
+pub(crate) fn sample_external_texture(
+    snapshot: &ExternalTextureSnapshot<'_>,
+    sampling: ImageSampling,
+    alpha: ExternalTextureAlpha,
+    u: f32,
+    v: f32,
+) -> [f32; 4] {
+    let mut texel = sample_srgba8(
+        snapshot.width(),
+        snapshot.height(),
+        snapshot.pixels(),
+        sampling,
+        u,
+        v,
+    );
+    if alpha == ExternalTextureAlpha::Opaque {
+        texel[3] = 1.0;
+    }
+    texel
 }

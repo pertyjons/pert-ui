@@ -8,7 +8,7 @@ struct Shape {
     // The drawn part of the span, its corners in normalized device
     // coordinates: left, top, right, bottom.
     ndc: vec4<f32>,
-    // The span's origin in frame pixels (x, y), the thin-stroke factor, unused.
+    // The span's origin in attachment pixels (x, y), the thin-stroke factor, unused.
     origin: vec4<f32>,
     // Premultiplied linear paints.
     fill: vec4<f32>,

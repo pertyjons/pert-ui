@@ -216,6 +216,33 @@ run_feature_matrix() {
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --no-default-features --features desktop-cpu --no-deps
     section_end
 
+    section_start "pert-ui-wgpu (wgpu31, wgpu30, wgpu30+wgpu31, default + wgpu30)"
+    cargo clippy --locked -p pert-ui-wgpu --no-default-features --features wgpu31 --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-wgpu --no-default-features --features wgpu31 --lib
+    RUSTDOCFLAGS="$rustdocflags" cargo test --locked -p pert-ui-wgpu --no-default-features --features wgpu31 --doc
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-wgpu --no-default-features --features wgpu31 --no-deps
+    cargo clippy --locked -p pert-ui-wgpu --no-default-features --features wgpu30 --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-wgpu --no-default-features --features wgpu30 --lib
+    RUSTDOCFLAGS="$rustdocflags" cargo test --locked -p pert-ui-wgpu --no-default-features --features wgpu30 --doc
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-wgpu --no-default-features --features wgpu30 --no-deps
+    if cargo tree --locked -p pert-ui-wgpu --no-default-features --features wgpu30 -e normal | grep -q 'wgpu v31\.'; then
+        echo "ERROR: pert-ui-wgpu --no-default-features --features wgpu30 pulled in wgpu 31" >&2
+        exit 1
+    fi
+    cargo clippy --locked -p pert-ui-wgpu --no-default-features --features wgpu30,wgpu31 --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-wgpu --no-default-features --features wgpu30,wgpu31 --lib
+    RUSTDOCFLAGS="$rustdocflags" cargo test --locked -p pert-ui-wgpu --no-default-features --features wgpu30,wgpu31 --doc
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-wgpu --no-default-features --features wgpu30,wgpu31 --no-deps
+    cargo clippy --locked -p pert-ui-wgpu --features wgpu30 --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-wgpu --features wgpu30 --lib
+    RUSTDOCFLAGS="$rustdocflags" cargo test --locked -p pert-ui-wgpu --features wgpu30 --doc
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-wgpu --features wgpu30 --no-deps
+    if cargo check --locked -p pert-ui-wgpu --no-default-features >/dev/null 2>&1; then
+        echo "ERROR: pert-ui-wgpu --no-default-features unexpectedly compiled without a backend" >&2
+        exit 1
+    fi
+    section_end
+
     section_start "pert-ui-gallery (--no-default-features, noto)"
     cargo clippy --locked -p pert-ui-gallery --no-default-features --all-targets -- -D warnings
     cargo test --locked -p pert-ui-gallery --no-default-features --lib
@@ -231,6 +258,8 @@ run_web() {
     cargo fmt --manifest-path crates/web/Cargo.toml --check
     cargo fmt --manifest-path apps/web-gallery/Cargo.toml --check
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-runtime -p pert-ui-wgpu -- -D warnings
+    cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-wgpu --no-default-features --features wgpu31 -- -D warnings
+    cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-wgpu --no-default-features --features wgpu30 -- -D warnings
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui --no-default-features --features cpu,png,svg,serde -- -D warnings
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-gallery --no-default-features -- -D warnings
     cargo clippy --locked --target wasm32-unknown-unknown --no-default-features \

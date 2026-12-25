@@ -1171,14 +1171,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
 /// bytes, and no control characters or Unicode line separators, except LF and
 /// tab in a multiline editor.
 pub(super) fn check_text(text: &str, multi: bool) -> Result<(), TextEditError> {
-    if text.len() > crate::TextEditError::MAX_TEXT_BYTES {
-        return Err(TextEditError::TooLarge);
+    if multi {
+        TextEditError::check_multiline(text)
+    } else {
+        TextEditError::check_single_line(text)
     }
-    if text.chars().any(|c| {
-        (c.is_control() && !(multi && matches!(c, '\n' | '\t')))
-            || matches!(c, '\u{2028}' | '\u{2029}')
-    }) {
-        return Err(TextEditError::InvalidText);
-    }
-    Ok(())
 }

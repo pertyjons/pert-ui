@@ -9,7 +9,7 @@
 //! then keep a GPU copy under that content identity instead of an allocation
 //! address. See `docs/rendering-platform.md` for the decisions.
 use crate::SceneError;
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, num::NonZeroU64, sync::Arc};
 
 /// Largest accepted raster image, in bytes of RGBA8 pixel data (64 MiB, for
 /// example 4096 by 4096 pixels).
@@ -92,6 +92,114 @@ impl ImageId {
     pub const fn index(self) -> usize {
         self.0
     }
+}
+
+/// Opaque, non-zero identifier for a host-owned external texture drawn via
+/// [`DrawCommand::DrawExternalTexture`](crate::DrawCommand::DrawExternalTexture).
+///
+/// Unlike [`ImageId`], which indexes a scene's own [`DisplayList::images`](crate::DisplayList::images)
+/// table, an `ExternalTextureId` names a host-managed GPU texture or correlated
+/// CPU snapshot registered directly with the renderer (for example a live 3D
+/// render target or media surface).
+///
+/// # Identity and generation discipline
+///
+/// Hosts should allocate IDs monotonically (or include a non-zero generation)
+/// and **never reuse** an ID for an unrelated resource while any retained
+/// [`DisplayList`](crate::DisplayList) could still reference it, so stale
+/// scenes fail cleanly with
+/// [`SceneError::UnresolvedExternalTexture`](crate::SceneError::UnresolvedExternalTexture)
+/// instead of silently sampling a recreated texture. Updating the backing view
+/// for the *same* logical texture under its existing ID (for example after
+/// resizing a 3D viewport) takes effect on the next renderer encode without
+/// rebuilding an unchanged `DisplayList`.
+///
+/// With the `serde` feature it serializes transparently as a non-zero `u64`
+/// and rejects `0` on deserialization.
+///
+/// ```
+/// # use pert_ui_scene as pert_ui;
+/// use pert_ui::ExternalTextureId;
+/// use std::num::NonZeroU64;
+///
+/// assert_eq!(ExternalTextureId::from_raw(0), None);
+/// let id = ExternalTextureId::new(NonZeroU64::MIN);
+/// assert_eq!(id.raw(), 1);
+/// assert_eq!(ExternalTextureId::from_raw(1), Some(id));
+/// ```
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Deserialize, serde::Serialize),
+    serde(transparent)
+)]
+pub struct ExternalTextureId(NonZeroU64);
+
+impl ExternalTextureId {
+    /// Creates an external texture handle from a validated non-zero value.
+    #[must_use]
+    pub const fn new(id: NonZeroU64) -> Self {
+        Self(id)
+    }
+
+    /// Creates an external texture handle from a raw `u64`, returning `None`
+    /// for `0`.
+    #[must_use]
+    pub const fn from_raw(raw: u64) -> Option<Self> {
+        match NonZeroU64::new(raw) {
+            Some(id) => Some(Self(id)),
+            None => None,
+        }
+    }
+
+    /// Returns the underlying non-zero identifier.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU64 {
+        self.0
+    }
+
+    /// Returns the raw non-zero `u64` value.
+    #[must_use]
+    pub const fn raw(self) -> u64 {
+        self.0.get()
+    }
+}
+
+impl From<NonZeroU64> for ExternalTextureId {
+    fn from(id: NonZeroU64) -> Self {
+        Self(id)
+    }
+}
+
+impl From<ExternalTextureId> for NonZeroU64 {
+    fn from(id: ExternalTextureId) -> Self {
+        id.0
+    }
+}
+
+impl From<ExternalTextureId> for u64 {
+    fn from(id: ExternalTextureId) -> Self {
+        id.0.get()
+    }
+}
+
+/// How a renderer interprets the alpha channel of a host-owned texture drawn
+/// via [`DrawCommand::DrawExternalTexture`](crate::DrawCommand::DrawExternalTexture).
+///
+/// Both modes sample RGB in linear light (decoded from sRGB by sRGB views, or
+/// already linear for linear color formats), apply the straight-alpha linear
+/// `tint`, and composite source-over in linear light.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+#[non_exhaustive]
+pub enum ExternalTextureAlpha {
+    /// Linear-premultiplied RGB with linear alpha, matching [`RasterImage`]
+    /// filtering and blending semantics. This is the default.
+    #[default]
+    Premultiplied,
+    /// Ignores the source texture's alpha channel, treating sampled alpha as
+    /// `1.0` before tint multiplication and source-over blending. Suited to
+    /// 3D render targets whose alpha channel is undefined or non-compositing.
+    Opaque,
 }
 
 /// How a backend samples an image whose pixels do not map one to one onto the

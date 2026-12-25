@@ -7,6 +7,54 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added backend-independent host-owned external textures: `ExternalTextureId`,
+  `ExternalTextureAlpha` (`Premultiplied` and `Opaque`),
+  `DrawCommand::DrawExternalTexture` (with `DrawCommand::draw_external_texture`),
+  `SceneError::UnresolvedExternalTexture` (propagated as a recoverable
+  component failure in `AppError::Drawing`), `ExternalTextureOptions`, and
+  `Painter::draw_external_texture`; added `ExternalTextureBinding` and
+  `SceneRenderer::{set_external_texture, remove_external_texture,
+  clear_external_textures}` with encode-time missing-ID and target-aliasing
+  preflight in `pert-ui-wgpu` (both `wgpu` 31 and `v30`); and added borrowed
+  `ExternalTextureSnapshot`, `ExternalTextureResolver`, and
+  `CpuRenderer::{render_with_external_textures,
+  render_opaque_with_external_textures, serve_captures_with_external_textures}`
+  in `pert-ui-cpu` while keeping `CpuRenderer: Send + Sync`.
+- Split `pert-ui-wgpu` into explicit `wgpu31`, `surface` (default
+  `["wgpu31", "surface"]`), and additive `wgpu30` Cargo features: embedded
+  `wgpu` 31 hosts can disable `surface`, and `wgpu` 30 hosts can enable
+  `wgpu30` (exposing `pert_ui_wgpu::v30::{SceneShared, SceneRenderer}` plus
+  re-exports of the shared crate-root target/error types without pulling
+  `wgpu` 31 when default features are disabled, while unifying cleanly
+  alongside `default`).
+- Added surface-free, `Send + Sync` (on native) `pert_ui_wgpu::{SceneShared,
+  SceneRenderer, TargetSpec, TargetLoad, EncodedFrame}` and
+  `RenderError::NotPrepared` for embedding `pert-ui` GPU rendering into
+  host-owned `wgpu::Device`/`wgpu::Queue`/`wgpu::TextureView` pipelines, with
+  device-wide shared texture pools, format-keyed pipelines, full-attachment and
+  signed sub-viewport placement, scissored local clear vs full `LoadOp::Clear`,
+  `SceneRenderer::prepare_arc` O(1) `Arc::ptr_eq` skipping, and
+  generation-checked `mark_submitted(EncodedFrame)`; `pert_ui_wgpu::Renderer`
+  now delegates scene preparation and encoding to `SceneRenderer` and is
+  `Send + Sync` on native targets.
+- Added `host::paint_settled`, `host::paint_flushed`, and
+  `host::DEFAULT_SETTLE_FLUSHES` for bounded flush-and-paint settlement shared
+  by the native `App` host and `pert-ui-web`.
+- Added `TextEditError::{check_single_line, check_multiline}`,
+  `TextPreedit::empty`, and backend-free host IME helpers
+  `host::{HostImeSession, NativeImeEvent, sanitize_preedit, sanitize_commit}`
+  shared by the native `App` host and `pert-ui-web`.
+- Added `Element::{with_pass_through, pass_through}` (refreshing stationary
+  hover on redescription without forcing layout) and
+  `HostIntegration::{dispatch_pointer, pointer_hits_ui, interaction_state}`
+  with `PointerDispatch`, `InteractionState`, and `ModalScope` for embedded
+  host pointer arbitration across panels, popovers, captures, drags, and modal
+  dialogs.
+- Added `HostIntegration::{set_scene_background, scene_background}` and
+  re-exported `Color` in `pert_ui::host` / `pert_ui_runtime::host` for
+  per-window scene backgrounds independent of theme styling, and documented
+  `Send + Sync` as a guarantee for `DisplayList`, `DisplayListParts`, and
+  `VectorRasterizer`.
 - Renamed crate directories under `crates/` without the `pert-ui-` prefix
   (`crates/pert-ui` → `crates/ui`, `crates/pert-ui-core` → `crates/core`, etc.);
   package names are unchanged.

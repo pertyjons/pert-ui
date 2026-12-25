@@ -238,14 +238,14 @@ impl Runner {
                 &event.key_without_modifiers(),
                 &event.logical_key,
                 text,
-                self.current.ime.composing,
+                self.current.ime.is_composing(),
                 self.app.host.runtime.keyboard().modifiers(),
             ))?;
         self.sync_ime();
         if let Some(text) = keyboard::admitted_text(
             &dispatch,
             event.state == ElementState::Pressed,
-            self.current.ime.composing,
+            self.current.ime.is_composing(),
             text,
         ) {
             self.app.host.runtime.text_input(&text)?;

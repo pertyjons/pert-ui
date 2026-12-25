@@ -128,6 +128,19 @@ pub(crate) fn check(
                 _ => Err(CpuRenderError::Unsupported),
             }
         }
+        DrawCommand::DrawExternalTexture {
+            sampling, alpha, ..
+        } => {
+            match sampling {
+                ImageSampling::Linear | ImageSampling::Nearest => {}
+                _ => return Err(CpuRenderError::Unsupported),
+            }
+            match alpha {
+                pert_ui_scene::ExternalTextureAlpha::Premultiplied
+                | pert_ui_scene::ExternalTextureAlpha::Opaque => Ok(()),
+                _ => Err(CpuRenderError::Unsupported),
+            }
+        }
         DrawCommand::DrawVector { vector, paint, .. } => {
             scene
                 .vector(*vector)

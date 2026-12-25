@@ -631,7 +631,9 @@ impl ThemeManager {
                 .iter()
                 .filter_map(Weak::upgrade)
             {
-                window.scene_dirty.set(true);
+                if window.scene_background.get().is_none() {
+                    window.scene_dirty.set(true);
+                }
             }
         }
         state.notify(before, paints);

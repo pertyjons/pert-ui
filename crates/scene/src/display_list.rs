@@ -162,6 +162,37 @@ pub enum DrawCommand {
         /// Additional window-coordinate clip; cropping must preserve source UVs.
         clip: Option<Rect>,
     },
+    /// Draw a host-owned external texture resolved by the renderer at encode
+    /// or CPU render time, multiplied by a straight-alpha linear tint.
+    ///
+    /// Unlike [`DrawCommand::DrawImage`], the scene carries only an opaque
+    /// [`ExternalTextureId`](crate::ExternalTextureId) handle, not pixel data.
+    /// The whole texture maps onto `rect` and `clip` crops the quad and source
+    /// region together, preserving source UVs. How sampled alpha is interpreted
+    /// before tint multiplication and linear-light source-over blending is
+    /// governed by `alpha` ([`ExternalTextureAlpha`](crate::ExternalTextureAlpha)).
+    /// Renderers that have not registered `texture` (or cannot resolve it)
+    /// report [`SceneError::UnresolvedExternalTexture`] rather than drawing
+    /// placeholder pixels or silently dropping the command.
+    #[non_exhaustive]
+    DrawExternalTexture {
+        /// Destination bounds in logical pixels; the full source maps to these bounds.
+        rect: Rect,
+        /// Opaque host-managed external texture handle.
+        texture: crate::ExternalTextureId,
+        /// How source pixels are filtered onto the physical pixels they cover.
+        sampling: crate::ImageSampling,
+        /// Quarter turn of the source inside `rect`, as for
+        /// [`DrawCommand::DrawImage`].
+        turn: crate::QuarterTurn,
+        /// How sampled source alpha is interpreted before tinting and blending.
+        alpha: crate::ExternalTextureAlpha,
+        /// Straight-alpha linear multiplier; [`Color::WHITE`] leaves pixels unchanged
+        /// and a lower alpha fades the texture uniformly.
+        tint: Color,
+        /// Additional window-coordinate clip; cropping must preserve source UVs.
+        clip: Option<Rect>,
+    },
     /// Draw a rounded or cut rectangle, a circular arc or a triangle whose
     /// coverage a backend computes per pixel from the geometry.
     ///
@@ -291,6 +322,27 @@ impl DrawCommand {
             opacity,
         }
     }
+    /// Creates a [`DrawCommand::DrawExternalTexture`] command.
+    #[must_use]
+    pub const fn draw_external_texture(
+        rect: Rect,
+        texture: crate::ExternalTextureId,
+        sampling: crate::ImageSampling,
+        turn: crate::QuarterTurn,
+        alpha: crate::ExternalTextureAlpha,
+        tint: Color,
+        clip: Option<Rect>,
+    ) -> Self {
+        Self::DrawExternalTexture {
+            rect,
+            texture,
+            sampling,
+            turn,
+            alpha,
+            tint,
+            clip,
+        }
+    }
 }
 
 /// Owned drawing commands with no window, GPU handles or live component references.
@@ -307,6 +359,12 @@ impl DrawCommand {
 /// and holds only resources that a command in [`DisplayList::commands`]
 /// references. A resource's content, not its allocation, is its identity, which
 /// is what lets a backend cache uploads across scenes.
+///
+/// Extracted scene values (`DisplayList`, [`DisplayListParts`] and
+/// [`crate::VectorRasterizer`]) are `Send + Sync` so a host can move or share
+/// an owned scene (for example in an `Arc<DisplayList>`) with a dedicated
+/// rendering thread, while the UI runtime, widget identities and focus state
+/// remain UI-thread-owned.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DisplayList {
     pub(crate) background: Color,
@@ -434,7 +492,8 @@ impl DisplayList {
     /// [`LimitError::LayerDepth`](crate::LimitError::LayerDepth).
     pub const MAX_LAYER_DEPTH: u32 = 16;
 
-    /// Scene clear color, resolved from the active theme's Background role.
+    /// Scene clear color: the host's override for the window when set,
+    /// otherwise the active theme's Background role.
     /// Adapters clear to this linear RGBA color before drawing ordered commands.
     /// An empty display list still has a background; default is the built-in dark one.
     #[must_use]
@@ -495,3 +554,15 @@ impl DisplayList {
         self.fills.is_empty()
     }
 }
+
+// Compile-time guarantee that extracted scenes and vector preparation state can
+// cross thread boundaries safely into a host's render thread.
+const _: fn() = || {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<DisplayList>();
+    assert_send_sync::<DisplayListParts>();
+    assert_send_sync::<crate::VectorRasterizer>();
+};
+
+#[cfg(test)]
+mod tests;

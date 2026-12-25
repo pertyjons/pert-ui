@@ -232,7 +232,7 @@ impl Renderer {
             }
             previous = Some(scene.clone());
             let start = Instant::now();
-            let rasterized = self.rasterizer.prepare_fills(&scene)?;
+            let rasterized = self.scene_renderer.rasterizer.prepare_fills(&scene)?;
             let rasterize = start.elapsed();
             let start = Instant::now();
             self.prepare_rasterized(rasterized)?;
@@ -254,13 +254,14 @@ impl Renderer {
         if first_pixels == Some(self.probe_pixels(target, WIDTH, HEIGHT)?) {
             return Err(format!("{} drew identical first and last frames", workload.name()).into());
         }
-        let scene = self.scene.as_ref().ok_or("no prepared scene")?;
+        let scene = self.scene_renderer.scene().ok_or("no prepared scene")?;
         let mask_bytes: usize = scene.masks().iter().map(|m| m.pixels().len()).sum();
         let image_bytes: usize = scene.images().iter().map(|i| i.pixels().len()).sum();
         // The renderer covers a polyline itself: no mask, and its segments
         // as records.
         if matches!(workload, Workload::Polyline { .. })
-            && (!scene.masks().is_empty() || self.encoded.strokes.segments.is_empty())
+            && (!scene.masks().is_empty()
+                || self.scene_renderer.encoded.strokes.segments.is_empty())
         {
             return Err("the polyline was not covered from its segment records".into());
         }
@@ -269,9 +270,10 @@ impl Renderer {
             "Real-time probe {}: last frame {} commands, {} vertex bytes, {} stroke record bytes, {} batches, {} masks ({mask_bytes} bytes), {} images ({image_bytes} bytes); update {}; compose {}; rasterize {}; prepare {}; GPU {}; total {}",
             workload.name(),
             scene.len(),
-            self.encoded.bytes.len(),
-            self.encoded.strokes.segments.len() + self.encoded.strokes.strokes.len(),
-            self.encoded.batches.len(),
+            self.scene_renderer.encoded.bytes.len(),
+            self.scene_renderer.encoded.strokes.segments.len()
+                + self.scene_renderer.encoded.strokes.strokes.len(),
+            self.scene_renderer.encoded.batches.len(),
             scene.masks().len(),
             scene.images().len(),
             summary(update),

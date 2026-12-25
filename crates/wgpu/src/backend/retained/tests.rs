@@ -1,0 +1,204 @@
+use super::{
+    super::geometry::{geometry, validate_command_gradients},
+    *,
+};
+use pert_ui_scene::Color;
+use pert_ui_widgets::*;
+use std::time::Duration;
+struct Scene {
+    dynamic: ReadSignal<f32>,
+}
+impl Component for Scene {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        cx.read_paint(&self.dynamic)?;
+        Ok(())
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        for i in 0..1000 {
+            p.fill_rect(
+                Rect::new((i % 100) as f32 * 4.0, (i / 100) as f32 * 4.0, 2.0, 2.0)?,
+                Color::WHITE,
+            );
+        }
+        p.fill_rect(
+            Rect::new(self.dynamic.get()?, 50.0, 3.0, 3.0)?,
+            Color::ACCENT,
+        );
+        Ok(())
+    }
+}
+#[test]
+fn mixed_scene_reencodes_and_uploads_only_the_changing_quad()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(500.0, 100.0, 1.0)?)?;
+    let dynamic = ui.signal(0.0);
+    ui.mount_tree(Element::new(
+        "scene",
+        Scene {
+            dynamic: dynamic.read_only(),
+        },
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    let mut cache = RetainedGeometry::default().prepare(&ui.paint()?)?;
+    assert_eq!(cache.encoded_commands, 1001);
+    let start = std::time::Instant::now();
+    for i in 1..61 {
+        dynamic.set(i as f32)?;
+        ui.flush(Duration::ZERO)?;
+        let scene = ui.paint()?;
+        let next = cache.prepare(&scene)?;
+        assert_eq!(next.encoded_commands, 1);
+        assert_eq!(
+            (next.bytes.clone(), next.batches.clone()),
+            geometry(&scene)?
+        );
+        let upload = changed_bytes(&cache.bytes, &next.bytes);
+        assert!(upload.start >= 1000 * 6 * 32);
+        assert!(upload.len() <= 6 * 32);
+        cache = next;
+    }
+    eprintln!(
+        "mixed-scene CPU contract, 60 changes: {:?}; one quad encoded and <=192 bytes uploaded per change",
+        start.elapsed()
+    );
+    Ok(())
+}
+// A scene of unit squares at the given x positions in a `width`×10 viewport.
+fn squares(width: f32, xs: &[f32]) -> Result<DisplayList, Box<dyn std::error::Error>> {
+    struct Squares(Vec<f32>);
+    impl Component for Squares {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+            for &x in &self.0 {
+                p.fill_rect(Rect::new(x, 0.0, 1.0, 1.0)?, Color::WHITE);
+            }
+            Ok(())
+        }
+    }
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(width, 10.0, 1.0)?)?;
+    ui.mount_tree(Element::new("squares", Squares(xs.to_vec())))?;
+    ui.flush(Duration::ZERO)?;
+    Ok(ui.paint()?)
+}
+
+#[test]
+fn slots_are_reused_until_their_command_or_the_viewport_changes()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cache = RetainedGeometry::default().prepare(&squares(10.0, &[0.0, 2.0, 4.0])?)?;
+    assert_eq!(cache.encoded_commands, 3);
+    // Appending keeps every existing slot.
+    let scene = squares(10.0, &[0.0, 2.0, 4.0, 6.0])?;
+    let appended = cache.prepare(&scene)?;
+    assert_eq!(appended.encoded_commands, 1);
+    assert_eq!(
+        (appended.bytes.clone(), appended.batches.clone()),
+        geometry(&scene)?
+    );
+    // Inserting at the front shifts, and so re-encodes, every later slot.
+    let scene = squares(10.0, &[8.0, 0.0, 2.0, 4.0, 6.0])?;
+    let inserted = appended.prepare(&scene)?;
+    assert_eq!(inserted.encoded_commands, 5);
+    assert_eq!(
+        (inserted.bytes.clone(), inserted.batches.clone()),
+        geometry(&scene)?
+    );
+    // A viewport change invalidates all geometry, even for equal commands.
+    let scene = squares(20.0, &[8.0, 0.0, 2.0, 4.0, 6.0])?;
+    let resized = inserted.prepare(&scene)?;
+    assert_eq!(resized.encoded_commands, 5);
+    assert_eq!(
+        (resized.bytes.clone(), resized.batches.clone()),
+        geometry(&scene)?
+    );
+    // An empty scene keeps nothing; its successor encodes from scratch.
+    let empty = resized.prepare(&squares(20.0, &[])?)?;
+    assert!(empty.bytes.is_empty() && empty.batches.is_empty());
+    assert_eq!(empty.prepare(&squares(20.0, &[0.0])?)?.encoded_commands, 1);
+    Ok(())
+}
+
+#[test]
+fn adjacent_equal_sources_merge_into_one_batch_across_slots()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cache = RetainedGeometry::default().prepare(&squares(10.0, &[0.0, 2.0])?)?;
+    let next = cache.prepare(&squares(10.0, &[0.0, 2.0, 4.0])?)?;
+    assert_eq!(next.batches.len(), 1);
+    assert_eq!(next.batches[0].range, 0..18);
+    Ok(())
+}
+
+#[test]
+fn changed_ranges_handle_shrink_growth_and_alignment() {
+    assert_eq!(changed_bytes(&[1; 8], &[1; 4]), 0..0);
+    assert_eq!(changed_bytes(&[1; 4], &[1; 8]), 4..8);
+    assert_eq!(changed_bytes(&[0; 8], &[0, 1, 0, 0, 0, 0, 0, 0]), 0..4);
+}
+
+#[test]
+fn changed_ranges_are_exact_across_blocks() {
+    for length in (0..=4 * BLOCK).step_by(4) {
+        let before = vec![0; length];
+        assert_eq!(changed_bytes(&before, &before), 0..0);
+        for first in 0..length {
+            for last in [first, first + 1, first + BLOCK, length - 1] {
+                let last = last.min(length - 1);
+                let mut after = before.clone();
+                (after[first], after[last]) = (1, 1);
+                assert_eq!(
+                    changed_bytes(&before, &after),
+                    first / 4 * 4..last / 4 * 4 + 4,
+                    "{length}: {first} {last}"
+                );
+            }
+        }
+    }
+    // Growth uploads from the first difference, and shrinking nothing
+    // when the rest is equal.
+    assert_eq!(changed_bytes(&[1; 100], &[1; 200]), 100..200);
+    assert_eq!(changed_bytes(&[1; 200], &[1; 100]), 0..0);
+}
+
+#[test]
+fn retained_shape_validates_gradient_references() -> Result<(), Box<dyn std::error::Error>> {
+    struct GradientBox;
+    impl Component for GradientBox {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+            let rect = Rect::new(2.0, 2.0, 20.0, 20.0)?;
+            let gradient = Gradient::linear(
+                Point::new(0.0, 0.0)?,
+                Point::new(20.0, 0.0)?,
+                [(0.0, Color::ACCENT), (1.0, Color::WHITE)],
+            )?;
+            p.fill_rect(rect, gradient);
+            Ok(())
+        }
+    }
+    let viewport = Viewport::new(40.0, 40.0, 1.0)?;
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(viewport)?;
+    ui.mount_tree(Element::new("box", GradientBox))?;
+    ui.flush(Duration::ZERO)?;
+    let scene = ui.paint()?;
+    assert_eq!(scene.gradients().len(), 1);
+
+    let cached = RetainedGeometry::default().prepare(&scene)?;
+    assert_eq!(cached.encoded_commands, 1);
+    let kept = cached.prepare(&scene)?;
+    assert_eq!(kept.encoded_commands, 0);
+
+    let mut empty = crate::noto_runtime();
+    empty.set_viewport(viewport)?;
+    let empty_scene = empty.paint()?;
+    assert!(empty_scene.gradients().is_empty());
+    let err = validate_command_gradients(&empty_scene, &scene.commands()[0])
+        .expect_err("dangling gradient reference must be rejected");
+    assert!(matches!(err, RenderError::Graphics(_)), "{err:?}");
+    Ok(())
+}

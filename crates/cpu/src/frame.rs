@@ -1,28 +1,35 @@
 //! The frame, or horizontal layer band, that prepared commands draw into.
 
 use crate::{
-    CpuRenderError,
+    CpuRenderError, ExternalTextureSnapshot,
     blend::{Blend, blended, encoded, premultiplied},
     gradients::{self, ShapePaint},
     prepare::{PreparedOp, intersect_spans},
     runs,
-    sampling::{sample_image, sample_mask},
+    sampling::{sample_external_texture, sample_image, sample_mask},
     srgb,
 };
 use pert_ui_scene::{
-    DisplayList, DrawCommand, FrameMapping, ImageSampling, MaskImage, Opacity, Paint,
-    PreparedShadow, PreparedShape, PreparedStroke, QuarterTurn, RasterImage, SceneError,
-    ShapeCoverage,
+    DisplayList, DrawCommand, ExternalTextureAlpha, ExternalTextureId, FrameMapping, ImageSampling,
+    MaskImage, Opacity, Paint, PreparedShadow, PreparedShape, PreparedStroke, QuarterTurn,
+    RasterImage, SceneError, ShapeCoverage,
 };
+use std::collections::HashMap;
 
 /// Maximum physical rows buffered at once for a CPU isolated layer.
 pub(crate) const CPU_LAYER_BAND_ROWS: usize = 64;
 
-/// What one command draws: a solid fill, a tinted mask or a tinted image.
+/// What one command draws: a solid fill, a tinted mask, a tinted image, or a
+/// tinted external texture snapshot.
 enum Source<'a> {
     Fill,
     Mask(&'a MaskImage, f32),
     Image(&'a RasterImage, ImageSampling),
+    ExternalTexture(
+        ExternalTextureSnapshot<'a>,
+        ImageSampling,
+        ExternalTextureAlpha,
+    ),
 }
 
 /// The frame (or horizontal layer band) being drawn and its logical-to-physical mapping.
@@ -43,6 +50,7 @@ pub(crate) struct RenderCtx<'a> {
     pub(crate) scene: &'a DisplayList,
     pub(crate) ops: &'a [PreparedOp],
     pub(crate) mapping: &'a FrameMapping,
+    pub(crate) external_textures: &'a HashMap<ExternalTextureId, ExternalTextureSnapshot<'a>>,
 }
 
 impl Frame {
@@ -92,7 +100,7 @@ impl Frame {
                 | PreparedOp::Shadow(None)
                 | PreparedOp::PopLayer => {}
                 PreparedOp::Other => {
-                    self.draw(ctx.scene, &ctx.scene.commands()[idx], ctx.mapping)?;
+                    self.draw(ctx, &ctx.scene.commands()[idx])?;
                 }
             }
             idx += 1;
@@ -350,60 +358,79 @@ impl Frame {
         }
     }
 
-    fn draw(
-        &mut self,
-        scene: &DisplayList,
-        command: &DrawCommand,
-        mapping: &FrameMapping,
-    ) -> Result<(), CpuRenderError> {
-        let (rect, color, clip, source, turn) = match *command {
-            DrawCommand::FillRect { rect, color } => {
-                (rect, color, None, Source::Fill, QuarterTurn::None)
-            }
-            DrawCommand::DrawMask {
-                rect,
-                mask,
-                paint,
-                turn,
-                blend,
-                clip,
-            } => {
-                let mask = scene.mask(mask).ok_or(CpuRenderError::InvalidReference)?;
-                let color = match paint {
-                    Paint::Solid(color) => color,
-                    Paint::Gradient(id) => match scene
-                        .gradient(id)
-                        .ok_or(CpuRenderError::InvalidReference)?
-                        .prepare_paint(mapping)
-                        .map_err(SceneError::from)?
-                    {
-                        pert_ui_scene::PreparedPaint::Solid(color) => color,
-                        pert_ui_scene::PreparedPaint::Gradient(params) => {
-                            self.draw_gradient_mask(
-                                scene, mask, rect, clip, turn, blend, id, params,
-                            );
-                            return Ok(());
-                        }
-                    },
-                    _ => return Err(CpuRenderError::Unsupported),
-                };
-                let contrast_k = blend.contrast_factor(color);
-                (rect, color, clip, Source::Mask(mask, contrast_k), turn)
-            }
-            DrawCommand::DrawImage {
-                rect,
-                image,
-                tint,
-                sampling,
-                turn,
-                clip,
-            } => {
-                let image = scene.image(image).ok_or(CpuRenderError::InvalidReference)?;
-                (rect, tint, clip, Source::Image(image, sampling), turn)
-            }
-            // Strokes are drawn by `draw_stroke`; anything else was refused.
-            _ => return Err(CpuRenderError::Unsupported),
-        };
+    fn draw(&mut self, ctx: &RenderCtx<'_>, command: &DrawCommand) -> Result<(), CpuRenderError> {
+        let scene = ctx.scene;
+        let mapping = ctx.mapping;
+        let (rect, color, clip, source, turn) =
+            match *command {
+                DrawCommand::FillRect { rect, color } => {
+                    (rect, color, None, Source::Fill, QuarterTurn::None)
+                }
+                DrawCommand::DrawMask {
+                    rect,
+                    mask,
+                    paint,
+                    turn,
+                    blend,
+                    clip,
+                } => {
+                    let mask = scene.mask(mask).ok_or(CpuRenderError::InvalidReference)?;
+                    let color = match paint {
+                        Paint::Solid(color) => color,
+                        Paint::Gradient(id) => match scene
+                            .gradient(id)
+                            .ok_or(CpuRenderError::InvalidReference)?
+                            .prepare_paint(mapping)
+                            .map_err(SceneError::from)?
+                        {
+                            pert_ui_scene::PreparedPaint::Solid(color) => color,
+                            pert_ui_scene::PreparedPaint::Gradient(params) => {
+                                self.draw_gradient_mask(
+                                    scene, mask, rect, clip, turn, blend, id, params,
+                                );
+                                return Ok(());
+                            }
+                        },
+                        _ => return Err(CpuRenderError::Unsupported),
+                    };
+                    let contrast_k = blend.contrast_factor(color);
+                    (rect, color, clip, Source::Mask(mask, contrast_k), turn)
+                }
+                DrawCommand::DrawImage {
+                    rect,
+                    image,
+                    tint,
+                    sampling,
+                    turn,
+                    clip,
+                } => {
+                    let image = scene.image(image).ok_or(CpuRenderError::InvalidReference)?;
+                    (rect, tint, clip, Source::Image(image, sampling), turn)
+                }
+                DrawCommand::DrawExternalTexture {
+                    rect,
+                    texture,
+                    sampling,
+                    turn,
+                    alpha,
+                    tint,
+                    clip,
+                    ..
+                } => {
+                    let snapshot = ctx.external_textures.get(&texture).copied().ok_or(
+                        CpuRenderError::Drawing(SceneError::UnresolvedExternalTexture(texture)),
+                    )?;
+                    (
+                        rect,
+                        tint,
+                        clip,
+                        Source::ExternalTexture(snapshot, sampling, alpha),
+                        turn,
+                    )
+                }
+                // Strokes are drawn by `draw_stroke`; anything else was refused.
+                _ => return Err(CpuRenderError::Unsupported),
+            };
         let [x, y, w, h] = rect.values().map(f64::from);
         let (width, height) = self.logical;
         let [cx, cy, cw, ch] = clip.map_or([0.0, 0.0, width, height], |clip| {
@@ -459,6 +486,18 @@ impl Frame {
                         let u = ((center_x - x) / w) as f32;
                         let [su, sv] = turn.source(u, v);
                         let texel = sample_image(image, *sampling, su, sv);
+                        [
+                            texel[0] * tint[0],
+                            texel[1] * tint[1],
+                            texel[2] * tint[2],
+                            texel[3] * tint[3],
+                        ]
+                    }
+                    Source::ExternalTexture(snapshot, sampling, alpha) => {
+                        let center_x = (column as f64 + 0.5) / self.scale_x;
+                        let u = ((center_x - x) / w) as f32;
+                        let [su, sv] = turn.source(u, v);
+                        let texel = sample_external_texture(snapshot, *sampling, *alpha, su, sv);
                         [
                             texel[0] * tint[0],
                             texel[1] * tint[1],

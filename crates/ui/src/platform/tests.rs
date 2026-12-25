@@ -338,7 +338,7 @@ fn an_ime_enabled_during_backoff_commits_text_after_it() -> Result<(), AppError>
     state.note_undelivered(&runtime, &WindowEvent::Ime(Ime::Enabled));
     let preedit = Ime::Preedit("a".into(), None);
     state.note_undelivered(&runtime, &WindowEvent::Ime(preedit));
-    assert!(state.ime.composing, "key text stays with the IME");
+    assert!(state.ime.is_composing(), "key text stays with the IME");
     state.ime.receive(&mut runtime, Ime::Commit("å".into()))?;
     assert_eq!(text.get()?, "å");
     // An event of a session the field has left changes nothing.
@@ -346,7 +346,7 @@ fn an_ime_enabled_during_backoff_commits_text_after_it() -> Result<(), AppError>
     state.note_undelivered(&runtime, &WindowEvent::Ime(Ime::Enabled));
     let preedit = Ime::Preedit("stale".into(), None);
     state.note_undelivered(&runtime, &WindowEvent::Ime(preedit));
-    assert!(!state.ime.composing);
+    assert!(!state.ime.is_composing());
     state.ime.reconcile(&runtime);
     state
         .ime

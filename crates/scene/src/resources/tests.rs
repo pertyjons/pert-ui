@@ -42,3 +42,31 @@ fn construction_rejects_inconsistent_or_oversized_data() {
     assert!(RasterImage::from_srgba8(4097, 4096, Vec::new()).is_err());
     assert_eq!(RasterImage::MAX_BYTES, 64 * 1024 * 1024);
 }
+
+#[test]
+fn external_texture_id_validates_nonzero_and_preserves_ordering() {
+    assert_eq!(ExternalTextureId::from_raw(0), None);
+    let one = ExternalTextureId::new(NonZeroU64::MIN);
+    let seven = ExternalTextureId::from_raw(7).unwrap();
+    assert_eq!(one.get(), NonZeroU64::MIN);
+    assert_eq!(one.raw(), 1);
+    assert_eq!(u64::from(seven), 7);
+    assert_eq!(NonZeroU64::from(seven).get(), 7);
+    assert_eq!(ExternalTextureId::from(NonZeroU64::new(7).unwrap()), seven);
+    assert!(one < seven);
+    assert_eq!(
+        ExternalTextureAlpha::default(),
+        ExternalTextureAlpha::Premultiplied
+    );
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn external_texture_id_serde_roundtrip_and_rejects_zero() {
+    let id = ExternalTextureId::from_raw(42).unwrap();
+    let json = serde_json::to_string(&id).unwrap();
+    assert_eq!(json, "42");
+    let decoded: ExternalTextureId = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, id);
+    assert!(serde_json::from_str::<ExternalTextureId>("0").is_err());
+}

@@ -427,17 +427,60 @@ the facade's `host` page carries a complete host loop. A host takes on what
 - **Composition.** A host remembers the recipient and session
   `HostIntegration::text_input_state` reported when it started a native
   composition and delivers through `text_preedit_to` and `text_input_to`, which
-  drop what belongs to a composition that has ended.
+  drop what belongs to a composition that has ended. Hosts with an untagged
+  native IME stream can use `host::HostImeSession` over `host::NativeImeEvent`
+  (which tracks `(WidgetId, session)`, handles clipped-caret dismissal and
+  withheld-event `note` updates, and sanitizes payloads via
+  `host::sanitize_preedit` and `host::sanitize_commit`); DOM hosts such as
+  `pert-ui-web` share `sanitize_preedit` and `sanitize_commit` while keeping
+  their own hidden-`<textarea>` interruption machine. Single-line and multiline
+  editor text-admission rules live on `TextEditError::check_single_line` and
+  `TextEditError::check_multiline`.
 - **Focus.** A host that gives a window its focus back asks `Runtime::can_focus`
   first, since `Runtime::focus` also focuses a control disabled meanwhile.
 - **Queued work.** A flush can queue a command for the next one, and
   `Runtime::paint` then returns `DrawError::PendingUpdates`. The host flushes
-  again before it paints; `App` does so within the same redraw.
+  again before it paints; `host::paint_settled` (used by `App`, with
+  `host::DEFAULT_SETTLE_FLUSHES`) runs that bounded flush-first retry at a held
+  timestamp (`now.max(runtime.now())`), retries `PendingUpdates` only while
+  `next_deadline() <= runtime.now()` (never spinning on a component-originated
+  `PendingUpdates`), reselects the target window if a callback switched away,
+  and returns `Ok(None)` if the window was retired, the runtime closed during
+  the flush, or callbacks kept switching away. Hosts that already flushed
+  earlier in the frame (such as `pert-ui-web`) call `host::paint_flushed` to
+  paint first and flush only on due `PendingUpdates`.
 - **Closing.** `Runtime::request_close` lists the steps a host other than
   `App` follows to admit a close ([closing a window](input-focus.md#closing-a-window)).
 - **Shutdown.** Hosts using `Runtime` directly drain
   `HostIntegration::take_shutdown_errors` after shutdown and before dropping it
   ([runtime shutdown](input-focus.md#runtime-shutdown)).
+- **Pointer arbitration and pass-through.** An embedded host (such as an overlay
+  over another 2D/3D surface) marks transparent layout roots with
+  `Element::with_pass_through(true)` so body hit testing skips them while
+  children and foreground controls stay hit-tested independently (changing
+  pass-through on redescription refreshes hover for a stationary pointer on the
+  next flush without forcing layout). Use `HostIntegration::dispatch_pointer`
+  instead of inferring ownership from `InputOutcome`: `claimed_by_ui` stays
+  `true` for visible non-pass-through panels whose component returned `Ignored`,
+  for outside presses that dismiss popovers or hit modals and their matching
+  releases, for captured/dragged gestures through their final release, and for
+  scroll/hover over UI or blocking modals, while presses starting in empty
+  pass-through space stay unclaimed through drag and release (even across
+  controls returning `Handled` on unarmed motion or release, or across detached
+  views). When both host and UI hold buttons simultaneously, motion reports
+  `claimed_by_ui = true` while each button's release reports that button's own
+  press ownership. Read-only `HostIntegration::pointer_hits_ui` and
+  `HostIntegration::interaction_state` observe the currently arranged scene
+  without flushing or mutating state (`text_input_active` stays `true` even
+  while a focused editor's caret is clipped out of sight).
+- **Scene background.** A host that composites UI over external content may
+  override the selected window's `DisplayList::background` via
+  `HostIntegration::set_scene_background` (for example with a transparent
+  `Color`) without modifying the active theme or the palette components paint
+  with. `None` restores the theme's `ColorRole::Background`. Captures inherit
+  the override, detached windows start with `None`, redocking preserves the
+  destination window's setting, and opaque native surfaces still present with
+  alpha one.
 - **Captures.** Frames that a host supplies with the wrong byte count, extent
   or crop region fail with a typed `CaptureError::Frame`. That error keeps the
   dimensions involved and serializes like other portable outcomes. A shape
@@ -451,3 +494,19 @@ the facade's `host` page carries a complete host loop. A host takes on what
   `WindowError::Shape`; `App` completes a detach first, so it reports none.
   Only backend-specific rendering diagnostics remain
   text ([rendered capture](inspection.md#rendered-capture)).
+- **External textures.** Custom components embed host-owned GPU surfaces (such
+  as live 3D viewports or media frames) through `Painter::draw_external_texture`
+  with a non-zero `ExternalTextureId` and `ExternalTextureOptions` (sampling,
+  quarter turn, `ExternalTextureAlpha::Premultiplied` or `Opaque`, and tint).
+  Hosts should allocate `ExternalTextureId` values monotonically and never
+  reuse an ID for an unrelated resource while retained scenes may still
+  reference it. Updating the backing view under an existing ID on
+  `SceneRenderer::set_external_texture` takes effect on the next `encode`
+  without calling `Runtime::paint` or `SceneRenderer::prepare`; unresolved IDs
+  fail preflight cleanly as `SceneError::UnresolvedExternalTexture` (a
+  recoverable component failure in `App`), and sampling the active render
+  target is rejected before touching the command encoder. CPU renders and
+  captures resolve each unique ID once via `ExternalTextureResolver` and
+  borrowed `ExternalTextureSnapshot` pixels without synthetic placeholders;
+  captures containing external textures require synchronous capture service
+  with frozen UI state and correlated snapshot pixels.

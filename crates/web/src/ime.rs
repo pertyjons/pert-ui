@@ -7,8 +7,10 @@
 //! `compositionend` and fallback `input` events into
 //! [`HostIntegration::text_preedit_to`] and [`HostIntegration::text_input_to`].
 
-use pert_ui::host::{HostIntegration, Runtime, TextPreedit, WidgetId};
-use pert_ui::{RuntimeError, TextEditError, TextField};
+use pert_ui::RuntimeError;
+use pert_ui::host::{
+    HostIntegration, Runtime, TextPreedit, WidgetId, sanitize_commit, sanitize_preedit,
+};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlCanvasElement, HtmlTextAreaElement, Window};
 
@@ -150,7 +152,11 @@ impl WebIme {
         let Some((id, session)) = &self.composition else {
             return Ok(());
         };
-        ui.text_preedit_to(id, *session, &sanitized_preedit(data)?)?;
+        ui.text_preedit_to(
+            id,
+            *session,
+            &sanitize_preedit(data, Some(data.len()..data.len())),
+        )?;
         Ok(())
     }
 
@@ -171,8 +177,8 @@ impl WebIme {
         let Some((id, session)) = self.composition.take() else {
             return Ok(());
         };
-        ui.text_preedit_to(&id, session, &TextPreedit::new("", None)?)?;
-        if let Some(committed) = sanitized_commit(data) {
+        ui.text_preedit_to(&id, session, &TextPreedit::empty())?;
+        if let Some(committed) = sanitize_commit(data) {
             ui.text_input_to(&id, session, &committed)?;
         }
         Ok(())
@@ -205,7 +211,7 @@ impl WebIme {
         let Some((id, session)) = self.current_target(ui) else {
             return Ok(());
         };
-        if let Some(committed) = sanitized_commit(&value) {
+        if let Some(committed) = sanitize_commit(&value) {
             ui.text_input_to(&id, session, &committed)?;
         }
         Ok(())
@@ -309,19 +315,4 @@ fn active_element(element: &web_sys::Element) -> Option<web_sys::Element> {
         .ok()?
         .dyn_into()
         .ok()
-}
-
-fn sanitized_preedit(text: &str) -> Result<TextPreedit, RuntimeError> {
-    let end = text.len();
-    if TextField::check(text).is_ok()
-        && let Ok(preedit) = TextPreedit::new(text, Some(end..end))
-    {
-        return Ok(preedit);
-    }
-    Ok(TextPreedit::new("", None)?)
-}
-
-fn sanitized_commit(text: &str) -> Option<String> {
-    let cleaned: String = text.chars().filter(|c| !c.is_control()).collect();
-    (!cleaned.is_empty() && cleaned.len() <= TextEditError::MAX_TEXT_BYTES).then_some(cleaned)
 }

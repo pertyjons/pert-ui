@@ -142,6 +142,7 @@ pub struct Element {
     pub(crate) label_leading: Option<crate::IconSource>,
     pub(crate) detachable: crate::Permission,
     pub(crate) searchable: bool,
+    pub(crate) pass_through: bool,
     /// The share of a row's or column's spare main-axis space; see
     /// [`Self::with_grow`].
     pub(crate) grow: u16,
@@ -229,6 +230,7 @@ impl Element {
             label_leading: None,
             detachable: crate::Permission::allowed(),
             searchable: true,
+            pass_through: false,
             grow: 0,
             column_span: std::num::NonZeroU16::MIN,
             kind: std::any::TypeId::of::<C>(),
@@ -438,6 +440,45 @@ impl Element {
     #[must_use]
     pub fn searchable(&self) -> bool {
         self.searchable
+    }
+    /// Controls whether pointer hit testing skips this element's own body.
+    ///
+    /// `false`, the default, lets [`Component::hit_test`] decide whether a
+    /// point inside the element's bounds hits its body. Setting `true` skips
+    /// body hit testing for this element before calling `Component::hit_test`,
+    /// so clicks and hovers fall through empty areas to lower siblings or to an
+    /// underlying host surface while children and foreground controls remain
+    /// independently hit-tested.
+    ///
+    /// Changing this property on redescription refreshes hover for a stationary
+    /// pointer on the next flush without forcing a full layout pass.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Component, Element, Point, Runtime, RuntimeError, UpdateContext, Viewport};
+    /// use pert_ui::host::HostIntegration;
+    /// use std::time::Duration;
+    ///
+    /// struct Overlay;
+    /// impl Component for Overlay {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    ///
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("overlay", Overlay).with_pass_through(true))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// assert!(!ui.pointer_hits_ui(Point::new(50.0, 50.0)?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_pass_through(mut self, pass_through: bool) -> Self {
+        self.pass_through = pass_through;
+        self
+    }
+    /// Whether pointer hit testing skips this element's own body; false by default.
+    #[must_use]
+    pub fn pass_through(&self) -> bool {
+        self.pass_through
     }
     /// Gives this element a share of the spare main-axis space of the
     /// `Row` or `Column` it is in: after every

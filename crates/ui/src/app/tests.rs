@@ -42,6 +42,33 @@ fn a_renderer_drawing_error_is_recovered_as_a_component_failure() {
     ] {
         assert!(!AppError::from_renderer(fatal).is_component_failure());
     }
+
+    // Unresolved external texture from either GPU or CPU rendering is a
+    // recoverable component failure (AppError::Drawing), never AppError::Graphics.
+    let tex_id = crate::ExternalTextureId::from_raw(42).unwrap();
+    let gpu_unresolved = AppError::from_renderer(crate::platform::presenter::RenderError::Drawing(
+        crate::SceneError::UnresolvedExternalTexture(tex_id),
+    ));
+    assert!(matches!(
+        gpu_unresolved,
+        AppError::Drawing(DrawError::Scene(
+            crate::SceneError::UnresolvedExternalTexture(id)
+        )) if id == tex_id
+    ));
+    assert!(gpu_unresolved.is_component_failure());
+    #[cfg(feature = "cpu")]
+    {
+        let cpu_err =
+            crate::cpu::CpuRenderError::from(crate::SceneError::UnresolvedExternalTexture(tex_id));
+        let capture_render = crate::CaptureRenderError::from(cpu_err);
+        let capture_err = crate::CaptureError::from(capture_render);
+        assert_eq!(
+            capture_err,
+            crate::CaptureError::Drawing(DrawError::Scene(
+                crate::SceneError::UnresolvedExternalTexture(tex_id)
+            ))
+        );
+    }
 }
 
 #[test]

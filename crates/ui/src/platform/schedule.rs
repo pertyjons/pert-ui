@@ -158,10 +158,6 @@ pub(super) fn reselect(
     Ok(Some(changed))
 }
 
-/// How many flushes one redraw makes before it paints. Work a flush queues for
-/// the next one, such as a command invoked by a timer, takes one more each.
-const REDRAW_FLUSHES: usize = 8;
-
 /// Flushes `root` until it can be painted and paints it. Another flush follows
 /// when a callback selected another window, whose flush may have left this
 /// one's updates pending, or when the flush queued work for the next. `None`
@@ -175,28 +171,12 @@ pub(super) fn settled_scene(
     root: &crate::NativeWindowId,
     now: Duration,
 ) -> Result<Option<crate::DisplayList>, AppError> {
-    let mut remaining = REDRAW_FLUSHES;
-    loop {
-        remaining -= 1;
-        // The time stands still between the flushes, so a short timer is not
-        // due again in each; a callback may have flushed ahead of it.
-        runtime.flush(now.max(runtime.now()))?;
-        match reselect(runtime, root)? {
-            None => return Ok(None),
-            Some(true) if remaining == 0 => return Ok(None),
-            Some(true) => continue,
-            Some(false) => {}
-        }
-        match runtime.paint() {
-            // A component may return the same error without queued work.
-            Err(crate::DrawError::PendingUpdates)
-                if remaining > 0
-                    && runtime
-                        .next_deadline()
-                        .is_some_and(|time| time <= runtime.now()) => {}
-            scene => return Ok(Some(scene?)),
-        }
-    }
+    Ok(crate::host::paint_settled(
+        runtime,
+        root,
+        now,
+        crate::host::DEFAULT_SETTLE_FLUSHES,
+    )?)
 }
 
 impl Runner {

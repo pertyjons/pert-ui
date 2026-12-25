@@ -220,6 +220,75 @@ pub enum InputOutcome {
     /// Stop propagation; do not activate another target underneath.
     Handled,
 }
+
+/// Widest active modal dialog restriction affecting the selected window.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum ModalScope {
+    /// No active modal dialog restricts the selected window.
+    #[default]
+    None,
+    /// A view-modal dialog restricts only its owning view inside the window.
+    View,
+    /// A window-modal dialog blocks input outside the dialog in this window.
+    Window,
+    /// An application-modal dialog (in this window or another native window)
+    /// blocks input outside the dialog across the runtime.
+    Application,
+}
+
+/// Read-only snapshot of active UI interaction state for the selected window.
+///
+/// Returned by
+/// [`HostIntegration::interaction_state`](crate::host::HostIntegration::interaction_state)
+/// from the currently arranged state without flushing updates or mutating
+/// state (it invokes read-only component inspection queries such as
+/// `text_input_state` under inspection phase). Embedded hosts combine this with
+/// [`HostIntegration::pointer_hits_ui`](crate::host::HostIntegration::pointer_hits_ui)
+/// and [`HostIntegration::dispatch_pointer`](crate::host::HostIntegration::dispatch_pointer)
+/// to arbitrate pointer and keyboard input with an underlying scene.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct InteractionState {
+    /// A component currently holds active pointer capture in this window.
+    pub pointer_captured: bool,
+    /// One or more held pointer buttons are currently claimed by the UI in
+    /// this window (presses on non-pass-through UI, captures, drags, or
+    /// outside-press popup/modal dismissals).
+    pub pointer_buttons_claimed: bool,
+    /// A drag session is currently active in this window.
+    pub dragging: bool,
+    /// Widest active modal dialog restriction affecting this window.
+    pub modal_scope: ModalScope,
+    /// A component currently has keyboard focus in this window.
+    pub focused: bool,
+    /// The focused component currently has an active text-input / IME session,
+    /// including while its candidate caret is clipped out of the viewport.
+    pub text_input_active: bool,
+}
+
+/// Result of dispatching one pointer event through
+/// [`HostIntegration::dispatch_pointer`](crate::host::HostIntegration::dispatch_pointer).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct PointerDispatch {
+    /// Whether a component or interactive surface handled the event.
+    pub outcome: InputOutcome,
+    /// Whether the UI claimed ownership of this pointer transition.
+    ///
+    /// Unlike [`Self::outcome`], this is `true` for presses on visible
+    /// non-pass-through panels whose component returned [`InputOutcome::Ignored`],
+    /// for outside presses that dismiss a popup or are blocked by a modal
+    /// dialog, for the entire drag and matching release of any UI-claimed
+    /// button (including final capture release), and for hover/scroll/pinch
+    /// over non-pass-through UI or a blocking modal. Release ownership is
+    /// determined solely by the matching press's ownership (never by an
+    /// unarmed control returning [`InputOutcome::Handled`] or by an unrelated
+    /// capture/drag on another button). When both the host and the UI hold
+    /// different buttons at once, motion reports `true` while each button's
+    /// release reports that button's own press ownership.
+    pub claimed_by_ui: bool,
+}
 /// Platform-independent pointer appearance for a component's current hit region.
 /// Native adapters map these to their OS cursors; no OS handles enter the runtime.
 ///

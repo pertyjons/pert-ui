@@ -117,6 +117,16 @@ the [native evidence](docs/verification.md#native-evidence) record.
   offers only with `UnrestrictedBufferTextureCopyPitchSupported`; record
   whether the adapter had the feature.
 
+- [ ] 2026-12-25 `crates/wgpu` `SceneShared`, `SceneRenderer`, `v30` —
+  Verification and review: embedded `SceneShared`/`SceneRenderer` sub-viewport
+  rendering (`native_scene_renderer_sub_viewport_and_shared_targets`) and
+  `DrawExternalTexture` CPU/GPU parity
+  (`native_external_texture_gpu_lifecycle_and_cpu_parity`, both `wgpu` 31 and
+  `v30` on `wgpu` 30.0.2) passed on Linux Vulkan (Intel UHD Graphics 770), but
+  Windows (DX12) and macOS (Metal) have no native execution evidence yet. Run
+  both ignored `pert-ui-wgpu` tests (with `--features wgpu30`) on Windows and
+  macOS and record the results in `docs/verification.md`.
+
 ### Windows, macOS, Fedora KDE and Ubuntu
 
 - [ ] **NATIVE-01** 2026-09-20 `docs/verification.md` — Verification and
