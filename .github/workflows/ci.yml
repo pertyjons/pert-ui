@@ -7,13 +7,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   workspace-dev:
     name: Workspace dev / ${{ matrix.os }} / Rust ${{ matrix.toolchain }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         toolchain: [stable]
         include:
           - os: ubuntu-latest
@@ -61,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         toolchain: [stable]
         include:
           - os: ubuntu-latest
@@ -99,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         toolchain: [stable]
         include:
           - os: ubuntu-latest
@@ -140,7 +144,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         toolchain: [stable]
         include:
           - os: ubuntu-latest
@@ -168,6 +172,59 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pkg-sources-${{ matrix.toolchain }}-
       - name: Inspect and verify library packages
+        shell: bash
+        run: scripts/gate.sh packaging
+
+  macos:
+    # Run the four macOS gates sequentially on one runner instead of requesting
+    # four macOS arm64 runners at once, which has hit GitHub's 15-minute runner
+    # acquisition timeout during capacity spikes.
+    name: macOS / macos-latest / Rust stable
+    runs-on: macos-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+      RUSTDOCFLAGS: -D warnings
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-all-stable-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-all-stable-
+      - run: scripts/gate.sh fmt
+        shell: bash
+      - run: scripts/gate.sh clippy
+        shell: bash
+      - run: scripts/gate.sh test
+        shell: bash
+      - name: Run the examples' headless sessions
+        timeout-minutes: 10
+        shell: bash
+        run: scripts/gate.sh examples
+      - run: scripts/gate.sh doc
+        shell: bash
+      - name: Run supported feature configurations
+        shell: bash
+        run: scripts/gate.sh feature-matrix
+      - run: scripts/gate.sh workspace-release
+        shell: bash
+      # Use a separate, uncached target directory outside the checkout so
+      # packaged crates rebuild from scratch even at the same version.
+      - name: Inspect and verify library packages
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-packaging-target
         shell: bash
         run: scripts/gate.sh packaging
 

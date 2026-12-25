@@ -84,15 +84,14 @@ impl Runtime {
                 composition.open_children(entry)?;
             }
         }
-        let mut scene = composition.scene;
         #[cfg(debug_assertions)]
         if overlay {
-            self.compose_overlay(&mut scene);
+            self.compose_overlay(&mut composition.scene);
         }
         #[cfg(not(debug_assertions))]
         let _ = overlay;
         self.window.shared.scene_dirty.set(false);
-        Ok(scene)
+        Ok(composition.scene)
     }
 
     /// Records a presented component's drawing again when its cache no longer

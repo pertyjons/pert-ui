@@ -76,8 +76,10 @@ names and the [package and consumer checks](#package-and-consumer-checks). A pas
 gate is evidence for contracts that do not require a native session; it is not
 evidence for GPU output, focus routing or platform integration.
 CI splits dev, release, feature-matrix and packaging into parallel cached jobs
-and builds the dev and test profiles without debuginfo or incremental caches;
-it retains every check. The facade's integration tests are grouped into a few
+on Linux and Windows, runs the same four gates sequentially in one cached
+`macos` job on macOS (to avoid macOS runner queue timeouts), and builds the dev
+and test profiles without debuginfo or incremental caches; it retains every
+check. The facade's integration tests are grouped into a few
 area binaries under `crates/pert-ui/tests/<area>/main.rs` (with feature-gated
 tests in `tests/features`), so feature configurations run `--lib --test features`
 alongside full `--all-targets` Clippy rather than re-running feature-independent
