@@ -286,7 +286,7 @@ Inferred:
 ## Draft TODO.md entries
 
 ```markdown
-- [ ] **RESIZE-01** 2026-11-06 `crates/pert-ui-runtime/src/runtime/tree.rs:1580-1671`
+- [ ] **RESIZE-01** 2026-11-06 `crates/runtime/src/runtime/tree.rs:1580-1671`
   `Runtime::refresh_visibility` — Scheduling and real-time boundaries
   (hidden views do no presentation work; `docs/architecture.md:59-60`): it
   always ends with `refresh_child_visibility`, even when the node's visibility
@@ -300,7 +300,7 @@ Inferred:
   Add a test that updating a parent does not call `child_visible` on the
   descendants of an unchanged hidden child. A custom component can count the
   calls through the public `Component::child_visible`.
-- [ ] **RESIZE-02** 2026-11-06 `crates/pert-ui-runtime/src/runtime/settings.rs:528-538, :639-645`
+- [ ] **RESIZE-02** 2026-11-06 `crates/runtime/src/runtime/settings.rs:528-538, :639-645`
   `WindowShared::change_viewport` / `Runtime::apply_geometry_change` —
   Scheduling and real-time boundaries ("Retain layout/text/drawing data for
   unchanged widgets", "no whole-root rebuild"; `docs/architecture.md:62-66`):
@@ -320,7 +320,7 @@ Inferred:
   invalidation for scale and zoom changes. Add tests: a toast or quick pick
   re-measures on a resize; an unrelated component neither updates nor
   re-measures.
-- [ ] **RESIZE-03** 2026-11-06 `crates/pert-ui-runtime/src/text.rs:586, :729, :1096, :1110, :1151`
+- [ ] **RESIZE-03** 2026-11-06 `crates/runtime/src/text.rs:586, :729, :1096, :1110, :1151`
   `TextService::cache` — Improvement (`docs/rendering-platform.md:160`, text
   preparation is retained and bounded): the cache holds 128 entries, evicts
   FIFO without refreshing hits, and is searched linearly in `cached_plain`,
@@ -332,7 +332,7 @@ Inferred:
   A hashed 4,096-entry cache cut that frame to 25 ms, and to 2.2 ms together
   with RESIZE-01/02. Add a test that a working set above 128 entries keeps
   hitting. See RENDER-01 for the same pattern in `ShapeCache`.
-- [ ] **RESIZE-04** 2026-11-06 `crates/pert-ui-runtime/src/text.rs:1160-1167`
+- [ ] **RESIZE-04** 2026-11-06 `crates/runtime/src/text.rs:1160-1167`
   `TextService::shape` — Improvement: every text preparation rasterizes and
   composites its coverage, including those `measure` makes through
   `MeasureContext::text`/`rich_text` (`layout.rs:912, :1013`) only for a size.

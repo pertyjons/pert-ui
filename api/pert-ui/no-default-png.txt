@@ -85,6 +85,7 @@ impl core::fmt::Debug for pert_ui::images::ImageError
 pub fn pert_ui::images::ImageError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for pert_ui::images::ImageError
 pub fn pert_ui::images::ImageError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui::images::ImageError
 impl core::marker::Freeze for pert_ui::images::ImageError
 impl core::marker::Send for pert_ui::images::ImageError
 impl core::marker::Sync for pert_ui::images::ImageError
@@ -123,6 +124,7 @@ impl core::hash::Hash for pert_ui::images::ImageFormat
 pub fn pert_ui::images::ImageFormat::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui::images::ImageFormat
 impl core::marker::StructuralPartialEq for pert_ui::images::ImageFormat
+impl core::marker::Forget for pert_ui::images::ImageFormat
 impl core::marker::Freeze for pert_ui::images::ImageFormat
 impl core::marker::Send for pert_ui::images::ImageFormat
 impl core::marker::Sync for pert_ui::images::ImageFormat

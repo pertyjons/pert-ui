@@ -106,7 +106,7 @@ pub const PLOT: Rect = Rect { x: 240.0, y: 200.0, w: 800.0, h: 400.0 };
 pub const LINE: Rgba = [100, 170, 255, 255];
 pub const LINE_WIDTH: f32 = 1.5;
 
-/// The deterministic signal of `crates/pert-ui-wgpu/src/tests/realtime_probe.rs`.
+/// The deterministic signal of `crates/wgpu/src/tests/realtime_probe.rs`.
 pub fn sample(frame: u64, index: usize, samples: usize) -> f32 {
     let t = index as f32 / samples as f32;
     let phase = frame as f32 * 0.07;

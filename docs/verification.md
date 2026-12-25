@@ -80,18 +80,18 @@ on Linux and Windows, runs the same four gates sequentially in one cached
 `macos` job on macOS (to avoid macOS runner queue timeouts), and builds the dev
 and test profiles without debuginfo or incremental caches; it retains every
 check. The facade's integration tests are grouped into a few
-area binaries under `crates/pert-ui/tests/<area>/main.rs` (with feature-gated
+area binaries under `crates/ui/tests/<area>/main.rs` (with feature-gated
 tests in `tests/features`), so feature configurations run `--lib --test features`
 alongside full `--all-targets` Clippy rather than re-running feature-independent
 widget suites for every feature flag.
 
 ### Text engine and toolchain
 
-The toolchain and declared minimum Rust version are 1.100.0 since 0.3.116.
-The update changed no library source: the diagnostics package now names
-the facade it depends on, which Cargo's new unused-dependency lint asks for;
-the compiler-message snapshots gained the context lines rustc now prints;
-and the API listings spell a derived method's own type as `Self`. Parley is at 0.14.0 (since the 0.12.0 upgrade that added grapheme-sized shaped clusters, CSS-like line-box and whitespace behavior, vertical alignment for spans and inline boxes, CJK line-break control and the lower-level `parley_engine`). The runtime keeps Parley's paragraph layout because
+The toolchain and declared minimum Rust version are 1.101.0 (updated from 1.100.0, which replaced 1.99 at 0.3.116).
+The 1.101.0 update adds `core::str::FromStr` alongside `TryFrom<&str>` on
+`ChoiceId`, enables `trim-paths = "object"` in `[profile.release]`, adopts
+`Vec::try_remove` in tab notification delivery, resolves the new Clippy lints,
+and refreshes the `i03` E0599 diagnostic headline. Parley is at 0.14.0 (since the 0.12.0 upgrade that added grapheme-sized shaped clusters, CSS-like line-box and whitespace behavior, vertical alignment for spans and inline boxes, CJK line-break control and the lower-level `parley_engine`). The runtime keeps Parley's paragraph layout because
 its current text controls need Parley's line breaking, alignment and editing
 geometry. It uses the new vertical alignment for icon spans while continuing to
 center icon ink on neighboring text; current plain and rich text preserve their
@@ -113,7 +113,7 @@ through the existing text service; no new application API is required.
 - **Reference-test tripwire (`PERT_UI_FORBID_SYSTEM_FONTS`):** Setting
   `PERT_UI_FORBID_SYSTEM_FONTS=1` causes `pert-ui-system-fonts`'s session
   factory to fail with `FontDiscoveryError::Unavailable` before touching OS
-  font APIs. `crates/pert-ui/tests/features/system_fonts.rs` runs both a
+  font APIs. `crates/ui/tests/features/system_fonts.rs` runs both a
   fixed-font reference subprocess (proving isolation under Cargo feature
   unification) and a positive-control subprocess (proving the tripwire fires).
 - **Session stability vs. upstream enumeration/metadata `mmap`:** Admitted faces
@@ -160,7 +160,7 @@ through the existing text service; no new application API is required.
       all 19 non-clipboard checks (including `native_cpu_gpu_parity`,
       `native_text_rendering_probe`, `workspace_restart`, and both 43-step GPU
       and CPU `pert-ui-gallery` interaction checks); the run also caught and
-      led to fixing `crates/pert-ui/tests/features/system_fonts.rs` using
+      led to fixing `crates/ui/tests/features/system_fonts.rs` using
       `#[ignore]` on subprocess helpers (now self-re-executed via env var so
       `pert-ui-native-checks --list` includes only real native checks).
   - **F5 external minimal release binary check (2026-12-21, Linux x86_64):**
@@ -212,7 +212,7 @@ headless CI does not change that status. A later run should record its OS patch,
 adapter and driver rather than infer missing details.
 
 On 2026-12-22, the experimental WebAssembly gallery (`apps/web-gallery` via
-`crates/pert-ui-web`) was built locally with `wasm-bindgen 0.2.130` and
+`crates/web`) was built locally with `wasm-bindgen 0.2.130` and
 exercised interactively on Linux (`x86_64`) in Chrome and Firefox over local
 HTTP (`http://127.0.0.1:8080`), confirming WebGPU rendering (including isolated
 sRGB layers) and CPU Canvas 2D fallback. Chrome presented faster than Firefox;
@@ -853,8 +853,8 @@ tests only when a repeated check warrants them. `scripts/consistency-guard.sh`
 (invoked via `scripts/gate.sh consistency` and CI's `hygiene` job) runs the
 structural allowlist checks (`ControlBox` padding rules, `Painter::focus_ring`,
 paired `ColorRole::OnButton`, and shared `Shadow` presets) against
-`crates/pert-ui-scene/src`, `crates/pert-ui-runtime/src`,
-`crates/pert-ui-widgets/src` and `crates/pert-ui-extras/src`. The same profile runs
+`crates/scene/src`, `crates/runtime/src`,
+`crates/widgets/src` and `crates/extras/src`. The same profile runs
 `scripts/test-placement.py`, which rejects a `#[test]` under a `src` directory of
 `crates/`, `apps/` or `examples/` unless its file is compiled for tests only.
 Both require `ast-grep` and fail if it is absent;
@@ -878,7 +878,7 @@ geometry and before/after PNGs. For equal dimensions, the difference PNG
 marks changed pixels in red. Review both images at actual size, check theme
 and density tests and explain any intentional difference in the change.
 Only after visual review copy the accepted after image to
-`crates/pert-ui/tests/fixtures/default-layout.png` and rerun the test.
+`crates/ui/tests/fixtures/default-layout.png` and rerun the test.
 For the broader comparison run `bash plans/design-system/run.sh` then
 `bash plans/design-system/review.sh` with ImageMagick and open
 `target/design-audit/review.html`.

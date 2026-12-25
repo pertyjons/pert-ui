@@ -26,7 +26,7 @@ sibling-repository paths are not library requirements. The CPU renderer
 (`pert-ui-cpu`, facade `cpu` feature) is in scope and is presented in native
 windows through `softbuffer` only when opted in (`App::software_rendering` or
 `desktop-cpu`, no automatic fallback). Experimental WebAssembly browser
-presentation lives in `crates/pert-ui-web` (`pert-ui-wgpu` WebGPU with
+presentation lives in `crates/web` (`pert-ui-wgpu` WebGPU with
 automatic `pert-ui-cpu` Canvas 2D fallback; see [docs/web-guide.md](docs/web-guide.md)).
 
 Read the governing document before changing an area:
@@ -42,12 +42,12 @@ Read the governing document before changing an area:
 | WebAssembly & browser host guide | [docs/web-guide.md](docs/web-guide.md) |
 | Packaging, unpublished breaking changes & release | [docs/releasing.md](docs/releasing.md) |
 | Plans, evaluations & archive lifecycle | [plans/README.md](plans/README.md) |
-| Facade & platform integration | [crates/pert-ui/AGENTS.md](crates/pert-ui/AGENTS.md) |
-| Core real-time & `live` (`loom`) rules | [crates/pert-ui-core/AGENTS.md](crates/pert-ui-core/AGENTS.md) |
-| Scene geometry, paints, shadows & `DisplayList` | [crates/pert-ui-scene/AGENTS.md](crates/pert-ui-scene/AGENTS.md) |
-| Runtime scheduling, input, callbacks & inspection | [crates/pert-ui-runtime/AGENTS.md](crates/pert-ui-runtime/AGENTS.md) |
-| Widget & optional-control API conventions | [crates/pert-ui-widgets/AGENTS.md](crates/pert-ui-widgets/AGENTS.md), [crates/pert-ui-extras/AGENTS.md](crates/pert-ui-extras/AGENTS.md) |
-| GPU & CPU renderer boundaries | [crates/pert-ui-wgpu/AGENTS.md](crates/pert-ui-wgpu/AGENTS.md), [crates/pert-ui-cpu/AGENTS.md](crates/pert-ui-cpu/AGENTS.md) |
+| Facade & platform integration | [crates/ui/AGENTS.md](crates/ui/AGENTS.md) |
+| Core real-time & `live` (`loom`) rules | [crates/core/AGENTS.md](crates/core/AGENTS.md) |
+| Scene geometry, paints, shadows & `DisplayList` | [crates/scene/AGENTS.md](crates/scene/AGENTS.md) |
+| Runtime scheduling, input, callbacks & inspection | [crates/runtime/AGENTS.md](crates/runtime/AGENTS.md) |
+| Widget & optional-control API conventions | [crates/widgets/AGENTS.md](crates/widgets/AGENTS.md), [crates/extras/AGENTS.md](crates/extras/AGENTS.md) |
+| GPU & CPU renderer boundaries | [crates/wgpu/AGENTS.md](crates/wgpu/AGENTS.md), [crates/cpu/AGENTS.md](crates/cpu/AGENTS.md) |
 
 ## Working practice
 
@@ -185,7 +185,7 @@ Key verification rules:
 - Run `scripts/gate.sh --help` for profile commands. An example application
   lives in its own package under `examples/` (window by default, headless with
   `--headless`) and joins `scripts/gate.sh examples`; short API examples live
-  in `crates/pert-ui/examples`.
+  in `crates/ui/examples`.
 - A new feature defines its supported configurations in
   `scripts/gate.sh feature-matrix`; never rely on an incoherent
   `--all-features` combination.

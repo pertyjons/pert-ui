@@ -37,8 +37,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-pert-ui = { path = "$repo/crates/pert-ui", features = ["png", "svg", "cpu"] }
-pert-ui-wgpu = { path = "$repo/crates/pert-ui-wgpu" }
+pert-ui = { path = "$repo/crates/ui", features = ["png", "svg", "cpu"] }
+pert-ui-wgpu = { path = "$repo/crates/wgpu" }
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "wayland-csd-adwaita", "x11"] }
 
 [profile.release]

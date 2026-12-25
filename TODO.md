@@ -26,14 +26,14 @@ without instruction.
 - Format:
 
 ```markdown
-- [ ] 2026-09-15 `crates/pert-ui-runtime/src/example.rs` `Example::new` — Rust
+- [ ] 2026-09-15 `crates/runtime/src/example.rs` `Example::new` — Rust
   and data invariants: clamps a non-finite input instead of rejecting it. Return
   an error from a fallible constructor and add a rejection test.
 ```
 
 ## Open on the development platform
 
-- [ ] 2026-12-23 `crates/pert-ui-widgets/src/collections/virtual_list/behavior.rs`
+- [ ] 2026-12-23 `crates/widgets/src/collections/virtual_list/behavior.rs`
   `VirtualList::arrange` — Layout of estimated lists: without overscan, an
   estimate far above the real extents mounts only a few more lines in each
   pass, so a flush can fail with `UpdateLimit` after `MAX_FLUSH_WAVES`. With
@@ -41,23 +41,23 @@ without instruction.
   fail at an estimate of 200, and also End at 1000. An estimate of 100, or the
   default overscan with any of these, settles. Size the next window from the
   lines measured so far, or document the bound on `VirtualList::estimated`.
-- [ ] 2026-12-24 `crates/pert-ui-extras/src/range_slider.rs` `RangeSlider::paint` —
+- [ ] 2026-12-24 `crates/extras/src/range_slider.rs` `RangeSlider::paint` —
   Look of the controls: the track and the selected band are twice
   `MetricRole::BorderWidth` thick, so a theme with border width 0 shows only the
   handles. Give both a minimum thickness, and check the other sliders alike.
 
-- [ ] 2026-12-24 `crates/pert-ui-widgets/src/controls` `Button`, `InlineToggle`,
+- [ ] 2026-12-24 `crates/widgets/src/controls` `Button`, `InlineToggle`,
   `Checkbox` — State feedback: a control that becomes enabled while the pointer
   rests on it keeps its resting look until the pointer moves, since it ignored
   the move while disabled. Set the hover state from `UpdateContext::hovered`
   when a control becomes interactive, and test it with a bound permission.
-- [ ] 2026-12-24 `crates/pert-ui-runtime/src/theme/palette.rs` `COLOR_SOURCES` —
+- [ ] 2026-12-24 `crates/runtime/src/theme/palette.rs` `COLOR_SOURCES` —
   Readability of the built-in palettes: in the dark one, `TextSelection` is only
   1.06:1 against `SurfaceHover`, so selected text in a hovered field is marked by
   hue alone, and a file browser's `Error` text on a selected row reaches only
   3.4:1 (4.3:1 in the light palette). Adjust the values and add both pairs to
-  `assert_readable` in `crates/pert-ui/tests/presentation/readable.rs`.
-- [ ] 2026-12-24 `crates/pert-ui-widgets/src/controls/choice.rs` and `select` —
+  `assert_readable` in `crates/ui/tests/presentation/readable.rs`.
+- [ ] 2026-12-24 `crates/widgets/src/controls/choice.rs` and `select` —
   Readability: a closed grouped `Select` draws its group prefix in `Muted` on its
   button fill, which under the pointer is `ButtonHover`: 3.2:1 in the built-in dark
   palette, below 4.5:1 for text. Use the button's own foreground for the prefix
@@ -95,7 +95,7 @@ the [native evidence](docs/verification.md#native-evidence) record.
   the maintainer deferred it on Linux on 2026-11-05 (see `plans/follow-ups.md`,
   "Script coverage and Linux IME composition hand check").
 
-- [ ] **NATIVE-06** 2026-12-21 `crates/pert-ui-system-fonts`, `docs/verification.md` —
+- [ ] **NATIVE-06** 2026-12-21 `crates/system-fonts`, `docs/verification.md` —
   Verification and review (F4/F5 cross-platform checkpoint): Linux Fedora 45
   verified `pert_ui::system_fonts()`, dynamic `libfontconfig.so.1` absence,
   32 MiB `.ttc` extraction, Vulkan GPU/CPU parity, and external minimal release
@@ -106,7 +106,7 @@ the [native evidence](docs/verification.md#native-evidence) record.
   system-fonts tests and native gallery (`pert-ui-gallery`) on both platforms
   and record results in `docs/verification.md`.
 
-- [ ] 2026-12-09 `crates/pert-ui-wgpu/src/tests/cpu_parity.rs` — Verification and
+- [ ] 2026-12-09 `crates/wgpu/src/tests/cpu_parity.rs` — Verification and
   review: Phase 2 (sweep gradients, gradient masks/vectors, alpha strip) and
   Phase 4 (isolated layers, rounded/cut clips, group opacity) CPU/GPU parity
   passed on Linux Vulkan (Intel UHD Graphics 770), but Windows (DX12) and macOS

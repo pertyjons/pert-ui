@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 
-renderer = Path(sys.argv[1]) / "crates/pert-ui-wgpu/src"
+renderer = Path(sys.argv[1]) / "crates/wgpu/src"
 probe = Path(sys.argv[2])
 def insert(path, before, prefix):
     text = path.read_text()

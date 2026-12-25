@@ -3,7 +3,7 @@
 Builds a self-contained static site into `apps/web-gallery/dist/` containing:
 
 - `dist/index.html` — landing page with previews and direct links into the gallery and example applications
-- `dist/gallery/` — live WebAssembly showcase mounted via [`pert-ui-web`](../../crates/pert-ui-web/) with an **Example** switcher in the top bar (component gallery, interval editor, diagram editor, text editor, tone curve, plot records, inventory table, live mixer and log explorer), preferring hardware **WebGPU** (`pert-ui-wgpu`) with automatic **CPU** fallback (`pert-ui-cpu` + Canvas 2D)
+- `dist/gallery/` — live WebAssembly showcase mounted via [`pert-ui-web`](../../crates/web/) with an **Example** switcher in the top bar (component gallery, interval editor, diagram editor, text editor, tone curve, plot records, inventory table, live mixer and log explorer), preferring hardware **WebGPU** (`pert-ui-wgpu`) with automatic **CPU** fallback (`pert-ui-cpu` + Canvas 2D)
 - `dist/assets/fonts/` — Noto Sans & Noto Sans Mono fetched in parallel with the `.wasm` module and cached separately by the browser (with SIL OFL 1.1 notices)
 
 Desktop-only capabilities (detaching views into separate OS windows, OS font
@@ -13,11 +13,11 @@ gradients, shadows, text editing, IME and live-data pages work in the browser.
 
 ## Build and preview locally
 
-1. Install the `wasm32-unknown-unknown` target and matching `wasm-bindgen-cli` (`0.2.130`):
+1. Install the `wasm32-unknown-unknown` target and matching `wasm-bindgen-cli` (`0.2.131`):
 
    ```sh
    rustup target add wasm32-unknown-unknown
-   cargo install --locked wasm-bindgen-cli --version 0.2.130
+   cargo install --locked wasm-bindgen-cli --version 0.2.131
    ```
 
 2. Build the local site into `apps/web-gallery/dist/`:

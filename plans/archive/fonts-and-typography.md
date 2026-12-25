@@ -56,7 +56,7 @@ tolerances and platform differences still apply under
 - `pert-ui-runtime` embeds 4,135,107 bytes (~4.1 MB) today: `NotoSans.ttf`
   (2.05 MB), `NotoSansMono.ttf` (1.71 MB), `MaterialIconsOutlined-Regular.otf`
   (0.34 MB) and its codepoint catalog (39 KB).
-- Note on Linux desktop binaries: the default Linux facade (`crates/pert-ui/Cargo.toml`)
+- Note on Linux desktop binaries: the default Linux facade (`crates/ui/Cargo.toml`)
   enables `winit`'s `wayland-csd-adwaita`, whose `sctk-adwaita` title renderer
   embeds `Cantarell-Regular.ttf` independently of pert-ui's text service.
   Removing Noto removes all text fonts embedded by pert-ui itself; changing
@@ -68,7 +68,7 @@ tolerances and platform differences still apply under
   - Line metrics at `unitsPerEm = 1000`: `post` (`underlinePos = -100`,
     `underlineThick = 50`) and `OS/2` (`strike_pos = 322`, `strike_size = 50`).
 - **Already wired for variable axes:** `GlyphRasterizer`
-  (`crates/pert-ui-runtime/src/text/raster.rs`), `RasterRun`, `PhaseGlyphKey`
+  (`crates/runtime/src/text/raster.rs`), `RasterRun`, `PhaseGlyphKey`
   and `tiles::Descriptor` already pass and cache `normalized_coords: &[i16]`
   through `skrifa::ScalerFont`.
 - **Parley 0.14.0 / fontique 0.14.0 already provide:**
@@ -164,7 +164,7 @@ App::new("Editor", build).fonts(FontSource::fixed(
 
 - `App::fonts` applies before the initializer runs; **the last call wins**.
   (Prior to F2a, `App::new` constructed `Runtime::new()` eagerly in
-  `crates/pert-ui/src/app.rs`; F2a deferred runtime construction so
+  `crates/ui/src/app.rs`; F2a deferred runtime construction so
   `.fonts(...)` configures the source before the text service is created.)
 - `pert_ui::system_fonts()` (from `pert-ui-system-fonts`, built on
   `pert_ui_runtime::FontSource::with_discovery`) stays infallible at
@@ -327,7 +327,7 @@ of type `Self`, and no excessive `bool` parameters.
   overrides, or replaces — choose one and document it).
 - **Preserve formatting across all internal `TextRequest` derivations:** Audit
   every site that constructs a fresh `TextRequest` (`prepare_plain`,
-  `plain_shape`, `fit_whole` in `crates/pert-ui-runtime/src/text.rs`) so
+  `plain_shape`, `fit_whole` in `crates/runtime/src/text.rs`) so
   measurement, candidate width checks and final rasterization never drop
   weight, slant or decorations.
 - **`Label::prepare` and icon slots:** Whole-label `TextFormat` flows through
@@ -356,9 +356,9 @@ of type `Self`, and no excessive `bool` parameters.
   sign convention, and **never** double-applying skew when a variation `ital` or
   `slnt` axis already supplies slant) in:
   1. `RunRasterizer::placement` (`Scratch::bounds`) and `RunRasterizer::render`
-     (`Mask::transform`) in `crates/pert-ui-runtime/src/text/raster.rs`, and
+     (`Mask::transform`) in `crates/runtime/src/text/raster.rs`, and
   2. outline flattening (`Outline::flatten` / `ZenoPen`) in
-     `crates/pert-ui-runtime/src/text/raster/tiles.rs` for `ParagraphLayout`.
+     `crates/runtime/src/text/raster/tiles.rs` for `ParagraphLayout`.
   Verify placement/render equivalence across TrueType, CFF and variable fonts
   (do not assume hinting leaves x-coordinates untouched).
 - **No faux bold by default:** `skrifa::ScalerFont` and `zeno` have no
@@ -451,7 +451,7 @@ Phase 2 (Typography & system fonts can advance in parallel after F2b/F3)
 #### F1. Extract `pert-ui-noto`
 
 1. Move `NotoSans.ttf`, `NotoSansMono.ttf`, their SIL OFL licenses and asset
-   documentation into a new `crates/pert-ui-noto` crate exporting documented
+   documentation into a new `crates/noto` crate exporting documented
    static constants (`SANS`, `SANS_MONO`), with no dependency on
    `pert-ui-runtime`.
 2. Depend on `pert-ui-noto` from `pert-ui-runtime` temporarily so public
@@ -615,7 +615,7 @@ Take up only for demonstrated consumer needs:
 - Wavy/dashed diagnostic underlines via `Painter::stroke_path`.
 - Span-styled `ParagraphLayout` for bold/italic syntax highlighting in
   `Document` (revisiting `NumberKey`, retained view geometry and font identity
-  comparisons in `crates/pert-ui-extras/src/document/control.rs`).
+  comparisons in `crates/extras/src/document/control.rs`).
 - Named installed fonts (`system_font("Inter")`).
 
 ---

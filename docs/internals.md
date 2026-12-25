@@ -11,7 +11,7 @@ others rely on, state it in contracts.md instead.
 
 ## Where runtime code lives
 
-In `crates/pert-ui-runtime/src`, a domain directory (`input/`, `layout/`,
+In `crates/runtime/src`, a domain directory (`input/`, `layout/`,
 `live_data/`, `painting/`, `text/`, `theme/`, `tooling/`, `workspace/`) holds
 the types and rules of its area. The files under `runtime/` hold the state and
 the `impl Runtime` blocks that act on the mounted tree, usually under the same

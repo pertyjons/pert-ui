@@ -26,8 +26,8 @@ system = ["pert-ui/system-fonts"]
 fixed = ["dep:pert-ui-noto"]
 
 [dependencies]
-pert-ui = { path = "../../crates/pert-ui", default-features = false, features = ["cpu"] }
-pert-ui-noto = { path = "../../crates/pert-ui-noto", optional = true }
-pert-ui-extras = { path = "../../crates/pert-ui-extras", features = ["document", "plot"] }
+pert-ui = { path = "../../crates/ui", default-features = false, features = ["cpu"] }
+pert-ui-noto = { path = "../../crates/noto", optional = true }
+pert-ui-extras = { path = "../../crates/extras", features = ["document", "plot"] }
 TOML
 cargo run --offline --target-dir .. --features "${1:-fixed}"

@@ -41,7 +41,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-pert-ui = { path = "$repo/crates/pert-ui", features = ["png", "svg", "cpu"] }
+pert-ui = { path = "$repo/crates/ui", features = ["png", "svg", "cpu"] }
 pert-ui-cpu-variants = { path = "$here" }
 vello_cpu = { version = "0.3.0", default-features = false, features = ["std", "u8_pipeline", "multithreading"] }
 png = "0.18.1"

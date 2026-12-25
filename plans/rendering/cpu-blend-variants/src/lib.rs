@@ -1,4 +1,4 @@
-//! Throwaway copy of `crates/pert-ui-cpu` with blend-storage variants, for
+//! Throwaway copy of `crates/cpu` with blend-storage variants, for
 //! plans/rendering/cpu-blend-variants. Only how the frame stores and blends
 //! pixels differs between variants; sampling, coverage and the pixel-center
 //! rule are the original code. See [`Variant`].

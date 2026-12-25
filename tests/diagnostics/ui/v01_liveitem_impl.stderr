@@ -18,7 +18,7 @@ help: the trait `pert_ui_core::live::item::sealed::LiveItemSeal` is not implemen
             u32
             u64
 note: required by a bound in `LiveItem`
- --> $WORKSPACE/crates/pert-ui-core/src/live/item.rs
+ --> $WORKSPACE/crates/core/src/live/item.rs
   |
   | pub trait LiveItem:
   |     LiveItemSeal + Copy + PartialOrd + Send + Sync + core::fmt::Debug + 'static

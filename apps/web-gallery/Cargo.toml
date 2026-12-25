@@ -3,7 +3,7 @@ name = "pert-ui-web-gallery"
 description = "WebAssembly browser showcase of the pert-ui component gallery"
 version = "0.3.212"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.101.0"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/pertyjons/pert-ui"
 publish = false
@@ -12,7 +12,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-pert-ui = { path = "../../crates/pert-ui", default-features = false, features = ["cpu", "png", "svg"] }
+pert-ui = { path = "../../crates/ui", default-features = false, features = ["cpu", "png", "svg"] }
 pert-ui-example-diagram-editor = { path = "../../examples/diagram-editor", default-features = false }
 pert-ui-example-interval-editor = { path = "../../examples/interval-editor", default-features = false }
 pert-ui-example-inventory = { path = "../../examples/inventory", default-features = false }
@@ -22,14 +22,15 @@ pert-ui-example-plot-records = { path = "../../examples/plot-records", default-f
 pert-ui-example-text-editor = { path = "../../examples/text-editor", default-features = false }
 pert-ui-example-tone-curve = { path = "../../examples/tone-curve", default-features = false }
 pert-ui-gallery = { path = "../gallery", default-features = false }
-pert-ui-web = { path = "../../crates/pert-ui-web" }
-js-sys = "0.3.107"
-wasm-bindgen = "0.2.130"
-wasm-bindgen-futures = "0.4.80"
-web-sys = { version = "0.3.107", features = ["HtmlCanvasElement"] }
+pert-ui-web = { path = "../../crates/web" }
+js-sys = "0.3.108"
+wasm-bindgen = "0.2.131"
+wasm-bindgen-futures = "0.4.81"
+web-sys = { version = "0.3.108", features = ["HtmlCanvasElement"] }
 
 [profile.release]
 opt-level = "s"
 lto = "thin"
 codegen-units = 1
 debug-assertions = false
+trim-paths = "object"

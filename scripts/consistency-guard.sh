@@ -16,13 +16,13 @@ if ! command -v ast-grep >/dev/null 2>&1; then
     exit 1
 fi
 
-scene_src="crates/pert-ui-scene/src"
-runtime_src="crates/pert-ui-runtime/src"
-widgets_src="crates/pert-ui-widgets/src"
-extras_src="crates/pert-ui-extras/src"
+scene_src="crates/scene/src"
+runtime_src="crates/runtime/src"
+widgets_src="crates/widgets/src"
+extras_src="crates/extras/src"
 srcs=("$scene_src" "$runtime_src" "$widgets_src" "$extras_src")
-wgpu_src="crates/pert-ui-wgpu/src"
-cpu_src="crates/pert-ui-cpu/src"
+wgpu_src="crates/wgpu/src"
+cpu_src="crates/cpu/src"
 no_sys_font_srcs=("$runtime_src" "$wgpu_src" "$cpu_src")
 status=0
 err_file="$(mktemp)"

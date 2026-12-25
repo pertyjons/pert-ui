@@ -91,6 +91,7 @@ pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::context::MeasureCo
 pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl core::marker::Forget for pert_ui::Svg
 impl !core::marker::Freeze for pert_ui::Svg
 impl !core::marker::Send for pert_ui::Svg
 impl !core::marker::Sync for pert_ui::Svg
@@ -120,6 +121,7 @@ pub fn pert_ui::svg_images::SvgError::fmt(&self, &mut core::fmt::Formatter<'_>) 
 impl core::fmt::Display for pert_ui::svg_images::SvgError
 pub fn pert_ui::svg_images::SvgError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui::svg_images::SvgError
+impl core::marker::Forget for pert_ui::svg_images::SvgError
 impl core::marker::Freeze for pert_ui::svg_images::SvgError
 impl core::marker::Send for pert_ui::svg_images::SvgError
 impl core::marker::Sync for pert_ui::svg_images::SvgError
@@ -200,6 +202,7 @@ pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::context::MeasureCo
 pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl core::marker::Forget for pert_ui::Svg
 impl !core::marker::Freeze for pert_ui::Svg
 impl !core::marker::Send for pert_ui::Svg
 impl !core::marker::Sync for pert_ui::Svg

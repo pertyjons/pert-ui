@@ -13,7 +13,7 @@ hand, and the gallery's hand-made themes had unreadable pairs.
 - Background and text are kept exactly. The accent is kept exactly at 3:1 or more
   against `Surface`; otherwise its lightness moves until it is.
 - Guaranteed pairs: the rules in
-  `crates/pert-ui/tests/presentation/readable.rs`, plus status text, `Highlight` and
+  `crates/ui/tests/presentation/readable.rs`, plus status text, `Highlight` and
   `Muted` on hovered and selected rows. The rustdoc lists them.
 - One error, `PaletteError::LowContrast`, below 10.2:1 between text and background.
 - The status hues stay built in. An override applies on top, unchecked, and

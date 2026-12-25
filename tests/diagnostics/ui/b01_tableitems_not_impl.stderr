@@ -9,7 +9,7 @@ error[E0277]: `Vec<Vec<String>>` cannot be used as table rows
   = help: the trait `TableItems` is not implemented for `Vec<Vec<String>>`
   = note: replace `TableSource::new(...)` with `DataSource::new(items).table_rows(key, cell)` for a small collection or implement `TableItems` (`len`, `key`, `cell`) for a custom source
 note: required by a bound in `pert_ui::TableSource::new`
- --> $WORKSPACE/crates/pert-ui-widgets/src/collections/table/source.rs
+ --> $WORKSPACE/crates/widgets/src/collections/table/source.rs
   |
   | impl TableSource {
   |     /// Wraps a row set.

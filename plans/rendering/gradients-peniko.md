@@ -12,22 +12,22 @@ is a sketch for discussion, not an API.
 
 | Fact | Where |
 |---|---|
-| `Color` is straight-alpha **linear** sRGB RGBA, `[f32; 4]`, every channel validated finite and in `0..=1` | `crates/pert-ui-runtime/src/drawing.rs:240-245`, `:297` (`from_linear`) |
+| `Color` is straight-alpha **linear** sRGB RGBA, `[f32; 4]`, every channel validated finite and in `0..=1` | `crates/runtime/src/drawing.rs:240-245`, `:297` (`from_linear`) |
 | sRGB entry points decode to linear on construction (`from_srgb`, `from_srgb8`, `from_hex`); `to_srgb8` rounds the encoded value | `drawing.rs:369-450` |
 | `Color::mix` interpolates in **premultiplied linear light**; alpha 0 result is transparent black; endpoints bit-exact | `drawing.rs:585-640` |
 | Every `DrawCommand` carries straight linear colors (`FillRect.color`, `DrawMask.color`, `DrawImage.tint`, `DrawVector.color`); no paint other than a solid color exists | `drawing.rs:1100-1162` |
-| `RasterImage` texels are sRGB-encoded **premultiplied in linear light, then encoded** (straight 255 at α 128 stores 188, not 128) | `crates/pert-ui-runtime/src/resources.rs:208`, test at `:288-297` |
-| GPU: solid quads and masks output straight color with `BlendState::ALPHA_BLENDING`; images output premultiplied with `PREMULTIPLIED_ALPHA_BLENDING` from an `Rgba8UnormSrgb` texture (hardware decode before filtering) | `crates/pert-ui-wgpu/src/rectangles.wgsl:11-13`, `masks.wgsl:15-18`, `images.wgsl:15-20`, `textures.rs:66-83`, `lib.rs:1244` |
-| GPU surface is required to be an sRGB format (hardware encodes on write, decodes for blending) | `crates/pert-ui-wgpu/src/lib.rs:1200-1201` |
-| Captures keep linear-premultiplied RGB encoded as sRGB, independent of compositor alpha | `crates/pert-ui-wgpu/src/lib.rs:330-345`, `:648-681` |
-| CPU: source-over of linear premultiplied color; **each command's result is stored as 8-bit sRGB-encoded premultiplied bytes** before the next one blends (mirrors an sRGB attachment); decode by 256-entry LUT, encode by binary search over 255 midpoint thresholds | `crates/pert-ui-cpu/src/lib.rs:69-81`, `:307-321`, `:456-470`; `crates/pert-ui-cpu/src/srgb.rs:5-49` |
-| CPU fill fast path reuses the last blend result while the stored bytes repeat (valid only because a solid source is constant) | `crates/pert-ui-cpu/src/lib.rs:386-410` |
+| `RasterImage` texels are sRGB-encoded **premultiplied in linear light, then encoded** (straight 255 at α 128 stores 188, not 128) | `crates/runtime/src/resources.rs:208`, test at `:288-297` |
+| GPU: solid quads and masks output straight color with `BlendState::ALPHA_BLENDING`; images output premultiplied with `PREMULTIPLIED_ALPHA_BLENDING` from an `Rgba8UnormSrgb` texture (hardware decode before filtering) | `crates/wgpu/src/rectangles.wgsl:11-13`, `masks.wgsl:15-18`, `images.wgsl:15-20`, `textures.rs:66-83`, `lib.rs:1244` |
+| GPU surface is required to be an sRGB format (hardware encodes on write, decodes for blending) | `crates/wgpu/src/lib.rs:1200-1201` |
+| Captures keep linear-premultiplied RGB encoded as sRGB, independent of compositor alpha | `crates/wgpu/src/lib.rs:330-345`, `:648-681` |
+| CPU: source-over of linear premultiplied color; **each command's result is stored as 8-bit sRGB-encoded premultiplied bytes** before the next one blends (mirrors an sRGB attachment); decode by 256-entry LUT, encode by binary search over 255 midpoint thresholds | `crates/cpu/src/lib.rs:69-81`, `:307-321`, `:456-470`; `crates/cpu/src/srgb.rs:5-49` |
+| CPU fill fast path reuses the last blend result while the stored bytes repeat (valid only because a solid source is constant) | `crates/cpu/src/lib.rs:386-410` |
 | Parity contract: exact tier (opaque aligned fills in exact sRGB colors, nearest images, clear) byte-for-byte; tolerance tier (translucency, filtering, text, vectors, fractional edges, arbitrary linear colors) one step per channel | `docs/rendering-platform.md:86-106` |
-| Theme: `ColorRole` palette tables keyed by role with const completeness checks; seed palettes are generated in **Oklch on linear sRGB** (an Oklab implementation already exists in-tree) | `crates/pert-ui-runtime/src/runtime/theme.rs:390`, `:541-596`, `:649-730`; `runtime/theme/seed.rs:1-7`, `:213-253` |
-| Angle convention: **degrees, clockwise in screen coordinates from the rightward +x radius** (`Transform2D`, `PathBuilder::arc`, knobs) | `crates/pert-ui-runtime/src/transform.rs:13-14`, `numeric_controls.rs:9-10` |
-| Own analogs of peniko `Fill`/`Style` already exist: `FillRule::{NonZero, EvenOdd}`, `VectorStyle::{Fill(FillRule), Stroke(StrokeStyle)}` | `crates/pert-ui-runtime/src/geometry.rs:31-40`, `vector_scene.rs:16-21` |
-| Inspection reports a single effective `foreground`/`background` `[f32; 4]` (linear RGBA) and a border color; there is no notion of a non-solid paint | `crates/pert-ui-runtime/src/diagnostics.rs:132-167` |
-| Today's workaround: the color picker builds its hue, saturation/value and alpha gradients as `RasterImage`s computed on the CPU | `crates/pert-ui-runtime/src/color_picker.rs:11`, `:824-860` |
+| Theme: `ColorRole` palette tables keyed by role with const completeness checks; seed palettes are generated in **Oklch on linear sRGB** (an Oklab implementation already exists in-tree) | `crates/runtime/src/runtime/theme.rs:390`, `:541-596`, `:649-730`; `runtime/theme/seed.rs:1-7`, `:213-253` |
+| Angle convention: **degrees, clockwise in screen coordinates from the rightward +x radius** (`Transform2D`, `PathBuilder::arc`, knobs) | `crates/runtime/src/transform.rs:13-14`, `numeric_controls.rs:9-10` |
+| Own analogs of peniko `Fill`/`Style` already exist: `FillRule::{NonZero, EvenOdd}`, `VectorStyle::{Fill(FillRule), Stroke(StrokeStyle)}` | `crates/runtime/src/geometry.rs:31-40`, `vector_scene.rs:16-21` |
+| Inspection reports a single effective `foreground`/`background` `[f32; 4]` (linear RGBA) and a border color; there is no notion of a non-solid paint | `crates/runtime/src/diagnostics.rs:132-167` |
+| Today's workaround: the color picker builds its hue, saturation/value and alpha gradients as `RasterImage`s computed on the CPU | `crates/runtime/src/color_picker.rs:11`, `:824-860` |
 
 **Implications.**
 

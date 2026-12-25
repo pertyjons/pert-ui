@@ -11,7 +11,7 @@ error[E0277]: `(&Signal<u32>,)` is not a tuple of 2 to 12 bindings
   = help: the following other types implement trait `CombineInputs`:
             (T₁, T₂, …, Tₙ) for tuples of arity 2 up to and including 12
 note: required by a bound in `pert_ui::ReadSignal::<T>::combine`
- --> $WORKSPACE/crates/pert-ui-runtime/src/signal.rs
+ --> $WORKSPACE/crates/runtime/src/signal.rs
   |
   | impl<T: Clone + PartialEq + 'static> ReadSignal<T> {
 ...

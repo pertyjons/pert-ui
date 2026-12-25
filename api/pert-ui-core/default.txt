@@ -27,6 +27,7 @@ pub fn pert_ui_core::AnyParameterSnapshot::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_core::AnyParameterSnapshot
 pub fn pert_ui_core::AnyParameterSnapshot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_core::AnyParameterSnapshot
+impl core::marker::Forget for pert_ui_core::AnyParameterSnapshot
 impl core::marker::Freeze for pert_ui_core::AnyParameterSnapshot
 impl core::marker::Send for pert_ui_core::AnyParameterSnapshot
 impl core::marker::Sync for pert_ui_core::AnyParameterSnapshot
@@ -56,6 +57,7 @@ pub fn pert_ui_core::AnySpec::from(pert_ui_core::ParameterSpec<T>) -> Self
 impl<T: pert_ui_core::ParameterValue> core::convert::TryFrom<pert_ui_core::AnySpec> for pert_ui_core::ParameterSpec<T>
 pub type pert_ui_core::ParameterSpec<T>::Error = pert_ui_core::AnySpec
 pub fn pert_ui_core::ParameterSpec<T>::try_from(pert_ui_core::AnySpec) -> core::result::Result<Self, Self::Error>
+impl core::marker::Forget for pert_ui_core::AnySpec
 impl core::marker::Freeze for pert_ui_core::AnySpec
 impl core::marker::Send for pert_ui_core::AnySpec
 impl core::marker::Sync for pert_ui_core::AnySpec
@@ -97,6 +99,7 @@ pub fn pert_ui_core::ChoiceId::try_from(pert_ui_core::AnyValue) -> core::result:
 impl core::fmt::Debug for pert_ui_core::AnyValue
 pub fn pert_ui_core::AnyValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_core::AnyValue
+impl core::marker::Forget for pert_ui_core::AnyValue
 impl core::marker::Freeze for pert_ui_core::AnyValue
 impl core::marker::Send for pert_ui_core::AnyValue
 impl core::marker::Sync for pert_ui_core::AnyValue
@@ -133,6 +136,7 @@ pub fn pert_ui_core::EditError::fmt(&self, &mut core::fmt::Formatter<'_>) -> cor
 impl core::fmt::Display for pert_ui_core::EditError
 pub fn pert_ui_core::EditError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_core::EditError
+impl core::marker::Forget for pert_ui_core::EditError
 impl core::marker::Freeze for pert_ui_core::EditError
 impl core::marker::Send for pert_ui_core::EditError
 impl core::marker::Sync for pert_ui_core::EditError
@@ -155,6 +159,7 @@ pub fn pert_ui_core::EditOutcome<T>::eq(&self, &Self) -> bool
 impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_core::EditOutcome<T>
 impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_core::EditOutcome<T>
 pub fn pert_ui_core::EditOutcome<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::marker::Forget for pert_ui_core::EditOutcome<T>
 impl<T> core::marker::Freeze for pert_ui_core::EditOutcome<T> where T: core::marker::Freeze
 impl<T> core::marker::Send for pert_ui_core::EditOutcome<T> where T: core::marker::Send
 impl<T> core::marker::Sync for pert_ui_core::EditOutcome<T> where T: core::marker::Sync
@@ -178,6 +183,7 @@ impl core::fmt::Display for pert_ui_core::LiveError
 pub fn pert_ui_core::LiveError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_core::LiveError
 impl core::marker::StructuralPartialEq for pert_ui_core::LiveError
+impl core::marker::Forget for pert_ui_core::LiveError
 impl core::marker::Freeze for pert_ui_core::LiveError
 impl core::marker::Send for pert_ui_core::LiveError
 impl core::marker::Sync for pert_ui_core::LiveError
@@ -200,6 +206,7 @@ impl core::fmt::Display for pert_ui_core::NormalizedValueError
 pub fn pert_ui_core::NormalizedValueError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_core::NormalizedValueError
 impl core::marker::StructuralPartialEq for pert_ui_core::NormalizedValueError
+impl core::marker::Forget for pert_ui_core::NormalizedValueError
 impl core::marker::Freeze for pert_ui_core::NormalizedValueError
 impl core::marker::Send for pert_ui_core::NormalizedValueError
 impl core::marker::Sync for pert_ui_core::NormalizedValueError
@@ -234,6 +241,7 @@ pub fn pert_ui_core::ParameterError::fmt(&self, &mut core::fmt::Formatter<'_>) -
 impl core::fmt::Display for pert_ui_core::ParameterError
 pub fn pert_ui_core::ParameterError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_core::ParameterError
+impl core::marker::Forget for pert_ui_core::ParameterError
 impl core::marker::Freeze for pert_ui_core::ParameterError
 impl core::marker::Send for pert_ui_core::ParameterError
 impl core::marker::Sync for pert_ui_core::ParameterError
@@ -259,6 +267,7 @@ impl core::hash::Hash for pert_ui_core::ParameterFamily
 pub fn pert_ui_core::ParameterFamily::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_core::ParameterFamily
 impl core::marker::StructuralPartialEq for pert_ui_core::ParameterFamily
+impl core::marker::Forget for pert_ui_core::ParameterFamily
 impl core::marker::Freeze for pert_ui_core::ParameterFamily
 impl core::marker::Send for pert_ui_core::ParameterFamily
 impl core::marker::Sync for pert_ui_core::ParameterFamily
@@ -282,6 +291,7 @@ impl core::fmt::Display for pert_ui_core::ParameterIdError
 pub fn pert_ui_core::ParameterIdError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_core::ParameterIdError
 impl core::marker::StructuralPartialEq for pert_ui_core::ParameterIdError
+impl core::marker::Forget for pert_ui_core::ParameterIdError
 impl core::marker::Freeze for pert_ui_core::ParameterIdError
 impl core::marker::Send for pert_ui_core::ParameterIdError
 impl core::marker::Sync for pert_ui_core::ParameterIdError
@@ -304,6 +314,7 @@ impl core::fmt::Debug for pert_ui_core::ParameterMapping
 pub fn pert_ui_core::ParameterMapping::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_core::ParameterMapping
 impl core::marker::StructuralPartialEq for pert_ui_core::ParameterMapping
+impl core::marker::Forget for pert_ui_core::ParameterMapping
 impl core::marker::Freeze for pert_ui_core::ParameterMapping
 impl core::marker::Send for pert_ui_core::ParameterMapping
 impl core::marker::Sync for pert_ui_core::ParameterMapping
@@ -323,6 +334,7 @@ impl core::fmt::Debug for pert_ui_core::PreviewOutcome
 pub fn pert_ui_core::PreviewOutcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_core::PreviewOutcome
 impl core::marker::StructuralPartialEq for pert_ui_core::PreviewOutcome
+impl core::marker::Forget for pert_ui_core::PreviewOutcome
 impl core::marker::Freeze for pert_ui_core::PreviewOutcome
 impl core::marker::Send for pert_ui_core::PreviewOutcome
 impl core::marker::Sync for pert_ui_core::PreviewOutcome
@@ -347,6 +359,7 @@ impl core::hash::Hash for pert_ui_core::PublishOutcome
 pub fn pert_ui_core::PublishOutcome::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_core::PublishOutcome
 impl core::marker::StructuralPartialEq for pert_ui_core::PublishOutcome
+impl core::marker::Forget for pert_ui_core::PublishOutcome
 impl core::marker::Freeze for pert_ui_core::PublishOutcome
 impl core::marker::Send for pert_ui_core::PublishOutcome
 impl core::marker::Sync for pert_ui_core::PublishOutcome
@@ -379,6 +392,7 @@ impl core::hash::Hash for pert_ui_core::Capacity
 pub fn pert_ui_core::Capacity::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_core::Capacity
 impl core::marker::StructuralPartialEq for pert_ui_core::Capacity
+impl core::marker::Forget for pert_ui_core::Capacity
 impl core::marker::Freeze for pert_ui_core::Capacity
 impl core::marker::Send for pert_ui_core::Capacity
 impl core::marker::Sync for pert_ui_core::Capacity
@@ -419,6 +433,9 @@ pub fn pert_ui_core::ChoiceId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core
 impl core::hash::Hash for pert_ui_core::ChoiceId
 pub fn pert_ui_core::ChoiceId::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for pert_ui_core::ChoiceId
+impl core::str::traits::FromStr for pert_ui_core::ChoiceId
+pub type pert_ui_core::ChoiceId::Err = pert_ui_core::ParameterError
+pub fn pert_ui_core::ChoiceId::from_str(&str) -> core::result::Result<Self, Self::Err>
 impl pert_ui_core::ParameterValue for pert_ui_core::ChoiceId
 pub const pert_ui_core::ChoiceId::FAMILY: pert_ui_core::ParameterFamily
 pub fn pert_ui_core::ChoiceId::from_any(pert_ui_core::AnyValue) -> core::result::Result<Self, pert_ui_core::AnyValue>
@@ -426,6 +443,7 @@ pub fn pert_ui_core::ChoiceId::into_any(self) -> pert_ui_core::AnyValue
 pub fn pert_ui_core::ChoiceId::snapshot_into_any(pert_ui_core::ParameterSpec<Self>, pert_ui_core::ParameterSnapshot<Self>) -> pert_ui_core::AnyParameterSnapshot
 pub fn pert_ui_core::ChoiceId::spec_from_any(pert_ui_core::AnySpec) -> core::result::Result<pert_ui_core::ParameterSpec<Self>, pert_ui_core::AnySpec>
 pub fn pert_ui_core::ChoiceId::spec_into_any(pert_ui_core::ParameterSpec<Self>) -> pert_ui_core::AnySpec
+impl core::marker::Forget for pert_ui_core::ChoiceId
 impl core::marker::Freeze for pert_ui_core::ChoiceId
 impl core::marker::Send for pert_ui_core::ChoiceId
 impl core::marker::Sync for pert_ui_core::ChoiceId
@@ -449,6 +467,7 @@ pub fn pert_ui_core::ChoiceOption::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_core::ChoiceOption
 pub fn pert_ui_core::ChoiceOption::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_core::ChoiceOption
+impl core::marker::Forget for pert_ui_core::ChoiceOption
 impl core::marker::Freeze for pert_ui_core::ChoiceOption
 impl core::marker::Send for pert_ui_core::ChoiceOption
 impl core::marker::Sync for pert_ui_core::ChoiceOption
@@ -472,6 +491,7 @@ pub type pert_ui_core::ChoiceOptionGroup::IntoIter = alloc::vec::into_iter::Into
 pub type pert_ui_core::ChoiceOptionGroup::Item = pert_ui_core::ChoiceOption
 pub fn pert_ui_core::ChoiceOptionGroup::into_iter(self) -> Self::IntoIter
 impl core::marker::StructuralPartialEq for pert_ui_core::ChoiceOptionGroup
+impl core::marker::Forget for pert_ui_core::ChoiceOptionGroup
 impl core::marker::Freeze for pert_ui_core::ChoiceOptionGroup
 impl core::marker::Send for pert_ui_core::ChoiceOptionGroup
 impl core::marker::Sync for pert_ui_core::ChoiceOptionGroup
@@ -499,6 +519,7 @@ impl core::fmt::Debug for pert_ui_core::DrainReport
 pub fn pert_ui_core::DrainReport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_core::DrainReport
 impl core::marker::StructuralPartialEq for pert_ui_core::DrainReport
+impl core::marker::Forget for pert_ui_core::DrainReport
 impl core::marker::Freeze for pert_ui_core::DrainReport
 impl core::marker::Send for pert_ui_core::DrainReport
 impl core::marker::Sync for pert_ui_core::DrainReport
@@ -525,6 +546,7 @@ impl core::hash::Hash for pert_ui_core::EditSequence
 pub fn pert_ui_core::EditSequence::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_core::EditSequence
 impl core::marker::StructuralPartialEq for pert_ui_core::EditSequence
+impl core::marker::Forget for pert_ui_core::EditSequence
 impl core::marker::Freeze for pert_ui_core::EditSequence
 impl core::marker::Send for pert_ui_core::EditSequence
 impl core::marker::Sync for pert_ui_core::EditSequence
@@ -547,6 +569,7 @@ impl core::hash::Hash for pert_ui_core::EditSource
 pub fn pert_ui_core::EditSource::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_core::EditSource
 impl core::marker::StructuralPartialEq for pert_ui_core::EditSource
+impl core::marker::Forget for pert_ui_core::EditSource
 impl core::marker::Freeze for pert_ui_core::EditSource
 impl core::marker::Send for pert_ui_core::EditSource
 impl core::marker::Sync for pert_ui_core::EditSource
@@ -568,6 +591,7 @@ pub fn pert_ui_core::EditToken::fmt(&self, &mut core::fmt::Formatter<'_>) -> cor
 impl core::hash::Hash for pert_ui_core::EditToken
 pub fn pert_ui_core::EditToken::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for pert_ui_core::EditToken
+impl core::marker::Forget for pert_ui_core::EditToken
 impl core::marker::Freeze for pert_ui_core::EditToken
 impl core::marker::Send for pert_ui_core::EditToken
 impl core::marker::Sync for pert_ui_core::EditToken
@@ -594,6 +618,7 @@ impl core::hash::Hash for pert_ui_core::Incarnation
 pub fn pert_ui_core::Incarnation::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_core::Incarnation
 impl core::marker::StructuralPartialEq for pert_ui_core::Incarnation
+impl core::marker::Forget for pert_ui_core::Incarnation
 impl core::marker::Freeze for pert_ui_core::Incarnation
 impl core::marker::Send for pert_ui_core::Incarnation
 impl core::marker::Sync for pert_ui_core::Incarnation
@@ -626,6 +651,7 @@ impl core::hash::Hash for pert_ui_core::NormalizedValue
 pub fn pert_ui_core::NormalizedValue::hash<H: core::hash::Hasher>(&self, &mut H)
 impl core::marker::Copy for pert_ui_core::NormalizedValue
 impl core::marker::StructuralPartialEq for pert_ui_core::NormalizedValue
+impl core::marker::Forget for pert_ui_core::NormalizedValue
 impl core::marker::Freeze for pert_ui_core::NormalizedValue
 impl core::marker::Send for pert_ui_core::NormalizedValue
 impl core::marker::Sync for pert_ui_core::NormalizedValue
@@ -651,6 +677,7 @@ pub fn pert_ui_core::ParameterId::fmt(&self, &mut core::fmt::Formatter<'_>) -> c
 impl core::hash::Hash for pert_ui_core::ParameterId
 pub fn pert_ui_core::ParameterId::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::StructuralPartialEq for pert_ui_core::ParameterId
+impl core::marker::Forget for pert_ui_core::ParameterId
 impl core::marker::Freeze for pert_ui_core::ParameterId
 impl core::marker::Send for pert_ui_core::ParameterId
 impl core::marker::Sync for pert_ui_core::ParameterId
@@ -673,6 +700,7 @@ impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_core
 impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_core::ParameterSnapshot<T>
 pub fn pert_ui_core::ParameterSnapshot<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T: core::marker::Copy> core::marker::Copy for pert_ui_core::ParameterSnapshot<T>
+impl<T> core::marker::Forget for pert_ui_core::ParameterSnapshot<T>
 impl<T> core::marker::Freeze for pert_ui_core::ParameterSnapshot<T> where T: core::marker::Freeze
 impl<T> core::marker::Send for pert_ui_core::ParameterSnapshot<T> where T: core::marker::Send
 impl<T> core::marker::Sync for pert_ui_core::ParameterSnapshot<T> where T: core::marker::Sync
@@ -723,6 +751,7 @@ pub type pert_ui_core::ParameterSpec<T>::Error = pert_ui_core::AnySpec
 pub fn pert_ui_core::ParameterSpec<T>::try_from(pert_ui_core::AnySpec) -> core::result::Result<Self, Self::Error>
 impl<T: pert_ui_core::ParameterValue> core::fmt::Debug for pert_ui_core::ParameterSpec<T>
 pub fn pert_ui_core::ParameterSpec<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::marker::Forget for pert_ui_core::ParameterSpec<T>
 impl<T> core::marker::Freeze for pert_ui_core::ParameterSpec<T> where T: core::marker::Freeze, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::Freeze
 impl<T> core::marker::Send for pert_ui_core::ParameterSpec<T>
 impl<T> core::marker::Sync for pert_ui_core::ParameterSpec<T>
@@ -752,6 +781,7 @@ pub fn pert_ui_core::ParameterState<T>::update(&mut self, &pert_ui_core::EditTok
 pub fn pert_ui_core::ParameterState<T>::write_base(&mut self, T) -> core::result::Result<(), pert_ui_core::EditError>
 impl<T: pert_ui_core::ParameterValue> core::fmt::Debug for pert_ui_core::ParameterState<T>
 pub fn pert_ui_core::ParameterState<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::marker::Forget for pert_ui_core::ParameterState<T>
 impl<T> core::marker::Freeze for pert_ui_core::ParameterState<T> where T: core::marker::Freeze, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::Freeze
 impl<T> core::marker::Send for pert_ui_core::ParameterState<T>
 impl<T> core::marker::Sync for pert_ui_core::ParameterState<T>
@@ -785,6 +815,7 @@ impl core::hash::Hash for pert_ui_core::PowerExponent
 pub fn pert_ui_core::PowerExponent::hash<H: core::hash::Hasher>(&self, &mut H)
 impl core::marker::Copy for pert_ui_core::PowerExponent
 impl core::marker::StructuralPartialEq for pert_ui_core::PowerExponent
+impl core::marker::Forget for pert_ui_core::PowerExponent
 impl core::marker::Freeze for pert_ui_core::PowerExponent
 impl core::marker::Send for pert_ui_core::PowerExponent
 impl core::marker::Sync for pert_ui_core::PowerExponent
@@ -813,6 +844,7 @@ impl core::hash::Hash for pert_ui_core::Revision
 pub fn pert_ui_core::Revision::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_core::Revision
 impl core::marker::StructuralPartialEq for pert_ui_core::Revision
+impl core::marker::Forget for pert_ui_core::Revision
 impl core::marker::Freeze for pert_ui_core::Revision
 impl core::marker::Send for pert_ui_core::Revision
 impl core::marker::Sync for pert_ui_core::Revision
@@ -833,6 +865,7 @@ impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_core
 impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_core::Sample<T>
 pub fn pert_ui_core::Sample<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T: core::marker::Copy> core::marker::Copy for pert_ui_core::Sample<T>
+impl<T> core::marker::Forget for pert_ui_core::Sample<T>
 impl<T> core::marker::Freeze for pert_ui_core::Sample<T> where T: core::marker::Freeze
 impl<T> core::marker::Send for pert_ui_core::Sample<T> where T: core::marker::Send
 impl<T> core::marker::Sync for pert_ui_core::Sample<T> where T: core::marker::Sync
@@ -854,6 +887,7 @@ pub fn pert_ui_core::SampleWindow<T>::eq(&self, &Self) -> bool
 impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_core::SampleWindow<T>
 impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_core::SampleWindow<T>
 pub fn pert_ui_core::SampleWindow<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::marker::Forget for pert_ui_core::SampleWindow<T>
 impl<T> core::marker::Freeze for pert_ui_core::SampleWindow<T>
 impl<T> core::marker::Send for pert_ui_core::SampleWindow<T> where T: core::marker::Send
 impl<T> core::marker::Sync for pert_ui_core::SampleWindow<T> where T: core::marker::Sync
@@ -872,6 +906,7 @@ impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_core
 impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_core::SampleWindowEntry<T>
 pub fn pert_ui_core::SampleWindowEntry<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T: core::marker::Copy> core::marker::Copy for pert_ui_core::SampleWindowEntry<T>
+impl<T> core::marker::Forget for pert_ui_core::SampleWindowEntry<T>
 impl<T> core::marker::Freeze for pert_ui_core::SampleWindowEntry<T> where T: core::marker::Freeze
 impl<T> core::marker::Send for pert_ui_core::SampleWindowEntry<T> where T: core::marker::Send
 impl<T> core::marker::Sync for pert_ui_core::SampleWindowEntry<T> where T: core::marker::Sync
@@ -899,6 +934,7 @@ impl core::hash::Hash for pert_ui_core::Sequence
 pub fn pert_ui_core::Sequence::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_core::Sequence
 impl core::marker::StructuralPartialEq for pert_ui_core::Sequence
+impl core::marker::Forget for pert_ui_core::Sequence
 impl core::marker::Freeze for pert_ui_core::Sequence
 impl core::marker::Send for pert_ui_core::Sequence
 impl core::marker::Sync for pert_ui_core::Sequence
@@ -923,6 +959,7 @@ impl core::hash::Hash for pert_ui_core::SeriesConfig
 pub fn pert_ui_core::SeriesConfig::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_core::SeriesConfig
 impl core::marker::StructuralPartialEq for pert_ui_core::SeriesConfig
+impl core::marker::Forget for pert_ui_core::SeriesConfig
 impl core::marker::Freeze for pert_ui_core::SeriesConfig
 impl core::marker::Send for pert_ui_core::SeriesConfig
 impl core::marker::Sync for pert_ui_core::SeriesConfig
@@ -947,6 +984,7 @@ impl<T: pert_ui_core::LiveItem> core::fmt::Debug for pert_ui_core::SeriesConsume
 pub fn pert_ui_core::SeriesConsumer<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::ops::drop::Drop for pert_ui_core::SeriesConsumer<T>
 pub fn pert_ui_core::SeriesConsumer<T>::drop(&mut self)
+impl<T> core::marker::Forget for pert_ui_core::SeriesConsumer<T>
 impl<T> core::marker::Freeze for pert_ui_core::SeriesConsumer<T>
 impl<T> core::marker::Send for pert_ui_core::SeriesConsumer<T> where T: core::marker::Send
 impl<T> core::marker::Sync for pert_ui_core::SeriesConsumer<T> where T: core::marker::Sync
@@ -964,6 +1002,7 @@ impl<T> core::fmt::Debug for pert_ui_core::SeriesEndpoint<T>
 pub fn pert_ui_core::SeriesEndpoint<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::ops::drop::Drop for pert_ui_core::SeriesEndpoint<T>
 pub fn pert_ui_core::SeriesEndpoint<T>::drop(&mut self)
+impl<T> core::marker::Forget for pert_ui_core::SeriesEndpoint<T>
 impl<T> core::marker::Freeze for pert_ui_core::SeriesEndpoint<T>
 impl<T> core::marker::Send for pert_ui_core::SeriesEndpoint<T> where T: core::marker::Send
 impl<T> !core::marker::Sync for pert_ui_core::SeriesEndpoint<T>
@@ -992,6 +1031,7 @@ impl core::hash::Hash for pert_ui_core::Timestamp
 pub fn pert_ui_core::Timestamp::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_core::Timestamp
 impl core::marker::StructuralPartialEq for pert_ui_core::Timestamp
+impl core::marker::Forget for pert_ui_core::Timestamp
 impl core::marker::Freeze for pert_ui_core::Timestamp
 impl core::marker::Send for pert_ui_core::Timestamp
 impl core::marker::Sync for pert_ui_core::Timestamp
@@ -1009,6 +1049,7 @@ impl core::default::Default for pert_ui_core::WakeFlag
 pub fn pert_ui_core::WakeFlag::default() -> Self
 impl core::fmt::Debug for pert_ui_core::WakeFlag
 pub fn pert_ui_core::WakeFlag::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_core::WakeFlag
 impl !core::marker::Freeze for pert_ui_core::WakeFlag
 impl core::marker::Send for pert_ui_core::WakeFlag
 impl core::marker::Sync for pert_ui_core::WakeFlag

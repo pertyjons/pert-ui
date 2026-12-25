@@ -274,7 +274,7 @@ impl Build {
 }
 
 /// The package name in a Cargo package ID such as
-/// `path+file:///work/crates/pert-ui#0.2.22` or
+/// `path+file:///work/crates/ui#pert-ui@0.2.22` or
 /// `registry+https://…/crates.io-index#winit@0.30.13`.
 fn package_name(id: &str) -> Option<String> {
     let (source, fragment) = id.rsplit_once('#')?;

@@ -23,6 +23,7 @@ pub fn pert_ui_scene::CaptureRenderError::fmt(&self, &mut core::fmt::Formatter<'
 impl core::fmt::Display for pert_ui_scene::CaptureRenderError
 pub fn pert_ui_scene::CaptureRenderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::CaptureRenderError
+impl core::marker::Forget for pert_ui_scene::CaptureRenderError
 impl core::marker::Freeze for pert_ui_scene::CaptureRenderError
 impl core::marker::Send for pert_ui_scene::CaptureRenderError
 impl core::marker::Sync for pert_ui_scene::CaptureRenderError
@@ -43,6 +44,7 @@ impl core::fmt::Debug for pert_ui_scene::CornerKind
 pub fn pert_ui_scene::CornerKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::CornerKind
 impl core::marker::StructuralPartialEq for pert_ui_scene::CornerKind
+impl core::marker::Forget for pert_ui_scene::CornerKind
 impl core::marker::Freeze for pert_ui_scene::CornerKind
 impl core::marker::Send for pert_ui_scene::CornerKind
 impl core::marker::Sync for pert_ui_scene::CornerKind
@@ -64,6 +66,7 @@ impl core::fmt::Debug for pert_ui_scene::CornerPosition
 pub fn pert_ui_scene::CornerPosition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::CornerPosition
 impl core::marker::StructuralPartialEq for pert_ui_scene::CornerPosition
+impl core::marker::Forget for pert_ui_scene::CornerPosition
 impl core::marker::Freeze for pert_ui_scene::CornerPosition
 impl core::marker::Send for pert_ui_scene::CornerPosition
 impl core::marker::Sync for pert_ui_scene::CornerPosition
@@ -122,6 +125,7 @@ impl core::fmt::Debug for pert_ui_scene::DrawCommand
 pub fn pert_ui_scene::DrawCommand::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::DrawCommand
 impl core::marker::StructuralPartialEq for pert_ui_scene::DrawCommand
+impl core::marker::Forget for pert_ui_scene::DrawCommand
 impl core::marker::Freeze for pert_ui_scene::DrawCommand
 impl core::marker::Send for pert_ui_scene::DrawCommand
 impl core::marker::Sync for pert_ui_scene::DrawCommand
@@ -145,6 +149,7 @@ impl core::hash::Hash for pert_ui_scene::FillRule
 pub fn pert_ui_scene::FillRule::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_scene::FillRule
 impl core::marker::StructuralPartialEq for pert_ui_scene::FillRule
+impl core::marker::Forget for pert_ui_scene::FillRule
 impl core::marker::Freeze for pert_ui_scene::FillRule
 impl core::marker::Send for pert_ui_scene::FillRule
 impl core::marker::Sync for pert_ui_scene::FillRule
@@ -191,6 +196,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::FrameError
 pub fn pert_ui_scene::FrameError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::FrameError
 pub fn pert_ui_scene::FrameError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Forget for pert_ui_scene::FrameError
 impl core::marker::Freeze for pert_ui_scene::FrameError
 impl core::marker::Send for pert_ui_scene::FrameError
 impl core::marker::Sync for pert_ui_scene::FrameError
@@ -221,6 +227,7 @@ impl core::fmt::Display for pert_ui_scene::GeometryError
 pub fn pert_ui_scene::GeometryError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::GeometryError
 impl core::marker::StructuralPartialEq for pert_ui_scene::GeometryError
+impl core::marker::Forget for pert_ui_scene::GeometryError
 impl core::marker::Freeze for pert_ui_scene::GeometryError
 impl core::marker::Send for pert_ui_scene::GeometryError
 impl core::marker::Sync for pert_ui_scene::GeometryError
@@ -246,6 +253,7 @@ impl core::fmt::Display for pert_ui_scene::GradientError
 pub fn pert_ui_scene::GradientError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::GradientError
 impl core::marker::StructuralPartialEq for pert_ui_scene::GradientError
+impl core::marker::Forget for pert_ui_scene::GradientError
 impl core::marker::Freeze for pert_ui_scene::GradientError
 impl core::marker::Send for pert_ui_scene::GradientError
 impl core::marker::Sync for pert_ui_scene::GradientError
@@ -274,6 +282,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::GradientExtend
 pub fn pert_ui_scene::GradientExtend::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::GradientExtend
 pub fn pert_ui_scene::GradientExtend::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Forget for pert_ui_scene::GradientExtend
 impl core::marker::Freeze for pert_ui_scene::GradientExtend
 impl core::marker::Send for pert_ui_scene::GradientExtend
 impl core::marker::Sync for pert_ui_scene::GradientExtend
@@ -301,6 +310,7 @@ impl core::fmt::Debug for pert_ui_scene::GradientGeometry
 pub fn pert_ui_scene::GradientGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::GradientGeometry
 impl core::marker::StructuralPartialEq for pert_ui_scene::GradientGeometry
+impl core::marker::Forget for pert_ui_scene::GradientGeometry
 impl core::marker::Freeze for pert_ui_scene::GradientGeometry
 impl core::marker::Send for pert_ui_scene::GradientGeometry
 impl core::marker::Sync for pert_ui_scene::GradientGeometry
@@ -326,6 +336,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::GradientRangePolicy
 pub fn pert_ui_scene::GradientRangePolicy::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::GradientRangePolicy
 pub fn pert_ui_scene::GradientRangePolicy::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Forget for pert_ui_scene::GradientRangePolicy
 impl core::marker::Freeze for pert_ui_scene::GradientRangePolicy
 impl core::marker::Send for pert_ui_scene::GradientRangePolicy
 impl core::marker::Sync for pert_ui_scene::GradientRangePolicy
@@ -354,6 +365,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::GradientSpace
 pub fn pert_ui_scene::GradientSpace::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::GradientSpace
 pub fn pert_ui_scene::GradientSpace::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Forget for pert_ui_scene::GradientSpace
 impl core::marker::Freeze for pert_ui_scene::GradientSpace
 impl core::marker::Send for pert_ui_scene::GradientSpace
 impl core::marker::Sync for pert_ui_scene::GradientSpace
@@ -378,6 +390,7 @@ impl core::fmt::Display for pert_ui_scene::HexColorError
 pub fn pert_ui_scene::HexColorError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::HexColorError
 impl core::marker::StructuralPartialEq for pert_ui_scene::HexColorError
+impl core::marker::Forget for pert_ui_scene::HexColorError
 impl core::marker::Freeze for pert_ui_scene::HexColorError
 impl core::marker::Send for pert_ui_scene::HexColorError
 impl core::marker::Sync for pert_ui_scene::HexColorError
@@ -401,6 +414,7 @@ impl core::hash::Hash for pert_ui_scene::ImageSampling
 pub fn pert_ui_scene::ImageSampling::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_scene::ImageSampling
 impl core::marker::StructuralPartialEq for pert_ui_scene::ImageSampling
+impl core::marker::Forget for pert_ui_scene::ImageSampling
 impl core::marker::Freeze for pert_ui_scene::ImageSampling
 impl core::marker::Send for pert_ui_scene::ImageSampling
 impl core::marker::Sync for pert_ui_scene::ImageSampling
@@ -420,6 +434,7 @@ impl core::fmt::Debug for pert_ui_scene::Inner
 pub fn pert_ui_scene::Inner::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Inner
 impl core::marker::StructuralPartialEq for pert_ui_scene::Inner
+impl core::marker::Forget for pert_ui_scene::Inner
 impl core::marker::Freeze for pert_ui_scene::Inner
 impl core::marker::Send for pert_ui_scene::Inner
 impl core::marker::Sync for pert_ui_scene::Inner
@@ -449,6 +464,7 @@ pub fn pert_ui_scene::LayerPrepareError::fmt(&self, &mut core::fmt::Formatter<'_
 impl core::fmt::Display for pert_ui_scene::LayerPrepareError
 pub fn pert_ui_scene::LayerPrepareError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::LayerPrepareError
+impl core::marker::Forget for pert_ui_scene::LayerPrepareError
 impl core::marker::Freeze for pert_ui_scene::LayerPrepareError
 impl core::marker::Send for pert_ui_scene::LayerPrepareError
 impl core::marker::Sync for pert_ui_scene::LayerPrepareError
@@ -521,6 +537,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::LimitError
 pub fn pert_ui_scene::LimitError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::LimitError
 pub fn pert_ui_scene::LimitError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Forget for pert_ui_scene::LimitError
 impl core::marker::Freeze for pert_ui_scene::LimitError
 impl core::marker::Send for pert_ui_scene::LimitError
 impl core::marker::Sync for pert_ui_scene::LimitError
@@ -545,6 +562,7 @@ impl core::hash::Hash for pert_ui_scene::LineCap
 pub fn pert_ui_scene::LineCap::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_scene::LineCap
 impl core::marker::StructuralPartialEq for pert_ui_scene::LineCap
+impl core::marker::Forget for pert_ui_scene::LineCap
 impl core::marker::Freeze for pert_ui_scene::LineCap
 impl core::marker::Send for pert_ui_scene::LineCap
 impl core::marker::Sync for pert_ui_scene::LineCap
@@ -569,6 +587,7 @@ impl core::hash::Hash for pert_ui_scene::LineJoin
 pub fn pert_ui_scene::LineJoin::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_scene::LineJoin
 impl core::marker::StructuralPartialEq for pert_ui_scene::LineJoin
+impl core::marker::Forget for pert_ui_scene::LineJoin
 impl core::marker::Freeze for pert_ui_scene::LineJoin
 impl core::marker::Send for pert_ui_scene::LineJoin
 impl core::marker::Sync for pert_ui_scene::LineJoin
@@ -597,6 +616,7 @@ impl core::hash::Hash for pert_ui_scene::MaskBlend
 pub fn pert_ui_scene::MaskBlend::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_scene::MaskBlend
 impl core::marker::StructuralPartialEq for pert_ui_scene::MaskBlend
+impl core::marker::Forget for pert_ui_scene::MaskBlend
 impl core::marker::Freeze for pert_ui_scene::MaskBlend
 impl core::marker::Send for pert_ui_scene::MaskBlend
 impl core::marker::Sync for pert_ui_scene::MaskBlend
@@ -619,6 +639,7 @@ impl core::fmt::Display for pert_ui_scene::OpacityError
 pub fn pert_ui_scene::OpacityError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::OpacityError
 impl core::marker::StructuralPartialEq for pert_ui_scene::OpacityError
+impl core::marker::Forget for pert_ui_scene::OpacityError
 impl core::marker::Freeze for pert_ui_scene::OpacityError
 impl core::marker::Send for pert_ui_scene::OpacityError
 impl core::marker::Sync for pert_ui_scene::OpacityError
@@ -643,6 +664,7 @@ impl<G: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_scen
 impl<G: core::fmt::Debug> core::fmt::Debug for pert_ui_scene::Paint<G>
 pub fn pert_ui_scene::Paint<G>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<G: core::marker::Copy> core::marker::Copy for pert_ui_scene::Paint<G>
+impl<G> core::marker::Forget for pert_ui_scene::Paint<G>
 impl<G> core::marker::Freeze for pert_ui_scene::Paint<G> where G: core::marker::Freeze
 impl<G> core::marker::Send for pert_ui_scene::Paint<G> where G: core::marker::Send
 impl<G> core::marker::Sync for pert_ui_scene::Paint<G> where G: core::marker::Sync
@@ -664,6 +686,7 @@ impl core::fmt::Debug for pert_ui_scene::PathElement
 pub fn pert_ui_scene::PathElement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::PathElement
 impl core::marker::StructuralPartialEq for pert_ui_scene::PathElement
+impl core::marker::Forget for pert_ui_scene::PathElement
 impl core::marker::Freeze for pert_ui_scene::PathElement
 impl core::marker::Send for pert_ui_scene::PathElement
 impl core::marker::Sync for pert_ui_scene::PathElement
@@ -690,6 +713,7 @@ impl core::fmt::Display for pert_ui_scene::PathError
 pub fn pert_ui_scene::PathError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::PathError
 impl core::marker::StructuralPartialEq for pert_ui_scene::PathError
+impl core::marker::Forget for pert_ui_scene::PathError
 impl core::marker::Freeze for pert_ui_scene::PathError
 impl core::marker::Send for pert_ui_scene::PathError
 impl core::marker::Sync for pert_ui_scene::PathError
@@ -708,6 +732,7 @@ impl core::fmt::Debug for pert_ui_scene::PreparedPaint
 pub fn pert_ui_scene::PreparedPaint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::PreparedPaint
 impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedPaint
+impl core::marker::Forget for pert_ui_scene::PreparedPaint
 impl core::marker::Freeze for pert_ui_scene::PreparedPaint
 impl core::marker::Send for pert_ui_scene::PreparedPaint
 impl core::marker::Sync for pert_ui_scene::PreparedPaint
@@ -739,6 +764,7 @@ impl core::hash::Hash for pert_ui_scene::QuarterTurn
 pub fn pert_ui_scene::QuarterTurn::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_scene::QuarterTurn
 impl core::marker::StructuralPartialEq for pert_ui_scene::QuarterTurn
+impl core::marker::Forget for pert_ui_scene::QuarterTurn
 impl core::marker::Freeze for pert_ui_scene::QuarterTurn
 impl core::marker::Send for pert_ui_scene::QuarterTurn
 impl core::marker::Sync for pert_ui_scene::QuarterTurn
@@ -768,6 +794,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::ResourceKind
 pub fn pert_ui_scene::ResourceKind::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::ResourceKind
 pub fn pert_ui_scene::ResourceKind::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Forget for pert_ui_scene::ResourceKind
 impl core::marker::Freeze for pert_ui_scene::ResourceKind
 impl core::marker::Send for pert_ui_scene::ResourceKind
 impl core::marker::Sync for pert_ui_scene::ResourceKind
@@ -816,6 +843,7 @@ pub fn pert_ui_scene::SceneError::fmt(&self, &mut core::fmt::Formatter<'_>) -> c
 impl core::fmt::Display for pert_ui_scene::SceneError
 pub fn pert_ui_scene::SceneError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::SceneError
+impl core::marker::Forget for pert_ui_scene::SceneError
 impl core::marker::Freeze for pert_ui_scene::SceneError
 impl core::marker::Send for pert_ui_scene::SceneError
 impl core::marker::Sync for pert_ui_scene::SceneError
@@ -851,6 +879,7 @@ impl core::fmt::Debug for pert_ui_scene::ShadowCaster
 pub fn pert_ui_scene::ShadowCaster::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::ShadowCaster
 impl core::marker::StructuralPartialEq for pert_ui_scene::ShadowCaster
+impl core::marker::Forget for pert_ui_scene::ShadowCaster
 impl core::marker::Freeze for pert_ui_scene::ShadowCaster
 impl core::marker::Send for pert_ui_scene::ShadowCaster
 impl core::marker::Sync for pert_ui_scene::ShadowCaster
@@ -880,6 +909,7 @@ impl core::fmt::Debug for pert_ui_scene::ShapeGeometry
 pub fn pert_ui_scene::ShapeGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::ShapeGeometry
 impl core::marker::StructuralPartialEq for pert_ui_scene::ShapeGeometry
+impl core::marker::Forget for pert_ui_scene::ShapeGeometry
 impl core::marker::Freeze for pert_ui_scene::ShapeGeometry
 impl core::marker::Send for pert_ui_scene::ShapeGeometry
 impl core::marker::Sync for pert_ui_scene::ShapeGeometry
@@ -910,6 +940,7 @@ impl core::fmt::Debug for pert_ui_scene::ShapeParameters
 pub fn pert_ui_scene::ShapeParameters::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::ShapeParameters
 impl core::marker::StructuralPartialEq for pert_ui_scene::ShapeParameters
+impl core::marker::Forget for pert_ui_scene::ShapeParameters
 impl core::marker::Freeze for pert_ui_scene::ShapeParameters
 impl core::marker::Send for pert_ui_scene::ShapeParameters
 impl core::marker::Sync for pert_ui_scene::ShapeParameters
@@ -940,6 +971,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::ShapePrepareError
 pub fn pert_ui_scene::ShapePrepareError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::ShapePrepareError
 pub fn pert_ui_scene::ShapePrepareError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Forget for pert_ui_scene::ShapePrepareError
 impl core::marker::Freeze for pert_ui_scene::ShapePrepareError
 impl core::marker::Send for pert_ui_scene::ShapePrepareError
 impl core::marker::Sync for pert_ui_scene::ShapePrepareError
@@ -968,6 +1000,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::StrokePrepareError
 pub fn pert_ui_scene::StrokePrepareError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::StrokePrepareError
 pub fn pert_ui_scene::StrokePrepareError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Forget for pert_ui_scene::StrokePrepareError
 impl core::marker::Freeze for pert_ui_scene::StrokePrepareError
 impl core::marker::Send for pert_ui_scene::StrokePrepareError
 impl core::marker::Sync for pert_ui_scene::StrokePrepareError
@@ -986,6 +1019,7 @@ impl core::fmt::Debug for pert_ui_scene::VectorStyle
 pub fn pert_ui_scene::VectorStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::VectorStyle
 impl core::marker::StructuralPartialEq for pert_ui_scene::VectorStyle
+impl core::marker::Forget for pert_ui_scene::VectorStyle
 impl core::marker::Freeze for pert_ui_scene::VectorStyle
 impl core::marker::Send for pert_ui_scene::VectorStyle
 impl core::marker::Sync for pert_ui_scene::VectorStyle
@@ -1009,6 +1043,7 @@ impl core::fmt::Debug for pert_ui_scene::ArcGeometry
 pub fn pert_ui_scene::ArcGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::ArcGeometry
 impl core::marker::StructuralPartialEq for pert_ui_scene::ArcGeometry
+impl core::marker::Forget for pert_ui_scene::ArcGeometry
 impl core::marker::Freeze for pert_ui_scene::ArcGeometry
 impl core::marker::Send for pert_ui_scene::ArcGeometry
 impl core::marker::Sync for pert_ui_scene::ArcGeometry
@@ -1031,6 +1066,7 @@ impl core::fmt::Debug for pert_ui_scene::Border
 pub fn pert_ui_scene::Border::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Border
 impl core::marker::StructuralPartialEq for pert_ui_scene::Border
+impl core::marker::Forget for pert_ui_scene::Border
 impl core::marker::Freeze for pert_ui_scene::Border
 impl core::marker::Send for pert_ui_scene::Border
 impl core::marker::Sync for pert_ui_scene::Border
@@ -1050,6 +1086,7 @@ impl core::fmt::Debug for pert_ui_scene::Boundary
 pub fn pert_ui_scene::Boundary::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Boundary
 impl core::marker::StructuralPartialEq for pert_ui_scene::Boundary
+impl core::marker::Forget for pert_ui_scene::Boundary
 impl core::marker::Freeze for pert_ui_scene::Boundary
 impl core::marker::Send for pert_ui_scene::Boundary
 impl core::marker::Sync for pert_ui_scene::Boundary
@@ -1106,6 +1143,7 @@ impl core::marker::StructuralPartialEq for pert_ui_scene::Color
 impl core::str::traits::FromStr for pert_ui_scene::Color
 pub type pert_ui_scene::Color::Err = pert_ui_scene::HexColorError
 pub fn pert_ui_scene::Color::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Forget for pert_ui_scene::Color
 impl core::marker::Freeze for pert_ui_scene::Color
 impl core::marker::Send for pert_ui_scene::Color
 impl core::marker::Sync for pert_ui_scene::Color
@@ -1128,6 +1166,7 @@ impl core::fmt::Debug for pert_ui_scene::Corner
 pub fn pert_ui_scene::Corner::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Corner
 impl core::marker::StructuralPartialEq for pert_ui_scene::Corner
+impl core::marker::Forget for pert_ui_scene::Corner
 impl core::marker::Freeze for pert_ui_scene::Corner
 impl core::marker::Send for pert_ui_scene::Corner
 impl core::marker::Sync for pert_ui_scene::Corner
@@ -1169,6 +1208,7 @@ pub fn pert_ui_scene::DisplayList::default() -> Self
 impl core::fmt::Debug for pert_ui_scene::DisplayList
 pub fn pert_ui_scene::DisplayList::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::DisplayList
+impl core::marker::Forget for pert_ui_scene::DisplayList
 impl core::marker::Freeze for pert_ui_scene::DisplayList
 impl core::marker::Send for pert_ui_scene::DisplayList
 impl core::marker::Sync for pert_ui_scene::DisplayList
@@ -1189,6 +1229,7 @@ pub fn pert_ui_scene::DisplayListParts::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_scene::DisplayListParts
 pub fn pert_ui_scene::DisplayListParts::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::DisplayListParts
+impl core::marker::Forget for pert_ui_scene::DisplayListParts
 impl core::marker::Freeze for pert_ui_scene::DisplayListParts
 impl core::marker::Send for pert_ui_scene::DisplayListParts
 impl core::marker::Sync for pert_ui_scene::DisplayListParts
@@ -1217,6 +1258,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::FrameImage
 pub fn pert_ui_scene::FrameImage::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::FrameImage
 pub fn pert_ui_scene::FrameImage::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Forget for pert_ui_scene::FrameImage
 impl core::marker::Freeze for pert_ui_scene::FrameImage
 impl core::marker::Send for pert_ui_scene::FrameImage
 impl core::marker::Sync for pert_ui_scene::FrameImage
@@ -1238,6 +1280,7 @@ impl core::fmt::Debug for pert_ui_scene::FrameMapping
 pub fn pert_ui_scene::FrameMapping::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::FrameMapping
 impl core::marker::StructuralPartialEq for pert_ui_scene::FrameMapping
+impl core::marker::Forget for pert_ui_scene::FrameMapping
 impl core::marker::Freeze for pert_ui_scene::FrameMapping
 impl core::marker::Send for pert_ui_scene::FrameMapping
 impl core::marker::Sync for pert_ui_scene::FrameMapping
@@ -1250,7 +1293,7 @@ impl pert_ui_scene::Gradient
 pub const pert_ui_scene::Gradient::MAX_STOPS: usize
 pub fn pert_ui_scene::Gradient::components(&self) -> &[[f32; 4]]
 pub fn pert_ui_scene::Gradient::extend(&self) -> pert_ui_scene::GradientExtend
-pub fn pert_ui_scene::Gradient::from_stops(pert_ui_scene::GradientGeometry, pert_ui_scene::GradientExtend, alloc::sync::Arc<pert_ui_scene::GradientStops>) -> Self
+pub fn pert_ui_scene::Gradient::from_stops(pert_ui_scene::GradientGeometry, pert_ui_scene::GradientExtend, alloc::rcs::arc::Arc<pert_ui_scene::GradientStops>) -> Self
 pub const fn pert_ui_scene::Gradient::geometry(&self) -> pert_ui_scene::GradientGeometry
 pub fn pert_ui_scene::Gradient::linear(pert_ui_scene::Point, pert_ui_scene::Point, impl core::convert::AsRef<[(f32, pert_ui_scene::Color)]>) -> core::result::Result<Self, pert_ui_scene::GradientError>
 pub fn pert_ui_scene::Gradient::placed(&self, (f64, f64), f32) -> Self
@@ -1277,6 +1320,7 @@ pub fn pert_ui_scene::Paint::from(pert_ui_scene::Gradient) -> Self
 impl core::fmt::Debug for pert_ui_scene::Gradient
 pub fn pert_ui_scene::Gradient::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::Gradient
+impl core::marker::Forget for pert_ui_scene::Gradient
 impl core::marker::Freeze for pert_ui_scene::Gradient
 impl core::marker::Send for pert_ui_scene::Gradient
 impl core::marker::Sync for pert_ui_scene::Gradient
@@ -1298,6 +1342,7 @@ impl core::hash::Hash for pert_ui_scene::GradientId
 pub fn pert_ui_scene::GradientId::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_scene::GradientId
 impl core::marker::StructuralPartialEq for pert_ui_scene::GradientId
+impl core::marker::Forget for pert_ui_scene::GradientId
 impl core::marker::Freeze for pert_ui_scene::GradientId
 impl core::marker::Send for pert_ui_scene::GradientId
 impl core::marker::Sync for pert_ui_scene::GradientId
@@ -1317,6 +1362,7 @@ impl core::fmt::Debug for pert_ui_scene::GradientMapping
 pub fn pert_ui_scene::GradientMapping::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::GradientMapping
 impl core::marker::StructuralPartialEq for pert_ui_scene::GradientMapping
+impl core::marker::Forget for pert_ui_scene::GradientMapping
 impl core::marker::Freeze for pert_ui_scene::GradientMapping
 impl core::marker::Send for pert_ui_scene::GradientMapping
 impl core::marker::Sync for pert_ui_scene::GradientMapping
@@ -1327,7 +1373,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::GradientMapping
 pub struct pert_ui_scene::GradientStops
 impl pert_ui_scene::GradientStops
 pub fn pert_ui_scene::GradientStops::matches(&self, &[(f32, pert_ui_scene::Color)], pert_ui_scene::GradientSpace) -> bool
-pub fn pert_ui_scene::GradientStops::new(&[(f32, pert_ui_scene::Color)], pert_ui_scene::GradientSpace) -> core::result::Result<alloc::sync::Arc<Self>, pert_ui_scene::GradientError>
+pub fn pert_ui_scene::GradientStops::new(&[(f32, pert_ui_scene::Color)], pert_ui_scene::GradientSpace) -> core::result::Result<alloc::rcs::arc::Arc<Self>, pert_ui_scene::GradientError>
 impl core::clone::Clone for pert_ui_scene::GradientStops
 pub fn pert_ui_scene::GradientStops::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_scene::GradientStops
@@ -1335,6 +1381,7 @@ pub fn pert_ui_scene::GradientStops::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_scene::GradientStops
 pub fn pert_ui_scene::GradientStops::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::GradientStops
+impl core::marker::Forget for pert_ui_scene::GradientStops
 impl core::marker::Freeze for pert_ui_scene::GradientStops
 impl core::marker::Send for pert_ui_scene::GradientStops
 impl core::marker::Sync for pert_ui_scene::GradientStops
@@ -1356,6 +1403,7 @@ impl core::hash::Hash for pert_ui_scene::ImageId
 pub fn pert_ui_scene::ImageId::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_scene::ImageId
 impl core::marker::StructuralPartialEq for pert_ui_scene::ImageId
+impl core::marker::Forget for pert_ui_scene::ImageId
 impl core::marker::Freeze for pert_ui_scene::ImageId
 impl core::marker::Send for pert_ui_scene::ImageId
 impl core::marker::Sync for pert_ui_scene::ImageId
@@ -1381,6 +1429,7 @@ impl core::fmt::Debug for pert_ui_scene::LayerClip
 pub fn pert_ui_scene::LayerClip::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::LayerClip
 impl core::marker::StructuralPartialEq for pert_ui_scene::LayerClip
+impl core::marker::Forget for pert_ui_scene::LayerClip
 impl core::marker::Freeze for pert_ui_scene::LayerClip
 impl core::marker::Send for pert_ui_scene::LayerClip
 impl core::marker::Sync for pert_ui_scene::LayerClip
@@ -1411,6 +1460,7 @@ impl core::fmt::Debug for pert_ui_scene::Length
 pub fn pert_ui_scene::Length::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Length
 impl core::marker::StructuralPartialEq for pert_ui_scene::Length
+impl core::marker::Forget for pert_ui_scene::Length
 impl core::marker::Freeze for pert_ui_scene::Length
 impl core::marker::Send for pert_ui_scene::Length
 impl core::marker::Sync for pert_ui_scene::Length
@@ -1432,6 +1482,7 @@ impl core::hash::Hash for pert_ui_scene::MaskId
 pub fn pert_ui_scene::MaskId::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_scene::MaskId
 impl core::marker::StructuralPartialEq for pert_ui_scene::MaskId
+impl core::marker::Forget for pert_ui_scene::MaskId
 impl core::marker::Freeze for pert_ui_scene::MaskId
 impl core::marker::Send for pert_ui_scene::MaskId
 impl core::marker::Sync for pert_ui_scene::MaskId
@@ -1456,6 +1507,7 @@ impl core::fmt::Debug for pert_ui_scene::MaskImage
 pub fn pert_ui_scene::MaskImage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for pert_ui_scene::MaskImage
 pub fn pert_ui_scene::MaskImage::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Forget for pert_ui_scene::MaskImage
 impl core::marker::Freeze for pert_ui_scene::MaskImage
 impl core::marker::Send for pert_ui_scene::MaskImage
 impl core::marker::Sync for pert_ui_scene::MaskImage
@@ -1493,6 +1545,7 @@ impl core::hash::Hash for pert_ui_scene::Opacity
 pub fn pert_ui_scene::Opacity::hash<H: core::hash::Hasher>(&self, &mut H)
 impl core::marker::Copy for pert_ui_scene::Opacity
 impl core::marker::StructuralPartialEq for pert_ui_scene::Opacity
+impl core::marker::Forget for pert_ui_scene::Opacity
 impl core::marker::Freeze for pert_ui_scene::Opacity
 impl core::marker::Send for pert_ui_scene::Opacity
 impl core::marker::Sync for pert_ui_scene::Opacity
@@ -1517,6 +1570,7 @@ impl core::fmt::Debug for pert_ui_scene::OpaqueColor
 pub fn pert_ui_scene::OpaqueColor::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::OpaqueColor
 impl core::marker::StructuralPartialEq for pert_ui_scene::OpaqueColor
+impl core::marker::Forget for pert_ui_scene::OpaqueColor
 impl core::marker::Freeze for pert_ui_scene::OpaqueColor
 impl core::marker::Send for pert_ui_scene::OpaqueColor
 impl core::marker::Sync for pert_ui_scene::OpaqueColor
@@ -1542,6 +1596,7 @@ pub fn pert_ui_scene::Path::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_scene::Path
 pub fn pert_ui_scene::Path::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::Path
+impl core::marker::Forget for pert_ui_scene::Path
 impl core::marker::Freeze for pert_ui_scene::Path
 impl core::marker::Send for pert_ui_scene::Path
 impl core::marker::Sync for pert_ui_scene::Path
@@ -1565,6 +1620,7 @@ impl core::default::Default for pert_ui_scene::PathBuilder
 pub fn pert_ui_scene::PathBuilder::default() -> Self
 impl core::fmt::Debug for pert_ui_scene::PathBuilder
 pub fn pert_ui_scene::PathBuilder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_scene::PathBuilder
 impl core::marker::Freeze for pert_ui_scene::PathBuilder
 impl core::marker::Send for pert_ui_scene::PathBuilder
 impl core::marker::Sync for pert_ui_scene::PathBuilder
@@ -1593,6 +1649,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::PhysicalExtent
 pub fn pert_ui_scene::PhysicalExtent::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::PhysicalExtent
 pub fn pert_ui_scene::PhysicalExtent::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Forget for pert_ui_scene::PhysicalExtent
 impl core::marker::Freeze for pert_ui_scene::PhysicalExtent
 impl core::marker::Send for pert_ui_scene::PhysicalExtent
 impl core::marker::Sync for pert_ui_scene::PhysicalExtent
@@ -1622,6 +1679,7 @@ impl core::fmt::Debug for pert_ui_scene::Point
 pub fn pert_ui_scene::Point::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Point
 impl core::marker::StructuralPartialEq for pert_ui_scene::Point
+impl core::marker::Forget for pert_ui_scene::Point
 impl core::marker::Freeze for pert_ui_scene::Point
 impl core::marker::Send for pert_ui_scene::Point
 impl core::marker::Sync for pert_ui_scene::Point
@@ -1641,6 +1699,7 @@ impl core::fmt::Debug for pert_ui_scene::PreparedCorner
 pub fn pert_ui_scene::PreparedCorner::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::PreparedCorner
 impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedCorner
+impl core::marker::Forget for pert_ui_scene::PreparedCorner
 impl core::marker::Freeze for pert_ui_scene::PreparedCorner
 impl core::marker::Send for pert_ui_scene::PreparedCorner
 impl core::marker::Sync for pert_ui_scene::PreparedCorner
@@ -1664,6 +1723,7 @@ impl core::fmt::Debug for pert_ui_scene::PreparedLayer
 pub fn pert_ui_scene::PreparedLayer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::PreparedLayer
 impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedLayer
+impl core::marker::Forget for pert_ui_scene::PreparedLayer
 impl core::marker::Freeze for pert_ui_scene::PreparedLayer
 impl core::marker::Send for pert_ui_scene::PreparedLayer
 impl core::marker::Sync for pert_ui_scene::PreparedLayer
@@ -1689,6 +1749,7 @@ impl core::fmt::Debug for pert_ui_scene::PreparedShadow
 pub fn pert_ui_scene::PreparedShadow::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::PreparedShadow
 impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedShadow
+impl core::marker::Forget for pert_ui_scene::PreparedShadow
 impl core::marker::Freeze for pert_ui_scene::PreparedShadow
 impl core::marker::Send for pert_ui_scene::PreparedShadow
 impl core::marker::Sync for pert_ui_scene::PreparedShadow
@@ -1714,6 +1775,7 @@ impl core::fmt::Debug for pert_ui_scene::PreparedShape
 pub fn pert_ui_scene::PreparedShape::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::PreparedShape
 impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedShape
+impl core::marker::Forget for pert_ui_scene::PreparedShape
 impl core::marker::Freeze for pert_ui_scene::PreparedShape
 impl core::marker::Send for pert_ui_scene::PreparedShape
 impl core::marker::Sync for pert_ui_scene::PreparedShape
@@ -1745,6 +1807,7 @@ pub fn pert_ui_scene::PreparedStroke::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_scene::PreparedStroke
 pub fn pert_ui_scene::PreparedStroke::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedStroke
+impl core::marker::Forget for pert_ui_scene::PreparedStroke
 impl core::marker::Freeze for pert_ui_scene::PreparedStroke
 impl core::marker::Send for pert_ui_scene::PreparedStroke
 impl core::marker::Sync for pert_ui_scene::PreparedStroke
@@ -1766,6 +1829,7 @@ impl core::fmt::Debug for pert_ui_scene::Projection
 pub fn pert_ui_scene::Projection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Projection
 impl core::marker::StructuralPartialEq for pert_ui_scene::Projection
+impl core::marker::Forget for pert_ui_scene::Projection
 impl core::marker::Freeze for pert_ui_scene::Projection
 impl core::marker::Send for pert_ui_scene::Projection
 impl core::marker::Sync for pert_ui_scene::Projection
@@ -1791,6 +1855,7 @@ impl core::fmt::Debug for pert_ui_scene::RasterImage
 pub fn pert_ui_scene::RasterImage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for pert_ui_scene::RasterImage
 pub fn pert_ui_scene::RasterImage::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Forget for pert_ui_scene::RasterImage
 impl core::marker::Freeze for pert_ui_scene::RasterImage
 impl core::marker::Send for pert_ui_scene::RasterImage
 impl core::marker::Sync for pert_ui_scene::RasterImage
@@ -1826,6 +1891,7 @@ impl core::fmt::Debug for pert_ui_scene::Rect
 pub fn pert_ui_scene::Rect::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Rect
 impl core::marker::StructuralPartialEq for pert_ui_scene::Rect
+impl core::marker::Forget for pert_ui_scene::Rect
 impl core::marker::Freeze for pert_ui_scene::Rect
 impl core::marker::Send for pert_ui_scene::Rect
 impl core::marker::Sync for pert_ui_scene::Rect
@@ -1857,6 +1923,7 @@ impl core::fmt::Debug for pert_ui_scene::Shadow
 pub fn pert_ui_scene::Shadow::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Shadow
 impl core::marker::StructuralPartialEq for pert_ui_scene::Shadow
+impl core::marker::Forget for pert_ui_scene::Shadow
 impl core::marker::Freeze for pert_ui_scene::Shadow
 impl core::marker::Send for pert_ui_scene::Shadow
 impl core::marker::Sync for pert_ui_scene::Shadow
@@ -1876,6 +1943,7 @@ impl core::fmt::Debug for pert_ui_scene::ShadowParameters
 pub fn pert_ui_scene::ShadowParameters::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::ShadowParameters
 impl core::marker::StructuralPartialEq for pert_ui_scene::ShadowParameters
+impl core::marker::Forget for pert_ui_scene::ShadowParameters
 impl core::marker::Freeze for pert_ui_scene::ShadowParameters
 impl core::marker::Send for pert_ui_scene::ShadowParameters
 impl core::marker::Sync for pert_ui_scene::ShadowParameters
@@ -1903,6 +1971,7 @@ impl core::fmt::Debug for pert_ui_scene::Shape
 pub fn pert_ui_scene::Shape::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Shape
 impl core::marker::StructuralPartialEq for pert_ui_scene::Shape
+impl core::marker::Forget for pert_ui_scene::Shape
 impl core::marker::Freeze for pert_ui_scene::Shape
 impl core::marker::Send for pert_ui_scene::Shape
 impl core::marker::Sync for pert_ui_scene::Shape
@@ -1925,6 +1994,7 @@ impl core::fmt::Debug for pert_ui_scene::ShapeCoverage
 pub fn pert_ui_scene::ShapeCoverage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::ShapeCoverage
 impl core::marker::StructuralPartialEq for pert_ui_scene::ShapeCoverage
+impl core::marker::Forget for pert_ui_scene::ShapeCoverage
 impl core::marker::Freeze for pert_ui_scene::ShapeCoverage
 impl core::marker::Send for pert_ui_scene::ShapeCoverage
 impl core::marker::Sync for pert_ui_scene::ShapeCoverage
@@ -1947,6 +2017,7 @@ pub fn pert_ui_scene::ShapeStyle::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_scene::ShapeStyle
 pub fn pert_ui_scene::ShapeStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::ShapeStyle
+impl core::marker::Forget for pert_ui_scene::ShapeStyle
 impl core::marker::Freeze for pert_ui_scene::ShapeStyle
 impl core::marker::Send for pert_ui_scene::ShapeStyle
 impl core::marker::Sync for pert_ui_scene::ShapeStyle
@@ -1972,6 +2043,7 @@ impl core::fmt::Debug for pert_ui_scene::Size
 pub fn pert_ui_scene::Size::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Size
 impl core::marker::StructuralPartialEq for pert_ui_scene::Size
+impl core::marker::Forget for pert_ui_scene::Size
 impl core::marker::Freeze for pert_ui_scene::Size
 impl core::marker::Send for pert_ui_scene::Size
 impl core::marker::Sync for pert_ui_scene::Size
@@ -1992,6 +2064,7 @@ impl core::fmt::Debug for pert_ui_scene::StrokeCoverage
 pub fn pert_ui_scene::StrokeCoverage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::StrokeCoverage
 impl core::marker::StructuralPartialEq for pert_ui_scene::StrokeCoverage
+impl core::marker::Forget for pert_ui_scene::StrokeCoverage
 impl core::marker::Freeze for pert_ui_scene::StrokeCoverage
 impl core::marker::Send for pert_ui_scene::StrokeCoverage
 impl core::marker::Sync for pert_ui_scene::StrokeCoverage
@@ -2021,6 +2094,7 @@ impl core::fmt::Debug for pert_ui_scene::StrokeSegment
 pub fn pert_ui_scene::StrokeSegment::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::StrokeSegment
 impl core::marker::StructuralPartialEq for pert_ui_scene::StrokeSegment
+impl core::marker::Forget for pert_ui_scene::StrokeSegment
 impl core::marker::Freeze for pert_ui_scene::StrokeSegment
 impl core::marker::Send for pert_ui_scene::StrokeSegment
 impl core::marker::Sync for pert_ui_scene::StrokeSegment
@@ -2046,6 +2120,7 @@ impl core::fmt::Debug for pert_ui_scene::StrokeStyle
 pub fn pert_ui_scene::StrokeStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::StrokeStyle
 impl core::marker::StructuralPartialEq for pert_ui_scene::StrokeStyle
+impl core::marker::Forget for pert_ui_scene::StrokeStyle
 impl core::marker::Freeze for pert_ui_scene::StrokeStyle
 impl core::marker::Send for pert_ui_scene::StrokeStyle
 impl core::marker::Sync for pert_ui_scene::StrokeStyle
@@ -2075,6 +2150,7 @@ impl core::fmt::Debug for pert_ui_scene::Transform2D
 pub fn pert_ui_scene::Transform2D::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::Transform2D
 impl core::marker::StructuralPartialEq for pert_ui_scene::Transform2D
+impl core::marker::Forget for pert_ui_scene::Transform2D
 impl core::marker::Freeze for pert_ui_scene::Transform2D
 impl core::marker::Send for pert_ui_scene::Transform2D
 impl core::marker::Sync for pert_ui_scene::Transform2D
@@ -2095,6 +2171,7 @@ impl core::fmt::Display for pert_ui_scene::TranslucentColorError
 pub fn pert_ui_scene::TranslucentColorError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::TranslucentColorError
 impl core::marker::StructuralPartialEq for pert_ui_scene::TranslucentColorError
+impl core::marker::Forget for pert_ui_scene::TranslucentColorError
 impl core::marker::Freeze for pert_ui_scene::TranslucentColorError
 impl core::marker::Send for pert_ui_scene::TranslucentColorError
 impl core::marker::Sync for pert_ui_scene::TranslucentColorError
@@ -2114,6 +2191,7 @@ impl core::fmt::Debug for pert_ui_scene::TriangleGeometry
 pub fn pert_ui_scene::TriangleGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::TriangleGeometry
 impl core::marker::StructuralPartialEq for pert_ui_scene::TriangleGeometry
+impl core::marker::Forget for pert_ui_scene::TriangleGeometry
 impl core::marker::Freeze for pert_ui_scene::TriangleGeometry
 impl core::marker::Send for pert_ui_scene::TriangleGeometry
 impl core::marker::Sync for pert_ui_scene::TriangleGeometry
@@ -2155,6 +2233,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::UiZoom
 pub fn pert_ui_scene::UiZoom::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::UiZoom
 pub fn pert_ui_scene::UiZoom::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+impl core::marker::Forget for pert_ui_scene::UiZoom
 impl core::marker::Freeze for pert_ui_scene::UiZoom
 impl core::marker::Send for pert_ui_scene::UiZoom
 impl core::marker::Sync for pert_ui_scene::UiZoom
@@ -2175,6 +2254,7 @@ pub fn pert_ui_scene::VectorGeometry::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_scene::VectorGeometry
 pub fn pert_ui_scene::VectorGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_scene::VectorGeometry
+impl core::marker::Forget for pert_ui_scene::VectorGeometry
 impl core::marker::Freeze for pert_ui_scene::VectorGeometry
 impl core::marker::Send for pert_ui_scene::VectorGeometry
 impl core::marker::Sync for pert_ui_scene::VectorGeometry
@@ -2196,6 +2276,7 @@ impl core::hash::Hash for pert_ui_scene::VectorId
 pub fn pert_ui_scene::VectorId::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_scene::VectorId
 impl core::marker::StructuralPartialEq for pert_ui_scene::VectorId
+impl core::marker::Forget for pert_ui_scene::VectorId
 impl core::marker::Freeze for pert_ui_scene::VectorId
 impl core::marker::Send for pert_ui_scene::VectorId
 impl core::marker::Sync for pert_ui_scene::VectorId
@@ -2213,6 +2294,7 @@ impl core::default::Default for pert_ui_scene::VectorRasterizer
 pub fn pert_ui_scene::VectorRasterizer::default() -> Self
 impl core::fmt::Debug for pert_ui_scene::VectorRasterizer
 pub fn pert_ui_scene::VectorRasterizer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_scene::VectorRasterizer
 impl core::marker::Freeze for pert_ui_scene::VectorRasterizer
 impl core::marker::Send for pert_ui_scene::VectorRasterizer
 impl core::marker::Sync for pert_ui_scene::VectorRasterizer
@@ -2251,6 +2333,7 @@ impl core::hash::Hash for pert_ui_scene::ViewScale
 pub fn pert_ui_scene::ViewScale::hash<H: core::hash::Hasher>(&self, &mut H)
 impl core::marker::Copy for pert_ui_scene::ViewScale
 impl core::marker::StructuralPartialEq for pert_ui_scene::ViewScale
+impl core::marker::Forget for pert_ui_scene::ViewScale
 impl core::marker::Freeze for pert_ui_scene::ViewScale
 impl core::marker::Send for pert_ui_scene::ViewScale
 impl core::marker::Sync for pert_ui_scene::ViewScale
@@ -2278,6 +2361,7 @@ impl core::fmt::Debug for pert_ui_scene::ViewTransform
 pub fn pert_ui_scene::ViewTransform::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_scene::ViewTransform
 impl core::marker::StructuralPartialEq for pert_ui_scene::ViewTransform
+impl core::marker::Forget for pert_ui_scene::ViewTransform
 impl core::marker::Freeze for pert_ui_scene::ViewTransform
 impl core::marker::Send for pert_ui_scene::ViewTransform
 impl core::marker::Sync for pert_ui_scene::ViewTransform
@@ -2313,6 +2397,7 @@ impl serde_core::ser::Serialize for pert_ui_scene::Viewport
 pub fn pert_ui_scene::Viewport::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::Viewport
 pub fn pert_ui_scene::Viewport::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+impl core::marker::Forget for pert_ui_scene::Viewport
 impl core::marker::Freeze for pert_ui_scene::Viewport
 impl core::marker::Send for pert_ui_scene::Viewport
 impl core::marker::Sync for pert_ui_scene::Viewport

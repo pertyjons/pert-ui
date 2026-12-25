@@ -5,20 +5,20 @@ use super::*;
 /// reworded message fails here instead of silently misclassifying checks.
 #[test]
 fn markers_match_the_texts_the_checks_print() {
-    let facade = include_str!("../../../crates/pert-ui/src/platform/smoke.rs");
-    let renderer = include_str!("../../../crates/pert-ui-wgpu/src/tests/native_smoke.rs");
+    let facade = include_str!("../../../crates/ui/src/platform/smoke.rs");
+    let renderer = include_str!("../../../crates/wgpu/src/tests/native_smoke.rs");
     for (file, source) in [("smoke.rs", facade), ("native_smoke.rs", renderer)] {
         assert!(
             source.contains(MAIN_THREAD_REQUIRED),
             "{file} no longer prints {MAIN_THREAD_REQUIRED:?}"
         );
     }
-    let timing = include_str!("../../../crates/pert-ui-wgpu/src/tests/pass_timing_probe.rs");
+    let timing = include_str!("../../../crates/wgpu/src/tests/pass_timing_probe.rs");
     assert!(
         timing.contains(TIMESTAMPS_REQUIRED),
         "pass_timing_probe.rs no longer prints {TIMESTAMPS_REQUIRED:?}"
     );
-    let text_modes = include_str!("../../../crates/pert-ui-wgpu/src/tests/cpu_parity.rs");
+    let text_modes = include_str!("../../../crates/wgpu/src/tests/cpu_parity.rs");
     for (file, source) in [("native_smoke.rs", renderer), ("cpu_parity.rs", text_modes)] {
         assert!(
             source.contains(&format!("\"{HARDWARE}{{:?}}; ")),
@@ -56,7 +56,7 @@ fn test_check(name: &str) -> Check {
             kind: "lib".into(),
             target: "pert_ui".into(),
             executable: PathBuf::from("/w/target/debug/deps/pert_ui-1"),
-            directory: PathBuf::from("/w/crates/pert-ui"),
+            directory: PathBuf::from("/w/crates/ui"),
         },
         name: name.into(),
     }
@@ -343,8 +343,8 @@ fn build_messages_yield_test_binaries_and_dependency_versions() {
     let mut build = Build::default();
     for line in [
         r#"{"reason":"compiler-artifact","package_id":"registry+https://github.com/rust-lang/crates.io-index#winit@0.30.13","manifest_path":"/r/winit/Cargo.toml","target":{"kind":["lib"],"name":"winit"},"executable":null}"#,
-        r#"{"reason":"compiler-artifact","package_id":"path+file:///w/crates/pert-ui#0.2.22","manifest_path":"/w/crates/pert-ui/Cargo.toml","target":{"kind":["lib"],"name":"pert_ui"},"executable":"/w/target/debug/deps/pert_ui-1"}"#,
-        r#"{"reason":"compiler-artifact","package_id":"path+file:///w/crates/pert-ui#0.2.22","manifest_path":"/w/crates/pert-ui/Cargo.toml","target":{"kind":["test"],"name":"windows"},"executable":"/w/target/debug/deps/windows-2"}"#,
+        r#"{"reason":"compiler-artifact","package_id":"path+file:///w/crates/ui#pert-ui@0.2.22","manifest_path":"/w/crates/ui/Cargo.toml","target":{"kind":["lib"],"name":"pert_ui"},"executable":"/w/target/debug/deps/pert_ui-1"}"#,
+        r#"{"reason":"compiler-artifact","package_id":"path+file:///w/crates/ui#pert-ui@0.2.22","manifest_path":"/w/crates/ui/Cargo.toml","target":{"kind":["test"],"name":"windows"},"executable":"/w/target/debug/deps/windows-2"}"#,
         r#"{"reason":"build-finished","success":true}"#,
     ] {
         build.record(&serde_json::from_str(line).expect("valid JSON"));
@@ -358,7 +358,7 @@ fn build_messages_yield_test_binaries_and_dependency_versions() {
         .iter()
         .map(|binary| {
             assert_eq!(binary.package, "pert-ui");
-            assert_eq!(binary.directory, Path::new("/w/crates/pert-ui"));
+            assert_eq!(binary.directory, Path::new("/w/crates/ui"));
             Check::Test {
                 binary: binary.clone(),
                 name: "case".into(),
@@ -376,8 +376,12 @@ fn package_names_come_from_either_package_id_form() {
         Some("pert-ui-gallery")
     );
     assert_eq!(
-        package_name("path+file:///w/crates/pert-ui-wgpu#0.2.22").as_deref(),
+        package_name("path+file:///w/crates/wgpu#pert-ui-wgpu@0.2.22").as_deref(),
         Some("pert-ui-wgpu")
+    );
+    assert_eq!(
+        package_name("path+file:///w/crates/example#0.2.22").as_deref(),
+        Some("example")
     );
     assert_eq!(package_name("no fragment"), None);
 }

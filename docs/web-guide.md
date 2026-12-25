@@ -1,7 +1,7 @@
 # Building web GUIs with pert-ui
 
 `pert-ui` can run in web browsers via WebAssembly (`wasm32-unknown-unknown`)
-using the reusable [`pert-ui-web`](../crates/pert-ui-web/) host crate. Ordinary
+using the reusable [`pert-ui-web`](../crates/web/) host crate. Ordinary
 widget code, layout, signals, parameters, themes, gradients, analytic shapes,
 shadows and text shaping stay identical between native desktop and web builds.
 
@@ -18,7 +18,7 @@ To see a complete browser application built on `pert-ui-web`, inspect
 | `pert-ui-web` | Reusable browser host built on `pert_ui::host::HostIntegration`. Manages `<canvas>`, WebGPU initialization with automatic `pert-ui-cpu` Canvas 2D fallback, pointer/wheel/keyboard/IME/clipboard translation, cursor icons, `devicePixelRatio` tracking and idle-aware `requestAnimationFrame` scheduling. |
 | Your app (`cdylib`) | Thin `wasm-bindgen` entry point mounting your UI tree into `WebApp::new(...)`. |
 
-> Note: `crates/pert-ui-web` and `apps/web-gallery` currently live outside the
+> Note: `crates/web` and `apps/web-gallery` currently live outside the
 > default desktop Cargo workspace (`exclude` in root `Cargo.toml`) so desktop
 > workspace members and packaging stay isolated while web support matures
 > (`scripts/gate.sh web` checks the `wasm32` build across all web crates, and
@@ -33,10 +33,10 @@ To see a complete browser application built on `pert-ui-web`, inspect
    ```
 
 2. Install the `wasm-bindgen-cli` version matching `wasm-bindgen` in
-   `crates/pert-ui-web/Cargo.toml` (`0.2.130`):
+   `crates/web/Cargo.toml` (`0.2.131`):
 
    ```sh
-   cargo install --locked wasm-bindgen-cli --version 0.2.130
+   cargo install --locked wasm-bindgen-cli --version 0.2.131
    ```
 
 3. Optional, recommended for smaller production bundles: install `wasm-opt`
@@ -59,11 +59,11 @@ edition = "2024"
 crate-type = ["cdylib"]
 
 [dependencies]
-pert-ui = { path = "../pert-ui/crates/pert-ui", default-features = false, features = ["cpu"] }
-pert-ui-web = { path = "../pert-ui/crates/pert-ui-web" }
-wasm-bindgen = "0.2.130"
-wasm-bindgen-futures = "0.4.80"
-web-sys = { version = "0.3.107", features = ["HtmlCanvasElement"] }
+pert-ui = { path = "../pert-ui/crates/ui", default-features = false, features = ["cpu"] }
+pert-ui-web = { path = "../pert-ui/crates/web" }
+wasm-bindgen = "0.2.131"
+wasm-bindgen-futures = "0.4.81"
+web-sys = { version = "0.3.108", features = ["HtmlCanvasElement"] }
 
 [profile.release]
 opt-level = "s"

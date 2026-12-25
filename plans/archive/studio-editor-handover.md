@@ -12,12 +12,12 @@ consumer's original proposal.
 
 - Step 0: the example applications are packages in `examples/` (`50d36f5`).
 - Step 1, H1: `Driver::pointer`, `click_at`, `drag`, `begin_drag` and
-  `testing::PointerDrag` in `crates/pert-ui-runtime/src/testing.rs`.
+  `testing::PointerDrag` in `crates/runtime/src/testing.rs`.
 - Step 1, H2: `Rect::center`, `inset`, `offset`, `from_corners`, `union` and
-  `Point::offset`, `distance` in `crates/pert-ui-scene/src/`.
+  `Point::offset`, `distance` in `crates/scene/src/`.
 - Existing library code, gallery, examples, guide and tests use them where they fit.
   Facade tests share `center`, `xy`, `pointer`, `pointer_at`, `click_at` and
-  `drag_between` in `crates/pert-ui/tests/support/mod.rs`.
+  `drag_between` in `crates/ui/tests/support/mod.rs`.
 - Step 2 added `InlineToggle::controlled(checked: bool, name, on_change)`.
   Use `Dynamic` over `ToolWindowController::expanded_binding` to follow the
   restored layout without a second writable signal.
@@ -41,15 +41,15 @@ consumer's original proposal.
 - Codex reviewed the change. Its findings were fixed and have regression tests where they
   concerned the new API. The fixes themselves have not been reviewed independently.
 - Not run: the native checks. `apps/gallery/src/checks/interaction.rs` and
-  `crates/pert-ui/src/platform/smoke/drag_smoke.rs` changed and are only compiled. Run
+  `crates/ui/src/platform/smoke/drag_smoke.rs` changed and are only compiled. Run
   `cargo run --locked -p pert-ui-native-checks` on an unlocked desktop with a hardware GPU.
 
 ## Evidence for step 2
 
 The Linux workspace gate and API listing check passed. The [workspace
-test](../../crates/pert-ui/tests/surfaces/tool_windows.rs) covers restoration
+test](../../crates/ui/tests/surfaces/tool_windows.rs) covers restoration
 before the first flush, clicks and layout reset. The [controlled control
-tests](../../crates/pert-ui/tests/controls/controlled.rs) cover refusal and
+tests](../../crates/ui/tests/controls/controlled.rs) cover refusal and
 cancellation. Native checks and verification in Studio remain open.
 
 ## Worth knowing

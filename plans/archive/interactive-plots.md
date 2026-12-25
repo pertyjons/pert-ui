@@ -40,11 +40,11 @@ these comparisons. Hand painting remains available for specialized views.
 
 | Existing code | Decision |
 |---|---|
-| [AxisMapping](../../crates/pert-ui-widgets/src/shared/axis_mapping.rs) and [interval timeline](../../examples/interval-editor/src/timeline.rs) | Compose the existing relative f64 mapping, ticks, pan and anchored zoom. Put domain conversion, log ticks and paired x/y geometry in extras. Keep the timeline's playback and timebase rules there. |
-| [Parameter mapping](../../crates/pert-ui-core/src/family.rs) | Reuse the positive-domain invariant. A parameter's bounded f32 normalization loses offscreen values and precision required for f64 navigation. No new parameter or core API. |
-| [Trace](../../crates/pert-ui-widgets/src/controls/live_widgets.rs) and [Gauge](../../crates/pert-ui-extras/src/gauge.rs) | Preserve their bounded live sources and freshness rules. Trace bins by retained sample index and tolerates breaks inside a column. Reuse its physical-column idea. A single reducer would change either gap semantics or placement. |
-| [ZoomView](../../crates/pert-ui-widgets/src/layout/zoom_view.rs), [tone curve](../../examples/tone-curve/src/main.rs) and [projection](../../crates/pert-ui-scene/src/path/projection.rs) | Reuse WheelGesture, DragTracker, capture and point projection for screen-space proximity. ZoomController serves one mount with a uniform transform. A shared domain window must work across different panel sizes. |
-| [Painter paths](../../crates/pert-ui-runtime/src/painting/paths.rs), [shadows](../../crates/pert-ui-runtime/src/painting/shapes.rs) and [paint contract](../../docs/rendering-platform.md#gradient-paints) | Reuse the public drawing primitives and clipping. Share paint resolution across marks, references and legends. Keep the renderers unchanged. |
+| [AxisMapping](../../crates/widgets/src/shared/axis_mapping.rs) and [interval timeline](../../examples/interval-editor/src/timeline.rs) | Compose the existing relative f64 mapping, ticks, pan and anchored zoom. Put domain conversion, log ticks and paired x/y geometry in extras. Keep the timeline's playback and timebase rules there. |
+| [Parameter mapping](../../crates/core/src/family.rs) | Reuse the positive-domain invariant. A parameter's bounded f32 normalization loses offscreen values and precision required for f64 navigation. No new parameter or core API. |
+| [Trace](../../crates/widgets/src/controls/live_widgets.rs) and [Gauge](../../crates/extras/src/gauge.rs) | Preserve their bounded live sources and freshness rules. Trace bins by retained sample index and tolerates breaks inside a column. Reuse its physical-column idea. A single reducer would change either gap semantics or placement. |
+| [ZoomView](../../crates/widgets/src/layout/zoom_view.rs), [tone curve](../../examples/tone-curve/src/main.rs) and [projection](../../crates/scene/src/path/projection.rs) | Reuse WheelGesture, DragTracker, capture and point projection for screen-space proximity. ZoomController serves one mount with a uniform transform. A shared domain window must work across different panel sizes. |
+| [Painter paths](../../crates/runtime/src/painting/paths.rs), [shadows](../../crates/runtime/src/painting/shapes.rs) and [paint contract](../../docs/rendering-platform.md#gradient-paints) | Reuse the public drawing primitives and clipping. Share paint resolution across marks, references and legends. Keep the renderers unchanged. |
 
 First try the mapper and cursor lookup as example-local helpers in the
 baseline and a custom inspector. Compare gesture math with the timeline
@@ -54,7 +54,7 @@ A common internal implementation for every plot layer is required from day one.
 
 ## 6a.0 Shared records for collections and plots
 
-Start with the existing [DataSource](../../crates/pert-ui-widgets/src/collections/rows.rs).
+Start with the existing [DataSource](../../crates/widgets/src/collections/rows.rs).
 It owns a UI-local snapshot of records. Clones share storage. Its
 `list_rows` (lists and grids), `table_rows` and `tree_rows` adapters build
 presentation sources. Those sources do not expose the original typed
@@ -110,7 +110,7 @@ let data = PlotData::new([temperature, target])?;
 
 ### Selection probe
 
-Use one [ListSelection](../../crates/pert-ui-widgets/src/collections/list_selection.rs)
+Use one [ListSelection](../../crates/widgets/src/collections/list_selection.rs)
 for the table and list. Compare highlighting selected samples over all
 records with plotting only records whose stable keys occur in `selected()`.
 Use `active()` for the keyboard navigation target. Resolve keys through

@@ -1,8 +1,8 @@
 # Where vello_cpu's speed comes from: CPU blend-storage variants (2026-11-05)
 
 Follow-up 2 to [../vello-spike/results/results.md](../vello-spike/results/results.md).
-This is a throwaway copy of `crates/pert-ui-cpu` (package `pert-ui-cpu-variants`,
-with its own `[workspace]` and a path dependency on `../../../crates/pert-ui-runtime`).
+This is a throwaway copy of `crates/cpu` (package `pert-ui-cpu-variants`,
+with its own `[workspace]` and a path dependency on `../../../crates/runtime`).
 `CpuRenderer::with_variant` selects how the frame stores and blends pixels.
 Everything else is the original code: command validation, vector
 preparation (`VectorRasterizer`), the clip and pixel-center span, mask and

@@ -23,14 +23,14 @@ the checkout's `rust-toolchain.toml`:
 
 ```toml
 [dependencies]
-pert-ui = { path = "../pert-ui/crates/pert-ui" }
+pert-ui = { path = "../pert-ui/crates/ui" }
 # Optional for pert_ui_extras::{Knob, Fader}
-# pert-ui-extras = { path = "../pert-ui/crates/pert-ui-extras" }
+# pert-ui-extras = { path = "../pert-ui/crates/extras" }
 ```
 
 The guide's getting-started chapter is the complete first program, kept as
 the compiled package example
-[`getting_started.rs`](../crates/pert-ui/examples/getting_started.rs); run it
+[`getting_started.rs`](../crates/ui/examples/getting_started.rs); run it
 from the checkout with `cargo run -p pert-ui --example getting_started`.
 
 The default `desktop` feature supplies `App`, native input and GPU
@@ -78,7 +78,7 @@ the latest sample in a drain. `LevelMeter` retains the peak. Set
 
 ## Guide chapters
 
-The chapter sources are in [`crates/pert-ui/src/guide/`](../crates/pert-ui/src/guide/);
+The chapter sources are in [`crates/ui/src/guide/`](../crates/ui/src/guide/);
 their item links resolve only in the generated documentation.
 
 | Chapter | Covers |
@@ -153,7 +153,7 @@ numbers off. Build `DocumentDecorations` from the snapshot you
 analyzed. Check its revision against the current text before publishing a
 result. A stale batch hides all marks until batch and text match again.
 
-See the [complete example](../crates/pert-ui-extras/README.md#large-documents)
+See the [complete example](../crates/extras/README.md#large-documents)
 and **Controls & forms › Large documents** in the gallery. Use `TextArea`
 for multiline forms backed by a string.
 
@@ -235,13 +235,13 @@ package in `examples/`. Run one from the checkout to open its window, or add
   `cargo run -p pert-ui-example-inventory`.
 
 Shorter examples ship with the library and, besides
-[`getting_started`](../crates/pert-ui/examples/getting_started.rs), run
+[`getting_started`](../crates/ui/examples/getting_started.rs), run
 without a window:
 
-- [`dynamic_documents`](../crates/pert-ui/examples/dynamic_documents.rs)
+- [`dynamic_documents`](../crates/ui/examples/dynamic_documents.rs)
   opens documents with dynamic resources and external acceptance of edits:
   `cargo run -p pert-ui --example dynamic_documents`.
-- [`layout_checks`](../crates/pert-ui/examples/layout_checks/main.rs) holds
+- [`layout_checks`](../crates/ui/examples/layout_checks/main.rs) holds
   checks a test can copy: what is in view and receives a press, cancelled
   drags, alignment, cut-off text, changes between inspections, repeatable
   images and replayed input:

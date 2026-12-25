@@ -18,7 +18,7 @@ help: the trait `pert_ui_runtime::signal::sealed::StateOwnerSeal` is not impleme
             UpdateContext
             pert_ui::Runtime
 note: required by a bound in `pert_ui::StateOwner`
- --> $WORKSPACE/crates/pert-ui-runtime/src/signal.rs
+ --> $WORKSPACE/crates/runtime/src/signal.rs
   |
   | pub trait StateOwner: sealed::StateOwnerSeal {
   |                       ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `StateOwner`

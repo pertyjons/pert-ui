@@ -69,7 +69,7 @@ window-free.
   background work, error feedback, shortcuts, close admission), written after
   the APIs it shows have settled; each slice still documents its own API.
 - Present examples as small applications and hide test setup. Build on
-  the [testing guide](../crates/pert-ui/src/guide/testing.md), which
+  the [testing guide](../crates/ui/src/guide/testing.md), which
   demonstrates headless inspection including `details.box_model.border_box`,
   and the existing prelude and thematic modules.
 

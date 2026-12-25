@@ -13,7 +13,7 @@ mod intro;
 use artwork::Illustration;
 
 const SOURCE: &str = include_str!("start.rs");
-const FIRST_WINDOW: &str = include_str!("../../../../crates/pert-ui/examples/getting_started.rs");
+const FIRST_WINDOW: &str = include_str!("../../../../crates/ui/examples/getting_started.rs");
 
 /// What a visitor may want to build, and the pages that show how.
 const GOALS: &[(Illustration, &str, &str, &[Page])] = &[

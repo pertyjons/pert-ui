@@ -56,12 +56,12 @@ help: the trait `pert_ui_runtime::host::sealed::HostIntegrationSeal` is not impl
   | ^^^^^^^^^^^^^^^^
   = note: only `Runtime` implements `HostIntegration`; a host imports the trait (`use pert_ui::host::HostIntegration;`) to call its methods on a `Runtime`
 help: the trait `pert_ui_runtime::host::sealed::HostIntegrationSeal` is implemented for `pert_ui::Runtime`
- --> $WORKSPACE/crates/pert-ui-runtime/src/host.rs
+ --> $WORKSPACE/crates/runtime/src/host.rs
   |
   |     impl HostIntegrationSeal for crate::Runtime {}
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: required by a bound in `HostIntegration`
- --> $WORKSPACE/crates/pert-ui-runtime/src/host.rs
+ --> $WORKSPACE/crates/runtime/src/host.rs
   |
   | pub trait HostIntegration: sealed::HostIntegrationSeal {
   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `HostIntegration`

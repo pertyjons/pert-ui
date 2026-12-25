@@ -106,6 +106,7 @@ impl core::fmt::Display for pert_ui::AppError
 pub fn pert_ui::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<E> core::convert::From<E> for pert_ui::AppError where pert_ui_runtime::painting::painter::DrawError: core::convert::From<E>
 pub fn pert_ui::AppError::from(E) -> Self
+impl core::marker::Forget for pert_ui::AppError
 impl core::marker::Freeze for pert_ui::AppError
 impl core::marker::Send for pert_ui::AppError
 impl core::marker::Sync for pert_ui::AppError
@@ -127,6 +128,7 @@ impl core::fmt::Debug for pert_ui::ErrorAction
 pub fn pert_ui::ErrorAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui::ErrorAction
 impl core::marker::StructuralPartialEq for pert_ui::ErrorAction
+impl core::marker::Forget for pert_ui::ErrorAction
 impl core::marker::Freeze for pert_ui::ErrorAction
 impl core::marker::Send for pert_ui::ErrorAction
 impl core::marker::Sync for pert_ui::ErrorAction
@@ -140,6 +142,7 @@ pub pert_ui::prelude::NativeCloseAction::Defer(pert_ui_runtime::signal::ReadSign
 pub pert_ui::prelude::NativeCloseAction::KeepOpen
 impl core::fmt::Debug for pert_ui::NativeCloseAction
 pub fn pert_ui::NativeCloseAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui::NativeCloseAction
 impl core::marker::Freeze for pert_ui::NativeCloseAction
 impl !core::marker::Send for pert_ui::NativeCloseAction
 impl !core::marker::Sync for pert_ui::NativeCloseAction
@@ -163,6 +166,7 @@ impl<S: 'static> pert_ui::App<S>
 pub fn pert_ui::App<S>::headless(self) -> core::result::Result<pert_ui::testing::HeadlessApp<S>, pert_ui::AppError>
 impl<S> core::fmt::Debug for pert_ui::App<S>
 pub fn pert_ui::App<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S> core::marker::Forget for pert_ui::App<S>
 impl<S> core::marker::Freeze for pert_ui::App<S>
 impl<S> !core::marker::Send for pert_ui::App<S>
 impl<S> !core::marker::Sync for pert_ui::App<S>
@@ -181,6 +185,7 @@ impl core::fmt::Debug for pert_ui::AppShutdownError
 pub fn pert_ui::AppShutdownError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for pert_ui::AppShutdownError
 pub fn pert_ui::AppShutdownError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui::AppShutdownError
 impl core::marker::Freeze for pert_ui::AppShutdownError
 impl core::marker::Send for pert_ui::AppShutdownError
 impl core::marker::Sync for pert_ui::AppShutdownError
@@ -204,6 +209,7 @@ pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::context::MeasureCo
 pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl core::marker::Forget for pert_ui::Svg
 impl !core::marker::Freeze for pert_ui::Svg
 impl !core::marker::Send for pert_ui::Svg
 impl !core::marker::Sync for pert_ui::Svg
@@ -233,6 +239,7 @@ pub fn pert_ui::svg_images::SvgError::fmt(&self, &mut core::fmt::Formatter<'_>) 
 impl core::fmt::Display for pert_ui::svg_images::SvgError
 pub fn pert_ui::svg_images::SvgError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui::svg_images::SvgError
+impl core::marker::Forget for pert_ui::svg_images::SvgError
 impl core::marker::Freeze for pert_ui::svg_images::SvgError
 impl core::marker::Send for pert_ui::svg_images::SvgError
 impl core::marker::Sync for pert_ui::svg_images::SvgError
@@ -307,6 +314,7 @@ pub fn pert_ui::testing::HeadlessApp<S>::state(&self) -> &S
 pub fn pert_ui::testing::HeadlessApp<S>::state_mut(&mut self) -> &mut S
 impl<S> core::fmt::Debug for pert_ui::testing::HeadlessApp<S>
 pub fn pert_ui::testing::HeadlessApp<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S> core::marker::Forget for pert_ui::testing::HeadlessApp<S>
 impl<S> !core::marker::Freeze for pert_ui::testing::HeadlessApp<S>
 impl<S> !core::marker::Send for pert_ui::testing::HeadlessApp<S>
 impl<S> !core::marker::Sync for pert_ui::testing::HeadlessApp<S>
@@ -343,6 +351,7 @@ impl core::fmt::Display for pert_ui::AppError
 pub fn pert_ui::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<E> core::convert::From<E> for pert_ui::AppError where pert_ui_runtime::painting::painter::DrawError: core::convert::From<E>
 pub fn pert_ui::AppError::from(E) -> Self
+impl core::marker::Forget for pert_ui::AppError
 impl core::marker::Freeze for pert_ui::AppError
 impl core::marker::Send for pert_ui::AppError
 impl core::marker::Sync for pert_ui::AppError
@@ -364,6 +373,7 @@ impl core::fmt::Debug for pert_ui::ErrorAction
 pub fn pert_ui::ErrorAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui::ErrorAction
 impl core::marker::StructuralPartialEq for pert_ui::ErrorAction
+impl core::marker::Forget for pert_ui::ErrorAction
 impl core::marker::Freeze for pert_ui::ErrorAction
 impl core::marker::Send for pert_ui::ErrorAction
 impl core::marker::Sync for pert_ui::ErrorAction
@@ -377,6 +387,7 @@ pub pert_ui::NativeCloseAction::Defer(pert_ui_runtime::signal::ReadSignal<core::
 pub pert_ui::NativeCloseAction::KeepOpen
 impl core::fmt::Debug for pert_ui::NativeCloseAction
 pub fn pert_ui::NativeCloseAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui::NativeCloseAction
 impl core::marker::Freeze for pert_ui::NativeCloseAction
 impl !core::marker::Send for pert_ui::NativeCloseAction
 impl !core::marker::Sync for pert_ui::NativeCloseAction
@@ -400,6 +411,7 @@ impl<S: 'static> pert_ui::App<S>
 pub fn pert_ui::App<S>::headless(self) -> core::result::Result<pert_ui::testing::HeadlessApp<S>, pert_ui::AppError>
 impl<S> core::fmt::Debug for pert_ui::App<S>
 pub fn pert_ui::App<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S> core::marker::Forget for pert_ui::App<S>
 impl<S> core::marker::Freeze for pert_ui::App<S>
 impl<S> !core::marker::Send for pert_ui::App<S>
 impl<S> !core::marker::Sync for pert_ui::App<S>
@@ -418,6 +430,7 @@ impl core::fmt::Debug for pert_ui::AppShutdownError
 pub fn pert_ui::AppShutdownError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for pert_ui::AppShutdownError
 pub fn pert_ui::AppShutdownError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui::AppShutdownError
 impl core::marker::Freeze for pert_ui::AppShutdownError
 impl core::marker::Send for pert_ui::AppShutdownError
 impl core::marker::Sync for pert_ui::AppShutdownError
@@ -441,6 +454,7 @@ pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::context::MeasureCo
 pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl core::marker::Forget for pert_ui::Svg
 impl !core::marker::Freeze for pert_ui::Svg
 impl !core::marker::Send for pert_ui::Svg
 impl !core::marker::Sync for pert_ui::Svg

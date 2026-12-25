@@ -28,4 +28,4 @@ Click the plot to use Left, Right, +, − and Home. Add `--headless` to
 exercise navigation and resizing without a window.
 
 The [gallery](../apps/gallery/) showcases individual components. The shorter
-[facade examples](../crates/pert-ui/examples/) ship with the library.
+[facade examples](../crates/ui/examples/) ship with the library.

@@ -9,7 +9,7 @@ root. Line numbers are as of HEAD `78246d1`.
 
 ### 1.1 Recording: `Painter` and `DrawCommand`
 
-`DrawCommand` (`crates/pert-ui-runtime/src/drawing.rs:1102`) is
+`DrawCommand` (`crates/runtime/src/drawing.rs:1102`) is
 `#[non_exhaustive]` with four variants, every one solid-colored:
 
 | Variant | Fields | Notes |
@@ -103,7 +103,7 @@ font glyphs rasterized at the next power of two of their physical size
 distinct text mask is its own texture.
 
 **SVG** (facade `svg` feature) is rasterized once by resvg into a
-`MaskImage` or `RasterImage` (`crates/pert-ui/src/svg_images.rs:6-10, :314`);
+`MaskImage` or `RasterImage` (`crates/ui/src/svg_images.rs:6-10, :314`);
 there is no SVG draw command.
 
 ### 1.3 Composition, clipping, opacity, transforms
@@ -222,7 +222,7 @@ picker thumb and the resize grip.
 
 Applications:
 
-- **live_mixer** (`crates/pert-ui/examples/live_mixer.rs`) uses `Slider`,
+- **live_mixer** (`crates/ui/examples/live_mixer.rs`) uses `Slider`,
   `Toggle::for_parameter`, `LevelMeter` (:460), buttons, labels and a
   `SplitPane`. It has **no knob and no trace**: those are in the gallery
   (`apps/gallery/src/pages/controls.rs:828-841`,
@@ -262,7 +262,7 @@ Applications:
   new uploads while scrolling.
 - **dynamic_documents**: ordinary controls over dynamic lists; nothing custom.
 
-Themes (`runtime/theme.rs`, `crates/pert-ui/src/guide/appearance.md`):
+Themes (`runtime/theme.rs`, `crates/ui/src/guide/appearance.md`):
 
 - `ColorRole` (:390): about 60 **solid** RGBA roles per mode, with follower
   defaults (:670-680) and seed palettes (`theme/seed.rs`).
@@ -482,7 +482,7 @@ is a breaking listing change).
 **I. Latency**
 - Benefits: the mixer (meters, slider audition) and any playing or recording
   use. Today `Fifo` with latency 2 (`lib.rs:1211-1212`); redraws are
-  scheduled by `crates/pert-ui/src/platform/schedule.rs:167, :236` from the
+  scheduled by `crates/ui/src/platform/schedule.rs:167, :236` from the
   monitor refresh rate; acquisition waits about 8 ms (`verification.md:357-360`).
 - Capture: none.
 - Inspection: optional frame-timing diagnostics through the profiler.

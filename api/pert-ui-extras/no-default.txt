@@ -13,6 +13,7 @@ impl core::fmt::Debug for pert_ui_extras::ArcOrigin
 pub fn pert_ui_extras::ArcOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::ArcOrigin
 impl core::marker::StructuralPartialEq for pert_ui_extras::ArcOrigin
+impl core::marker::Forget for pert_ui_extras::ArcOrigin
 impl core::marker::Freeze for pert_ui_extras::ArcOrigin
 impl core::marker::Send for pert_ui_extras::ArcOrigin
 impl core::marker::Sync for pert_ui_extras::ArcOrigin
@@ -35,6 +36,7 @@ impl core::fmt::Debug for pert_ui_extras::FaderOrigin
 pub fn pert_ui_extras::FaderOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::FaderOrigin
 impl core::marker::StructuralPartialEq for pert_ui_extras::FaderOrigin
+impl core::marker::Forget for pert_ui_extras::FaderOrigin
 impl core::marker::Freeze for pert_ui_extras::FaderOrigin
 impl core::marker::Send for pert_ui_extras::FaderOrigin
 impl core::marker::Sync for pert_ui_extras::FaderOrigin
@@ -57,6 +59,7 @@ impl core::fmt::Debug for pert_ui_extras::KnobVariant
 pub fn pert_ui_extras::KnobVariant::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::KnobVariant
 impl core::marker::StructuralPartialEq for pert_ui_extras::KnobVariant
+impl core::marker::Forget for pert_ui_extras::KnobVariant
 impl core::marker::Freeze for pert_ui_extras::KnobVariant
 impl core::marker::Send for pert_ui_extras::KnobVariant
 impl core::marker::Sync for pert_ui_extras::KnobVariant
@@ -100,6 +103,7 @@ pub fn pert_ui_extras::Fader<T>::paint(&self, &mut pert_ui_runtime::painting::pa
 pub fn pert_ui_extras::Fader<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Fader<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_extras::Fader<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl<T> core::marker::Forget for pert_ui_extras::Fader<T>
 impl<T> !core::marker::Freeze for pert_ui_extras::Fader<T>
 impl<T> !core::marker::Send for pert_ui_extras::Fader<T>
 impl<T> !core::marker::Sync for pert_ui_extras::Fader<T>
@@ -124,6 +128,7 @@ pub fn pert_ui_extras::Gauge::measure(&self, &pert_ui_runtime::layout::context::
 pub fn pert_ui_extras::Gauge::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_extras::Gauge::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_extras::Gauge::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl core::marker::Forget for pert_ui_extras::Gauge
 impl core::marker::Freeze for pert_ui_extras::Gauge
 impl !core::marker::Send for pert_ui_extras::Gauge
 impl !core::marker::Sync for pert_ui_extras::Gauge
@@ -169,6 +174,7 @@ pub fn pert_ui_extras::Knob<T>::paint(&self, &mut pert_ui_runtime::painting::pai
 pub fn pert_ui_extras::Knob<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Knob<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_extras::Knob<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl<T> core::marker::Forget for pert_ui_extras::Knob<T>
 impl<T> !core::marker::Freeze for pert_ui_extras::Knob<T>
 impl<T> !core::marker::Send for pert_ui_extras::Knob<T>
 impl<T> !core::marker::Sync for pert_ui_extras::Knob<T>
@@ -206,6 +212,7 @@ pub fn pert_ui_extras::RangeSlider::reconcile(&mut self, Self) -> core::option::
 pub fn pert_ui_extras::RangeSlider::retain_initial_children(&self) -> bool
 pub fn pert_ui_extras::RangeSlider::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_extras::RangeSlider::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl core::marker::Forget for pert_ui_extras::RangeSlider
 impl !core::marker::Freeze for pert_ui_extras::RangeSlider
 impl !core::marker::Send for pert_ui_extras::RangeSlider
 impl !core::marker::Sync for pert_ui_extras::RangeSlider
@@ -229,6 +236,7 @@ impl core::fmt::Debug for pert_ui_extras::SliderRange
 pub fn pert_ui_extras::SliderRange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::SliderRange
 impl core::marker::StructuralPartialEq for pert_ui_extras::SliderRange
+impl core::marker::Forget for pert_ui_extras::SliderRange
 impl core::marker::Freeze for pert_ui_extras::SliderRange
 impl core::marker::Send for pert_ui_extras::SliderRange
 impl core::marker::Sync for pert_ui_extras::SliderRange

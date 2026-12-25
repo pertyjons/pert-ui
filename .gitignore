@@ -1,5 +1,5 @@
 /target/
-/crates/pert-ui-web/target/
+/crates/web/target/
 /apps/web-gallery/target/
 /apps/web-gallery/dist/
 /.idea/

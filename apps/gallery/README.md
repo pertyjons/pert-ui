@@ -178,7 +178,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Theme editor › Typeface & glyphs | `theme-type` | Select Settings and search for folder. Preview a match, apply it and try Restore glyph. |
 
 For a custom in-place editor, see the public
-[DraftEditor example](../../crates/pert-ui-widgets/src/text/text_fields/draft.rs).
+[DraftEditor example](../../crates/widgets/src/text/text_fields/draft.rs).
 The Text input and Sign-in form pages demonstrate the ready-made editors.
 
 For alignment checks, narrow **Sample** after sorting it on **Lists, tables & files ›

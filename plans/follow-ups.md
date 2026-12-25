@@ -144,7 +144,7 @@ until then if one is being written.
   - Span-styled `ParagraphLayout` for bold/italic syntax highlighting in
     `pert-ui-extras`'s `Document` control (revisiting `NumberKey`, retained
     view geometry and font identity comparisons in
-    `crates/pert-ui-extras/src/document/control.rs`).
+    `crates/extras/src/document/control.rs`).
   - Named installed system fonts (`system_font("Inter")`).
 
 ## Collections

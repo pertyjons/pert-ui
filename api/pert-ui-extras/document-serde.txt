@@ -13,6 +13,7 @@ impl core::fmt::Debug for pert_ui_extras::document::ChangeKind
 pub fn pert_ui_extras::document::ChangeKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::document::ChangeKind
 impl core::marker::StructuralPartialEq for pert_ui_extras::document::ChangeKind
+impl core::marker::Forget for pert_ui_extras::document::ChangeKind
 impl core::marker::Freeze for pert_ui_extras::document::ChangeKind
 impl core::marker::Send for pert_ui_extras::document::ChangeKind
 impl core::marker::Sync for pert_ui_extras::document::ChangeKind
@@ -39,6 +40,7 @@ pub fn pert_ui_extras::document::CompletionError::fmt(&self, &mut core::fmt::For
 impl core::fmt::Display for pert_ui_extras::document::CompletionError
 pub fn pert_ui_extras::document::CompletionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_extras::document::CompletionError
+impl core::marker::Forget for pert_ui_extras::document::CompletionError
 impl core::marker::Freeze for pert_ui_extras::document::CompletionError
 impl core::marker::Send for pert_ui_extras::document::CompletionError
 impl core::marker::Sync for pert_ui_extras::document::CompletionError
@@ -59,6 +61,7 @@ impl core::fmt::Debug for pert_ui_extras::document::CompletionTrigger
 pub fn pert_ui_extras::document::CompletionTrigger::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::document::CompletionTrigger
 impl core::marker::StructuralPartialEq for pert_ui_extras::document::CompletionTrigger
+impl core::marker::Forget for pert_ui_extras::document::CompletionTrigger
 impl core::marker::Freeze for pert_ui_extras::document::CompletionTrigger
 impl core::marker::Send for pert_ui_extras::document::CompletionTrigger
 impl core::marker::Sync for pert_ui_extras::document::CompletionTrigger
@@ -81,6 +84,7 @@ pub fn pert_ui_extras::document::DecorationError::fmt(&self, &mut core::fmt::For
 impl core::fmt::Display for pert_ui_extras::document::DecorationError
 pub fn pert_ui_extras::document::DecorationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_extras::document::DecorationError
+impl core::marker::Forget for pert_ui_extras::document::DecorationError
 impl core::marker::Freeze for pert_ui_extras::document::DecorationError
 impl core::marker::Send for pert_ui_extras::document::DecorationError
 impl core::marker::Sync for pert_ui_extras::document::DecorationError
@@ -102,6 +106,7 @@ pub fn pert_ui_extras::document::DocumentDecoration::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_extras::document::DocumentDecoration
 pub fn pert_ui_extras::document::DocumentDecoration::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_extras::document::DocumentDecoration
+impl core::marker::Forget for pert_ui_extras::document::DocumentDecoration
 impl core::marker::Freeze for pert_ui_extras::document::DocumentDecoration
 impl core::marker::Send for pert_ui_extras::document::DocumentDecoration
 impl core::marker::Sync for pert_ui_extras::document::DocumentDecoration
@@ -120,6 +125,7 @@ impl core::convert::From<pert_ui_runtime::signal::ReadSignal<pert_ui_extras::doc
 pub fn pert_ui_extras::document::DocumentSource::from(pert_ui_runtime::signal::ReadSignal<pert_ui_extras::document::TextDocument>) -> Self
 impl core::fmt::Debug for pert_ui_extras::document::DocumentSource
 pub fn pert_ui_extras::document::DocumentSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_extras::document::DocumentSource
 impl core::marker::Freeze for pert_ui_extras::document::DocumentSource
 impl !core::marker::Send for pert_ui_extras::document::DocumentSource
 impl !core::marker::Sync for pert_ui_extras::document::DocumentSource
@@ -148,6 +154,7 @@ impl core::fmt::Display for pert_ui_extras::document::TextDocumentError
 pub fn pert_ui_extras::document::TextDocumentError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::document::TextDocumentError
 impl core::marker::StructuralPartialEq for pert_ui_extras::document::TextDocumentError
+impl core::marker::Forget for pert_ui_extras::document::TextDocumentError
 impl core::marker::Freeze for pert_ui_extras::document::TextDocumentError
 impl core::marker::Send for pert_ui_extras::document::TextDocumentError
 impl core::marker::Sync for pert_ui_extras::document::TextDocumentError
@@ -206,6 +213,7 @@ pub fn pert_ui_extras::document::Document::timer_elapsed(&mut self, &mut pert_ui
 pub fn pert_ui_extras::document::Document::unmounted(&mut self)
 pub fn pert_ui_extras::document::Document::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::document::Document::visibility_changed(&mut self, bool)
+impl core::marker::Forget for pert_ui_extras::document::Document
 impl !core::marker::Freeze for pert_ui_extras::document::Document
 impl !core::marker::Send for pert_ui_extras::document::Document
 impl !core::marker::Sync for pert_ui_extras::document::Document
@@ -221,6 +229,7 @@ impl core::clone::Clone for pert_ui_extras::document::DocumentCompletion
 pub fn pert_ui_extras::document::DocumentCompletion::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_extras::document::DocumentCompletion
 pub fn pert_ui_extras::document::DocumentCompletion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_extras::document::DocumentCompletion
 impl core::marker::Freeze for pert_ui_extras::document::DocumentCompletion
 impl !core::marker::Send for pert_ui_extras::document::DocumentCompletion
 impl !core::marker::Sync for pert_ui_extras::document::DocumentCompletion
@@ -236,6 +245,7 @@ impl core::clone::Clone for pert_ui_extras::document::DocumentController
 pub fn pert_ui_extras::document::DocumentController::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_extras::document::DocumentController
 pub fn pert_ui_extras::document::DocumentController::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_extras::document::DocumentController
 impl core::marker::Freeze for pert_ui_extras::document::DocumentController
 impl !core::marker::Send for pert_ui_extras::document::DocumentController
 impl !core::marker::Sync for pert_ui_extras::document::DocumentController
@@ -255,6 +265,7 @@ pub fn pert_ui_extras::document::DocumentDecorations::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_extras::document::DocumentDecorations
 pub fn pert_ui_extras::document::DocumentDecorations::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_extras::document::DocumentDecorations
+impl core::marker::Forget for pert_ui_extras::document::DocumentDecorations
 impl core::marker::Freeze for pert_ui_extras::document::DocumentDecorations
 impl core::marker::Send for pert_ui_extras::document::DocumentDecorations
 impl core::marker::Sync for pert_ui_extras::document::DocumentDecorations
@@ -287,6 +298,7 @@ impl pert_ui_extras::document::DocumentLayout
 pub fn pert_ui_extras::document::DocumentLayout::set_decorations(&mut self, core::option::Option<pert_ui_extras::document::DocumentDecorations>)
 impl core::fmt::Debug for pert_ui_extras::document::DocumentLayout
 pub fn pert_ui_extras::document::DocumentLayout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_extras::document::DocumentLayout
 impl !core::marker::Freeze for pert_ui_extras::document::DocumentLayout
 impl !core::marker::Send for pert_ui_extras::document::DocumentLayout
 impl !core::marker::Sync for pert_ui_extras::document::DocumentLayout
@@ -304,6 +316,7 @@ impl core::fmt::Debug for pert_ui_extras::document::DocumentRevision
 pub fn pert_ui_extras::document::DocumentRevision::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for pert_ui_extras::document::DocumentRevision
 pub fn pert_ui_extras::document::DocumentRevision::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Forget for pert_ui_extras::document::DocumentRevision
 impl core::marker::Freeze for pert_ui_extras::document::DocumentRevision
 impl core::marker::Send for pert_ui_extras::document::DocumentRevision
 impl core::marker::Sync for pert_ui_extras::document::DocumentRevision
@@ -324,6 +337,7 @@ pub fn pert_ui_extras::document::DocumentSelection::default() -> Self
 impl core::fmt::Debug for pert_ui_extras::document::DocumentSelection
 pub fn pert_ui_extras::document::DocumentSelection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::document::DocumentSelection
+impl core::marker::Forget for pert_ui_extras::document::DocumentSelection
 impl core::marker::Freeze for pert_ui_extras::document::DocumentSelection
 impl core::marker::Send for pert_ui_extras::document::DocumentSelection
 impl core::marker::Sync for pert_ui_extras::document::DocumentSelection
@@ -345,6 +359,7 @@ pub fn pert_ui_extras::document::TextChange::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_extras::document::TextChange
 pub fn pert_ui_extras::document::TextChange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_extras::document::TextChange
+impl core::marker::Forget for pert_ui_extras::document::TextChange
 impl core::marker::Freeze for pert_ui_extras::document::TextChange
 impl core::marker::Send for pert_ui_extras::document::TextChange
 impl core::marker::Sync for pert_ui_extras::document::TextChange
@@ -383,6 +398,7 @@ impl serde_core::ser::Serialize for pert_ui_extras::document::TextDocument
 pub fn pert_ui_extras::document::TextDocument::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_extras::document::TextDocument
 pub fn pert_ui_extras::document::TextDocument::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+impl core::marker::Forget for pert_ui_extras::document::TextDocument
 impl core::marker::Freeze for pert_ui_extras::document::TextDocument
 impl core::marker::Send for pert_ui_extras::document::TextDocument
 impl core::marker::Sync for pert_ui_extras::document::TextDocument
@@ -405,6 +421,7 @@ impl core::fmt::Debug for pert_ui_extras::ArcOrigin
 pub fn pert_ui_extras::ArcOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::ArcOrigin
 impl core::marker::StructuralPartialEq for pert_ui_extras::ArcOrigin
+impl core::marker::Forget for pert_ui_extras::ArcOrigin
 impl core::marker::Freeze for pert_ui_extras::ArcOrigin
 impl core::marker::Send for pert_ui_extras::ArcOrigin
 impl core::marker::Sync for pert_ui_extras::ArcOrigin
@@ -427,6 +444,7 @@ impl core::fmt::Debug for pert_ui_extras::FaderOrigin
 pub fn pert_ui_extras::FaderOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::FaderOrigin
 impl core::marker::StructuralPartialEq for pert_ui_extras::FaderOrigin
+impl core::marker::Forget for pert_ui_extras::FaderOrigin
 impl core::marker::Freeze for pert_ui_extras::FaderOrigin
 impl core::marker::Send for pert_ui_extras::FaderOrigin
 impl core::marker::Sync for pert_ui_extras::FaderOrigin
@@ -449,6 +467,7 @@ impl core::fmt::Debug for pert_ui_extras::KnobVariant
 pub fn pert_ui_extras::KnobVariant::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::KnobVariant
 impl core::marker::StructuralPartialEq for pert_ui_extras::KnobVariant
+impl core::marker::Forget for pert_ui_extras::KnobVariant
 impl core::marker::Freeze for pert_ui_extras::KnobVariant
 impl core::marker::Send for pert_ui_extras::KnobVariant
 impl core::marker::Sync for pert_ui_extras::KnobVariant
@@ -492,6 +511,7 @@ pub fn pert_ui_extras::Fader<T>::paint(&self, &mut pert_ui_runtime::painting::pa
 pub fn pert_ui_extras::Fader<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Fader<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_extras::Fader<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl<T> core::marker::Forget for pert_ui_extras::Fader<T>
 impl<T> !core::marker::Freeze for pert_ui_extras::Fader<T>
 impl<T> !core::marker::Send for pert_ui_extras::Fader<T>
 impl<T> !core::marker::Sync for pert_ui_extras::Fader<T>
@@ -516,6 +536,7 @@ pub fn pert_ui_extras::Gauge::measure(&self, &pert_ui_runtime::layout::context::
 pub fn pert_ui_extras::Gauge::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_extras::Gauge::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_extras::Gauge::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl core::marker::Forget for pert_ui_extras::Gauge
 impl core::marker::Freeze for pert_ui_extras::Gauge
 impl !core::marker::Send for pert_ui_extras::Gauge
 impl !core::marker::Sync for pert_ui_extras::Gauge
@@ -561,6 +582,7 @@ pub fn pert_ui_extras::Knob<T>::paint(&self, &mut pert_ui_runtime::painting::pai
 pub fn pert_ui_extras::Knob<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Knob<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_extras::Knob<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl<T> core::marker::Forget for pert_ui_extras::Knob<T>
 impl<T> !core::marker::Freeze for pert_ui_extras::Knob<T>
 impl<T> !core::marker::Send for pert_ui_extras::Knob<T>
 impl<T> !core::marker::Sync for pert_ui_extras::Knob<T>
@@ -598,6 +620,7 @@ pub fn pert_ui_extras::RangeSlider::reconcile(&mut self, Self) -> core::option::
 pub fn pert_ui_extras::RangeSlider::retain_initial_children(&self) -> bool
 pub fn pert_ui_extras::RangeSlider::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_extras::RangeSlider::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+impl core::marker::Forget for pert_ui_extras::RangeSlider
 impl !core::marker::Freeze for pert_ui_extras::RangeSlider
 impl !core::marker::Send for pert_ui_extras::RangeSlider
 impl !core::marker::Sync for pert_ui_extras::RangeSlider
@@ -621,6 +644,7 @@ impl core::fmt::Debug for pert_ui_extras::SliderRange
 pub fn pert_ui_extras::SliderRange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_extras::SliderRange
 impl core::marker::StructuralPartialEq for pert_ui_extras::SliderRange
+impl core::marker::Forget for pert_ui_extras::SliderRange
 impl core::marker::Freeze for pert_ui_extras::SliderRange
 impl core::marker::Send for pert_ui_extras::SliderRange
 impl core::marker::Sync for pert_ui_extras::SliderRange

@@ -12,7 +12,7 @@ surface and a field before first layout. Record the intended target and window,
 committed geometry, clip, semantic state and actual recipient of pointer input.
 
 Use [inspection](../../docs/contracts/inspection.md#inspection-and-diagnostics) and
-[driver behavior](../../crates/pert-ui-runtime/src/testing.rs) as the baseline.
+[driver behavior](../../crates/runtime/src/testing.rs) as the baseline.
 Read before calling `Driver::click`, which requests reveal. Compare a raw
 pointer sequence at the original point with a separate run allowing reveal.
 A check fails if inspection changes focus, selection or scrolling, if unknown
@@ -42,7 +42,7 @@ adding metadata. Test clipping, zoom and detachment against actual hit regions.
 
 Every question can be answered by an application test with the existing public
 API. The checks are the packaged
-[`layout_checks`](../../crates/pert-ui/examples/layout_checks/main.rs) example
+[`layout_checks`](../../crates/ui/examples/layout_checks/main.rs) example
 (0.3.179), whose headless session runs in the workspace gate:
 
 ```sh

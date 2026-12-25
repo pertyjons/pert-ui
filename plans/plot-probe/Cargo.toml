@@ -5,8 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-pert-ui = { path = "../../crates/pert-ui", default-features = false }
-pert-ui-extras = { path = "../../crates/pert-ui-extras", features = ["plot"] }
+pert-ui = { path = "../../crates/ui", default-features = false }
+pert-ui-extras = { path = "../../crates/extras", features = ["plot"] }
 allocation-counter = { version = "=0.8.1", optional = true }
 
 [workspace]

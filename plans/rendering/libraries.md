@@ -406,7 +406,7 @@ Slint v1.18.1 (2026-09-21), wgpu 30.0.1 (2026-08-22).
 
 pert-ui requests `Backends::{VULKAN, DX12, METAL}`, `required_features: empty`,
 `Limits::default().using_resolution(adapter.limits())`, `sample_count: 1`, `Fifo` and
-`desired_maximum_frame_latency = 2` (`crates/pert-ui-wgpu/src/lib.rs:270-278, 437-438,
+`desired_maximum_frame_latency = 2` (`crates/wgpu/src/lib.rs:270-278, 437-438,
 703, 1211-1212`). GL and the browser are out of scope, which removes all `downlevel_*`
 concerns below.
 

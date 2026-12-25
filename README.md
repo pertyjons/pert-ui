@@ -25,7 +25,7 @@ Its default path brings windows, layout, text, controls, input and rendering
 together. You provide the content and data; pert-ui handles presentation, retains
 unchanged layout and drawing work, and lets an idle interface sleep.
 
-For large documents, dials and vertical faders, add [pert-ui-extras](crates/pert-ui-extras/) alongside
+For large documents, dials and vertical faders, add [pert-ui-extras](crates/extras/) alongside
 the facade. Enable its `document` feature for the [standalone text editor](examples/text-editor/).
 The base packages work independently of extras.
 
@@ -46,7 +46,7 @@ The base packages work independently of extras.
 
 **Choose pert-ui** if you want cohesive defaults, retained updates and workspace
 components in one Rust library — targeting native desktop or WebAssembly
-browsers via [`pert-ui-web`](crates/pert-ui-web/) — while keeping application
+browsers via [`pert-ui-web`](crates/web/) — while keeping application
 logic and data under your control. Try the
 [live web gallery](https://pertyjons.github.io/pert-ui/), explore the
 [manual](docs/manual.md) and [web guide](docs/web-guide.md), or browse the
@@ -105,7 +105,7 @@ use the default dark palette.
 
 ## Development
 
-Rust 1.100.0, edition 2024, is pinned in `rust-toolchain.toml` and is the declared
+Rust 1.101.0, edition 2024, is pinned in `rust-toolchain.toml` and is the declared
 minimum supported version. The workspace packages are:
 
 - `pert-ui-core`: parameter specs of every family, IDs and the synchronous edit protocol.
@@ -162,7 +162,7 @@ presets, platform accessibility and application-specific editing surfaces remain
 future work. Window and widget capture are implemented. The
 [architecture](docs/architecture.md#direction-and-limits) records proposed work;
 the [verification record](docs/verification.md) separates native evidence from
-outstanding checks. See the [public examples](crates/pert-ui/src/guide).
+outstanding checks. See the [public examples](crates/ui/src/guide).
 The doc command above uses POSIX shell syntax; in PowerShell set
 `$env:RUSTDOCFLAGS = "-D warnings"` before running `cargo doc`.
 

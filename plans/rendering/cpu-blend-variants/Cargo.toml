@@ -6,7 +6,7 @@ publish = false
 description = "Throwaway copy of pert-ui-cpu with blend-storage variants (plans/rendering/cpu-blend-variants)"
 
 [dependencies]
-pert-ui-runtime = { path = "../../../crates/pert-ui-runtime" }
+pert-ui-runtime = { path = "../../../crates/runtime" }
 thiserror = "2.0.21"
 
 [workspace]

@@ -11,7 +11,7 @@ help: the trait `pert_ui_core::family::sealed::ParameterValueSeal` is not implem
   | ^^^^^^^^^^^
   = note: only `f32`, `i64`, `bool` and `ChoiceId` are parameter values; map an application's own type onto one of them, such as an enum onto a choice
 help: the following other types implement trait `pert_ui_core::family::sealed::ParameterValueSeal`
- --> $WORKSPACE/crates/pert-ui-core/src/family.rs
+ --> $WORKSPACE/crates/core/src/family.rs
   |
   | impl sealed::ParameterValueSeal for f32 {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `f32`
@@ -25,7 +25,7 @@ help: the following other types implement trait `pert_ui_core::family::sealed::P
   | impl sealed::ParameterValueSeal for ChoiceId {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ChoiceId`
 note: required by a bound in `ParameterValue`
- --> $WORKSPACE/crates/pert-ui-core/src/family.rs
+ --> $WORKSPACE/crates/core/src/family.rs
   |
   | pub trait ParameterValue:
   |     sealed::ParameterValueSeal + Clone + PartialEq + Debug + Send + Sync + 'static
@@ -50,7 +50,7 @@ help: the trait `pert_ui_core::family::sealed::ParameterValueSeal` is not implem
   | ^^^^^^^^^^^
   = note: only `f32`, `i64`, `bool` and `ChoiceId` are parameter values; map an application's own type onto one of them, such as an enum onto a choice
 help: the following other types implement trait `pert_ui_core::family::sealed::ParameterValueSeal`
- --> $WORKSPACE/crates/pert-ui-core/src/family.rs
+ --> $WORKSPACE/crates/core/src/family.rs
   |
   | impl sealed::ParameterValueSeal for f32 {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `f32`
@@ -77,7 +77,7 @@ help: the trait `pert_ui_core::family::sealed::ParameterValueSeal` is not implem
    | ^^^^^^^^^^^
    = note: only `f32`, `i64`, `bool` and `ChoiceId` are parameter values; map an application's own type onto one of them, such as an enum onto a choice
 help: the following other types implement trait `pert_ui_core::family::sealed::ParameterValueSeal`
-  --> $WORKSPACE/crates/pert-ui-core/src/family.rs
+  --> $WORKSPACE/crates/core/src/family.rs
    |
    | impl sealed::ParameterValueSeal for f32 {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `f32`
@@ -104,7 +104,7 @@ help: the trait `pert_ui_core::family::sealed::ParameterValueSeal` is not implem
    | ^^^^^^^^^^^
    = note: only `f32`, `i64`, `bool` and `ChoiceId` are parameter values; map an application's own type onto one of them, such as an enum onto a choice
 help: the following other types implement trait `pert_ui_core::family::sealed::ParameterValueSeal`
-  --> $WORKSPACE/crates/pert-ui-core/src/family.rs
+  --> $WORKSPACE/crates/core/src/family.rs
    |
    | impl sealed::ParameterValueSeal for f32 {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `f32`

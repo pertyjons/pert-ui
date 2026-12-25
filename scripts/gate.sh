@@ -228,7 +228,7 @@ run_web() {
     local rustdocflags="-D warnings"
 
     section_start "wasm32-unknown-unknown (workspace crates + pert-ui-web + web-gallery)"
-    cargo fmt --manifest-path crates/pert-ui-web/Cargo.toml --check
+    cargo fmt --manifest-path crates/web/Cargo.toml --check
     cargo fmt --manifest-path apps/web-gallery/Cargo.toml --check
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui-runtime -p pert-ui-wgpu -- -D warnings
     cargo clippy --locked --target wasm32-unknown-unknown -p pert-ui --no-default-features --features cpu,png,svg,serde -- -D warnings
@@ -242,14 +242,14 @@ run_web() {
         -p pert-ui-example-plot-records \
         -p pert-ui-example-text-editor \
         -p pert-ui-example-tone-curve -- -D warnings
-    cargo clippy --locked --manifest-path crates/pert-ui-web/Cargo.toml --target wasm32-unknown-unknown --lib --examples -- -D warnings
-    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked --manifest-path crates/pert-ui-web/Cargo.toml --target wasm32-unknown-unknown --no-deps
+    cargo clippy --locked --manifest-path crates/web/Cargo.toml --target wasm32-unknown-unknown --lib --examples -- -D warnings
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked --manifest-path crates/web/Cargo.toml --target wasm32-unknown-unknown --no-deps
     cargo clippy --locked --manifest-path apps/web-gallery/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
     section_end
 }
 
 run_web_browser() {
-    local web="crates/pert-ui-web"
+    local web="crates/web"
     local served="$web/target/browser-checks"
 
     section_start "pert-ui-web in a browser"
@@ -258,8 +258,8 @@ run_web_browser() {
     mkdir -p "$served"
     wasm-bindgen --target web --no-typescript --out-dir "$served/pkg" --out-name app \
         "$web/target/wasm32-unknown-unknown/debug/examples/browser_checks.wasm"
-    cp "$web/tests/browser/index.html" crates/pert-ui-noto/assets/NotoSans.ttf \
-        crates/pert-ui-noto/assets/NotoSansMono.ttf "$served/"
+    cp "$web/tests/browser/index.html" crates/noto/assets/NotoSans.ttf \
+        crates/noto/assets/NotoSansMono.ttf "$served/"
     node "$web/tests/browser/run.mjs" "$served" chrome
     if command -v "${FIREFOX:-firefox}" >/dev/null 2>&1; then
         node "$web/tests/browser/run.mjs" "$served" firefox

@@ -32,14 +32,14 @@ Read the previous audit with `git show 321c58c:plans/layout-consistency.md`,
 the [gallery review](gallery-presentation.md), the
 [deferred layout decisions](../follow-ups.md#layout-and-rendering) and the
 [control geometry contract](../../docs/contracts/composition.md#control-geometry).
-Use the current [theme table](../../crates/pert-ui-runtime/src/runtime/theme.rs)
+Use the current [theme table](../../crates/runtime/src/runtime/theme.rs)
 as the source of values. Record the revision actually audited.
 
 Map each family below to its implementation, documented defaults, existing
 tests and missing evidence. Include optional controls, public custom-widget
 primitives and the layout wrappers used by examples. Start with the
-[presentation tests](../../crates/pert-ui/tests/presentation/consistency.rs),
-[layout tests](../../crates/pert-ui/tests/foundation/composite_layout.rs) and
+[presentation tests](../../crates/ui/tests/presentation/consistency.rs),
+[layout tests](../../crates/ui/tests/foundation/composite_layout.rs) and
 [structural guard](../../scripts/consistency-guard.sh). The original guard checked selected patterns in scene, runtime
 and widgets. D7 extends this to extras.
 

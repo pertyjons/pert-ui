@@ -15,6 +15,7 @@ impl core::fmt::Debug for pert_ui_wgpu::Frame
 pub fn pert_ui_wgpu::Frame::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_wgpu::Frame
 impl core::marker::StructuralPartialEq for pert_ui_wgpu::Frame
+impl core::marker::Forget for pert_ui_wgpu::Frame
 impl core::marker::Freeze for pert_ui_wgpu::Frame
 impl core::marker::Send for pert_ui_wgpu::Frame
 impl core::marker::Sync for pert_ui_wgpu::Frame
@@ -29,6 +30,7 @@ impl core::clone::Clone for pert_ui_wgpu::Notice
 pub fn pert_ui_wgpu::Notice::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_wgpu::Notice
 pub fn pert_ui_wgpu::Notice::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_wgpu::Notice
 impl core::marker::Freeze for pert_ui_wgpu::Notice
 impl core::marker::Send for pert_ui_wgpu::Notice
 impl core::marker::Sync for pert_ui_wgpu::Notice
@@ -64,6 +66,7 @@ pub fn pert_ui_wgpu::RenderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> c
 impl core::fmt::Display for pert_ui_wgpu::RenderError
 pub fn pert_ui_wgpu::RenderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_wgpu::RenderError
+impl core::marker::Forget for pert_ui_wgpu::RenderError
 impl core::marker::Freeze for pert_ui_wgpu::RenderError
 impl core::marker::Send for pert_ui_wgpu::RenderError
 impl core::marker::Sync for pert_ui_wgpu::RenderError
@@ -87,6 +90,7 @@ impl pert_ui_wgpu::Renderer
 pub fn pert_ui_wgpu::Renderer::new_surface(&self, impl core::convert::Into<wgpu::api::surface::SurfaceTarget<'static>>, pert_ui_scene::viewport::PhysicalExtent) -> core::result::Result<Self, pert_ui_wgpu::RenderError>
 impl core::fmt::Debug for pert_ui_wgpu::Renderer
 pub fn pert_ui_wgpu::Renderer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for pert_ui_wgpu::Renderer
 impl !core::marker::Freeze for pert_ui_wgpu::Renderer
 impl !core::marker::Send for pert_ui_wgpu::Renderer
 impl !core::marker::Sync for pert_ui_wgpu::Renderer

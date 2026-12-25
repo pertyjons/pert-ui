@@ -7,7 +7,7 @@ script_dir="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$script_dir/../.." && pwd)"
 cd "$script_dir"
 
-expected_bindgen="0.2.130"
+expected_bindgen="0.2.131"
 if ! command -v wasm-bindgen >/dev/null 2>&1; then
     echo "error: wasm-bindgen CLI not found on PATH." >&2
     echo "Install matching version: cargo install --locked wasm-bindgen-cli --version $expected_bindgen" >&2
@@ -60,10 +60,10 @@ cp site/index.html site/style.css "$dist_dir/"
 cp web/index.html web/style.css web/app.js "$dist_dir/gallery/"
 
 # Externalized fonts (fetched in parallel by gallery/app.js and cached separately)
-cp "$repo_root/crates/pert-ui-noto/assets/NotoSans.ttf" \
-   "$repo_root/crates/pert-ui-noto/assets/NotoSansMono.ttf" \
-   "$repo_root/crates/pert-ui-noto/assets/OFL.txt" \
-   "$repo_root/crates/pert-ui-noto/assets/OFL-NotoSansMono.txt" \
+cp "$repo_root/crates/noto/assets/NotoSans.ttf" \
+   "$repo_root/crates/noto/assets/NotoSansMono.ttf" \
+   "$repo_root/crates/noto/assets/OFL.txt" \
+   "$repo_root/crates/noto/assets/OFL-NotoSansMono.txt" \
    "$dist_dir/assets/fonts/"
 
 # Brand & screenshot assets for the landing page

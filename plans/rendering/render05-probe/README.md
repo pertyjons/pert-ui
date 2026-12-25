@@ -170,7 +170,7 @@ out, since none moved the GPU median by more than 1 %, about the A/A spread:
 ## 2026-12-08: the scene pass timed on the GPU
 
 `pert-ui-wgpu::tests::native_pass_timing_probe`
-(`crates/pert-ui-wgpu/src/tests/pass_timing_probe.rs`) rebuilds the cards workload
+(`crates/wgpu/src/tests/pass_timing_probe.rs`) rebuilds the cards workload
 from the same built-in controls and times the scene pass alone with the
 pass's begin and end timestamp queries: no encoding, submission or read-back
 is in the time. Each kind of batch is left out, and drawn alone, in passes of

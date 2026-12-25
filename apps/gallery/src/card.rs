@@ -191,7 +191,7 @@ impl Component for Beside {
 pub(crate) mod places {
     use std::{cell::RefCell, panic::Location};
     thread_local! {
-        static PLACES: RefCell<Vec<&'static Location<'static>>> = RefCell::default();
+        static PLACES: RefCell<Vec<&Location<'_>>> = RefCell::default();
     }
     pub(super) fn add(place: &'static Location<'static>) {
         PLACES.with_borrow_mut(|places| places.push(place));

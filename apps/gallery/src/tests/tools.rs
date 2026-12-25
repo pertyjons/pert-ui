@@ -7,7 +7,7 @@ use pert_ui::{DebugOverlay, ValidationCode};
 use pert_ui::{Palette, TextEditError, ThemeMode, Workspace};
 use readable::{assert_highlight_differs, assert_readable, contrast};
 
-#[path = "../../../../crates/pert-ui/tests/presentation/readable.rs"]
+#[path = "../../../../crates/ui/tests/presentation/readable.rs"]
 mod readable;
 
 #[test]

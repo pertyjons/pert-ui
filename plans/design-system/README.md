@@ -33,7 +33,7 @@ cannot alone distinguish obscured ink from a background change.
 1. **F01 — SelectableText loses ink on focus.** In the light Standard 2×
    capture the left edge cuts through Å and the right edge covers part of y.
    At 1× the 89 × 20 sample changes 75 ink pixels in each palette.
-   [Measurement and painting](../../crates/pert-ui-widgets/src/text/selectable_text.rs)
+   [Measurement and painting](../../crates/widgets/src/text/selectable_text.rs)
    use the layout size and origin zero. The two-band ring is painted last
    inside those same bounds. Reproduce with the text sample above. Require
    visible focus with intact glyphs, selection geometry and stable layout.
@@ -42,7 +42,7 @@ cannot alone distinguish obscured ink from a background change.
    and pointer entry. This reproduces a failure on selectable text. The
    original application's exact control is unknown.
 2. **F02 — Link needs a separate clearance check.**
-   [Link](../../crates/pert-ui-widgets/src/controls/link.rs) reserves FocusWidth per
+   [Link](../../crates/widgets/src/controls/link.rs) reserves FocusWidth per
    side and paints the ring before the text. The same 1× sample measures
    93 × 24 and changes four ink pixels in light and zero in dark. Check
    the inner contrast band and breadcrumb reuse. No confirmed loss of ink
@@ -55,7 +55,7 @@ cannot alone distinguish obscured ink from a background change.
    the button and label by default. Compare RegionLayout, wrapped groups
    and explicit zero gaps before considering any extra margin.
 4. **S02 — Tab content starts flush.** In
-   [Tabs::arrange](../../crates/pert-ui-widgets/src/layout/tabs.rs) the child begins
+   [Tabs::arrange](../../crates/widgets/src/layout/tabs.rs) the child begins
    at x zero and y equal to strip height. At Standard 1× the strip starts
    at y 208 and the 36-unit strip leaves 20 units for the label. The root
    column and tab text both touch the left allocation edge. Keep the
@@ -68,7 +68,7 @@ The inventory uses direct Component implementations in the checked-in
 [widget](../../api/pert-ui-widgets/), [extras](../../api/pert-ui-extras/)
 and [facade](../../api/pert-ui/) listings, including optional configurations.
 Implementation names below are modules under the corresponding crate's
-`src`. Test paths are starting points under `crates/pert-ui/tests` unless
+`src`. Test paths are starting points under `crates/ui/tests` unless
 qualified. They indicate where to extend coverage. The remaining column
 needs visual inspection even when behavior tests pass.
 
@@ -124,10 +124,10 @@ The repeated string removes differences in ascenders and descenders.
 | Row explicitly stretched to 80 units | 30 | 30 | 30 |
 
 At 125% Standard the Grid offset is 6.4. Row and Wrap stayed aligned at
-every sampled scale. [Grid](../../crates/pert-ui-widgets/src/layout/container.rs)
-gives cells the full row height. [Label](../../crates/pert-ui-widgets/src/controls.rs)
+every sampled scale. [Grid](../../crates/widgets/src/layout/container.rs)
+gives cells the full row height. [Label](../../crates/widgets/src/controls.rs)
 paints from the origin, while Button centers its contents. A stretched row
-exposes the same difference. [Form](../../crates/pert-ui-widgets/src/text/form.rs)
+exposes the same difference. [Form](../../crates/widgets/src/text/form.rs)
 top-aligns measured children by contract. A Form with labeled Field children
 is a separate case.
 
@@ -154,13 +154,13 @@ counts include antialiased edges. They do not measure lost glyph area.
   This confirms the priority of the legibility fix above.
 - **F02 Link.** The inner band touches the text at every sampled scale.
   At 75% and 125% the outer band also touches it. Link reserves FocusWidth,
-  while [Painter](../../crates/pert-ui-runtime/src/painting/shapes.rs) draws an
+  while [Painter](../../crates/runtime/src/painting/shapes.rs) draws an
   additional inner contrast band. The text is painted last. Compare a
   clearance allowance for both bands with the inline Breadcrumb, which
   uses the same link painter with more room.
 - **F03 Removable Chip.** At Compact 75% the inner band touches the label
   and close glyph, and the outer band touches the close glyph. At Standard
-  75% the inner band touches the close glyph only. [Chip](../../crates/pert-ui-widgets/src/controls/chip.rs)
+  75% the inner band touches the close glyph only. [Chip](../../crates/widgets/src/controls/chip.rs)
   draws both glyphs over the frame. Review the small pill ends at fractional
   scales before increasing height or moving its remove target.
 - Button, InlineText, Checkbox, Toggle, TextField and the active Breadcrumb
@@ -237,8 +237,8 @@ custom font, style or renderer.
 Reproduce the fixed-font Linux CPU comparison from the repository root with
 the scripts above. The viewport selector applies to the application scenes.
 The probe now fails on focus contact, movement or unequal return frames.
-The [geometry tests](../../crates/pert-ui/tests/presentation/default_layout.rs)
-and [CPU fixture](../../crates/pert-ui/tests/features/layout_reference.rs)
+The [geometry tests](../../crates/ui/tests/presentation/default_layout.rs)
+and [CPU fixture](../../crates/ui/tests/features/layout_reference.rs)
 run in workspace tests. See [visual review](../../docs/verification.md#default-layout-reference)
 for the isolated command and the baseline update policy.
 

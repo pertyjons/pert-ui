@@ -21,7 +21,7 @@ The default facade starts a native application with operating-system typography
 and a coherent dark or light theme. Normal applications need no renderer selection,
 repaint timer, executor, theme file or cache key. A custom host can use the
 runtime without native startup through the `host` module, whose
-`HostIntegration` trait holds the methods only a host calls; [`pert-ui-web`](../crates/pert-ui-web/)
+`HostIntegration` trait holds the methods only a host calls; [`pert-ui-web`](../crates/web/)
 builds an experimental WebAssembly browser host (WebGPU with automatic CPU
 fallback) on top of that contract (see [web-guide.md](web-guide.md)).
 Accessibility adapters and plugin hosting are outside the current delivery.

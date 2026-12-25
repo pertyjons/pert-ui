@@ -18,7 +18,7 @@ renderer draws it from that data:
   variant with 20 + 20 that is closer to a gallery page's command count.
 - **Polyline**: a 1.5 px stroked polyline with round joins and butt caps of 800
   and of 4096 points in an 800×400 plot, changing every frame (the signal of
-  `crates/pert-ui-wgpu/src/tests/realtime_probe.rs`).
+  `crates/wgpu/src/tests/realtime_probe.rs`).
 - **Gradient bars**: 32 meter bars whose lit part shows a 3-stop vertical
   gradient, levels changing every frame. pert-ui has no gradient: it draws one
   CPU-built `RasterImage` of the whole meter gradient (1 texel wide, one texel

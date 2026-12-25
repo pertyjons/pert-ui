@@ -7,6 +7,16 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Renamed crate directories under `crates/` without the `pert-ui-` prefix
+  (`crates/pert-ui` → `crates/ui`, `crates/pert-ui-core` → `crates/core`, etc.);
+  package names are unchanged.
+- Added `core::str::FromStr` for `ChoiceId` alongside `TryFrom<&str>`.
+- Raised the pinned toolchain and MSRV to Rust 1.101.0 (enabling
+  `trim-paths = "object"` in release profiles), updated `swash` to 0.2.11
+  (deduplicating `skrifa`/`read-fonts`), `thiserror` to 2.0.24, `trybuild` to
+  1.0.128, and the WebAssembly `wasm-bindgen` family to 0.2.131 / `js-sys` &
+  `web-sys` 0.3.108.
+
 - **Breaking:** removed the optional `pert-ui-material-icons` and
   `pert-ui-material-symbols` crates; register an icon or symbol font directly
   with `FontManager::register` and resolve glyphs via `FontManager::icon_glyph`

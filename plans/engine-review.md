@@ -13,16 +13,16 @@ Fixes need the maintainer's priorities first.
 
 Evidence: **probe** = reproduced headlessly; **read** = follows from the code;
 **platform** = also depends on OS, winit or browser behavior nobody ran.
-RT = `crates/pert-ui-runtime/src/runtime`, NAT = `crates/pert-ui/src`,
-WEB = `crates/pert-ui-web/src`, TXT = `crates/pert-ui-runtime/src/text`,
-LIVE = `crates/pert-ui-runtime/src/live_data`, SF = `crates/pert-ui-system-fonts/src`.
+RT = `crates/runtime/src/runtime`, NAT = `crates/ui/src`,
+WEB = `crates/web/src`, TXT = `crates/runtime/src/text`,
+LIVE = `crates/runtime/src/live_data`, SF = `crates/system-fonts/src`.
 
 ## Package map
 
 Dependencies are acyclic and point toward core and scene, as
 `docs/architecture.md` says. The API listings name no `winit`, `parley`,
 `swash`, `skrifa`, `fontique` or `softbuffer` path; `wgpu` appears only in
-`pert-ui-wgpu`. One stale path: `crates/pert-ui-runtime/AGENTS.md:22` names
+`pert-ui-wgpu`. One stale path: `crates/runtime/AGENTS.md:22` names
 `src/mailbox.rs`, now `src/live_data/mailbox.rs`.
 
 ## Bugs
@@ -90,7 +90,7 @@ Dependencies are acyclic and point toward core and scene, as
 - **R2** low, probe. `RT/compose.rs:879` `vector_bounds` allows one frame pixel
   of antialiasing for fills; above the raster cap a texel covers more, so a
   layer cuts the soft edge.
-- **R3** low, CPU probe, GPU read. `crates/pert-ui-wgpu/src/shaders/layer_composite.wgsl:59`
+- **R3** low, CPU probe, GPU read. `crates/wgpu/src/shaders/layer_composite.wgsl:59`
   drops texels whose stored alpha is 0 although RGB is not; the CPU keeps them.
 - **R4** low, read. `WEB/frame.rs` retries a failing paint every animation
   frame, with a console line each time and no backoff.
@@ -102,8 +102,8 @@ Dependencies are acyclic and point toward core and scene, as
 
 ### Text
 
-- **X1** high, probe. `crates/pert-ui-widgets/src/text/text_fields/editing.rs:360` and
-  `crates/pert-ui-extras/src/document/control.rs:1098`: the caret after typing is
+- **X1** high, probe. `crates/widgets/src/text/text_fields/editing.rs:360` and
+  `crates/extras/src/document/control.rs:1098`: the caret after typing is
   snapped back to a grapheme start. A character that joins its neighbours moves
   it before the whole cluster, so the next one lands in the wrong place: in
   "रसा", typing क, virama, य after र gives "रयक्सा", not "रक्यसा". A ZWJ between
@@ -121,7 +121,7 @@ Dependencies are acyclic and point toward core and scene, as
   and the catalog, and report the skipped face.
 - **X4** low, read. `TXT/shape.rs:387`: a family refused at admission ends the search
   for that character in this operation, though a smaller one could fit.
-- **X5** low, read. `crates/pert-ui-runtime/src/layout/context.rs:154` says 128
+- **X5** low, read. `crates/runtime/src/layout/context.rs:154` says 128
   preparations; the limit is 4096.
 - **X6** medium, read (Codex). `SF/lib.rs:389`: the budget is checked between
   families, not faces, so one large family exceeds the documented
@@ -146,7 +146,7 @@ Dependencies are acyclic and point toward core and scene, as
   `read_series` loses its subscription, so its source discards data on recovery.
   `flush` documents that dependencies are replaced after an error (agy), so keep
   the source active through the retry instead of changing that rule.
-- **L5** low, probe. `crates/pert-ui-runtime/src/parameter_binding.rs:903`: a refused
+- **L5** low, probe. `crates/runtime/src/parameter_binding.rs:903`: a refused
   remote commit reports `commit_sequence: None`; the local path reports it, as
   documented.
 - **L6** low, probe. `RT/application.rs:515`: an interval whose tick flushes at a later
@@ -200,8 +200,8 @@ Dependencies are acyclic and point toward core and scene, as
   damage and settlement ask different questions.
 - **S2** One layer validator and walker in `pert-ui-scene`; packing and budgets stay
   per renderer. Span rounding, balance, depth and
-  skip rules exist in both `crates/pert-ui-wgpu/src/layers.rs` and
-  `crates/pert-ui-cpu/src/prepare.rs`/`renderer.rs`.
+  skip rules exist in both `crates/wgpu/src/layers.rs` and
+  `crates/cpu/src/prepare.rs`/`renderer.rs`.
 - **S3** One helper per cancelled recipient, not one sequence: the sites differ by
   contract. "Clear focus, lose context, mark cancelled, call
   `cancel_input`" is written out in about eight places with small differences.
@@ -221,7 +221,7 @@ Dependencies are acyclic and point toward core and scene, as
 - **S11** Anchored-surface placement is inline in `RT/tree.rs`
   `arrange_with_shadow_clip`; only help uses a function in `surfaces.rs`.
 - **S12** Merged rustdoc in
-  `crates/pert-ui-scene/src/shapes/prepare.rs:229` and `shapes/shadow.rs`.
+  `crates/scene/src/shapes/prepare.rs:229` and `shapes/shadow.rs`.
 - **S13** One rule for "is this modal still active", used by admission, input and
   command queries. Fixes W2 and W3.
 - **S14** One helper that runs an operation in a node's window and restores the
@@ -515,7 +515,7 @@ identical to 0.3.202, except the page that shows timings.
 
 A read-only pass over 0.3.203: the public API listings, the documented policies, gallery
 pages in the built-in themes, and a temporary view of the common controls at rest, focused,
-read-only, disabled and stretched, in dark and light. `WG` is `crates/pert-ui-widgets/src`.
+read-only, disabled and stretched, in dark and light. `WG` is `crates/widgets/src`.
 
 What is consistent: control heights, the rounded focus ring, disabled text, permission
 builders, `on_change`, binding constructors and the panel frame of popups.
