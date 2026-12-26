@@ -75,6 +75,12 @@ on the current `SliderRange` before writing the pair once.
 Compare **Level & trace** in the gallery. `pert_ui_extras::Gauge` reads
 the latest sample in a drain. `LevelMeter` retains the peak. Set
 `quiet_after` on a gauge to mute a pointer after an interval without samples.
+`GaugeStyle::Dial` turns the scale into a half circle with needles. Color a
+meter by zone with `bands` and divide it with `segments`. `Trace::line_width`
+and `Trace::fill` draw a smooth line and an area at a higher cost per window.
+A `ScaleGradient` colors all three by value. `LevelMeter::fall` and
+`Gauge::glide` move smoothly to a new reading and follow the motion
+preference. `Gauge::readout` writes the value and the ends of the scale.
 
 ## Guide chapters
 
@@ -190,11 +196,16 @@ receives local input only. Moving a shared cursor does not echo through
 the other panels.
 
 Use `PlotAxisStyle` with `x_style` and `y_style` to format ticks, add titles,
-reserve space or suppress repeated labels and grid lines. Point marks
+reserve space or suppress repeated labels and grid lines. Each side keeps a
+fixed gutter, so stacked plots stay aligned. `Plot::fit_gutters(true)` reserves
+only what is shown, for a small plot, and `Plot::readout(false)` hides the
+cursor's values. With labels, titles, legend and readout off the data covers
+the whole plot. Point marks
 alternate circles and squares unless overridden by `PlotStyle::marker`.
 The legend appears for multiple layers by default. Override with `legend`.
 Tab through entries, including those beyond the visible strip, and press
 Space to toggle a layer. Shift+Tab moves back toward the plot.
+Inspection of a plot lists its series with a bounded selection of exact samples.
 
 Draw layers in the order supplied to `Plot`. A `band` takes runs of
 (x, low, high), an `area` takes a baseline and runs of (x, y), and `bars`

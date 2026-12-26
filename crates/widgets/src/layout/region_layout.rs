@@ -44,6 +44,9 @@ pub struct RegionLayout {
     edges: PerEdge<Option<Element>>,
     center: Option<Element>,
     fixed_viewport: bool,
+    /// Whether the center and everything built around it lets the pointer and
+    /// the drawing below through.
+    center_pass_through: bool,
     fixed: PerEdge<Option<Length>>,
     /// Per-edge resize permission; `None` leaves the divider locked.
     resize: PerEdge<Option<Permission>>,
@@ -178,6 +181,56 @@ impl RegionLayout {
         self.center = Some(content);
         self
     }
+    /// Lets the pointer and whatever is drawn below the layout through its
+    /// center. The default is `false`: the center paints the Surface role and
+    /// claims the pointer.
+    ///
+    /// With `true` the center has no background, and neither it nor the layout
+    /// around it claims a point. The edges keep their background and claim, and
+    /// so do the dividers, locked ones too. The layout's own element needs no
+    /// [`Element::with_pass_through`]. Without a center, this applies to the
+    /// space no edge covers.
+    ///
+    /// The center's content decides for itself: mark the parts of it that let
+    /// the pointer through. An unmarked child claims its own bounds, and so does
+    /// a scroll bar. For a center that shows what is below but claims the
+    /// pointer, place an unmarked `Container` in it. An owner around the layout,
+    /// such as [`ToastHost`], needs its own mark.
+    ///
+    /// Use [`Self::fixed`] as well for a scene behind the interface. Otherwise a
+    /// window too small for the regions scrolls the edges over the scene.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{
+    ///     Button, Element, FontData, FontSource, Label, Point, RegionLayout, Runtime, Viewport,
+    ///     host::HostIntegration,
+    /// };
+    /// use std::time::Duration;
+    /// let layout = RegionLayout::new()
+    ///     .fixed()
+    ///     .top(Element::new("tools", Button::new("Select", |_| Ok(()))))
+    ///     .left(Element::new("sidebar", Label::new("Layers")))
+    ///     .left_resizable(true)
+    ///     .center(Element::spacer("scene").with_pass_through(true))
+    ///     .center_pass_through(true);
+    /// let mut ui = Runtime::with_fonts(FontSource::fixed(
+    ///     FontData::from_static(pert_ui_noto::SANS),
+    ///     FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// )?);
+    /// ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("shell", layout))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// // The host keeps what the interface does not claim, such as a click in
+    /// // the scene drawn below it.
+    /// assert!(!ui.pointer_hits_ui(Point::new(500.0, 400.0)?));
+    /// assert!(ui.pointer_hits_ui(Point::new(5.0, 5.0)?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn center_pass_through(mut self, pass_through: bool) -> Self {
+        self.center_pass_through = pass_through;
+        self
+    }
     /// Supplies the top edge's resize permission. An edge without one keeps a
     /// locked divider. Repeated calls combine and the stricter wins
     /// ([`Permission::and`]), as does [`Self::resizable`] for the whole layout.
@@ -276,6 +329,7 @@ impl Component for RegionLayout {
             edges: _,
             center: _,
             fixed_viewport,
+            center_pass_through,
             fixed,
             resize,
             all,
@@ -288,23 +342,33 @@ impl Component for RegionLayout {
         // dividers, which reconcile and invalidate themselves; these copies
         // only keep this description current.
         self.fixed_viewport = fixed_viewport;
+        self.center_pass_through = center_pass_through;
         self.fixed = fixed;
         self.resize = resize;
         self.all = all;
         None
     }
     fn take_children(&mut self) -> Vec<Element> {
-        fn region(key: &str, content: Element, minimum: Size, axes: ScrollAxes) -> Element {
-            Element::new(
-                key,
-                Container::new(
-                    Element::new("viewport", ScrollArea::new(content).axes(axes)).part("viewport"),
-                )
-                .size_limits(SizeLimits::at_least(minimum))
-                .background_role(ColorRole::Surface),
-            )
-            .slot(key)
+        /// `open` leaves out the background and lets the pointer through.
+        fn region(
+            key: &str,
+            content: Element,
+            minimum: Size,
+            axes: ScrollAxes,
+            open: bool,
+        ) -> Element {
+            let viewport = Element::new("viewport", ScrollArea::new(content).axes(axes))
+                .part("viewport")
+                .with_pass_through(open);
+            let region = Container::new(viewport).size_limits(SizeLimits::at_least(minimum));
+            let region = if open {
+                region
+            } else {
+                region.background_role(ColorRole::Surface)
+            };
+            Element::new(key, region).slot(key).with_pass_through(open)
         }
+        let open = self.center_pass_through;
         let axes = if self.fixed_viewport {
             ScrollAxes::None
         } else {
@@ -313,13 +377,13 @@ impl Component for RegionLayout {
         let mut body = self
             .center
             .take()
-            .map(|content| region("center", content, Size::from([64, 64]), axes));
+            .map(|content| region("center", content, Size::from([64, 64]), axes, open));
         let mut lone_edge = None;
         for edge in Edge::WRAPPING {
             let Some(content) = self.edges.get_mut(edge).take() else {
                 continue;
             };
-            let edge_region = region(edge.name(), content, edge.minimum(), axes);
+            let edge_region = region(edge.name(), content, edge.minimum(), axes, false);
             let Some(previous) = body.take() else {
                 body = Some(edge_region);
                 lone_edge = Some(edge);
@@ -345,6 +409,7 @@ impl Component for RegionLayout {
                     },
                 )
                 .structural()
+                .with_pass_through(open)
             } else {
                 previous
             };
@@ -384,7 +449,8 @@ impl Component for RegionLayout {
             };
             body = Some(
                 Element::new(format!("split-{}", edge.name()), split)
-                    .part(format!("{}-divider", edge.name())),
+                    .part(format!("{}-divider", edge.name()))
+                    .with_pass_through(open),
             );
         }
         if let Some(edge) = lone_edge {
@@ -397,7 +463,8 @@ impl Component for RegionLayout {
                         extent: *self.fixed.get(edge),
                     },
                 )
-                .structural(),
+                .structural()
+                .with_pass_through(open),
             );
         }
         vec![
@@ -407,15 +474,23 @@ impl Component for RegionLayout {
                     Element::new(
                         "regions",
                         View::new(body.unwrap_or_else(|| {
-                            Element::new("empty", Container::default()).structural()
+                            Element::new("empty", Container::default())
+                                .structural()
+                                .with_pass_through(open)
                         })),
                     )
-                    .structural(),
+                    .structural()
+                    .with_pass_through(open),
                 )
                 .axes(axes),
             )
-            .part("shell"),
+            .part("shell")
+            .with_pass_through(open),
         ]
+    }
+    /// Its children cover it, so an open center is all that is left to hit.
+    fn hit_test(&self, _: Point) -> bool {
+        !self.center_pass_through
     }
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())

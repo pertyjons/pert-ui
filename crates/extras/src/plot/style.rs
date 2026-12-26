@@ -140,7 +140,8 @@ pub enum PlotMarker {
 }
 
 /// Presentation of one axis. Grid lines and numeric tick labels are visible
-/// by default. Titles are empty and gutters reserve 52 logical pixels.
+/// by default. Titles are empty and gutters reserve 52 logical pixels, or only
+/// what is shown with [`Plot::fit_gutters`](super::Plot::fit_gutters).
 /// Labels that do not fit are omitted. Presentation never changes data units.
 ///
 /// ```
@@ -165,7 +166,7 @@ impl std::fmt::Debug for PlotAxisStyle {
             .field("title", &self.title)
             .field("ticks", &!self.hide_ticks)
             .field("grid", &!self.hide_grid)
-            .field("gutter", &self.margin())
+            .field("fixed_gutter", &self.margin())
             .field("custom_format", &self.formatter.is_some())
             .finish()
     }
@@ -197,6 +198,13 @@ impl PlotAxisStyle {
         self.formatter = Some(Box::new(format));
         self
     }
+    /// The fitted gutter, with `ticks` pixels for tick labels if shown.
+    pub(super) fn fitted(&self, ticks: f32) -> f32 {
+        self.extra.get()
+            + if self.title.is_empty() { 0. } else { 24. }
+            + if self.hide_ticks { 0. } else { ticks }
+    }
+    /// The gutter of a plot that does not fit its gutters.
     pub(super) fn margin(&self) -> f32 {
         self.extra.get() + if self.title.is_empty() { 52. } else { 76. }
     }

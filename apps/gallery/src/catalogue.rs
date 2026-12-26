@@ -518,7 +518,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Level & trace",
                 purpose: "Show levels and signals that change many times a second.",
                 components: "LevelMeter Trace Gauge Plot",
-                help: "Start the producer. Compare the latest samples on the gauge with the held peak on the meter. Scroll to Linked measurements to compare the same time across plots and inspect a logarithmic frequency response.",
+                help: "Start the producer and see one waveform drawn in several ways. Compare the latest samples on the gauges with the held peak on the meter. Scroll to Linked measurements to compare the same time across plots and inspect a logarithmic frequency response.",
             },
         ],
     },

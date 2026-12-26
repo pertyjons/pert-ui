@@ -526,6 +526,9 @@ impl ToastController {
 /// assert_eq!(driver.semantics(&stack)?.items.len(), 1);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
+///
+/// Mark the host's own element with [`Element::with_pass_through`] to let the
+/// pointer through where its content does. Toasts still claim the pointer.
 #[must_use]
 pub struct ToastHost {
     queue: ToastController,
@@ -580,16 +583,13 @@ impl ToastHost {
 /// The key of the part that shows a host's toasts.
 const TOAST_STACK_KEY: &str = "toasts";
 
-fn content_wrapper(content: Element) -> Container {
-    Container::new(content)
-}
 impl Component for ToastHost {
     fn take_children(&mut self) -> Vec<Element> {
         let Some(content) = self.content.take() else {
             return Vec::new();
         };
         vec![
-            Element::new("content", content_wrapper(content)).structural(),
+            crate::shared::surface::owned_content("content", content),
             Element::new(
                 TOAST_STACK_KEY,
                 ToastStack {

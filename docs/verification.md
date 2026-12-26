@@ -789,6 +789,31 @@ The whole run peaked at 50 MiB resident. A headless gallery screenshot of the
 40 MiB. This is a reference interpreter for offline rendering and captures; no
 interactive frame budget is claimed.
 
+`cargo run --release -p pert-ui-extras --features plot --example live_cost`
+renders live widgets of 888×192 with a new window of 512 samples on every
+frame, less the same frame without them. On Fedora 45 with a Core i9-12900,
+2026-12-26, version 0.3.219, pinned to one core, two runs of 61 frames gave
+these medians, the higher of the two. Other builds were running on the machine.
+
+| Widget | Scale 1 | Scale 2 |
+|---|---:|---:|
+| `Trace` | 0.03 ms | 0.04 ms |
+| with a gradient | 0.5 ms | 0.8 ms |
+| with a line | 0.4 ms | 0.9 ms |
+| with a line and a fill | 5.0 ms | 21 ms |
+| with a line, a fill and a gradient | 6.1 ms | 22 ms |
+| `Gauge` as a dial | 0.3 ms | 1.3 ms |
+| as a dial with a gradient | 1.6 ms | 7.1 ms |
+
+A fill's cost follows its area in physical pixels. Recording took at most
+0.14 ms. The GPU renderer has not been measured with these.
+
+The same example inspects a `Plot` of eight series. With 100 000 samples each
+the first inspection of new data takes 2.1 ms and a repeated one 0.02 ms,
+against 0.008 and 0.005 ms with two samples each. A content search, which
+inspects components too, takes 0.02 against 0.005 ms, and an update that moves
+the cursor 0.004 against 0.001 ms.
+
 ### Desktop build configurations
 
 On 2026-10-18 a small notes application (menu bar, list, text editor, a

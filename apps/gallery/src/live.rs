@@ -7,6 +7,7 @@
 //!
 //! The thread publishes only while a Run toggle of one of the two pages is on
 //! and is parked otherwise, so a gallery whose pages are stopped wakes nothing.
+mod looks;
 use crate::card::frame;
 use pert_ui::component::*;
 #[cfg(any(test, feature = "native"))]
@@ -15,6 +16,7 @@ use pert_ui::live::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 use pert_ui::{Gradient, ProfileOperation, ProfileSnapshot};
+use pert_ui_extras::{Gauge, GaugeStyle};
 #[cfg(feature = "native")]
 use std::io::Write;
 #[cfg(not(target_arch = "wasm32"))]
@@ -25,6 +27,7 @@ use std::thread::{JoinHandle, Thread};
 use std::time::Instant;
 use std::{
     cell::RefCell,
+    num::NonZeroU16,
     rc::Rc,
     sync::{
         Arc,
@@ -33,6 +36,7 @@ use std::{
     time::Duration,
 };
 
+const TWO: NonZeroU16 = NonZeroU16::new(2).unwrap();
 const CONTROL_COUNT: usize = 1_000;
 /// Items the trace shows, and the items one published level covers.
 const SAMPLE_COUNT: usize = 512;
@@ -318,6 +322,13 @@ impl Producer {
     }
 }
 
+/// One decimal with a sign of its own width, so the text keeps still.
+fn signed(value: f32) -> String {
+    // Adding zero turns a negative zero into a positive one.
+    let tenths = (value * 10.).round() / 10. + 0.;
+    format!("{tenths:+.1}").replace('-', "−")
+}
+
 /// The outcomes after which an endpoint accepts nothing more.
 fn terminal(outcome: PublishOutcome) -> Option<PublishOutcome> {
     matches!(outcome, PublishOutcome::Closed | PublishOutcome::Exhausted).then_some(outcome)
@@ -474,66 +485,127 @@ impl Workload {
         let running = self.widgets_running.read_only();
         let signal = ParameterSpec::new("Synthetic waveform", -1.0, 1.0, 0.0)?;
         let level = ParameterSpec::new("Synthetic level", 0.0, 1.0, 0.0)?;
+        let zones = [
+            (level.normalize(&0.6)?, ColorRole::Warning),
+            (level.normalize(&0.8)?, ColorRole::Error),
+        ];
+        let failure = |error| RuntimeError::from(pert_ui::ApplicationError::new(error));
+        let heat = ScaleGradient::new([
+            (NormalizedValue::MIN, ColorRole::Success),
+            (level.normalize(&0.45)?, ColorRole::Success),
+            (level.normalize(&0.7)?, ColorRole::Warning),
+            (level.normalize(&0.9)?, ColorRole::Error),
+        ])
+        .map_err(failure)?;
+        let tide = ScaleGradient::new([
+            (NormalizedValue::MIN, ColorRole::Secondary),
+            (signal.normalize(&0.)?, ColorRole::Primary),
+            (NormalizedValue::MAX, ColorRole::Success),
+        ])
+        .map_err(failure)?;
+        let dial = |key: &str, title: &str, gauge: Gauge| {
+            Column::new([
+                Label::new(title).style(TextStyle::Caption).key("title"),
+                Container::new(gauge.style(GaugeStyle::Dial).key("gauge"))
+                    .preferred_size(Size::from([280, 170]))
+                    .key("face"),
+            ])
+            .align(Align::Stretch)
+            .key(key)
+        };
+        let run = [
+            Element::new(
+                "looks-help",
+                Label::new(
+                    "A producer thread writes a waveform. One component of the application's own reads it and draws the same readings in three ways, with a fixed palette or the theme's.",
+                ),
+            ),
+            Element::new(
+                "widgets-state",
+                Label::new(running.map(|&running| {
+                    if running {
+                        "Running: every view follows the same readings."
+                    } else {
+                        "Stopped: the producer waits and nothing is read. Turn on Run to start."
+                    }
+                    .to_owned()
+                })?)
+                .color_role(ColorRole::Muted),
+            ),
+            self.gate(
+                Page::Widgets,
+                Element::new(
+                    "widgets-run",
+                    Toggle::new(self.widgets_running.clone(), "Run"),
+                ),
+            ),
+        ];
         Ok(Element::new(
             "live-widgets-page",
             ScrollArea::new(Container::new(Element::new(
                 "live-widgets",
-                Column::new([frame("widgets-example", "Latest readings and peaks", [Element::new(
+                Column::new([looks::looks(run, &self.trace, &running)?, frame("widgets-example", "Latest readings and peaks", [Element::new(
                         "widgets-help",
                         Label::new(
-                            "A producer thread writes a waveform and its level. The library's Trace draws the recent waveform and both LevelMeters the level, each scaled by a ParameterSpec, so no unit is assumed. Stopped, nothing is read: the plots are empty before the first run and keep their last reading after one.",
-                        ),
-                    ), Element::new(
-                        "widgets-state",
-                        Label::new(running.map(|&running| {
-                            if running {
-                                "Running: compare the latest sample with the peak of each batch."
-                            } else {
-                                "Stopped: the producer waits and the plots hold still. Turn on Run to read."
-                            }
-                            .to_owned()
-                        })?)
-                        .color_role(ColorRole::Muted),
-                    ), self.gate(
-                        Page::Widgets,
-                        Element::new(
-                            "widgets-run",
-                            Toggle::new(self.widgets_running.clone(), "Run"),
+                            "The library's own Trace, LevelMeter and Gauge show the same waveform and its level. Each takes its scale from a ParameterSpec, so no unit is assumed, and each keeps its last reading when stopped.",
                         ),
                     ), Element::new(
                         "widgets-row-title",
-                        Label::new("Trace of the waveform, with a vertical LevelMeter of its level")
+                        Label::new("A Trace and a LevelMeter with gradients that follow the value")
                             .style(TextStyle::Caption),
-                    ), ScrollArea::new(Element::new(
+                    ), Element::new(
                         "widgets-row",
                         Row::new([
                             Element::new("widgets-scope", PlotBackground::Themed).children([Element::new(
                                 "widgets-trace",
                                 Trace::new(self.trace.clone(), signal.clone())
+                                    .gradient(tide)
+                                    .line_width(Length::from(3))
+                                    .fill(signal.normalize(&0.)?)
                                     .running_signal(running.clone()),
-                            )]),
+                            )]).with_grow(1),
                             Element::new(
                                 "widgets-meter-vertical",
                                 LevelMeter::new(self.level.clone(), level.clone())
                                     .orientation(Orientation::Vertical)
-                                    .color_role(ColorRole::Secondary)
+                                    .gradient(heat.clone())
+                                    .thickness(Length::from(28))
                                     .running_signal(running.clone()),
                             ),
                         ])
                         .gap(MetricRole::SectionGap),
-                    )).axes(ScrollAxes::Horizontal).key("widgets-scroll").structural(), Element::new(
+                    ), Element::new(
                         "widgets-meter-title",
-                        Label::new("A LevelMeter that holds its peak for one second")
+                        Label::new("A LevelMeter in segments and zones. It falls slowly and holds its peak for one second.")
                             .style(TextStyle::Caption),
                     ), Element::new(
                         "widgets-meter",
-                        LevelMeter::new(self.level.clone(), level)
+                        LevelMeter::new(self.level.clone(), level.clone())
+                            .color_role(ColorRole::Success)
+                            .bands(zones)
+                            .segments(NonZeroU16::new(48))
+                            .thickness(Length::from(20))
+                            .fall(Duration::from_secs(6))
                             .peak_hold(Duration::from_secs(1))
                             .running_signal(running.clone()),
+                    ), Element::new(
+                        "widgets-dials",
+                        Grid::equal(TWO, Length::from(140), [
+                            dial("level-dial", "Level on a Gauge with a gliding needle", Gauge::new(self.level.clone(), level.clone())
+                                .gradient(heat)
+                                .glide(Duration::from_millis(250))
+                                .readout(|value| format!("{:.0} %", value * 100.))
+                                .running_signal(running.clone())),
+                            dial("wave-dial", "Latest sample in bands, with zero at the top", Gauge::new(self.trace.clone(), signal.clone())
+                                .bands([(NormalizedValue::MIN, ColorRole::Secondary), (signal.normalize(&0.)?, ColorRole::Primary)])
+                                .markers([signal.normalize(&-0.5)?, signal.normalize(&0.)?, signal.normalize(&0.5)?])
+                                .readout(signed)
+                                .running_signal(running.clone())),
+                        ])?.align(Align::Start),
                     ), Element::new("widgets-gauge-title",
-                        Label::new("Waveform above (−1 to 1). Level below (0 to 1) uses the right half. The center tick marks zero.").style(TextStyle::Caption),
+                        Label::new("The same Gauge on a line. Waveform above (−1 to 1). Level below (0 to 1) uses the right half. The center tick marks zero.").style(TextStyle::Caption),
                     ), Element::new("widgets-gauge",
-                        pert_ui_extras::Gauge::new(self.trace.clone(), signal.clone())
+                        Gauge::new(self.trace.clone(), signal.clone())
                             .bands([(signal.normalize(&-1.)?,ColorRole::Error),(signal.normalize(&-0.8)?,ColorRole::Outline),(signal.normalize(&0.8)?,ColorRole::Error)])
                             .markers([signal.normalize(&0.)?]).secondary(self.level.clone())
                             .quiet_after(Duration::from_secs(1)).running_signal(running),
@@ -656,7 +728,10 @@ impl Component for PlotBackground {
         Ok(())
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::from([480, 120]))
+        Ok(Size::from(match self {
+            Self::Themed => [480, 192],
+            Self::Instrument => [480, 120],
+        }))
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let (face, violet, cyan, mint) = scope_colors();
@@ -667,9 +742,9 @@ impl Component for PlotBackground {
         }
         let (grid, center) = match self {
             Self::Themed => {
-                painter.fill_rect(Rect::from_size(size), painter.color(ColorRole::Surface));
+                painter.fill_rect(Rect::from_size(size), painter.color(ColorRole::Background));
                 let outline = painter.color(ColorRole::Outline);
-                (outline, outline)
+                (outline.with_alpha(0.22)?, outline.with_alpha(0.6)?)
             }
             Self::Instrument => {
                 // A small fixed ramp avoids shading the entire plot pixel by pixel
@@ -700,6 +775,9 @@ impl Component for PlotBackground {
             painter.fill_line(Rect::new(0., h * line as f32 / 4., w, 1.)?, ink);
         }
         if matches!(self, Self::Themed) {
+            // The signal at rest, which also shows before the first reading.
+            let rest = Rect::new(0., h / 2. - 1., w, 2.)?;
+            painter.fill_rect(rest, painter.color(ColorRole::Primary).with_alpha(0.5)?);
             return Ok(());
         }
         // A soft inset shadow only covers the edges.
@@ -1071,32 +1149,101 @@ pub(super) fn benchmark() -> Result<(), Box<dyn std::error::Error>> {
 
 fn linked_plots(ui: &Runtime) -> Result<Element, RuntimeError> {
     use pert_ui_extras::plot::*;
-    let failure = |error| RuntimeError::from(pert_ui::ApplicationError::new(error));
+    fn failure(error: impl std::error::Error + Send + Sync + 'static) -> RuntimeError {
+        pert_ui::ApplicationError::new(error).into()
+    }
     Ok(frame("plots", "Linked measurements", {
         let id = PlotSeriesId::new;
         let time = PlotLink::new(ui, PlotAxis::linear(0., 8.)?);
-        let a = PlotSeries::line(id(), [(0., 2.), (2., 6.), (4., 4.), (6., 7.), (8., 3.)])
-            .map_err(failure)?
-            .label("North")
-            .annotate(
-                PlotAnnotation::at(6., 7.)
-                    .map_err(failure)?
-                    .label("High")
-                    .value("7 °C"),
-            )
-            .map_err(failure)?;
-        let b = PlotSeries::line_runs(
-            id(),
+        let color = Color::from_srgb8;
+        // The color follows the value: cold at the bottom, warm at the top.
+        let warmth = Gradient::linear(
+            Point::default(),
+            Point::new(0., 1.)?,
             [
-                vec![(0., 5.), (1., 4.), (3., 7.)],
-                vec![(5., 2.), (7., 4.), (8., 5.)],
+                (0.2, color(255, 112, 82, 255)),
+                (0.5, color(255, 200, 87, 255)),
+                (0.85, color(76, 154, 255, 255)),
             ],
         )
+        .map_err(failure)?;
+        let north = [
+            2., 2.6, 3.7, 5., 6., 6.3, 5.8, 4.8, 4., 3.9, 4.6, 5.9, 7., 6.9, 5.8, 4.3, 3.,
+        ];
+        let half_hours = |i: usize| i as f64 / 2.;
+        let a = PlotSeries::line(
+            id(),
+            north.iter().enumerate().map(|(i, &y)| (half_hours(i), y)),
+        )
         .map_err(failure)?
-        .label("South")
-        .style(PlotStyle::default().role(ColorRole::Success));
+        .label("North")
+        .style(
+            PlotStyle::default()
+                .gradient(warmth)
+                .map_err(failure)?
+                .width(Length::from(4)),
+        )
+        .annotate(
+            PlotAnnotation::at(6., 7.)
+                .map_err(failure)?
+                .label("High")
+                .value("7 °C")
+                .background(color(255, 112, 82, 255))
+                .foreground(color(43, 14, 9, 255)),
+        )
+        .map_err(failure)?;
+        let teal = color(32, 178, 150, 255);
+        let mist = Gradient::linear(
+            Point::default(),
+            Point::new(0., 1.)?,
+            [
+                (0.3, teal.with_alpha(0.95).map_err(failure)?),
+                (0.86, teal.with_alpha(0.12).map_err(failure)?),
+            ],
+        )
+        .map_err(failure)?;
+        // A gap in the readings stays a gap, in an area as in a line.
+        let south = [
+            vec![
+                (0., 5.),
+                (0.5, 4.3),
+                (1., 4.),
+                (1.5, 4.4),
+                (2., 5.4),
+                (2.5, 6.5),
+                (3., 7.),
+            ],
+            vec![
+                (5., 2.),
+                (5.5, 2.3),
+                (6., 3.),
+                (6.5, 3.7),
+                (7., 4.),
+                (7.5, 4.4),
+                (8., 5.),
+            ],
+        ];
+        let filled = PlotSeries::area(id(), 0., south.clone())
+            .map_err(failure)?
+            .label("South")
+            .style(PlotStyle::default().gradient(mist).map_err(failure)?);
+        let b = PlotSeries::line_runs(id(), south)
+            .map_err(failure)?
+            .label("South")
+            .style(PlotStyle::default().paint(teal));
         let level = PlotAxis::linear(0., 10.)?;
         let frequency = PlotAxis::log(10., 10000.)?;
+        let violet = color(156, 108, 255, 255);
+        let rose = color(255, 105, 160, 255);
+        let plum = Gradient::linear(
+            Point::default(),
+            Point::new(1., 0.)?,
+            [
+                (0., violet.with_alpha(0.4).map_err(failure)?),
+                (1., rose.with_alpha(0.4).map_err(failure)?),
+            ],
+        )
+        .map_err(failure)?;
         let band = PlotSeries::band(
             id(),
             [[
@@ -1108,10 +1255,11 @@ fn linked_plots(ui: &Runtime) -> Result<Element, RuntimeError> {
         )
         .map_err(failure)?
         .label("Range")
-        .style(PlotStyle::default().paint(Color::from_srgb8(37, 148, 222, 72)));
+        .style(PlotStyle::default().gradient(plum).map_err(failure)?);
         let response = PlotSeries::line(id(), [(10., 2.), (100., 6.), (1000., 5.), (10000., 2.)])
             .map_err(failure)?
             .label("Response")
+            .style(PlotStyle::default().paint(rose).width(Length::from(3)))
             .annotate(
                 PlotAnnotation::at(1000., 5.)
                     .map_err(failure)?
@@ -1119,13 +1267,22 @@ fn linked_plots(ui: &Runtime) -> Result<Element, RuntimeError> {
                     .value("5 dB"),
             )
             .map_err(failure)?;
+        let lines = |visible| PlotAxisStyle::default().grid(visible);
+        let small = Plot::new(PlotAxis::linear(0., 8.)?, level, [a.clone()])
+            .map_err(failure)?
+            .x_style(PlotAxisStyle::default().format(|hour| format!("{hour} h")))
+            .y_style(PlotAxisStyle::default().ticks(false).grid(false))
+            .readout(false)
+            .fit_gutters(true);
         [
             Label::new("Click a point to compare readings. Drag to pan, pinch or use Ctrl/Cmd and the wheel to zoom. Home resets the view.").key("instructions"),
-            Plot::new(&time,level,[a.clone()]).map_err(failure)?.legend(true).key("north").with_label("North temperature"),
-            Plot::new(&time,PlotAxis::linear(-2.,12.)?,[b.clone()]).map_err(failure)?.legend(true).key("south").with_label("South temperature"),
+            Plot::new(&time,level,[a.clone()]).map_err(failure)?.legend(true).x_style(lines(false)).key("north").with_label("North temperature"),
+            Plot::new(&time,PlotAxis::linear(-2.,12.)?,[filled]).map_err(failure)?.legend(true).x_style(lines(false)).y_style(lines(false)).key("south").with_label("South temperature"),
             Plot::new(&time,level,[a,b]).map_err(failure)?.key("comparison").with_label("Temperature comparison"),
             Label::new("Frequency in Hz on a logarithmic axis").key("frequency-label"),
-            Plot::new(frequency,level,[band,response,PlotSeries::horizontal(id(),3.).map_err(failure)?.label("Target")]).map_err(failure)?.key("frequency").with_label("Frequency response"),
+            Plot::new(frequency,level,[band,response,PlotSeries::horizontal(id(),3.).map_err(failure)?.label("Target").style(PlotStyle::default().role(ColorRole::Muted).width(Length::from(1)))]).map_err(failure)?.key("frequency").with_label("Frequency response"),
+            Label::new("The same curve in a small space, with room only for its time labels").key("small-label"),
+            Container::new(small.key("small").with_label("Temperature over time")).preferred_size(Size::from([280, 90])).key("small-frame"),
         ]
     }))
 }

@@ -200,6 +200,10 @@ struct Drag {
 /// resize first, restoring its original preference; the rest of the pointer
 /// press is then ignored until release. [`Self::on_resize`] reports committed
 /// preferences to the application.
+///
+/// The divider always claims the pointer, also while locked, when the split's
+/// own element lets it through ([`Element::with_pass_through`]). A split that is
+/// marked so takes part in hit testing with its divider and its children only.
 #[must_use]
 pub struct SplitPane {
     children: Vec<Element>,
@@ -618,7 +622,12 @@ impl Component for SplitPane {
             CursorIcon::ResizeVertical
         })
     }
-
+    /// The divider lies between the clipped children, so none loses a hit to it.
+    fn hit_test_foreground(&self, point: Point) -> bool {
+        self.geometry
+            .get()
+            .is_some_and(|geometry| geometry.divider.contains(point))
+    }
     fn clips_children(&self) -> bool {
         false
     }

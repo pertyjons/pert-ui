@@ -459,7 +459,13 @@ the facade's `host` page carries a complete host loop. A host takes on what
   `Element::with_pass_through(true)` so body hit testing skips them while
   children and foreground controls stay hit-tested independently (changing
   pass-through on redescription refreshes hover for a stationary pointer on the
-  next flush without forcing layout). Use `HostIntegration::dispatch_pointer`
+  next flush without forcing layout). Owners of an overlay, such as `ToastHost`,
+  `Dialog`, `Popover`, `Tooltip` and `ContextMenu`, claim nothing for the wrappers
+  they build around their content: mark each owner as well as the content, but
+  not interactive controls, which would lose their own hit. An unmarked owner
+  claims the whole area. `RegionLayout::center_pass_through` opens the center of
+  a region layout without a mark on the layout itself; its edges and dividers
+  still claim. Use `HostIntegration::dispatch_pointer`
   instead of inferring ownership from `InputOutcome`: `claimed_by_ui` stays
   `true` for visible non-pass-through panels whose component returned `Ignored`,
   for outside presses that dismiss popovers or hit modals and their matching

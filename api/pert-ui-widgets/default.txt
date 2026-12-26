@@ -398,11 +398,16 @@ pub mod pert_ui_widgets::live
 pub use pert_ui_widgets::live::<<pert_ui_runtime::live::*>>
 pub struct pert_ui_widgets::live::LevelMeter
 impl pert_ui_widgets::LevelMeter
+pub fn pert_ui_widgets::LevelMeter::bands(self, impl core::iter::traits::collect::IntoIterator<Item = (pert_ui_core::normalized::NormalizedValue, pert_ui_runtime::theme::palette::ColorRole)>) -> Self
 pub fn pert_ui_widgets::LevelMeter::color_role(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
+pub fn pert_ui_widgets::LevelMeter::fall(self, core::time::Duration) -> Self
+pub fn pert_ui_widgets::LevelMeter::gradient(self, impl core::convert::Into<core::option::Option<pert_ui_widgets::ScaleGradient>>) -> Self
 pub fn pert_ui_widgets::LevelMeter::new(pert_ui_runtime::live_data::series::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
 pub fn pert_ui_widgets::LevelMeter::orientation(self, pert_ui_runtime::layout::constraints::Orientation) -> Self
 pub fn pert_ui_widgets::LevelMeter::peak_hold(self, core::time::Duration) -> Self
 pub fn pert_ui_widgets::LevelMeter::running_signal(self, impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self
+pub fn pert_ui_widgets::LevelMeter::segments(self, impl core::convert::Into<core::option::Option<core::num::nonzero::NonZeroU16>>) -> Self
+pub fn pert_ui_widgets::LevelMeter::thickness(self, pert_ui_scene::primitives::Length) -> Self
 impl core::fmt::Debug for pert_ui_widgets::LevelMeter
 pub fn pert_ui_widgets::LevelMeter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::component::Component for pert_ui_widgets::LevelMeter
@@ -421,9 +426,33 @@ impl core::marker::Unpin for pert_ui_widgets::LevelMeter
 impl core::marker::UnsafeUnpin for pert_ui_widgets::LevelMeter
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::LevelMeter
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::LevelMeter
+pub struct pert_ui_widgets::live::ScaleGradient
+impl pert_ui_widgets::ScaleGradient
+pub const pert_ui_widgets::ScaleGradient::MAX_STOPS: usize
+pub fn pert_ui_widgets::ScaleGradient::new(impl core::iter::traits::collect::IntoIterator<Item = (pert_ui_core::normalized::NormalizedValue, pert_ui_runtime::theme::palette::ColorRole)>) -> core::result::Result<Self, pert_ui_scene::gradient::GradientError>
+pub fn pert_ui_widgets::ScaleGradient::stops(&self) -> &[(pert_ui_core::normalized::NormalizedValue, pert_ui_runtime::theme::palette::ColorRole)]
+impl core::clone::Clone for pert_ui_widgets::ScaleGradient
+pub fn pert_ui_widgets::ScaleGradient::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::ScaleGradient
+impl core::cmp::PartialEq for pert_ui_widgets::ScaleGradient
+pub fn pert_ui_widgets::ScaleGradient::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ScaleGradient
+pub fn pert_ui_widgets::ScaleGradient::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ScaleGradient
+impl core::marker::Forget for pert_ui_widgets::ScaleGradient
+impl core::marker::Freeze for pert_ui_widgets::ScaleGradient
+impl core::marker::Send for pert_ui_widgets::ScaleGradient
+impl core::marker::Sync for pert_ui_widgets::ScaleGradient
+impl core::marker::Unpin for pert_ui_widgets::ScaleGradient
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ScaleGradient
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ScaleGradient
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScaleGradient
 pub struct pert_ui_widgets::live::Trace
 impl pert_ui_widgets::Trace
 pub fn pert_ui_widgets::Trace::color_role(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
+pub fn pert_ui_widgets::Trace::fill(self, impl core::convert::Into<core::option::Option<pert_ui_core::normalized::NormalizedValue>>) -> Self
+pub fn pert_ui_widgets::Trace::gradient(self, impl core::convert::Into<core::option::Option<pert_ui_widgets::ScaleGradient>>) -> Self
+pub fn pert_ui_widgets::Trace::line_width(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_widgets::Trace::new(pert_ui_runtime::live_data::series::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
 pub fn pert_ui_widgets::Trace::running_signal(self, impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Trace
@@ -5863,6 +5892,7 @@ pub fn pert_ui_widgets::RegionLayout::bottom(self, pert_ui_runtime::layout::elem
 pub fn pert_ui_widgets::RegionLayout::bottom_height(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_widgets::RegionLayout::bottom_resizable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::RegionLayout::center(self, pert_ui_runtime::layout::element::Element) -> Self
+pub fn pert_ui_widgets::RegionLayout::center_pass_through(self, bool) -> Self
 pub fn pert_ui_widgets::RegionLayout::fixed(self) -> Self
 pub fn pert_ui_widgets::RegionLayout::left(self, pert_ui_runtime::layout::element::Element) -> Self
 pub fn pert_ui_widgets::RegionLayout::left_resizable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -5881,6 +5911,7 @@ pub fn pert_ui_widgets::RegionLayout::default() -> Self
 impl core::fmt::Debug for pert_ui_widgets::RegionLayout
 pub fn pert_ui_widgets::RegionLayout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::component::Component for pert_ui_widgets::RegionLayout
+pub fn pert_ui_widgets::RegionLayout::hit_test(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_widgets::RegionLayout::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::RegionLayout::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::RegionLayout::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -5909,6 +5940,7 @@ pub fn pert_ui_widgets::SplitPane::clips_children(&self) -> bool
 pub fn pert_ui_widgets::SplitPane::cursor(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::input::pointer::CursorIcon>
 pub fn pert_ui_widgets::SplitPane::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::context::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::SplitPane::focusable(&self) -> bool
+pub fn pert_ui_widgets::SplitPane::hit_test_foreground(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_widgets::SplitPane::hover_changed(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, bool)
 pub fn pert_ui_widgets::SplitPane::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui_widgets::SplitPane::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
@@ -10163,11 +10195,16 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Label
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Label
 pub struct pert_ui_widgets::LevelMeter
 impl pert_ui_widgets::LevelMeter
+pub fn pert_ui_widgets::LevelMeter::bands(self, impl core::iter::traits::collect::IntoIterator<Item = (pert_ui_core::normalized::NormalizedValue, pert_ui_runtime::theme::palette::ColorRole)>) -> Self
 pub fn pert_ui_widgets::LevelMeter::color_role(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
+pub fn pert_ui_widgets::LevelMeter::fall(self, core::time::Duration) -> Self
+pub fn pert_ui_widgets::LevelMeter::gradient(self, impl core::convert::Into<core::option::Option<pert_ui_widgets::ScaleGradient>>) -> Self
 pub fn pert_ui_widgets::LevelMeter::new(pert_ui_runtime::live_data::series::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
 pub fn pert_ui_widgets::LevelMeter::orientation(self, pert_ui_runtime::layout::constraints::Orientation) -> Self
 pub fn pert_ui_widgets::LevelMeter::peak_hold(self, core::time::Duration) -> Self
 pub fn pert_ui_widgets::LevelMeter::running_signal(self, impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self
+pub fn pert_ui_widgets::LevelMeter::segments(self, impl core::convert::Into<core::option::Option<core::num::nonzero::NonZeroU16>>) -> Self
+pub fn pert_ui_widgets::LevelMeter::thickness(self, pert_ui_scene::primitives::Length) -> Self
 impl core::fmt::Debug for pert_ui_widgets::LevelMeter
 pub fn pert_ui_widgets::LevelMeter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::component::Component for pert_ui_widgets::LevelMeter
@@ -10957,6 +10994,7 @@ pub fn pert_ui_widgets::RegionLayout::bottom(self, pert_ui_runtime::layout::elem
 pub fn pert_ui_widgets::RegionLayout::bottom_height(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_widgets::RegionLayout::bottom_resizable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::RegionLayout::center(self, pert_ui_runtime::layout::element::Element) -> Self
+pub fn pert_ui_widgets::RegionLayout::center_pass_through(self, bool) -> Self
 pub fn pert_ui_widgets::RegionLayout::fixed(self) -> Self
 pub fn pert_ui_widgets::RegionLayout::left(self, pert_ui_runtime::layout::element::Element) -> Self
 pub fn pert_ui_widgets::RegionLayout::left_resizable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -10975,6 +11013,7 @@ pub fn pert_ui_widgets::RegionLayout::default() -> Self
 impl core::fmt::Debug for pert_ui_widgets::RegionLayout
 pub fn pert_ui_widgets::RegionLayout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::component::Component for pert_ui_widgets::RegionLayout
+pub fn pert_ui_widgets::RegionLayout::hit_test(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_widgets::RegionLayout::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::RegionLayout::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::RegionLayout::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -11015,6 +11054,27 @@ impl core::marker::Unpin for pert_ui_widgets::Row
 impl core::marker::UnsafeUnpin for pert_ui_widgets::Row
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Row
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Row
+pub struct pert_ui_widgets::ScaleGradient
+impl pert_ui_widgets::ScaleGradient
+pub const pert_ui_widgets::ScaleGradient::MAX_STOPS: usize
+pub fn pert_ui_widgets::ScaleGradient::new(impl core::iter::traits::collect::IntoIterator<Item = (pert_ui_core::normalized::NormalizedValue, pert_ui_runtime::theme::palette::ColorRole)>) -> core::result::Result<Self, pert_ui_scene::gradient::GradientError>
+pub fn pert_ui_widgets::ScaleGradient::stops(&self) -> &[(pert_ui_core::normalized::NormalizedValue, pert_ui_runtime::theme::palette::ColorRole)]
+impl core::clone::Clone for pert_ui_widgets::ScaleGradient
+pub fn pert_ui_widgets::ScaleGradient::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::ScaleGradient
+impl core::cmp::PartialEq for pert_ui_widgets::ScaleGradient
+pub fn pert_ui_widgets::ScaleGradient::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ScaleGradient
+pub fn pert_ui_widgets::ScaleGradient::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ScaleGradient
+impl core::marker::Forget for pert_ui_widgets::ScaleGradient
+impl core::marker::Freeze for pert_ui_widgets::ScaleGradient
+impl core::marker::Send for pert_ui_widgets::ScaleGradient
+impl core::marker::Sync for pert_ui_widgets::ScaleGradient
+impl core::marker::Unpin for pert_ui_widgets::ScaleGradient
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ScaleGradient
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ScaleGradient
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScaleGradient
 pub struct pert_ui_widgets::ScaleLimits
 impl pert_ui_widgets::ScaleLimits
 pub const pert_ui_widgets::ScaleLimits::DEFAULT: Self
@@ -11444,6 +11504,7 @@ pub fn pert_ui_widgets::SplitPane::clips_children(&self) -> bool
 pub fn pert_ui_widgets::SplitPane::cursor(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::input::pointer::CursorIcon>
 pub fn pert_ui_widgets::SplitPane::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::context::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::SplitPane::focusable(&self) -> bool
+pub fn pert_ui_widgets::SplitPane::hit_test_foreground(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_widgets::SplitPane::hover_changed(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, bool)
 pub fn pert_ui_widgets::SplitPane::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui_widgets::SplitPane::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
@@ -12265,6 +12326,9 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Tooltip
 pub struct pert_ui_widgets::Trace
 impl pert_ui_widgets::Trace
 pub fn pert_ui_widgets::Trace::color_role(self, pert_ui_runtime::theme::palette::ColorRole) -> Self
+pub fn pert_ui_widgets::Trace::fill(self, impl core::convert::Into<core::option::Option<pert_ui_core::normalized::NormalizedValue>>) -> Self
+pub fn pert_ui_widgets::Trace::gradient(self, impl core::convert::Into<core::option::Option<pert_ui_widgets::ScaleGradient>>) -> Self
+pub fn pert_ui_widgets::Trace::line_width(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_widgets::Trace::new(pert_ui_runtime::live_data::series::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
 pub fn pert_ui_widgets::Trace::running_signal(self, impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Trace

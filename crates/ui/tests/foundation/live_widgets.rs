@@ -509,3 +509,441 @@ fn a_failed_update_keeps_its_series_until_the_retry() -> TestResult {
     assert_eq!(seen.get(), 1, "the value published meanwhile arrived");
     Ok(())
 }
+
+#[cfg(feature = "cpu")]
+/// The colors down or along the middle of the component `key`.
+fn strip(rig: &mut Rig, key: &str, vertical: bool) -> Vec<[u8; 4]> {
+    let id = rig.ui.find_descendant(&rig.root, key).unwrap().unwrap();
+    let bounds = rig.ui.bounds(&id).unwrap().unwrap();
+    let scene = rig.ui.paint().unwrap();
+    let image = cpu::CpuRenderer::new().render(&scene).unwrap();
+    let pixel = |x: f32, y: f32| {
+        let at = (y as usize * image.width() as usize + x as usize) * 4;
+        <[u8; 4]>::try_from(&image.pixels()[at..at + 4]).unwrap()
+    };
+    let [x, y, w, h] = bounds.values();
+    if vertical {
+        (0..h as usize)
+            .map(|i| pixel(x + w / 2., y + i as f32))
+            .collect()
+    } else {
+        (0..w as usize)
+            .map(|i| pixel(x + i as f32, y + h / 2.))
+            .collect()
+    }
+}
+#[cfg(feature = "cpu")]
+/// Runs of equal colors that are not background, and their lengths.
+fn blocks(strip: &[[u8; 4]], color: Color) -> usize {
+    let color = color.to_srgb8();
+    let mut last = false;
+    let mut count = 0;
+    for pixel in strip {
+        let same = pixel[..3] == color[..3];
+        count += usize::from(same && !last);
+        last = same;
+    }
+    count
+}
+
+#[test]
+fn a_banded_meter_colors_each_zone_its_level_passes() {
+    let scale = unit("Level");
+    let zones = [
+        (scale.normalize(&0.5).unwrap(), ColorRole::Warning),
+        (scale.normalize(&0.75).unwrap(), ColorRole::Primary),
+        (scale.normalize(&0.75).unwrap(), ColorRole::Error),
+    ];
+    let mut rig = Rig::new(8, |_, source| {
+        let meter = LevelMeter::new(source, scale).color_role(ColorRole::Success);
+        Container::new(meter.bands(zones).thickness(Length::from(20)).key("meter"))
+            .preferred_size(Size::from([200, 20]))
+            .key("frame")
+    });
+    rig.publish(&[0.6]);
+    rig.frame();
+    let [low] = rig.rects(ColorRole::Success)[..] else {
+        panic!("one low zone")
+    };
+    let [warm] = rig.rects(ColorRole::Warning)[..] else {
+        panic!("one warm zone")
+    };
+    assert_eq!([low[2], low[3]], [100., 20.]);
+    assert!((warm[0] - low[0] - 100.).abs() < 1e-3 && (warm[2] - 20.).abs() < 1e-3);
+    assert!(rig.rects(ColorRole::Error).is_empty());
+    rig.publish(&[1.]);
+    rig.frame();
+    assert_eq!(
+        rig.rects(ColorRole::Error).len(),
+        1,
+        "the last duplicate wins"
+    );
+    assert!(rig.rects(ColorRole::Primary).is_empty());
+}
+
+#[cfg(feature = "cpu")]
+#[test]
+fn a_segmented_meter_lights_whole_segments_and_the_held_one() {
+    for axis in [Orientation::Horizontal, Orientation::Vertical] {
+        let vertical = axis == Orientation::Vertical;
+        let scale = unit("Level");
+        let hot = scale.normalize(&0.8).unwrap();
+        let mut rig = Rig::new(8, |_, source| {
+            let meter = LevelMeter::new(source, scale)
+                .orientation(axis)
+                .color_role(ColorRole::Success)
+                .bands([(hot, ColorRole::Error)])
+                .segments(std::num::NonZeroU16::new(10))
+                .thickness(Length::from(20))
+                .peak_hold(Duration::from_secs(1));
+            let size = if vertical { [20, 200] } else { [200, 20] };
+            Container::new(meter.key("meter"))
+                .preferred_size(Size::from(size))
+                .key("frame")
+        });
+        rig.publish(&[0.95]);
+        rig.frame();
+        let (green, red) = (rig.role(ColorRole::Success), rig.role(ColorRole::Error));
+        let line = strip(&mut rig, "meter", vertical);
+        assert_eq!(
+            (blocks(&line, green), blocks(&line, red)),
+            (8, 2),
+            "{axis:?}"
+        );
+        rig.publish(&[0.31]);
+        rig.frame();
+        let line = strip(&mut rig, "meter", vertical);
+        // Three passed, the fourth begun, and the segment that held 0.95.
+        assert_eq!(
+            (blocks(&line, green), blocks(&line, red)),
+            (4, 1),
+            "{axis:?}"
+        );
+        let end = if vertical { 5 } else { 194 };
+        assert_eq!(
+            line[end][..3],
+            red.to_srgb8()[..3],
+            "the peak is at the far end"
+        );
+    }
+}
+
+#[test]
+fn a_meter_too_short_for_its_segments_draws_fewer() {
+    let mut rig = Rig::new(8, |_, source| {
+        let meter = LevelMeter::new(source, unit("Level")).segments(std::num::NonZeroU16::MAX);
+        Container::new(meter.key("meter"))
+            .preferred_size(Size::from([30, 12]))
+            .key("frame")
+    });
+    rig.publish(&[1.]);
+    rig.frame();
+    let shapes = rig.ui.paint().unwrap();
+    assert!((1..=10).contains(&shapes.commands().len()));
+}
+
+#[test]
+fn a_smooth_trace_keeps_peaks_breaks_and_lone_readings() -> TestResult {
+    let scale = ParameterSpec::new("Signal", -1.0, 1.0, 0.0)?;
+    let zero = scale.normalize(&0.)?;
+    let look = |source| {
+        let trace = Trace::new(source, scale.clone()).line_width(Length::from(4));
+        Container::new(trace.fill(zero).key("trace"))
+            .preferred_size(Size::from([200, 100]))
+            .key("frame")
+    };
+    // Far denser than the screen: one sample in 4096 reaches the top.
+    let mut rig = Rig::new(4096, |_, source| look(source));
+    let mut values = vec![0.; 4096];
+    values[2048] = 1.;
+    rig.publish(&values);
+    rig.frame();
+    let scene = rig.ui.paint()?;
+    let [area, line] = scene.vectors() else {
+        return Err("an area and a line".into());
+    };
+    let points: Vec<Point> = line
+        .path()
+        .elements()
+        .iter()
+        .filter_map(|element| match element {
+            PathElement::Move(point) | PathElement::Line(point) => Some(*point),
+            _ => None,
+        })
+        .collect();
+    assert!(points.len() <= 400, "two for each column: {}", points.len());
+    assert!(points.is_sorted_by(|a, b| a.x() <= b.x()));
+    let top = points.iter().map(|point| point.y()).fold(100., f32::min);
+    assert_eq!(top, 2., "the peak stays, half a line inside");
+    assert!(area.path().elements().len() > points.len());
+
+    // Values that are no numbers part the line, and one alone is a dot.
+    let mut rig = Rig::new(8, |_, source| look(source));
+    rig.publish(&[0.5, 0.5, f32::NAN, 0., f32::NAN, 0.5, 0.5]);
+    rig.frame();
+    let shapes = rig.ui.paint()?.vectors().len();
+    assert_eq!(shapes, 5, "two areas, two lines and a dot");
+    #[cfg(feature = "cpu")]
+    {
+        let color = rig.role(ColorRole::Primary);
+        let line = strip(&mut rig, "trace", false);
+        assert_eq!(blocks(&line, color), 1, "only the dot lies at zero");
+    }
+
+    // A break between two readings that share a column of a dense window.
+    let mut rig = Rig::new(4096, |_, source| look(source));
+    let mut values = vec![0.; 4096];
+    values[2048..].fill(1.);
+    values[2050] = f32::NAN;
+    values[2048..2050].fill(0.);
+    rig.publish(&values);
+    rig.frame();
+    let scene = rig.ui.paint()?;
+    let lines = scene.vectors().iter().skip(2).map(|vector| {
+        let points = vector.path().elements().iter().filter_map(|e| match e {
+            PathElement::Move(point) | PathElement::Line(point) => Some(point.y()),
+            _ => None,
+        });
+        points.fold((100_f32, 0_f32), |(low, high), y| (low.min(y), high.max(y)))
+    });
+    // The areas come first, then the line before the break and the one after.
+    let lines: Vec<_> = lines.collect();
+    assert_eq!(
+        lines,
+        [(50., 50.), (2., 2.)],
+        "nothing joins the two levels"
+    );
+    Ok(())
+}
+
+#[cfg(feature = "cpu")]
+fn heat() -> ScaleGradient {
+    ScaleGradient::new([
+        (NormalizedValue::MIN, ColorRole::Success),
+        (NormalizedValue::MAX, ColorRole::Error),
+    ])
+    .unwrap()
+}
+#[cfg(feature = "cpu")]
+fn near(pixel: [u8; 4], color: Color) -> bool {
+    let color = color.to_srgb8();
+    (0..3).all(|i| pixel[i].abs_diff(color[i]) < 14)
+}
+
+#[cfg(feature = "cpu")]
+#[test]
+fn a_gradient_keeps_its_colors_at_their_places_on_the_scale() {
+    for segments in [None, std::num::NonZeroU16::new(40)] {
+        for axis in [Orientation::Horizontal, Orientation::Vertical] {
+            let vertical = axis == Orientation::Vertical;
+            let mut rig = Rig::new(8, |_, source| {
+                let meter = LevelMeter::new(source, unit("Level"))
+                    .orientation(axis)
+                    .gradient(heat())
+                    .segments(segments)
+                    .thickness(Length::from(20));
+                let size = if vertical { [20, 200] } else { [200, 20] };
+                Container::new(meter.key("meter"))
+                    .preferred_size(Size::from(size))
+                    .key("frame")
+            });
+            let (low, high) = (rig.role(ColorRole::Success), rig.role(ColorRole::Error));
+            let mut read = |level: f32| {
+                rig.publish(&[level]);
+                rig.frame();
+                let mut line = strip(&mut rig, "meter", vertical);
+                if vertical {
+                    line.reverse();
+                }
+                line
+            };
+            let full = read(1.);
+            assert!(near(full[2], low) && near(full[197], high), "{axis:?}");
+            assert!(!near(full[102], low) && !near(full[102], high));
+            let half = read(0.6);
+            assert_eq!(
+                half[..100],
+                full[..100],
+                "a lower level hides, not squeezes"
+            );
+            assert_ne!(half[182], full[182]);
+        }
+    }
+}
+
+#[cfg(feature = "cpu")]
+#[test]
+fn a_trace_takes_its_color_from_the_value() -> TestResult {
+    for smooth in [false, true] {
+        let mut rig = Rig::new(8, |_, source| {
+            let trace = Trace::new(source, unit("Signal")).gradient(heat());
+            let trace = if smooth {
+                trace.line_width(Length::from(6)).fill(NormalizedValue::MIN)
+            } else {
+                trace
+            };
+            Container::new(trace.key("trace"))
+                .preferred_size(Size::from([200, 100]))
+                .key("frame")
+        });
+        for (value, role) in [(0., ColorRole::Success), (1., ColorRole::Error)] {
+            rig.publish(&[value; 8]);
+            rig.frame();
+            let color = rig.role(role);
+            let line = strip(&mut rig, "trace", true);
+            let edge = if value > 0.5 { 0 } else { 99 };
+            assert!(
+                near(line[edge], color),
+                "{value} {smooth}: {:?}",
+                line[edge]
+            );
+        }
+    }
+    Ok(())
+}
+
+fn bar(rig: &mut Rig) -> f32 {
+    rig.rects(ColorRole::Primary)
+        .iter()
+        .map(|rect| rect[2])
+        .sum()
+}
+
+#[test]
+fn a_falling_bar_sinks_steadily_and_then_stops() {
+    let falling = |_: &Runtime, source| {
+        let meter = LevelMeter::new(source, unit("Level")).fall(Duration::from_secs(1));
+        Container::new(meter.key("meter"))
+            .preferred_size(Size::from([200, 12]))
+            .key("frame")
+    };
+    let mut rig = Rig::new(8, falling);
+    rig.publish(&[1.]);
+    rig.frame();
+    assert_eq!(bar(&mut rig), 200., "a higher level shows at once");
+    rig.publish(&[0.5]);
+    rig.frame();
+    assert_eq!(rig.property("meter", "level"), InspectValue::Number(0.5));
+    let first = bar(&mut rig);
+    assert_eq!(first, 200., "it starts now, however long the meter rested");
+    for _ in 0..12 {
+        rig.frame();
+    }
+    let later = bar(&mut rig);
+    assert!(
+        (first - later - 40.).abs() < 1.,
+        "a fifth of a second: {later}"
+    );
+    for _ in 0..30 {
+        rig.frame();
+    }
+    assert_eq!(bar(&mut rig), 100.);
+    assert_eq!(rig.frame(), 0, "nothing moves any more");
+
+    // A fall far too slow for one frame to show still arrives.
+    let mut rig = Rig::new(8, |_, source| {
+        let meter = LevelMeter::new(source, unit("Level")).fall(Duration::from_secs(1_000_000));
+        Container::new(meter.key("meter"))
+            .preferred_size(Size::from([200, 12]))
+            .key("frame")
+    });
+    rig.publish(&[1.]);
+    rig.frame();
+    rig.publish(&[0.]);
+    rig.frame();
+    rig.frame();
+    let later = rig.now + Duration::from_secs(500_000);
+    rig.ui.flush(later).unwrap();
+    assert!((bar(&mut rig) - 100.).abs() < 0.1);
+
+    // Reduced motion shows the level without a way there.
+    let mut rig = Rig::new(8, falling);
+    rig.ui
+        .ui_settings()
+        .set_motion(MotionPreference::Reduced)
+        .unwrap();
+    rig.publish(&[1.]);
+    rig.frame();
+    rig.publish(&[0.5]);
+    rig.frame();
+    assert_eq!(bar(&mut rig), 100.);
+}
+
+#[test]
+fn a_paused_meter_finishes_its_fall_and_then_sleeps() -> TestResult {
+    let mut running = None;
+    let mut rig = Rig::new(8, |ui, source| {
+        let flag = ui.signal(true);
+        running = Some(flag.clone());
+        let meter = LevelMeter::new(source, unit("Level"))
+            .fall(Duration::from_secs(1))
+            .running_signal(&flag);
+        Container::new(meter.key("meter"))
+            .preferred_size(Size::from([200, 12]))
+            .key("frame")
+    });
+    rig.publish(&[1.]);
+    rig.frame();
+    rig.publish(&[0.5]);
+    rig.frame();
+    running.ok_or("flag")?.set(false)?;
+    for _ in 0..40 {
+        rig.frame();
+    }
+    assert_eq!(bar(&mut rig), 100.);
+    assert_eq!(rig.ui.next_deadline(), None);
+    Ok(())
+}
+
+#[test]
+fn a_falling_meter_shows_its_first_level_at_once() {
+    let mut rig = Rig::new(8, |_, source| {
+        let scale = ParameterSpec::new("Level", 0.0, 1.0, 0.8).unwrap();
+        let meter = LevelMeter::new(source, scale).fall(Duration::from_secs(1));
+        Container::new(meter.key("meter"))
+            .preferred_size(Size::from([200, 12]))
+            .key("frame")
+    });
+    rig.publish(&[0.5]);
+    rig.frame();
+    assert_eq!(bar(&mut rig), 100., "not a fall from the scale's default");
+}
+
+#[test]
+fn live_widgets_without_length_or_thickness_draw_nothing() -> TestResult {
+    let scale = unit("Level");
+    let colors = ScaleGradient::new([
+        (NormalizedValue::MIN, ColorRole::Success),
+        (NormalizedValue::MAX, ColorRole::Error),
+    ])?;
+    for size in [[0, 20], [20, 0], [0, 0]] {
+        for axis in [Orientation::Horizontal, Orientation::Vertical] {
+            for segments in [None, std::num::NonZeroU16::new(4)] {
+                let mut rig = Rig::new(8, |_, source| {
+                    let meter = LevelMeter::new(source.clone(), scale.clone())
+                        .orientation(axis)
+                        .segments(segments)
+                        .gradient(colors.clone());
+                    let trace = Trace::new(source, scale.clone())
+                        .line_width(Length::from(3))
+                        .fill(NormalizedValue::MIN)
+                        .gradient(colors.clone());
+                    let boxed = |key: &str, element: Element| {
+                        Container::new(element)
+                            .preferred_size(Size::from(size))
+                            .key(key.to_owned())
+                    };
+                    let parts = [
+                        boxed("a", meter.key("meter")),
+                        boxed("b", trace.key("trace")),
+                    ];
+                    Column::new(parts).align(Align::Start).key("both")
+                });
+                rig.publish(&[0.5, 0.9]);
+                rig.frame();
+                rig.ui.paint()?;
+            }
+        }
+    }
+    Ok(())
+}

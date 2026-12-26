@@ -515,6 +515,10 @@ fn command_item(strings: &crate::UiStrings, index: usize, entry: &CommandEntry) 
 /// Inspection parts follow [`QuickPick`]: find the existing `surface` address,
 /// then query its exposed `search` part. Its clipboard menu is nested under
 /// that search's `clipboard` scope.
+///
+/// Mark the palette's own element with [`Element::with_pass_through`] to let
+/// the pointer through where its content does. Its open surface still claims
+/// the pointer.
 #[must_use]
 pub struct CommandPalette {
     inner: QuickPick,

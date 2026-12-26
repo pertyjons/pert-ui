@@ -1293,6 +1293,10 @@ impl Component for MenuBranch {
 /// assert_eq!(count.get()?, 1);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
+///
+/// Mark the menu's own element with [`Element::with_pass_through`] to let the
+/// pointer through where its content does. A secondary press there does not
+/// open the menu.
 #[must_use]
 pub struct ContextMenu {
     popover: Popover,

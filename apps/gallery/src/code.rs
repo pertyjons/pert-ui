@@ -11,6 +11,7 @@ use std::{collections::BTreeSet, ops::Range, panic::Location, rc::Rc, sync::Lazy
 /// Every file that builds examples, by the end of its path.
 const FILES: &[(&str, &str)] = &[
     ("src/live.rs", include_str!("live.rs")),
+    ("live/looks.rs", include_str!("live/looks.rs")),
     ("pages/animation.rs", include_str!("pages/animation.rs")),
     ("pages/chips.rs", include_str!("pages/chips.rs")),
     ("pages/controls.rs", include_str!("pages/controls.rs")),

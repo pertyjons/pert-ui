@@ -2,6 +2,7 @@
 use super::{
     Kind, PlotAnnotation, PlotAxis, PlotAxisStyle, PlotData, PlotError, PlotLink, PlotMapping,
     PlotScale, PlotSeries, PlotSeriesId,
+    inspection::{self, Summary},
 };
 use pert_ui::*;
 use std::collections::{HashMap, HashSet};
@@ -38,6 +39,13 @@ impl PlotX {
     }
 }
 
+/// Fixed gutter, and the room of a legend or of y tick labels.
+const GUTTER: f32 = 52.;
+/// Room of x tick labels below the data.
+const TICKS_BELOW: f32 = 27.;
+/// Room of the cursor's readout.
+const READOUT: f32 = 25.;
+
 struct Drag {
     tracker: DragTracker,
     last: Point,
@@ -66,6 +74,31 @@ impl Axes {
 /// keeps compatible windows and visibility by series ID. A changed data
 /// snapshot cancels pending gestures. Data and links belong to the UI thread.
 ///
+/// Every side keeps a fixed gutter by default. A drag, wheel or pinch in the
+/// left one moves the y axis alone and in the lower one the x axis alone. [`Self::fit_gutters`] gives the room of what
+/// is not shown to the data. A plot smaller than its gutters draws nothing.
+///
+/// # Inspection
+/// The property `series` lists every series in drawing order, hidden ones too.
+/// Each entry has these keys:
+///
+/// | Key | Series | Value |
+/// |---|---|---|
+/// | `label`, `visible` | all | the legend's text and whether it is shown |
+/// | `kind` | all | `line`, `points`, `area`, `band`, `bars`, `horizontal` or `vertical` |
+/// | `level` | `area`, `bars`, `horizontal`, `vertical` | baseline, or value of the reference line |
+/// | `count` | all but reference lines | number of samples in the data |
+/// | `runs` | all but reference lines | number of runs in the data |
+/// | `samples` | all but reference lines | list of runs, each a list of samples |
+///
+/// A sample is `[x, low, high]` in a band, `[start, end, value]` among bars and
+/// `[x, y]` otherwise, with the exact numbers supplied and whether or not it is
+/// inside the visible window. A series of more than 64 samples reports at most
+/// 64: the first, the last and the lowest and highest of each of 31 equal parts
+/// between them, so a lone spike is present. A run without any of those is left
+/// out, which `runs` reveals. Order and labels identify a series within one
+/// inspection only.
+///
 /// ```
 /// use pert_ui::{Runtime, prelude::*};
 /// use pert_ui_extras::plot::{Plot,PlotAxis,PlotAnnotation,PlotSeries,PlotSeriesId};
@@ -84,6 +117,8 @@ pub struct Plot {
     cache: std::cell::RefCell<Option<paint::Cache>>,
     source: Option<ReadSignal<PlotData>>,
     data: PlotData,
+    /// What inspection says about `data`, scanned when first asked for.
+    summary: std::cell::OnceCell<Vec<Summary>>,
     x: PlotX,
     limits: PlotAxis,
     horizontal: PlotAxis,
@@ -98,6 +133,8 @@ pub struct Plot {
     listener: Option<actions::Listener>,
     legend_focus: Option<PlotSeriesId>,
     show_legend: Option<bool>,
+    show_readout: bool,
+    fit_gutters: bool,
     hidden: HashSet<PlotSeriesId>,
     slots: HashMap<PlotSeriesId, usize>,
     next_slot: usize,
@@ -177,6 +214,7 @@ impl Plot {
             limits: y,
             vertical: y,
             data,
+            summary: std::cell::OnceCell::new(),
             source,
             cursor: None,
             annotations: Vec::new(),
@@ -188,6 +226,8 @@ impl Plot {
             listener: None,
             legend_focus: None,
             show_legend: None,
+            show_readout: true,
+            fit_gutters: false,
             hidden: HashSet::new(),
             slots: HashMap::new(),
             next_slot: 0,
@@ -220,13 +260,77 @@ impl Plot {
         self.y_style = style;
         self
     }
+    /// Reserves room at each side only for what the plot shows there. The
+    /// default `false` keeps fixed gutters of 52 logical pixels, plus titles
+    /// and [`PlotAxisStyle::extra_gutter`].
+    ///
+    /// With `true` the plot reserves, in logical pixels:
+    ///
+    /// - above, 52 for a legend;
+    /// - to the left, 52 for y tick labels, 24 for a y title and the y style's
+    ///   extra gutter;
+    /// - below, 27 for x tick labels, 25 for the [readout](Self::readout), 24
+    ///   for an x title and the x style's extra gutter;
+    /// - to the right, nothing.
+    ///
+    /// Tick labels move inward to stay beside the data. The outermost two are
+    /// kept before those between them, and all keep 6 pixels apart. Grid and
+    /// cursor lines at the end of an axis are drawn just inside it.
+    ///
+    /// A side without a gutter has no area that moves one axis alone. The
+    /// automatic legend takes its room when a second series arrives; set
+    /// [`Self::legend`] to keep the data in place. Keep fixed gutters for
+    /// stacked plots that should stay aligned while some hide their labels.
+    ///
+    /// With ticks, titles, legend and readout off, the data covers the whole
+    /// plot: the x limits map to 0 and to its width, so an overlay needs no
+    /// offset.
+    ///
+    /// ```
+    /// use pert_ui::{Runtime, prelude::*};
+    /// use pert_ui_extras::plot::{Plot, PlotAxis, PlotAxisStyle, PlotSeries, PlotSeriesId};
+    /// let wave = PlotSeries::line(PlotSeriesId::new(), [(0., 0.), (0.5, 1.), (1., -1.)])?;
+    /// let bare = || PlotAxisStyle::default().ticks(false).grid(false);
+    /// let plot = Plot::new(PlotAxis::linear(0., 1.)?, PlotAxis::linear(-1., 1.)?, [wave])?
+    ///     .x_style(bare())
+    ///     .y_style(bare())
+    ///     .legend(false)
+    ///     .readout(false)
+    ///     .fit_gutters(true);
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let _root = ui.mount_tree(plot.key("wave"))?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn fit_gutters(mut self, fit: bool) -> Self {
+        self.fit_gutters = fit;
+        self
+    }
+    /// Shows or hides the line of text below the data with the values at the
+    /// cursor, shown by default. The cursor line, [`PlotEvent`]s and a linked
+    /// cursor are unaffected. While shown, its room is reserved whether or not
+    /// there is a cursor. Hiding it frees that room only with
+    /// [`Self::fit_gutters`].
+    pub fn readout(mut self, visible: bool) -> Self {
+        self.show_readout = visible;
+        self
+    }
     fn axes(&self, size: Size) -> Result<Option<Axes>, GeometryError> {
-        let left = self.y_style.margin();
+        let [left, top, right, bottom] = if self.fit_gutters {
+            let readout = if self.show_readout { READOUT } else { 0. };
+            [
+                self.y_style.fitted(GUTTER),
+                if self.has_legend() { GUTTER } else { 0. },
+                0.,
+                self.x_style.fitted(TICKS_BELOW) + readout,
+            ]
+        } else {
+            [self.y_style.margin(), GUTTER, GUTTER, self.x_style.margin()]
+        };
         let area = Rect::new(
             left,
-            52.,
-            (size.width() - left - 52.).max(0.),
-            (size.height() - 52. - self.x_style.margin()).max(0.),
+            top,
+            (size.width() - left - right).max(0.),
+            (size.height() - top - bottom).max(0.),
         )?;
         if area.is_empty() {
             return Ok(None);
@@ -290,6 +394,9 @@ impl Component for Plot {
         {
             next.refusal = self.refusal.take();
         }
+        if next.data == self.data {
+            next.summary = std::mem::take(&mut self.summary);
+        }
         next.enabled = self.enabled;
         next.focused = self.focused;
         next.legend_focus = self.legend_focus.take();
@@ -340,6 +447,9 @@ impl Component for Plot {
                 return Err(ApplicationError::new(e).into());
             }
             self.data = next;
+            self.summary.take();
+            // It holds the replaced snapshot.
+            self.cache.take();
             self.refresh_ids();
         }
         self.refusal = None;
@@ -460,27 +570,23 @@ impl Component for Plot {
             d.properties
                 .insert("refusal".into(), InspectValue::Text(e.to_string()));
         }
-        d.properties.insert(
-            "series".into(),
-            InspectValue::List(
-                self.data
-                    .series()
-                    .iter()
-                    .map(|s| {
-                        InspectValue::Object(
-                            [
-                                ("label".into(), InspectValue::Text(self.label(s))),
-                                (
-                                    "visible".into(),
-                                    InspectValue::Bool(!self.hidden.contains(s.id())),
-                                ),
-                            ]
-                            .into(),
-                        )
-                    })
-                    .collect(),
-            ),
-        );
+        let summary = self
+            .summary
+            .get_or_init(|| inspection::summarize(&self.data));
+        let series = self.data.series().iter().zip(summary).map(|(s, summary)| {
+            let visible = !self.hidden.contains(s.id());
+            let mut object = std::collections::BTreeMap::from([
+                ("label".to_owned(), InspectValue::Text(self.label(s))),
+                ("visible".to_owned(), InspectValue::Bool(visible)),
+            ]);
+            object.extend(summary.iter().cloned());
+            InspectValue::Object(object)
+        });
+        d.properties
+            .insert("series".into(), InspectValue::List(series.collect()));
         d
     }
 }
+
+#[cfg(test)]
+mod tests;

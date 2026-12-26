@@ -43,6 +43,7 @@
 //! ```
 mod annotation;
 mod axis;
+mod inspection;
 mod link;
 mod marks;
 mod style;

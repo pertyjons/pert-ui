@@ -128,6 +128,7 @@ pub use overlays::quick_pick::{
 pub use shared::axis_mapping::AxisMapping;
 pub use shared::manipulation::{EdgeScroll, ResizeHandle, SnapGuides};
 pub use shared::number_format::{NumberFormat, NumberLocale, NumberLocaleError};
+pub use shared::scale_gradient::ScaleGradient;
 pub use shared::scrollbar::{ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics};
 pub use text::field_status::{Field, FieldHandle, FieldStatus, FormFields, FormSummary};
 pub use text::form::Form;
@@ -330,7 +331,7 @@ pub mod windowing {
 /// ```
 pub mod live {
     #[doc(no_inline)]
-    pub use crate::{LevelMeter, Trace};
+    pub use crate::{LevelMeter, ScaleGradient, Trace};
     #[doc(no_inline)]
     pub use pert_ui_runtime::live::*;
 }

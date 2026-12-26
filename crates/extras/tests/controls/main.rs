@@ -21,6 +21,10 @@ mod knob;
 #[cfg(feature = "plot")]
 mod plot;
 #[cfg(feature = "plot")]
+mod plot_gutters;
+#[cfg(feature = "plot")]
+mod plot_inspection;
+#[cfg(feature = "plot")]
 mod plot_view;
 mod range_slider;
 mod stepped_knob;

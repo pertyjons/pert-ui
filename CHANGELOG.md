@@ -7,6 +7,33 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Fixed `Trace` on 32-bit targets, where a full window of the largest capacity
+  on a wide display overflowed its column arithmetic.
+- Added `RegionLayout::center_pass_through(bool)`, which opens the center to the
+  pointer and to what is drawn below, while edges and dividers still claim. The
+  divider of a `SplitPane` marked with `Element::with_pass_through` now takes
+  presses too.
+- `Plot` reports each series' kind, level, size and at most 64 of its exact
+  samples in the `series` property of inspection, spikes included.
+- Added `ScaleGradient`, theme colors that follow a scale, for
+  `LevelMeter::gradient`, `Trace::gradient` and `Gauge::gradient`. Added
+  `LevelMeter::fall`, which lets the bar sink steadily, and `Gauge::glide` and
+  `Gauge::readout`, which move the pointer smoothly and show the value and the
+  ends of the scale as text. All are off by default.
+- Added optional looks for live readings: `Trace::line_width` and `Trace::fill`,
+  `LevelMeter::bands`, `LevelMeter::segments` and `LevelMeter::thickness`, and
+  `Gauge::style` with `GaugeStyle::Dial`. The defaults look as before.
+- Added `Plot::fit_gutters(bool)`, which reserves room beside the data only for
+  the labels, titles, legend and readout a plot shows, and
+  `Plot::readout(bool)`, which hides the line with the cursor's values. A plot
+  with all of them off is data from edge to edge. The default keeps the fixed
+  gutters. `PlotAxisStyle`'s `Debug` output names its gutter `fixed_gutter`.
+- `ToastHost`, `Dialog`, `AlertDialog`, `FileDialog`, `Popover`, `Tooltip`,
+  `ContextMenu`, `QuickPick` and `CommandPalette` marked with
+  `Element::with_pass_through` let the pointer through where their content does.
+  Around such content an unmarked owner is now itself the pressed component,
+  in `Runtime::press_target` and for keeping focus inside it, instead of a
+  generated child.
 - Added `SceneRenderer::referenced_external_textures` in `pert-ui-wgpu` (both
   `wgpu` 31 and `v30`), returning the external texture IDs the prepared scene
   needs bound before `encode`.

@@ -13,6 +13,12 @@ fn measurement_card_lays_out_interactive_plots() -> Result<(), Box<dyn std::erro
         let bounds = ui.bounds(&plot)?.ok_or("missing bounds")?;
         assert!(bounds.height() > 150., "{key} {bounds:?}");
     }
+    let small = ui.find_descendant(&root, "small")?.ok_or("missing plot")?;
+    let bounds = ui.bounds(&small)?.ok_or("missing bounds")?;
+    assert!(
+        bounds.width() > 200. && bounds.height() > 80.,
+        "small {bounds:?}"
+    );
     ui.paint()?;
     Ok(())
 }
@@ -489,4 +495,49 @@ fn the_producer_stops_at_a_closed_endpoint_on_its_thread_and_when_driven() {
         thread.join().unwrap(),
         Some(ProducerEnd::Endpoint(PublishOutcome::Closed))
     );
+}
+
+#[test]
+fn every_look_rests_until_run_and_then_draws_the_same_readings()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = crate::noto_runtime();
+    let (workload, mut producer) = Workload::new(&ui, false)?;
+    ui.set_viewport(Viewport::new(480., 2500., 1.)?)?;
+    let root = ui.mount_tree(workload.widgets_element(&ui)?)?;
+    settle(&mut ui, Duration::ZERO)?;
+    assert_eq!(ui.next_deadline(), None, "stopped looks schedule nothing");
+    let looks = ui.find_descendant(&root, "wave-looks")?.ok_or("looks")?;
+    let view = ui.bounds(&looks)?.ok_or("bounds")?;
+    assert!(view.x() + view.width() <= 480., "{view:?} fits the window");
+    let colors =
+        |ui: &Runtime, scene: &DisplayList| -> Result<Vec<Vec<u8>>, Box<dyn std::error::Error>> {
+            let image = pert_ui::cpu::CpuRenderer::new().render(scene)?;
+            ["ember", "bars", "ring"]
+                .into_iter()
+                .map(|key| {
+                    let look = ui.find_descendant(&looks, key)?.ok_or(key)?;
+                    let wave = ui.find_descendant(&look, "wave")?.ok_or(key)?;
+                    let [x, y, w, h] = ui.bounds(&wave)?.ok_or(key)?.values().map(|v| v as usize);
+                    Ok((y..y + h)
+                        .flat_map(|row| {
+                            let at = (row * image.width() as usize + x) * 4;
+                            image.pixels()[at..at + w * 4].to_vec()
+                        })
+                        .collect())
+                })
+                .collect()
+        };
+    let scene = ui.paint()?;
+    let rest = colors(&ui, &scene)?;
+    workload.widgets_running.set(true)?;
+    settle(&mut ui, Duration::ZERO)?;
+    producer.advance(INTERVAL);
+    settle(&mut ui, INTERVAL)?;
+    let scene = ui.paint()?;
+    let running = colors(&ui, &scene)?;
+    for (rest, running) in rest.iter().zip(&running) {
+        assert_ne!(rest, running);
+    }
+    assert!(ui.validation_report().issues.is_empty());
+    Ok(())
 }

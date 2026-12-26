@@ -233,6 +233,10 @@ impl DialogController {
 /// The `dialog` segment is stable: content that has workspace state, such as
 /// a split position, is captured and restored under it, whether or not the
 /// dialog is open.
+///
+/// Mark the dialog's own element with [`Element::with_pass_through`] to let
+/// the pointer through where its anchor does. An open dialog blocks its window
+/// or view as usual.
 #[must_use]
 pub struct Dialog {
     state: DialogController,
@@ -381,7 +385,7 @@ impl Component for Dialog {
             return Vec::new();
         };
         vec![
-            Element::new("anchor", Container::new(anchor)).structural(),
+            crate::shared::surface::owned_content("anchor", anchor),
             Element::new(
                 "dialog",
                 DialogPanel {
@@ -601,6 +605,10 @@ impl Component for DialogPanel {
 /// identity when a redescription changes their labels.
 /// Controller acceptance/cancellation and consuming the outcome follow
 /// [`DialogController`]; closing alone does not establish application success.
+///
+/// Mark the dialog's own element with [`Element::with_pass_through`] to let
+/// the pointer through where its anchor does. An open dialog blocks its window
+/// as usual.
 #[must_use]
 pub struct AlertDialog {
     dialog: Dialog,

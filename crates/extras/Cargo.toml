@@ -10,7 +10,7 @@ documentation = "https://docs.rs/pert-ui-extras"
 readme = "README.md"
 keywords = ["gui", "widgets", "desktop"]
 categories = ["gui"]
-include = ["/src/**", "/tests/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+include = ["/src/**", "/tests/**", "/examples/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
 [features]
 plot = ["dep:thiserror"]
@@ -29,6 +29,10 @@ pert-ui-noto.workspace = true
 serde_json.workspace = true
 # Pixel assertions in headless tests only.
 pert-ui = { workspace = true, features = ["cpu"] }
+
+[[example]]
+name = "live_cost"
+required-features = ["plot"]
 
 [lints]
 workspace = true

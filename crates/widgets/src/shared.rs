@@ -11,6 +11,7 @@ pub(crate) mod geometry_report;
 pub(crate) mod keys;
 pub(crate) mod manipulation;
 pub(crate) mod number_format;
+pub(crate) mod scale_gradient;
 pub(crate) mod scrollbar;
 pub(crate) mod support;
 pub(crate) mod surface;

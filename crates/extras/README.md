@@ -24,7 +24,9 @@ readings on the editable scale appear. The readout keeps the edited value.
 
 `Gauge` shows the latest delivered sample above a scale and can show a
 second series below. Add normalized threshold bands and reference ticks
-with `bands` and `markers`. Use the facade's `LevelMeter` to hold peaks.
+with `bands` and `markers`. `GaugeStyle::Dial` shows the same scale as a half
+circle with needles, `gradient` blends its colors, `glide` moves the pointer
+smoothly and `readout` writes the value. Use the facade's `LevelMeter` to hold peaks.
 
 ## Interval selection
 

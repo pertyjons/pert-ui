@@ -2,6 +2,9 @@
 use pert_ui::*;
 use std::time::Duration;
 
+mod dial;
+mod readout;
+
 #[derive(Clone, Copy, Debug, Default)]
 enum Reading {
     #[default]
@@ -49,11 +52,23 @@ impl Reading {
     }
 }
 
-/// A horizontal scale showing the latest delivered sample, even if an earlier
+/// How a [`Gauge`] lays out its scale.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GaugeStyle {
+    /// A horizontal track with the main pointer above and the second below.
+    #[default]
+    Linear,
+    /// A half circle from the lowest value at the left over the top to the
+    /// highest at the right, with a needle for the main reading and a shorter
+    /// one for the second.
+    Dial,
+}
+
+/// A scale showing the latest delivered sample, even if an earlier
 /// sample in the same drain was higher. Use [`LevelMeter`] for peak detection.
 ///
-/// The main pointer sits above the scale and the optional second pointer
-/// below. Finite readings outside the scale draw at the nearest endpoint.
+/// By default the scale is horizontal: the main pointer sits above it and the
+/// optional second pointer below. [`style`](Self::style) can choose a dial. Finite readings outside the scale draw at the nearest endpoint.
 /// Inspection preserves the raw values and distinguishes missing,
 /// disconnected and quiet signals. Missing or disconnected sources have
 /// no pointer. The series rejects nonfinite inputs before delivery, so
@@ -84,6 +99,12 @@ pub struct Gauge {
     marks: Vec<NormalizedValue>,
     running: Option<ReadSignal<bool>>,
     limit: Option<Duration>,
+    style: GaugeStyle,
+    gradient: Option<ScaleGradient>,
+    glide: Option<Duration>,
+    /// A gliding pointer's motion and where it is now, main and second.
+    moves: [Option<(Transition, f32)>; 2],
+    readout: Option<readout::Format>,
     main: Reading,
     other: Reading,
     paused: bool,
@@ -107,6 +128,11 @@ impl Gauge {
             marks: vec![],
             running: None,
             limit: None,
+            style: GaugeStyle::Linear,
+            gradient: None,
+            glide: None,
+            moves: [None; 2],
+            readout: None,
             main: Reading::Missing,
             other: Reading::Missing,
             paused: false,
@@ -127,6 +153,85 @@ impl Gauge {
     /// independent of the readings. Painting is linear in distinct ticks and bands.
     pub fn markers(mut self, marks: impl IntoIterator<Item = NormalizedValue>) -> Self {
         self.marks = crate::reference_marks(marks);
+        self
+    }
+    /// Chooses the layout of the scale, [`GaugeStyle::Linear`] by default. Bands,
+    /// ticks and readings mean the same in both. A dial prefers three themed
+    /// ControlWidths by about half of that, and centers the largest half circle
+    /// that fits what it is given.
+    ///
+    /// ```
+    /// use pert_ui::{live::*, parameter::*, prelude::*};
+    /// use pert_ui_extras::{Gauge, GaugeStyle};
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let (_output, input) = series_bridge(SeriesConfig::new(Capacity::new(8)?));
+    /// let source = ui.series_source(input, Delivery::Polled);
+    /// let scale = ParameterSpec::new("Speed", 0., 200., 0.)?;
+    /// let gauge = Gauge::new(source, scale).style(GaugeStyle::Dial);
+    /// ui.mount_tree(gauge.key("speed"))?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn style(mut self, style: GaugeStyle) -> Self {
+        self.style = style;
+        self
+    }
+    /// Colors the track along the scale instead of in bands. While set it takes
+    /// the place of [`bands`](Self::bands). `None` is the default.
+    pub fn gradient(mut self, colors: impl Into<Option<ScaleGradient>>) -> Self {
+        self.gradient = colors.into();
+        self
+    }
+    /// Lets a pointer glide to each new reading in this much time, slowing
+    /// down as it arrives. Zero, the default, jumps.
+    ///
+    /// The first reading shows at once. A reading that changes before the
+    /// pointer arrives starts a new glide from where it is, so a steady stream
+    /// is smoothed and shown a little late. The gauge asks for frames only
+    /// while a pointer moves, also to finish after
+    /// [`running_signal`](Self::running_signal) turns false. Under
+    /// [`MotionPreference::Reduced`] it jumps. Inspection and
+    /// [`readout`](Self::readout) report the reading, not the pointer.
+    pub fn glide(mut self, time: Duration) -> Self {
+        self.glide = (!time.is_zero()).then_some(time);
+        self
+    }
+    /// Adds a line of text below the scale: the latest reading of the main
+    /// series in the middle and the ends of the scale at the sides. Without a
+    /// call there is none.
+    ///
+    /// `format` runs on the UI thread for each paint and each inspection,
+    /// queries for semantics included, and must be bounded and free of side
+    /// effects. It gets the raw value, also one outside the
+    /// scale. A missing or disconnected source shows a dash, and a quiet one a
+    /// muted value. The ends are left out where they would touch the value.
+    /// The line adds the height of its text to the preferred size. The
+    /// accessible value uses the same text.
+    ///
+    /// The text uses the monospace font, so changing digits do not move it. Give
+    /// a value that changes sign a sign on both sides of zero for the same reason.
+    ///
+    /// ```
+    /// use pert_ui::{live::*, parameter::*, prelude::*};
+    /// use pert_ui_extras::{Gauge, GaugeStyle};
+    /// use std::time::Duration;
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let (_output, input) = series_bridge(SeriesConfig::new(Capacity::new(8)?));
+    /// let source = ui.series_source(input, Delivery::Polled);
+    /// let scale = ParameterSpec::new("Tank", 0., 1., 0.)?;
+    /// let colors = ScaleGradient::new([
+    ///     (NormalizedValue::MIN, ColorRole::Error),
+    ///     (NormalizedValue::MAX, ColorRole::Success),
+    /// ])?;
+    /// let gauge = Gauge::new(source, scale)
+    ///     .style(GaugeStyle::Dial)
+    ///     .gradient(colors)
+    ///     .glide(Duration::from_millis(200))
+    ///     .readout(|value| format!("{:.0} %", value * 100.));
+    /// ui.mount_tree(gauge.key("tank"))?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn readout(mut self, format: impl Fn(f32) -> String + 'static) -> Self {
+        self.readout = Some(Box::new(format));
         self
     }
     /// Replaces the second series, absent by default. Both use the same
@@ -150,6 +255,46 @@ impl Gauge {
         self
     }
 }
+/// The stops in the current theme.
+fn colors(gradient: &ScaleGradient, p: &Painter) -> Vec<(f32, Color)> {
+    let stops = gradient.stops().iter();
+    stops
+        .map(|&(place, role)| (place.get(), p.color(role)))
+        .collect()
+}
+impl Gauge {
+    fn place(&self, reading: Reading) -> Option<(f32, bool)> {
+        let Reading::Sample { value, quiet } = reading else {
+            return None;
+        };
+        let value = value.clamp(self.scale.minimum(), self.scale.maximum());
+        let place = self.scale.normalize(&value).ok()?;
+        Some((place.get(), quiet))
+    }
+    /// Where the main (0) or second (1) pointer is and whether it is quiet.
+    fn pointer(&self, index: usize) -> Option<(f32, bool)> {
+        let reading = if index == 0 { self.main } else { self.other };
+        let (place, quiet) = self.place(reading)?;
+        Some((self.moves[index].map_or(place, |(_, now)| now), quiet))
+    }
+    fn glide_pointers(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let targets = [self.place(self.main), self.place(self.other)];
+        for (slot, target) in self.moves.iter_mut().zip(targets) {
+            *slot = match (self.glide, target) {
+                (Some(time), Some((place, _))) => {
+                    let mut motion = match *slot {
+                        Some((motion, _)) => motion,
+                        None => Transition::new(place, time)?.easing(Easing::EaseOut),
+                    };
+                    let now = motion.update(cx, place)?;
+                    Some((motion, now))
+                }
+                _ => None,
+            };
+        }
+        Ok(())
+    }
+}
 impl Component for Gauge {
     fn reconcile(&mut self, mut next: Self) -> Option<Invalidation> {
         let primary = self.source.same_source(&next.source);
@@ -170,6 +315,11 @@ impl Component for Gauge {
             && self.marks == next.marks
             && self.bands == next.bands
             && self.limit == next.limit
+            && self.style == next.style
+            && self.gradient == next.gradient
+            && self.glide == next.glide
+            && self.readout.is_none()
+            && next.readout.is_none()
         {
             return None;
         }
@@ -179,8 +329,23 @@ impl Component for Gauge {
         if secondary {
             next.other = self.other;
         }
+        // A pointer keeps gliding only where its places still mean the same.
+        if self.scale == next.scale && self.glide == next.glide {
+            next.moves = [
+                self.moves[0].filter(|_| primary),
+                self.moves[1].filter(|_| secondary),
+            ];
+        }
+        if running {
+            next.paused = self.paused;
+        }
+        let resized = self.style != next.style || self.readout.is_some() != next.readout.is_some();
         *self = next;
-        Some(Invalidation::Paint)
+        Some(if resized {
+            Invalidation::Layout
+        } else {
+            Invalidation::Paint
+        })
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let running = self
@@ -201,11 +366,21 @@ impl Component for Gauge {
             self.other = other;
         }
         self.paused = !running;
-        Ok(())
+        self.glide_pointers(cx)
     }
     fn measure(&self, cx: &MeasureContext<'_>, c: Constraints) -> Result<Size, RuntimeError> {
-        let h = cx.metric(MetricRole::ControlHeight);
         let w = 3. * cx.metric(MetricRole::ControlWidth);
+        let line = readout::height(self.readout.is_some(), |text, style| {
+            cx.text(text, None, style)
+        })?;
+        let h = line
+            + match self.style {
+                GaugeStyle::Linear => cx.metric(MetricRole::ControlHeight),
+                GaugeStyle::Dial => {
+                    let width = c.width().map_or(w, |limit| limit.min(w));
+                    width / 2. + cx.metric(MetricRole::MeterThickness)
+                }
+            };
         Ok(Size::new(
             c.width().map_or(w, |limit| limit.min(w)),
             c.height().unwrap_or(h).min(h),
@@ -218,7 +393,10 @@ impl Component for Gauge {
         Ok(())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let size = p.size();
+        if self.style == GaugeStyle::Dial {
+            return self.paint_dial(p);
+        }
+        let size = self.face(p)?;
         let d = size
             .width()
             .min(size.height() / 3.)
@@ -228,23 +406,32 @@ impl Component for Gauge {
         }
         let y = size.height() / 2.;
         let x = |n: f32| d / 2. + (size.width() - d) * n;
-        let mut left = x(0.);
-        let mut role = ColorRole::Outline;
-        for (start, color) in self
-            .bands
-            .iter()
-            .copied()
-            .chain([(NormalizedValue::MAX, ColorRole::Outline)])
-        {
-            let right = x(start.get());
-            if right > left {
-                p.fill_rect(
-                    Rect::new(left, y - d / 4., right - left, d / 2.)?,
-                    p.color(role),
-                );
+        if let Some(gradient) = &self.gradient {
+            let ends = [Point::new(x(0.), 0.)?, Point::new(x(1.), 0.)?];
+            let track = Rect::new(x(0.), y - d / 4., size.width() - d, d / 2.)?;
+            if !track.is_empty() {
+                let stops = colors(gradient, p);
+                p.fill_rect(track, Gradient::linear(ends[0], ends[1], stops)?);
             }
-            left = right;
-            role = color;
+        } else {
+            let mut left = x(0.);
+            let mut role = ColorRole::Outline;
+            for (start, color) in self
+                .bands
+                .iter()
+                .copied()
+                .chain([(NormalizedValue::MAX, ColorRole::Outline)])
+            {
+                let right = x(start.get());
+                if right > left {
+                    p.fill_rect(
+                        Rect::new(left, y - d / 4., right - left, d / 2.)?,
+                        p.color(role),
+                    );
+                }
+                left = right;
+                role = color;
+            }
         }
         if !self.marks.is_empty() {
             let width = d.min(p.metric(MetricRole::BorderWidth));
@@ -255,19 +442,16 @@ impl Component for Gauge {
                 );
             }
         }
-        for (reading, top, role) in [
-            (self.main, y - 1.5 * d, ColorRole::Primary),
-            (self.other, y + 0.5 * d, ColorRole::Secondary),
+        for (index, top, role) in [
+            (0, y - 1.5 * d, ColorRole::Primary),
+            (1, y + 0.5 * d, ColorRole::Secondary),
         ] {
-            if let Reading::Sample { value, quiet } = reading {
-                let v = value.clamp(self.scale.minimum(), self.scale.maximum());
-                if let Ok(n) = self.scale.normalize(&v) {
-                    let color = p.color(if quiet { ColorRole::Muted } else { role });
-                    p.fill_ellipse(Rect::new(x(n.get()) - d / 2., top, d, d)?, color)?;
-                }
+            if let Some((place, quiet)) = self.pointer(index) {
+                let color = p.color(if quiet { ColorRole::Muted } else { role });
+                p.fill_ellipse(Rect::new(x(place) - d / 2., top, d, d)?, color)?;
             }
         }
-        Ok(())
+        self.paint_readout(p, [x(0.), x(1.)])
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
@@ -285,7 +469,13 @@ impl Component for Gauge {
             }
         }
         let text = match self.main {
-            Reading::Sample { value, .. } => format!("{value} ({})", self.main.status()),
+            Reading::Sample { value, .. } => {
+                let value = self
+                    .readout
+                    .as_ref()
+                    .map_or_else(|| value.to_string(), |format| format(value));
+                format!("{value} ({})", self.main.status())
+            }
             _ => self.main.status().into(),
         };
         d.semantics = Some(

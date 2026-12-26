@@ -95,6 +95,10 @@ enum Scope {
 /// sessions belongs to the [`FileDialogMemory`](super::FileDialogMemory).
 ///
 /// See [`FileDialogController`] for a complete example.
+///
+/// Mark the dialog's own element with [`Element::with_pass_through`] to let
+/// the pointer through where its anchor does. An open dialog blocks its window
+/// or view as usual.
 #[must_use]
 pub struct FileDialog {
     controller: FileDialogController,
@@ -418,7 +422,9 @@ impl Component for FileDialog {
         vec![
             Element::new("owner", dialog)
                 .with_label(self.controller.0.texts.title.clone())
-                .structural(),
+                .structural()
+                // The dialog element itself decides whether the area is claimed.
+                .with_pass_through(true),
         ]
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {

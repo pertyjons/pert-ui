@@ -971,6 +971,10 @@ impl Shared {
 /// assert_eq!(picker.status()?, PickStatus::Closed);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
+///
+/// Mark the picker's own element with [`Element::with_pass_through`] to let
+/// the pointer through where its anchor does. Its open surface still claims
+/// the pointer.
 #[must_use]
 pub struct QuickPick {
     shared: Rc<Shared>,
@@ -1190,7 +1194,7 @@ impl Component for QuickPick {
             return Vec::new();
         };
         vec![
-            Element::new("anchor", Container::new(anchor)).structural(),
+            crate::shared::surface::owned_content("anchor", anchor),
             Element::new(
                 "surface",
                 PickPanel {

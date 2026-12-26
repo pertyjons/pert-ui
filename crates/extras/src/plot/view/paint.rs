@@ -16,6 +16,7 @@ struct Grid {
     labels: Vec<(TextLayout, Point, QuarterTurn)>,
 }
 mod fills;
+mod labels;
 enum Mark {
     Fill(Path),
     Bar(Rect),
@@ -31,6 +32,13 @@ fn role(index: usize) -> ColorRole {
     }
 }
 type Pixel = (f64, f64);
+
+fn line_within(p: &mut Painter, clip: Option<Rect>, rect: Rect, color: Color) {
+    match clip {
+        Some(clip) => p.with_clip(clip, |p| p.fill_line(rect, color)),
+        None => p.fill_line(rect, color),
+    }
+}
 
 // Clip in relative logical pixels before narrowing. A crossing with both
 // endpoints outside the view must still contribute a segment.
@@ -116,6 +124,20 @@ impl Axes {
         }
         Ok(marks)
     }
+    /// A line across the data at `at` pixels from its left or, for a
+    /// horizontal line, its top. It stays inside also at the far end, where
+    /// fitted gutters leave no room beside the data.
+    fn rule(&self, horizontal: bool, at: f32) -> Result<Rect, GeometryError> {
+        let r = self.area;
+        let span = if horizontal { r.height() } else { r.width() };
+        let thickness = span.min(1.);
+        let at = at.clamp(0., span - thickness);
+        if horizontal {
+            Rect::new(r.x(), r.y() + at, r.width(), thickness)
+        } else {
+            Rect::new(r.x() + at, r.y(), thickness, r.height())
+        }
+    }
     fn grid(&self, p: &Painter, plot: &Plot) -> Result<Grid, DrawError> {
         let mut grid = Grid::default();
         let r = self.area;
@@ -141,12 +163,16 @@ impl Axes {
                 continue;
             }
             let mut next = 0.;
+            let mut fitted = Vec::new();
             for value in axis.ticks(if vertical { 42. } else { 82. })? {
                 let pos = axis.pixel(value)? as f32;
                 let x = r.x() + pos;
                 let y = r.y() + r.height() - pos;
                 if !style.hide_grid {
-                    grid.rules.push(if vertical {
+                    grid.rules.push(if plot.fit_gutters {
+                        let at = if vertical { r.height() - pos } else { pos };
+                        self.rule(vertical, at)?
+                    } else if vertical {
                         Rect::new(r.x(), y, r.width(), 1.)?
                     } else {
                         Rect::new(x, r.y(), 1., r.height())?
@@ -156,23 +182,49 @@ impl Axes {
                     continue;
                 }
                 let label = p.text(&style.label(value), None, TextStyle::Body)?;
-                let width = label.size().width();
+                let size = label.size();
+                let width = size.width();
+                let left = r.x() - width - 6.;
+                let too_large = if vertical {
+                    left < if style.title.is_empty() { 0. } else { 24. } || size.height() > 42.
+                } else {
+                    size.height() > 23.
+                };
+                if too_large {
+                    continue;
+                }
+                if plot.fit_gutters {
+                    fitted.push(if vertical {
+                        (r.height() - pos, size.height(), label)
+                    } else {
+                        (pos, width, label)
+                    });
+                    continue;
+                }
                 let origin = if vertical {
-                    let left = r.x() - width - 6.;
-                    if left < if style.title.is_empty() { 0. } else { 24. }
-                        || label.size().height() > 42.
-                    {
-                        continue;
-                    }
-                    Point::new(left, y - label.size().height() / 2.)?
+                    Point::new(left, y - size.height() / 2.)?
                 } else {
                     let left = x - width / 2.;
-                    if left < next || left + width > p.size().width() || label.size().height() > 23.
-                    {
+                    if left < next || left + width > p.size().width() {
                         continue;
                     }
                     next = left + width + 6.;
                     Point::new(left, r.y() + r.height() + 4.)?
+                };
+                grid.labels.push((label, origin, QuarterTurn::None));
+            }
+            let extents: Vec<_> = fitted
+                .iter()
+                .map(|(at, length, _)| (*at, *length))
+                .collect();
+            for (offset, (_, _, label)) in labels::place(&extents, span).into_iter().zip(fitted) {
+                let Some(offset) = offset else {
+                    continue;
+                };
+                let origin = if vertical {
+                    Point::new(r.x() - label.size().width() - 6., r.y() + offset)?
+                } else {
+                    Point::new(r.x() + offset, r.y() + r.height() + 4.)?
                 };
                 grid.labels.push((label, origin, QuarterTurn::None));
             }
@@ -261,15 +313,19 @@ impl Plot {
         };
         let rule = p.color(ColorRole::Outline);
         let muted = p.color(ColorRole::Muted);
+        // Snapping to physical pixels keeps an edge line inside the clip.
+        let lines = self.fit_gutters.then_some(area);
         for rect in &c.grid.rules {
-            p.fill_line(*rect, rule);
+            line_within(p, lines, *rect, rule);
         }
         for (layout, origin, turn) in &c.grid.labels {
             layout.paint_turned(p, *origin, *turn, muted)?;
         }
         let mut used = Vec::new();
         let cursor = self.cursor.filter(|&x| self.horizontal.contains(x));
-        let mut readout = cursor.map(|x| format!("x {x:.3}")).unwrap_or_default();
+        let mut readout = cursor
+            .filter(|_| self.show_readout)
+            .map(|x| format!("x {x:.3}"));
         for (i, s) in self.data.series().iter().enumerate() {
             let slot = self.slots.get(s.id()).copied().unwrap_or(i);
             let visible = !self.hidden.contains(s.id());
@@ -326,7 +382,7 @@ impl Plot {
             if !visible {
                 continue;
             }
-            if let Some(x) = cursor {
+            if let (Some(x), Some(readout)) = (cursor, &mut readout) {
                 readout.push_str(&format!("   {name} {}", a.reading(s, x)?));
             }
             if c.marks[i].is_none() {
@@ -373,15 +429,29 @@ impl Plot {
             })?;
         }
         if let Some(x) = cursor {
-            let pos = area.x() + a.x.pixel(x)? as f32;
-            p.fill_line(Rect::new(pos, area.y(), 1., area.height())?, ink);
-            let line = Rect::new(area.x(), area.y() + area.height() + 27., area.width(), 25.)?;
+            let pos = a.x.pixel(x)? as f32;
+            let rect = if self.fit_gutters {
+                a.rule(false, pos)?
+            } else {
+                Rect::new(area.x() + pos, area.y(), 1., area.height())?
+            };
+            line_within(p, lines, rect, ink);
+        }
+        if let Some(readout) = readout {
+            let text = p.text(&readout, None, TextStyle::Body)?;
+            let (top, inset) = if self.fit_gutters && self.x_style.hide_ticks {
+                (0., ((READOUT - text.size().height()) / 2.).max(0.))
+            } else {
+                (TICKS_BELOW, 0.)
+            };
+            let line = Rect::new(
+                area.x(),
+                area.y() + area.height() + top,
+                area.width(),
+                READOUT,
+            )?;
             p.with_clip(line, |p| {
-                p.text(&readout, None, TextStyle::Body)?.paint(
-                    p,
-                    Point::new(line.x(), line.y())?,
-                    ink,
-                )
+                text.paint(p, Point::new(line.x(), line.y() + inset)?, ink)
             })?;
         }
         p.with_clip(area, |p| -> Result<(), DrawError> {

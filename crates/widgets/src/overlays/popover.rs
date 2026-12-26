@@ -4,7 +4,7 @@ use crate::shared::{
     support::rect,
     surface::{
         HELP_TEXT, HelpTimer, arrange_surface, help_panel, measure_anchor, measure_help,
-        transient_panel,
+        owned_content, transient_panel,
     },
 };
 use crate::*;
@@ -13,7 +13,7 @@ pub use drag::DragTooltip;
 
 fn children(anchor: Element, content: Element) -> Vec<Element> {
     vec![
-        Element::new("anchor", Container::new(anchor)).structural(),
+        owned_content("anchor", anchor),
         Element::new(
             "popup",
             transient_panel(
@@ -71,6 +71,10 @@ type DismissHandler =
 /// [`ColorPicker::into_popover`] instead owns one retained composition: its
 /// initial anchor, picker binding/options and open state survive redescription.
 /// Ownership is fixed at mount; changing construction mode requires a new key.
+///
+/// Mark the popover's own element with [`Element::with_pass_through`] to let
+/// the pointer through where its anchor does. Its open surface still claims
+/// the pointer.
 #[must_use]
 pub struct Popover {
     children: Vec<Element>,
@@ -98,7 +102,7 @@ impl Popover {
     }
     pub(crate) fn set_list_content(&mut self, anchor: Element, content: Element) {
         self.children = vec![
-            Element::new("anchor", Container::new(anchor)).structural(),
+            owned_content("anchor", anchor),
             Element::new(
                 "popup",
                 transient_panel(content).padding(MetricRole::ControlPaddingX),
@@ -308,6 +312,10 @@ impl Component for Popover {
 /// Re-describing the tooltip under the same key reconciles its anchor and help
 /// by key, so new help text applies; the show delay and any suppression after
 /// dismissal are retained.
+///
+/// Mark the tooltip's own element with [`Element::with_pass_through`] to let
+/// the pointer through where its anchor does. The pointer shows no help there;
+/// help held by keyboard focus inside the anchor stays.
 #[must_use]
 pub struct Tooltip {
     content: Option<(Element, Element)>,
@@ -396,7 +404,7 @@ impl Component for Tooltip {
             return Vec::new();
         };
         vec![
-            Element::new("anchor", Container::new(anchor)).structural(),
+            owned_content("anchor", anchor),
             Element::new("popup", decorated_help(help, self.shadow)).structural(),
         ]
     }
