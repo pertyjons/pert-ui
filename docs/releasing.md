@@ -34,8 +34,9 @@ instruction:
 1. Settle who owns the packages on crates.io. A lookup on 2026-12-26 found no
    package with any of the names; that reserves nothing.
 2. Choose the version, move the changelog's `Unreleased` entries under it and
-   update the internal requirements in the root `Cargo.toml`, the manifests and
-   lock files of `crates/web` and `apps/web-gallery`, and the version in
+   update the workspace version and internal requirements in the root
+   `Cargo.toml`, the root `Cargo.lock`, the manifests and lock files of
+   `crates/web` and `apps/web-gallery`, and the version in
    `crates/ui/src/guide/testing.md`.
 3. Run every check in the last row of the
    [verification table](../AGENTS.md#verification-and-review), and wait for CI on
@@ -47,8 +48,9 @@ instruction:
 6. Tag the commit `v<version>`, create the GitHub release and check that docs.rs
    built every package.
 7. Replace the Git dependency in the root README and the [manual](manual.md)
-   with the registry version, and drop the statements that nothing is published
-   from both, [CONTRIBUTING.md](../CONTRIBUTING.md), [AGENTS.md](../AGENTS.md),
+   with the registry version, drop their sentences about `Cargo.lock` keeping a
+   commit, and drop the statements that nothing is published from both,
+   [CONTRIBUTING.md](../CONTRIBUTING.md), [AGENTS.md](../AGENTS.md),
    the changelog's introduction and the
    [compatibility policy](contracts/api-policies.md#public-compatibility-policy).
    The [web guide](web-guide.md) keeps Git for both of its packages: a registry
