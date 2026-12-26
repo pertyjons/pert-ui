@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `SceneRenderer::referenced_external_textures` in `pert-ui-wgpu` (both
+  `wgpu` 31 and `v30`), returning the external texture IDs the prepared scene
+  needs bound before `encode`.
 - Added `Runtime::press_target`, `PressTarget` (`Component`, `Captured`,
   `Drag`, `Dismisses`, `Blocked`, `Nothing`, also re-exported with `ModalScope`
   in `inspection`), and `Component::modal_backdrop` / `ModalBackdrop` (`Blocks`,

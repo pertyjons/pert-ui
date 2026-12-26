@@ -666,7 +666,13 @@ surface or letting `pert-ui` install device error/loss callbacks:
   zero-opacity layers): missing IDs fail with
   `RenderError::Drawing(SceneError::UnresolvedExternalTexture(id))` and target
   aliasing fails with `RenderError::Graphics` without modifying the caller's
-  `CommandEncoder`. On `pert-ui-cpu`, `CpuRenderer` stays `Send + Sync` with no
+  `CommandEncoder`. After a successful preparation,
+  `SceneRenderer::referenced_external_textures` lends that same list of unique
+  IDs in first-occurrence order, so a host can bind views and order its passes
+  without scanning the `DisplayList`. The list states what must be bound, not
+  what is visible: it also covers clipped-out draws and offscreen or empty
+  targets. It is empty while unprepared, including after a failed preparation,
+  and binding changes never affect it. On `pert-ui-cpu`, `CpuRenderer` stays `Send + Sync` with no
   stored callback and resolves each unique ID once per frame via
   `render_with_external_textures` (or `serve_captures_with_external_textures`)
   and borrowed `ExternalTextureSnapshot` pixels (avoiding double

@@ -279,6 +279,11 @@ impl PreparedState {
         self.target
     }
 
+    // The slice `encode_inputs` lends to preflight, empty while unprepared.
+    pub(crate) fn referenced_external_textures(&self) -> &[ExternalTextureId] {
+        &self.referenced_external_textures
+    }
+
     pub(crate) fn background(&self) -> Color {
         self.scene
             .as_ref()
@@ -362,7 +367,7 @@ impl PreparedState {
             },
             target,
             scene,
-            &self.referenced_external_textures,
+            self.referenced_external_textures(),
         ))
     }
 

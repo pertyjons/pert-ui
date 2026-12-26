@@ -302,6 +302,13 @@ winit 0.30.13 and wgpu 31.0.1. On the same hardware and day,
 backend30::imp::scene_renderer::tests::native_external_texture_gpu_lifecycle_and_cpu_parity`
 also passed under wgpu 30.0.2 on Vulkan.
 
+On 2026-12-26 (0.3.213), `native_referenced_external_textures_follow_preparation`
+and `native_external_texture_gpu_lifecycle_and_cpu_parity` passed under both
+wgpu 31.0.1 and 30.0.2 with `cargo test --locked -p pert-ui-wgpu --features
+wgpu30 --lib -- --include-ignored external_texture`, on the same desktop, GPU
+and Mesa version with kernel 7.3.11-300.fc45.x86_64. The other native checks
+were not repeated, and Windows (DX12) and macOS (Metal) remain unchecked.
+
 An earlier `--skip-clipboard` run, on 2026-12-24 at 5ed7de4a (0.3.204),
 passed the other 19 checks, the workspace restart and both interaction checks
 with their 43 steps included: Fedora 45, kernel 7.3.9-300.fc45.x86_64, GNOME

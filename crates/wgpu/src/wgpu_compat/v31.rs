@@ -156,3 +156,11 @@ omitting this call leaves the renderer usable."
     };
 }
 pub(crate) use mark_submitted_note;
+
+macro_rules! referenced_external_textures_imports {
+    () => {
+        "\
+use pert_ui_wgpu::{ExternalTextureBinding, RenderError, SceneRenderer};"
+    };
+}
+pub(crate) use referenced_external_textures_imports;

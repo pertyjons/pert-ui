@@ -167,6 +167,7 @@ pub fn pert_ui_wgpu::SceneRenderer::mark_submitted(&mut self, pert_ui_wgpu::Enco
 pub fn pert_ui_wgpu::SceneRenderer::new(&pert_ui_wgpu::SceneShared, wgpu_types::texture::format::TextureFormat) -> core::result::Result<Self, pert_ui_wgpu::RenderError>
 pub fn pert_ui_wgpu::SceneRenderer::prepare(&mut self, &wgpu::api::queue::Queue, &pert_ui_scene::display_list::DisplayList, pert_ui_wgpu::TargetSpec) -> core::result::Result<(), pert_ui_wgpu::RenderError>
 pub fn pert_ui_wgpu::SceneRenderer::prepare_arc(&mut self, &wgpu::api::queue::Queue, alloc::rcs::arc::Arc<pert_ui_scene::display_list::DisplayList>, pert_ui_wgpu::TargetSpec) -> core::result::Result<(), pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::SceneRenderer::referenced_external_textures(&self) -> &[pert_ui_scene::resources::ExternalTextureId]
 pub fn pert_ui_wgpu::SceneRenderer::remove_external_texture(&mut self, pert_ui_scene::resources::ExternalTextureId) -> bool
 pub fn pert_ui_wgpu::SceneRenderer::set_external_texture(&mut self, pert_ui_scene::resources::ExternalTextureId, pert_ui_wgpu::ExternalTextureBinding<'_>) -> core::result::Result<(), pert_ui_wgpu::RenderError>
 pub fn pert_ui_wgpu::SceneRenderer::shared(&self) -> &pert_ui_wgpu::SceneShared

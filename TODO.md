@@ -124,8 +124,9 @@ the [native evidence](docs/verification.md#native-evidence) record.
   (`native_external_texture_gpu_lifecycle_and_cpu_parity`, both `wgpu` 31 and
   `v30` on `wgpu` 30.0.2) passed on Linux Vulkan (Intel UHD Graphics 770), but
   Windows (DX12) and macOS (Metal) have no native execution evidence yet. Run
-  both ignored `pert-ui-wgpu` tests (with `--features wgpu30`) on Windows and
-  macOS and record the results in `docs/verification.md`.
+  both ignored `pert-ui-wgpu` tests and
+  `native_referenced_external_textures_follow_preparation` (with
+  `--features wgpu30`) on Windows and macOS and record the results in `docs/verification.md`.
 
 ### Windows, macOS, Fedora KDE and Ubuntu
 

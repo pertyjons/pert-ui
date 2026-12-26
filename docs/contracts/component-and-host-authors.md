@@ -502,7 +502,10 @@ the facade's `host` page carries a complete host loop. A host takes on what
   reuse an ID for an unrelated resource while retained scenes may still
   reference it. Updating the backing view under an existing ID on
   `SceneRenderer::set_external_texture` takes effect on the next `encode`
-  without calling `Runtime::paint` or `SceneRenderer::prepare`; unresolved IDs
+  without calling `Runtime::paint` or `SceneRenderer::prepare`. After a
+  preparation, `SceneRenderer::referenced_external_textures` lists the unique
+  IDs that `encode` requires, visible or not, in first-occurrence order;
+  unresolved IDs
   fail preflight cleanly as `SceneError::UnresolvedExternalTexture` (a
   recoverable component failure in `App`), and sampling the active render
   target is rejected before touching the command encoder. CPU renders and

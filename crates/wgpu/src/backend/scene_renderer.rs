@@ -334,6 +334,65 @@ impl SceneRenderer {
         self.state.background()
     }
 
+    /// Returns the unique external texture IDs referenced by the prepared
+    /// scene, in order of first occurrence among its commands.
+    ///
+    /// These are exactly the IDs [`Self::encode`] checks before it records any
+    /// pass, so a host can bind the views a scene needs, release those it no
+    /// longer uses, or tell whether another render target feeds this scene.
+    /// Reading the slice does not allocate, scan drawing commands, or access
+    /// the GPU.
+    ///
+    /// An ID in the slice must be bound even when nothing it draws is visible:
+    /// references inside skipped or zero-opacity layers, clipped-out or fully
+    /// transparent draws, and scenes prepared for an empty or completely
+    /// offscreen [`TargetSpec`] all count. The slice says nothing about whether
+    /// an ID is registered, whether its pixels changed, or whether
+    /// [`Self::encode`] will succeed.
+    ///
+    /// Every successful preparation makes the slice match its scene. A failed
+    /// preparation empties it. Registering, replacing, or removing views, and
+    /// encoding (even when it fails), leave it unchanged.
+    ///
+    /// The slice is also empty while unprepared (before the first successful
+    /// [`Self::prepare`] / [`Self::prepare_arc`], or after a failed one). Use
+    /// the preparation's result to tell that apart from a prepared scene
+    /// without external textures: only the former makes [`Self::encode`] fail
+    /// with [`RenderError::NotPrepared`].
+    ///
+    /// The slice borrows the renderer, so copy the IDs you need before calling
+    /// [`Self::set_external_texture`] or [`Self::remove_external_texture`]:
+    ///
+    /// ```no_run
+    #[doc = super::compat::referenced_external_textures_imports!()]
+    /// use pert_ui_scene::ExternalTextureId;
+    /// use std::collections::HashMap;
+    ///
+    /// /// Rebinds the recreated views that the prepared scene references and
+    /// /// returns whether encoding the scene requires `camera` to be bound.
+    /// fn bind_recreated_views(
+    ///     renderer: &mut SceneRenderer,
+    ///     recreated: &HashMap<ExternalTextureId, wgpu::TextureView>,
+    ///     camera: ExternalTextureId,
+    /// ) -> Result<bool, RenderError> {
+    ///     let referenced = renderer.referenced_external_textures();
+    ///     let needs_camera = referenced.contains(&camera);
+    ///     let stale: Vec<_> = referenced
+    ///         .iter()
+    ///         .filter_map(|id| Some((*id, recreated.get(id)?)))
+    ///         .collect();
+    ///     // The borrow of `renderer` ends here, so its bindings can change.
+    ///     for (id, view) in stale {
+    ///         renderer.set_external_texture(id, ExternalTextureBinding::new(view)?)?;
+    ///     }
+    ///     Ok(needs_camera)
+    /// }
+    /// ```
+    #[must_use]
+    pub fn referenced_external_textures(&self) -> &[ExternalTextureId] {
+        self.state.referenced_external_textures()
+    }
+
     /// Registers or updates the host-owned texture view bound to `id` on this
     /// renderer.
     ///

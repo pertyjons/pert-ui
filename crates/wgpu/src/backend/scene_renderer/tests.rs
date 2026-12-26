@@ -651,11 +651,13 @@ fn prepared_state_enforces_not_prepared_generation_tokens_and_arc_fast_path()
     let scene_a = DisplayList::new(Viewport::new(64.0, 64.0, 1.0)?, bg_custom);
     let scene_b = DisplayList::new(Viewport::new(64.0, 64.0, 1.0)?, Color::WHITE);
     let mapping = frame_mapping(&scene_a, target_a.frame_extent());
+    let ids = [9, 2].map(external_id);
 
     // 1. Fresh state starts unprepared: encode fails with NotPrepared and
     // background falls back to Color::BACKGROUND.
     let mut state = PreparedState::default();
     assert!(!state.is_prepared());
+    assert!(state.referenced_external_textures().is_empty());
     assert_eq!(state.background(), Color::BACKGROUND);
     assert_eq!(state.encode_inputs(), Err(RenderError::NotPrepared));
     assert!(!state.matches_ref(&scene_a, target_a));
@@ -666,10 +668,12 @@ fn prepared_state_enforces_not_prepared_generation_tokens_and_arc_fast_path()
         scene_a.clone(),
         mapping,
         target_a,
-        Vec::new(),
+        ids.to_vec(),
     );
     assert_eq!(state.background(), bg_custom);
-    let (token1, got_target, _, _) = state.encode_inputs()?;
+    let (token1, got_target, _, preflighted) = state.encode_inputs()?;
+    assert_eq!(preflighted, ids);
+    assert_eq!(state.referenced_external_textures(), ids);
     assert_eq!(got_target, target_a);
     assert!(state.accepts_submission(token1));
     assert!(state.matches_ref(&scene_a, target_a));
@@ -689,6 +693,7 @@ fn prepared_state_enforces_not_prepared_generation_tokens_and_arc_fast_path()
     // Pointer-identical Arc hits O(1) fast path without creating another clone.
     assert!(state.try_fast_path_arc(&arc_a1, target_a));
     assert_eq!(Arc::strong_count(&arc_a1), 2);
+    assert_eq!(state.referenced_external_textures(), ids);
     // Different target or different scene misses fast path.
     assert!(!state.try_fast_path_arc(&arc_a1, target_b));
     let arc_b = Arc::new(scene_b.clone());
@@ -697,6 +702,7 @@ fn prepared_state_enforces_not_prepared_generation_tokens_and_arc_fast_path()
     // 4. Failed prepare clears prepared state and releases retained Arc:
     // encode returns NotPrepared and background resets to Color::BACKGROUND.
     state.clear();
+    assert!(state.referenced_external_textures().is_empty());
     assert_eq!(Arc::strong_count(&arc_a1), 1);
     assert!(!state.is_prepared());
     assert_eq!(state.background(), Color::BACKGROUND);
@@ -714,6 +720,7 @@ fn prepared_state_enforces_not_prepared_generation_tokens_and_arc_fast_path()
         target_a,
         Vec::new(),
     );
+    assert!(state.referenced_external_textures().is_empty());
     let (token2, _, _, _) = state.encode_inputs()?;
     assert_ne!(token2, token1);
     assert!(!state.accepts_submission(token1));
@@ -998,6 +1005,256 @@ fn external_texture_batches_separate_by_id_sampling_and_alpha_and_collect_skippe
     Ok(())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn test_device(
+    label: &'static str,
+) -> Result<(wgpu::Device, wgpu::Queue), Box<dyn std::error::Error>> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::LowPower,
+        compatible_surface: None,
+        force_fallback_adapter: false,
+        ..Default::default()
+    }))?;
+    Ok(pollster::block_on(adapter.request_device(
+        &wgpu::DeviceDescriptor {
+            label: Some(label),
+            required_features: wgpu::Features::empty(),
+            required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
+            ..Default::default()
+        },
+    ))?)
+}
+
+fn filled_triangle_scene() -> Result<DisplayList, Box<dyn std::error::Error>> {
+    scene_of(32.0, 32.0, |p| {
+        let path = Path::polyline([
+            Point::new(2.0, 2.0)?,
+            Point::new(20.0, 4.0)?,
+            Point::new(8.0, 20.0)?,
+        ])?;
+        p.fill_path(&path, Default::default(), Color::WHITE)?;
+        Ok(())
+    })
+}
+
+fn external_scene(ids: &[u64]) -> Result<DisplayList, Box<dyn std::error::Error>> {
+    let mut scene = DisplayList::new(Viewport::new(32.0, 32.0, 1.0)?, Color::BACKGROUND);
+    for (index, &raw) in ids.iter().enumerate() {
+        // Repeated IDs differ in sampling and alpha, which must not split them.
+        let (sampling, alpha) = if index % 2 == 0 {
+            (ImageSampling::Linear, ExternalTextureAlpha::Premultiplied)
+        } else {
+            (ImageSampling::Nearest, ExternalTextureAlpha::Opaque)
+        };
+        scene.push(pert_ui_scene::DrawCommand::draw_external_texture(
+            Rect::new(0.0, 0.0, 16.0, 16.0)?,
+            external_id(raw),
+            sampling,
+            pert_ui_scene::QuarterTurn::None,
+            alpha,
+            Color::WHITE,
+            None,
+        ));
+    }
+    Ok(scene)
+}
+
+fn external_id(raw: u64) -> ExternalTextureId {
+    ExternalTextureId::from_raw(raw).expect("test IDs are non-zero")
+}
+
+#[test]
+fn invisible_external_textures_are_referenced_before_and_after_fill_lowering()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut scene = filled_triangle_scene()?;
+    let rect = Rect::new(0.0, 0.0, 16.0, 16.0)?;
+    let mut draw = |raw, rect, tint, clip| {
+        scene.push(pert_ui_scene::DrawCommand::draw_external_texture(
+            rect,
+            external_id(raw),
+            ImageSampling::Linear,
+            pert_ui_scene::QuarterTurn::None,
+            ExternalTextureAlpha::Premultiplied,
+            tint,
+            clip,
+        ));
+    };
+    let outside = Rect::new(24.0, 24.0, 4.0, 4.0)?;
+    draw(4, rect, Color::WHITE, Some(outside));
+    draw(3, rect, Color::from_linear(1.0, 1.0, 1.0, 0.0)?, None);
+    draw(2, Rect::new(100.0, 100.0, 8.0, 8.0)?, Color::WHITE, None);
+    draw(1, Rect::new(4.0, 4.0, 0.0, 0.0)?, Color::WHITE, None);
+
+    scene.push(pert_ui_scene::DrawCommand::push_layer(
+        Rect::new(100.0, 100.0, 8.0, 8.0)?,
+        None,
+        Opacity::OPAQUE,
+    ));
+    for command in external_scene(&[6])?.commands() {
+        scene.push(*command);
+    }
+    scene.push(pert_ui_scene::DrawCommand::PopLayer);
+
+    let expected = [4, 3, 2, 1, 6].map(external_id);
+    assert_eq!(collect_external_textures(&scene)?, expected);
+    let lowered = pert_ui_scene::VectorRasterizer::default().prepare_fills(&scene)?;
+    assert_ne!(lowered, scene, "the fill must have been lowered");
+    assert_eq!(collect_external_textures(&lowered)?, expected);
+    let target = TargetSpec::full(PhysicalExtent::new(32, 32));
+    let (encoded, _) =
+        RetainedGeometry::default().prepare_for_target(&lowered, target, u64::MAX)?;
+    assert!(
+        encoded
+            .batches
+            .iter()
+            .chain(encoded.layer_passes.iter().flat_map(|layer| &layer.batches))
+            .all(|batch| !matches!(batch.source, Source::ExternalTexture { .. })),
+        "every external texture draw must be invisible"
+    );
+    Ok(())
+}
+
+/// Native GPU verification that `referenced_external_textures` follows every
+/// preparation, including failed ones, and never the registered bindings.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+#[ignore = "requires a hardware GPU; run with --ignored"]
+fn native_referenced_external_textures_follow_preparation() -> Result<(), Box<dyn std::error::Error>>
+{
+    use pert_ui_scene::{DrawCommand, SceneError};
+
+    let (device, queue) = test_device("pert-ui referenced external textures test")?;
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut renderer = SceneRenderer::new(&SceneShared::new(device.clone(), [format])?, format)?;
+    let view = |usage| {
+        super::super::compat::create_texture_2d(&device, "referenced-test", 32, 32, format, usage)
+            .create_view(&Default::default())
+    };
+    let output = view(wgpu::TextureUsages::RENDER_ATTACHMENT);
+    let source = view(wgpu::TextureUsages::TEXTURE_BINDING);
+    let replacement = view(wgpu::TextureUsages::TEXTURE_BINDING);
+    let encode = |renderer: &SceneRenderer| {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        renderer
+            .encode(&mut encoder, &output, TargetLoad::Load)
+            .map(|_| ())
+    };
+    let unresolved = |raw| {
+        Err(RenderError::Drawing(SceneError::UnresolvedExternalTexture(
+            external_id(raw),
+        )))
+    };
+
+    let target = TargetSpec::full(PhysicalExtent::new(32, 32));
+    let [a, b, unreferenced] = [7, 3, 5].map(external_id);
+    let both = external_scene(&[7, 3, 7])?;
+
+    // 1. Unprepared, then replaced by each preparation through both entry points.
+    assert!(renderer.referenced_external_textures().is_empty());
+    assert_eq!(encode(&renderer), Err(RenderError::NotPrepared));
+    renderer.prepare(&queue, &both, target)?;
+    assert_eq!(renderer.referenced_external_textures(), [a, b]);
+    renderer.prepare(&queue, &both, target)?;
+    assert_eq!(renderer.referenced_external_textures(), [a, b]);
+    let only_b = Arc::new(external_scene(&[3, 3])?);
+    renderer.prepare_arc(&queue, Arc::clone(&only_b), target)?;
+    assert_eq!(renderer.referenced_external_textures(), [b]);
+    renderer.prepare_arc(&queue, only_b, target)?;
+    assert_eq!(renderer.referenced_external_textures(), [b]);
+    renderer.prepare_arc(&queue, Arc::new(external_scene(&[])?), target)?;
+    assert!(renderer.referenced_external_textures().is_empty());
+    assert_eq!(encode(&renderer), Ok(()));
+
+    // 2. Bindings never change the references, and a failed encode can be
+    // retried after binding without preparing again.
+    renderer.prepare(&queue, &both, target)?;
+    assert_eq!(encode(&renderer), unresolved(7));
+    assert_eq!(renderer.referenced_external_textures(), [a, b]);
+    renderer.set_external_texture(a, ExternalTextureBinding::new(&source)?)?;
+    assert_eq!(encode(&renderer), unresolved(3));
+    renderer.set_external_texture(b, ExternalTextureBinding::new(&source)?)?;
+    assert_eq!(encode(&renderer), Ok(()));
+    renderer.set_external_texture(a, ExternalTextureBinding::new(&replacement)?)?;
+    renderer.set_external_texture(unreferenced, ExternalTextureBinding::new(&source)?)?;
+    assert_eq!(renderer.referenced_external_textures(), [a, b]);
+    assert_eq!(encode(&renderer), Ok(()));
+    renderer.prepare(&queue, &external_scene(&[3])?, target)?;
+    assert_eq!(renderer.referenced_external_textures(), [b]);
+    renderer.prepare(&queue, &both, target)?;
+    assert!(renderer.remove_external_texture(b));
+    assert_eq!(renderer.referenced_external_textures(), [a, b]);
+    assert_eq!(encode(&renderer), unresolved(3));
+    renderer.clear_external_textures();
+    assert_eq!(renderer.referenced_external_textures(), [a, b]);
+    assert_eq!(encode(&renderer), unresolved(7));
+
+    // 3. Invisible references still have to be bound: a zero-opacity layer,
+    // an offscreen frame, and an empty target.
+    let mut hidden = DisplayList::new(Viewport::new(32.0, 32.0, 1.0)?, Color::BACKGROUND);
+    hidden.push(DrawCommand::push_layer(
+        Rect::new(0.0, 0.0, 16.0, 16.0)?,
+        None,
+        Opacity::TRANSPARENT,
+    ));
+    for command in external_scene(&[3])?.commands() {
+        hidden.push(*command);
+    }
+    hidden.push(DrawCommand::PopLayer);
+    let extent = PhysicalExtent::new(32, 32);
+    for target in [
+        target,
+        TargetSpec::sub_viewport(extent, extent, [1000, 1000]),
+        TargetSpec::full(PhysicalExtent::new(0, 0)),
+    ] {
+        renderer.clear_external_textures();
+        renderer.prepare(&queue, &hidden, target)?;
+        assert_eq!(renderer.referenced_external_textures(), [b], "{target:?}");
+        assert_eq!(encode(&renderer), unresolved(3), "{target:?}");
+        renderer.set_external_texture(b, ExternalTextureBinding::new(&source)?)?;
+        assert_eq!(encode(&renderer), Ok(()), "{target:?}");
+    }
+
+    // 4. A preparation that fails before, during, or after fill lowering
+    // empties the references through both entry points, and a later one
+    // restores them.
+    let too_large = PhysicalExtent::new(device.limits().max_texture_dimension_2d + 1, 32);
+    let mut missing_vector = external_scene(&[7])?;
+    let filled = filled_triangle_scene()?;
+    missing_vector.push(filled.commands()[0]);
+    let mut unbalanced = external_scene(&[7])?;
+    unbalanced.push(DrawCommand::PopLayer);
+    type Expected = fn(&RenderError) -> bool;
+    let cases: [(_, _, Expected); 3] = [
+        (&both, TargetSpec::full(too_large), |error| {
+            matches!(error, RenderError::Limit(LimitError::SurfaceExtent { .. }))
+        }),
+        (&missing_vector, target, |error| {
+            matches!(error, RenderError::Drawing(SceneError::MissingVector(_)))
+        }),
+        (&unbalanced, target, |error| {
+            matches!(error, RenderError::Drawing(SceneError::InvalidLayer))
+        }),
+    ];
+    for (scene, target, expected) in cases {
+        for shared in [false, true] {
+            renderer.prepare(&queue, &both, TargetSpec::full(extent))?;
+            assert_eq!(renderer.referenced_external_textures(), [a, b]);
+            let failed = if shared {
+                renderer.prepare_arc(&queue, Arc::new(scene.clone()), target)
+            } else {
+                renderer.prepare(&queue, scene, target)
+            };
+            assert!(failed.as_ref().is_err_and(expected), "{failed:?}");
+            assert!(renderer.referenced_external_textures().is_empty());
+            assert_eq!(encode(&renderer), Err(RenderError::NotPrepared));
+        }
+    }
+    renderer.prepare(&queue, &both, target)?;
+    assert_eq!(renderer.referenced_external_textures(), [a, b]);
+    Ok(())
+}
+
 /// Native GPU verification for `DrawExternalTexture`: registration, view swap
 /// without re-preparing an unchanged `DisplayList`, preflight missing-ID and
 /// target-aliasing rejection before touching the encoder, `Opaque` (with alpha
@@ -1013,19 +1270,7 @@ fn native_external_texture_gpu_lifecycle_and_cpu_parity() -> Result<(), Box<dyn 
         DrawCommand, ExternalTextureAlpha, ExternalTextureId, QuarterTurn, SceneError,
     };
 
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::LowPower,
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        ..Default::default()
-    }))?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("pert-ui external texture test"),
-        required_features: wgpu::Features::empty(),
-        required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
-        ..Default::default()
-    }))?;
+    let (device, queue) = test_device("pert-ui external texture test")?;
 
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let shared = SceneShared::new(device.clone(), [format])?;

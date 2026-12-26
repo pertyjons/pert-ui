@@ -151,3 +151,12 @@ next frame instead of skipping undrawn coverage pages."
     };
 }
 pub(crate) use mark_submitted_note;
+
+macro_rules! referenced_external_textures_imports {
+    () => {
+        "\
+# use wgpu30 as wgpu;
+use pert_ui_wgpu::v30::{ExternalTextureBinding, RenderError, SceneRenderer};"
+    };
+}
+pub(crate) use referenced_external_textures_imports;
