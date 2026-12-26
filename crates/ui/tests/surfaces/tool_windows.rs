@@ -1761,7 +1761,7 @@ fn controlled_inline_toggle_follows_workspace_restore_clicks_and_reset() -> Test
 
 #[test]
 fn expanded_binding_reflects_pre_flush_workspace_restore_and_root_replacement() -> TestResult {
-    // Wishlist #2: collapse Keyboard, capture workspace, replace_root + restore_workspace
+    // Collapse Keyboard, capture workspace, replace_root + restore_workspace
     // before the first flush, and verify the reactive binding reads false right away,
     // opens on the first toggle, and reads true after a layout reset.
     let mut ui = ui();

@@ -4,8 +4,11 @@ description = "Backend-independent retained UI runtime, drawing commands, state 
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+# The library code is MIT OR Apache-2.0; the bundled Material Icons subset is
+# redistributed under Apache-2.0 (assets/README.md).
+license = "(MIT OR Apache-2.0) AND Apache-2.0"
 repository.workspace = true
+homepage.workspace = true
 documentation = "https://docs.rs/pert-ui-runtime"
 readme = "README.md"
 keywords = ["gui", "widgets", "layout"]
@@ -33,3 +36,7 @@ pert-ui-noto.workspace = true
 
 [lints]
 workspace = true
+
+# docs.rs documents the optional features too.
+[package.metadata.docs.rs]
+features = ["serde"]

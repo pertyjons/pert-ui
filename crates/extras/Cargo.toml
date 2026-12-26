@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 documentation = "https://docs.rs/pert-ui-extras"
 readme = "README.md"
 keywords = ["gui", "widgets", "desktop"]
@@ -36,3 +37,7 @@ required-features = ["plot"]
 
 [lints]
 workspace = true
+
+# docs.rs documents the optional features too.
+[package.metadata.docs.rs]
+features = ["plot", "document-serde"]

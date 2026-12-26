@@ -1,7 +1,8 @@
 # Security policy
 
-pert-ui has not yet published a crate release. Supported versions and platform
-evidence will be identified in release notes when releases begin.
+pert-ui is in early development. Security fixes go into the latest version on
+the `main` branch and, once packages are on crates.io, into a new release of the
+latest minor version. Older versions receive no fixes.
 
 For a suspected vulnerability, use GitHub's private vulnerability reporting on
 the repository's **Security → Advisories** page when the **Report a vulnerability**

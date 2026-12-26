@@ -1,7 +1,7 @@
 # pert-ui-core
 
-Backend-independent building blocks for the pert-ui GUI framework. This initial,
-unreleased package provides normalized values, parameter specifications for
+Backend-independent building blocks for the pert-ui GUI framework. This
+package provides normalized values, parameter specifications for
 four closed families (continuous `f32`, exact stepped `i64`, `bool` and stable
 `ChoiceId` choices), their family-tagged erased forms, the `HostValue` adapter
 trait, host-scoped parameter identities and one synchronous local edit state

@@ -10,7 +10,7 @@ does not demonstrate hover, focus, animation or interaction behavior.
 
 The PNGs under [Views](#views) are 1280 × 800 pixels at scale 1. Component PNGs were
 captured at scale 2, with the pixels outside the captured component removed by
-the capture API. The still WebP files in the root README are lossless copies of
+the capture API. The still WebP files are lossless copies of
 the matching PNGs. Choose PNG for inspection or reuse, and WebP when a smaller
 web download is helpful.
 

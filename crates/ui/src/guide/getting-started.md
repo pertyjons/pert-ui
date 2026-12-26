@@ -1,4 +1,4 @@
-pert-ui is an unreleased desktop GUI library. Applications use `pert_ui` for
+pert-ui is a desktop GUI library in early development. Applications use `pert_ui` for
 composition, bindings and native startup; no renderer, event loop or repaint
 timer needs to be supplied. Native execution has been exercised on Linux
 Wayland/Vulkan. Windows and macOS are targets with native verification still
@@ -13,13 +13,12 @@ Add the facade to your application's `Cargo.toml`:
 pert-ui = { version = "0.3" }
 ```
 
-Before the first registry release, or to follow unreleased changes, depend on a
-checkout of the repository instead, pointing to the facade inside **your**
-checkout:
+If the version is not on crates.io yet, or to follow unreleased changes, depend
+on the repository instead:
 
 ```toml
 [dependencies]
-pert-ui = { path = "../pert-ui/crates/ui" }
+pert-ui = { git = "https://github.com/pertyjons/pert-ui" }
 ```
 
 pert-ui requires Rust 1.101.0 or later. Either dependency uses the default

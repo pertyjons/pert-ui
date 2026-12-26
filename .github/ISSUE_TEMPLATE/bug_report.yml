@@ -1,0 +1,39 @@
+name: Bug report
+description: Something behaves differently from what the documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report suspected vulnerabilities through the [security policy](https://github.com/pertyjons/pert-ui/blob/main/SECURITY.md), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: A small program is best. Steps in the gallery or an example application also work.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: pert-ui version or commit
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Operating system, desktop session, GPU and driver. For the web, the browser and its version.
+      placeholder: Fedora 45, GNOME on Wayland, Intel UHD 770, Mesa 26.3
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error message, backtrace or screenshot

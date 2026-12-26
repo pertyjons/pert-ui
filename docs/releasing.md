@@ -21,6 +21,32 @@ They supplement [AGENTS.md](../AGENTS.md) and the
   packages is not uploading them, and a request to prepare this repository is
   not a request to publish it.
 
+## First registry release
+
+The publishable packages are those without `publish = false`. `pert-ui-web`
+stays out until browser support has matured. Each step needs the maintainer's
+instruction:
+
+1. Settle who owns the packages on crates.io. A lookup on 2026-12-26 found no
+   package with any of the names; that reserves nothing.
+2. Choose the version, move the changelog's `Unreleased` entries under it and
+   update the internal requirements in the root `Cargo.toml`.
+3. Run every check in the last row of the
+   [verification table](../AGENTS.md#verification-and-review), and wait for CI on
+   the release commit.
+4. Rehearse with `cargo publish --workspace --dry-run --locked`. Cargo leaves out
+   the `publish = false` members and orders the rest by dependency.
+5. Publish with the same command without `--dry-run`. A published version cannot
+   be replaced, only yanked.
+6. Tag the commit `v<version>`, create the GitHub release and check that docs.rs
+   built every package.
+7. Replace the Git dependency in the root README, the [manual](manual.md) and
+   the [web guide](web-guide.md) with the registry version, and drop the notes
+   that pert-ui is not on crates.io.
+
+If publication stops partway because of the registry's limit on new packages,
+continue later with the packages that are left.
+
 ## Breaking changes while unpublished
 
 While the library is unpublished, breaking changes to public APIs and code

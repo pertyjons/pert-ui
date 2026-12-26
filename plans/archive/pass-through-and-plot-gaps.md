@@ -4,7 +4,7 @@ Status: Done. Slices 1A (0.3.214), 2 (0.3.215), 3 and 1B (0.3.218), with the
 fixes from the implementation reviews by Codex and agy in 0.3.219. No embedding
 host has yet tried a divider over a live 3D view.
 
-Three requests from 2026-12-26 by Voxel Galaga and Pertylizer Studio, checked
+Three requests from 2026-12-26 by a game and Pertylizer Studio, checked
 at `e823700b` (0.3.213):
 
 1. Overlay owners and `RegionLayout` claim the pointer over content that

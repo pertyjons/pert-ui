@@ -1,7 +1,7 @@
 # pert-ui-runtime
 
 Backend-independent UI state, retained component lifecycle, input, inspection
-and drawing commands for pert-ui. This **unreleased foundation** depends on
+and drawing commands for pert-ui. This package depends on
 `pert-ui-core`, `thiserror`, Parley, Swash, `unicode-segmentation` and, behind
 its opt-in `serde` feature, serde; it needs no window, GPU or operating-system
 services.

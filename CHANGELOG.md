@@ -3,9 +3,17 @@
 Entries are condensed per milestone and name what a user of the library
 needs: additions, behavior changes, breaking changes with their replacement,
 and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
-history (this file at commit f5fde76).
+history (this file at commit f5fde76). No version below has been published to
+crates.io.
 
 ## Unreleased
+
+- Prepared the packages for a first registry release: a homepage, docs.rs builds
+  with the optional features of `pert-ui-core`, `pert-ui-scene`,
+  `pert-ui-runtime` and `pert-ui-extras`, and a license expression for
+  `pert-ui-runtime` that names its bundled Apache-2.0 icons.
+
+## 0.3.127–0.3.219 (2026-11-20 to 2026-12-26): Embedding, documents, plots, themes and the browser
 
 - Fixed `Trace` on 32-bit targets, where a full window of the largest capacity
   on a wide display overflowed its column arithmetic.

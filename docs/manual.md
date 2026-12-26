@@ -17,16 +17,18 @@ display behavior, and the [web guide](web-guide.md) shows how to run a
 
 ## Start in a few minutes
 
-The library has not been released to a registry. Add the facade from your
-local checkout to your application's `Cargo.toml`, and use the toolchain in
-the checkout's `rust-toolchain.toml`:
+pert-ui is not on crates.io yet. Depend on the repository in your application's
+`Cargo.toml` and use Rust 1.101.0 or later:
 
 ```toml
 [dependencies]
-pert-ui = { path = "../pert-ui/crates/ui" }
+pert-ui = { git = "https://github.com/pertyjons/pert-ui" }
 # Optional for pert_ui_extras::{Knob, Fader}
-# pert-ui-extras = { path = "../pert-ui/crates/extras" }
+# pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui" }
 ```
+
+`Cargo.lock` keeps the commit you built with. To work on the library at the same
+time, use `path` dependencies on `crates/ui` and `crates/extras` in a checkout.
 
 The guide's getting-started chapter is the complete first program, kept as
 the compiled package example
@@ -44,43 +46,6 @@ image-format features add decoders; owned `RasterImage` pixels need none of
 them. `svg` adds SVG loading and its component, `cpu` the CPU renderer for
 headless captures, and `serde` serialization for the supported inspection
 and workspace documents. The crate's front page lists every feature.
-
-In **Knobs & sliders**, Orbit and fader A mark zero and 50% with
-`Knob::markers` and `Fader::markers`. The marks stay fixed during editing.
-Toggle the effective overlay below the faders. With `show_effective(true)`,
-Orbit and fader A also show a separate reading while the edited value differs.
-
-On **Property grid**, edit or clear the name. `Badged` shows independent
-corner dots beside Check while preserving the button and focus ring.
-
-In **Working range**, `Knob::working_range` marks 0–100 on a 0–120 scale.
-Enter 110 in the adjacent editor. The full scale remains editable.
-
-Focused numeric controls normally take one step per eligible vertical
-scroll event. The gallery's **Wheel and touchpad experiment** compares
-that policy with accumulating 40 logical pixels per step. Both bars use
-the same input. The focused experiment consumes even small vertical deltas
-and drops partial steps on focus loss or a change of precision. The trial
-is local to the gallery.
-
-The **Price interval** example on **Knobs & sliders** binds one
-`Signal<SliderRange>` to `pert_ui_extras::RangeSlider`. The floating value
-previews a drag. The label changes only on release. Use Space to switch ends.
-Pass the same function to `RangeSlider::format` and `Signal::map` to share
-precision, units and punctuation. The gallery applies
-`NumberFormat::display_text` to each endpoint and adds the currency prefix
-in the application. **Reset price** calls `with_endpoints`
-on the current `SliderRange` before writing the pair once.
-
-Compare **Level & trace** in the gallery. `pert_ui_extras::Gauge` reads
-the latest sample in a drain. `LevelMeter` retains the peak. Set
-`quiet_after` on a gauge to mute a pointer after an interval without samples.
-`GaugeStyle::Dial` turns the scale into a half circle with needles. Color a
-meter by zone with `bands` and divide it with `segments`. `Trace::line_width`
-and `Trace::fill` draw a smooth line and an area at a higher cost per window.
-A `ScaleGradient` colors all three by value. `LevelMeter::fall` and
-`Gauge::glide` move smoothly to a new reading and follow the motion
-preference. `Gauge::readout` writes the value and the ends of the scale.
 
 ## Guide chapters
 
@@ -261,6 +226,47 @@ without a window:
 The [gallery guide](../apps/gallery/README.md) shows every component on live
 pages, and [verification](verification.md) records execution evidence and
 the native-platform gaps.
+
+## Gallery walkthroughs
+
+### Numeric controls and live readings
+
+In **Knobs & sliders**, Orbit and fader A mark zero and 50% with
+`Knob::markers` and `Fader::markers`. The marks stay fixed during editing.
+Toggle the effective overlay below the faders. With `show_effective(true)`,
+Orbit and fader A also show a separate reading while the edited value differs.
+
+On **Property grid**, edit or clear the name. `Badged` shows independent
+corner dots beside Check while preserving the button and focus ring.
+
+In **Working range**, `Knob::working_range` marks 0–100 on a 0–120 scale.
+Enter 110 in the adjacent editor. The full scale remains editable.
+
+Focused numeric controls normally take one step per eligible vertical
+scroll event. The gallery's **Wheel and touchpad experiment** compares
+that policy with accumulating 40 logical pixels per step. Both bars use
+the same input. The focused experiment consumes even small vertical deltas
+and drops partial steps on focus loss or a change of precision. The trial
+is local to the gallery.
+
+The **Price interval** example on **Knobs & sliders** binds one
+`Signal<SliderRange>` to `pert_ui_extras::RangeSlider`. The floating value
+previews a drag. The label changes only on release. Use Space to switch ends.
+Pass the same function to `RangeSlider::format` and `Signal::map` to share
+precision, units and punctuation. The gallery applies
+`NumberFormat::display_text` to each endpoint and adds the currency prefix
+in the application. **Reset price** calls `with_endpoints`
+on the current `SliderRange` before writing the pair once.
+
+Compare **Level & trace** in the gallery. `pert_ui_extras::Gauge` reads
+the latest sample in a drain. `LevelMeter` retains the peak. Set
+`quiet_after` on a gauge to mute a pointer after an interval without samples.
+`GaugeStyle::Dial` turns the scale into a half circle with needles. Color a
+meter by zone with `bands` and divide it with `segments`. `Trace::line_width`
+and `Trace::fill` draw a smooth line and an area at a higher cost per window.
+A `ScaleGradient` colors all three by value. `LevelMeter::fall` and
+`Gauge::glide` move smoothly to a new reading and follow the motion
+preference. `Gauge::readout` writes the value and the ends of the scale.
 
 ### Direct manipulation
 

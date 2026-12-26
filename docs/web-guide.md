@@ -59,8 +59,8 @@ edition = "2024"
 crate-type = ["cdylib"]
 
 [dependencies]
-pert-ui = { path = "../pert-ui/crates/ui", default-features = false, features = ["cpu"] }
-pert-ui-web = { path = "../pert-ui/crates/web" }
+pert-ui = { git = "https://github.com/pertyjons/pert-ui", default-features = false, features = ["cpu"] }
+pert-ui-web = { git = "https://github.com/pertyjons/pert-ui" }
 wasm-bindgen = "0.2.131"
 wasm-bindgen-futures = "0.4.81"
 web-sys = { version = "0.3.108", features = ["HtmlCanvasElement"] }

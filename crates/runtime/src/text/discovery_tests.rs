@@ -552,7 +552,7 @@ fn covered_blank_glyph_repairs_via_range_override_and_bitmap_color_is_rejected()
     let calls_after_first = log.fallback_calls.lock().unwrap().len();
     assert_eq!(calls_after_first, 1);
 
-    // Regression (Codex #1): a second distinct string with ★ MUST still repair
+    // Regression: a second distinct string with ★ MUST still repair
     // covered-blank ★ using the session-remembered override with zero new provider calls!
     let second = svc2.prepare("X★Y", None, 1.0, TextStyle::Body).unwrap();
     assert_star_repaired(&mut svc2, &second, "X★Y");

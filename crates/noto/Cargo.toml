@@ -8,6 +8,7 @@ rust-version.workspace = true
 # Noto Sans and Noto Sans Mono font assets are redistributed under SIL OFL 1.1.
 license = "(MIT OR Apache-2.0) AND OFL-1.1"
 repository.workspace = true
+homepage.workspace = true
 documentation = "https://docs.rs/pert-ui-noto"
 readme = "README.md"
 keywords = ["gui", "fonts", "noto", "typography"]

@@ -621,7 +621,7 @@ fn a_brace_in_any_comment_or_literal_does_not_end_main() {
     assert!(failed.is_empty(), "a brace ended `main` in: {failed:?}");
 }
 
-/// Codex's fixtures: an escaped quote before a brace literal, and a raw C
+/// Fixtures: an escaped quote before a brace literal, and a raw C
 /// string holding a brace, each followed by the testing import in `main`.
 #[test]
 fn an_escaped_quote_and_a_raw_c_string_keep_the_import_in_main() {

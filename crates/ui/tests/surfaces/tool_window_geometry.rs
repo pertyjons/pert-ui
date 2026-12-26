@@ -668,7 +668,7 @@ fn an_edge_s_mode_holds_whichever_way_round_it_is_described() -> TestResult {
 
 #[test]
 fn center_minimum_protects_nested_editors_and_recovers_preferred_extents() -> TestResult {
-    // Wishlist #1: two 141 px bottom tools beside nested Tabs + stacked center
+    // Two 141 px bottom tools beside nested Tabs + stacked center
     // content at 640x480 @ 1.25x (logical 512x384), then growing back to 1280x820.
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.25)?)?;

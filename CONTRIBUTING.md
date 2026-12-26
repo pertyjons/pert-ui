@@ -1,7 +1,7 @@
 # Contributing to pert-ui
 
-Thank you for helping improve pert-ui. The library is under development, and its
-public Rust API has not yet been released on crates.io.
+Thank you for helping improve pert-ui. The library is in early development, and
+its API still changes between minor versions.
 
 Before opening a pull request, read [AGENTS.md](AGENTS.md) and the relevant
 [design notes](docs/architecture.md). Open an issue for a substantial API or
@@ -16,6 +16,25 @@ ran in the pull request. Native behavior needs the platform and result recorded
 in [verification](docs/verification.md#native-evidence); headless checks alone do
 not establish native support.
 
+## Working in the repository
+
+Rust 1.101.0, edition 2024, is pinned in `rust-toolchain.toml` and is the
+minimum supported version. The [architecture](docs/architecture.md#package-boundaries)
+describes each package. `scripts/gate.sh` holds the checks that CI runs; it needs
+Bash, Python 3 and [`ast-grep`](https://ast-grep.github.io/).
+
+```sh
+cargo run -p pert-ui-gallery                # open the component gallery
+cargo run -p pert-ui-gallery -- --headless  # the same content without a window
+scripts/gate.sh dev-local                   # format, lints, tests, examples and docs
+scripts/gate.sh packaging                   # build the publishable packages
+scripts/gate.sh --help                      # every profile
+```
+
+Build output grows quickly. Run `cargo clean` when `target/` takes too much space.
+
+## Public API changes
+
 Public API changes need rustdoc and a complete example using the public facade.
 The files under `api/` list each published package's public API per feature
 configuration. When a change adds, removes or changes a public item, or updates
@@ -28,6 +47,8 @@ concise CHANGELOG entry.
 Do not add application-specific semantics to general controls. See the
 [architecture](docs/architecture.md) and [contracts](docs/contracts.md) for the
 library boundaries and compatibility policy.
+
+## Issues
 
 Use GitHub issues for ordinary bugs and feature requests. Report suspected
 vulnerabilities through the [security policy](SECURITY.md).

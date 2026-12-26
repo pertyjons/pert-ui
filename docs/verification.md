@@ -207,7 +207,7 @@ component is covered once a gallery page shows it.
 The target matrix is Fedora 44 with GNOME or KDE, Ubuntu 26.04 LTS with GNOME
 or KDE, Windows 11 25H2 with DirectX 12, and macOS Tahoe 26 with Metal. Linux
 uses Wayland and Vulkan. Only Fedora 44 GNOME/Wayland/Vulkan has native
-execution evidence. Every other matrix platform has **no native evidence**;
+execution evidence, continued on Fedora 45. Every other matrix platform has **no native evidence**;
 headless CI does not change that status. A later run should record its OS patch,
 adapter and driver rather than infer missing details.
 
