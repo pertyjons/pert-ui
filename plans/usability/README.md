@@ -72,7 +72,7 @@ PID, IPC, UTS, cgroup and network namespaces and a cleared environment that
 sets only the variables the run needs. The filesystem holds `/usr`, `/etc`,
 the rustup toolchain and Cargo proxies (read-only), the kit at `/kit`
 (read-only), the run's `/work`, `/log` and `/home/tester`, and the tester
-CLI binary. `/home/per`, the checkout, and the maintainer's `~/.claude` and
+CLI binary. The host's home directory, the checkout, and the maintainer's `~/.claude` and
 `~/.codex` do not exist in it. A run directory must be new or empty, and
 kit and run paths are resolved physically before they are checked against
 the checkout, so a symlink cannot alias it. The network namespace has only

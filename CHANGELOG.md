@@ -13,7 +13,7 @@ crates.io.
   `pert-ui-runtime` and `pert-ui-extras`, and a license expression for
   `pert-ui-runtime` that names its bundled Apache-2.0 icons.
 
-## 0.3.127–0.3.219 (2026-11-20 to 2026-12-26): Embedding, documents, plots, themes and the browser
+## 0.3.127–0.3.219 (2026-11-23 to 2026-12-26): Embedding, documents, plots, themes and the browser
 
 - Fixed `Trace` on 32-bit targets, where a full window of the largest capacity
   on a wide display overflowed its column arithmetic.

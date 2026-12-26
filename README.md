@@ -22,9 +22,9 @@ provide the content and data.
 ![Tour of the component gallery: a scrolling greeting, controls, layouts, drawing examples and theme editors](docs/screenshots/gallery-tour.webp)
 
 > [!NOTE]
-> pert-ui is in early development. It is not on crates.io yet, and its API
-> changes between minor versions. See [platform support](#platform-support)
-> for what has been tested.
+> pert-ui is in early development and not on crates.io yet. Until the first
+> release, any commit may change the API. See
+> [platform support](#platform-support) for what has been tested.
 
 ## Why pert-ui?
 
@@ -71,6 +71,8 @@ fn main() -> Result<(), AppError> {
 }
 ```
 
+`Cargo.lock` keeps the commit you built with until you run `cargo update`.
+
 The [manual](docs/manual.md) shows where to go next. For dials, faders, plots
 and large documents, add [pert-ui-extras](crates/extras/) in the same way. To
 run an application in the browser, follow the [web guide](docs/web-guide.md).
@@ -96,7 +98,7 @@ browser, using WebGPU or, where that is missing, the CPU renderer.
 | [Tone curve](examples/tone-curve/) | Draggable control points with a live preview | [Open](https://pertyjons.github.io/pert-ui/gallery/?app=tone-curve) |
 | [Plot records](examples/plot-records/) | Readings shared by a table, a list and a plot | [Open](https://pertyjons.github.io/pert-ui/gallery/?app=plot-records) |
 | [Inventory table](examples/inventory/) | A table edited in place, with undo, copy and paste | [Open](https://pertyjons.github.io/pert-ui/gallery/?app=inventory) |
-| [Live mixer](examples/live-mixer/) | Meters and parameters fed by a producer thread | [Open](https://pertyjons.github.io/pert-ui/gallery/?app=live-mixer) |
+| [Live mixer](examples/live-mixer/) | Meters and parameters fed by a producer thread (simulated in the browser) | [Open](https://pertyjons.github.io/pert-ui/gallery/?app=live-mixer) |
 | [Log explorer](examples/log-explorer/) | Hundreds of thousands of lines with filters and a live tail | [Open](https://pertyjons.github.io/pert-ui/gallery/?app=log-explorer) |
 
 The same page in several themes: the built-in dark and light ones, a palette
@@ -113,7 +115,7 @@ views.
 | Platform | Renderer | Status |
 |---|---|---|
 | Linux x86_64, Wayland | Vulkan, or CPU by choice | Run natively on Fedora with GNOME. KDE and Ubuntu are untested. |
-| Windows 11 x86_64 | DirectX 12, or CPU by choice | Builds and passes the headless tests in CI. No recorded native run yet. |
+| Windows 11 x86_64 | DirectX 12, or CPU by choice | Builds and passes the headless tests in CI, on Windows Server. No recorded native run yet. |
 | macOS Tahoe, Apple Silicon | Metal, or CPU by choice | Builds and passes the headless tests in CI. No recorded native run yet. |
 | Browsers, WebAssembly | WebGPU, with automatic CPU fallback | Experimental. Tried in Chrome and Firefox on Linux. |
 

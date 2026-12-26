@@ -5,8 +5,8 @@ unchanged widgets keep their layout, text and drawing, and an idle application
 sleeps until there is work. Applications choose content and meaning; they supply
 no renderer, event loop, repaint timer or cache bookkeeping.
 
-The library is in early development: before 1.0, its API changes between minor
-versions.
+The library is in early development. Between registry releases before 1.0,
+breaking API changes come only in new minor versions.
 
 # A first window
 

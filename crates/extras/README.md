@@ -1,7 +1,7 @@
 # pert-ui-extras
 
 Optional, domain-independent controls built on the public `pert-ui` facade.
-Add this package alongside `pert-ui` at the same workspace version and import
+Add this package alongside `pert-ui` at the same version and import
 `pert_ui_extras::{Knob, Fader}`. Your application chooses the facade's desktop
 or headless features. The examples on both controls run headlessly.
 
@@ -83,3 +83,6 @@ Input uses LF line endings. Validation rejects oversized documents and
 paragraphs before adoption. Enable `document-serde` to include `document`
 and serialize `TextDocument` as a string. Loading validates the text and
 creates a fresh revision without undo history.
+
+Requires Rust 1.101.0 or later, edition 2024. Licensed under either MIT or
+Apache-2.0, at your option; both license texts are included in this package.

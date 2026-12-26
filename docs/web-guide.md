@@ -142,9 +142,8 @@ impl AppHandle {
     }
 
     pub fn shutdown(&mut self) {
-        if let Some(session) = self.session.take() {
-            session.shutdown();
-        }
+        // Dropping the session shuts it down and logs any error to the console.
+        self.session = None;
     }
 }
 ```

@@ -1,10 +1,9 @@
 # pert-ui-runtime
 
 Backend-independent UI state, retained component lifecycle, input, inspection
-and drawing commands for pert-ui. This package depends on
-`pert-ui-core`, `thiserror`, Parley, Swash, `unicode-segmentation` and, behind
-its opt-in `serde` feature, serde; it needs no window, GPU or operating-system
-services.
+and drawing commands for pert-ui. This package needs no window, GPU
+or operating-system services. Its opt-in `serde` feature serializes inspection
+snapshots, profiles and workspaces.
 Normal standalone applications use the `pert-ui` facade, which re-exports every
 public item of this crate at its root and shows this documentation on its pages;
 an application that depends on `pert-ui` writes `pert_ui::` wherever an example
@@ -95,8 +94,8 @@ straight-alpha colors and premultiplied image pixels, and convert to its output
 color space. Unsupported commands
 must produce an error. Window ownership, scheduling and presentation belong to the
 host. The supplied wgpu adapter implements those drawing semantics independently
-of the runtime. Default `App` currently selects that adapter only; other graphics
-systems integrate through a custom host, without changing the widget contract.
+of the runtime. `App` selects that adapter by default, or the CPU renderer on
+request; other graphics systems integrate through a custom host, without changing the widget contract.
 
 ## Vector paths
 
@@ -251,7 +250,8 @@ Measured bounds and effective clips are included in owned inspection snapshots.
 Unknown padding/style remains absent. Developer overlap checks compare siblings,
 not parents against their own children. Labels and buttons use the text service and pointer/focus routing. Native OS dialogs are not
 supplied. Screenshot capture goes through `Runtime::request_capture`, which a host
-that renders captures answers, as described above.
+that renders captures answers, for example with `CpuRenderer::serve_captures` of
+`pert-ui-cpu`.
 
 ## Clipping and layout primitives
 
@@ -274,5 +274,7 @@ doctest. The item pages of this crate hold each item's complete contract.
 The sections above cover what a custom host or graphics integration that
 depends on this crate directly needs beyond the guide.
 
-Requires Rust 1.101.0 or later, edition 2024. Licensed under either MIT or
-Apache-2.0, at your option; both license texts are included in this package.
+Requires Rust 1.101.0 or later, edition 2024. The library code is licensed
+under either MIT or Apache-2.0, at your option; both license texts are included
+in this package. The bundled Material Icons subset is redistributed under
+Apache-2.0; see `assets/README.md` and `assets/LICENSE-MaterialIcons.txt`.

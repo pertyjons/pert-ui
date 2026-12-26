@@ -7,8 +7,8 @@ unchanged widgets keep their layout, text and drawing, and an idle application
 sleeps until there is work. Applications choose content and meaning; they supply
 no renderer, event loop, repaint timer or cache bookkeeping.
 
-The library is in early development: before 1.0, its API changes between minor
-versions.
+The library is in early development. Between registry releases before 1.0,
+breaking API changes come only in new minor versions.
 
 ```rust,no_run
 use pert_ui::prelude::*;
@@ -98,7 +98,7 @@ Outlined subset under Apache 2.0 (shipped with `pert-ui-runtime`). Native
 optional checked-in text fonts (`pert-ui-noto`, SIL OFL 1.1) are a separate
 package.
 
-[serde-snapshot]: https://docs.rs/pert-ui/latest/pert_ui/struct.InspectionSnapshot.html
-[serde-profile]: https://docs.rs/pert-ui/latest/pert_ui/struct.ProfileSnapshot.html
-[serde-validation]: https://docs.rs/pert-ui/latest/pert_ui/struct.ValidationReport.html
-[serde-workspace]: https://docs.rs/pert-ui/latest/pert_ui/struct.Workspace.html
+[serde-snapshot]: https://docs.rs/pert-ui-runtime/latest/pert_ui_runtime/struct.InspectionSnapshot.html
+[serde-profile]: https://docs.rs/pert-ui-runtime/latest/pert_ui_runtime/struct.ProfileSnapshot.html
+[serde-validation]: https://docs.rs/pert-ui-runtime/latest/pert_ui_runtime/struct.ValidationReport.html
+[serde-workspace]: https://docs.rs/pert-ui-runtime/latest/pert_ui_runtime/struct.Workspace.html

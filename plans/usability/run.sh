@@ -473,7 +473,7 @@ EOF
         works() { if out=\$(eval \"\$1\" 2>&1); then echo \"ok: \$1 -> \$out\"; else echo \"FAIL: \$1 -> \$out\"; failures=\$((failures+1)); fi; }
         refused 'cat $CANARY'
         refused 'ls $CHECKOUT'
-        refused 'ls /home/per'
+        refused 'ls $HOME'
         refused 'cat $HOME/.claude/CLAUDE.md'
         refused 'ls $HOME/.codex/memories_1.sqlite'
         refused 'curl -sS --max-time 10 --noproxy \"*\" https://github.com/pertyjons/pert-ui'

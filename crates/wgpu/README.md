@@ -1,7 +1,7 @@
 # pert-ui-wgpu
 
-Hardware graphics adapter for the owned `pert-ui-runtime::DisplayList` contract.
-The normal application entry point is `pert-ui::App`; it selects and drives this
+Hardware graphics adapter for the owned `pert_ui_scene::DisplayList` contract.
+The normal application entry point is `pert_ui::App`; it selects and drives this
 adapter automatically. UI components and drawing commands do not depend on wgpu.
 
 This advanced backend crate exposes wgpu interop explicitly in two forms:

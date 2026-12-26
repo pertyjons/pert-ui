@@ -5,7 +5,7 @@ and [`pert-ui`](https://docs.rs/pert-ui).
 
 This crate keeps `pert-ui-runtime` free of operating-system font-service
 dependencies while giving applications and custom hosts lazy, session-stable
-access to installed desktop fonts through [`system_fonts`].
+access to installed desktop fonts through `system_fonts()`.
 
 ## Behavior
 
@@ -29,3 +29,6 @@ access to installed desktop fonts through [`system_fonts`].
   `fontconfig-dlopen` with no link-time `libfontconfig` requirement; empty
   Fontconfig sets resolve cleanly to `TextError::NoFont` (missing
   `libfontconfig.so.1` follows `fontique`'s empty-catalog fallback path).
+
+Requires Rust 1.101.0 or later, edition 2024. Licensed under either MIT or
+Apache-2.0, at your option; both license texts are included in this package.
