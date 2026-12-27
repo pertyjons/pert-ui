@@ -3,12 +3,14 @@
 Entries are condensed per milestone and name what a user of the library
 needs: additions, behavior changes, breaking changes with their replacement,
 and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
-history (this file at commit f5fde76). No version below has been published to
-crates.io.
+history (this file at commit f5fde76). 0.3.220 is the first version
+on crates.io.
 
 ## Unreleased
 
-- Prepared the packages for a first registry release: a homepage, docs.rs builds
+## 0.3.220 (2026-12-27): First release on crates.io
+
+- Published the library packages on crates.io, with a homepage, docs.rs builds
   with the optional features of `pert-ui-core`, `pert-ui-scene`,
   `pert-ui-runtime` and `pert-ui-extras`, and a license expression for
   `pert-ui-runtime` that names its bundled Apache-2.0 icons.

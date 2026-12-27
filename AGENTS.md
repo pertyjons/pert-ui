@@ -16,7 +16,7 @@ domain-specific widget types. Future unit presets may compose general
 parameter/mapping/formatting APIs; do not bake application semantics into base
 controls or the data model. Both the headless and native gallery use the public
 facade. The library ships no MCP server: applications build tooling transports
-on the public inspection contract. No library has been published. Do not
+on the public inspection contract. The libraries are on crates.io since 0.3.220. Do not
 describe proposed APIs, platforms or performance targets as verified;
 [CHANGELOG.md](CHANGELOG.md) and the design notes record what exists.
 
@@ -40,7 +40,7 @@ Read the governing document before changing an area:
 | Verification, native evidence & structural searches | [docs/verification.md](docs/verification.md) |
 | Application manual | [docs/manual.md](docs/manual.md) |
 | WebAssembly & browser host guide | [docs/web-guide.md](docs/web-guide.md) |
-| Packaging, unpublished breaking changes & release | [docs/releasing.md](docs/releasing.md) |
+| Packaging, breaking changes & release | [docs/releasing.md](docs/releasing.md) |
 | Plans, evaluations & archive lifecycle | [plans/README.md](plans/README.md) |
 | Facade & platform integration | [crates/ui/AGENTS.md](crates/ui/AGENTS.md) |
 | Core real-time & `live` (`loom`) rules | [crates/core/AGENTS.md](crates/core/AGENTS.md) |

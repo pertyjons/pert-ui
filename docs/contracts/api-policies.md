@@ -4,11 +4,10 @@ Part of the [state, composition and interaction contracts](../contracts.md).
 
 ## Public compatibility policy
 
-While no library version has been published, any change may make breaking
-API or code-structure changes that improve the library, without compatibility
-aliases or a version bump solely for unpublished compatibility. Record replacement usage and update repository
-consumers, examples and docs together. Persisted schemas remain separately
-versioned and validated. The following policy applies to published versions.
+The libraries are published on crates.io since 0.3.220. A breaking change that
+improves the library needs no compatibility alias, but it needs a new minor
+version. Record replacement usage and update repository consumers, examples and
+docs together. Persisted schemas remain separately versioned and validated.
 
 Before 1.0, a documented breaking public API change uses a new minor version
 and an explicit changelog note. Patch releases preserve the published API

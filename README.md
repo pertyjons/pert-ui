@@ -6,6 +6,8 @@
 </picture>
 
 [![CI](https://github.com/pertyjons/pert-ui/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pertyjons/pert-ui/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/pert-ui.svg)](https://crates.io/crates/pert-ui)
+[![Documentation](https://docs.rs/pert-ui/badge.svg)](https://docs.rs/pert-ui)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 ![Minimum Rust version 1.101](https://img.shields.io/badge/rust-1.101%2B-orange.svg)
 
@@ -16,15 +18,16 @@ provide the content and data.
 
 **[Try the live gallery in your browser](https://pertyjons.github.io/pert-ui/gallery/)**
 · [Manual](docs/manual.md)
+· [API reference](https://docs.rs/pert-ui)
 · [Examples](examples/README.md)
 · [Changelog](CHANGELOG.md)
 
 ![Tour of the component gallery: a scrolling greeting, controls, layouts, drawing examples and theme editors](docs/screenshots/gallery-tour.webp)
 
 > [!NOTE]
-> pert-ui is in early development and not on crates.io yet. Until the first
-> release, any commit may change the API. See
-> [platform support](#platform-support) for what has been tested.
+> pert-ui is in early development. Before 1.0, breaking API changes come in new
+> minor versions. See [platform support](#platform-support) for what has been
+> tested.
 
 ## Why pert-ui?
 
@@ -46,7 +49,7 @@ Add the library to your `Cargo.toml`. It needs Rust 1.101 or later.
 
 ```toml
 [dependencies]
-pert-ui = { git = "https://github.com/pertyjons/pert-ui" }
+pert-ui = "0.3"
 ```
 
 Then open a window with a label and a button:
@@ -70,8 +73,6 @@ fn main() -> Result<(), AppError> {
     .run()
 }
 ```
-
-`Cargo.lock` keeps the commit you built with until you run `cargo update`.
 
 The [manual](docs/manual.md) shows where to go next. For dials, faders, plots
 and large documents, add [pert-ui-extras](crates/extras/) in the same way. To
@@ -134,8 +135,9 @@ X11. Platform accessibility and X11 are outside the current scope.
 - [Rendering and platform](docs/rendering-platform.md): drawing and native behavior.
 - [Verification](docs/verification.md): checks, evidence and limitations.
 
-Open the API reference and the guide locally with
-`cargo doc --locked -p pert-ui --open`.
+The [API reference](https://docs.rs/pert-ui) and the
+[guide](https://docs.rs/pert-ui/latest/pert_ui/guide/index.html) are on docs.rs.
+Build them from a checkout with `cargo doc --locked -p pert-ui --open`.
 
 ## Contributing and security
 

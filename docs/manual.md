@@ -17,18 +17,17 @@ display behavior, and the [web guide](web-guide.md) shows how to run a
 
 ## Start in a few minutes
 
-pert-ui is not on crates.io yet. Depend on the repository in your application's
-`Cargo.toml` and use Rust 1.101.0 or later:
+Add the facade to your application's `Cargo.toml` and use Rust 1.101.0 or later:
 
 ```toml
 [dependencies]
-pert-ui = { git = "https://github.com/pertyjons/pert-ui" }
+pert-ui = "0.3"
 # Optional for pert_ui_extras::{Knob, Fader}
-# pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui" }
+# pert-ui-extras = "0.3"
 ```
 
-`Cargo.lock` keeps the commit you built with. To work on the library at the same
-time, use `path` dependencies on `crates/ui` and `crates/extras` in a checkout.
+To follow unreleased changes, use `git = "https://github.com/pertyjons/pert-ui"`
+instead of the version. To work on the library at the same time, use `path` dependencies on `crates/ui` and `crates/extras` in a checkout.
 
 The guide's getting-started chapter is the complete first program, kept as
 the compiled package example

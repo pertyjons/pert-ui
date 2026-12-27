@@ -25,50 +25,42 @@ They supplement [AGENTS.md](../AGENTS.md) and the
   packages is not uploading them, and a request to prepare this repository is
   not a request to publish it.
 
-## First registry release
+## Making a release
 
-The publishable packages are those without `publish = false`. `pert-ui-web`
-stays out until browser support has matured. Each step needs the maintainer's
-instruction:
+The publishable packages are those without `publish = false`; 0.3.220 was the
+first version on crates.io. `pert-ui-web` stays out until browser support has
+matured. Each release needs the maintainer's instruction:
 
-1. Settle who owns the packages on crates.io. A lookup on 2026-12-26 found no
-   package with any of the names; that reserves nothing.
-2. Choose the version, move the changelog's `Unreleased` entries under it and
-   update the workspace version and internal requirements in the root
+1. Choose the version: a new minor version if any public API breaks since the
+   last release, otherwise a patch. Move the changelog's `Unreleased` entries
+   under it. Update the workspace version and internal requirements in the root
    `Cargo.toml`, the root `Cargo.lock`, the manifests and lock files of
    `crates/web` and `apps/web-gallery`, and the version in
-   `crates/ui/src/guide/testing.md`.
-3. Run every check in the last row of the
+   `crates/ui/src/guide/testing.md`. For a new minor version, also update the
+   root README, the [manual](manual.md) and the guide's dependency lines.
+2. Run every check in the last row of the
    [verification table](../AGENTS.md#verification-and-review), and wait for CI on
    the release commit.
-4. Rehearse with `cargo publish --workspace --dry-run --locked`. Cargo leaves out
+3. Rehearse with `cargo publish --workspace --dry-run --locked`. Cargo leaves out
    the `publish = false` members and orders the rest by dependency.
-5. Publish with the same command without `--dry-run`. A published version cannot
-   be replaced, only yanked.
-6. Tag the commit `v<version>`, create the GitHub release and check that docs.rs
-   built every package.
-7. Replace the Git dependency in the root README and the [manual](manual.md)
-   with the registry version, drop their sentences about `Cargo.lock` keeping a
-   commit, and drop the statements that nothing is published from both,
-   [CONTRIBUTING.md](../CONTRIBUTING.md), [AGENTS.md](../AGENTS.md),
-   the changelog's introduction and the
-   [compatibility policy](contracts/api-policies.md#public-compatibility-policy).
-   The [web guide](web-guide.md) keeps Git for both of its packages: a registry
-   `pert-ui` is a different package from the one `pert-ui-web` uses.
+4. Publish with the same command without `--dry-run`. A published version cannot
+   be replaced, only yanked. If it stops partway, continue with the remaining
+   packages in the same order. A package name that is new to crates.io is subject
+   to a stricter rate limit.
+5. Tag the published commit `v<version>`, create the GitHub release and check that
+   docs.rs built every package.
 
-If publication stops partway because of the registry's limit on new packages,
-continue later with the packages that are left.
+The [web guide](web-guide.md) keeps Git for both of its packages: a registry
+`pert-ui` is a different package from the one `pert-ui-web` uses.
 
-## Breaking changes while unpublished
+## Breaking changes
 
-While the library is unpublished, breaking changes to public APIs and code
-structure are welcome wherever they improve the API, its usability or the code:
-the purpose of the component and usability reviews is to change what works
-poorly, not to preserve it.
+Breaking changes to public APIs and code structure are welcome before 1.0
+wherever they improve the API, its usability or the code. The next release then
+needs a new minor version.
 
-- Make them without compatibility aliases or a version bump solely for
-  unpublished compatibility; record the replacement usage and migrate
-  repository consumers, examples and documentation in the same change.
+- Make them without compatibility aliases; record the replacement usage and
+  migrate repository consumers, examples and documentation in the same change.
 - This does not waive separately versioned persistence or authorize
   publication.
 - An intentional breaking change must be explicit in the task or release scope;

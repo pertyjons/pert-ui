@@ -1,7 +1,7 @@
 # Contributing to pert-ui
 
-Thank you for helping improve pert-ui. The library is in early development, and
-any commit may change its API until the first release.
+Thank you for helping improve pert-ui. The library is in early development.
+Before 1.0, breaking API changes come in new minor versions.
 
 Before opening a pull request, read [AGENTS.md](AGENTS.md) and the relevant
 [design notes](docs/architecture.md). Open an issue for a substantial API or
