@@ -1915,6 +1915,7 @@ pub fn pert_ui_widgets::Chip::arrange(&self, &mut pert_ui_runtime::layout::conte
 pub fn pert_ui_widgets::Chip::cursor(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::input::pointer::CursorIcon>
 pub fn pert_ui_widgets::Chip::focus_siblings_on_removal(&self) -> bool
 pub fn pert_ui_widgets::Chip::focusable(&self) -> bool
+pub fn pert_ui_widgets::Chip::hover_changed(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, bool)
 pub fn pert_ui_widgets::Chip::input_reset(&mut self)
 pub fn pert_ui_widgets::Chip::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui_widgets::Chip::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
@@ -8024,6 +8025,7 @@ pub fn pert_ui_widgets::Chip::arrange(&self, &mut pert_ui_runtime::layout::conte
 pub fn pert_ui_widgets::Chip::cursor(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::input::pointer::CursorIcon>
 pub fn pert_ui_widgets::Chip::focus_siblings_on_removal(&self) -> bool
 pub fn pert_ui_widgets::Chip::focusable(&self) -> bool
+pub fn pert_ui_widgets::Chip::hover_changed(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, bool)
 pub fn pert_ui_widgets::Chip::input_reset(&mut self)
 pub fn pert_ui_widgets::Chip::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui_widgets::Chip::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
