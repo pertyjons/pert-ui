@@ -100,34 +100,6 @@ pub(crate) fn steps_with(modifiers: Modifiers) -> bool {
     !modifiers.control && !modifiers.alt && !modifiers.super_key
 }
 
-/// The arrow a divider's resize key acts as, and whether it is the coarse
-/// page step.
-pub(crate) fn divider_key(code: KeyCode, sideways: bool) -> (KeyCode, bool) {
-    match (code, sideways) {
-        (KeyCode::PageUp, true) => (KeyCode::ArrowLeft, true),
-        (KeyCode::PageDown, true) => (KeyCode::ArrowRight, true),
-        (KeyCode::PageUp, false) => (KeyCode::ArrowUp, true),
-        (KeyCode::PageDown, false) => (KeyCode::ArrowDown, true),
-        _ => (code, false),
-    }
-}
-
-/// Whether a divider handles its resize key with these modifiers.
-pub(crate) fn divider_chord(coarse: bool, modifiers: Modifiers) -> bool {
-    steps_with(modifiers) && !(coarse && modifiers.shift)
-}
-
-/// Logical pixels one key press moves a divider.
-pub(crate) fn divider_step(coarse: bool, modifiers: Modifiers) -> f32 {
-    if coarse {
-        32.0
-    } else if modifiers.shift {
-        1.0
-    } else {
-        8.0
-    }
-}
-
 /// The index one place after or before `current` in a short closed set of
 /// `len` items, wrapping past either end. `len` must not be zero.
 pub(crate) fn wrapping_step(current: usize, len: usize, forward: bool) -> usize {

@@ -304,11 +304,7 @@ impl Component for FileBrowser {
         self.controller.dispatch()
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        if cx.is_empty() {
-            Ok(SizeLimits::default())
-        } else {
-            cx.limits(0)
-        }
+        crate::shared::support::only_child_limits(cx)
     }
     fn keyboard_event(
         &mut self,
@@ -397,11 +393,7 @@ impl Component for PathBar {
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        if cx.is_empty() {
-            Ok(SizeLimits::default())
-        } else {
-            cx.limits(0)
-        }
+        crate::shared::support::only_child_limits(cx)
     }
 }
 
@@ -512,11 +504,7 @@ fn arrange_line(cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeEr
     )
 }
 fn line_limits(cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-    if cx.is_empty() {
-        Ok(SizeLimits::default())
-    } else {
-        cx.limits(0)
-    }
+    crate::shared::support::only_child_limits(cx)
 }
 
 /// A placeholder row's text: bound to the string table, or the host's

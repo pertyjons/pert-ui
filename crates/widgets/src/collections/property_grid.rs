@@ -1,11 +1,15 @@
 //! A property grid: labeled editors in two aligned columns with a resizable
 //! label column.
-use crate::shared::adopt::adopt_source;
-use crate::*;
-use std::{
-    cell::{Cell, RefCell},
-    collections::BTreeSet,
+use crate::shared::{
+    adopt::adopt_source,
+    axis::Axis,
+    divider::{KeyResize, ResizeKeys, divider_line},
+    ended::Ended,
+    geometry_report::GeometryReport,
+    labeled::{check_labeled, with_leading_icon},
 };
+use crate::*;
+use std::cell::{Cell, RefCell};
 
 /// One labeled row of a [`PropertyGrid`]: an application-supplied editor
 /// with its label, optional help text and an optional status.
@@ -165,18 +169,11 @@ impl Property {
     /// The ordinary labeled description the grid holds as a child, for
     /// [`Runtime::reconcile_children`] on the grid: reusing a key keeps that
     /// row's editor and its state.
-    pub fn into_element(mut self) -> Element {
-        let mut element = Element::new(self.key, self.field).with_label(self.label);
-        if element.label_source().is_some() {
-            element = element.with_label_leading(self.leading.take());
-        } else if let Some(icon) = self.leading.take() {
-            let rich = element
-                .rich_label()
-                .cloned()
-                .unwrap_or_else(|| RichText::from(element.label().unwrap_or_default()));
-            element = element.with_rich_label(rich.leading_icon(icon));
-        }
-        element
+    pub fn into_element(self) -> Element {
+        with_leading_icon(
+            Element::new(self.key, self.field).with_label(self.label),
+            self.leading,
+        )
     }
 }
 impl From<Property> for Element {
@@ -339,7 +336,8 @@ pub struct PropertyGrid {
     /// A resize in progress, with the width it currently shows.
     tentative: Option<Length>,
     session: Option<Session>,
-    keys: BTreeSet<KeyCode>,
+    ended: Ended,
+    keys: ResizeKeys,
     /// Whether the label column may be resized, as last read.
     resizable: bool,
     /// The described restriction; bound conditions are read at each update.
@@ -352,21 +350,17 @@ pub struct PropertyGrid {
     placed: RefCell<Vec<Placed>>,
     /// Why the described rows are invalid, reported from `check_description`.
     invalid: Option<LayoutError>,
-    on_resize: Option<LabelWidthHandler>,
-    /// The preference last reported through `on_resize` and a change waiting.
-    report: crate::shared::geometry_report::GeometryReport<Option<Length>>,
+    /// Reports the preference to `on_resize`.
+    report: GeometryReport<Option<Length>>,
 }
 description_debug!(PropertyGrid);
-
-type LabelWidthHandler =
-    Box<dyn FnMut(&mut EventContext, Option<Length>, ChangeOrigin) -> Result<(), RuntimeError>>;
 
 impl PropertyGrid {
     /// Creates a grid over `rows`, in order, resizable and persisted, with
     /// the label column sized to its labels.
     pub fn new(rows: impl IntoIterator<Item = Property>) -> Self {
         let children: Vec<Element> = rows.into_iter().map(Property::into_element).collect();
-        let invalid = crate::layout::tabs::check_labeled(&children).err();
+        let invalid = check_labeled(&children).err();
         Self {
             children,
             rows: Vec::new(),
@@ -376,7 +370,8 @@ impl PropertyGrid {
             shared_value: None,
             tentative: None,
             session: None,
-            keys: BTreeSet::new(),
+            ended: Ended::default(),
+            keys: ResizeKeys::default(),
             resizable: true,
             permission: Permission::allowed(),
             persist: true,
@@ -386,8 +381,7 @@ impl PropertyGrid {
             geometry: Cell::new(None),
             placed: RefCell::new(Vec::new()),
             invalid,
-            on_resize: None,
-            report: crate::shared::geometry_report::GeometryReport::new(None),
+            report: GeometryReport::new(None),
         }
     }
     /// Starts an unbound grid with this label column width instead of the
@@ -396,7 +390,7 @@ impl PropertyGrid {
     /// [`Self::bind_label_width`] binds the width.
     pub fn label_width(mut self, width: Length) -> Self {
         self.preference = Some(width);
-        self.report = crate::shared::geometry_report::GeometryReport::new(Some(width));
+        self.report.know(Some(width));
         self
     }
     /// Reports the committed label column width preference after it
@@ -429,14 +423,8 @@ impl PropertyGrid {
         ) -> Result<(), RuntimeError>
         + 'static,
     ) -> Self {
-        self.on_resize = Some(Box::new(on_resize));
+        self.report.report_to(on_resize);
         self
-    }
-    /// Records a change for `on_resize`, when there is one.
-    fn changed(&self, origin: ChangeOrigin) {
-        if self.on_resize.is_some() {
-            self.report.record(origin);
-        }
     }
     /// Binds the label column width to an application signal, replacing an
     /// earlier binding. Bind several grids to one signal to align their
@@ -702,7 +690,7 @@ impl PropertyGrid {
         self.session = None;
         self.keys.clear();
         if let Some(width) = self.tentative.take() {
-            self.changed(ChangeOrigin::User);
+            self.report.record(ChangeOrigin::User);
             match &self.shared {
                 Some(shared) => {
                     shared.set(width)?;
@@ -722,6 +710,11 @@ impl PropertyGrid {
         self.keys.clear();
         self.tentative.take().is_some()
     }
+    /// Abandons a session whose pointer the update releases.
+    fn abandon(&mut self) -> bool {
+        self.ended.note(self.session.is_some());
+        self.cancel()
+    }
 }
 impl Component for PropertyGrid {
     fn presence(&self, children: &[Presence]) -> Presence {
@@ -734,20 +727,14 @@ impl Component for PropertyGrid {
             Presence::Shown
         }
     }
-    fn reconcile(&mut self, mut next: Self) -> Option<Invalidation> {
+    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let mut invalidation = None;
-        // A callback that starts, or a description without one, takes the
-        // committed width as known.
-        let on_resize = next.on_resize.take();
-        if on_resize.is_none() || self.on_resize.is_none() {
-            self.report.discard(self.committed());
-        }
-        self.on_resize = on_resize;
+        self.report.reconcile(next.report, self.committed());
         if adopt_source(&mut self.shared, next.shared) {
             self.shared_value = None;
-            self.cancel();
+            self.abandon();
             // Another binding's value is the application's, not a change.
-            self.report.discard(self.committed());
+            self.report.know(self.committed());
             invalidation = Some(Invalidation::Layout);
         }
         if !self.permission.same_as(&next.permission) {
@@ -755,7 +742,7 @@ impl Component for PropertyGrid {
             // which cancels there.
             if let Some(fixed) = next.permission.fixed() {
                 self.resizable = fixed;
-                if !fixed && self.cancel() {
+                if !fixed && self.abandon() {
                     invalidation = Some(Invalidation::Layout);
                 }
             }
@@ -801,14 +788,10 @@ impl Component for PropertyGrid {
         }
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if let Some((width, origin)) = self.report.take(self.committed())
-            && let Some(on_resize) = &mut self.on_resize
-        {
-            on_resize(cx, width, origin)?;
-        }
-        Ok(())
+        self.report.deliver(cx, self.committed())
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.ended.release(cx);
         self.report.set_notifier(|| cx.notifier());
         let rows = cx
             .children()
@@ -837,11 +820,9 @@ impl Component for PropertyGrid {
             if self.shared_value != Some(value) {
                 self.shared_value = Some(value);
                 // The application's write is its own state, not reported.
-                self.report.discard(Some(value));
+                self.report.know(Some(value));
                 // An application write wins over a resize in progress.
-                if self.cancel() {
-                    cx.cancel_input();
-                }
+                self.abandon();
                 cx.request_layout();
             }
         }
@@ -850,16 +831,14 @@ impl Component for PropertyGrid {
         }
         let allowed = self.permission.read(cx)?;
         if allowed != self.resizable {
-            if !allowed {
-                if self.cancel() {
-                    cx.request_layout();
-                }
-                cx.cancel_input();
+            if !allowed && self.abandon() {
+                cx.request_layout();
             }
             // Reading the permission subscribes this update to layout and
             // paint, so the change is drawn.
             self.resizable = allowed;
         }
+        self.ended.release(cx);
         self.focused = cx.focused() && self.resizable;
         Ok(())
     }
@@ -942,8 +921,9 @@ impl Component for PropertyGrid {
         if !self.resizable || !(active || self.hovered) {
             return Ok(());
         }
-        let [x, y, w, h] = geometry.divider.values();
-        let thickness = painter.metric(MetricRole::BorderWidth).min(w);
+        let thickness = painter
+            .metric(MetricRole::BorderWidth)
+            .min(geometry.divider.width());
         let role = if self.focused {
             ColorRole::FocusRing
         } else if self.session.is_some() {
@@ -952,7 +932,7 @@ impl Component for PropertyGrid {
             ColorRole::ResizeHandleHover
         };
         painter.fill_line(
-            Rect::new(x + (w - thickness) / 2.0, y, thickness, h)?,
+            divider_line(Axis::Horizontal, geometry.divider, thickness, 0.5)?,
             painter.color(role),
         );
         Ok(())
@@ -1032,44 +1012,22 @@ impl Component for PropertyGrid {
         if !self.resizable || !cx.focused() {
             return Ok(InputOutcome::Ignored);
         }
-        let (control, coarse) = crate::shared::keys::divider_key(control, true);
-        let direction = match control {
-            KeyCode::ArrowLeft => -1.0,
-            KeyCode::ArrowRight => 1.0,
-            _ => return Ok(InputOutcome::Ignored),
-        };
         if matches!(self.session, Some(Session::Pointer { .. })) {
             return Ok(InputOutcome::Handled);
         }
-        // A new Control, Alt or Super chord is left to command bindings; keys
-        // the divider already holds keep resizing.
-        if event.transition == KeyTransition::Pressed
-            && !self.keys.contains(&event.code)
-            && !crate::shared::keys::divider_chord(coarse, keyboard.modifiers())
-        {
-            return Ok(InputOutcome::Ignored);
-        }
-        match event.transition {
-            KeyTransition::Pressed => {
+        match self.keys.key(Axis::Horizontal, event, keyboard) {
+            KeyResize::Ignored => return Ok(InputOutcome::Ignored),
+            KeyResize::Held => {}
+            KeyResize::Step(step) => {
                 self.session = Some(Session::Keys);
-                self.keys.insert(event.code);
-            }
-            KeyTransition::Repeated if !self.keys.contains(&event.code) => {
-                return Ok(InputOutcome::Handled);
-            }
-            KeyTransition::Released | KeyTransition::UnmatchedRelease => {
-                self.keys.remove(&event.code);
-                if self.keys.is_empty() && self.session.is_some() {
-                    self.commit()?;
-                    cx.invalidate(Invalidation::Paint);
+                if let Some(geometry) = self.geometry.get() {
+                    self.move_to(cx, geometry.label + step)?;
                 }
-                return Ok(InputOutcome::Handled);
             }
-            _ => {}
-        }
-        if let Some(geometry) = self.geometry.get() {
-            let step = crate::shared::keys::divider_step(coarse, keyboard.modifiers());
-            self.move_to(cx, geometry.label + direction * step)?;
+            KeyResize::Ended => {
+                self.commit()?;
+                cx.invalidate(Invalidation::Paint);
+            }
         }
         Ok(InputOutcome::Handled)
     }
@@ -1122,7 +1080,7 @@ impl Component for PropertyGrid {
             return Ok(Invalidation::Paint);
         }
         self.preference = width;
-        self.changed(ChangeOrigin::Restore);
+        self.report.record(ChangeOrigin::Restore);
         Ok(Invalidation::Layout)
     }
     fn inspect(&self) -> ComponentDetails {

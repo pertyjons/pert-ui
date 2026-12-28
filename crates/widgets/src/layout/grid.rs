@@ -2,8 +2,13 @@
 
 use crate::{
     ArrangeContext, Component, Constraints, Element, LayoutError, Length, MeasureContext,
-    MetricRole, Presence, Rect, RuntimeError, Size, Spacing, UpdateContext, layout::flow::Align,
-    shared::support::rect,
+    MetricRole, Presence, Rect, RuntimeError, Size, Spacing, UpdateContext,
+    layout::flow::Align,
+    shared::{
+        adopt::adopt,
+        shares::{Share, distribute},
+        support::{self, rect},
+    },
 };
 use std::num::NonZeroU16;
 
@@ -422,195 +427,167 @@ impl Grid {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<(Size, Vec<Rect>), RuntimeError> {
-        if cx.is_empty() {
-            return Ok((self.empty(cx)?, Vec::new()));
+        let mut layout = self.cells(cx)?;
+        if !layout.cells.is_empty() {
+            self.widen(&mut layout, cx, available.width())?;
         }
-        match &self.columns {
-            Columns::Tracks(tracks) => {
-                Self::track_placements(tracks, self.resolved_gaps(cx), cx, available, self.align)
-            }
-            Columns::Equal { count, minimum } => {
-                let cells = EqualCells::new(*count, *minimum, self.resolved_gaps(cx), cx)?;
-                cells.placements(cx, available, self.align)
-            }
-        }
-    }
-    /// The size without visible children: nothing for tracks, and the
-    /// minimum columns with no height for equal columns, which keep their
-    /// width while their last child is hidden.
-    fn empty(&self, cx: &MeasureContext<'_>) -> Result<Size, RuntimeError> {
-        match &self.columns {
-            Columns::Tracks(_) => Ok(Size::ZERO),
-            Columns::Equal { count, minimum } => {
-                let count = f32::from(count.get());
-                let width =
-                    minimum.resolve(cx)? * count + self.resolved_gaps(cx).column * (count - 1.0);
-                Ok(Size::new(width, 0.0)?)
-            }
-        }
-    }
-    fn track_placements(
-        tracks: &[Track],
-        gaps: Gaps,
-        cx: &MeasureContext<'_>,
-        available: Constraints,
-        align: Align,
-    ) -> Result<(Size, Vec<Rect>), RuntimeError> {
-        let columns = tracks.len();
-        let mut widths = vec![0.0f32; columns];
-        let mut intrinsic_weights = vec![0.0f32; columns];
         let mut sizes = Vec::with_capacity(cx.len());
-        for index in 0..cx.len() {
-            let column = index % columns;
-            let minimum = cx.limits(index)?.minimum();
-            let size = if matches!(tracks[column].0, TrackKind::Content) {
-                cx.measure(index, Constraints::default())?
-            } else {
-                if available.width().is_none() && matches!(tracks[column].0, TrackKind::Weight(_)) {
-                    intrinsic_weights[column] = intrinsic_weights[column]
-                        .max(cx.measure(index, Constraints::default())?.width());
-                }
-                minimum
-            };
-            widths[column] = widths[column].max(size.width());
-            sizes.push(size);
+        for (index, cell) in layout.cells.iter().enumerate() {
+            // The columns decide the wrapping; preferred overflow does not
+            // widen them.
+            let width = layout.extent(cell.column, cell.span);
+            let offered = Constraints::new(Some(width), None)?.with_stretched_width(true);
+            sizes.push((width, cx.measure(index, offered)?.height()));
         }
-        for (width, track) in widths.iter_mut().zip(tracks) {
-            if let TrackKind::Fixed(extent) = track.0 {
-                *width = width.max(extent.get());
-            }
-        }
-        let between = gaps.column * columns.saturating_sub(1) as f32;
-        let base = widths.iter().map(|v| f64::from(*v)).sum::<f64>() + f64::from(between);
-        // An unbounded measurement chooses a finite intrinsic budget for
-        // weighted columns, then distributes it by the same rule as arrange.
-        let intrinsic_extra = widths
-            .iter()
-            .zip(&intrinsic_weights)
-            .map(|(minimum, intrinsic)| f64::from((*intrinsic - *minimum).max(0.0)))
-            .sum::<f64>();
-        let extra = available
-            .width()
-            .map_or(intrinsic_extra, |w| (f64::from(w) - base).max(0.0));
-        let weights: f64 = tracks
-            .iter()
-            .map(|t| match t.0 {
-                TrackKind::Weight(w) => f64::from(w),
-                _ => 0.0,
-            })
-            .sum();
-        if weights > 0.0 {
-            for (width, track) in widths.iter_mut().zip(tracks) {
-                if let TrackKind::Weight(weight) = track.0 {
-                    *width += (extra * f64::from(weight) / weights) as f32;
-                }
-            }
-        }
-        // Track width determines wrapping; preferred overflow does not expand
-        // fixed/weighted columns. Explicit hard minimums were honored above.
-        let mut rows = vec![0.0f32; cx.len().div_ceil(columns)];
-        for (index, size) in sizes.iter_mut().enumerate() {
-            *size = cx.measure(
-                index,
-                Constraints::new(Some(widths[index % columns]), None)?.with_stretched_width(true),
-            )?;
-            rows[index / columns] = rows[index / columns].max(size.height());
-        }
-        let spaced = spaced_rows(cx, rows.len(), |index| index / columns)?;
+        let rows = layout.rows(cx, |index| Ok(sizes[index].1))?;
+        let starts = layout.starts();
         let mut out = Vec::with_capacity(cx.len());
-        let mut y = 0.0;
-        for (row, height) in rows.iter().enumerate() {
-            if spaced[row] {
-                y += gaps.row;
-            }
-            let mut x = 0.0;
-            for (column, width) in widths.iter().enumerate() {
-                if row * columns + column < cx.len() {
-                    out.push(grid_cell(
-                        x,
-                        y,
-                        *width,
-                        *height,
-                        sizes[row * columns + column].height(),
-                        align,
-                    )?);
-                }
-                x += width + gaps.column;
-            }
-            y += height;
+        for (cell, (width, height)) in layout.cells.iter().zip(sizes) {
+            let (top, row) = rows.placed[cell.row];
+            let x = starts(cell.column);
+            out.push(grid_cell(x, top, width, row, height, self.align)?);
         }
-        Ok((Size::new(widths.iter().sum::<f32>() + between, y)?, out))
+        Ok((Size::new(layout.width(), rows.height)?, out))
     }
     /// The size no arrangement goes below: each column keeps its fixed extent,
     /// or for a content column its children's intrinsic widths, and its
     /// children's hard minimum widths, and each row its children's hard minimum
     /// heights, with gaps between them.
     fn minimum(&self, cx: &MeasureContext<'_>) -> Result<Size, RuntimeError> {
-        if cx.is_empty() {
-            return self.empty(cx);
-        }
-        match &self.columns {
-            Columns::Tracks(tracks) => Self::track_minimum(tracks, self.resolved_gaps(cx), cx),
-            Columns::Equal { count, minimum } => {
-                EqualCells::new(*count, *minimum, self.resolved_gaps(cx), cx)?.minimum(cx)
-            }
-        }
+        let layout = self.cells(cx)?;
+        let rows = layout.rows(cx, |index| Ok(cx.limits(index)?.minimum().height()))?;
+        Ok(Size::new(layout.width(), rows.height)?)
     }
-    fn track_minimum(
-        tracks: &[Track],
-        gaps: Gaps,
-        cx: &MeasureContext<'_>,
-    ) -> Result<Size, RuntimeError> {
-        let columns = tracks.len();
-        let mut widths: Vec<f32> = tracks
-            .iter()
-            .map(|track| match track.0 {
-                TrackKind::Fixed(extent) => extent.get(),
-                TrackKind::Content | TrackKind::Weight(_) => 0.0,
-            })
-            .collect();
-        let mut rows = vec![0.0f32; cx.len().div_ceil(columns)];
+    /// The visible children's cells, in columns of their narrowest widths.
+    fn cells(&self, cx: &MeasureContext<'_>) -> Result<Cells, RuntimeError> {
+        let (count, widest) = match &self.columns {
+            Columns::Tracks(tracks) => (tracks.len(), 1),
+            Columns::Equal { count, .. } => (usize::from(count.get()), usize::from(count.get())),
+        };
+        let mut cells = Vec::with_capacity(cx.len());
+        let (mut row, mut column) = (0, 0);
         for index in 0..cx.len() {
-            let minimum = cx.limits(index)?.minimum();
-            let column = index % columns;
-            // A content column is laid out at its children's intrinsic widths
-            // whatever width the grid is given, as `placements` measures them.
-            let width = if matches!(tracks[column].0, TrackKind::Content) {
-                cx.measure(index, Constraints::default())?.width()
-            } else {
-                minimum.width()
-            };
-            widths[column] = widths[column].max(width);
-            rows[index / columns] = rows[index / columns].max(minimum.height());
+            // A child another parent describes is not checked by the grid; an
+            // oversized span takes what a span can.
+            let span = usize::from(cx.column_span(index)?.get()).min(widest);
+            if column + span > count {
+                row += 1;
+                column = 0;
+            }
+            cells.push(Cell { row, column, span });
+            column += span;
         }
-        // Summed as `placements` sums them, so an arrangement at this minimum
-        // fits its own columns exactly.
-        let width = widths.iter().sum::<f32>() + gaps.column * columns.saturating_sub(1) as f32;
-        let spaced = spaced_rows(cx, rows.len(), |index| index / columns)?;
-        let height = rows.iter().sum::<f32>() + gaps.row * gaps_above(&spaced);
-        Ok(Size::new(width, height)?)
+        let gaps = self.resolved_gaps(cx);
+        let widths = match &self.columns {
+            // Without children there is nothing to keep apart.
+            Columns::Tracks(_) if cells.is_empty() => Widths::Each(Vec::new()),
+            Columns::Tracks(tracks) => {
+                let mut widths: Vec<f32> = tracks
+                    .iter()
+                    .map(|track| match track.0 {
+                        TrackKind::Fixed(extent) => extent.get(),
+                        TrackKind::Content | TrackKind::Weight(_) => 0.0,
+                    })
+                    .collect();
+                for (index, cell) in cells.iter().enumerate() {
+                    // A content column is laid out at its children's intrinsic
+                    // widths whatever width the grid is given.
+                    let width = if tracks[cell.column].0 == TrackKind::Content {
+                        cx.measure(index, Constraints::default())?.width()
+                    } else {
+                        cx.limits(index)?.minimum().width()
+                    };
+                    widths[cell.column] = widths[cell.column].max(width);
+                }
+                Widths::Each(widths)
+            }
+            Columns::Equal { minimum, .. } => {
+                let mut width = minimum.resolve(cx)?;
+                for (index, cell) in cells.iter().enumerate() {
+                    let minimum = cx.limits(index)?.minimum().width();
+                    width = width.max(per_column(minimum, cell.span, gaps.column));
+                }
+                Widths::Equal { count, width }
+            }
+        };
+        Ok(Cells {
+            widths,
+            gaps,
+            cells,
+        })
     }
-}
-/// Which of `rows` rows have a gap above them: those with a child to show
-/// below another such row. `row` gives a child's row.
-fn spaced_rows(
-    cx: &MeasureContext<'_>,
-    rows: usize,
-    row: impl Fn(usize) -> usize,
-) -> Result<Vec<bool>, RuntimeError> {
-    let mut spaced = vec![false; rows];
-    for index in 0..cx.len() {
-        let spaced = &mut spaced[row(index)];
-        *spaced = *spaced || cx.presence(index)? == Presence::Shown;
+    /// Widens the columns to share `available`; without a bound, to the
+    /// children's intrinsic widths.
+    fn widen(
+        &self,
+        layout: &mut Cells,
+        cx: &MeasureContext<'_>,
+        available: Option<f32>,
+    ) -> Result<(), RuntimeError> {
+        let gap = layout.gaps.column;
+        match (&self.columns, &mut layout.widths) {
+            (Columns::Tracks(tracks), Widths::Each(widths)) => {
+                let weights: Vec<Share> = tracks
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, track)| match track.0 {
+                        TrackKind::Weight(weight) => Some(Share {
+                            index,
+                            weight: f64::from(weight),
+                            room: f64::INFINITY,
+                        }),
+                        _ => None,
+                    })
+                    .collect();
+                if weights.is_empty() {
+                    return Ok(());
+                }
+                let extra = match available {
+                    Some(width) => {
+                        let gaps = gap * widths.len().saturating_sub(1) as f32;
+                        let used: f64 = widths.iter().map(|width| f64::from(*width)).sum();
+                        f64::from(width) - used - f64::from(gaps)
+                    }
+                    // The intrinsic widths of the weighted columns make up a
+                    // finite budget, which their weights then divide.
+                    None => {
+                        let mut intrinsic = widths.clone();
+                        for (index, cell) in layout.cells.iter().enumerate() {
+                            if matches!(tracks[cell.column].0, TrackKind::Weight(_)) {
+                                let width = cx.measure(index, Constraints::default())?.width();
+                                intrinsic[cell.column] = intrinsic[cell.column].max(width);
+                            }
+                        }
+                        intrinsic
+                            .iter()
+                            .zip(widths.iter())
+                            .map(|(intrinsic, width)| f64::from(intrinsic - width))
+                            .sum()
+                    }
+                };
+                let (extra, _) = distribute(extra, widths.len(), weights);
+                for (width, extra) in widths.iter_mut().zip(extra) {
+                    *width += extra as f32;
+                }
+            }
+            (_, Widths::Equal { count, width }) => {
+                let shared = match available {
+                    Some(available) => per_column(available, *count, gap),
+                    None => {
+                        let mut widest = 0.0f32;
+                        for (index, cell) in layout.cells.iter().enumerate() {
+                            let intrinsic = cx.measure(index, Constraints::default())?.width();
+                            widest = widest.max(per_column(intrinsic, cell.span, gap));
+                        }
+                        widest
+                    }
+                };
+                *width = width.max(shared);
+            }
+            (Columns::Equal { .. }, Widths::Each(_)) => {}
+        }
+        Ok(())
     }
-    if let Some(first) = spaced.iter_mut().find(|spaced| **spaced) {
-        *first = false;
-    }
-    Ok(spaced)
-}
-/// The number of gaps [`spaced_rows`] found.
-fn gaps_above(spaced: &[bool]) -> f32 {
-    spaced.iter().filter(|spaced| **spaced).count() as f32
 }
 /// Refuses a child whose column span is wider than `widest`.
 fn check_spans(children: &[Element], widest: NonZeroU16) -> Result<(), LayoutError> {
@@ -631,134 +608,98 @@ struct Gaps {
     column: f32,
 }
 
-/// The resolved geometry of an equal-column grid for one measurement pass.
-struct EqualCells {
-    count: u16,
-    gaps: Gaps,
-    /// The narrowest column width: the cell minimum, widened for children's
-    /// hard minimum widths across their spans.
-    floor: f32,
-    /// Each visible child's span, capped at the column count.
-    spans: Vec<u16>,
-    /// Each visible child's (row, first column).
-    cells: Vec<(usize, u16)>,
-    rows: usize,
+/// Where a visible child goes: its row, its first column and how many it takes.
+struct Cell {
+    row: usize,
+    column: usize,
+    span: usize,
 }
-impl EqualCells {
-    fn new(
-        count: NonZeroU16,
-        minimum: ColumnMinimum,
-        gaps: Gaps,
-        cx: &MeasureContext<'_>,
-    ) -> Result<Self, RuntimeError> {
-        let count = count.get();
-        let mut spans = Vec::with_capacity(cx.len());
-        let mut cells = Vec::with_capacity(cx.len());
-        let mut floor = minimum.resolve(cx)?;
-        let (mut row, mut column) = (0usize, 0u16);
-        for index in 0..cx.len() {
-            // A child another parent describes is not checked by the grid; an
-            // oversized span takes the whole row.
-            let span = cx.column_span(index)?.get().min(count);
-            if u32::from(column) + u32::from(span) > u32::from(count) {
-                row += 1;
-                column = 0;
+/// The columns' widths.
+enum Widths {
+    Each(Vec<f32>),
+    Equal { count: usize, width: f32 },
+}
+/// The rows of one pass.
+struct Rows {
+    /// Each row's top and height.
+    placed: Vec<(f32, f32)>,
+    /// The bottom of the last row.
+    height: f32,
+}
+/// The columns and cells of one measurement pass.
+struct Cells {
+    widths: Widths,
+    gaps: Gaps,
+    cells: Vec<Cell>,
+}
+impl Cells {
+    /// The width of `span` columns from `column` and the gaps between them.
+    fn extent(&self, column: usize, span: usize) -> f32 {
+        let columns = match &self.widths {
+            Widths::Each(widths) => widths.iter().skip(column).take(span).sum(),
+            Widths::Equal { width, .. } => width * span as f32,
+        };
+        columns + self.gaps.column * span.saturating_sub(1) as f32
+    }
+    /// Where each column starts.
+    fn starts(&self) -> impl Fn(usize) -> f32 {
+        let gap = self.gaps.column;
+        let (starts, width) = match &self.widths {
+            Widths::Each(widths) => {
+                let starts = widths.iter().scan(0.0, |next, width| {
+                    let start = *next;
+                    *next += width + gap;
+                    Some(start)
+                });
+                (starts.collect(), 0.0)
             }
-            cells.push((row, column));
-            spans.push(span);
-            column += span;
-            floor = floor.max(Self::per_column(
-                cx.limits(index)?.minimum().width(),
-                span,
-                gaps.column,
-            ));
+            Widths::Equal { width, .. } => (Vec::new(), *width),
+        };
+        // Multiplied separately, so the first column is at 0 even when a
+        // column and a gap together overflow.
+        move |column| {
+            starts
+                .get(column)
+                .copied()
+                .unwrap_or(column as f32 * width + column as f32 * gap)
         }
-        Ok(Self {
-            count,
-            gaps,
-            floor,
-            spans,
-            cells,
-            rows: row + 1,
-        })
     }
-    /// The column width at which `span` columns and their inner gaps hold
-    /// `width`.
-    fn per_column(width: f32, span: u16, gap: f32) -> f32 {
-        (width - gap * f32::from(span - 1)) / f32::from(span)
-    }
-    fn extent(&self, column: f32, span: u16) -> f32 {
-        column * f32::from(span) + self.gaps.column * f32::from(span - 1)
-    }
-    fn minimum(&self, cx: &MeasureContext<'_>) -> Result<Size, RuntimeError> {
-        let mut rows = vec![0.0f32; self.rows];
-        for (index, (row, _)) in self.cells.iter().enumerate() {
-            rows[*row] = rows[*row].max(cx.limits(index)?.minimum().height());
+    fn width(&self) -> f32 {
+        match &self.widths {
+            Widths::Each(widths) => self.extent(0, widths.len()),
+            Widths::Equal { count, .. } => self.extent(0, *count),
         }
-        let spaced = spaced_rows(cx, self.rows, |index| self.cells[index].0)?;
-        let height = rows.iter().sum::<f32>() + self.gaps.row * gaps_above(&spaced);
-        Ok(Size::new(self.extent(self.floor, self.count), height)?)
     }
-    fn placements(
+    /// Stacks the rows, each as tall as the tallest `height` in it. A row has
+    /// a gap above it when it has a child to show below another such row.
+    fn rows(
         &self,
         cx: &MeasureContext<'_>,
-        available: Constraints,
-        align: Align,
-    ) -> Result<(Size, Vec<Rect>), RuntimeError> {
-        let column = match available.width() {
-            Some(width) => Self::per_column(width, self.count, self.gaps.column),
-            None => {
-                let mut widest = 0.0f32;
-                for (index, span) in self.spans.iter().enumerate() {
-                    let intrinsic = cx.measure(index, Constraints::default())?.width();
-                    widest = widest.max(Self::per_column(intrinsic, *span, self.gaps.column));
-                }
-                widest
-            }
+        height: impl Fn(usize) -> Result<f32, RuntimeError>,
+    ) -> Result<Rows, RuntimeError> {
+        let count = self.cells.last().map_or(0, |cell| cell.row + 1);
+        let mut rows = vec![(0.0f32, false); count];
+        for (index, cell) in self.cells.iter().enumerate() {
+            let (tallest, shows) = &mut rows[cell.row];
+            *tallest = tallest.max(height(index)?);
+            *shows |= cx.presence(index)? == Presence::Shown;
         }
-        .max(self.floor);
-        let mut heights = vec![0.0f32; self.rows];
-        let mut sizes = Vec::with_capacity(cx.len());
-        for (index, span) in self.spans.iter().enumerate() {
-            let width = self.extent(column, *span);
-            let size = cx.measure(
-                index,
-                Constraints::new(Some(width), None)?.with_stretched_width(true),
-            )?;
-            let row = self.cells[index].0;
-            heights[row] = heights[row].max(size.height());
-            sizes.push((width, size.height()));
-        }
-        // Gaps only between rows, and the bottom of the last row as the
-        // height, so a large gap cannot round a row's height away.
-        let spaced = spaced_rows(cx, self.rows, |index| self.cells[index].0)?;
-        let mut tops = Vec::with_capacity(self.rows);
-        let mut y = 0.0;
-        for (row, height) in heights.iter().enumerate() {
-            if spaced[row] {
-                y += self.gaps.row;
-            }
-            tops.push(y);
+        let mut placed = Vec::with_capacity(count);
+        let (mut y, mut gaps) = (0.0, support::Gaps::new(self.gaps.row));
+        for (height, shows) in rows {
+            // Gaps only between rows, so a large gap cannot round a row's
+            // height away.
+            y += gaps.before(shows);
+            placed.push((y, height));
             y += height;
         }
-        let mut out = Vec::with_capacity(cx.len());
-        for (index, (row, first)) in self.cells.iter().enumerate() {
-            let first = f32::from(*first);
-            // Multiplied separately, so the first column is at 0 even when a
-            // column and a gap together overflow.
-            let x = first * column + first * self.gaps.column;
-            let (width, height) = sizes[index];
-            out.push(grid_cell(
-                x,
-                tops[*row],
-                width,
-                heights[*row],
-                height,
-                align,
-            )?);
-        }
-        Ok((Size::new(self.extent(column, self.count), y)?, out))
+        Ok(Rows { placed, height: y })
     }
+}
+/// The column width at which `span` columns and the gaps between them hold
+/// `width`.
+fn per_column(width: f32, span: usize, gap: f32) -> f32 {
+    (width - gap * (span - 1) as f32) / span as f32
 }
 
 fn grid_cell(
@@ -798,14 +739,10 @@ impl Component for Grid {
             columns,
             children: _,
         } = next;
-        let changed = self.align != align
-            || self.row_gap != row_gap
-            || self.column_gap != column_gap
-            || self.columns != columns;
-        self.align = align;
-        self.row_gap = row_gap;
-        self.column_gap = column_gap;
-        self.columns = columns;
+        let changed = adopt(&mut self.align, align)
+            | adopt(&mut self.row_gap, row_gap)
+            | adopt(&mut self.column_gap, column_gap)
+            | adopt(&mut self.columns, columns);
         changed.then_some(crate::Invalidation::Layout)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<crate::SizeLimits, RuntimeError> {

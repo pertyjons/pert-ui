@@ -4,8 +4,12 @@
 //! groups, which moves their split along the edge.
 use super::ToolEdge;
 use super::model::{self, DividerKind, Link};
+use crate::shared::{
+    axis::Axis,
+    divider::{KeyResize, ResizeKeys, divider_line, paint_divider_grip},
+};
 use crate::*;
-use std::{cell::Cell, collections::BTreeSet, rc::Rc};
+use std::{cell::Cell, rc::Rc};
 
 /// The specific tool window incarnations and presentation layer that a resize
 /// gesture started on. If the panels open on the edge change identity or switch
@@ -32,7 +36,7 @@ pub(super) struct EdgeDivider {
     focused: bool,
     hovered: bool,
     drag: Option<Drag>,
-    keys: BTreeSet<KeyCode>,
+    keys: ResizeKeys,
     key_targets: Option<TargetSet>,
     size: Cell<Size>,
     /// The divider's name from the installed string table.
@@ -49,7 +53,7 @@ impl EdgeDivider {
             focused: false,
             hovered: false,
             drag: None,
-            keys: BTreeSet::new(),
+            keys: ResizeKeys::default(),
             key_targets: None,
             size: Cell::new(Size::ZERO),
             name: UiStrings::english().text(Self::role(edge, kind)).to_owned(),
@@ -63,9 +67,23 @@ impl EdgeDivider {
             DividerKind::Split => edge.split_role(),
         }
     }
-    /// Whether the pointer moves this divider sideways.
-    fn sideways(&self) -> bool {
-        self.edge.vertical() != (self.kind == DividerKind::Split)
+    /// The direction the pointer moves this divider in.
+    fn axis(&self) -> Axis {
+        if self.edge.vertical() != (self.kind == DividerKind::Split) {
+            Axis::Horizontal
+        } else {
+            Axis::Vertical
+        }
+    }
+    /// The sign that turns motion toward the end of [`Self::axis`] into growth.
+    /// The split grows its start panel, which comes first along the edge.
+    fn growing(&self) -> f32 {
+        match (self.kind, self.edge) {
+            (DividerKind::Docked | DividerKind::Overlay, ToolEdge::Right | ToolEdge::Bottom) => {
+                -1.0
+            }
+            _ => 1.0,
+        }
     }
     fn snapshot_targets(&self) -> TargetSet {
         let model = self.link.model();
@@ -107,17 +125,8 @@ impl EdgeDivider {
     fn growth(&self, cx: &EventContext, position: Point) -> Option<f32> {
         let local = cx.to_local(position)?;
         let origin = cx.position_in_parent()?;
-        let (x, y) = (local.x() + origin.x(), local.y() + origin.y());
-        Some(match (self.kind, self.edge) {
-            // The split grows its start panel, which comes first along the
-            // edge.
-            (DividerKind::Split, ToolEdge::Left | ToolEdge::Right) => y,
-            (DividerKind::Split, ToolEdge::Top | ToolEdge::Bottom) => x,
-            (_, ToolEdge::Left) => x,
-            (_, ToolEdge::Right) => -x,
-            (_, ToolEdge::Top) => y,
-            (_, ToolEdge::Bottom) => -y,
-        })
+        let position = self.axis().coordinate(local) + self.axis().coordinate(origin);
+        Some(self.growing() * position)
     }
     fn resizing(&self) -> bool {
         self.drag.is_some() || self.key_targets.is_some()
@@ -288,11 +297,7 @@ impl Component for EdgeDivider {
         self.enabled
     }
     fn cursor(&self, _: Point) -> Option<CursorIcon> {
-        self.enabled.then_some(if self.sideways() {
-            CursorIcon::ResizeHorizontal
-        } else {
-            CursorIcon::ResizeVertical
-        })
+        self.enabled.then(|| self.axis().resize_cursor())
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         if self.hovered != hovered {
@@ -440,57 +445,24 @@ impl Component for EdgeDivider {
         if self.drag.is_some() {
             return Ok(InputOutcome::Handled);
         }
-        let (control, coarse) = crate::shared::keys::divider_key(control, self.sideways());
-        let direction = match (self.kind, self.edge, control) {
-            (DividerKind::Split, ToolEdge::Left | ToolEdge::Right, KeyCode::ArrowDown)
-            | (DividerKind::Split, ToolEdge::Top | ToolEdge::Bottom, KeyCode::ArrowRight) => 1.0,
-            (DividerKind::Split, ToolEdge::Left | ToolEdge::Right, KeyCode::ArrowUp)
-            | (DividerKind::Split, ToolEdge::Top | ToolEdge::Bottom, KeyCode::ArrowLeft) => -1.0,
-            (DividerKind::Split, ..) => return Ok(InputOutcome::Ignored),
-            (_, ToolEdge::Left, KeyCode::ArrowRight)
-            | (_, ToolEdge::Right, KeyCode::ArrowLeft)
-            | (_, ToolEdge::Top, KeyCode::ArrowDown)
-            | (_, ToolEdge::Bottom, KeyCode::ArrowUp) => 1.0,
-            (_, ToolEdge::Left, KeyCode::ArrowLeft)
-            | (_, ToolEdge::Right, KeyCode::ArrowRight)
-            | (_, ToolEdge::Top, KeyCode::ArrowUp)
-            | (_, ToolEdge::Bottom, KeyCode::ArrowDown) => -1.0,
-            _ => return Ok(InputOutcome::Ignored),
-        };
-        // A new Control, Alt or Super chord is left to command bindings and to
-        // a floating frame's Alt+arrow move; held keys keep resizing.
-        if event.transition == KeyTransition::Pressed
-            && !self.keys.contains(&event.code)
-            && !crate::shared::keys::divider_chord(coarse, keyboard.modifiers())
-        {
-            return Ok(InputOutcome::Ignored);
-        }
-        match event.transition {
-            KeyTransition::Pressed => {
+        match self.keys.key(self.axis(), event, keyboard) {
+            KeyResize::Ignored => return Ok(InputOutcome::Ignored),
+            KeyResize::Held => {}
+            KeyResize::Step(step) => {
                 if self.key_targets.is_none() {
                     self.key_targets = Some(self.snapshot_targets());
                     self.set_resizing();
                 }
-                self.keys.insert(event.code);
-            }
-            KeyTransition::Repeated if !self.keys.contains(&event.code) => {
-                return Ok(InputOutcome::Handled);
-            }
-            KeyTransition::Released | KeyTransition::UnmatchedRelease => {
-                self.keys.remove(&event.code);
-                if self.keys.is_empty() {
-                    if let Some(targets) = self.key_targets.take() {
-                        self.commit(&targets.targets);
-                    }
-                    self.set_resizing();
+                if let Some(extent) = self.current() {
+                    self.resize_to(cx, extent + self.growing() * step);
                 }
-                return Ok(InputOutcome::Handled);
             }
-            _ => {}
-        }
-        if let Some(extent) = self.current() {
-            let step = crate::shared::keys::divider_step(coarse, keyboard.modifiers());
-            self.resize_to(cx, extent + direction * step);
+            KeyResize::Ended => {
+                if let Some(targets) = self.key_targets.take() {
+                    self.commit(&targets.targets);
+                }
+                self.set_resizing();
+            }
         }
         Ok(InputOutcome::Handled)
     }
@@ -507,8 +479,8 @@ impl Component for EdgeDivider {
         }
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let size = self.size.get();
-        let (w, h) = (size.width(), size.height());
+        let divider = Rect::from_size(self.size.get());
+        let (w, h) = (divider.width(), divider.height());
         let thickness = p.metric(MetricRole::BorderWidth).min(w.min(h));
         let overlay = self.kind == DividerKind::Overlay;
         let color = p.color(if self.focused {
@@ -527,36 +499,21 @@ impl Component for EdgeDivider {
         });
         // The line runs along the divider: centered, or for an overlay's
         // handle flush with the overlay, on the side of its edge.
-        let line = if self.sideways() {
-            let x = match (overlay, self.edge) {
-                (true, ToolEdge::Left) => 0.0,
-                (true, ToolEdge::Right) => w - thickness,
-                _ => (w - thickness) / 2.0,
-            };
-            Rect::new(x, 0.0, thickness, h)?
-        } else {
-            let y = match (overlay, self.edge) {
-                (true, ToolEdge::Top) => 0.0,
-                (true, ToolEdge::Bottom) => h - thickness,
-                _ => (h - thickness) / 2.0,
-            };
-            Rect::new(0.0, y, w, thickness)?
+        let place = match (overlay, self.edge) {
+            (true, ToolEdge::Left | ToolEdge::Top) => 0.0,
+            (true, ToolEdge::Right | ToolEdge::Bottom) => 1.0,
+            (false, _) => 0.5,
         };
+        let line = divider_line(self.axis(), divider, thickness, place)?;
         if overlay {
             p.fill_line(line, color);
-        } else {
-            // A plain rectangle for docked dividers: the grip below is aligned
-            // to this line's own pixel phase, matching `SplitPane`.
-            p.fill_rect(line, color);
+            return Ok(());
         }
-        if self.enabled && !overlay && w > 0.0 && h > 0.0 {
-            crate::layout::split::paint_divider_grip(
-                p,
-                Rect::from_size(size),
-                self.sideways(),
-                thickness,
-                color,
-            )?;
+        // A plain rectangle for docked dividers: the grip is aligned to this
+        // line's own pixel phase, matching `SplitPane`.
+        p.fill_rect(line, color);
+        if self.enabled {
+            paint_divider_grip(p, self.axis(), divider, thickness, color)?;
         }
         Ok(())
     }

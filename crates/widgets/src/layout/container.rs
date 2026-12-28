@@ -1,10 +1,14 @@
 //! Opinionated layout primitives, implemented through public component callbacks.
 
-use crate::shared::adopt::{adopt, adopt_source};
 use crate::{
     ArrangeContext, Color, Component, Constraints, DrawError, Element, LayoutError, Length,
     MeasureContext, MetricRole, Painter, Rect, RuntimeError, Shape, Size, Spacing, UpdateContext,
-    shared::{chrome::ShadowColor, support::rect},
+    shared::{
+        adopt::{SameSource, adopt, adopt_source},
+        chrome::{Painted, ShadowColor, control_shape},
+        support::{invalidation, only_child_limits, rect},
+        value_source::ValueSource,
+    },
 };
 
 /// A transparent single-child box with optional fill, border, padding and size limits.
@@ -26,21 +30,16 @@ use crate::{
 #[derive(Default)]
 pub struct Container {
     children: Vec<Element>,
-    background: Option<crate::Paint>,
-    paint_role: Option<crate::PaintRole>,
-    background_role: Option<crate::ColorRole>,
-    background_binding: Option<crate::ReadSignal<crate::ColorRole>>,
-    /// The role the binding held at the last update.
-    bound_role: Option<crate::ColorRole>,
+    background: Background,
     border_role: Option<crate::ColorRole>,
     clip_shape: Option<Shape>,
-    opacity: crate::Opacity,
-    opacity_binding: Option<crate::ReadSignal<crate::Opacity>>,
-    bound_opacity: crate::Opacity,
+    opacity: ValueSource<crate::Opacity>,
+    shown_opacity: crate::Opacity,
     shadow: Option<(crate::Shadow, ShadowColor)>,
+    /// The fill of the frame being painted, which counts as painted once its
+    /// border is too.
     pending_background: std::cell::Cell<Option<crate::Paint>>,
-    painted_background: std::cell::RefCell<Option<crate::Paint>>,
-    painted_border: std::cell::Cell<Option<(f32, Color)>>,
+    painted: std::cell::RefCell<Painted>,
     padding_x: Option<Spacing>,
     padding_y: Option<Spacing>,
     resolved_padding: std::cell::Cell<Option<(f32, f32)>>,
@@ -52,31 +51,68 @@ pub struct Container {
     frames_content: bool,
 }
 description_debug!(Container);
+
+/// What fills a container. The latest builder decides.
+#[derive(Default)]
+enum Background {
+    #[default]
+    None,
+    Paint(crate::Paint),
+    PaintRole(crate::PaintRole),
+    Role(crate::ColorRole),
+    Bound {
+        role: crate::ReadSignal<crate::ColorRole>,
+        /// What the binding held at the last update.
+        read: Option<crate::ColorRole>,
+    },
+}
+impl Background {
+    fn resolve(&self, painter: &Painter, bounds: Rect) -> Option<crate::Paint> {
+        match self {
+            Self::None => None,
+            Self::Paint(paint) => Some(paint.clone()),
+            Self::PaintRole(role) => painter.resolve_paint(*role, bounds),
+            Self::Role(role) => Some(painter.color(*role).into()),
+            Self::Bound { read, .. } => read.map(|role| painter.color(role).into()),
+        }
+    }
+}
+impl SameSource for Background {
+    fn is_same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::None, Self::None) => true,
+            (Self::Paint(mine), Self::Paint(theirs)) => mine == theirs,
+            (Self::PaintRole(mine), Self::PaintRole(theirs)) => mine == theirs,
+            (Self::Role(mine), Self::Role(theirs)) => mine == theirs,
+            (Self::Bound { role: mine, .. }, Self::Bound { role: theirs, .. }) => {
+                mine.is_same(theirs)
+            }
+            _ => false,
+        }
+    }
+}
+
 impl Container {
-    pub(crate) fn paint_background(
+    /// The silhouette of the fill, the shadow and the border.
+    fn shape(&self, painter: &Painter, rounded: bool) -> Result<Shape, DrawError> {
+        match self.clip_shape {
+            Some(shape) => Ok(shape),
+            None if rounded => control_shape(painter),
+            None => Ok(Shape::RECTANGLE),
+        }
+    }
+    /// Paints the shadow and the fill.
+    pub(crate) fn paint_surface(
         &self,
         painter: &mut Painter,
         rounded: bool,
-        has_border: bool,
     ) -> Result<(), DrawError> {
         let bounds = Rect::from_size(painter.size());
-        let shape = match self.clip_shape {
-            Some(clip_shape) => clip_shape,
-            None if rounded => panel_shape(painter)?,
-            None => Shape::RECTANGLE,
-        };
+        let shape = self.shape(painter, rounded)?;
         if let Some((shadow, color)) = self.shadow {
             painter.shadow_shape(bounds, shape, shadow, color.resolve(painter));
         }
-        let fill = if let Some(role) = self.paint_role {
-            painter.resolve_paint(role, bounds)
-        } else {
-            self.background.clone().or_else(|| {
-                self.background_role
-                    .or(self.bound_role)
-                    .map(|role| painter.color(role).into())
-            })
-        };
+        let fill = self.background.resolve(painter, bounds);
         if let Some(paint) = &fill {
             if shape != Shape::RECTANGLE {
                 painter.fill_shape(bounds, shape, paint.clone())?;
@@ -84,15 +120,26 @@ impl Container {
                 painter.fill_rect(bounds, paint.clone());
             }
         }
+        self.pending_background.set(fill);
+        Ok(())
+    }
+    /// Paints the surface and clips the children to its silhouette.
+    pub(crate) fn paint_background(
+        &self,
+        painter: &mut Painter,
+        rounded: bool,
+        has_border: bool,
+    ) -> Result<(), DrawError> {
+        self.paint_surface(painter, rounded)?;
+        let shape = self.shape(painter, rounded)?;
         if shape != Shape::RECTANGLE {
-            let mut clip = crate::LayerClip::new(bounds, shape);
+            let mut clip = crate::LayerClip::new(Rect::from_size(painter.size()), shape);
             if has_border {
                 let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
                 clip = clip.with_inset(width);
             }
             painter.clip_children_shape(clip);
         }
-        self.pending_background.set(fill);
         Ok(())
     }
     /// Strokes the panel outline in `role`, or none, and records what was
@@ -102,20 +149,19 @@ impl Container {
         painter: &mut Painter,
         role: Option<crate::ColorRole>,
     ) -> Result<(), DrawError> {
-        let mut painted = None;
+        let mut border = None;
         if let Some(role) = role {
             let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
             let color = painter.color(role);
             let bounds = Rect::from_size(painter.size());
-            let shape = match self.clip_shape {
-                Some(clip_shape) => clip_shape,
-                None => panel_shape(painter)?,
-            };
-            painter.stroke_shape(bounds, shape, width, color)?;
-            painted = (width.get() > 0.).then_some((width.get(), color));
+            painter.stroke_shape(bounds, self.shape(painter, true)?, width, color)?;
+            border = (width.get() > 0.).then_some((width.get(), color));
         }
-        self.painted_border.set(painted);
-        *self.painted_background.borrow_mut() = self.pending_background.take();
+        *self.painted.borrow_mut() = Painted {
+            background: self.pending_background.take(),
+            foreground: None,
+            border,
+        };
         Ok(())
     }
     /// Wraps a child without changing its appearance or intrinsic size.
@@ -182,7 +228,15 @@ impl Container {
     ///     .padding(MetricRole::ControlPaddingX);
     /// ```
     pub fn transient_panel(child: Element) -> Self {
-        Self::new(child)
+        Self {
+            children: vec![child],
+            ..Self::transient_frame()
+        }
+    }
+    /// The frame of [`Self::transient_panel`] for a component that paints it
+    /// around children of its own.
+    pub(crate) fn transient_frame() -> Self {
+        Self::default()
             .background_paint_role(crate::PaintRole::PopupBackground)
             .border_role(crate::ColorRole::PanelBorder)
             .shadow_role(crate::Shadow::POPUP, crate::ColorRole::Shadow)
@@ -230,10 +284,7 @@ impl Container {
     ///
     /// Replaces an earlier background, role or role binding.
     pub fn background_paint(mut self, paint: impl Into<crate::Paint>) -> Self {
-        self.background = Some(paint.into());
-        self.paint_role = None;
-        self.background_role = None;
-        self.background_binding = None;
+        self.background = Background::Paint(paint.into());
         self
     }
     /// Fills the allocation with the active mode's resolved surface treatment.
@@ -248,20 +299,14 @@ impl Container {
     ///     .background_paint_role(PaintRole::PanelBackground);
     /// ```
     pub fn background_paint_role(mut self, role: crate::PaintRole) -> Self {
-        self.background = None;
-        self.background_binding = None;
-        self.background_role = None;
-        self.paint_role = Some(role);
+        self.background = Background::PaintRole(role);
         self
     }
     /// Fills with a theme role, replacing a literal background override.
     /// Changes to this role automatically repaint the container; default is transparent.
     /// Replaces an earlier background, role or role binding.
     pub fn background_role(mut self, role: crate::ColorRole) -> Self {
-        self.paint_role = None;
-        self.background_role = Some(role);
-        self.background = None;
-        self.background_binding = None;
+        self.background = Background::Role(role);
         self
     }
     /// Fills with the theme role `role` holds, following it: a new role, or a
@@ -293,10 +338,10 @@ impl Container {
         mut self,
         role: impl Into<crate::ReadSignal<crate::ColorRole>>,
     ) -> Self {
-        self.paint_role = None;
-        self.background_binding = Some(role.into());
-        self.background = None;
-        self.background_role = None;
+        self.background = Background::Bound {
+            role: role.into(),
+            read: None,
+        };
         self
     }
     /// Outlines the allocation with a theme color at `MetricRole::BorderWidth`,
@@ -347,9 +392,8 @@ impl Container {
     /// # Ok::<(), pert_ui_runtime::OpacityError>(())
     /// ```
     pub fn opacity(mut self, opacity: crate::Opacity) -> Self {
-        self.opacity = opacity;
-        self.opacity_binding = None;
-        self.bound_opacity = opacity;
+        self.opacity = ValueSource::Fixed(opacity);
+        self.shown_opacity = opacity;
         self
     }
     /// Follows a reactive [`Opacity`](crate::Opacity) signal for this
@@ -373,8 +417,7 @@ impl Container {
     /// # Ok::<(), pert_ui_runtime::RuntimeError>(())
     /// ```
     pub fn opacity_signal(mut self, opacity: impl Into<crate::ReadSignal<crate::Opacity>>) -> Self {
-        self.opacity = crate::Opacity::OPAQUE;
-        self.opacity_binding = Some(opacity.into());
+        self.opacity = ValueSource::Bound(opacity.into());
         self
     }
     /// Draws an outer drop shadow behind this container in a literal linear
@@ -492,25 +535,13 @@ impl Component for Container {
             | adopt(&mut self.padding_y, next.padding_y)
             | adopt(&mut self.preferred, next.preferred)
             | adopt(&mut self.limits, next.limits);
-        let rebound = adopt_source(&mut self.background_binding, next.background_binding);
-        if rebound {
-            self.bound_role = None;
-        }
-        let opacity_rebound = adopt_source(&mut self.opacity_binding, next.opacity_binding);
-        if opacity_rebound || self.opacity_binding.is_none() {
-            self.bound_opacity = next.opacity;
-        }
-        let paint = rebound
-            | opacity_rebound
-            | adopt(&mut self.background, next.background)
-            | adopt(&mut self.paint_role, next.paint_role)
-            | adopt(&mut self.background_role, next.background_role)
+        let paint = adopt_source(&mut self.background, next.background)
+            | self.opacity.adopt(next.opacity, &mut self.shown_opacity)
             | adopt(&mut self.border_role, next.border_role)
             | adopt(&mut self.clip_shape, next.clip_shape)
-            | adopt(&mut self.opacity, next.opacity)
             | adopt(&mut self.shadow, next.shadow)
             | adopt(&mut self.cursor, next.cursor);
-        crate::shared::support::invalidation(layout, paint)
+        invalidation(layout, paint)
     }
     fn size_limits(&self) -> crate::SizeLimits {
         self.limits
@@ -523,23 +554,9 @@ impl Component for Container {
         }
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<crate::SizeLimits, RuntimeError> {
-        let child = if cx.is_empty() {
-            Size::ZERO
-        } else {
-            cx.limits(0)?.minimum()
-        };
-        let (x, y) = self.insets(cx);
-        let own = self.limits.minimum();
+        let child = only_child_limits(cx)?.minimum();
         let maximum = self.limits.maximum();
-        let axis = |child: f32, own: f32, maximum: Option<f32>, padding: f32| {
-            (f64::from(child) + 2.0 * f64::from(padding))
-                .max(f64::from(own))
-                .min(maximum.map_or(f64::INFINITY, f64::from)) as f32
-        };
-        let minimum = Size::new(
-            axis(child.width(), own.width(), maximum.width(), x),
-            axis(child.height(), own.height(), maximum.height(), y),
-        )?;
+        let minimum = padded(child, self.insets(cx), self.limits.minimum(), maximum)?;
         Ok(crate::SizeLimits::new(minimum, maximum)?)
     }
     fn cursor(&self, _: crate::Point) -> Option<crate::CursorIcon> {
@@ -557,22 +574,14 @@ impl Component for Container {
         std::mem::take(&mut self.children)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.bound_role = match &self.background_binding {
-            Some(binding) => Some(cx.read_paint(binding)?),
-            None => None,
-        };
-        self.bound_opacity = match &self.opacity_binding {
-            Some(binding) => cx.read_paint(binding)?,
-            None => self.opacity,
-        };
+        if let Background::Bound { role, read } = &mut self.background {
+            *read = Some(cx.read_paint(role)?);
+        }
+        self.shown_opacity = self.opacity.read_paint(cx)?;
         Ok(())
     }
     fn opacity(&self) -> crate::Opacity {
-        if self.opacity_binding.is_some() {
-            self.bound_opacity
-        } else {
-            self.opacity
-        }
+        self.shown_opacity
     }
     fn measure(
         &self,
@@ -595,18 +604,9 @@ impl Component for Container {
             cx.measure(0, available)?
         };
         let limits = self.measure_limits(cx)?;
-        let preferred = if let Some(preferred) = self.preferred {
-            preferred
-        } else {
-            let maximum = limits.maximum();
-            let axis = |child: f32, maximum: Option<f32>, padding: f32| {
-                (f64::from(child) + 2.0 * f64::from(padding))
-                    .min(maximum.map_or(f64::INFINITY, f64::from)) as f32
-            };
-            Size::new(
-                axis(child.width(), maximum.width(), x),
-                axis(child.height(), maximum.height(), y),
-            )?
+        let preferred = match self.preferred {
+            Some(preferred) => preferred,
+            None => padded(child, (x, y), Size::ZERO, limits.maximum())?,
         };
         Ok(limits.constrain(preferred))
     }
@@ -635,22 +635,32 @@ impl Component for Container {
     }
     fn inspect(&self) -> crate::ComponentDetails {
         let mut details = crate::ComponentDetails::default();
+        Painted::report(Some(&self.painted.borrow()), &mut details.box_model);
         details.box_model.padding = self.resolved_padding.get().map(|(x, y)| [y, x, y, x]);
-        details.box_model.background = self.painted_background.borrow().as_ref().map(Into::into);
-        details.box_model.border =
-            self.painted_border
-                .get()
-                .map(|(width, color)| crate::BorderInspection {
-                    width,
-                    paint: color.into(),
-                });
         details
     }
 }
 
-/// The rounded panel outline shared by bordered containers.
-fn panel_shape(painter: &Painter) -> Result<Shape, DrawError> {
-    Ok(Shape::rounded(Length::new(
-        painter.metric(MetricRole::CornerRadius),
-    )?))
+/// A child's size with `padding` on both sides of each axis, at least `minimum`
+/// and at most `maximum`.
+fn padded(
+    child: Size,
+    padding: (f32, f32),
+    minimum: Size,
+    maximum: Constraints,
+) -> Result<Size, crate::GeometryError> {
+    let axis = |child: f32, padding: f32, minimum: f32, maximum: Option<f32>| {
+        (f64::from(child) + 2.0 * f64::from(padding))
+            .max(f64::from(minimum))
+            .min(maximum.map_or(f64::INFINITY, f64::from)) as f32
+    };
+    Size::new(
+        axis(child.width(), padding.0, minimum.width(), maximum.width()),
+        axis(
+            child.height(),
+            padding.1,
+            minimum.height(),
+            maximum.height(),
+        ),
+    )
 }

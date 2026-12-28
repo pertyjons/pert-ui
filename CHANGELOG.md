@@ -33,6 +33,15 @@ on crates.io.
   field's first update.
 - A narrow text field keeps more of its width for the text, and its clear and
   reveal buttons drop their highlight when something opens over them.
+- A `PropertyGrid` keeps other keys to itself while its divider is dragged, as
+  `SplitPane` does.
+- A `SplitPane`, `ScrollArea` or `PropertyGrid` that is described again so that a
+  drag in it ends lets go of the pointer at once.
+- A press on a tab that is replaced under the same key no longer moves the new
+  tab, and a tab whose detach permission is withdrawn loses it although another
+  tab's cannot be read.
+- A held arrow key whose release arrives after focus moved to an `Accordion` no
+  longer moves its active header.
 - Added `KeyTransition::is_down`, true for a press and a repeat.
 
 ## 0.3.221 (2026-12-28): Shortened captions, hidden content and dialog fixes

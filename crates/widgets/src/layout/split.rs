@@ -1,8 +1,15 @@
 //! Constrained local split preferences and independently lockable dividers.
-use crate::shared::chrome::control_shape;
-use crate::shared::support::rect;
+use crate::shared::{
+    access::Access,
+    adopt::adopt,
+    axis::Axis,
+    divider::{KeyResize, ResizeKeys, divider_line, paint_divider_grip},
+    ended::Ended,
+    geometry_report::GeometryReport,
+    support::invalidation,
+};
 use crate::*;
-use std::{cell::Cell, collections::BTreeSet};
+use std::cell::Cell;
 
 /// Placement of the two children; nesting composes any number of regions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -12,90 +19,58 @@ pub enum SplitAxis {
     /// First child above, second child below.
     TopBottom,
 }
-impl SplitAxis {
-    // Orders a value along the axis and one across it as (width, height). The
-    // mapping is its own inverse, so passing (width, height) yields (along, across)
-    // and every extent, coordinate, bound and rectangle below goes through it.
-    fn order<T>(self, along: T, across: T) -> (T, T) {
-        match self {
-            Self::LeftRight => (along, across),
-            Self::TopBottom => (across, along),
+impl From<SplitAxis> for Axis {
+    fn from(axis: SplitAxis) -> Self {
+        match axis {
+            SplitAxis::LeftRight => Self::Horizontal,
+            SplitAxis::TopBottom => Self::Vertical,
         }
-    }
-    // Extent along the axis, the one the divider divides.
-    fn extent(self, size: Size) -> f32 {
-        self.order(size.width(), size.height()).0
-    }
-    // Extent across the axis, which both children share.
-    fn cross(self, size: Size) -> f32 {
-        self.order(size.width(), size.height()).1
-    }
-    // Pointer coordinate along the axis.
-    fn coordinate(self, point: Point) -> f32 {
-        self.order(point.x(), point.y()).0
-    }
-    // Available space along the axis; None is unbounded.
-    fn available(self, constraints: Constraints) -> Option<f32> {
-        self.order(constraints.width(), constraints.height()).0
-    }
-    // Available space across the axis; None is unbounded.
-    fn cross_available(self, constraints: Constraints) -> Option<f32> {
-        self.order(constraints.width(), constraints.height()).1
-    }
-    // Hard upper bound along the axis; None is unbounded.
-    fn maximum(self, limits: SizeLimits) -> Option<f32> {
-        self.available(limits.maximum())
-    }
-    // Hard upper bound across the axis; None is unbounded.
-    fn cross_maximum(self, limits: SizeLimits) -> Option<f32> {
-        self.cross_available(limits.maximum())
-    }
-    // A size from extents along and across the axis.
-    fn size(self, along: f32, across: f32) -> Result<Size, crate::GeometryError> {
-        let (width, height) = self.order(along, across);
-        Size::new(width, height)
-    }
-    // Available space from extents along and across the axis.
-    fn constraints(
-        self,
-        along: Option<f32>,
-        across: Option<f32>,
-    ) -> Result<Constraints, crate::GeometryError> {
-        let (width, height) = self.order(along, across);
-        Constraints::new(width, height)
-    }
-    // A band covering `extent` from `start` along the axis and all of `across`.
-    fn band(self, start: f32, extent: f32, across: f32) -> Result<Rect, RuntimeError> {
-        let (x, y) = self.order(start, 0.0);
-        let (width, height) = self.order(extent, across);
-        rect(x, y, width, height)
     }
 }
 /// Validated preferred split sizing, independent of resize permission.
 /// Allocation clamps to child min/max limits without changing this preference.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SplitSizing(Sizing);
+/// One of the two children of a split.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Side {
+    First,
+    Second,
+}
+impl Side {
+    pub(crate) fn other(self) -> Self {
+        match self {
+            Self::First => Self::Second,
+            Self::Second => Self::First,
+        }
+    }
+    fn index(self) -> usize {
+        match self {
+            Self::First => 0,
+            Self::Second => 1,
+        }
+    }
+}
 /// Which children of a split take space; only two of them have a divider.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Shares {
     Both,
     /// The child that gets the whole split.
-    One(usize),
+    One(Side),
     Neither,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Sizing {
-    Ratio(f32),
-    First(Length),
-    Second(Length),
-    ContentFirst,
-    ContentSecond,
+    Stated(Extent),
+    /// The content's extent of one child.
+    Content(Side),
 }
-#[derive(Clone, Copy)]
-enum Resolved {
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Extent {
+    /// The first child's share of the space beside the divider.
     Ratio(f32),
-    First(Length),
-    Second(Length),
+    /// The extent of one child.
+    Child(Side, Length),
 }
 impl Default for SplitSizing {
     fn default() -> Self {
@@ -104,11 +79,11 @@ impl Default for SplitSizing {
 }
 impl SplitSizing {
     /// Equal shares of space remaining after the themed divider (8 logical pixels at Standard) (default).
-    pub const EQUAL: Self = Self(Sizing::Ratio(0.5));
+    pub const EQUAL: Self = Self(Sizing::Stated(Extent::Ratio(0.5)));
     /// Sizes the first child to content until user resizing establishes a fixed extent.
-    pub const CONTENT_FIRST: Self = Self(Sizing::ContentFirst);
+    pub const CONTENT_FIRST: Self = Self(Sizing::Content(Side::First));
     /// Sizes the second child to content until user resizing establishes a fixed extent.
-    pub const CONTENT_SECOND: Self = Self(Sizing::ContentSecond);
+    pub const CONTENT_SECOND: Self = Self(Sizing::Content(Side::Second));
     /// Prefers a finite first-child fraction in `0..=1`; rejects invalid ratios.
     ///
     /// # Errors
@@ -117,17 +92,17 @@ impl SplitSizing {
         if !value.is_finite() || !(0.0..=1.0).contains(&value) {
             return Err(LayoutError::InvalidRatio);
         }
-        Ok(Self(Sizing::Ratio(value)))
+        Ok(Self(Sizing::Stated(Extent::Ratio(value))))
     }
     /// Keeps a preferred first-child extent while the second absorbs window resizing.
     #[must_use]
     pub const fn first(extent: Length) -> Self {
-        Self(Sizing::First(extent))
+        Self(Sizing::Stated(Extent::Child(Side::First, extent)))
     }
     /// Keeps a preferred second-child extent while the first absorbs window resizing.
     #[must_use]
     pub const fn second(extent: Length) -> Self {
-        Self(Sizing::Second(extent))
+        Self(Sizing::Stated(Extent::Child(Side::Second, extent)))
     }
     /// The rule and its value, for an application that reads a preference
     /// [`SplitPane::on_resize`] reported.
@@ -136,13 +111,13 @@ impl SplitSizing {
         match self.0 {
             // Every stored ratio passed `Self::ratio`'s check or is `EQUAL`'s
             // 0.5, so the conversion cannot fail.
-            Sizing::Ratio(value) => {
+            Sizing::Stated(Extent::Ratio(value)) => {
                 SplitRule::Ratio(NormalizedValue::try_from(value).unwrap_or(NormalizedValue::MIN))
             }
-            Sizing::First(extent) => SplitRule::First(extent),
-            Sizing::Second(extent) => SplitRule::Second(extent),
-            Sizing::ContentFirst => SplitRule::ContentFirst,
-            Sizing::ContentSecond => SplitRule::ContentSecond,
+            Sizing::Stated(Extent::Child(Side::First, extent)) => SplitRule::First(extent),
+            Sizing::Stated(Extent::Child(Side::Second, extent)) => SplitRule::Second(extent),
+            Sizing::Content(Side::First) => SplitRule::ContentFirst,
+            Sizing::Content(Side::Second) => SplitRule::ContentSecond,
         }
     }
 }
@@ -170,7 +145,7 @@ struct Geometry {
     available: f32,
     divider: Rect,
     limits: [SizeLimits; 2],
-    resolved: Resolved,
+    extent: Extent,
 }
 #[derive(Clone, Copy)]
 struct Drag {
@@ -223,15 +198,13 @@ struct Drag {
 #[must_use]
 pub struct SplitPane {
     children: Vec<Element>,
-    axis: SplitAxis,
+    axis: Axis,
     sizing: Cell<SplitSizing>,
     /// The rule the description selected, which decides whether a new
     /// description replaces the user's current preference.
     described: SplitSizing,
     /// Resize permission; every builder call combines into it.
-    permission: Permission,
-    /// The permission's value at the latest update or description.
-    enabled: bool,
+    access: Access,
     focused: bool,
     hovered: bool,
     eligible: bool,
@@ -239,11 +212,12 @@ pub struct SplitPane {
     shares: Cell<Shares>,
     /// A child that takes no space while empty although the other one's extent
     /// decides the sizing: an edge of a `RegionLayout` without its own extent.
-    yielding: Option<usize>,
+    yielding: Option<Side>,
     geometry: Cell<Option<Geometry>>,
     drag: Option<Drag>,
+    ended: Ended,
     key_origin: Option<SplitSizing>,
-    keys: BTreeSet<KeyCode>,
+    keys: ResizeKeys,
     /// The document extent a workspace restore produced, with the preference it
     /// resolved to. The preference stores `f32`; capture returns this exact
     /// `f64` while the preference is unchanged, so restore then capture
@@ -251,24 +225,20 @@ pub struct SplitPane {
     restored: Cell<Option<(SplitSizing, f64)>>,
     /// The divider's accessibility name, from the installed strings table.
     name: String,
-    on_resize: Option<ResizeHandler>,
-    /// The preference last reported through `on_resize` and a change waiting.
-    report: crate::shared::geometry_report::GeometryReport<SplitSizing>,
+    /// Reports the preference to `on_resize`.
+    report: GeometryReport<SplitSizing>,
 }
 description_debug!(SplitPane);
 
-type ResizeHandler =
-    Box<dyn FnMut(&mut EventContext, SplitSizing, ChangeOrigin) -> Result<(), RuntimeError>>;
 impl SplitPane {
     /// Creates a split with distinct sibling-keyed children. Nest further splits in either child.
     pub fn new(axis: SplitAxis, first: Element, second: Element) -> Self {
         Self {
             children: vec![first, second],
-            axis,
+            axis: axis.into(),
             sizing: Cell::new(SplitSizing::EQUAL),
             described: SplitSizing::EQUAL,
-            permission: Permission::allowed(),
-            enabled: true,
+            access: Access::default(),
             name: crate::UiStrings::english()
                 .text(crate::StringRole::SplitterName)
                 .to_owned(),
@@ -279,11 +249,11 @@ impl SplitPane {
             yielding: None,
             geometry: Cell::new(None),
             drag: None,
+            ended: Ended::default(),
             key_origin: None,
-            keys: BTreeSet::new(),
+            keys: ResizeKeys::default(),
             restored: Cell::new(None),
-            on_resize: None,
-            report: crate::shared::geometry_report::GeometryReport::new(SplitSizing::EQUAL),
+            report: GeometryReport::new(SplitSizing::EQUAL),
         }
     }
     /// Selects an initial preferred rule; window constraint clamping never overwrites it.
@@ -293,12 +263,12 @@ impl SplitPane {
     pub fn sizing(mut self, sizing: SplitSizing) -> Self {
         self.sizing.set(sizing);
         self.described = sizing;
-        self.report = crate::shared::geometry_report::GeometryReport::new(sizing);
+        self.report.know(sizing);
         self
     }
     /// The child at `index` takes no space while it is empty, whatever the sizing.
-    pub(crate) fn yielding(mut self, index: Option<usize>) -> Self {
-        self.yielding = index;
+    pub(crate) fn yielding(mut self, side: Option<Side>) -> Self {
+        self.yielding = side;
         self
     }
     /// Reports the committed preference after it changed, with what changed
@@ -368,7 +338,7 @@ impl SplitPane {
         on_resize: impl FnMut(&mut EventContext, SplitSizing, ChangeOrigin) -> Result<(), RuntimeError>
         + 'static,
     ) -> Self {
-        self.on_resize = Some(Box::new(on_resize));
+        self.report.report_to(on_resize);
         self
     }
     /// The committed preference, ignoring a resize in progress.
@@ -378,12 +348,6 @@ impl SplitPane {
             .map(|drag| drag.original)
             .or(self.key_origin)
             .unwrap_or(self.sizing.get())
-    }
-    /// Records a change for `on_resize`, when there is one.
-    fn changed(&self, origin: ChangeOrigin) {
-        if self.on_resize.is_some() {
-            self.report.record(origin);
-        }
     }
     /// Restricts whether the user may resize this divider. Each call combines
     /// with the permission the description already holds and the stricter
@@ -396,10 +360,7 @@ impl SplitPane {
     /// press is ignored; when it turns true again, the next press can resize.
     /// Child identity and sizing are retained either way.
     pub fn resizable(mut self, permission: impl Into<Permission>) -> Self {
-        self.permission = self.permission.and(permission);
-        if let Some(fixed) = self.permission.fixed() {
-            self.enabled = fixed;
-        }
+        self.access.enable(permission);
         self
     }
     /// Permanently locks this divider: `resizable(false)`. Child identity,
@@ -414,92 +375,97 @@ impl SplitPane {
     fn sizing_values(&self) -> (&'static str, Option<f64>) {
         let committed = self.committed();
         let exact = |value: f32| match self.restored.get() {
-            Some((restored, document)) if restored == committed => document,
-            _ => f64::from(value),
+            Some((restored, document)) if restored == committed => Some(document),
+            _ => Some(f64::from(value)),
         };
-        match committed.0 {
-            Sizing::Ratio(value) => ("ratio", Some(exact(value))),
-            Sizing::First(extent) => ("first", Some(exact(extent.get()))),
-            Sizing::Second(extent) => ("second", Some(exact(extent.get()))),
-            Sizing::ContentFirst => ("content-first", None),
-            Sizing::ContentSecond => ("content-second", None),
+        match committed.rule() {
+            SplitRule::Ratio(share) => ("ratio", exact(share.get())),
+            SplitRule::First(extent) => ("first", exact(extent.get())),
+            SplitRule::Second(extent) => ("second", exact(extent.get())),
+            SplitRule::ContentFirst => ("content-first", None),
+            SplitRule::ContentSecond => ("content-second", None),
         }
+    }
+    fn enabled(&self) -> bool {
+        self.access.mode().is_available()
+    }
+    fn resizing(&self) -> bool {
+        self.drag.is_some() || self.key_origin.is_some()
+    }
+    /// The divider's area at `point`.
+    fn on_divider(&self, point: Point) -> bool {
+        self.geometry
+            .get()
+            .is_some_and(|geometry| geometry.divider.contains(point))
     }
     fn resolve(
         &self,
         cx: &MeasureContext<'_>,
         available: Constraints,
-    ) -> Result<Resolved, RuntimeError> {
-        let index = match self.sizing.get().0 {
-            Sizing::Ratio(value) => return Ok(Resolved::Ratio(value)),
-            Sizing::First(value) => return Ok(Resolved::First(value)),
-            Sizing::Second(value) => return Ok(Resolved::Second(value)),
-            Sizing::ContentFirst => 0,
-            Sizing::ContentSecond => 1,
+    ) -> Result<Extent, RuntimeError> {
+        let side = match self.sizing.get().0 {
+            Sizing::Stated(extent) => return Ok(extent),
+            Sizing::Content(side) => side,
         };
-        let size = cx.measure(
-            index,
-            self.axis
-                .constraints(None, self.axis.cross_available(available))?,
-        )?;
-        let extent = Length::new(self.axis.extent(size))?;
-        Ok(if index == 0 {
-            Resolved::First(extent)
-        } else {
-            Resolved::Second(extent)
-        })
+        let across = self.axis.other().bound(available);
+        let size = cx.measure(side.index(), self.axis.constraints(None, across)?)?;
+        Ok(Extent::Child(side, Length::new(self.axis.along(size))?))
     }
     /// Which children take space.
     ///
     /// A child takes none while its content is hidden, and while it is empty if
     /// the split gives it the extent of its content. A resize in progress does
     /// not change that rule until it commits.
+    ///
+    /// # Errors
+    /// [`LayoutError::InvalidChild`] for more than two children.
     fn shares(&self, cx: &MeasureContext<'_>) -> Result<Shares, RuntimeError> {
+        if cx.len() > 2 {
+            return Err(LayoutError::InvalidChild.into());
+        }
         let children = (0..cx.len())
             .map(|index| cx.presence(index))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(self.shares_of(&children))
     }
-    fn shares_of(&self, children: &[crate::Presence]) -> Shares {
-        let follows = match self.committed().0 {
-            Sizing::ContentFirst => Some(0),
-            Sizing::ContentSecond => Some(1),
-            Sizing::Ratio(_) | Sizing::First(_) | Sizing::Second(_) => None,
-        };
-        let takes = |index: usize| match children.get(index) {
-            Some(crate::Presence::Shown) => true,
-            Some(crate::Presence::Empty) => {
-                children.len() < 2 || (follows != Some(index) && self.yielding != Some(index))
+    fn shares_of(&self, children: &[Presence]) -> Shares {
+        let committed = self.committed().0;
+        let takes = |side: Side| match children.get(side.index()) {
+            Some(Presence::Shown) => true,
+            Some(Presence::Empty) => {
+                children.len() < 2
+                    || (committed != Sizing::Content(side) && self.yielding != Some(side))
             }
-            Some(crate::Presence::Hidden) | None => false,
+            Some(Presence::Hidden) | None => false,
         };
-        match (takes(0), takes(1)) {
+        match (takes(Side::First), takes(Side::Second)) {
             (true, true) => Shares::Both,
-            (true, false) => Shares::One(0),
-            (false, true) => Shares::One(1),
+            (true, false) => Shares::One(Side::First),
+            (false, true) => Shares::One(Side::Second),
             (false, false) => Shares::Neither,
         }
     }
-    fn current(&self, geometry: Geometry) -> Resolved {
-        match self.sizing.get().0 {
-            Sizing::Ratio(v) => Resolved::Ratio(v),
-            Sizing::First(v) => Resolved::First(v),
-            Sizing::Second(v) => Resolved::Second(v),
-            Sizing::ContentFirst | Sizing::ContentSecond => geometry.resolved,
-        }
+    /// The first child's extent in the last arrangement under the preference
+    /// now, which a resize since then has changed.
+    fn current(&self, geometry: Geometry) -> f32 {
+        let extent = match self.sizing.get().0 {
+            Sizing::Stated(extent) => extent,
+            Sizing::Content(_) => geometry.extent,
+        };
+        self.allocate(geometry.available, geometry.limits, extent).0
     }
-    fn allocate(&self, available: f32, limits: [SizeLimits; 2], sizing: Resolved) -> (f32, f32) {
-        let minima = limits.map(|v| f64::from(self.axis.extent(v.minimum())));
-        let maxima = limits.map(|v| f64::from(self.axis.maximum(v).unwrap_or(f32::MAX)));
+    fn allocate(&self, available: f32, limits: [SizeLimits; 2], extent: Extent) -> (f32, f32) {
+        let minima = limits.map(|v| f64::from(self.axis.along(v.minimum())));
+        let maxima = limits.map(|v| f64::from(self.axis.bound(v.maximum()).unwrap_or(f32::MAX)));
         let available = f64::from(available);
         if minima[0] + minima[1] > available {
             return (minima[0] as f32, minima[1] as f32);
         }
         let total = available.min(maxima[0] + maxima[1]);
-        let preferred = match sizing {
-            Resolved::Ratio(value) => available * f64::from(value),
-            Resolved::First(value) => f64::from(value.get()),
-            Resolved::Second(value) => available - f64::from(value.get()),
+        let preferred = match extent {
+            Extent::Ratio(value) => available * f64::from(value),
+            Extent::Child(Side::First, value) => f64::from(value.get()),
+            Extent::Child(Side::Second, value) => available - f64::from(value.get()),
         };
         let first = preferred.clamp(
             minima[0].max(total - maxima[1]),
@@ -511,23 +477,21 @@ impl SplitPane {
         let Some(geometry) = self.geometry.get() else {
             return Ok(());
         };
-        let first = first.clamp(0.0, geometry.available);
-        let candidate = Resolved::First(Length::new(first)?);
+        let first = Length::new(first.clamp(0.0, geometry.available))?;
+        let candidate = Extent::Child(Side::First, first);
         let (first, _) = self.allocate(geometry.available, geometry.limits, candidate);
-        if self
-            .allocate(geometry.available, geometry.limits, self.current(geometry))
-            .0
-            == first
-        {
+        if self.current(geometry) == first {
             return Ok(());
         }
         let next = match self.sizing.get().0 {
-            Sizing::Ratio(_) if geometry.available > 0.0 => {
+            Sizing::Stated(Extent::Ratio(_)) if geometry.available > 0.0 => {
                 SplitSizing::ratio((first / geometry.available).clamp(0.0, 1.0))?
             }
-            Sizing::Ratio(_) => self.sizing.get(),
-            Sizing::First(_) | Sizing::ContentFirst => SplitSizing::first(Length::new(first)?),
-            Sizing::Second(_) | Sizing::ContentSecond => {
+            Sizing::Stated(Extent::Ratio(_)) => self.sizing.get(),
+            Sizing::Stated(Extent::Child(Side::First, _)) | Sizing::Content(Side::First) => {
+                SplitSizing::first(Length::new(first)?)
+            }
+            Sizing::Stated(Extent::Child(Side::Second, _)) | Sizing::Content(Side::Second) => {
                 SplitSizing::second(Length::new((geometry.available - first).max(0.0))?)
             }
         };
@@ -536,24 +500,26 @@ impl SplitPane {
         }
         Ok(())
     }
-    fn cancel(&mut self) {
-        if let Some(drag) = self.drag.take() {
-            self.sizing.set(drag.original);
-        }
-        if let Some(original) = self.key_origin.take() {
-            self.sizing.set(original);
-        }
+    /// Gives up a resize in progress and returns to the preference before it.
+    /// Returns whether there was one.
+    fn cancel(&mut self) -> bool {
         self.keys.clear();
+        let drag = self.drag.take().map(|drag| drag.original);
+        let Some(original) = drag.or(self.key_origin.take()) else {
+            return false;
+        };
+        self.sizing.set(original);
+        true
     }
 }
 impl Component for SplitPane {
     /// Shown while a child takes space, which an empty one with a chosen extent
     /// does. Without the other child, the split is only what it carries.
-    fn presence(&self, children: &[crate::Presence]) -> crate::Presence {
+    fn presence(&self, children: &[Presence]) -> Presence {
         if children.len() < 2 || self.shares_of(children) == Shares::Neither {
-            crate::Presence::combined(children)
+            Presence::combined(children)
         } else {
-            crate::Presence::Shown
+            Presence::Shown
         }
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
@@ -562,8 +528,7 @@ impl Component for SplitPane {
             axis,
             sizing,
             described,
-            permission,
-            enabled,
+            access,
             focused: _,
             hovered: _,
             eligible: _,
@@ -571,48 +536,27 @@ impl Component for SplitPane {
             yielding,
             geometry: _,
             drag: _,
+            ended: _,
             key_origin: _,
             keys: _,
             restored: _,
             // The name follows the installed table at the next update.
             name: _,
-            on_resize,
-            report: _,
+            report,
         } = next;
-        // A callback that starts, or a description without one, takes the
-        // committed preference as known.
-        if on_resize.is_none() || self.on_resize.is_none() {
-            self.report.discard(self.committed());
-        }
-        self.on_resize = on_resize;
-        let axis_changed = self.axis != axis;
-        let sizing_changed = self.described != described;
-        let yielding_changed = std::mem::replace(&mut self.yielding, yielding) != yielding;
+        self.report.reconcile(report, self.committed());
+        let turned = adopt(&mut self.axis, axis);
+        let resized = adopt(&mut self.described, described);
+        let permitted = self.access.reconcile(access);
         // A bound permission is read at the next update, which cancels there.
-        let permission_changed = !self.permission.same_as(&permission);
-        let locked = permission.fixed() == Some(false);
-        if axis_changed || sizing_changed || (permission_changed && locked) {
-            self.cancel();
-        }
-        self.axis = axis;
-        if sizing_changed {
+        let cancelled = (turned || resized || !self.enabled()) && self.cancel();
+        self.ended.note(cancelled);
+        if resized {
             self.sizing.set(sizing.get());
-            self.described = described;
-            self.changed(ChangeOrigin::Redescription);
+            self.report.record(ChangeOrigin::Redescription);
         }
-        if permission_changed {
-            if permission.fixed().is_some() {
-                self.enabled = enabled;
-            }
-            self.permission = permission;
-        }
-        if axis_changed || sizing_changed || yielding_changed || (permission_changed && locked) {
-            Some(Invalidation::Layout)
-        } else if permission_changed {
-            Some(Invalidation::Paint)
-        } else {
-            None
-        }
+        let layout = turned | resized | cancelled | adopt(&mut self.yielding, yielding);
+        invalidation(layout, permitted)
     }
     fn workspace_state(&self) -> Result<Option<crate::ViewState>, crate::WorkspaceError> {
         let (rule, extent) = self.sizing_values();
@@ -629,50 +573,46 @@ impl Component for SplitPane {
     ) -> Result<Invalidation, crate::RestoreRejection> {
         use crate::RestoreRejection;
         state.expect_only(&["rule", "extent"])?;
-        if self.drag.is_some() || !self.keys.is_empty() {
+        if self.resizing() {
             return Err(RestoreRejection::Busy);
         }
-        let document = |state: &crate::ViewState| state.number("extent");
-        let extent = |state: &crate::ViewState| -> Result<f32, RestoreRejection> {
-            let number = document(state)?;
-            let value = number as f32;
-            if number >= 0.0 && value.is_finite() {
-                Ok(value)
+        let refused = || RestoreRejection::OutOfRange("extent".to_owned());
+        let extent = |most: f64| {
+            let extent = state.number("extent")?;
+            if (0.0..=most).contains(&extent) {
+                Ok(extent)
             } else {
-                Err(RestoreRejection::OutOfRange("extent".to_owned()))
+                Err(refused())
             }
         };
-        let length = |value: f32| {
-            Length::new(value).map_err(|_| RestoreRejection::OutOfRange("extent".to_owned()))
-        };
-        let sizing = match state.text("rule")? {
+        let length = |extent: f64| Length::new(extent as f32).map_err(|_| refused());
+        let (sizing, document) = match state.text("rule")? {
             "ratio" => {
-                if !(0.0..=1.0).contains(&document(state)?) {
-                    return Err(RestoreRejection::OutOfRange("extent".to_owned()));
-                }
-                SplitSizing::ratio(extent(state)?)
-                    .map_err(|_| RestoreRejection::OutOfRange("extent".to_owned()))?
+                let share = extent(1.0)?;
+                let sizing = SplitSizing::ratio(share as f32).map_err(|_| refused())?;
+                (sizing, Some(share))
             }
-            "first" => SplitSizing::first(length(extent(state)?)?),
-            "second" => SplitSizing::second(length(extent(state)?)?),
+            "first" => {
+                let extent = extent(f64::MAX)?;
+                (SplitSizing::first(length(extent)?), Some(extent))
+            }
+            "second" => {
+                let extent = extent(f64::MAX)?;
+                (SplitSizing::second(length(extent)?), Some(extent))
+            }
             "content-first" => {
                 state.expect_only(&["rule"])?;
-                SplitSizing::CONTENT_FIRST
+                (SplitSizing::CONTENT_FIRST, None)
             }
             "content-second" => {
                 state.expect_only(&["rule"])?;
-                SplitSizing::CONTENT_SECOND
+                (SplitSizing::CONTENT_SECOND, None)
             }
             _ => return Err(RestoreRejection::Unresolved("rule".to_owned())),
         };
-        self.restored.set(match sizing.0 {
-            Sizing::Ratio(_) | Sizing::First(_) | Sizing::Second(_) => {
-                Some((sizing, document(state)?))
-            }
-            Sizing::ContentFirst | Sizing::ContentSecond => None,
-        });
+        self.restored.set(document.map(|extent| (sizing, extent)));
         self.sizing.set(sizing);
-        self.changed(ChangeOrigin::Restore);
+        self.report.record(ChangeOrigin::Restore);
         Ok(Invalidation::Layout)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
@@ -682,22 +622,14 @@ impl Component for SplitPane {
         }
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
-        (self.enabled
-            && self
-                .geometry
-                .get()
-                .is_some_and(|geometry| self.drag.is_some() || geometry.divider.contains(point)))
-        .then_some(if self.axis == SplitAxis::LeftRight {
-            CursorIcon::ResizeHorizontal
-        } else {
-            CursorIcon::ResizeVertical
-        })
+        (self.enabled()
+            && self.geometry.get().is_some()
+            && (self.drag.is_some() || self.on_divider(point)))
+        .then(|| self.axis.resize_cursor())
     }
     /// The divider lies between the clipped children, so none loses a hit to it.
     fn hit_test_foreground(&self, point: Point) -> bool {
-        self.geometry
-            .get()
-            .is_some_and(|geometry| geometry.divider.contains(point))
+        self.on_divider(point)
     }
     fn clips_children(&self) -> bool {
         false
@@ -706,60 +638,47 @@ impl Component for SplitPane {
         std::mem::take(&mut self.children)
     }
     fn focusable(&self) -> bool {
-        self.enabled && self.eligible && self.geometry.get().is_some()
+        self.enabled() && self.eligible && self.geometry.get().is_some()
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if let Some((sizing, origin)) = self.report.take(self.committed())
-            && let Some(on_resize) = &mut self.on_resize
-        {
-            on_resize(cx, sizing, origin)?;
-        }
-        Ok(())
+        self.report.deliver(cx, self.committed())
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.ended.release(cx);
         self.report.set_notifier(|| cx.notifier());
         cx.strings()?
             .text(crate::StringRole::SplitterName)
             .clone_into(&mut self.name);
-        self.enabled = self.permission.read(cx)?;
+        self.access.read(cx)?;
         self.eligible = self.shares.get() == Shares::Both
             && cx.children().iter().filter(|child| child.visible()).count() == 2;
-        if !self.enabled || !self.eligible {
-            self.cancel();
+        if !(self.enabled() && self.eligible) && self.cancel() {
             cx.cancel_input();
+            cx.request_layout();
         }
-        self.focused = cx.focused() && self.enabled;
+        self.focused = cx.focused() && self.enabled();
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         let divider = cx.metric(MetricRole::ResizeWidth);
-        if cx.len() > 2 {
-            return Err(LayoutError::InvalidChild.into());
-        }
         match self.shares(cx)? {
             Shares::Both => {}
-            Shares::One(index) => return cx.limits(index),
+            Shares::One(side) => return cx.limits(side.index()),
             Shares::Neither => return Ok(SizeLimits::default()),
         }
-        let a = cx.limits(0)?;
-        let b = cx.limits(1)?;
-        let min = self.axis.size(
-            self.axis.extent(a.minimum()) + self.axis.extent(b.minimum()) + divider,
-            self.axis
-                .cross(a.minimum())
-                .max(self.axis.cross(b.minimum())),
-        )?;
-        let sum = |a: Option<f32>, b: Option<f32>| {
-            a.zip(b).map(|(a, b)| {
+        let (a, b) = (cx.limits(0)?, cx.limits(1)?);
+        let axis = self.axis;
+        let extent = |axis: Axis| (axis.along(a.minimum()), axis.along(b.minimum()));
+        let bound = |axis: Axis| axis.bound(a.maximum()).zip(axis.bound(b.maximum()));
+        let ((first, second), across) = (extent(axis), extent(axis.other()));
+        let minimum = axis.size(first + second + divider, across.0.max(across.1))?;
+        let maximum = axis.constraints(
+            bound(axis).map(|(a, b)| {
                 (f64::from(a) + f64::from(b) + f64::from(divider)).min(f64::from(f32::MAX)) as f32
-            })
-        };
-        let max = |a: Option<f32>, b: Option<f32>| a.zip(b).map(|(a, b)| a.max(b));
-        let maximum = self.axis.constraints(
-            sum(self.axis.maximum(a), self.axis.maximum(b)),
-            max(self.axis.cross_maximum(a), self.axis.cross_maximum(b)),
+            }),
+            bound(axis.other()).map(|(a, b)| a.max(b)),
         )?;
-        Ok(SizeLimits::new(min, maximum)?)
+        Ok(SizeLimits::new(minimum, maximum)?)
     }
     fn measure(
         &self,
@@ -767,46 +686,41 @@ impl Component for SplitPane {
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
         let divider = cx.metric(MetricRole::ResizeWidth);
-        if cx.len() > 2 {
-            return Err(LayoutError::InvalidChild.into());
-        }
         match self.shares(cx)? {
             Shares::Both => {}
-            Shares::One(index) => {
+            Shares::One(side) => {
                 return cx.measure(
-                    index,
+                    side.index(),
                     available.with_stretched_width(available.width().is_some()),
                 );
             }
             Shares::Neither => return Ok(Size::ZERO),
         }
-        let along = self.axis.available(available);
+        let axis = self.axis;
         let limits = [cx.limits(0)?, cx.limits(1)?];
-        let resolved = self.resolve(cx, available)?;
-        let portions = along.map(|v| self.allocate((v - divider).max(0.0), limits, resolved));
-        let constraints = |portion| {
-            let c = self
-                .axis
-                .constraints(portion, self.axis.cross_available(available))?;
-            Ok::<_, RuntimeError>(match self.axis {
-                SplitAxis::LeftRight => c.with_stretched_width(portion.is_some()),
-                SplitAxis::TopBottom => {
-                    c.with_stretched_width(available.stretched_width().is_some())
-                }
-            })
+        let extent = self.resolve(cx, available)?;
+        let portions = axis
+            .bound(available)
+            .map(|along| self.allocate((along - divider).max(0.0), limits, extent));
+        let offered = |portion: Option<f32>| {
+            // A child fills the width it is given: its own portion of a
+            // split sideways, and the whole width otherwise.
+            let stretched = match axis {
+                Axis::Horizontal => portion.is_some(),
+                Axis::Vertical => available.stretched_width().is_some(),
+            };
+            let offered = axis.constraints(portion, axis.other().bound(available))?;
+            Ok::<_, RuntimeError>(offered.with_stretched_width(stretched))
         };
-        let first = cx.measure(0, constraints(portions.map(|v| v.0))?)?;
-        let second = cx.measure(1, constraints(portions.map(|v| v.1))?)?;
-        Ok(self.axis.size(
-            self.axis.extent(first) + self.axis.extent(second) + divider,
-            self.axis.cross(first).max(self.axis.cross(second)),
+        let first = cx.measure(0, offered(portions.map(|v| v.0))?)?;
+        let second = cx.measure(1, offered(portions.map(|v| v.1))?)?;
+        Ok(axis.size(
+            axis.along(first) + axis.along(second) + divider,
+            axis.across(first).max(axis.across(second)),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let divider = cx.measurement().metric(MetricRole::ResizeWidth);
-        if cx.len() > 2 {
-            return Err(LayoutError::InvalidChild.into());
-        }
         let shares = self.shares(cx.measurement())?;
         if self.shares.replace(shares) != shares {
             // A resize in progress ends with its divider.
@@ -815,7 +729,7 @@ impl Component for SplitPane {
         if shares != Shares::Both {
             self.geometry.set(None);
             for index in 0..cx.len() {
-                if shares == Shares::One(index) {
+                if matches!(shares, Shares::One(side) if side.index() == index) {
                     cx.place(index, Rect::from_size(size))?;
                 } else {
                     // Clipped away, whatever minimum the child insists on.
@@ -825,26 +739,24 @@ impl Component for SplitPane {
             }
             return Ok(());
         }
-        let available = (self.axis.extent(size) - divider).max(0.0);
+        let available = (self.axis.along(size) - divider).max(0.0);
         let limits = [cx.measurement().limits(0)?, cx.measurement().limits(1)?];
-        let resolved = self.resolve(cx.measurement(), Constraints::bounded(size))?;
-        let (first, second) = self.allocate(available, limits, resolved);
-        let across = self.axis.cross(size);
-        for (index, band) in [
-            self.axis.band(0.0, first, across)?,
-            self.axis.band(first + divider, second, across)?,
-        ]
-        .into_iter()
-        .enumerate()
+        let extent = self.resolve(cx.measurement(), Constraints::bounded(size))?;
+        let (first, second) = self.allocate(available, limits, extent);
+        let across = self.axis.across(size);
+        let band = |start: f32, extent: f32| self.axis.rect((start, 0.0), (extent, across));
+        for (index, band) in [band(0.0, first)?, band(first + divider, second)?]
+            .into_iter()
+            .enumerate()
         {
             cx.place_clipped(index, band, band)?;
         }
         self.geometry.set(Some(Geometry {
             first,
             available,
-            divider: self.axis.band(first, divider, across)?,
+            divider: band(first, divider)?,
             limits,
-            resolved,
+            extent,
         }));
         Ok(())
     }
@@ -854,17 +766,15 @@ impl Component for SplitPane {
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         let hovered = !event.is_outside()
-            && self.enabled
-            && self
-                .geometry
-                .get()
-                .zip(cx.to_local(event.position()))
-                .is_some_and(|(geometry, point)| geometry.divider.contains(point));
+            && self.enabled()
+            && cx
+                .to_local(event.position())
+                .is_some_and(|point| self.on_divider(point));
         if self.hovered != hovered {
             self.hovered = hovered;
             cx.invalidate(Invalidation::Paint);
         }
-        if !self.enabled {
+        if !self.enabled() {
             cx.release_pointer();
             return Ok(InputOutcome::Ignored);
         }
@@ -901,7 +811,7 @@ impl Component for SplitPane {
                 self.drag = None;
                 cx.release_pointer();
                 cx.invalidate(Invalidation::Paint);
-                self.changed(ChangeOrigin::User);
+                self.report.record(ChangeOrigin::User);
             }
             _ => return Ok(InputOutcome::Ignored),
         }
@@ -917,105 +827,67 @@ impl Component for SplitPane {
         // Escape belongs to this split only while it owns a tentative resize;
         // otherwise it continues to ancestors and window/application commands.
         if control == KeyCode::Escape {
-            if self.drag.is_none() && self.key_origin.is_none() {
+            if !self.cancel() {
                 return Ok(InputOutcome::Ignored);
             }
-            self.cancel();
             cx.release_pointer();
             cx.invalidate(Invalidation::Layout);
             return Ok(InputOutcome::Handled);
         }
-        if !self.enabled || !cx.focused() {
+        if !self.enabled() || !cx.focused() {
             return Ok(InputOutcome::Ignored);
         }
         if self.drag.is_some() {
             return Ok(InputOutcome::Handled);
         }
-        let (control, coarse) =
-            crate::shared::keys::divider_key(control, self.axis == SplitAxis::LeftRight);
-        let direction = match (self.axis, control) {
-            (SplitAxis::LeftRight, KeyCode::ArrowLeft)
-            | (SplitAxis::TopBottom, KeyCode::ArrowUp) => -1.0,
-            (SplitAxis::LeftRight, KeyCode::ArrowRight)
-            | (SplitAxis::TopBottom, KeyCode::ArrowDown) => 1.0,
-            _ => return Ok(InputOutcome::Ignored),
-        };
-        // A new Control, Alt or Super chord is left to command bindings; keys
-        // this split already holds keep resizing.
-        if event.transition == KeyTransition::Pressed
-            && !self.keys.contains(&event.code)
-            && !crate::shared::keys::divider_chord(coarse, keyboard.modifiers())
-        {
-            return Ok(InputOutcome::Ignored);
-        }
-        match event.transition {
-            KeyTransition::Pressed => {
-                if self.key_origin.is_none() {
-                    self.key_origin = Some(self.sizing.get());
+        match self.keys.key(self.axis, event, keyboard) {
+            KeyResize::Ignored => return Ok(InputOutcome::Ignored),
+            KeyResize::Held => {}
+            KeyResize::Step(step) => {
+                self.key_origin.get_or_insert(self.sizing.get());
+                if let Some(geometry) = self.geometry.get() {
+                    self.move_to(cx, self.current(geometry) + step)?;
                 }
-                self.keys.insert(event.code);
             }
-            KeyTransition::Repeated if !self.keys.contains(&event.code) => {
-                return Ok(InputOutcome::Handled);
+            KeyResize::Ended => {
+                self.key_origin = None;
+                self.report.record(ChangeOrigin::User);
             }
-            KeyTransition::Released | KeyTransition::UnmatchedRelease => {
-                self.keys.remove(&event.code);
-                if self.keys.is_empty() && self.key_origin.take().is_some() {
-                    self.changed(ChangeOrigin::User);
-                }
-                return Ok(InputOutcome::Handled);
-            }
-            _ => {}
-        }
-        if let Some(geometry) = self.geometry.get() {
-            self.move_to(
-                cx,
-                self.allocate(geometry.available, geometry.limits, self.current(geometry))
-                    .0
-                    + direction * crate::shared::keys::divider_step(coarse, keyboard.modifiers()),
-            )?;
         }
         Ok(InputOutcome::Handled)
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
-        self.cancel();
+        cx.invalidate(if self.cancel() {
+            Invalidation::Layout
+        } else {
+            Invalidation::Paint
+        });
         self.focused = false;
         self.hovered = false;
         cx.release_pointer();
-        cx.invalidate(Invalidation::Layout);
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
         if let Some(geometry) = self.geometry.get() {
-            let [x, y, w, h] = geometry.divider.values();
-            let thickness = painter.metric(MetricRole::BorderWidth).min(w.min(h));
+            let divider = geometry.divider;
+            let thickness = painter
+                .metric(MetricRole::BorderWidth)
+                .min(divider.width().min(divider.height()));
             let color = painter.color(if self.key_origin.is_some() || self.focused {
                 ColorRole::FocusRing
             } else if self.drag.is_some() {
                 ColorRole::Primary
-            } else if self.enabled && self.hovered {
-                ColorRole::ResizeHandleHover
-            } else if self.enabled {
-                ColorRole::ResizeHandle
-            } else {
+            } else if !self.enabled() {
                 ColorRole::Divider
-            });
-            // One shared line owns the boundary; child panels need no duplicate edge.
-            let line = if self.axis == SplitAxis::LeftRight {
-                Rect::new(x + (w - thickness) / 2.0, y, thickness, h)?
+            } else if self.hovered {
+                ColorRole::ResizeHandleHover
             } else {
-                Rect::new(x, y + (h - thickness) / 2.0, w, thickness)?
-            };
-            // A plain rectangle: the grip below is aligned to this line's own
-            // pixel phase.
-            painter.fill_rect(line, color);
-            if self.enabled && w > 0.0 && h > 0.0 {
-                paint_divider_grip(
-                    painter,
-                    geometry.divider,
-                    self.axis == SplitAxis::LeftRight,
-                    thickness,
-                    color,
-                )?;
+                ColorRole::ResizeHandle
+            });
+            // One shared line owns the boundary; child panels need no duplicate
+            // edge. A plain rectangle: the grip is aligned to its pixel phase.
+            painter.fill_rect(divider_line(self.axis, divider, thickness, 0.5)?, color);
+            if self.enabled() {
+                paint_divider_grip(painter, self.axis, divider, thickness, color)?;
             }
         }
         Ok(())
@@ -1024,7 +896,7 @@ impl Component for SplitPane {
         let mut details = ComponentDetails::default();
         details
             .properties
-            .insert("resizable".into(), InspectValue::Bool(self.enabled));
+            .insert("resizable".into(), InspectValue::Bool(self.enabled()));
         // The committed preference as the workspace document carries it: the
         // rule's name and, for the rules that have one, its extent or ratio.
         let (rule, extent) = self.sizing_values();
@@ -1040,53 +912,9 @@ impl Component for SplitPane {
         details.semantics = (self.shares.get() == Shares::Both).then(|| {
             Semantics::new(SemanticRole::Splitter)
                 .name(self.name.clone())
-                .disabled(!self.enabled)
+                .disabled(!self.enabled())
                 .enabled_actions([SemanticAction::Resize])
         });
         details
     }
-}
-
-/// Paints a resize divider's centered grip pill aligned symmetrically in
-/// physical pixels around a hairline of `thickness` inside `divider`.
-pub(crate) fn paint_divider_grip(
-    painter: &mut Painter,
-    divider: Rect,
-    sideways: bool,
-    thickness: f32,
-    color: Color,
-) -> Result<(), DrawError> {
-    let [x, y, w, h] = divider.values();
-    let (across, along) = if sideways { (w, h) } else { (h, w) };
-    // An even-width grip over an odd-width line can rasterize with its only
-    // extra pixel on one side. Add the same integral pixel margin to both line
-    // edges, preserving their common pixel phase.
-    let scale = painter.pixel_scale();
-    let margin_pixels = if thickness > 0.0 {
-        (f64::from(thickness) * scale).round().max(1.0).min(
-            (f64::from(across - thickness) * scale / 2.0)
-                .floor()
-                .max(0.0),
-        )
-    } else {
-        0.0
-    };
-    let grip_thickness = thickness + (2.0 * margin_pixels / scale) as f32;
-    let length = (painter.metric(MetricRole::IconSize) * 1.5).min(along);
-    let grip = if sideways {
-        Rect::new(
-            x + (w - grip_thickness) / 2.0,
-            y + (h - length) / 2.0,
-            grip_thickness,
-            length,
-        )?
-    } else {
-        Rect::new(
-            x + (w - length) / 2.0,
-            y + (h - grip_thickness) / 2.0,
-            length,
-            grip_thickness,
-        )?
-    };
-    painter.fill_shape(grip, control_shape(painter)?, color)
 }

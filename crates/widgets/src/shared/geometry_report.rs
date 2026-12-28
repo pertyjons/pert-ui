@@ -1,19 +1,23 @@
 //! Reporting committed geometry changes from the event phase.
 
-use crate::{ChangeOrigin, Notifier};
+use crate::{ChangeOrigin, EventContext, Notifier, RuntimeError};
 use std::cell::{Cell, RefCell};
 
+type Handler<T> = Box<dyn FnMut(&mut EventContext, T, ChangeOrigin) -> Result<(), RuntimeError>>;
+
 /// Tracks one committed geometry value a component reports to an application
-/// callback: the value last reported, the origin of a change not yet
+/// callback: the callback, the value last reported, the origin of a change not yet
 /// delivered and the notifier that schedules its delivery.
 ///
 /// A component records each change with its origin from any phase, including
 /// arrangement; the first record of a flush asks for one
 /// [`Component::deliver_notifications`](crate::Component::deliver_notifications)
-/// call, in which [`Self::take`] yields the current value and the last origin
-/// once, unless the value equals the one last reported. Interior mutability
-/// lets `arrange` and other `&self` paths record.
+/// call, in which [`Self::deliver`] reports the current value and the last
+/// origin once, unless the value equals the one last reported. Nothing is
+/// recorded without a callback. Interior mutability lets `arrange` and other
+/// `&self` paths record.
 pub(crate) struct GeometryReport<T> {
+    handler: Option<Handler<T>>,
     reported: RefCell<T>,
     pending: Cell<Option<ChangeOrigin>>,
     requested: Cell<bool>,
@@ -24,11 +28,27 @@ impl<T: Clone + PartialEq> GeometryReport<T> {
     /// Starts with `initial` as the value already known to the application.
     pub(crate) fn new(initial: T) -> Self {
         Self {
+            handler: None,
             reported: RefCell::new(initial),
             pending: Cell::new(None),
             requested: Cell::new(false),
             notifier: RefCell::new(None),
         }
+    }
+    /// Reports to `handler` from now on.
+    pub(crate) fn report_to(
+        &mut self,
+        handler: impl FnMut(&mut EventContext, T, ChangeOrigin) -> Result<(), RuntimeError> + 'static,
+    ) {
+        self.handler = Some(Box::new(handler));
+    }
+    /// Takes over a new description's callback. A callback that starts, or a
+    /// description without one, takes `current` as known.
+    pub(crate) fn reconcile(&mut self, next: Self, current: T) {
+        if next.handler.is_none() || self.handler.is_none() {
+            self.know(current);
+        }
+        self.handler = next.handler;
     }
     /// Keeps the component's notifier, obtained in its update or an event,
     /// and asks for a delivery a change recorded before it had one needs.
@@ -43,6 +63,9 @@ impl<T: Clone + PartialEq> GeometryReport<T> {
     /// Records a change with its origin, replacing the origin of an earlier
     /// change in the same flush.
     pub(crate) fn record(&self, origin: ChangeOrigin) {
+        if self.handler.is_none() {
+            return;
+        }
         self.pending.set(Some(origin));
         self.request();
     }
@@ -62,19 +85,28 @@ impl<T: Clone + PartialEq> GeometryReport<T> {
             self.requested.set(true);
         }
     }
-    /// The change to report in the delivery: `current` with the last origin,
-    /// or `None` when nothing was recorded or the value is unchanged. Either
-    /// way `current` becomes the value last reported, so nothing is replayed.
-    pub(crate) fn take(&self, current: T) -> Option<(T, ChangeOrigin)> {
+    /// Reports a recorded change of the value to `current`. Whether it is
+    /// reported, unchanged or refused by the callback, `current` becomes the
+    /// value last reported, so nothing is replayed.
+    pub(crate) fn deliver(
+        &mut self,
+        cx: &mut EventContext,
+        current: T,
+    ) -> Result<(), RuntimeError> {
         self.requested.set(false);
-        let origin = self.pending.take()?;
-        let changed = *self.reported.borrow() != current;
-        self.reported.replace(current.clone());
-        changed.then_some((current, origin))
+        let Some(origin) = self.pending.take() else {
+            return Ok(());
+        };
+        if self.reported.replace(current.clone()) != current
+            && let Some(handler) = &mut self.handler
+        {
+            handler(cx, current, origin)?;
+        }
+        Ok(())
     }
-    /// Forgets a change not yet delivered and takes `current` as known, for a
-    /// description without a callback.
-    pub(crate) fn discard(&self, current: T) {
+    /// Takes `current` as known to the application and forgets a change not
+    /// yet delivered.
+    pub(crate) fn know(&self, current: T) {
         self.pending.set(None);
         self.reported.replace(current);
     }

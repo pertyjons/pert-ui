@@ -1,15 +1,23 @@
 //! Collapsible sections and accordions: headers that show and hide keyed
 //! content, with the expansion as retained arrangement.
-use crate::shared::adopt::SameSource;
+use crate::shared::{
+    access::Access,
+    adopt::{adopt, adopt_source},
+    change_queue::ChangeQueue,
+    keys::wrapping_step,
+    labeled::{Title, check_labeled, with_leading_icon},
+    press::Press,
+    support::{centered, invalidation},
+};
 use crate::*;
 use std::{cell::RefCell, collections::BTreeSet};
 
 /// One header row of a [`Collapsible`] or an [`Accordion`]: the key of the
 /// content it shows and the title it presents.
+#[derive(PartialEq)]
 struct Row {
     key: String,
-    title: RichText,
-    name: String,
+    title: Title,
 }
 
 /// A header's arrangement: its local rectangle and prepared title.
@@ -17,13 +25,6 @@ struct Placed {
     key: String,
     rect: Rect,
     text: TextLayout,
-}
-
-/// The input that armed a header, and which header it armed.
-#[derive(Clone, PartialEq)]
-enum Armed {
-    Pointer(String),
-    Key(KeyCode, String),
 }
 
 /// Theme measurements a header row uses, read during layout.
@@ -35,7 +36,7 @@ struct Metrics {
     gap: f32,
 }
 impl Metrics {
-    fn read(cx: &MeasureContext<'_>) -> Self {
+    fn read(cx: &impl MetricSource) -> Self {
         Self {
             control: crate::ControlBox::new(cx, crate::ControlBoxKind::Framed),
             padding_x: cx.metric(MetricRole::ControlPaddingX),
@@ -65,13 +66,10 @@ struct Headers {
     open: BTreeSet<String>,
     /// The header that keyboard input acts on.
     active: Option<String>,
-    armed: Option<Armed>,
+    press: Press<String>,
+    /// The header under the pointer.
     hovered: Option<String>,
-    focused: bool,
-    /// The application's restriction of header activation; `enabled` holds
-    /// its last read value.
-    enablement: Permission,
-    enabled: bool,
+    access: Access,
     placed: RefCell<Vec<Placed>>,
 }
 impl Headers {
@@ -80,52 +78,50 @@ impl Headers {
             rows: Vec::new(),
             open: BTreeSet::new(),
             active: None,
-            armed: None,
+            press: Press::default(),
             hovered: None,
-            focused: false,
-            enablement: Permission::allowed(),
-            enabled: true,
+            access: Access::default(),
             placed: RefCell::new(Vec::new()),
         }
     }
-    fn reset_input(&mut self) {
-        self.armed = None;
+    fn is_enabled(&self) -> bool {
+        self.access.mode().is_available()
+    }
+    /// Takes over a new description's permission, returning whether it
+    /// changed. A denial ends a press; a binding is read at the next update.
+    fn adopt_access(&mut self, next: Access) -> bool {
+        let changed = self.access.reconcile(next);
+        if !self.is_enabled() {
+            self.press.end();
+            self.hovered = None;
+        }
+        changed
+    }
+    /// Reads the permission in the owner's update. Revocation ends a press,
+    /// which then toggles nothing, and leaves expansion alone.
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.press.release_ended(cx);
+        self.access.read(cx)?;
+        if !self.is_enabled() {
+            self.hovered = None;
+        }
+        self.press.settle(cx, self.is_enabled());
+        Ok(())
+    }
+    fn reset(&mut self) {
+        self.press.reset();
         self.hovered = None;
     }
-    /// Combines `permission` into the description's restriction, applying a
-    /// fixed denial at once.
-    fn restrict(&mut self, permission: impl Into<Permission>) {
-        self.enablement = self.enablement.clone().and(permission);
-        if let Some(enabled) = self.enablement.fixed() {
-            self.enabled = enabled;
+    fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
+        if !hovered && self.hovered.take().is_some() {
+            cx.invalidate(Invalidation::Paint);
         }
     }
-    /// Adopts a new description's permission, returning whether it changed.
-    /// A fixed denial cancels an armed press at once; a binding is read at
-    /// the next update.
-    fn adopt_enablement(&mut self, next: Permission) -> bool {
-        if self.enablement.same_as(&next) {
-            return false;
-        }
-        if let Some(enabled) = next.fixed() {
-            if self.enabled && !enabled {
-                self.reset_input();
-            }
-            self.enabled = enabled;
-        }
-        self.enablement = next;
-        true
+    fn cursor(&self, point: Point) -> Option<CursorIcon> {
+        (self.is_enabled() && self.header_at(point).is_some()).then_some(CursorIcon::Default)
     }
-    /// Reads the permission in the owner's update. Revocation cancels an
-    /// armed press, which then toggles nothing, and leaves expansion alone.
-    fn read_enablement(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let enabled = self.enablement.read_paint(cx)?;
-        if !enabled && self.armed.is_some() {
-            self.reset_input();
-            cx.cancel_input();
-        }
-        self.enabled = enabled;
-        Ok(())
+    fn position(&self, key: &str) -> Option<usize> {
+        self.rows.iter().position(|row| row.key == key)
     }
     fn header_at(&self, point: Point) -> Option<String> {
         self.placed
@@ -136,11 +132,11 @@ impl Headers {
     }
     /// Keeps the active header on a described row.
     fn settle_active(&mut self) {
-        let present = self
+        if self
             .active
             .as_ref()
-            .is_some_and(|key| self.rows.iter().any(|row| &row.key == key));
-        if !present {
+            .is_none_or(|key| self.position(key).is_none())
+        {
             self.active = self.rows.first().map(|row| row.key.clone());
         }
     }
@@ -156,7 +152,7 @@ impl Headers {
         let mut height = 0.0;
         for row in &self.rows {
             let text = cx.rich_text(
-                &row.title,
+                &row.title.content,
                 metrics.text_width(available.width()),
                 TextStyle::Body,
             )?;
@@ -176,7 +172,7 @@ impl Headers {
         let mut y = 0.0;
         for row in &self.rows {
             let text = cx.measurement().rich_text(
-                &row.title,
+                &row.title.content,
                 metrics.text_width(Some(size.width())),
                 TextStyle::Body,
             )?;
@@ -201,20 +197,17 @@ impl Headers {
         Ok(())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let metrics = Metrics {
-            control: crate::ControlBox::new(p, crate::ControlBoxKind::Framed),
-            padding_x: p.metric(MetricRole::ControlPaddingX),
-            icon: p.metric(MetricRole::IconSize),
-            gap: p.metric(MetricRole::IconGap),
-        };
+        let metrics = Metrics::read(p);
+        let enabled = self.is_enabled();
         let border = p.metric(MetricRole::BorderWidth);
         for placed in self.placed.borrow().iter() {
             let rect = placed.rect;
             let [x, y, w, h] = rect.values();
-            let armed = self.armed.as_ref().is_some_and(|armed| match armed {
-                Armed::Pointer(key) | Armed::Key(_, key) => key == &placed.key,
-            });
-            if self.enabled && (armed || self.hovered.as_ref() == Some(&placed.key)) {
+            let pointed = [self.press.part(), self.hovered.as_ref()]
+                .into_iter()
+                .flatten()
+                .any(|key| key == &placed.key);
+            if enabled && pointed {
                 p.fill_rect(rect, p.color(ColorRole::SurfaceHover));
             }
             let line = border.min(h);
@@ -230,7 +223,7 @@ impl Headers {
                     } else {
                         Icon::ChevronRight
                     },
-                    Rect::new(x + metrics.padding_x, y + (h - side) / 2.0, side, side)?,
+                    Rect::new(x + metrics.padding_x, y + centered(h, side), side, side)?,
                     p.color(ColorRole::Muted),
                 )?;
             }
@@ -238,15 +231,15 @@ impl Headers {
                 p,
                 crate::Point::new(
                     x + metrics.lead(),
-                    y + ((h - placed.text.size().height()) / 2.0).max(0.0),
+                    y + centered(h, placed.text.size().height()),
                 )?,
-                p.color(if self.enabled {
+                p.color(if enabled {
                     ColorRole::OnSurface
                 } else {
                     ColorRole::Muted
                 }),
             )?;
-            if self.focused && self.active.as_ref() == Some(&placed.key) {
+            if self.press.focused() && self.active.as_ref() == Some(&placed.key) {
                 // The header is a full-width band, so its ring is square like
                 // its hover fill.
                 p.focus_ring(rect, Shape::RECTANGLE)?;
@@ -254,120 +247,69 @@ impl Headers {
         }
         Ok(())
     }
-    /// Tracks hover and a primary press on a header; returns the header a
-    /// matched release activates.
+    /// Follows the pointer over the headers and returns the one it activates.
     fn pointer(
         &mut self,
         cx: &mut EventContext,
         event: PointerEvent,
-    ) -> Result<(InputOutcome, Option<String>), RuntimeError> {
+    ) -> Result<(Option<String>, InputOutcome), RuntimeError> {
+        if !self.is_enabled() {
+            return Ok((None, InputOutcome::Ignored));
+        }
         let over = (event.kind() != PointerKind::Leave && cx.pointer_inside())
             .then(|| cx.to_local(event.position()))
             .flatten()
             .and_then(|point| self.header_at(point));
-        if over != self.hovered {
-            self.hovered = over.clone();
+        if adopt(&mut self.hovered, over.clone()) {
             cx.invalidate(Invalidation::Paint);
         }
-        match event.kind() {
-            PointerKind::Press(PointerButton::Primary) => {
-                let Some(key) = over else {
-                    return Ok((InputOutcome::Ignored, None));
-                };
-                if self.armed.is_some() {
-                    return Ok((InputOutcome::Handled, None));
-                }
-                cx.capture_pointer()?;
-                cx.request_focus();
-                self.active = Some(key.clone());
-                self.armed = Some(Armed::Pointer(key));
-                cx.invalidate(Invalidation::Paint);
-                Ok((InputOutcome::Handled, None))
-            }
-            PointerKind::Release(PointerButton::Primary) => {
-                let Some(Armed::Pointer(key)) = self.armed.clone() else {
-                    return Ok((InputOutcome::Ignored, None));
-                };
-                self.armed = None;
-                cx.release_pointer();
-                cx.invalidate(Invalidation::Paint);
-                Ok((
-                    InputOutcome::Handled,
-                    (over == Some(key.clone())).then_some(key),
-                ))
-            }
-            PointerKind::Move | PointerKind::Leave => Ok((
-                if self.armed.is_some() {
-                    InputOutcome::Handled
-                } else {
-                    InputOutcome::Ignored
-                },
-                None,
-            )),
-            _ => Ok((InputOutcome::Ignored, None)),
+        let pressed = self.press.pressed();
+        if over.is_none() && !pressed {
+            // The content below a header takes its own input.
+            return Ok((None, InputOutcome::Ignored));
         }
+        let result = self.press.pointer_on(cx, event, true, over)?;
+        if pressed {
+            return Ok(result);
+        }
+        if !self.press.pressed() {
+            // What surrounds the headers sees a pointer that only passes over.
+            return Ok((None, InputOutcome::Ignored));
+        }
+        cx.request_focus();
+        self.active = self.press.part().cloned();
+        Ok(result)
     }
-    /// Tracks Enter, Space and Escape on the active header; returns the
-    /// header a release of the arming key activates.
-    fn activation_key(
+    /// Follows the activation keys on the active header and returns the one
+    /// they activate.
+    fn keyboard(
         &mut self,
         cx: &mut EventContext,
         event: KeyEvent,
-        control: KeyCode,
-    ) -> (InputOutcome, Option<String>) {
-        if crate::shared::keys::key_result(control, self.armed.is_some(), cx.modifiers())
-            == InputOutcome::Ignored
-        {
-            return (InputOutcome::Ignored, None);
-        }
-        match control {
-            KeyCode::Escape => {
-                if self.armed.take().is_some() {
-                    cx.release_pointer();
-                    cx.invalidate(Invalidation::Paint);
-                    (InputOutcome::Handled, None)
-                } else {
-                    (InputOutcome::Ignored, None)
-                }
-            }
-            KeyCode::Enter | KeyCode::Space => match event.transition {
-                KeyTransition::Pressed if self.armed.is_none() => {
-                    if let Some(key) = self.active.clone() {
-                        self.armed = Some(Armed::Key(event.code, key));
-                        cx.invalidate(Invalidation::Paint);
-                    }
-                    (InputOutcome::Handled, None)
-                }
-                KeyTransition::Released => match self.armed.clone() {
-                    Some(Armed::Key(code, key)) if code == event.code => {
-                        self.armed = None;
-                        cx.invalidate(Invalidation::Paint);
-                        (InputOutcome::Handled, Some(key))
-                    }
-                    _ => (InputOutcome::Handled, None),
-                },
-                _ => (InputOutcome::Handled, None),
-            },
-            _ => (InputOutcome::Ignored, None),
-        }
+        keys: &KeyboardState,
+    ) -> (Option<String>, InputOutcome) {
+        let usable = self.is_enabled() && cx.focused();
+        self.press
+            .keyboard_on(cx, event, keys, usable, self.active.clone())
     }
     /// One item per header, with the rectangle its painting and hit testing
     /// use since the last arrangement; none before the first.
     fn items(&self) -> Vec<SemanticItem> {
         let placed = self.placed.borrow();
+        let enabled = self.is_enabled();
         self.rows
             .iter()
             .map(|row| {
                 let open = self.open.contains(&row.key);
-                let item = SemanticItem::new(row.name.clone())
+                let item = SemanticItem::new(row.title.name.clone())
                     .selected(self.active.as_ref() == Some(&row.key))
-                    .disabled(!self.enabled)
+                    .disabled(!enabled)
                     .expanded(open);
                 let item = match placed.iter().find(|placed| placed.key == row.key) {
                     Some(placed) => item.local_bounds(placed.rect),
                     None => item,
                 };
-                if self.enabled {
+                if enabled {
                     item.action(if open {
                         SemanticAction::Collapse
                     } else {
@@ -480,7 +422,6 @@ pub struct Collapsible {
     headers: Headers,
     content: Option<Element>,
     binding: Option<Signal<bool>>,
-    retargeted: bool,
     persist: bool,
     /// The title and its leading icon slot. The header row shows its
     /// composition, which [`Self::sync_title`] keeps current.
@@ -504,15 +445,16 @@ impl Collapsible {
         let mut headers = Headers::new();
         headers.rows.push(Row {
             key: content.key().to_owned(),
-            name: String::new(),
-            title: RichText::default(),
+            title: Title {
+                name: String::new(),
+                content: RichText::default(),
+            },
         });
         headers.settle_active();
         let mut section = Self {
             headers,
             content: Some(content),
             binding: None,
-            retargeted: false,
             persist: true,
             title: Caption::new(title),
         };
@@ -531,9 +473,10 @@ impl Collapsible {
     }
     /// Shows the current title and its icon slot in the header row.
     fn sync_title(&mut self) {
-        let row = &mut self.headers.rows[0];
-        row.title = self.title.display().into_owned();
-        row.name = self.title.text().to_owned();
+        self.headers.rows[0].title = Title {
+            name: self.title.text().to_owned(),
+            content: self.title.display().into_owned(),
+        };
     }
     /// Starts expanded (`true`) or collapsed (`false`, the default) when the
     /// section mounts. A restored workspace or a bound signal decides after
@@ -574,11 +517,25 @@ impl Collapsible {
     /// without toggling. A binding from another runtime fails the update with
     /// [`RuntimeError::ForeignRuntime`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-        self.headers.restrict(permission);
+        self.headers.access.enable(permission);
         self
     }
     fn header_key(&self) -> &str {
         &self.headers.rows[0].key
+    }
+    /// Follows the content to another key, returning whether it moved. The
+    /// content is then a new child: expansion follows the section, not the
+    /// old key.
+    fn rekey(&mut self, key: String) -> bool {
+        if self.header_key() == key {
+            return false;
+        }
+        let open = self.is_open();
+        self.headers.open.clear();
+        self.headers.active = Some(key.clone());
+        self.headers.rows[0].key = key;
+        self.set_open(open);
+        true
     }
     fn is_open(&self) -> bool {
         self.headers.open.contains(self.header_key())
@@ -618,40 +575,20 @@ impl Component for Collapsible {
         Ok(())
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let mut invalidation = None;
-        if self.title.reconcile(next.title) {
+        let title = self.title.reconcile(next.title);
+        if title {
             self.sync_title();
-            invalidation = Some(Invalidation::Layout);
         }
-        let next_row = next.headers.rows.into_iter().next();
-        if let Some(next_row) = next_row {
-            let row = &mut self.headers.rows[0];
-            if row.key != next_row.key {
-                // The content was described under another key, so it is a new
-                // child: expansion follows the section, not the old key.
-                let open = self.headers.open.remove(&row.key);
-                row.key = next_row.key.clone();
-                if open {
-                    self.headers.open.insert(next_row.key);
-                }
-                self.headers.active = Some(row.key.clone());
-                // A press armed for the old content must not toggle its
-                // replacement on release.
-                self.headers.reset_input();
-                invalidation = Some(Invalidation::Layout);
-            }
-        }
-        if !self.binding.is_same(&next.binding) {
-            self.headers.reset_input();
-            self.retargeted = true;
-            self.binding = next.binding;
-            invalidation = Some(Invalidation::Layout);
+        let row = next.headers.rows.into_iter().next();
+        let content = row.is_some_and(|row| self.rekey(row.key));
+        let target = adopt_source(&mut self.binding, next.binding);
+        if content || target {
+            // A press on the old content or binding must not toggle the new.
+            self.headers.press.end();
         }
         self.persist = next.persist;
-        if self.headers.adopt_enablement(next.headers.enablement) {
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        invalidation
+        let access = self.headers.adopt_access(next.headers.access);
+        invalidation(title || content || target, access)
     }
     fn take_children(&mut self) -> Vec<Element> {
         self.content.take().into_iter().collect()
@@ -664,7 +601,7 @@ impl Component for Collapsible {
         cx: &mut EventContext,
         key: &str,
     ) -> Result<ChildReveal, RuntimeError> {
-        if key != self.header_key() || !self.headers.enabled {
+        if key != self.header_key() || !self.headers.is_enabled() {
             return Ok(ChildReveal::Refused);
         }
         if self.is_open() {
@@ -674,29 +611,22 @@ impl Component for Collapsible {
         Ok(ChildReveal::Changed)
     }
     fn focusable(&self) -> bool {
-        self.headers.enabled
+        self.headers.is_enabled()
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
-        (self.headers.enabled && self.headers.header_at(point).is_some())
-            .then_some(CursorIcon::Default)
+        self.headers.cursor(point)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.headers.hovered.take().is_some() {
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.headers.hover_changed(cx, hovered);
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if std::mem::take(&mut self.retargeted) {
-            cx.cancel_input();
-        }
-        self.headers.read_enablement(cx)?;
+        self.headers.update(cx)?;
         if let Some(binding) = &self.binding {
             let open = cx.read(binding)?;
             if self.set_open(open) {
                 cx.request_layout();
             }
         }
-        self.headers.focused = cx.focused();
         // Last, so a blank title fails the update only after the rest is current.
         if self
             .title
@@ -725,10 +655,7 @@ impl Component for Collapsible {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.headers.enabled {
-            return Ok(InputOutcome::Ignored);
-        }
-        let (outcome, activated) = self.headers.pointer(cx, event)?;
+        let (activated, outcome) = self.headers.pointer(cx, event)?;
         if activated.is_some() {
             let open = !self.is_open();
             self.set_expanded(cx, open)?;
@@ -741,12 +668,7 @@ impl Component for Collapsible {
         event: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.headers.enabled || !cx.focused() {
-            return Ok(InputOutcome::Ignored);
-        }
-        let (outcome, activated) = self
-            .headers
-            .activation_key(cx, event, keys.control_key(event));
+        let (activated, outcome) = self.headers.keyboard(cx, event, keys);
         if activated.is_some() {
             let open = !self.is_open();
             self.set_expanded(cx, open)?;
@@ -754,7 +676,7 @@ impl Component for Collapsible {
         Ok(outcome)
     }
     fn input_reset(&mut self) {
-        self.headers.reset_input();
+        self.headers.reset();
     }
     fn workspace_state(&self) -> Result<Option<ViewState>, WorkspaceError> {
         if !self.persist || self.binding.is_some() {
@@ -770,7 +692,7 @@ impl Component for Collapsible {
     ) -> Result<Invalidation, RestoreRejection> {
         state.expect_only(&["expanded"])?;
         let open = state.flag("expanded")?;
-        if self.headers.armed.is_some() {
+        if self.headers.press.pressed() {
             return Err(RestoreRejection::Busy);
         }
         Ok(if self.set_open(open) {
@@ -782,14 +704,14 @@ impl Component for Collapsible {
     fn inspect(&self) -> ComponentDetails {
         let open = self.is_open();
         let mut semantics = Semantics::new(SemanticRole::Group)
-            .name(self.headers.rows[0].name.clone())
-            .actions(self.headers.enabled.then_some(if open {
+            .name(self.title.text())
+            .actions(self.headers.is_enabled().then_some(if open {
                 SemanticAction::Collapse
             } else {
                 SemanticAction::Expand
             }));
         semantics.expanded = Some(open);
-        semantics.disabled = !self.headers.enabled;
+        semantics.disabled = !self.headers.is_enabled();
         let mut details = ComponentDetails {
             semantics: Some(semantics),
             ..ComponentDetails::default()
@@ -863,22 +785,8 @@ impl Section {
     /// The ordinary labeled view description the accordion holds as a child,
     /// for [`Runtime::reconcile_children`]: reusing its key keeps the
     /// section's expansion and its content's state.
-    pub fn into_element(mut self) -> Element {
-        if self.element.label_source().is_some() {
-            // A bound title is composed with its icon when it is read.
-            self.element = self.element.with_label_leading(self.leading.take());
-        }
-        if let Some(icon) = &self.leading {
-            let title = self
-                .element
-                .rich_label()
-                .cloned()
-                .unwrap_or_else(|| RichText::from(self.element.label().unwrap_or_default()));
-            self.element = self
-                .element
-                .with_rich_label(title.leading_icon(icon.clone()));
-        }
-        self.element
+    pub fn into_element(self) -> Element {
+        with_leading_icon(self.element, self.leading)
     }
 }
 impl From<Section> for Element {
@@ -981,8 +889,7 @@ pub struct Accordion {
     mode: ExpandMode,
     persist: bool,
     on_change: Option<AccordionHandler>,
-    pending: std::collections::VecDeque<Option<ExpansionChange>>,
-    notifier: Option<crate::Notifier>,
+    changes: ChangeQueue<ExpansionChange>,
     /// Why the described sections are invalid, reported from `check_description`.
     invalid: Option<LayoutError>,
 }
@@ -1002,12 +909,12 @@ pub struct ExpansionChange {
     /// empty when every section is closed.
     pub expanded: Vec<String>,
     /// What caused the change.
-    pub origin: crate::ChangeOrigin,
+    pub origin: ChangeOrigin,
 }
 impl ExpansionChange {
     /// Describes a change that left the sections `expanded` open.
     #[must_use]
-    pub fn new(expanded: Vec<String>, origin: crate::ChangeOrigin) -> Self {
+    pub fn new(expanded: Vec<String>, origin: ChangeOrigin) -> Self {
         Self { expanded, origin }
     }
 }
@@ -1016,7 +923,7 @@ impl Accordion {
     /// [`ExpandMode::Multiple`], enabled and persisted.
     pub fn new(sections: impl IntoIterator<Item = Section>) -> Self {
         let children: Vec<Element> = sections.into_iter().map(Section::into_element).collect();
-        let invalid = crate::layout::tabs::check_labeled(&children).err();
+        let invalid = check_labeled(&children).err();
         Self {
             headers: Headers::new(),
             keys: children
@@ -1027,8 +934,7 @@ impl Accordion {
             mode: ExpandMode::default(),
             persist: true,
             on_change: None,
-            pending: std::collections::VecDeque::new(),
-            notifier: None,
+            changes: ChangeQueue::default(),
             invalid,
         }
     }
@@ -1069,12 +975,12 @@ impl Accordion {
     /// without toggling. A binding from another runtime fails the update with
     /// [`RuntimeError::ForeignRuntime`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-        self.headers.restrict(permission);
+        self.headers.access.enable(permission);
         self
     }
     /// Calls a UI-thread handler with an [`ExpansionChange`] after each change:
     /// the open section keys, in display order, and its
-    /// [`ChangeOrigin`](crate::ChangeOrigin).
+    /// [`ChangeOrigin`](ChangeOrigin).
     /// Changes from input, reveal, workspace restore and redescription are
     /// queued in order and delivered after layout settles, in the event phase.
     /// Initial expansion and restoration before the first successful update are
@@ -1109,29 +1015,19 @@ impl Accordion {
         self
     }
     /// Removes open keys that name no section, and in single mode all but
-    /// the first open section in `order`. Returns whether anything closed.
-    fn enforce(&mut self, order: &[String]) -> bool {
+    /// the first open section. Returns whether anything closed.
+    fn enforce(&mut self) -> bool {
         let before = self.headers.open.len();
-        self.headers.open.retain(|key| order.contains(key));
+        self.headers.open.retain(|key| self.keys.contains(key));
         if self.mode == ExpandMode::Single && self.headers.open.len() > 1 {
-            let first = order
+            let first = self
+                .keys
                 .iter()
                 .find(|key| self.headers.open.contains(*key))
                 .cloned();
             self.headers.open = first.into_iter().collect();
         }
         self.headers.open.len() != before
-    }
-    fn order(&self) -> Vec<String> {
-        if self.headers.rows.is_empty() {
-            self.keys.clone()
-        } else {
-            self.headers
-                .rows
-                .iter()
-                .map(|row| row.key.clone())
-                .collect()
-        }
     }
     /// The one expansion transition, shared by the headers and the reveal
     /// hook, under the accordion's policy.
@@ -1155,40 +1051,27 @@ impl Accordion {
     fn toggle(&mut self, cx: &mut EventContext, key: &str) -> Result<(), RuntimeError> {
         let open = !self.headers.open.contains(key);
         if self.set_open(cx, key, open) {
-            self.record(crate::ChangeOrigin::User);
+            self.record(ChangeOrigin::User);
         }
         Ok(())
     }
-    fn record(&mut self, origin: crate::ChangeOrigin) {
-        if self.on_change.is_none() {
-            return;
-        }
-        if let Some(notifier) = &self.notifier {
-            let open = self
-                .keys
-                .iter()
-                .filter(|key| self.headers.open.contains(*key))
-                .cloned()
-                .collect();
-            self.pending
-                .push_back(Some(ExpansionChange::new(open, origin)));
-            notifier.request();
+    fn record(&mut self, origin: ChangeOrigin) {
+        if self.on_change.is_some() {
+            let open = &self.headers.open;
+            let expanded = self.keys.iter().filter(|key| open.contains(*key));
+            self.changes
+                .record(ExpansionChange::new(expanded.cloned().collect(), origin));
         }
     }
     fn step(&mut self, cx: &mut EventContext, code: KeyCode) -> bool {
         let rows = &self.headers.rows;
-        if rows.is_empty() {
+        let active = self.headers.active.as_ref();
+        let Some(current) = active.and_then(|key| self.headers.position(key)) else {
             return false;
-        }
-        let current = self
-            .headers
-            .active
-            .as_ref()
-            .and_then(|key| rows.iter().position(|row| &row.key == key))
-            .unwrap_or(0);
+        };
         let next = match code {
-            KeyCode::ArrowUp => crate::shared::keys::wrapping_step(current, rows.len(), false),
-            KeyCode::ArrowDown => crate::shared::keys::wrapping_step(current, rows.len(), true),
+            KeyCode::ArrowUp => wrapping_step(current, rows.len(), false),
+            KeyCode::ArrowDown => wrapping_step(current, rows.len(), true),
             KeyCode::Home => 0,
             KeyCode::End => rows.len() - 1,
             _ => return false,
@@ -1196,7 +1079,7 @@ impl Accordion {
         if next != current {
             self.headers.active = Some(rows[next].key.clone());
             // A key armed on the old header must not toggle the new one.
-            self.headers.armed = None;
+            self.headers.press.cancel(cx);
             cx.invalidate(Invalidation::Paint);
         }
         true
@@ -1222,7 +1105,7 @@ impl Accordion {
     fn restore_open(
         &mut self,
         state: &ViewState,
-        order: &[String],
+        keys: Vec<String>,
     ) -> Result<Invalidation, RestoreRejection> {
         state.expect_only(&["open"])?;
         let entries = state.map("open")?;
@@ -1231,7 +1114,7 @@ impl Accordion {
             let flag = value
                 .as_flag()
                 .ok_or_else(|| RestoreRejection::Value("open".to_owned()))?;
-            if !order.contains(key) {
+            if !keys.contains(key) {
                 return Err(RestoreRejection::Unresolved(key.clone()));
             }
             if flag {
@@ -1241,16 +1124,16 @@ impl Accordion {
         if self.mode == ExpandMode::Single && open.len() > 1 {
             return Err(RestoreRejection::Value("open".to_owned()));
         }
-        if self.headers.armed.is_some() {
+        if self.headers.press.pressed() {
             return Err(RestoreRejection::Busy);
         }
         // Capture must retain newly admitted keys before rows are refreshed.
-        self.keys = order.to_vec();
+        self.keys = keys;
         if open == self.headers.open {
             return Ok(Invalidation::Paint);
         }
         self.headers.open = open;
-        self.record(crate::ChangeOrigin::Restore);
+        self.record(ChangeOrigin::Restore);
         Ok(Invalidation::Layout)
     }
 }
@@ -1271,39 +1154,25 @@ impl Component for Accordion {
             .map_or(Ok(()), |error| Err(error.into()))
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let mut invalidation = None;
         self.keys = next.keys;
         // Closures cannot be compared, so the described handler replaces.
         self.on_change = next.on_change;
         if self.on_change.is_none() {
-            // Preserve request positions so a stale request cannot deliver a
-            // newer change ahead of another component's notification.
-            self.pending.iter_mut().for_each(|slot| *slot = None);
+            self.changes.forget();
         }
-        if self.persist != next.persist {
-            // Persistence only changes what capture reports; capture checks
-            // that the open section keys are storable workspace text.
-            self.persist = next.persist;
-            invalidation = Some(Invalidation::Paint);
+        // Persistence only changes what capture reports; capture checks that
+        // the open section keys are storable workspace text.
+        let persist = adopt(&mut self.persist, next.persist);
+        // Single mode keeps the first open section of the new description.
+        let closed = adopt(&mut self.mode, next.mode) && self.enforce();
+        if closed {
+            self.record(ChangeOrigin::Redescription);
         }
-        if self.mode != next.mode {
-            self.mode = next.mode;
-            // Enforce against the new description's order, not the rows of
-            // the previous one, so single mode keeps the first open section
-            // as the sections are now shown.
-            let order = self.keys.clone();
-            if self.enforce(&order) {
-                self.record(crate::ChangeOrigin::Redescription);
-                invalidation = Some(Invalidation::Layout);
-            }
-        }
-        if self.headers.adopt_enablement(next.headers.enablement) {
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        invalidation
+        let access = self.headers.adopt_access(next.headers.access);
+        invalidation(closed, persist || access)
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if let Some(Some(change)) = self.pending.pop_front()
+        if let Some(change) = self.changes.take()
             && let Some(handler) = &mut self.on_change
         {
             handler(cx, &change)?;
@@ -1321,74 +1190,55 @@ impl Component for Accordion {
         cx: &mut EventContext,
         key: &str,
     ) -> Result<ChildReveal, RuntimeError> {
-        if !self.headers.enabled || !self.order().iter().any(|candidate| candidate == key) {
+        if !self.headers.is_enabled() || !self.keys.iter().any(|candidate| candidate == key) {
             return Ok(ChildReveal::Refused);
         }
         if self.headers.open.contains(key) {
             return Ok(ChildReveal::AlreadyVisible);
         }
         if self.set_open(cx, key, true) {
-            self.record(crate::ChangeOrigin::Reveal);
+            self.record(ChangeOrigin::Reveal);
         }
         Ok(ChildReveal::Changed)
     }
     fn focusable(&self) -> bool {
-        self.headers.enabled && !self.headers.rows.is_empty()
+        self.headers.is_enabled() && !self.headers.rows.is_empty()
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
-        (self.headers.enabled && self.headers.header_at(point).is_some())
-            .then_some(CursorIcon::Default)
+        self.headers.cursor(point)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.headers.hovered.take().is_some() {
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.headers.hover_changed(cx, hovered);
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.headers.read_enablement(cx)?;
+        self.headers.update(cx)?;
         let rows = cx
             .children()
             .iter()
             .map(|child| {
-                let name = child
-                    .label()
-                    .filter(|label| !label.trim().is_empty())
-                    .ok_or(LayoutError::BlankLabel)?
-                    .to_owned();
                 Ok(Row {
                     key: child.key().to_owned(),
-                    title: child
-                        .rich_label()
-                        .cloned()
-                        .unwrap_or_else(|| RichText::from(name.as_str())),
-                    name,
+                    title: Title::of(child)?,
                 })
             })
-            .collect::<Result<Vec<_>, RuntimeError>>()?;
-        let order: Vec<String> = rows.iter().map(|row| row.key.clone()).collect();
-        let changed = rows.len() != self.headers.rows.len()
-            || rows
-                .iter()
-                .zip(&self.headers.rows)
-                .any(|(a, b)| a.key != b.key || a.title != b.title);
-        self.headers.rows = rows;
-        self.keys = order.clone();
-        let closed = self.enforce(&order);
+            .collect::<Result<Vec<_>, LayoutError>>()?;
+        self.keys = rows.iter().map(|row| row.key.clone()).collect();
+        let changed = adopt(&mut self.headers.rows, rows);
+        let closed = self.enforce();
         if closed {
-            self.record(crate::ChangeOrigin::Redescription);
+            self.record(ChangeOrigin::Redescription);
         }
-        self.notifier.get_or_insert_with(|| cx.notifier());
+        self.changes.connect(|| cx.notifier());
         if closed || changed {
             cx.request_layout();
         }
         self.headers.settle_active();
-        if let Some(Armed::Pointer(key) | Armed::Key(_, key)) = &self.headers.armed
-            && !order.contains(key)
-        {
-            self.headers.armed = None;
-            cx.cancel_input();
-        }
-        self.headers.focused = cx.focused();
+        let present = self
+            .headers
+            .press
+            .part()
+            .is_none_or(|key| self.keys.contains(key));
+        self.headers.press.settle(cx, present);
         Ok(())
     }
     fn measure(
@@ -1409,10 +1259,7 @@ impl Component for Accordion {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.headers.enabled {
-            return Ok(InputOutcome::Ignored);
-        }
-        let (outcome, activated) = self.headers.pointer(cx, event)?;
+        let (activated, outcome) = self.headers.pointer(cx, event)?;
         if let Some(key) = activated {
             self.toggle(cx, &key)?;
         }
@@ -1425,14 +1272,14 @@ impl Component for Accordion {
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keyboard.control_key(event);
-        if !self.headers.enabled || !cx.focused() {
+        if !self.headers.is_enabled() || !cx.focused() {
             return Ok(InputOutcome::Ignored);
         }
         if matches!(
             control,
             KeyCode::ArrowUp | KeyCode::ArrowDown | KeyCode::Home | KeyCode::End
         ) {
-            if event.transition == KeyTransition::Released
+            if !event.transition.is_down()
                 || keyboard.chord_modifiers(event) != Modifiers::default()
             {
                 return Ok(InputOutcome::Ignored);
@@ -1443,20 +1290,17 @@ impl Component for Accordion {
                 InputOutcome::Ignored
             });
         }
-        let (outcome, activated) = self.headers.activation_key(cx, event, control);
+        let (activated, outcome) = self.headers.keyboard(cx, event, keyboard);
         if let Some(key) = activated {
             self.toggle(cx, &key)?;
         }
         Ok(outcome)
     }
     fn input_reset(&mut self) {
-        self.headers.reset_input();
+        self.headers.reset();
     }
     fn workspace_state(&self) -> Result<Option<ViewState>, WorkspaceError> {
-        self.capture_open(|key| {
-            self.keys.iter().any(|candidate| candidate == key)
-                || self.headers.rows.iter().any(|row| row.key == key)
-        })
+        self.capture_open(|key| self.keys.iter().any(|candidate| candidate == key))
     }
     fn workspace_state_with_children(
         &self,
@@ -1468,22 +1312,19 @@ impl Component for Accordion {
         &mut self,
         state: &ViewState,
     ) -> Result<Invalidation, RestoreRejection> {
-        self.restore_open(state, &self.order())
+        self.restore_open(state, self.keys.clone())
     }
     fn restore_workspace_state_with_children(
         &mut self,
         state: &ViewState,
         children: &[ChildInfo],
     ) -> Result<Invalidation, RestoreRejection> {
-        let order = children
-            .iter()
-            .map(|child| child.key().to_owned())
-            .collect::<Vec<_>>();
-        self.restore_open(state, &order)
+        let keys = children.iter().map(|child| child.key().to_owned());
+        self.restore_open(state, keys.collect())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut semantics = Semantics::new(SemanticRole::Group).items(self.headers.items());
-        semantics.disabled = !self.headers.enabled;
+        semantics.disabled = !self.headers.is_enabled();
         let mut details = ComponentDetails {
             semantics: Some(semantics),
             ..ComponentDetails::default()

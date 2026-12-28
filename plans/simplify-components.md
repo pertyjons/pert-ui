@@ -24,7 +24,7 @@ Rules for each step:
 | 2. Choices | RadioGroup, SegmentedControl, InlineChoice, InlineToggle, InlineReadout, Select, InlineSelect, SelectAnchor, OptionList, MultiSelect (Trigger, Panel, ChoiceRow), ColorPicker (ColorPart, ChannelFields) | done |
 | 3. Numbers | NumericControl (Slider and its inline form), RangeSlider, Knob, Fader, Gauge, number inputs and their inline forms | done |
 | 4. Text | TextInput, TextArea, SearchField, InlineText, DraftEditor, SelectableText, Field, Form | done |
-| 5. Layout | Container, Row, Column, Wrap, Grid, SplitPane, RegionLayout, LoneRegion, Tabs, Toolbar, OverflowColumn, Collapsible, Accordion, ScrollArea, Group, Divider, View, ZoomView, Each, Dynamic, Show | open |
+| 5. Layout | Container, Row, Column, Wrap, Grid, SplitPane, RegionLayout, LoneRegion, Tabs, Toolbar, OverflowColumn, Collapsible, Accordion, ScrollArea, Group, Divider, View, ZoomView, Each, Dynamic, Show | done |
 | 6. Collections | VirtualList, Tree, TreeRow, Table (TableRow, TableCell, CellContent, EditHost, EditEndReporter), PropertyGrid, CollectionFilter, FilterField | open |
 | 7. Overlays | Menu, ContextMenu, MenuBranch, MenuBar, MenuTitle, Popover, Tooltip, Dialog, AlertDialog, DialogPanel, QuickPick (PickPanel, PickContent, PickRow), CommandPalette, Banner, ToastHost, ToastStack | open |
 | 8. Navigation and files | Breadcrumb, Crumb, HistoryNavigator, HistoryButtons, FileBrowser (EntryColumns, EntryRow, FolderRow, PathBar), FileDialog, Pass, Picker | open |
@@ -69,3 +69,14 @@ button beside those the editor already had, and now uses them. The clipboard
 menu existed in three versions around one internal type; `TextClipboardMenu`
 serves them all. Selecting by repeated presses is shared by the editors and
 `SelectableText`.
+
+**5.** Everything that works along one direction had each rule written for width
+and again for height. `Axis` states it once for the split, the rows and columns,
+the dividers, the scroll bars and the canvas grid, and the three dividers share
+their key handling and line. Rows, grids and toolbars each distributed space
+over weights and limits in a loop of their own, now in `shares::distribute`. The
+grid's equal and uneven columns were two layouts and are one. `Tabs` kept five
+tables by key beside its order and keeps one entry per tab; `Collapsible` and
+`Accordion` use the `Press` and `Access` of the plain controls. Reporting
+changes one delivery at a time is `ChangeQueue`, and children presented by their
+labels are checked and read in `labeled`.

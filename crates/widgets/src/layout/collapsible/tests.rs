@@ -8,8 +8,7 @@ fn single_mode_keeps_the_first_open_section_in_order() {
     ])
     .mode(ExpandMode::Single)
     .expanded(["b", "a", "missing"]);
-    let order = accordion.order();
-    assert!(accordion.enforce(&order));
+    assert!(accordion.enforce());
     assert_eq!(
         initial_open(&accordion),
         std::collections::BTreeMap::from([("a".to_owned(), true), ("b".to_owned(), false)])

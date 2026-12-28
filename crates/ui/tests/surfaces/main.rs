@@ -11,6 +11,7 @@ mod support;
 mod deferral;
 mod detach_permissions;
 mod drag_and_drop;
+mod ended_drag;
 mod extent_validation;
 mod file_dialog;
 mod geometry_callbacks;

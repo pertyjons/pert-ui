@@ -1,5 +1,7 @@
 //! Internal helpers shared across built-in widgets.
-use pert_ui_runtime::{ArrangeContext, Invalidation, LayoutError, Rect, RuntimeError};
+use pert_ui_runtime::{
+    ArrangeContext, Invalidation, LayoutError, MeasureContext, Rect, RuntimeError, SizeLimits,
+};
 
 /// Creates a validated rectangle, converting any geometry error into [`RuntimeError`].
 pub(crate) fn rect(x: f32, y: f32, w: f32, h: f32) -> Result<Rect, RuntimeError> {
@@ -22,6 +24,29 @@ pub(crate) fn centered(outer: f32, inner: f32) -> f32 {
     ((outer - inner) / 2.0).max(0.0)
 }
 
+/// The gaps between those of a line's items that take part in it.
+pub(crate) struct Gaps {
+    gap: f32,
+    started: bool,
+}
+impl Gaps {
+    pub(crate) fn new(gap: f32) -> Self {
+        Self {
+            gap,
+            started: false,
+        }
+    }
+    /// The gap before the next item: none before the first that takes part,
+    /// or before one that does not.
+    pub(crate) fn before(&mut self, takes_part: bool) -> f32 {
+        if takes_part && std::mem::replace(&mut self.started, true) {
+            self.gap
+        } else {
+            0.0
+        }
+    }
+}
+
 /// Unicode hard line-break characters rejected in single-line file names.
 pub(crate) const HARD_BREAKS: [char; 7] = [
     '\n', '\r', '\u{000B}', '\u{000C}', '\u{0085}', '\u{2028}', '\u{2029}',
@@ -33,6 +58,15 @@ pub(crate) fn leaf(cx: &ArrangeContext<'_>) -> Result<(), RuntimeError> {
         Ok(())
     } else {
         Err(LayoutError::InvalidChild.into())
+    }
+}
+
+/// The limits of a component that is as large as its only child, if it has one.
+pub(crate) fn only_child_limits(cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+    if cx.is_empty() {
+        Ok(SizeLimits::default())
+    } else {
+        cx.limits(0)
     }
 }
 

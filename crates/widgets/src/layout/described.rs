@@ -19,11 +19,9 @@ struct Described<T> {
     describe: Describe<T>,
     /// Compared instead of the value, so a value with shared interior
     /// mutability cannot hide a write; the binding itself counts only writes
-    /// that changed its value.
+    /// that changed its value. `None` after a new description, whose callback
+    /// may describe other children for the same value.
     shown: Option<u64>,
-    /// Set by a new description, whose callback may describe other children
-    /// for the same value.
-    stale: bool,
     /// Whether the last description had no children.
     vacant: bool,
 }
@@ -34,25 +32,23 @@ impl<T: Clone + 'static> Described<T> {
             source,
             describe,
             shown: None,
-            stale: true,
             vacant: true,
         }
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         self.source = next.source;
         self.describe = next.describe;
-        self.stale = true;
+        self.shown = None;
         Some(Invalidation::Layout)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let value = cx.read(&self.source)?;
         let revision = self.source.revision();
-        if self.stale || self.shown != Some(revision) {
+        if self.shown != Some(revision) {
             let children = (self.describe)(&DescribeContext::from_update(cx), &value);
             self.vacant = children.is_empty();
             cx.request_children(children);
             self.shown = Some(revision);
-            self.stale = false;
         }
         Ok(())
     }
@@ -70,11 +66,7 @@ macro_rules! described_component {
                 self.0.update(cx)
             }
             fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-                if cx.is_empty() {
-                    Ok(SizeLimits::default())
-                } else {
-                    cx.limits(0)
-                }
+                crate::shared::support::only_child_limits(cx)
             }
             fn clips_children(&self) -> bool {
                 false
@@ -423,11 +415,7 @@ impl<T: Clone + 'static> Component for Each<T> {
         self.inner.update(cx)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        if cx.is_empty() {
-            Ok(SizeLimits::default())
-        } else {
-            cx.limits(0)
-        }
+        crate::shared::support::only_child_limits(cx)
     }
     fn clips_children(&self) -> bool {
         false

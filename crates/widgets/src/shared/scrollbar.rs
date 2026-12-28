@@ -4,7 +4,9 @@
 //! instead of each repeating the lane, thumb and travel arithmetic. The extents
 //! are the theme's scrollbar metrics, so the bar follows density like every other
 //! control extent.
-use crate::{Color, ColorRole, MeasureContext, MetricRole, Painter, Point, Rect, ThemeMetrics};
+use crate::{
+    Color, ColorRole, EventContext, MeasureContext, MetricRole, Painter, Point, Rect, ThemeMetrics,
+};
 
 /// The thumb's color: translucent at rest, more opaque while the pointer is
 /// over its bar or dragging it, so the bar shows that it can be dragged.
@@ -262,6 +264,17 @@ pub(crate) fn reveal_delta(start: f32, extent: f32, target: f32, length: f32) ->
             .max(0.0)
             .min(target - start)
     }
+}
+
+/// The least scroll that brings `rect`, in window coordinates, into the
+/// component's bounds, in its own pixels: across and down. `None` before the
+/// first layout.
+pub(crate) fn reveal_deltas(cx: &EventContext, rect: Rect) -> Option<(f32, f32)> {
+    let (size, target) = (cx.size()?, cx.to_local_rect(rect)?);
+    Some((
+        reveal_delta(0.0, size.width(), target.x(), target.width()),
+        reveal_delta(0.0, size.height(), target.y(), target.height()),
+    ))
 }
 
 #[cfg(test)]

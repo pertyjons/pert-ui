@@ -1,6 +1,6 @@
 //! A press on a control that activates it on release.
 
-use crate::*;
+use crate::{shared::ended::Ended, *};
 
 /// A pointer or key press that activates its control on release, with the
 /// control's hover and focus.
@@ -15,7 +15,7 @@ use crate::*;
 pub(crate) struct Press<P = ()> {
     input: ActivationState,
     part: Option<P>,
-    ended: bool,
+    ended: Ended,
 }
 
 impl<P> Default for Press<P> {
@@ -23,7 +23,7 @@ impl<P> Default for Press<P> {
         Self {
             input: ActivationState::default(),
             part: None,
-            ended: false,
+            ended: Ended::default(),
         }
     }
 }
@@ -52,9 +52,45 @@ impl<P: PartialEq> Press<P> {
             .filter(|started| released && part.as_ref() == Some(started));
         Ok((activated, outcome))
     }
+    /// Follows a key event on `part` as [`Self::keyboard`] does, and returns
+    /// the part it activates. Without a part, no press starts.
+    pub(crate) fn keyboard_on(
+        &mut self,
+        cx: &mut EventContext,
+        event: KeyEvent,
+        keys: &KeyboardState,
+        usable: bool,
+        part: Option<P>,
+    ) -> (Option<P>, InputOutcome) {
+        let pressed = if self.pressed() {
+            self.part.take()
+        } else {
+            part
+        };
+        let usable = usable && pressed.is_some();
+        let (released, outcome) = self.keyboard(cx, event, keys, usable);
+        if released {
+            return (pressed, outcome);
+        }
+        self.part = pressed.filter(|_| self.pressed());
+        (None, outcome)
+    }
 }
 
 impl<P> Press<P> {
+    /// The part that is pressed.
+    pub(crate) fn part(&self) -> Option<&P> {
+        self.part.as_ref()
+    }
+    /// Ends a press by another input, such as a key that moves away from it.
+    pub(crate) fn cancel(&mut self, cx: &mut EventContext) {
+        if self.input.pressed() {
+            self.input.cancel();
+            self.part = None;
+            cx.release_pointer();
+            cx.invalidate(Invalidation::Paint);
+        }
+    }
     pub(crate) fn pressed(&self) -> bool {
         self.input.pressed()
     }
@@ -72,23 +108,22 @@ impl<P> Press<P> {
     /// pointer or timer is released with it.
     pub(crate) fn end_with(&mut self, active: bool) {
         self.end();
-        self.ended |= active;
+        self.ended.note(active);
     }
     /// Ends a press outside an update, such as when the control is given
     /// another target. The pointer may still rest on the control.
     pub(crate) fn end(&mut self) {
-        self.ended |= self.input.pressed();
+        self.ended.note(self.input.pressed());
         self.input.cancel();
         self.part = None;
     }
     /// Releases the pointer of a press that has ended. An update that can fail
     /// before it settles the press does this first.
     pub(crate) fn release_ended(&mut self, cx: &mut UpdateContext) {
-        if std::mem::take(&mut self.ended) {
+        if self.ended.release(cx) {
             // A press that started since loses the pointer with the ended one.
             self.input.cancel();
             self.part = None;
-            cx.cancel_input();
         }
     }
     /// Reads focus, and ends the press unless `keep`.

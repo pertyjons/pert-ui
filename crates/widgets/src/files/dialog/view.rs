@@ -465,11 +465,7 @@ impl Component for FileDialog {
         }
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        if cx.is_empty() {
-            Ok(SizeLimits::default())
-        } else {
-            cx.limits(0)
-        }
+        crate::shared::support::only_child_limits(cx)
     }
     fn measure(
         &self,
@@ -549,11 +545,7 @@ impl Component for Pass {
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        if cx.is_empty() {
-            Ok(SizeLimits::default())
-        } else {
-            cx.limits(0)
-        }
+        crate::shared::support::only_child_limits(cx)
     }
     fn measure(
         &self,

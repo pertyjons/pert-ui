@@ -1,5 +1,6 @@
 //! Nested content region layouts without native-window or modal ownership.
-use crate::shared::support::rect;
+use super::split::Side;
+use crate::shared::{adopt::adopt, axis::Axis};
 use crate::*;
 use std::{cell::RefCell, rc::Rc};
 
@@ -109,6 +110,14 @@ impl Edge {
         match self {
             Self::Top | Self::Left => true,
             Self::Bottom | Self::Right => false,
+        }
+    }
+    /// The side of the edge in the split it shares with what is beside it.
+    const fn side(self) -> Side {
+        if self.is_leading() {
+            Side::First
+        } else {
+            Side::Second
         }
     }
     /// The standard viewport minimum of the region.
@@ -418,10 +427,10 @@ impl Component for RegionLayout {
             // an extent of its own.
             let beside = if controller == edge {
                 let sized = seed.is_some_and(|seed| self.fixed.get(seed).is_some());
-                (!centered && !sized).then_some(usize::from(edge.is_leading()))
+                (!centered && !sized).then_some(edge.side().other())
             } else {
                 let sized = self.fixed.get(edge).is_some();
-                (!sized).then_some(usize::from(!edge.is_leading()))
+                (!sized).then_some(edge.side())
             };
             let previous = if let Some(seed) = seed.filter(|seed| seed.axis() != edge.axis()) {
                 Element::new(
@@ -556,9 +565,7 @@ impl Component for LoneRegion {
             edge,
             extent,
         } = next;
-        let changed = self.edge != edge || self.extent != extent;
-        self.edge = edge;
-        self.extent = extent;
+        let changed = adopt(&mut self.edge, edge) | adopt(&mut self.extent, extent);
         changed.then_some(Invalidation::Layout)
     }
     fn take_children(&mut self) -> Vec<Element> {
@@ -583,10 +590,10 @@ impl Component for LoneRegion {
             return Ok(Size::ZERO);
         }
         let natural = cx.measure(0, available)?;
-        Ok(match (self.edge.is_full_width(), self.extent) {
-            (true, Some(extent)) => Size::new(natural.width(), extent.get())?,
-            (false, Some(extent)) => Size::new(extent.get(), natural.height())?,
-            (_, None) => natural,
+        let axis = Axis::from(self.edge.axis());
+        Ok(match self.extent {
+            Some(extent) => axis.size(extent.get(), axis.across(natural))?,
+            None => natural,
         })
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -600,32 +607,17 @@ impl Component for LoneRegion {
         }
         let preferred = self.measure(cx.measurement(), Constraints::bounded(size))?;
         let minimum = cx.measurement().limits(0)?.minimum();
-        let width = if self.edge.is_full_width() {
-            size.width()
+        let axis = Axis::from(self.edge.axis());
+        let available = axis.along(size);
+        let extent = axis
+            .along(preferred)
+            .max(axis.along(minimum))
+            .min(available);
+        let start = if self.edge.is_leading() {
+            0.0
         } else {
-            preferred.width().max(minimum.width()).min(size.width())
+            available - extent
         };
-        let height = if self.edge.is_full_width() {
-            preferred.height().max(minimum.height()).min(size.height())
-        } else {
-            size.height()
-        };
-        cx.place(
-            0,
-            rect(
-                if self.edge == Edge::Right {
-                    size.width() - width
-                } else {
-                    0.0
-                },
-                if self.edge == Edge::Bottom {
-                    size.height() - height
-                } else {
-                    0.0
-                },
-                width,
-                height,
-            )?,
-        )
+        cx.place(0, axis.rect((start, 0.0), (extent, axis.across(size)))?)
     }
 }

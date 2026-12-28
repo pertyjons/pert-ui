@@ -232,3 +232,34 @@ fn a_foreign_binding_fails_the_strip_update_and_the_request() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn a_permission_that_cannot_be_read_does_not_keep_a_revoked_one() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    let elsewhere = crate::support::noto_runtime();
+    let foreign = elsewhere.signal(true);
+    ui.set_viewport(Viewport::new(800.0, 500.0, 1.0)?)?;
+    let tab = |key: &str, allowed: Permission| {
+        Tab::new(key, key, Element::new("body", Label::new(key)))
+            .detachable(allowed)
+            .into_element()
+    };
+    let both = [
+        tab("first", Permission::allowed()),
+        tab("second", Permission::allowed()),
+    ];
+    let tabs =
+        ui.mount_tree(Element::new("tabs", Tabs::new([]).detachable(true)).children(both))?;
+    flush(&mut ui)?;
+    assert!(offers_drag(&mut ui)?);
+    ui.reconcile_children(
+        &tabs,
+        vec![
+            tab("first", false.into()),
+            tab("second", foreign.read_only().into()),
+        ],
+    )?;
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
+    assert_eq!(ui.cursor_icon(), CursorIcon::Default);
+    Ok(())
+}

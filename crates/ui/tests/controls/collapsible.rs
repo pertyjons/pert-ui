@@ -2,6 +2,7 @@
 //! focus on collapse, bound expansion, reveals, keyed identity and workspace
 //! persistence.
 use crate::support;
+use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::time::Duration;
 
@@ -1206,5 +1207,92 @@ fn a_blank_title_is_rejected_before_the_section_mounts_or_changes() -> TestResul
         .and_then(|component| component.details.semantics)
         .and_then(|semantics| semantics.name);
     assert_eq!(name.as_deref(), Some("Details"));
+    Ok(())
+}
+
+/// Counts the pointer events its child leaves to it.
+struct Around(Vec<Element>, std::rc::Rc<std::cell::Cell<u32>>);
+impl Component for Around {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.0)
+    }
+    fn pointer_input(
+        &mut self,
+        _: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let counted = PointerKind::Release(PointerButton::Primary);
+        if !event.is_refresh() && [PointerKind::Move, counted].contains(&event.kind()) {
+            self.1.set(self.1.get() + 1);
+        }
+        Ok(InputOutcome::Ignored)
+    }
+}
+
+#[test]
+fn a_header_leaves_a_pointer_that_only_passes_over_to_what_surrounds_it() -> TestResult {
+    let mut ui = ui();
+    let seen = std::rc::Rc::new(std::cell::Cell::new(0));
+    let section = Element::new("section", Collapsible::new("Section", label("content")));
+    ui.mount_tree(Element::new("around", Around(vec![section], seen.clone())))?;
+    flush(&mut ui);
+    let at = Point::new(20.0, 10.0)?;
+    support::pointer_at(&mut ui, at, PointerKind::Move);
+    assert_eq!(seen.get(), 1);
+    support::pointer_at(&mut ui, at, PointerKind::Press(PointerButton::Primary));
+    support::pointer_at(&mut ui, at, PointerKind::Release(PointerButton::Primary));
+    assert_eq!(seen.get(), 1, "a press is the header's own");
+    Ok(())
+}
+
+#[test]
+fn a_permission_that_cannot_be_read_does_not_keep_an_ended_press() -> TestResult {
+    let mut ui = ui();
+    let elsewhere = crate::support::noto_runtime();
+    let foreign = elsewhere.signal(true);
+    let (first, second) = (ui.signal(false), ui.signal(false));
+    let described = |open: &Signal<bool>, allowed: Permission| {
+        let section = Collapsible::new("Section", label("content"));
+        Element::new(
+            "section",
+            section.bind_expanded(open.clone()).enabled(allowed),
+        )
+    };
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Column::new([described(&first, Permission::allowed())]),
+    ))?;
+    flush(&mut ui);
+    let at = Point::new(20.0, 10.0)?;
+    support::pointer_at(&mut ui, at, PointerKind::Press(PointerButton::Primary));
+    assert!(ui.interaction_state().pointer_captured);
+    ui.reconcile_children(&root, vec![described(&second, foreign.read_only().into())])?;
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
+    assert!(!ui.interaction_state().pointer_captured);
+    Ok(())
+}
+
+#[test]
+fn a_header_disabled_under_the_pointer_forgets_it() -> TestResult {
+    let mut ui = ui();
+    let allowed = ui.signal(true);
+    let section = Collapsible::new("Section", label("content"))
+        .expanded(true)
+        .enabled(&allowed);
+    ui.mount_tree(Element::new("section", section))?;
+    flush(&mut ui);
+    let resting = ui.paint()?;
+    support::pointer_at(&mut ui, Point::new(20.0, 10.0)?, PointerKind::Move);
+    assert_ne!(ui.paint()?.commands(), resting.commands());
+    allowed.set(false)?;
+    flush(&mut ui);
+    // Onto the content, which the component keeps hover over.
+    support::pointer_at(&mut ui, Point::new(20.0, 40.0)?, PointerKind::Move);
+    allowed.set(true)?;
+    flush(&mut ui);
+    assert_eq!(ui.paint()?.commands(), resting.commands());
     Ok(())
 }

@@ -12,6 +12,11 @@ pub(crate) enum ValueSource<T> {
     Fixed(T),
     Bound(ReadSignal<T>),
 }
+impl<T: Default> Default for ValueSource<T> {
+    fn default() -> Self {
+        Self::Fixed(T::default())
+    }
+}
 /// Equal fixed values, or the same binding, show the same without reading
 /// anything. A change of kind is never the same, even when the shown value is
 /// equal.

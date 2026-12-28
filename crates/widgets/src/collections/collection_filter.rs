@@ -843,10 +843,7 @@ impl Component for FilterField {
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        if cx.is_empty() {
-            return Ok(SizeLimits::default());
-        }
-        cx.limits(0)
+        crate::shared::support::only_child_limits(cx)
     }
     fn measure(
         &self,

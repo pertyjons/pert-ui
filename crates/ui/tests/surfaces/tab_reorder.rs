@@ -405,3 +405,26 @@ fn another_strips_tab_is_not_taken() {
     );
     assert!(edits.borrow().is_empty());
 }
+
+#[test]
+fn a_press_on_a_tab_replaced_under_its_key_moves_nothing() {
+    let mut stage = stage(&["a", "b", "c"], 800.0, false);
+    let titles = stage.titles();
+    let from = titles[0].x() + 2.0;
+    stage.press(from, centre_y());
+    let keep = |keys: &[&str]| keys.iter().map(|key| tab(key)).collect();
+    stage
+        .ui
+        .reconcile_children(&stage.tabs, keep(&["b", "c"]))
+        .unwrap();
+    stage.ui.flush(stage.ui.now()).unwrap();
+    stage
+        .ui
+        .reconcile_children(&stage.tabs, keep(&["a", "b", "c"]))
+        .unwrap();
+    stage.ui.flush(stage.ui.now()).unwrap();
+    stage.pointer(from + 30.0, centre_y(), PointerKind::Move);
+    assert!(!stage.ui.drag_active(), "another view has the key now");
+    stage.release(from + 30.0, centre_y());
+    assert_eq!(stage.edits(), [""; 0]);
+}

@@ -13,6 +13,7 @@ use super::{
 };
 use crate::shared::access::{Access, Mode};
 use crate::shared::adopt::{adopt, adopt_source};
+use crate::shared::ended::Ended;
 use crate::shared::keys::completes;
 use crate::shared::scrollbar;
 use crate::shared::support::invalidation;
@@ -176,7 +177,7 @@ pub(super) struct Editor<M = ()> {
     pub(super) reveal: Cell<bool>,
     pub(super) bar_drag: Option<crate::ScrollbarGrab>,
     /// A drag ended outside an event, whose pointer the next update releases.
-    pub(super) ended: bool,
+    pub(super) ended: Ended,
     /// The pointer rests over the scrollbar, presented as draggable.
     pub(super) bar_hover: bool,
     pub(super) hovered: bool,
@@ -282,7 +283,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             scroll: Cell::new([0.0; 2]),
             reveal: Cell::new(true),
             bar_drag: None,
-            ended: false,
+            ended: Ended::default(),
             bar_hover: false,
             hovered: false,
             preedit: None,
@@ -908,17 +909,13 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// [`RuntimeError::ForeignRuntime`].
     pub(super) fn read_access(&mut self, cx: &mut UpdateContext) -> Result<Revoked, RuntimeError> {
         // Before the read that can fail.
-        if std::mem::take(&mut self.ended) {
-            cx.cancel_input();
-        }
+        self.ended.release(cx);
         let (read, revoked) = self.change_access(|access| access.reread(cx));
         read?;
-        if revoked.disabled || revoked.edits {
-            // A held gesture, such as a selection drag, ends with the
-            // permission that allowed it.
-            self.ended = false;
-            cx.cancel_input();
-        }
+        // A held gesture, such as a selection drag, ends with the permission
+        // that allowed it.
+        self.ended.note(revoked.disabled || revoked.edits);
+        self.ended.release(cx);
         self.revoked |= revoked.disabled;
         Ok(revoked)
     }

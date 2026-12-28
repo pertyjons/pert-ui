@@ -255,11 +255,7 @@ impl Component for Popover {
         measure_anchor(cx, a)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        if cx.is_empty() {
-            Ok(SizeLimits::default())
-        } else {
-            cx.limits(0)
-        }
+        crate::shared::support::only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         arrange_surface(cx, s)
@@ -442,11 +438,7 @@ impl Component for Tooltip {
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         // The wrapper is its anchor's size, so it keeps the anchor's limits.
-        if cx.is_empty() {
-            Ok(SizeLimits::default())
-        } else {
-            cx.limits(0)
-        }
+        crate::shared::support::only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         if cx.len() > 2 {

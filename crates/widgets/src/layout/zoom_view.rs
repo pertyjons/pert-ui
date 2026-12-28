@@ -1,6 +1,10 @@
 //! A pannable, zoomable surface of freely placed components.
-use crate::shared::adopt::SameSource;
-use crate::shared::support::rect;
+use crate::shared::adopt::{SameSource, adopt};
+use crate::shared::axis::Axis;
+use crate::shared::ended::Ended;
+use crate::shared::keys::steps_with;
+use crate::shared::scrollbar::reveal_deltas;
+use crate::shared::support::{invalidation, rect};
 use crate::*;
 use std::{cell::Cell, collections::BTreeMap, rc::Rc};
 
@@ -193,6 +197,12 @@ impl ZoomController {
     }
 }
 
+impl SameSource for ZoomController {
+    fn is_same(&self, other: &Self) -> bool {
+        self.view.is_same(&other.view)
+    }
+}
+
 impl core::fmt::Debug for ZoomController {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ZoomController").finish_non_exhaustive()
@@ -328,9 +338,7 @@ pub struct ZoomView {
     viewport: Cell<Size>,
     content: Cell<Option<[f64; 4]>>,
     pan: Option<Pan>,
-    /// A pan ended by a controller replacement, whose capture the next
-    /// update releases.
-    retargeted: bool,
+    ended: Ended,
     focused: bool,
 }
 description_debug!(ZoomView);
@@ -358,7 +366,7 @@ impl ZoomView {
             viewport: Cell::new(Size::ZERO),
             content: Cell::new(None),
             pan: None,
-            retargeted: false,
+            ended: Ended::default(),
             focused: false,
         }
     }
@@ -444,27 +452,18 @@ impl ZoomView {
 
 impl Component for ZoomView {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let mut changed = self.origins != next.origins
-            || self.limits != next.limits
-            || self.grid.map(Length::get) != next.grid.map(Length::get);
-        self.origins = next.origins;
-        self.limits = next.limits;
+        let moved = adopt(&mut self.origins, next.origins)
+            | adopt(&mut self.limits, next.limits)
+            | adopt(&mut self.grid, next.grid);
         self.wheel = next.wheel;
-        self.grid = next.grid;
-        let opacity_changed = self.grid_opacity != next.grid_opacity;
-        self.grid_opacity = next.grid_opacity;
-        let same_controller = match (&self.controller, &next.controller) {
-            (Some(mine), Some(theirs)) => mine.view.is_same(&theirs.view),
-            (mine, theirs) => mine.is_none() && theirs.is_none(),
-        };
-        if !same_controller {
+        let paint = adopt(&mut self.grid_opacity, next.grid_opacity);
+        let retargeted = !self.controller.is_same(&next.controller);
+        if retargeted {
             // A new controller's transform is adopted at the next update. A
             // pan belongs to the old controller's transform: it ends here and
             // the update releases its capture, so later motion cannot write
             // an offset computed from the old gesture into the new controller.
-            if self.pan.take().is_some() {
-                self.retargeted = true;
-            }
+            self.ended.note(self.pan.take().is_some());
             // The old controller no longer serves this view, so a fit through
             // it must not use this view's arrangement.
             if let Some(previous) = &self.controller {
@@ -472,11 +471,8 @@ impl Component for ZoomView {
             }
             self.controller = next.controller;
             self.seen = None;
-            changed = true;
         }
-        changed
-            .then_some(Invalidation::Layout)
-            .or_else(|| opacity_changed.then_some(Invalidation::Paint))
+        invalidation(moved || retargeted, paint)
     }
     fn workspace_state(&self) -> Result<Option<ViewState>, WorkspaceError> {
         let offset = self.view.offset();
@@ -536,16 +532,13 @@ impl Component for ZoomView {
         }
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if std::mem::take(&mut self.retargeted) {
-            cx.cancel_input();
-        }
+        self.ended.release(cx);
         self.focused = cx.focused();
         if let Some(controller) = &self.controller {
             let view = cx.read(&controller.view)?;
             if self.seen != Some(view) {
-                if self.pan.take().is_some() {
-                    cx.cancel_input();
-                }
+                self.ended.note(self.pan.take().is_some());
+                self.ended.release(cx);
                 self.seen = Some(view);
                 self.view = view;
             }
@@ -673,7 +666,7 @@ impl Component for ZoomView {
         // a key a focused item ignores does not move the canvas, and a chord
         // with a modifier stays free for application commands.
         let modifiers = cx.modifiers();
-        if !cx.focused() || modifiers.control || modifiers.alt || modifiers.super_key {
+        if !cx.focused() || !steps_with(modifiers) {
             return Ok(InputOutcome::Ignored);
         }
         let center = self.center();
@@ -699,13 +692,9 @@ impl Component for ZoomView {
         Ok(InputOutcome::Handled)
     }
     fn reveal(&mut self, cx: &mut EventContext, rect: Rect) -> Result<bool, RuntimeError> {
-        // Compared in local pixels, where the offset is measured.
-        let (Some(size), Some(rect)) = (cx.size(), cx.to_local_rect(rect)) else {
+        let Some((dx, dy)) = reveal_deltas(cx, rect) else {
             return Ok(false);
         };
-        let [rx, ry, rw, rh] = rect.values();
-        let dx = crate::shared::scrollbar::reveal_delta(0.0, size.width(), rx, rw);
-        let dy = crate::shared::scrollbar::reveal_delta(0.0, size.height(), ry, rh);
         if dx == 0.0 && dy == 0.0 {
             return Ok(false);
         }
@@ -713,29 +702,10 @@ impl Component for ZoomView {
         self.pan_by(cx, -dx, -dy)?;
         Ok(self.view != before)
     }
-    fn focus_gained(&mut self, cx: &mut EventContext) {
-        self.focused = true;
-        cx.invalidate(Invalidation::Paint);
-    }
-    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        self.input_reset();
-        cx.invalidate(Invalidation::Paint);
-        Ok(())
-    }
-    fn cancel_input(&mut self, cx: &mut EventContext) {
-        self.input_reset();
-        self.focused = cx.focused();
-        cx.invalidate(Invalidation::Paint);
-    }
     fn input_reset(&mut self) {
         // A pan ends where it is, as a scrollbar drag does; nothing is restored.
         self.pan = None;
         self.focused = false;
-    }
-    fn visibility_changed(&mut self, visible: bool) {
-        if !visible {
-            self.focused = false;
-        }
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let (Some(spacing), size) = (self.grid, painter.size()) else {
@@ -763,66 +733,35 @@ impl Component for ZoomView {
         let line = painter
             .color(ColorRole::Outline)
             .scale_alpha(self.grid_opacity.get())?;
-        let [vx, vy, vw, vh] = visible.values().map(f64::from);
         let thickness = f64::from(width);
-        fn draw_axis(
-            origin: f64,
-            start: f64,
-            span: f64,
-            step: f64,
-            thickness: f64,
-            mut emit: impl FnMut(f32) -> Result<(), DrawError>,
-        ) -> Result<(), DrawError> {
-            let end = start + span;
-            let k_start = ((start - thickness - origin) / step).ceil();
-            let k_end = ((end - origin) / step).ceil();
-            if !k_start.is_finite() || !k_end.is_finite() {
-                return Ok(());
-            }
-            let mut k = k_start;
-            while k < k_end {
-                let pos = origin + k * step;
-                let pos_f32 = pos as f32;
-                if pos_f32.is_finite() && pos + thickness > start && pos < end {
-                    emit(pos_f32)?;
+        for axis in [Axis::Horizontal, Axis::Vertical] {
+            let origin = f64::from(axis.coordinate(self.view.offset()));
+            let (start, extent) = axis.span(visible);
+            let across = axis.other().span(visible);
+            let (start, end) = (f64::from(start), f64::from(start) + f64::from(extent));
+            let mut line_index = ((start - thickness - origin) / step).ceil();
+            let last = ((end - origin) / step).ceil();
+            while line_index < last {
+                let position = origin + line_index * step;
+                if position + thickness > start && position < end {
+                    let place = position as f32;
+                    painter.fill_rect(axis.rect((place, across.0), (width, across.1))?, line);
                 }
-                let next = k + 1.0;
-                if next == k {
+                // Far out, one step is less than the index can hold.
+                let next = line_index + 1.0;
+                if next == line_index {
                     break;
                 }
-                k = next;
+                line_index = next;
             }
-            Ok(())
         }
-        draw_axis(
-            f64::from(self.view.offset().x()),
-            vx,
-            vw,
-            step,
-            thickness,
-            |x| {
-                painter.fill_rect(Rect::new(x, visible.y(), width, visible.height())?, line);
-                Ok(())
-            },
-        )?;
-        draw_axis(
-            f64::from(self.view.offset().y()),
-            vy,
-            vh,
-            step,
-            thickness,
-            |y| {
-                painter.fill_rect(Rect::new(visible.x(), y, visible.width(), width)?, line);
-                Ok(())
-            },
-        )?;
         Ok(())
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let (true, size) = (self.focused, painter.size()) else {
-            return Ok(());
-        };
-        painter.focus_ring(Rect::from_size(size), Shape::RECTANGLE)
+        if self.focused {
+            painter.focus_ring(Rect::from_size(painter.size()), Shape::RECTANGLE)?;
+        }
+        Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();

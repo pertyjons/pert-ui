@@ -34,10 +34,16 @@ Look there before writing a condition another control already has:
   and binding. `bound`: a value edited through a binding, with its access and
   press.
 - `press`: a pointer or key press, how it ends and how its events are answered.
+  `ended`: a gesture that ends where its pointer cannot be released.
 - `adopt`: taking over the fields and sources of a new description.
   `support::invalidation` turns what changed into the invalidation to return.
 - `caption`, `name`, `value_source`: text, names and values that are fixed or
   bound.
+- `axis`, `shares`, `divider`: layout along one direction, space distributed by
+  weight, and the lines that resize it.
+- `keys`: what a key means to a value, a list, a host's edit.
+- `labeled`: children presented by their labels. `change_queue`,
+  `geometry_report`: changes reported once layout has settled.
 - `chrome`: frames, shapes, a line of text in its area, and the color roles of
   a mode.
 

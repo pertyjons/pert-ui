@@ -50,7 +50,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// and the drags in progress.
     pub(crate) fn lock_edits(&mut self) {
         self.cancel_composition();
-        self.ended |= self.dragging || self.bar_drag.is_some();
+        self.ended.note(self.dragging || self.bar_drag.is_some());
         self.dragging = false;
         self.bar_drag = None;
     }
@@ -64,7 +64,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         self.cancel_composition();
         self.dragging = false;
         self.bar_drag = None;
-        self.ended = false;
+        self.ended.reset();
         self.bar_hover = false;
         self.hovered = false;
         self.reveal_button.reset();
