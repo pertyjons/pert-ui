@@ -57,14 +57,22 @@ fn with_transport<T: Send + 'static>(
     });
     let client = host.client();
     let thread = std::thread::spawn(move || {
-        let result = transport(&client);
-        client.request_close()?;
-        result
+        // Also when the transport panics, or the interface would run for ever.
+        let _close = CloseOnDrop(client.clone());
+        transport(&client)
     });
     run_headless(&mut ui)?;
     drop(host);
     ui.shutdown();
     thread.join().map_err(|_| "the transport panicked")?
+}
+
+struct CloseOnDrop(ToolClient);
+impl Drop for CloseOnDrop {
+    fn drop(&mut self) {
+        // It may have closed already.
+        let _ = self.0.request_close();
+    }
 }
 
 fn options() -> ToolOptions {
@@ -265,7 +273,14 @@ fn grants_limit_what_a_session_sees() -> Checked {
     with_transport(options(), |client| {
         let session = client.open_session(ToolGrants::new())?;
         let names: Vec<_> = session.tools().iter().map(|tool| tool.name).collect();
-        assert_eq!(names, ["ui_info", "ui_inspect", "ui_check"]);
+        let reading = [
+            "ui_info",
+            "ui_inspect",
+            "ui_check",
+            "ui_hit_test",
+            "ui_wait",
+        ];
+        assert_eq!(names, reading);
         let refused = read(&session, "ui_capture", Value::Null);
         assert_eq!(refused, Err(ToolError::UnknownTool));
         Ok(())
