@@ -129,17 +129,11 @@ impl Runtime {
         if self.active_application_modals().next().is_some() {
             return ModalScope::Application;
         }
-        [
-            ModalScope::Application,
-            ModalScope::Window,
-            ModalScope::View,
-        ]
-        .into_iter()
-        .find(|widest| {
-            let mut open = self.open_modals(&self.window.surfaces);
-            open.any(|(_, scope)| scope == *widest)
-        })
-        .unwrap_or_default()
+        // `ModalScope` declares its scopes from the narrowest to the widest.
+        self.open_modals(&self.window.surfaces)
+            .map(|(_, scope)| scope)
+            .max_by_key(|scope| *scope as u8)
+            .unwrap_or_default()
     }
     /// The modal of `window` that blocks pointer transitions at `point`: any
     /// for window and application modals, and for view modals one whose owner
@@ -152,11 +146,17 @@ impl Runtime {
         if let Some(root) = self.active_application_modals().next() {
             return Some((root, ModalScope::Application));
         }
-        let open = || self.open_modals(&window.surfaces);
-        open()
-            .find(|(_, scope)| *scope != ModalScope::View)
-            .or_else(|| open().find(|(surface, _)| self.shows_at(surface.owner, point)))
-            .map(|(surface, scope)| (surface.root, scope))
+        let mut view = None;
+        for (surface, scope) in self.open_modals(&window.surfaces) {
+            let found = Some((surface.root, scope));
+            if scope != ModalScope::View {
+                return found;
+            }
+            if view.is_none() && self.shows_at(surface.owner, point) {
+                view = found;
+            }
+        }
+        view
     }
     /// Whether the last layout of its window left `serial` visible at `point`.
     pub(in crate::runtime) fn shows_at(&self, serial: u64, point: Point) -> bool {

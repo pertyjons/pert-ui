@@ -210,3 +210,14 @@ fn a_cancelled_or_dragged_release_does_not_swallow_the_next_one() {
         .unwrap();
     assert!(ui.window.dismissed_buttons.is_empty());
 }
+#[test]
+fn a_focus_search_asks_no_component_after_the_one_it_takes() {
+    let (ui, root, opener, _, _) = fixture(SurfaceKind::ContextMenu);
+    let asked = std::cell::RefCell::new(Vec::new());
+    let found = ui.focus_target_in(root.0.serial, |id| {
+        asked.borrow_mut().push(id);
+        id != root.0.serial
+    });
+    assert_eq!(found, Some(opener.0.serial));
+    assert_eq!(asked.take(), [root.0.serial, opener.0.serial]);
+}

@@ -107,9 +107,9 @@ impl WorkspaceValue {
     /// Creates a map of scalars.
     ///
     /// # Errors
-    /// Rejects a nested map, an invalid or repeated map key and any invalid
-    /// scalar. A repeated key is [`WorkspaceError::DuplicateKey`], never a
-    /// silent choice between the two values.
+    /// Rejects a nested map and an invalid or repeated map key. A repeated key
+    /// is [`WorkspaceError::DuplicateKey`], never a silent choice between the
+    /// two values.
     pub fn map(entries: impl IntoIterator<Item = (String, Self)>) -> Result<Self, WorkspaceError> {
         let mut values = BTreeMap::new();
         for (key, value) in entries {
@@ -223,11 +223,7 @@ impl ViewState {
     ///
     /// # Errors
     /// Returns [`WorkspaceError::InvalidName`] for a name outside the rule of
-    /// kinds, and for a value that fails its constructor's checks the error that
-    /// constructor returns: [`WorkspaceError::NotFinite`],
-    /// [`WorkspaceError::TextTooLong`], [`WorkspaceError::ControlCharacter`],
-    /// [`WorkspaceError::InvalidName`] for an empty map key or
-    /// [`WorkspaceError::NestedMap`].
+    /// kinds. The value was checked when it was made.
     pub fn with(
         mut self,
         name: impl Into<String>,
@@ -503,9 +499,8 @@ impl Workspace {
     /// # Errors
     /// Returns [`WorkspaceError::TooManyEntries`] for more than
     /// [`Self::MAX_ENTRIES`] entries, [`WorkspaceError::DuplicatePath`] for two
-    /// entries at one path, the error of an invalid value as
-    /// [`ViewState::with`] names them, and [`WorkspaceError::TooLarge`] for an
-    /// encoding longer than [`Self::MAX_DOCUMENT_BYTES`]. A duplicate path
+    /// entries at one path and [`WorkspaceError::TooLarge`] for an encoding
+    /// longer than [`Self::MAX_DOCUMENT_BYTES`]. A duplicate path
     /// means two components would be addressed identically, which is a
     /// container declaring its slots incorrectly rather than something to
     /// resolve by dropping one of them.

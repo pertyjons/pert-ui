@@ -62,7 +62,7 @@ impl<M> Unchecked<M> {
     }
 }
 
-/// A value in a map. A map in it is refused without reading what it holds.
+/// A value in a map. A map in it is refused, and what it holds is skipped.
 struct Scalar(WorkspaceValue);
 impl<'de> Deserialize<'de> for Scalar {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {

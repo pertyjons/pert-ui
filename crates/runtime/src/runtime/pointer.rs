@@ -192,22 +192,23 @@ impl Runtime {
         // Diff against the exact set of serials last marked hovered, so hiding,
         // unmounting or reparenting a hovered leaf still clears surviving
         // former ancestors.
-        let mut changes = std::mem::replace(&mut self.window.hover_within, path.clone());
-        changes.retain(|serial| !path.contains(serial));
-        let left = changes.into_iter().map(|serial| (serial, false));
-        let mut changes: Vec<_> = left
-            .chain(path.into_iter().map(|serial| (serial, true)))
-            .collect();
-        changes.retain(|(serial, hovered)| {
-            let Some(entry) = self.entries.get(serial) else {
-                return false;
-            };
-            let changed = entry.node.hover_within.replace(*hovered) != *hovered;
-            if changed && entry.node.reads.update.hover.get() {
-                entry.node.invalidate(Invalidation::Paint);
-            }
-            changed
-        });
+        let left = std::mem::replace(&mut self.window.hover_within, path.clone());
+        let left = left.into_iter().filter(|serial| !path.contains(serial));
+        let changes = left
+            .map(|serial| (serial, false))
+            .chain(path.iter().map(|serial| (*serial, true)))
+            .filter(|(serial, hovered)| {
+                let Some(entry) = self.entries.get(serial) else {
+                    return false;
+                };
+                let changed = entry.node.hover_within.replace(*hovered) != *hovered;
+                if changed && entry.node.reads.update.hover.get() {
+                    entry.node.invalidate(Invalidation::Paint);
+                }
+                changed
+            });
+        // Every mark is set before a component hears of its own.
+        let changes: Vec<_> = changes.collect();
         for (serial, hovered) in changes {
             if let Some(entry) = self.entries.get_mut(&serial) {
                 entry

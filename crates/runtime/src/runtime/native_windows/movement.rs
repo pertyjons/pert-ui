@@ -59,7 +59,7 @@ impl PreparedDetach {
 }
 
 impl Runtime {
-    /// The components that `view` presents, itself first.
+    /// The components inside `view`, itself included.
     fn subtree_of(&self, view: &WidgetId) -> BTreeSet<u64> {
         let serials = self.entries.keys().copied();
         serials

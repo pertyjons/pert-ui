@@ -303,8 +303,11 @@ impl Runtime {
     /// Borrows `window`'s retained data without selecting it.
     pub(super) fn window_data(&self, window: &NativeWindowId) -> Result<&WindowData, RuntimeError> {
         self.shared.check_window(window)?;
-        self.windows()
-            .find(|data| Rc::ptr_eq(&data.shared, &window.0))
+        if *window == self.current_window() {
+            return Ok(&self.window);
+        }
+        self.parked_windows
+            .get(&window.0.serial)
             .ok_or(RuntimeError::Unmounted)
     }
     // Documented on `crate::host::HostIntegration::set_window_visible`.

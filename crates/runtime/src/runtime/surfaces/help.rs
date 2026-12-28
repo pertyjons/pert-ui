@@ -193,6 +193,10 @@ impl HelpSides {
         self.taken.borrow_mut().remove(&help);
         self.rechosen.borrow_mut().insert(help);
     }
+    pub(in crate::runtime) fn forget(&self, help: u64) {
+        self.taken.borrow_mut().remove(&help);
+        self.rechosen.borrow_mut().remove(&help);
+    }
     /// Forgets the sides of other help than `keep` admits.
     pub(in crate::runtime) fn retain(&self, keep: impl Fn(u64) -> bool) {
         self.taken.borrow_mut().retain(|help, _| keep(*help));

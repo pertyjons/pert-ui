@@ -413,18 +413,30 @@ impl Runtime {
     }
     /// The first `eligible` component inside `ancestor`, in paint order. One that
     /// scrolls its content comes after the content.
-    fn focus_target_in(&self, ancestor: u64, eligible: impl Fn(u64) -> bool) -> Option<u64> {
-        let mut inside = self.paint_order();
-        inside.retain(|id| self.descendant(*id, ancestor) && eligible(*id));
-        let content = |id: &&u64| !self.entries[*id].component.can_reveal();
-        inside.iter().find(content).or(inside.first()).copied()
+    pub(super) fn focus_target_in(
+        &self,
+        ancestor: u64,
+        eligible: impl Fn(u64) -> bool,
+    ) -> Option<u64> {
+        let mut scroller = None;
+        for id in self.paint_order() {
+            if !self.descendant(id, ancestor) || !eligible(id) {
+                continue;
+            }
+            if !self.entries[&id].component.can_reveal() {
+                return Some(id);
+            }
+            scroller.get_or_insert(id);
+        }
+        scroller
     }
     fn takes_surface_focus(&self, serial: u64) -> bool {
         self.entries.get(&serial).is_some_and(|entry| {
             entry.node.visible.get()
                 && entry.node.in_window(&self.window.shared)
+                && !self.tooltip_node(serial)
                 && entry.component.focusable()
                 && entry.node.has_area()
-        }) && !self.tooltip_node(serial)
+        })
     }
 }
