@@ -38,7 +38,8 @@ Look there before writing a condition another control already has:
   `thumb_drag`: the scroll bars' thumbs. `drag_scroll`: scrolling while a drag
   rests near an edge.
 - `adopt`: taking over the fields and sources of a new description.
-  `support::invalidation` turns what changed into the invalidation to return.
+  `support::invalidation` turns what changed into the invalidation to return;
+  `support::child_index` finds a child by its key.
 - `caption`, `name`, `value_source`: text, names and values that are fixed or
   bound.
 - `axis`, `shares`, `divider`: layout along one direction, space distributed by

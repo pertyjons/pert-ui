@@ -2,8 +2,8 @@
 
 use crate::shared::{axis::Axis, chrome::control_shape, keys::plain_or_shift};
 use crate::{
-    Color, DrawError, GeometryError, KeyCode, KeyEvent, KeyTransition, KeyboardState, MetricRole,
-    Painter, Rect,
+    Color, ColorRole, DrawError, GeometryError, KeyCode, KeyEvent, KeyTransition, KeyboardState,
+    MetricRole, Painter, Rect,
 };
 use std::collections::BTreeSet;
 
@@ -76,6 +76,25 @@ impl ResizeKeys {
                     (false, false) => 8.0,
                 },
         )
+    }
+}
+
+/// The color of a divider's line, which at `rest` has one of its own. Its keys
+/// take focus, so the focus color covers a resize with them.
+pub(crate) fn divider_role(
+    focused: bool,
+    resizing: bool,
+    hovered: bool,
+    rest: ColorRole,
+) -> ColorRole {
+    if focused {
+        ColorRole::FocusRing
+    } else if resizing {
+        ColorRole::Primary
+    } else if hovered {
+        ColorRole::ResizeHandleHover
+    } else {
+        rest
     }
 }
 

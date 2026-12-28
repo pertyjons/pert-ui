@@ -9,10 +9,9 @@ mod panel;
 mod stripe;
 mod workspace;
 
-use crate::*;
+use crate::{shared::axis::Axis, *};
 pub use controller::ToolWindowController;
 pub use layout::ToolWindowLayout;
-use layout::{FLOAT_MINIMUM_HEIGHT, FLOAT_MINIMUM_WIDTH, FLOAT_REACHABLE};
 use model::{Capability, Window};
 
 /// An edge of a [`ToolWindowLayout`]. Left and right panels span the inner
@@ -43,6 +42,19 @@ impl ToolEdge {
     /// Whether the edge's stripe and panels run vertically.
     const fn vertical(self) -> bool {
         matches!(self, Self::Left | Self::Right)
+    }
+    /// The direction across the edge, which its panels are resized in. Its
+    /// stripe and its two groups run along the other one.
+    const fn axis(self) -> Axis {
+        if self.vertical() {
+            Axis::Horizontal
+        } else {
+            Axis::Vertical
+        }
+    }
+    /// Whether the edge is where its [axis](Self::axis) starts.
+    const fn leads(self) -> bool {
+        matches!(self, Self::Left | Self::Top)
     }
     /// The edge named `name` in a workspace document.
     fn from_name(name: &str) -> Option<Self> {
@@ -474,10 +486,12 @@ impl ToolWindow {
                 placed: false,
                 mode_chosen: false,
                 focus_entered: false,
-                described_edge: ToolEdge::Left,
-                described_group: StripeGroup::Start,
-                described_overlay: false,
-                described_mode: ToolWindowMode::Docked,
+                described: model::Arrangement {
+                    edge: ToolEdge::Left,
+                    group: StripeGroup::Start,
+                    overlay: false,
+                    mode: ToolWindowMode::Docked,
+                },
                 described_index: 0,
             },
             content,

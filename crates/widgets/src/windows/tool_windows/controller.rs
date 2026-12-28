@@ -1,6 +1,7 @@
 //! The application's handle on a mounted tool window layout.
-use super::model::{self, Link, Model};
+use super::model::{self, Link, Model, Window};
 use super::*;
+use crate::shared::adopt::adopt;
 use crate::*;
 use std::{
     cell::RefCell,
@@ -153,12 +154,9 @@ impl ToolWindowController {
             .ok_or(RuntimeError::Unmounted)
     }
     fn set(&self, key: &str, expanded: Option<bool>) -> Result<bool, RuntimeError> {
-        self.change(|model| {
-            let current = model
-                .window(key)
-                .map(|window| window.expanded)
-                .ok_or_else(|| LayoutError::UnknownKey(key.to_owned()))?;
-            Ok(model.set_expanded(key, expanded.unwrap_or(!current), ChangeOrigin::Application))
+        self.change_window(key, |model, window| {
+            let expanded = expanded.unwrap_or(!model.is_expanded(window));
+            model.set_expanded(window, expanded, ChangeOrigin::Application)
         })
     }
     /// Applies `change` to the model and, when it changed something, marks
@@ -170,13 +168,28 @@ impl ToolWindowController {
         &self,
         change: impl FnOnce(&mut Model) -> Result<bool, RuntimeError>,
     ) -> Result<bool, RuntimeError> {
+        model::change(&self.model()?, change)
+    }
+    /// Changes the tool window an application names.
+    fn change_window(
+        &self,
+        key: &str,
+        change: impl FnOnce(&mut Model, &str) -> bool,
+    ) -> Result<bool, RuntimeError> {
+        self.change(|model| {
+            model.known(key)?;
+            Ok(change(model, key))
+        })
+    }
+    /// Reads the tool window an application names.
+    fn read<T>(
+        &self,
+        key: &str,
+        read: impl FnOnce(&Model, &Window) -> T,
+    ) -> Result<T, RuntimeError> {
         let model = self.model()?;
-        model::check_writable(&model)?;
-        let changed = change(&mut model.borrow_mut())?;
-        if changed {
-            model::touch(&model)?;
-        }
-        Ok(changed)
+        let model = model.borrow();
+        Ok(read(&model, model.known(key)?))
     }
     /// Expands a tool window, collapsing the one expanded in its edge group.
     /// Returns whether anything changed.
@@ -216,12 +229,7 @@ impl ToolWindowController {
     /// controller and [`RuntimeError::Layout`] with [`LayoutError::UnknownKey`]
     /// for a key the layout does not have.
     pub fn is_expanded(&self, key: &str) -> Result<bool, RuntimeError> {
-        let model = self.model()?;
-        let model = model.borrow();
-        model
-            .window(key)
-            .map(|window| window.expanded)
-            .ok_or_else(|| LayoutError::UnknownKey(key.to_owned()).into())
+        self.read(key, |_, window| window.expanded)
     }
     /// Moves a tool window to the end of `group` on `edge`. An expanded tool
     /// window stays expanded and collapses the one expanded in its new
@@ -238,12 +246,8 @@ impl ToolWindowController {
         group: StripeGroup,
     ) -> Result<bool, RuntimeError> {
         self.change(|model| {
-            if model.window(key).is_none() {
-                return Err(LayoutError::UnknownKey(key.to_owned()).into());
-            }
-            if *model.edges.get(edge) == EdgeMode::None {
-                return Err(LayoutError::UnavailableEdge.into());
-            }
+            model.known(key)?;
+            holds_panels(model, edge)?;
             Ok(model.move_window(key, edge, group, None, ChangeOrigin::Application))
         })
     }
@@ -255,10 +259,7 @@ impl ToolWindowController {
     /// As [`Self::expand`].
     pub fn reorder(&self, key: &str, position: usize) -> Result<bool, RuntimeError> {
         self.change(|model| {
-            let (edge, group) = model
-                .window(key)
-                .map(|window| (window.edge, window.group))
-                .ok_or_else(|| LayoutError::UnknownKey(key.to_owned()))?;
+            let Window { edge, group, .. } = *model.known(key)?;
             Ok(model.move_window(key, edge, group, Some(position), ChangeOrigin::Application))
         })
     }
@@ -270,11 +271,8 @@ impl ToolWindowController {
     /// # Errors
     /// As [`Self::expand`].
     pub fn set_mode(&self, key: &str, mode: ToolWindowMode) -> Result<bool, RuntimeError> {
-        self.change(|model| {
-            if model.window(key).is_none() {
-                return Err(LayoutError::UnknownKey(key.to_owned()).into());
-            }
-            Ok(model.set_mode(key, mode, ChangeOrigin::Application))
+        self.change_window(key, |model, key| {
+            model.set_mode(key, mode, ChangeOrigin::Application)
         })
     }
     /// Where a tool window is presented when expanded.
@@ -282,12 +280,7 @@ impl ToolWindowController {
     /// # Errors
     /// As [`Self::is_expanded`].
     pub fn mode(&self, key: &str) -> Result<ToolWindowMode, RuntimeError> {
-        let model = self.model()?;
-        let model = model.borrow();
-        model
-            .window(key)
-            .map(|window| window.mode)
-            .ok_or_else(|| LayoutError::UnknownKey(key.to_owned()).into())
+        self.read(key, |_, window| window.mode)
     }
     /// Switches a tool window between docked (false) and overlay (true).
     /// Returns whether anything changed.
@@ -295,11 +288,8 @@ impl ToolWindowController {
     /// # Errors
     /// As [`Self::expand`].
     pub fn set_overlay(&self, key: &str, overlay: bool) -> Result<bool, RuntimeError> {
-        self.change(|model| {
-            if model.window(key).is_none() {
-                return Err(LayoutError::UnknownKey(key.to_owned()).into());
-            }
-            Ok(model.set_overlay(key, overlay, ChangeOrigin::Application))
+        self.change_window(key, |model, key| {
+            model.set_overlay(key, overlay, ChangeOrigin::Application)
         })
     }
     /// Where a tool window is: its edge, its stripe group and its position
@@ -308,29 +298,17 @@ impl ToolWindowController {
     /// # Errors
     /// As [`Self::is_expanded`].
     pub fn placement(&self, key: &str) -> Result<(ToolEdge, StripeGroup, usize), RuntimeError> {
-        let model = self.model()?;
-        let model = model.borrow();
-        let window = model
-            .window(key)
-            .ok_or_else(|| LayoutError::UnknownKey(key.to_owned()))?;
-        let position = model
-            .group_keys(window.edge, window.group)
-            .iter()
-            .position(|other| other == key)
-            .unwrap_or(0);
-        Ok((window.edge, window.group, position))
+        self.read(key, |model, window| {
+            let (position, _) = model.place_in_group(window);
+            (window.edge, window.group, position)
+        })
     }
     /// Whether a tool window is in overlay mode.
     ///
     /// # Errors
     /// As [`Self::is_expanded`].
     pub fn is_overlay(&self, key: &str) -> Result<bool, RuntimeError> {
-        let model = self.model()?;
-        let model = model.borrow();
-        model
-            .window(key)
-            .map(|window| window.overlay)
-            .ok_or_else(|| LayoutError::UnknownKey(key.to_owned()).into())
+        self.read(key, |_, window| window.overlay)
     }
     /// Sets the extent of a tool window's docked or overlay panel across
     /// its edge, in logical pixels, as dragging its divider does; the layout
@@ -361,13 +339,10 @@ impl ToolWindowController {
         self.write_extent(key, None)
     }
     fn write_extent(&self, key: &str, extent: Option<f32>) -> Result<bool, RuntimeError> {
-        self.change(|model| {
-            if model.window(key).is_none() {
-                return Err(LayoutError::UnknownKey(key.to_owned()).into());
-            }
+        self.change_window(key, |model, key| {
             let peers = model.extent_peers(key);
             let held = model.end_resize_of(key);
-            Ok(model.write_extents(&peers, extent, held) || held)
+            model.write_extents(&peers, extent, held) || held
         })
     }
     /// The extent the user, the application or a restore chose for a tool
@@ -378,16 +353,8 @@ impl ToolWindowController {
     /// # Errors
     /// As [`Self::is_expanded`].
     pub fn extent(&self, key: &str) -> Result<Option<Length>, RuntimeError> {
-        let model = self.model()?;
-        let model = model.borrow();
-        let window = model
-            .window(key)
-            .ok_or_else(|| LayoutError::UnknownKey(key.to_owned()))?;
-        Ok(window
-            .preview_extent
-            .or(window.extent)
-            .map(Length::new)
-            .transpose()?)
+        let extent = self.read(key, |_, window| window.preview_extent.or(window.extent))?;
+        Ok(extent.map(Length::new).transpose()?)
     }
     /// Sets a tool window's floating frame, in the layout's logical
     /// coordinates, whatever its mode: the frame applies while it floats.
@@ -419,12 +386,7 @@ impl ToolWindowController {
         self.write_floating(key, None)
     }
     fn write_floating(&self, key: &str, frame: Option<Rect>) -> Result<bool, RuntimeError> {
-        self.change(|model| {
-            if model.window(key).is_none() {
-                return Err(LayoutError::UnknownKey(key.to_owned()).into());
-            }
-            Ok(model.write_floating(key, frame))
-        })
+        self.change_window(key, |model, key| model.write_floating(key, frame))
     }
     /// The floating frame the user, the application or a restore chose for
     /// a tool window, as it was set; `None` while the default frame
@@ -435,12 +397,7 @@ impl ToolWindowController {
     /// # Errors
     /// As [`Self::is_expanded`].
     pub fn floating_frame(&self, key: &str) -> Result<Option<Rect>, RuntimeError> {
-        let model = self.model()?;
-        let model = model.borrow();
-        model
-            .window(key)
-            .map(|window| window.preview_floating.or(window.floating))
-            .ok_or_else(|| LayoutError::UnknownKey(key.to_owned()).into())
+        self.read(key, |_, window| window.wanted_frame())
     }
     /// Sets the share of `edge` its start group's panel takes while both
     /// groups are expanded there, as moving the divider between them does;
@@ -480,9 +437,7 @@ impl ToolWindowController {
         share: Option<NormalizedValue>,
     ) -> Result<bool, RuntimeError> {
         self.change(|model| {
-            if *model.edges.get(edge) == EdgeMode::None {
-                return Err(LayoutError::UnavailableEdge.into());
-            }
+            holds_panels(model, edge)?;
             Ok(model.write_split(edge, share))
         })
     }
@@ -499,10 +454,8 @@ impl ToolWindowController {
     pub fn group_split(&self, edge: ToolEdge) -> Result<Option<NormalizedValue>, RuntimeError> {
         let model = self.model()?;
         let model = model.borrow();
-        if *model.edges.get(edge) == EdgeMode::None {
-            return Err(LayoutError::UnavailableEdge.into());
-        }
-        Ok((*model.preview_split.get(edge)).or_else(|| model.split_share(edge)))
+        holds_panels(&model, edge)?;
+        Ok(model.shown_share(edge))
     }
     /// Sets whether stripe buttons show names beside their icons. With
     /// [`ToolWindowLayout::bind_show_names`] it writes that binding. Returns whether
@@ -523,16 +476,13 @@ impl ToolWindowController {
         if let Some(binding) = binding {
             return binding.set_changed(names);
         }
-        {
-            let mut model = model.borrow_mut();
-            if model.names == names {
-                return Ok(false);
+        self.change(|model| {
+            let changed = adopt(&mut model.names, names);
+            if changed {
+                model.request();
             }
-            model.names = names;
-            model.request();
-        }
-        model::touch(&model)?;
-        Ok(true)
+            Ok(changed)
+        })
     }
     /// Whether stripe buttons show names: the value of
     /// [`ToolWindowLayout::bind_show_names`]'s binding when the layout has
@@ -551,4 +501,12 @@ impl ToolWindowController {
             None => Ok(model.borrow().names),
         }
     }
+}
+
+/// Checks that tool windows can be at `edge`.
+fn holds_panels(model: &Model, edge: ToolEdge) -> Result<(), RuntimeError> {
+    if *model.edges.get(edge) == EdgeMode::None {
+        return Err(LayoutError::UnavailableEdge.into());
+    }
+    Ok(())
 }

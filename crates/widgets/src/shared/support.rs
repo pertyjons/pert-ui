@@ -61,6 +61,20 @@ pub(crate) fn leaf(cx: &ArrangeContext<'_>) -> Result<(), RuntimeError> {
     }
 }
 
+/// The position of the child with `key`, for a component whose parts have keys
+/// of their own.
+pub(crate) fn child_index(
+    cx: &MeasureContext<'_>,
+    key: &str,
+) -> Result<Option<usize>, RuntimeError> {
+    for index in 0..cx.len() {
+        if cx.key(index)? == key {
+            return Ok(Some(index));
+        }
+    }
+    Ok(None)
+}
+
 /// The limits of a component that is as large as its only child, if it has one.
 pub(crate) fn only_child_limits(cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
     if cx.is_empty() {

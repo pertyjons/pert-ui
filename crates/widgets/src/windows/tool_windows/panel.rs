@@ -2,8 +2,16 @@
 //! a hide button, and the content below. A floating panel is also its own
 //! frame: its header moves it and its corner grip resizes it.
 use super::ToolWindowMode;
-use super::model::{self, Link, Window};
-use crate::shared::chrome::control_shape;
+use super::layout::floating_limits;
+use super::model::{self, Capability, Link, Window};
+use crate::shared::{
+    adopt::adopt,
+    caption::report_fit,
+    chrome::{LineAlign, paint_line},
+    hover::{rested, set_hovered},
+    support::{Gaps, centered, child_index, invalidation, rect},
+};
+use crate::windows::frame::{self, FrameDrag, FrameKey, FramePart};
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
@@ -25,18 +33,36 @@ struct Header {
     options: bool,
 }
 
-/// A move or resize of a floating panel in progress: the frame it started
-/// from and where the pointer was.
-#[derive(Clone, Copy)]
-struct FloatDrag {
-    frame: Rect,
-    pointer: Point,
-    resize: bool,
+/// One of the controls at the end of the header, as measured.
+struct HeaderControl {
+    key: &'static str,
+    index: usize,
+    size: Size,
+    /// Whether it shows anything: application actions that do not take no gap.
+    spaced: bool,
+}
+
+/// The header's children in the order they lie, whose keys the content may not
+/// use. The hide button is at the end.
+const HEADER_KEYS: [&str; 3] = ["actions", "options", "hide"];
+pub(super) fn header_key(key: &str) -> bool {
+    HEADER_KEYS.contains(&key)
+}
+
+/// The width `controls` take side by side, and the gap before them when any
+/// of them shows.
+fn control_room(controls: &[HeaderControl], gap: f32) -> (f32, f32) {
+    let mut gaps = Gaps::new(gap);
+    let widths = controls
+        .iter()
+        .map(|control| gaps.before(control.spaced) + control.size.width());
+    let any = controls.iter().any(|control| control.spaced);
+    (widths.sum(), if any { gap } else { 0.0 })
 }
 
 pub(super) struct Panel {
     link: Rc<Link>,
-    drag: Option<FloatDrag>,
+    drag: Option<FrameDrag>,
     key: String,
     title: Caption,
     icon: Option<IconSource>,
@@ -47,9 +73,8 @@ pub(super) struct Panel {
     text: RefCell<Option<TextLayout>>,
     /// What the header shows of the title while it shows less of it.
     title_shown: RefCell<Option<String>>,
-    /// What of a floating frame the pointer is over: its corner grip
-    /// (`true`) or its header (`false`), which a press moves it by.
-    hover: Option<bool>,
+    /// What of a floating frame the pointer is over.
+    hover: Option<FramePart>,
 }
 impl Panel {
     /// Builds the panel of `window`. The hide button exists unless the user
@@ -93,8 +118,7 @@ impl Panel {
                 key: window.key.clone(),
                 title: Caption::new(window.title_source.clone()),
                 enabled: toggles.signal()?,
-                strings: None,
-                children: Vec::new(),
+                described: None,
             };
             children.push(Element::new("hide", hide).structural());
         }
@@ -123,24 +147,20 @@ struct HideButton {
     title: Caption,
     enabled: Option<ReadSignal<bool>>,
     /// The table and title the button was last described with.
-    strings: Option<(UiStrings, String)>,
-    children: Vec<Element>,
+    described: Option<(UiStrings, String)>,
 }
 impl Component for HideButton {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         self.title.reconcile(next.title);
         self.enabled = next.enabled;
-        self.strings = None;
+        self.described = None;
         Some(Invalidation::Layout)
-    }
-    fn take_children(&mut self) -> Vec<Element> {
-        std::mem::take(&mut self.children)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let strings = cx.strings()?;
         self.title.update_paint(cx)?;
         let described = (strings, self.title.text().to_owned());
-        if self.strings.as_ref() == Some(&described) {
+        if self.described.as_ref() == Some(&described) {
             return Ok(());
         }
         let name = described.0.format(UiMessage::ToolWindowHide {
@@ -159,23 +179,7 @@ impl Component for HideButton {
             Tooltip::new(Element::new("hide-button", button), help),
         )]);
         cx.request_layout();
-        self.strings = Some(described);
-        Ok(())
-    }
-    fn measure(
-        &self,
-        cx: &MeasureContext<'_>,
-        available: Constraints,
-    ) -> Result<Size, RuntimeError> {
-        if cx.is_empty() {
-            return Ok(Size::ZERO);
-        }
-        cx.measure(0, available)
-    }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            cx.place(0, Rect::new(0.0, 0.0, size.width(), size.height())?)?;
-        }
+        self.described = Some(described);
         Ok(())
     }
 }
@@ -184,23 +188,16 @@ impl Component for HideButton {
 /// and returns focus to the center, since focus is in the panel.
 fn hide(link: &Link, key: &str, cx: &mut EventContext) -> Result<(), RuntimeError> {
     let model = link.model();
-    let permission = model.borrow().toggle_permission(key);
-    if !permission.get()? {
-        return Ok(());
+    let hidden = model::act(
+        &model,
+        |model| model.permission(key, Capability::Toggle),
+        |model| model.set_expanded(key, false, ChangeOrigin::User),
+    )?;
+    let center = hidden.then(|| model.borrow_mut().take_return_focus());
+    match center.flatten() {
+        Some(center) => cx.request_focus_within(&center),
+        None => Ok(()),
     }
-    model::check_writable(&model)?;
-    let center = {
-        let mut model = model.borrow_mut();
-        model.set_expanded(key, false, ChangeOrigin::User);
-        std::mem::take(&mut model.return_focus)
-            .then(|| model.center.clone())
-            .flatten()
-    };
-    if let Some(center) = center {
-        model.borrow_mut().focused_panel = None;
-        cx.request_focus_within(&center)?;
-    }
-    model::touch(&model)
 }
 
 impl Panel {
@@ -219,7 +216,21 @@ impl Panel {
         model
             .window(&self.key)
             .is_some_and(|window| window.mode == ToolWindowMode::Floating)
-            && model.float_permission(&self.key).get().unwrap_or(false)
+            && model
+                .permission(&self.key, Capability::Float)
+                .get()
+                .unwrap_or(false)
+    }
+    /// What a press at `point`, in local coordinates, takes hold of while the
+    /// panel is a floating frame.
+    fn part_at(&self, point: Point) -> Option<FramePart> {
+        let header = self.header.get();
+        if self.grip().is_some_and(|grip| grip.contains(point)) {
+            Some(FramePart::Grip)
+        } else {
+            let bar = rect(0.0, 0.0, header.size.width(), header.height).ok()?;
+            bar.contains(point).then_some(FramePart::Title)
+        }
     }
     /// The corner grip of a floating frame, in local coordinates.
     fn grip(&self) -> Option<Rect> {
@@ -236,56 +247,6 @@ impl Panel {
             side,
         )
         .ok()
-    }
-    /// Sets the committed floating frame (used for immediate keyboard steps).
-    fn set_frame(&self, cx: &mut EventContext, frame: Option<Rect>) -> bool {
-        let model = self.link.model();
-        let changed = match model
-            .borrow_mut()
-            .windows
-            .iter_mut()
-            .find(|window| window.key == self.key)
-        {
-            Some(window) if window.floating != frame => {
-                window.floating = frame;
-                window.preview_floating = None;
-                window.restored_floating = None;
-                true
-            }
-            _ => false,
-        };
-        if changed {
-            cx.invalidate(Invalidation::Layout);
-        }
-        changed
-    }
-    /// Updates the uncommitted floating frame preview during a pointer drag.
-    fn set_preview_frame(&self, cx: &mut EventContext, frame: Option<Rect>) -> bool {
-        let model = self.link.model();
-        let changed = match model
-            .borrow_mut()
-            .windows
-            .iter_mut()
-            .find(|window| window.key == self.key)
-        {
-            Some(window) if window.preview_floating != frame => {
-                window.preview_floating = frame;
-                true
-            }
-            _ => false,
-        };
-        if changed {
-            cx.invalidate(Invalidation::Layout);
-        }
-        changed
-    }
-    /// Reports the committed floating frame of this tool window.
-    fn report_geometry(&self) {
-        self.link.model().borrow_mut().record(
-            &self.key,
-            crate::ToolWindowChangeKind::Geometry,
-            ChangeOrigin::User,
-        );
     }
     /// Gives up a move or resize the application's frame call ended,
     /// keeping the frame the model holds now: the call removed this panel's
@@ -312,46 +273,29 @@ impl Panel {
             return;
         }
         if self.drag.take().is_some() {
-            self.link
-                .model()
-                .borrow_mut()
-                .floating_interactions
-                .remove(&self.key);
-            let _ = self.set_preview_frame(cx, None);
+            self.link.model().borrow_mut().release_frame(&self.key);
             cx.release_pointer();
+            cx.invalidate(Invalidation::Layout);
         }
     }
 }
 
 impl Component for Panel {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let changed = self.icon != next.icon;
-        let changed = self.title.reconcile(next.title) | changed;
-        self.icon = next.icon;
+        let layout = adopt(&mut self.icon, next.icon) | self.title.reconcile(next.title);
         self.toggles = next.toggles;
         // The floating permission comes from the shared model, which the
         // layout replaces on redescription without publishing a signal, so
         // the panel always updates to read it again and to cancel a held
         // frame move the new description no longer allows.
-        Some(if changed {
-            Invalidation::Layout
-        } else {
-            Invalidation::Paint
-        })
+        invalidation(layout, true)
     }
     fn unmounted(&mut self) {
         let model = self.link.model();
         let mut model = model.borrow_mut();
-        model.floating_interactions.remove(&self.key);
-        if let Some(window) = model
-            .windows
-            .iter_mut()
-            .find(|window| window.key == self.key)
-        {
-            window.preview_floating = None;
-        }
+        model.release_frame(&self.key);
         model.panel_notifiers.remove(&self.key);
-        model.panel_pending.borrow_mut().remove(&self.key);
+        model.panel_pending.remove(&self.key);
         model.panels.remove(&self.key);
         self.drag = None;
     }
@@ -365,7 +309,7 @@ impl Component for Panel {
         let model = self.link.model();
         let revision = model::revision(&model, cx);
         cx.read(&revision)?;
-        let permission = model.borrow().float_permission(&self.key);
+        let permission = model.borrow().permission(&self.key, Capability::Float);
         let floatable = permission.read(cx)?;
         if self.yielded() {
             cx.cancel_input();
@@ -373,20 +317,11 @@ impl Component for Panel {
         // Observe an in-flight return receipt from the detached panel's own
         // visible update so a failed or rejected return reconciles the model
         // even when the owning layout is hidden.
-        let redock_receipt = model
-            .borrow()
-            .redocking
-            .get(&self.key)
-            .map(|(inc, receipt)| (*inc, receipt.clone()));
-        if let Some((incarnation, receipt)) = redock_receipt
-            && matches!(
-                cx.read(&receipt.status_binding())?,
-                PresentationStatus::Failed(_) | PresentationStatus::CloseRejected
-            )
+        let receipt = model.borrow().redocking.get(&self.key).cloned();
+        if let Some(receipt) = receipt
+            && model::refused(&cx.read(&receipt.status_binding())?)
         {
-            model
-                .borrow_mut()
-                .reconcile_failed_return(&self.key, incarnation);
+            model.borrow_mut().stay_detached(&self.key);
         }
         let mut model = model.borrow_mut();
         model.panels.insert(self.key.clone(), cx.id());
@@ -400,35 +335,23 @@ impl Component for Panel {
         // this panel is registered. The layout's detaching and detached
         // records keep it from being asked again while it is pending or
         // presented; a later dock and expansion asks anew.
-        let wants_window = model
-            .window(&self.key)
-            .is_some_and(|window| window.expanded && window.mode == super::ToolWindowMode::Window)
-            && !model.detached.contains_key(&self.key)
-            && !model.detaching.contains_key(&self.key);
-        let wants_return = model.must_return(&self.key) && !model.redocking.contains_key(&self.key);
-        if wants_window || wants_return {
+        let window = model.window(&self.key);
+        if window.is_some_and(|window| model.wants_window(window)) || model.wants_return(&self.key)
+        {
             model.request();
         }
-        drop(model);
-        // A frame the user can no longer move or resize shows no hover.
-        if self.mode() != ToolWindowMode::Floating || !floatable {
+        let floating = model
+            .window(&self.key)
+            .is_some_and(|window| window.mode == ToolWindowMode::Floating);
+        // A frame the user can no longer move or resize shows no hover, and a
+        // move or resize of it ends.
+        if !(floating && floatable) {
             self.hover = None;
-        }
-        // A floating move or resize ends when the panel stops floating.
-        if (self.mode() != ToolWindowMode::Floating || !floatable) && self.drag.take().is_some() {
-            let current = self.link.model();
-            let mut model = current.borrow_mut();
-            model.floating_interactions.remove(&self.key);
-            if let Some(window) = model
-                .windows
-                .iter_mut()
-                .find(|window| window.key == self.key)
-            {
-                window.preview_floating = None;
+            if self.drag.take().is_some() {
+                model.release_frame(&self.key);
+                cx.request_layout();
+                cx.cancel_input();
             }
-            drop(model);
-            cx.request_layout();
-            cx.cancel_input();
         }
         Ok(())
     }
@@ -436,36 +359,26 @@ impl Component for Panel {
         // A detached panel returns from its own window, whose event context
         // this is, when its tool window collapsed or left window mode.
         let model = self.link.model();
-        let incarnation = {
-            let model = model.borrow();
-            (model.must_return(&self.key) && !model.redocking.contains_key(&self.key))
-                .then(|| model.window(&self.key).map(|window| window.incarnation))
-                .flatten()
+        let wants_return = {
+            let mut model = model.borrow_mut();
+            model.panel_pending.remove(&self.key);
+            model.wants_return(&self.key)
         };
-        model.borrow().panel_pending.borrow_mut().remove(&self.key);
-        if let Some(incarnation) = incarnation {
-            match cx.redock_window() {
-                Ok(receipt) => {
-                    model
-                        .borrow_mut()
-                        .redocking
-                        .insert(self.key.clone(), (incarnation, receipt));
-                    // Touch the shared revision so this detached panel's own
-                    // `update` subscribes to `receipt.status_binding()` even
-                    // while the owning layout is hidden.
-                    model::touch(&model)?;
-                }
-                Err(error) => {
-                    // Queue saturation or refusal leaves the native window open:
-                    // reconcile the model back to reality so the user or
-                    // application can retry cleanly once space is available.
-                    model
-                        .borrow_mut()
-                        .reconcile_failed_return(&self.key, incarnation);
-                    model::touch(&model)?;
-                    return Err(error);
-                }
+        if wants_return {
+            let result = cx.redock_window().map(|receipt| {
+                let mut model = model.borrow_mut();
+                model.redocking.insert(self.key.clone(), receipt);
+            });
+            // Queue saturation or refusal leaves the native window open:
+            // reconcile the model back to reality so the user or application
+            // can retry cleanly once space is available.
+            if result.is_err() {
+                model.borrow_mut().stay_detached(&self.key);
             }
+            // The shared revision makes this detached panel's own `update`
+            // follow the receipt even while the owning layout is hidden.
+            model::touch(&model)?;
+            return result;
         }
         Ok(())
     }
@@ -473,15 +386,8 @@ impl Component for Panel {
         if !self.floating_frame() {
             return None;
         }
-        if self.drag.is_some_and(|drag| drag.resize)
-            || self.grip().is_some_and(|grip| grip.contains(point))
-        {
-            Some(CursorIcon::ResizeDiagonal)
-        } else if self.drag.is_some() || point.y() < self.header.get().height {
-            Some(CursorIcon::Move)
-        } else {
-            None
-        }
+        let held = self.drag.map(|drag| drag.part);
+        held.or_else(|| self.part_at(point)).map(FramePart::cursor)
     }
     fn pointer_input(
         &mut self,
@@ -495,133 +401,62 @@ impl Component for Panel {
             self.cancel_drag(cx);
             return Ok(InputOutcome::Handled);
         }
-        if matches!(event.kind(), PointerKind::Move | PointerKind::Leave) {
-            let local = cx.to_local(event.position());
-            let hover = match local {
-                Some(local)
-                    if event.kind() == PointerKind::Move
-                        && !event.is_outside()
-                        && self.floating_frame() =>
-                {
-                    // Within the frame only: a captured resize reports
-                    // points outside it.
-                    let header = self.header.get();
-                    let bar = (0.0..header.size.width()).contains(&local.x())
-                        && (0.0..header.height).contains(&local.y());
-                    if self.grip().is_some_and(|grip| grip.contains(local)) {
-                        Some(true)
-                    } else if bar {
-                        Some(false)
-                    } else {
-                        None
-                    }
-                }
-                _ => None,
-            };
-            if self.hover != hover {
-                self.hover = hover;
-                cx.invalidate(Invalidation::Paint);
-            }
+        if let Some(rest) = rested(cx, event) {
+            // Within the frame only: a captured resize reports points outside
+            // it.
+            let rest = rest.filter(|_| self.floating_frame());
+            let part = rest.and_then(|point| self.part_at(point));
+            set_hovered(cx, &mut self.hover, part);
         }
-        match event.kind() {
-            PointerKind::Press(PointerButton::Primary)
-                if self.drag.is_none() && !event.is_outside() && self.floating_frame() =>
+        match (event.kind(), self.drag) {
+            (PointerKind::Press(PointerButton::Primary), None)
+                if !event.is_outside() && self.floating_frame() =>
             {
-                let Some(local) = cx.to_local(event.position()) else {
+                let local = cx.to_local(event.position());
+                let Some(part) = local.and_then(|local| self.part_at(local)) else {
                     return Ok(InputOutcome::Ignored);
                 };
-                let resize = self.grip().is_some_and(|grip| grip.contains(local));
-                if !resize && local.y() >= self.header.get().height {
-                    return Ok(InputOutcome::Ignored);
-                }
-                let (Some(origin), Some(size)) = (cx.position_in_parent(), cx.size()) else {
-                    return Ok(InputOutcome::Ignored);
-                };
-                let frame = Rect::new(origin.x(), origin.y(), size.width(), size.height())?;
-                cx.capture_pointer()?;
                 // Focus moves into the frame, as a press on a floating
                 // window's title focuses it, so Escape reaches the panel.
                 if !self.focus_within {
                     cx.request_focus_within(&cx.id())?;
                 }
-                self.link
-                    .model()
-                    .borrow_mut()
-                    .floating_interactions
-                    .insert(self.key.clone());
-                self.drag = Some(FloatDrag {
-                    frame,
-                    pointer: event.position(),
-                    resize,
-                });
-                Ok(InputOutcome::Handled)
-            }
-            PointerKind::Move if self.drag.is_some() => {
-                let Some(drag) = self.drag else {
+                let Some(drag) = FrameDrag::begin(cx, event, part)? else {
                     return Ok(InputOutcome::Ignored);
                 };
-                let moved = cx.to_local_delta(Point::new(
-                    (f64::from(event.position().x()) - f64::from(drag.pointer.x())) as f32,
-                    (f64::from(event.position().y()) - f64::from(drag.pointer.y())) as f32,
-                )?);
-                let [x, y, width, height] = drag.frame.values();
-                let frame = if drag.resize {
-                    Rect::new(
-                        x,
-                        y,
-                        (width + moved.x()).max(super::FLOAT_MINIMUM_WIDTH),
-                        (height + moved.y()).max(super::FLOAT_MINIMUM_HEIGHT),
-                    )?
-                } else {
-                    let (nx, ny) = clamp_floating_origin(
-                        f64::from(x) + f64::from(moved.x()),
-                        f64::from(y) + f64::from(moved.y()),
-                        width,
-                        height,
-                        cx.parent_size(),
-                    );
-                    Rect::new(nx, ny, width, height)?
-                };
-                let _ = self.set_preview_frame(cx, Some(frame));
-                Ok(InputOutcome::Handled)
+                let model = self.link.model();
+                let mut model = model.borrow_mut();
+                model.floating_interactions.insert(self.key.clone());
+                self.drag = Some(drag);
             }
-            PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
-                self.drag = None;
-                let changed = {
-                    let model = self.link.model();
-                    let mut model = model.borrow_mut();
-                    model.floating_interactions.remove(&self.key);
-                    model
-                        .windows
-                        .iter_mut()
-                        .find(|window| window.key == self.key)
-                        .and_then(|window| {
-                            let preview = window.preview_floating.take()?;
-                            if window.floating != Some(preview) {
-                                window.floating = Some(preview);
-                                window.restored_floating = None;
-                                Some(true)
-                            } else {
-                                Some(false)
-                            }
-                        })
-                        .unwrap_or(false)
-                };
-                cx.release_pointer();
-                if changed {
-                    self.report_geometry();
+            (PointerKind::Move, Some(drag)) => {
+                let frame = drag.follow(cx, event, floating_limits()?)?;
+                let model = self.link.model();
+                if model.borrow_mut().preview_frame(&self.key, frame) {
+                    cx.invalidate(Invalidation::Layout);
                 }
-                Ok(InputOutcome::Handled)
             }
-            _ => Ok(InputOutcome::Ignored),
+            (PointerKind::Release(PointerButton::Primary), Some(_)) => {
+                self.drag = None;
+                cx.release_pointer();
+                let model = self.link.model();
+                let mut model = model.borrow_mut();
+                let window = model.window(&self.key);
+                match window.and_then(|window| window.preview_floating) {
+                    Some(frame) => model.commit_frame(&self.key, frame),
+                    None => model.release_frame(&self.key),
+                };
+            }
+            _ => return Ok(InputOutcome::Ignored),
         }
+        Ok(InputOutcome::Handled)
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
         self.cancel_drag(cx);
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hover.take().is_some() {
-            cx.invalidate(Invalidation::Paint);
+        if !hovered {
+            set_hovered(cx, &mut self.hover, None);
         }
     }
     fn visibility_changed(&mut self, visible: bool) {
@@ -643,15 +478,14 @@ impl Component for Panel {
         cx: &mut EventContext,
         within: bool,
     ) -> Result<(), RuntimeError> {
-        if self.focus_within != within {
-            self.focus_within = within;
+        if adopt(&mut self.focus_within, within) {
             cx.invalidate(Invalidation::Paint);
         }
         let model = self.link.model();
         let mut model = model.borrow_mut();
         if within {
             model.focused_panel = Some(self.key.clone());
-            if let Some(window) = model.windows.iter_mut().find(|w| w.key == self.key) {
+            if let Some(window) = model.window_mut(&self.key) {
                 window.focus_entered = true;
             }
         } else {
@@ -674,7 +508,7 @@ impl Component for Panel {
         let mut width: f32 = 0.0;
         let mut height: f32 = control;
         for index in 0..cx.len() {
-            let is_chrome = matches!(cx.key(index)?, "actions" | "options" | "hide");
+            let is_chrome = header_key(cx.key(index)?);
             let constraints = Constraints::new(available.width(), None)?
                 .with_stretched_width(!is_chrome && available.width().is_some());
             let size = cx.measure(index, constraints)?;
@@ -695,115 +529,58 @@ impl Component for Panel {
         let padding_y = m.metric(MetricRole::ControlPaddingY);
         let icon = m.metric(MetricRole::IconSize);
         let gap = m.metric(MetricRole::IconGap);
-        let mut trailing = Vec::new();
-        let mut content = None;
-        for index in 0..m.len() {
-            match m.key(index)? {
-                "actions" | "options" | "hide" => trailing.push(index),
-                _ => content = Some(index),
+        let mut kept = Vec::new();
+        for key in HEADER_KEYS {
+            if let Some(index) = child_index(m, key)? {
+                kept.push(HeaderControl {
+                    key,
+                    index,
+                    size: m.measure(index, Constraints::default())?,
+                    spaced: m.presence(index)? == Presence::Shown,
+                });
             }
         }
-        // The hide button sits at the end, the actions before it.
-        trailing.sort_by_key(|index| m.key(*index).map(|key| key == "hide").unwrap_or(false));
-        let sizes: Vec<Size> = trailing
-            .iter()
-            .map(|index| m.measure(*index, Constraints::new(None, None)?))
-            .collect::<Result<_, _>>()?;
-        // Application actions that show nothing now take no gap.
-        let spaced: Vec<bool> = trailing
-            .iter()
-            .map(|index| Ok(m.presence(*index)? == Presence::Shown))
-            .collect::<Result<_, RuntimeError>>()?;
-        let any_spaced = |shown: &[bool]| {
-            shown
-                .iter()
-                .zip(&spaced)
-                .any(|(shown, spaced)| *shown && *spaced)
-        };
         // A header too narrow for all of its parts gives them up in a fixed
         // order, so none is drawn over another: application actions go first
         // before squeezing the title below a readable width, then the title
         // shortens to an ellipsis and to nothing, then the icon goes, then the
         // options menu; the hide button stays.
-        let natural_title = if self.title.text().is_empty() {
+        let title = self.title.text();
+        let readable_title = if title.is_empty() {
             0.0
         } else {
-            m.text(self.title.text(), None, TextStyle::Body)?
-                .size()
-                .width()
+            let natural = m.text(title, None, TextStyle::Body)?.size().width();
+            natural.min(2.0 * control)
         };
-        let readable_title = natural_title.min(2.0 * control);
-        // The room the shown controls take: their widths and the gaps between
-        // them, without the gap that separates them from the title or icon.
-        let span = |shown: &[bool]| -> f32 {
-            let widths = sizes
-                .iter()
-                .zip(shown)
-                .filter(|(_, shown)| **shown)
-                .map(|(size, _)| size.width());
-            let count = shown
-                .iter()
-                .zip(&spaced)
-                .filter(|(shown, spaced)| **shown && **spaced)
-                .count();
-            widths.sum::<f32>() + gap * count.saturating_sub(1) as f32
+        let mut dropped = Vec::new();
+        let mut drop_unless = |fits: bool, key: &str, kept: &mut Vec<HeaderControl>| {
+            if !fits && let Some(at) = kept.iter().position(|control| control.key == key) {
+                dropped.push(kept.remove(at));
+            }
         };
-        // The gap before the controls, when there are any.
-        let lead_gap = |shown: &[bool]| if any_spaced(shown) { gap } else { 0.0 };
-        let mut shown = vec![true; trailing.len()];
         let has_icon = self.icon.is_some();
-        let icon_span = if has_icon { icon + gap } else { 0.0 };
         // Drop application actions first if keeping them would squeeze out the
         // icon or the readable title minimum (or overflow the header).
-        let needs_for_actions = if readable_title > 0.0 {
-            2.0 * padding_x + icon_span + readable_title + lead_gap(&shown) + span(&shown)
-        } else if has_icon {
-            2.0 * padding_x + icon + lead_gap(&shown) + span(&shown)
-        } else {
-            2.0 * padding_x + span(&shown)
+        let inner = size.width() - 2.0 * padding_x;
+        let (controls, before) = control_room(&kept, gap);
+        let beside = match (readable_title > 0.0, has_icon) {
+            (true, true) => icon + gap + readable_title + before,
+            (true, false) => readable_title + before,
+            (false, true) => icon + before,
+            (false, false) => 0.0,
         };
-        if needs_for_actions > size.width() {
-            for (position, index) in trailing.iter().enumerate() {
-                if m.key(*index)? == "actions" {
-                    shown[position] = false;
-                }
-            }
-        }
+        drop_unless(beside + controls <= inner, "actions", &mut kept);
         // Drop options if the remaining controls still do not fit.
-        if 2.0 * padding_x + span(&shown) > size.width() {
-            for (position, index) in trailing.iter().enumerate() {
-                if m.key(*index)? == "options" {
-                    shown[position] = false;
-                }
-            }
-        }
-        let part_present = |part: &str| -> Result<bool, RuntimeError> {
-            for index in &trailing {
-                if m.key(*index)? == part {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        };
-        let part_shown = |part: &str| -> Result<bool, RuntimeError> {
-            for (position, index) in trailing.iter().enumerate() {
-                if m.key(*index)? == part {
-                    return Ok(shown[position]);
-                }
-            }
-            Ok(false)
-        };
-        let options_present = part_present("options")?;
-        let (actions_shown, options_shown) = (part_shown("actions")?, part_shown("options")?);
-        let options_ok = !options_present || options_shown;
-        // Recompute icon visibility after actions/options drop so narrow panels
-        // with wide actions still keep their icon and title.
-        let show_icon = options_ok
-            && has_icon
-            && 2.0 * padding_x + icon + lead_gap(&shown) + span(&shown) <= size.width();
+        let (controls, _) = control_room(&kept, gap);
+        drop_unless(controls <= inner, "options", &mut kept);
+        let options_ok = dropped.iter().all(|control| control.key != "options");
+        // Decide the icon after actions/options drop so narrow panels with
+        // wide actions still keep their icon and title.
+        let (controls, before) = control_room(&kept, gap);
+        let show_icon = options_ok && has_icon && icon + before + controls <= inner;
         let lead = padding_x + if show_icon { icon + gap } else { 0.0 };
         let title_width = if options_ok && (!has_icon || show_icon) {
-            (size.width() - lead - padding_x - span(&shown) - lead_gap(&shown)).max(0.0)
+            (size.width() - lead - padding_x - controls - before).max(0.0)
         } else {
             0.0
         };
@@ -826,36 +603,32 @@ impl Component for Panel {
         let text = fitted.into_layout();
         // Only shown controls contribute to header height, so a tall clipped
         // action does not inflate a narrow panel's header.
-        let height = sizes
+        let height = kept
             .iter()
-            .zip(&shown)
-            .filter(|(_, visible)| **visible)
-            .map(|(size, _)| size.height())
+            .map(|control| control.size.height())
             .fold(
                 control.max(text.size().height() + 2.0 * padding_y),
                 f32::max,
             )
             .min(size.height());
+        let centered = |control: &HeaderControl| centered(height, control.size.height());
+        for control in &dropped {
+            // A part given up keeps its measured box with nothing of it
+            // visible: a visible child must be placed, an empty box
+            // would be an empty hit area, and a control clipped away
+            // entirely is no Tab stop and takes no pointer.
+            let y = centered(control);
+            let area = rect(0.0, y, control.size.width(), control.size.height())?;
+            cx.place_clipped(control.index, area, rect(0.0, y, 0.0, 0.0)?)?;
+        }
         let mut x = size.width() - padding_x.min(size.width());
-        let parts = trailing.iter().zip(&sizes).zip(&shown).zip(&spaced);
-        for (((index, measured), shown), spaced) in parts.rev() {
-            let y = ((height - measured.height()) / 2.0).max(0.0);
-            if !shown {
-                // A part given up keeps its measured box with nothing of it
-                // visible: a visible child must be placed, an empty box
-                // would be an empty hit area, and a control clipped away
-                // entirely is no Tab stop and takes no pointer.
-                let rect = Rect::new(0.0, y, measured.width(), measured.height())?;
-                cx.place_clipped(*index, rect, Rect::new(0.0, y, 0.0, 0.0)?)?;
-                continue;
-            }
-            x -= measured.width();
-            let rect = Rect::new(x, y, measured.width(), measured.height().min(height))?;
-            let start = x.max(0.0);
-            let end = (x + measured.width()).clamp(start, size.width());
-            let clip = Rect::new(start, y, end - start, measured.height().min(height))?;
-            cx.place_clipped(*index, rect, clip)?;
-            if *spaced {
+        for control in kept.iter().rev() {
+            let (y, tall) = (centered(control), control.size.height().min(height));
+            x -= control.size.width();
+            let area = rect(x, y, control.size.width(), tall)?;
+            let clip = area.intersection(rect(0.0, y, size.width(), tall)?);
+            cx.place_clipped(control.index, area, clip)?;
+            if control.spaced {
                 x -= gap;
             }
         }
@@ -866,7 +639,12 @@ impl Component for Panel {
         } else {
             0.0
         };
-        if let Some(index) = content {
+        // The content is the child that is no part of the header, which the
+        // application can hide or take out.
+        for index in 0..cx.len() {
+            if header_key(cx.measurement().key(index)?) {
+                continue;
+            }
             let rect = Rect::new(
                 0.0,
                 height,
@@ -884,8 +662,8 @@ impl Component for Panel {
             icon: show_icon
                 .then(|| Rect::new(padding_x, (height - side) / 2.0, side, side))
                 .transpose()?,
-            actions: actions_shown,
-            options: options_shown,
+            actions: kept.iter().any(|control| control.key == "actions"),
+            options: kept.iter().any(|control| control.key == "options"),
         });
         *self.text.borrow_mut() = Some(text);
         Ok(())
@@ -893,45 +671,22 @@ impl Component for Panel {
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let header = self.header.get();
         let [w, h] = [header.size.width(), header.size.height()];
-        // A floating frame is painted as a floating window is: rounded,
-        // its header in the floating title paints, with the hover paint
-        // while the pointer is where a press moves it.
+        // A floating frame is painted as a floating window is, with the
+        // hover paint while the pointer is where a press moves it.
         let floating = self.mode() == ToolWindowMode::Floating;
         let bar = Rect::new(0.0, 0.0, w, header.height)?;
         if floating {
-            let radius = Length::new(p.metric(MetricRole::CornerRadius))?;
-            p.shadow_shape(
-                Rect::new(0.0, 0.0, w, h)?,
-                Shape::rounded(radius),
-                crate::shared::surface::DIALOG_SHADOW,
-                p.color(ColorRole::Shadow),
-            );
-            p.fill_shape(
-                Rect::new(0.0, 0.0, w, h)?,
-                Shape::rounded(radius),
-                p.color(ColorRole::Surface),
-            )?;
-            if let Some(paint) = p.resolve_paint(crate::PaintRole::FloatingTitle, bar) {
-                p.fill_shape(bar, Shape::rounded_top(radius), paint)?;
+            frame::paint_frame(p, header.size, header.height, None)?;
+            match (self.hover, self.grip()) {
+                (Some(FramePart::Grip), Some(grip)) => frame::paint_grip_hover(p, grip)?,
+                (Some(FramePart::Title), _) => {
+                    if let Some(paint) = p.resolve_paint(PaintRole::FloatingTitleHover, bar) {
+                        let radius = Length::new(p.metric(MetricRole::CornerRadius))?;
+                        p.fill_shape(bar, Shape::rounded_top(radius), paint)?;
+                    }
+                }
+                _ => {}
             }
-            if self.hover == Some(false)
-                && let Some(paint) = p.resolve_paint(crate::PaintRole::FloatingTitleHover, bar)
-            {
-                p.fill_shape(bar, Shape::rounded_top(radius), paint)?;
-            }
-            if self.hover == Some(true)
-                && let Some(grip) = self.grip()
-            {
-                p.fill_shape(
-                    grip,
-                    Shape::rounded(radius),
-                    p.color(ColorRole::ResizeHandleHover),
-                )?;
-            }
-            p.clip_children_shape(
-                crate::LayerClip::new(Rect::new(0.0, 0.0, w, h)?, Shape::rounded(radius))
-                    .with_inset(Length::new(p.metric(MetricRole::BorderWidth))?),
-            );
         } else {
             p.fill_rect(Rect::new(0.0, 0.0, w, h)?, p.color(ColorRole::Surface));
             p.fill_rect(
@@ -956,20 +711,9 @@ impl Component for Panel {
         if let (Some(icon), Some(rect)) = (&self.icon, header.icon) {
             p.icon(icon.clone(), rect, p.color(content))?;
         }
-        if let Some(text) = self.text.borrow().as_ref()
-            && header.title_width > 0.0
-        {
+        if let Some(text) = self.text.borrow().as_ref() {
             let room = Rect::new(header.title_x, 0.0, header.title_width, header.height)?;
-            p.with_clip(room, |p| {
-                text.paint(
-                    p,
-                    crate::Point::new(
-                        header.title_x,
-                        ((header.height - text.size().height()) / 2.0).max(0.0),
-                    )?,
-                    p.color(content),
-                )
-            })?;
+            paint_line(p, text, room, LineAlign::Left, p.color(content))?;
         }
         Ok(())
     }
@@ -977,22 +721,11 @@ impl Component for Panel {
         if self.mode() != ToolWindowMode::Floating {
             return Ok(());
         }
-        // Over the content, so its square corners do not cut the border.
-        let header = self.header.get();
-        p.stroke_shape(
-            Rect::new(0.0, 0.0, header.size.width(), header.size.height())?,
-            control_shape(p)?,
-            Length::new(p.metric(MetricRole::BorderWidth))?,
-            p.color(if self.focus_within {
-                ColorRole::Primary
-            } else {
-                ColorRole::PanelBorder
-            }),
-        )?;
+        frame::paint_border(p, self.header.get().size, self.focus_within)?;
         if self.floating_frame()
             && let Some(grip) = self.grip()
         {
-            crate::windows::resize_grip::paint_corner_triangle(p, grip)?;
+            frame::paint_corner_triangle(p, grip)?;
         }
         Ok(())
     }
@@ -1013,74 +746,30 @@ impl Component for Panel {
             self.cancel_drag(cx);
             return Ok(InputOutcome::Handled);
         }
-        // Alt+arrows move a floating frame by eight logical pixels, and
-        // Alt+Shift+arrows resize it, as for a floating window, when the
-        // content leaves the keys unhandled.
-        let chord_modifiers = keyboard.chord_modifiers(event);
+        // Alt+arrows move a floating frame, and Alt+Shift+arrows resize it, as
+        // for a floating window, when the content leaves the keys unhandled.
+        // Each step commits.
         if self.drag.is_none()
-            && chord_modifiers.alt
-            // Only Alt, optionally with Shift to resize; other chords belong
-            // to command bindings.
-            && !chord_modifiers.control
-            && !chord_modifiers.super_key
-            && event.transition.is_down()
-            && self.floating_frame()
+            && let Some(step) = FrameKey::of(keyboard, event).filter(|_| self.floating_frame())
+            && let Some(frame) = step.lead(cx, floating_limits()?)?
         {
-            let delta = match control {
-                KeyCode::ArrowLeft => Some((-8.0, 0.0)),
-                KeyCode::ArrowRight => Some((8.0, 0.0)),
-                KeyCode::ArrowUp => Some((0.0, -8.0)),
-                KeyCode::ArrowDown => Some((0.0, 8.0)),
-                _ => None,
-            };
-            if let (Some((dx, dy)), Some(origin), Some(size)) =
-                (delta, cx.position_in_parent(), cx.size())
-            {
-                let frame = if chord_modifiers.shift {
-                    Rect::new(
-                        origin.x(),
-                        origin.y(),
-                        (size.width() + dx).max(super::FLOAT_MINIMUM_WIDTH),
-                        (size.height() + dy).max(super::FLOAT_MINIMUM_HEIGHT),
-                    )?
-                } else {
-                    let (nx, ny) = clamp_floating_origin(
-                        f64::from(origin.x()) + f64::from(dx),
-                        f64::from(origin.y()) + f64::from(dy),
-                        size.width(),
-                        size.height(),
-                        cx.parent_size(),
-                    );
-                    Rect::new(nx, ny, size.width(), size.height())?
-                };
-                // Each key step commits, as for a floating window.
-                if self.set_frame(cx, Some(frame)) {
-                    self.report_geometry();
-                }
-                return Ok(InputOutcome::Handled);
+            let model = self.link.model();
+            if model.borrow_mut().commit_frame(&self.key, frame) {
+                cx.invalidate(Invalidation::Layout);
             }
+            return Ok(InputOutcome::Handled);
         }
         if control != KeyCode::Escape || event.transition != KeyTransition::Pressed {
             return Ok(InputOutcome::Ignored);
         }
         // A panel in its own native window has no center beside it: the key
         // is left to that window, and no focus moves in the layout's window.
-        // The layout learns of a committed detach at its own next update;
-        // until then the window receiving the key tells.
-        let away = {
-            let model = self.link.model();
-            let model = model.borrow();
-            model.detached.contains_key(&self.key)
-                || model.detaching.contains_key(&self.key)
-                    && model
-                        .home
-                        .as_ref()
-                        .is_some_and(|home| *home != cx.native_window())
-        };
+        let model = self.link.model();
+        let away = model.borrow().is_away(&self.key, &cx.native_window());
         if away {
             return Ok(InputOutcome::Ignored);
         }
-        let center = self.link.model().borrow().center.clone();
+        let center = model.borrow().center.clone();
         match center {
             Some(center) => {
                 cx.request_focus_within(&center)?;
@@ -1121,15 +810,7 @@ impl Component for Panel {
             .insert("header".into(), InspectValue::Text(parts.join(" ")));
         // Like a label's: whether the header shows less than the title, and
         // what it shows then (nothing when there is no room at all).
-        let shown = self.title_shown.borrow();
-        details
-            .properties
-            .insert("truncated".into(), InspectValue::Bool(shown.is_some()));
-        if let Some(shown) = shown.as_ref() {
-            details
-                .properties
-                .insert("shown".into(), InspectValue::Text(shown.clone()));
-        }
+        report_fit(self.title_shown.borrow().as_deref(), &mut details);
         let (overlay, mode) = self
             .link
             .model()
@@ -1157,21 +838,4 @@ impl Component for Panel {
         }
         details
     }
-}
-
-/// Clamps a floating tool-window origin so at least `FLOAT_REACHABLE` logical
-/// pixels remain reachable inside `parent`, matching `WindowFrame`.
-fn clamp_floating_origin(
-    x: f64,
-    y: f64,
-    width: f32,
-    height: f32,
-    parent: Option<Size>,
-) -> (f32, f32) {
-    let Some(parent) = parent else {
-        return (x as f32, y as f32);
-    };
-    let max_x = f64::from((parent.width() - width.min(super::FLOAT_REACHABLE)).max(0.0));
-    let max_y = f64::from((parent.height() - height.min(super::FLOAT_REACHABLE)).max(0.0));
-    (x.clamp(0.0, max_x) as f32, y.clamp(0.0, max_y) as f32)
 }

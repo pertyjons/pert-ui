@@ -28,7 +28,7 @@ Rules for each step:
 | 6. Collections | VirtualList, Tree, TreeRow, Table (TableRow, TableCell, CellContent, EditHost, EditEndReporter), PropertyGrid, CollectionFilter, FilterField | done |
 | 7. Overlays | Menu, ContextMenu, MenuBranch, MenuBar, MenuTitle, Popover, Tooltip, Dialog, AlertDialog, DialogPanel, QuickPick (PickPanel, PickContent, PickRow), CommandPalette, Banner, ToastHost, ToastStack, OptionList, PartTooltip, DragTooltip | done |
 | 8. Navigation and files | Breadcrumb, Crumb, HistoryNavigator, HistoryButtons, FileBrowser (EntryColumns, EntryRow, FolderRow, PathBar), FileDialog, Pass, Picker | done |
-| 9. Windows | WindowLayer, WindowFrame, WindowTitle, ToolWindowLayout, Panel, HideButton, Stripe, EdgeDivider, Options, ContextOptions | open |
+| 9. Windows | WindowLayer, WindowFrame, WindowTitle, ToolWindowLayout, Panel, HideButton, Stripe, EdgeDivider, Options, ContextOptions | done |
 | 10. Extras | Document, Plot, and what is left of the extras | open |
 
 Steps 1 and 2 are done together: choices and plain controls share the types for
@@ -118,3 +118,18 @@ it runs had been written in nine places, some of which put back one that had
 been removed meanwhile, and is `HandlerSlot`. The breadcrumb described each
 segment twice, and the history navigator's two buttons had each rule once per
 direction.
+
+**9.** The floating windows of a layer and the floating panels of a tool window
+layout each had their own drag, key steps, reachable origin, frame painting and a
+`bool` for which of the title and the grip was meant; they share `windows/frame`
+with one `FramePart`. The tool window layout wrote each edge, and the stripe each
+orientation, out separately; both now work along an `Axis`, and the panels of
+every edge are placed by one function. Each permission had methods
+of its own on the model, and all go through one by `Capability`. A change by the user, which had to
+read the permission, check that writing is possible, change the model and announce
+it, was written out in the menu, the stripe and the panel, and is `model::act`.
+The menu's rows are described by what they check and what they change. The edge
+divider kept a state per kind of divider, and has one. The arrangement a tool
+window is described with is one value, which re-description and restoring a
+workspace compare and apply as such. A window reports its placement through
+`GeometryReport`, as a split pane and a scroll area do.

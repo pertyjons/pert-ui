@@ -33,9 +33,20 @@ impl<T> ChangeQueue<T> {
     pub(crate) fn record(&mut self, change: T) {
         self.push(Some(change));
     }
-    /// Requests a delivery that has no change to report.
+    /// Adds a change in the place of an undelivered one that is the `same`, or
+    /// after the others.
+    pub(crate) fn record_over(&mut self, change: T, same: impl Fn(&T) -> bool) {
+        match self.slots.iter_mut().flatten().find(|queued| same(queued)) {
+            Some(queued) => *queued = change,
+            None => self.record(change),
+        }
+    }
+    /// Requests a delivery that has no change to report, unless one is already
+    /// on its way.
     pub(crate) fn request(&mut self) {
-        self.push(None);
+        if self.slots.is_empty() {
+            self.push(None);
+        }
     }
     fn push(&mut self, slot: Option<T>) {
         if let Some(notifier) = &self.notifier {

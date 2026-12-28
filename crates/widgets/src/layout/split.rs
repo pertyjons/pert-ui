@@ -3,7 +3,7 @@ use crate::shared::{
     access::Access,
     adopt::adopt,
     axis::Axis,
-    divider::{KeyResize, ResizeKeys, divider_line, paint_divider_grip},
+    divider::{KeyResize, ResizeKeys, divider_line, divider_role, paint_divider_grip},
     ended::Ended,
     geometry_report::GeometryReport,
     support::invalidation,
@@ -872,17 +872,13 @@ impl Component for SplitPane {
             let thickness = painter
                 .metric(MetricRole::BorderWidth)
                 .min(divider.width().min(divider.height()));
-            let color = painter.color(if self.key_origin.is_some() || self.focused {
-                ColorRole::FocusRing
-            } else if self.drag.is_some() {
-                ColorRole::Primary
-            } else if !self.enabled() {
-                ColorRole::Divider
-            } else if self.hovered {
-                ColorRole::ResizeHandleHover
-            } else {
+            let rest = if self.enabled() {
                 ColorRole::ResizeHandle
-            });
+            } else {
+                ColorRole::Divider
+            };
+            let hovered = self.hovered && self.enabled();
+            let color = painter.color(divider_role(self.focused, self.resizing(), hovered, rest));
             // One shared line owns the boundary; child panels need no duplicate
             // edge. A plain rectangle: the grip is aligned to its pixel phase.
             painter.fill_rect(divider_line(self.axis, divider, thickness, 0.5)?, color);

@@ -2,7 +2,7 @@
 //! steps: [`parse`] reads the document against the layout's tool windows
 //! and edges, [`validate`] checks the arrangement it describes as a whole,
 //! and [`apply`] writes it. Nothing changes until both checks passed.
-use super::model::{GroupSplit, Model, Window};
+use super::model::{Arrangement, GroupSplit, Model, Window};
 use super::{EdgeMode, StripeGroup, ToolEdge, ToolWindowChangeKind, ToolWindowMode};
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,12 +14,9 @@ const FRAME_FIELDS: [&str; 4] = ["float-x", "float-y", "float-width", "float-hei
 /// is the tool window's described value, collapsed, and no chosen extent,
 /// frame or position.
 struct Target {
-    edge: ToolEdge,
-    group: StripeGroup,
+    arrangement: Arrangement,
     /// The slot of the layout's order the document gives it.
     position: Option<usize>,
-    overlay: bool,
-    mode: ToolWindowMode,
     expanded: bool,
     /// The extent and the document number it came from.
     extent: Option<(f32, f64)>,
@@ -43,6 +40,33 @@ fn value(field: &str) -> RestoreRejection {
 
 fn out_of_range(field: &str) -> RestoreRejection {
     RestoreRejection::OutOfRange(field.to_owned())
+}
+
+/// The entries of `map`, each with the index of the tool window it names.
+fn entries<'a>(
+    map: Option<&'a BTreeMap<String, WorkspaceValue>>,
+    index: &'a BTreeMap<&str, usize>,
+) -> impl Iterator<Item = Result<(usize, &'a WorkspaceValue), RestoreRejection>> {
+    let entries = map.into_iter().flatten();
+    entries.map(|(key, entry)| Ok((known(index, key)?, entry)))
+}
+
+/// The map in a field that a document may leave out.
+fn optional<'a>(
+    state: &'a ViewState,
+    field: &str,
+) -> Result<Option<&'a BTreeMap<String, WorkspaceValue>>, RestoreRejection> {
+    state.get(field).map(|_| state.map(field)).transpose()
+}
+
+fn known(index: &BTreeMap<&str, usize>, key: &str) -> Result<usize, RestoreRejection> {
+    let known = index.get(key).copied();
+    known.ok_or_else(|| RestoreRejection::Unresolved(key.to_owned()))
+}
+
+fn number(entry: &WorkspaceValue) -> Option<f64> {
+    let integer = || entry.as_integer().map(|integer| integer as f64);
+    entry.as_number().or_else(integer)
 }
 
 /// Reads `state` against `model`'s tool windows and edges.
@@ -101,75 +125,56 @@ pub(super) fn parse(state: &ViewState, model: &Model) -> Result<Document, Restor
         .enumerate()
         .map(|(index, window)| (window.key.as_str(), index))
         .collect();
-    let known = |key: &String| -> Result<usize, RestoreRejection> {
-        index
-            .get(key.as_str())
-            .copied()
-            .ok_or_else(|| RestoreRejection::Unresolved(key.clone()))
-    };
     let mut targets: Vec<Target> = model
         .windows
         .iter()
         .map(|window| Target {
-            edge: window.described_edge,
-            group: window.described_group,
+            arrangement: window.described,
             position: None,
-            overlay: window.described_overlay,
-            mode: window.described_mode,
             expanded: false,
             extent: None,
             frame: None,
         })
         .collect();
-    if state.get("edges").is_some() {
-        for (key, entry) in state.map("edges")? {
-            let target = known(key)?;
-            let edge = entry
-                .as_text()
-                .and_then(ToolEdge::from_name)
-                .ok_or_else(|| value("edges"))?;
-            if *model.edges.get(edge) == EdgeMode::None {
-                return Err(out_of_range("edges"));
-            }
-            targets[target].edge = edge;
+    for entry in entries(optional(state, "edges")?, &index) {
+        let (target, entry) = entry?;
+        let edge = entry
+            .as_text()
+            .and_then(ToolEdge::from_name)
+            .ok_or_else(|| value("edges"))?;
+        if *model.edges.get(edge) == EdgeMode::None {
+            return Err(out_of_range("edges"));
         }
+        targets[target].arrangement.edge = edge;
     }
-    if state.get("groups").is_some() {
-        for (key, entry) in state.map("groups")? {
-            let target = known(key)?;
-            targets[target].group = entry
-                .as_text()
-                .and_then(StripeGroup::from_name)
-                .ok_or_else(|| value("groups"))?;
-        }
+    for entry in entries(optional(state, "groups")?, &index) {
+        let (target, entry) = entry?;
+        targets[target].arrangement.group = entry
+            .as_text()
+            .and_then(StripeGroup::from_name)
+            .ok_or_else(|| value("groups"))?;
     }
-    if state.get("order").is_some() {
-        let mut seen = BTreeSet::new();
-        for (key, entry) in state.map("order")? {
-            let target = known(key)?;
-            let position = entry.as_integer().ok_or_else(|| value("order"))?;
-            // A position names a slot of this layout's order, once.
-            let slot = usize::try_from(position)
-                .ok()
-                .filter(|slot| *slot < model.windows.len() && seen.insert(*slot))
-                .ok_or_else(|| out_of_range("order"))?;
-            targets[target].position = Some(slot);
-        }
+    let mut seen = BTreeSet::new();
+    for entry in entries(optional(state, "order")?, &index) {
+        let (target, entry) = entry?;
+        let position = entry.as_integer().ok_or_else(|| value("order"))?;
+        // A position names a slot of this layout's order, once.
+        let slot = usize::try_from(position)
+            .ok()
+            .filter(|slot| *slot < model.windows.len() && seen.insert(*slot))
+            .ok_or_else(|| out_of_range("order"))?;
+        targets[target].position = Some(slot);
     }
-    if state.get("overlay").is_some() {
-        for (key, entry) in state.map("overlay")? {
-            let target = known(key)?;
-            targets[target].overlay = entry.as_flag().ok_or_else(|| value("overlay"))?;
-        }
+    for entry in entries(optional(state, "overlay")?, &index) {
+        let (target, entry) = entry?;
+        targets[target].arrangement.overlay = entry.as_flag().ok_or_else(|| value("overlay"))?;
     }
-    if state.get("modes").is_some() {
-        for (key, entry) in state.map("modes")? {
-            let target = known(key)?;
-            targets[target].mode = entry
-                .as_text()
-                .and_then(ToolWindowMode::from_name)
-                .ok_or_else(|| value("modes"))?;
-        }
+    for entry in entries(optional(state, "modes")?, &index) {
+        let (target, entry) = entry?;
+        targets[target].arrangement.mode = entry
+            .as_text()
+            .and_then(ToolWindowMode::from_name)
+            .ok_or_else(|| value("modes"))?;
     }
     // A floating frame needs all four numbers; a tool window the fields
     // leave out gets the default frame.
@@ -183,14 +188,11 @@ pub(super) fn parse(state: &ViewState, model: &Model) -> Result<Document, Restor
             .map(|field| state.map(field))
             .collect::<Result<Vec<_>, _>>()?;
         for key in maps[0].keys() {
-            let target = known(key)?;
+            let target = known(&index, key)?;
             let mut numbers = [0.0f64; 4];
             for ((number, map), field) in numbers.iter_mut().zip(&maps).zip(FRAME_FIELDS) {
                 let entry = map.get(key).ok_or_else(|| value(field))?;
-                *number = entry
-                    .as_number()
-                    .or_else(|| entry.as_integer().map(|integer| integer as f64))
-                    .ok_or_else(|| value(field))?;
+                *number = self::number(entry).ok_or_else(|| value(field))?;
                 let extent = matches!(field, "float-width" | "float-height");
                 if !number.is_finite()
                     || !(*number as f32).is_finite()
@@ -208,21 +210,19 @@ pub(super) fn parse(state: &ViewState, model: &Model) -> Result<Document, Restor
         }
         for map in &maps[1..] {
             if let Some(extra) = map.keys().find(|key| !maps[0].contains_key(*key)) {
-                known(extra)?;
+                known(&index, extra)?;
                 return Err(value(FRAME_FIELDS[0]));
             }
         }
     }
-    for (key, entry) in state.map("expanded")? {
-        let target = known(key)?;
+    // These two are required.
+    for entry in entries(Some(state.map("expanded")?), &index) {
+        let (target, entry) = entry?;
         targets[target].expanded = entry.as_flag().ok_or_else(|| value("expanded"))?;
     }
-    for (key, entry) in state.map("extents")? {
-        let target = known(key)?;
-        let number = entry
-            .as_number()
-            .or_else(|| entry.as_integer().map(|integer| integer as f64))
-            .ok_or_else(|| value("extents"))?;
+    for entry in entries(Some(state.map("extents")?), &index) {
+        let (target, entry) = entry?;
+        let number = number(entry).ok_or_else(|| value("extents"))?;
         // Checked before the conversion, which would turn a tiny negative
         // number into -0.0.
         if !number.is_finite() || number < 0.0 {
@@ -261,13 +261,13 @@ pub(super) fn parse(state: &ViewState, model: &Model) -> Result<Document, Restor
 pub(super) fn validate(document: &mut Document, model: &Model) -> Result<(), RestoreRejection> {
     let mut groups = BTreeSet::new();
     for target in &mut document.targets {
-        if target.mode == ToolWindowMode::Window {
+        let Arrangement {
+            edge, group, mode, ..
+        } = target.arrangement;
+        if mode == ToolWindowMode::Window {
             target.expanded = false;
         }
-        if target.expanded
-            && target.mode == ToolWindowMode::Docked
-            && !groups.insert((target.edge, target.group))
-        {
+        if target.expanded && mode == ToolWindowMode::Docked && !groups.insert((edge, group)) {
             return Err(value("expanded"));
         }
     }
@@ -336,18 +336,10 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
     let mut return_focus = false;
     let focused = model.focused_panel.clone();
     for (window, target) in model.windows.iter_mut().zip(&targets) {
-        let old = (
-            window.edge,
-            window.group,
-            window.overlay,
-            window.mode,
-            window.expanded,
-        );
+        let (old, was_expanded) = (window.arrangement(), window.expanded);
+        let (new, described) = (target.arrangement, window.described);
         let before_geom = (window.extent, window.floating);
-        window.edge = target.edge;
-        window.group = target.group;
-        window.overlay = target.overlay;
-        window.mode = target.mode;
+        window.arrange(new);
         window.expanded = target.expanded;
         window.floating = target.frame.map(|(frame, _)| frame);
         window.preview_floating = None;
@@ -357,17 +349,17 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
         window.restored = target.extent;
         // What differs from the description outlives a re-description, as
         // the user's choices do; what matches it follows the description.
-        window.placed =
-            (window.edge, window.group) != (window.described_edge, window.described_group);
-        window.mode_chosen =
-            window.overlay != window.described_overlay || window.mode != window.described_mode;
-        if (old.0, old.1) != (window.edge, window.group) || moved.contains(&window.key) {
+        let place = |arrangement: Arrangement| (arrangement.edge, arrangement.group);
+        let mode = |arrangement: Arrangement| (arrangement.overlay, arrangement.mode);
+        window.placed = place(new) != place(described);
+        window.mode_chosen = mode(new) != mode(described);
+        if place(old) != place(new) || moved.contains(&window.key) {
             changes.push((window.key.clone(), ToolWindowChangeKind::Placement));
         }
-        if old.2 != window.overlay || old.3 != window.mode {
+        if mode(old) != mode(new) {
             changes.push((window.key.clone(), ToolWindowChangeKind::Mode));
         }
-        if old.4 != window.expanded {
+        if was_expanded != window.expanded {
             window.focus_entered = false;
             return_focus |= !window.expanded && focused.as_deref() == Some(window.key.as_str());
             changes.push((window.key.clone(), ToolWindowChangeKind::Expansion));

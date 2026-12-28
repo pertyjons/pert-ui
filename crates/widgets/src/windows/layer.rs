@@ -1,6 +1,13 @@
 //! Retained overlapping windows inside an ordinary clipped view.
-use crate::shared::chrome::control_shape;
-use crate::shared::support::{centered, rect};
+use super::frame::{self, FrameDrag, FrameKey, FramePart, reachable};
+use crate::shared::{
+    adopt::{adopt, adopt_source},
+    caption::report_fit,
+    chrome::{LineAlign, paint_line},
+    geometry_report::GeometryReport,
+    hover::{rested, set_hovered},
+    support::{child_index, invalidation, rect},
+};
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
@@ -161,8 +168,6 @@ pub enum WindowCloseAction {
     KeepOpen,
 }
 type CloseRequest = Box<dyn FnMut(&mut EventContext) -> Result<WindowCloseAction, RuntimeError>>;
-type FrameHandler =
-    Box<dyn FnMut(&mut EventContext, WindowPlacement, ChangeOrigin) -> Result<(), RuntimeError>>;
 
 /// Owned description of a persistent, nonmodal window inside [`WindowLayer`].
 ///
@@ -206,11 +211,10 @@ pub struct FloatingWindow {
     closable: bool,
     minimizable: bool,
     movable: Permission,
-    resizable: bool,
-    permission: Permission,
+    resizable: Permission,
     limits: SizeLimits,
     close_request: Option<CloseRequest>,
-    on_frame: Option<FrameHandler>,
+    report: GeometryReport<WindowPlacement>,
     /// The application's button labels, or `None` for the string table's.
     minimize_label: Option<TextSource>,
     close_label: Option<TextSource>,
@@ -238,6 +242,10 @@ impl FloatingWindow {
         title: impl Into<TextSource>,
         content: Element,
     ) -> Self {
+        let initial = WindowPlacement {
+            position: Point::default(),
+            size: None,
+        };
         Self {
             key: key.into(),
             title: title.into(),
@@ -247,10 +255,7 @@ impl FloatingWindow {
             state: WindowController {
                 status: ui.signal(WindowStatus::Open),
                 placement: ui.signal(None),
-                initial: Rc::new(Cell::new(WindowPlacement {
-                    position: Point::default(),
-                    size: None,
-                })),
+                initial: Rc::new(Cell::new(initial)),
                 ended: Rc::new(Cell::new(false)),
                 origin: Rc::new(Cell::new(None)),
             },
@@ -259,11 +264,10 @@ impl FloatingWindow {
             closable: true,
             minimizable: false,
             movable: Permission::allowed(),
-            resizable: true,
-            permission: Permission::allowed(),
+            resizable: Permission::allowed(),
             limits: SizeLimits::default(),
             close_request: None,
-            on_frame: None,
+            report: GeometryReport::new(initial),
             minimize_label: None,
             close_label: None,
         }
@@ -316,7 +320,7 @@ impl FloatingWindow {
         let mut initial = self.state.initial.get();
         initial.size = Some(size);
         self.state.initial.set(initial);
-        self.resizable = false;
+        self.resizable = self.resizable.and(false);
         Ok(self)
     }
     /// Supplies validated outer min/max bounds. Chrome minima may increase the
@@ -438,7 +442,7 @@ impl FloatingWindow {
         ) -> Result<(), RuntimeError>
         + 'static,
     ) -> Self {
-        self.on_frame = Some(Box::new(on_frame));
+        self.report.report_to(on_frame);
         self
     }
     /// Restricts user resizing (allowed by default), independently of
@@ -449,7 +453,7 @@ impl FloatingWindow {
     /// permission during a resize cancels that gesture and restores its
     /// original size without recreating content.
     pub fn resizable(mut self, enabled: impl Into<Permission>) -> Self {
-        self.permission = self.permission.and(enabled);
+        self.resizable = self.resizable.and(enabled);
         self
     }
     /// Adds ordinary interactive title-bar content before the standard buttons.
@@ -638,21 +642,19 @@ impl FloatingWindow {
             self.key,
             WindowFrame {
                 title: Caption::new(self.title),
-                state: self.state,
+                state: Mounted(self.state),
                 chrome,
                 children,
                 decorated: self.decorated,
                 title_paint: self.title_paint,
                 has_bar,
-                movable: true,
+                movable: self.movable.fixed().unwrap_or(true),
                 move_permission: self.movable,
-                resizable: self.resizable,
-                permission: Permission::from(self.resizable).and(self.permission),
+                resizable: self.resizable.fixed().unwrap_or(true),
+                resize_permission: self.resizable,
                 limits: self.limits,
-                on_frame: self.on_frame,
-                reported: None,
-                pending_frame: None,
-                notifier: None,
+                report: self.report,
+                committed: None,
                 placement: WindowPlacement {
                     position: Point::default(),
                     size: None,
@@ -737,18 +739,25 @@ impl Component for WindowLayer {
         for index in 0..cx.len() {
             let preferred = cx.measurement().position(index)?;
             let child = cx.measure(index, Constraints::bounded(size))?;
-            let x = preferred
-                .x()
-                .clamp(0.0, (size.width() - child.width().min(48.0)).max(0.0));
-            let y = preferred
-                .y()
-                .clamp(0.0, (size.height() - child.height().min(48.0)).max(0.0));
+            let origin = (preferred.x(), preferred.y());
+            let (x, y) = reachable(origin, child, Some(size));
             cx.place(index, rect(x, y, child.width(), child.height())?)?;
         }
         Ok(())
     }
 }
 
+/// The width a title asks for where the content does not decide it.
+const TITLE_WIDTH: f32 = 160.0;
+
+/// The extents of what surrounds a window's content.
+struct Chrome {
+    border: f32,
+    header: f32,
+    /// The side of the corner grip, zero while there is none.
+    grip: f32,
+    actions: Size,
+}
 #[derive(Clone, Copy)]
 struct Geometry {
     size: Size,
@@ -756,166 +765,147 @@ struct Geometry {
     grip: Rect,
     limits: SizeLimits,
 }
-#[derive(Clone, Copy)]
-struct Drag {
-    original: WindowPlacement,
-    last: WindowPlacement,
-    pointer: Point,
-    origin: Point,
-    size: Size,
-    resize: bool,
+/// The controller of a mounted window, which ends with it.
+struct Mounted(WindowController);
+impl std::ops::Deref for Mounted {
+    type Target = WindowController;
+    fn deref(&self) -> &WindowController {
+        &self.0
+    }
+}
+impl Drop for Mounted {
+    fn drop(&mut self) {
+        self.ended.set(true);
+        self.status.publish_lifecycle(WindowStatus::Closed);
+    }
 }
 struct WindowFrame {
     title: Caption,
-    state: WindowController,
+    state: Mounted,
     /// The controller the title buttons of this description act on.
     chrome: Rc<RefCell<WindowController>>,
     children: Vec<Element>,
     decorated: bool,
     title_paint: Option<Paint>,
     has_bar: bool,
-    /// Whether moving is allowed now, read from `move_permission` at update.
+    /// Whether moving is allowed, as last read from `move_permission`.
     movable: bool,
     move_permission: Permission,
+    /// Whether resizing is allowed, as last read from `resize_permission`.
     resizable: bool,
-    permission: Permission,
+    resize_permission: Permission,
     limits: SizeLimits,
-    on_frame: Option<FrameHandler>,
-    /// The committed placement last seen by the update.
-    reported: Option<WindowPlacement>,
-    /// A committed change not yet delivered to `on_frame`.
-    pending_frame: Option<(WindowPlacement, ChangeOrigin)>,
-    notifier: Option<Notifier>,
+    report: GeometryReport<WindowPlacement>,
+    /// The committed placement, as last read.
+    committed: Option<WindowPlacement>,
+    /// The placement shown: the committed one, or where a gesture leads.
     placement: WindowPlacement,
     status: WindowStatus,
     geometry: Cell<Option<Geometry>>,
-    drag: Option<Drag>,
-    hover: Option<bool>,
-}
-fn bounded(value: f64) -> f32 {
-    value.clamp(0.0, f64::from(f32::MAX)) as f32
+    /// A gesture and the committed placement it started from.
+    drag: Option<(FrameDrag, WindowPlacement)>,
+    hover: Option<FramePart>,
 }
 impl WindowFrame {
-    fn metrics(&self, cx: &MeasureContext<'_>) -> Result<(f32, f32, f32, Size), RuntimeError> {
-        let border = if self.decorated {
-            cx.metric(MetricRole::BorderWidth)
-        } else {
-            0.0
-        };
-        let mut header = if self.has_bar {
-            cx.metric(MetricRole::ControlHeight)
-        } else {
-            0.0
-        };
+    fn metrics(&self, cx: &MeasureContext<'_>) -> Result<Chrome, RuntimeError> {
+        let metric = |shown: bool, role| if shown { cx.metric(role) } else { 0.0 };
+        let border = metric(self.decorated, MetricRole::BorderWidth);
+        let mut header = metric(self.has_bar, MetricRole::ControlHeight);
         let mut actions = Size::ZERO;
-        for i in 0..cx.len() {
-            if cx.key(i)? == "actions" {
-                actions = cx.measure(i, Constraints::default())?;
-                header = header.max(actions.height());
-            }
-            if cx.key(i)? == "title" {
-                header = header.max(
-                    cx.measure(i, Constraints::new(Some(160.0), None)?)?
-                        .height(),
-                );
-            }
+        if let Some(index) = child_index(cx, "actions")? {
+            actions = cx.measure(index, Constraints::default())?;
+            header = header.max(actions.height());
         }
-        let grip = if self.resizable && self.status == WindowStatus::Open {
+        if let Some(index) = child_index(cx, "title")? {
+            let title = cx.measure(index, Constraints::new(Some(TITLE_WIDTH), None)?)?;
+            header = header.max(title.height());
+        }
+        let grip = if self.allows(FramePart::Grip) {
             cx.metric(MetricRole::ResizeWidth).max(12.0)
         } else {
             0.0
         };
         // Use whole logical-pixel chrome extents so adjacent translated title/body
         // boundaries do not acquire fractional overlap from f32 addition.
-        Ok((border.ceil(), header.ceil(), grip.ceil(), actions))
+        Ok(Chrome {
+            border: border.ceil(),
+            header: header.ceil(),
+            grip: grip.ceil(),
+            actions,
+        })
+    }
+    /// Whether the user moves or resizes the window, whichever `part` stands for.
+    fn allows(&self, part: FramePart) -> bool {
+        match part {
+            FramePart::Title => self.movable,
+            FramePart::Grip => self.resizable && self.status == WindowStatus::Open,
+        }
+    }
+    /// Whether the pointer can take hold of `part`. A window without a bar moves
+    /// with the keys alone.
+    fn has(&self, part: FramePart) -> bool {
+        self.allows(part) && (part == FramePart::Grip || self.has_bar)
+    }
+    /// As [`Self::allows`], for an event that comes before the update of a
+    /// revoked permission.
+    fn may(&self, part: FramePart) -> bool {
+        let permission = match part {
+            FramePart::Title => &self.move_permission,
+            FramePart::Grip => &self.resize_permission,
+        };
+        self.allows(part) && permission.get().unwrap_or(false)
+    }
+    fn part_at(&self, point: Point) -> Option<FramePart> {
+        let g = self.geometry.get()?;
+        let parts = [(FramePart::Grip, g.grip), (FramePart::Title, g.title)];
+        parts
+            .into_iter()
+            .find(|(part, area)| self.has(*part) && area.contains(point))
+            .map(|(part, _)| part)
     }
     fn cancel(&mut self, cx: &mut EventContext) {
-        if let Some(drag) = self.drag.take() {
-            // A concurrent programmatic replacement wins over gesture rollback.
-            if self.state.current_placement().ok() == Some(drag.original) {
-                self.placement = drag.original;
+        if self.drag.take().is_some() {
+            // Where the gesture started, or a programmatic replacement since.
+            if let Ok(placement) = self.state.current_placement() {
+                self.placement = placement;
             }
             cx.release_pointer();
             cx.invalidate(Invalidation::Layout);
         }
     }
-    fn begin(
-        &mut self,
-        cx: &mut EventContext,
-        event: PointerEvent,
-        resize: bool,
-    ) -> Result<(), RuntimeError> {
-        let Some(size) = cx.size() else {
-            return Ok(());
-        };
-        cx.capture_pointer()?;
-        let placement = self.state.current_placement()?;
-        self.drag = Some(Drag {
-            original: placement,
-            last: placement,
-            pointer: event.position(),
-            origin: cx.position_in_parent().unwrap_or_default(),
-            size,
-            resize,
-        });
-        Ok(())
+    /// The committed placement with the frame a gesture or a key led `part` to.
+    fn placed(&self, part: FramePart, frame: Rect) -> Result<WindowPlacement, RuntimeError> {
+        let mut placement = self.state.current_placement()?;
+        let [x, y, width, height] = frame.values();
+        match part {
+            FramePart::Title => placement.position = Point::new(x, y)?,
+            FramePart::Grip => placement.size = Some(Size::new(width, height)?),
+        }
+        Ok(placement)
     }
     fn motion(&mut self, cx: &mut EventContext, event: PointerEvent) -> Result<(), RuntimeError> {
-        let Some(mut drag) = self.drag else {
+        // A pointer outside the window reports where it was before it left,
+        // which can be behind what the gesture already shows.
+        if event.is_outside() {
+            return Ok(());
+        }
+        let (Some((drag, original)), Some(g)) = (self.drag, self.geometry.get()) else {
             return Ok(());
         };
-        if self.state.current_placement()? != drag.original {
+        if self.state.current_placement()? != original {
+            // A programmatic placement wins over the gesture.
             self.drag = None;
             cx.release_pointer();
             return Ok(());
         }
-        // The pointer moves in the window; the placement is in the layer's content.
-        let moved = cx.to_local_delta(Point::new(
-            event.position().x() - drag.pointer.x(),
-            event.position().y() - drag.pointer.y(),
-        )?);
-        let (dx, dy) = (f64::from(moved.x()), f64::from(moved.y()));
-        if moved == Point::ZERO {
-            if self.placement != drag.original {
-                self.placement = drag.original;
-                cx.invalidate(Invalidation::Layout);
-            }
-            drag.last = drag.original;
-            self.drag = Some(drag);
-            return Ok(());
-        }
-        let mut next = drag.last;
-        if drag.resize {
-            if let Some(g) = self.geometry.get() {
-                next.size = Some(g.limits.constrain(Size::new(
-                    bounded(f64::from(drag.size.width()) + dx),
-                    bounded(f64::from(drag.size.height()) + dy),
-                )?));
-            }
-        } else {
-            let (w, h) = cx
-                .parent_size()
-                .map_or((f32::MAX, f32::MAX), |size| (size.width(), size.height()));
-            next.position = Point::new(
-                bounded(f64::from(drag.origin.x()) + dx)
-                    .min((w - drag.size.width().min(48.0)).max(0.0)),
-                bounded(f64::from(drag.origin.y()) + dy)
-                    .min((h - drag.size.height().min(48.0)).max(0.0)),
-            )?;
-        }
-        if self.placement != next {
-            self.placement = next;
+        let next = match drag.follow(cx, event, g.limits)? {
+            Some(frame) => self.placed(drag.part, frame)?,
+            None => original,
+        };
+        if adopt(&mut self.placement, next) {
             cx.invalidate(Invalidation::Layout);
         }
-        drag.last = next;
-        self.drag = Some(drag);
         Ok(())
-    }
-}
-impl Drop for WindowFrame {
-    fn drop(&mut self) {
-        self.state.ended.set(true);
-        self.state.status.publish_lifecycle(WindowStatus::Closed);
     }
 }
 impl Component for WindowFrame {
@@ -926,38 +916,22 @@ impl Component for WindowFrame {
         }
         Ok(())
     }
-    fn reconcile(&mut self, mut next: Self) -> Option<Invalidation> {
+    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The new title buttons were adopted by the reconciled children; point
         // them at the controller this mounted window keeps.
         *next.chrome.borrow_mut() = self.state.clone();
-        self.chrome = next.chrome.clone();
-        let layout = self.decorated != next.decorated
-            || self.has_bar != next.has_bar
-            || !self.move_permission.same_as(&next.move_permission)
-            || !self.permission.same_as(&next.permission)
-            || self.limits != next.limits;
+        self.chrome = next.chrome;
         // The frame does not draw the title, but its name follows it.
-        let title = std::mem::replace(&mut next.title, Caption::new(""));
-        let layout = self.title.reconcile(title) | layout;
-        let repaint = self.title_paint != next.title_paint;
-        self.title_paint = next.title_paint.take();
-        self.decorated = next.decorated;
-        self.has_bar = next.has_bar;
-        self.move_permission = next.move_permission.clone();
-        if let Some(movable) = self.move_permission.fixed() {
-            self.movable = movable;
-        }
-        self.permission = next.permission.clone();
-        self.limits = next.limits;
-        // The callback is replaced, including removed; without one, a change
-        // not yet delivered is discarded.
-        self.on_frame = next.on_frame.take();
-        if self.on_frame.is_none() {
-            self.pending_frame = None;
-        }
-        layout
-            .then_some(Invalidation::Layout)
-            .or(repaint.then_some(Invalidation::Paint))
+        let layout = self.title.reconcile(next.title)
+            | adopt(&mut self.decorated, next.decorated)
+            | adopt(&mut self.has_bar, next.has_bar)
+            | adopt(&mut self.limits, next.limits)
+            | adopt_source(&mut self.move_permission, next.move_permission)
+            | adopt_source(&mut self.resize_permission, next.resize_permission);
+        self.movable = self.move_permission.fixed().unwrap_or(self.movable);
+        let committed = self.committed.unwrap_or(self.placement);
+        self.report.reconcile(next.report, committed);
+        invalidation(layout, adopt(&mut self.title_paint, next.title_paint))
     }
     fn workspace_state(&self) -> Result<Option<crate::ViewState>, crate::WorkspaceError> {
         let placement = self.state.current_placement()?;
@@ -1064,29 +1038,29 @@ impl Component for WindowFrame {
         let placement = cx
             .read(&self.state.placement)?
             .unwrap_or_else(|| self.state.initial.get());
-        let resizable = self.permission.read(cx)?;
-        let movable = self.move_permission.read(cx)?;
-        if self.drag.is_some_and(|d| {
-            d.original != placement
-                || (d.resize && !resizable)
-                || (!d.resize && (!movable || !self.has_bar))
-        }) || status != self.status
+        self.resizable = self.resize_permission.read(cx)?;
+        self.movable = self.move_permission.read(cx)?;
+        let other_status = adopt(&mut self.status, status);
+        if other_status
+            || self
+                .drag
+                .is_some_and(|(drag, original)| original != placement || !self.has(drag.part))
         {
             // A cancelled gesture restores its original placement below and
             // commits nothing.
             self.drag = None;
             cx.cancel_input();
         }
-        self.resizable = resizable;
-        self.movable = movable;
-        let notifier = self.notifier.get_or_insert_with(|| cx.notifier());
+        self.report.set_notifier(|| cx.notifier());
         let origin = self.state.origin.take();
-        if self.reported.is_some_and(|reported| reported != placement) && self.on_frame.is_some() {
-            self.pending_frame = Some((placement, origin.unwrap_or(ChangeOrigin::Application)));
-            notifier.request();
+        match self.committed.replace(placement) {
+            None => self.report.know(placement),
+            Some(before) if before != placement => {
+                self.report
+                    .record(origin.unwrap_or(ChangeOrigin::Application));
+            }
+            Some(_) => {}
         }
-        self.reported = Some(placement);
-        self.status = status;
         if self.drag.is_none() {
             self.placement = placement;
         }
@@ -1096,12 +1070,15 @@ impl Component for WindowFrame {
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        let (border, header, grip, actions) = self.metrics(cx)?;
+        let Chrome {
+            border,
+            header,
+            grip,
+            actions,
+        } = self.metrics(cx)?;
         let mut title_minimum: f32 = if self.has_bar { 48.0 } else { grip };
-        for index in 0..cx.len() {
-            if cx.key(index)? == "title" {
-                title_minimum = title_minimum.max(cx.limits(index)?.minimum().width());
-            }
+        if let Some(index) = child_index(cx, "title")? {
+            title_minimum = title_minimum.max(cx.limits(index)?.minimum().width());
         }
         let gap = if self.has_bar {
             cx.metric(MetricRole::ItemGap)
@@ -1134,32 +1111,40 @@ impl Component for WindowFrame {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let (border, header, grip, actions) = self.metrics(cx)?;
+        let Chrome {
+            border,
+            header,
+            grip,
+            actions,
+        } = self.metrics(cx)?;
         let limits = self.measure_limits(cx)?;
         if let Some(size) = self.placement.size {
             return Ok(limits.constrain(size));
         }
         let mut content = Size::ZERO;
-        for i in 0..cx.len() {
-            if cx.key(i)? == "content" {
-                content = cx.measure(
-                    i,
-                    Constraints::new(
-                        available.width().map(|w| (w - 2.0 * border).max(0.0)),
-                        available
-                            .height()
-                            .map(|h| (h - header - grip - 2.0 * border).max(0.0)),
-                    )?,
-                )?;
-            }
+        if let Some(index) = child_index(cx, "content")? {
+            let (width, height) = (2.0 * border, header + grip + 2.0 * border);
+            let within = |room: Option<f32>, chrome: f32| room.map(|room| (room - chrome).max(0.0));
+            content = cx.measure(
+                index,
+                Constraints::new(
+                    within(available.width(), width),
+                    within(available.height(), height),
+                )?,
+            )?;
         }
         Ok(limits.constrain(Size::new(
-            (content.width() + 2.0 * border).max(actions.width() + 160.0),
+            (content.width() + 2.0 * border).max(actions.width() + TITLE_WIDTH),
             content.height() + header + grip + 2.0 * border,
         )?))
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let (border, header, grip, actions) = self.metrics(cx.measurement())?;
+        let Chrome {
+            border,
+            header,
+            grip,
+            actions,
+        } = self.metrics(cx.measurement())?;
         let gap = if self.has_bar && actions.width() > 0.0 {
             cx.measurement().metric(MetricRole::ItemGap)
         } else {
@@ -1205,37 +1190,25 @@ impl Component for WindowFrame {
             return Ok(());
         };
         if self.decorated {
-            let radius = p.metric(MetricRole::CornerRadius);
-            let border = Length::new(p.metric(MetricRole::BorderWidth))?;
-            let frame_rect = Rect::from_size(g.size);
-            let frame_shape = Shape::rounded(Length::new(radius)?);
-            p.shadow_shape(
-                frame_rect,
-                frame_shape,
-                crate::shared::surface::DIALOG_SHADOW,
-                p.color(ColorRole::Shadow),
-            );
-            p.fill_shape(frame_rect, frame_shape, p.color(ColorRole::Surface))?;
-            let header = Rect::new(0., 0., g.size.width(), g.title.y() + g.title.height())?;
-            if let Some(paint) = self
-                .title_paint
-                .clone()
-                .or_else(|| p.resolve_paint(crate::PaintRole::FloatingTitle, header))
-            {
-                p.fill_shape(header, Shape::rounded_top(Length::new(radius)?), paint)?;
-            }
+            let bar = g.title.y() + g.title.height();
+            frame::paint_frame(p, g.size, bar, self.title_paint.clone())?;
             if self.title_paint.is_none()
-                && self.hover == Some(false)
-                && let Some(overlay) = p.resolve_paint(crate::PaintRole::FloatingTitleHover, header)
+                && self.hover == Some(FramePart::Title)
+                && let Some(overlay) = p.resolve_paint(
+                    PaintRole::FloatingTitleHover,
+                    Rect::new(0.0, 0.0, g.size.width(), bar)?,
+                )
             {
-                let inner_radius = Length::new((radius - border.get()).max(0.0))?;
+                let border = p.metric(MetricRole::BorderWidth);
+                let radius = p.metric(MetricRole::CornerRadius);
+                let inner_radius = Length::new((radius - border).max(0.0))?;
                 let mut hover_shape = Shape::RECTANGLE.with_corner(
                     crate::CornerPosition::TopLeft,
                     crate::Corner::round(inner_radius),
                 );
                 // Round the top-right corner only when the title bar reaches the
                 // inner right edge (i.e. when no title-bar action buttons occupy it).
-                if g.title.x() + g.title.width() >= g.size.width() - border.get() - 0.5 {
+                if g.title.x() + g.title.width() >= g.size.width() - border - 0.5 {
                     hover_shape = hover_shape.with_corner(
                         crate::CornerPosition::TopRight,
                         crate::Corner::round(inner_radius),
@@ -1243,16 +1216,9 @@ impl Component for WindowFrame {
                 }
                 p.fill_shape(g.title, hover_shape, overlay)?;
             }
-            p.clip_children_shape(
-                crate::LayerClip::new(frame_rect, frame_shape).with_inset(border),
-            );
         }
-        if self.hover == Some(true) {
-            p.fill_shape(
-                g.grip,
-                control_shape(p)?,
-                p.color(ColorRole::ResizeHandleHover),
-            )?;
+        if self.hover == Some(FramePart::Grip) {
+            frame::paint_grip_hover(p, g.grip)?;
         }
         Ok(())
     }
@@ -1261,104 +1227,59 @@ impl Component for WindowFrame {
             return Ok(());
         };
         if self.decorated {
-            p.stroke_shape(
-                Rect::from_size(g.size),
-                control_shape(p)?,
-                Length::new(p.metric(MetricRole::BorderWidth))?,
-                p.color(if p.focus_within() {
-                    ColorRole::Primary
-                } else {
-                    ColorRole::PanelBorder
-                }),
-            )?;
+            frame::paint_border(p, g.size, p.focus_within())?;
         }
-        if self.resizable && self.status == WindowStatus::Open {
-            crate::windows::resize_grip::paint_corner_triangle(p, g.grip)?;
+        if self.allows(FramePart::Grip) {
+            frame::paint_corner_triangle(p, g.grip)?;
         }
         Ok(())
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
-        let g = self.geometry.get()?;
-        if self.drag.is_some_and(|d| d.resize) || (self.resizable && g.grip.contains(point)) {
-            Some(CursorIcon::ResizeDiagonal)
-        } else if self.drag.is_some() || (self.movable && self.has_bar && g.title.contains(point)) {
-            Some(CursorIcon::Move)
-        } else {
-            None
-        }
+        let held = self.drag.map(|(drag, _)| drag.part);
+        held.or_else(|| self.part_at(point)).map(FramePart::cursor)
     }
     fn pointer_input(
         &mut self,
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if self.drag.is_some_and(|drag| {
-            if drag.resize {
-                !self.permission.get().unwrap_or(false)
-            } else {
-                !self.move_permission.get().unwrap_or(false)
-            }
-        }) {
+        if self
+            .drag
+            .is_some_and(|(drag, _)| !(self.has(drag.part) && self.may(drag.part)))
+        {
             self.cancel(cx);
             return Ok(InputOutcome::Handled);
         }
-        let Some(g) = self.geometry.get() else {
-            return Ok(InputOutcome::Ignored);
-        };
-        let local = cx
-            .to_local(event.position())
-            .ok_or(crate::GeometryError::NonFinite)?;
-        if matches!(event.kind(), PointerKind::Move | PointerKind::Leave) {
-            let hover = if event.kind() == PointerKind::Leave || event.is_outside() {
-                None
-            } else if self.resizable && self.status == WindowStatus::Open && g.grip.contains(local)
-            {
-                Some(true)
-            } else if self.movable && self.has_bar && g.title.contains(local) {
-                Some(false)
-            } else {
-                None
-            };
-            if self.hover != hover {
-                self.hover = hover;
-                cx.invalidate(Invalidation::Paint);
-            }
+        if let Some(rest) = rested(cx, event) {
+            let part = rest.and_then(|point| self.part_at(point));
+            set_hovered(cx, &mut self.hover, part);
         }
-        match event.kind() {
-            PointerKind::Press(PointerButton::Primary)
-                if self.drag.is_none() && !event.is_outside() =>
-            {
-                let resize =
-                    self.resizable && self.status == WindowStatus::Open && g.grip.contains(local);
-                let moving = self.movable && self.has_bar && g.title.contains(local);
-                if resize || moving {
-                    cx.request_focus();
-                    self.begin(cx, event, resize)?;
-                    return Ok(InputOutcome::Handled);
-                }
+        match (event.kind(), self.drag) {
+            (PointerKind::Press(PointerButton::Primary), None) if !event.is_outside() => {
+                let local = cx.to_local(event.position());
+                let part = local.and_then(|point| self.part_at(point));
+                let Some(part) = part.filter(|part| self.may(*part)) else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                cx.request_focus();
+                let original = self.state.current_placement()?;
+                self.drag = FrameDrag::begin(cx, event, part)?.map(|drag| (drag, original));
             }
-            PointerKind::Move if self.drag.is_some() && !event.is_outside() => {
+            (PointerKind::Move, Some(_)) => self.motion(cx, event)?,
+            (PointerKind::Release(PointerButton::Primary), Some(_)) => {
                 self.motion(cx, event)?;
-                return Ok(InputOutcome::Handled);
-            }
-            PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
-                if !event.is_outside() {
-                    self.motion(cx, event)?;
-                }
-                if self.drag.is_some() {
+                if self.drag.take().is_some() {
+                    cx.release_pointer();
                     self.state.place(self.placement, ChangeOrigin::User)?;
                 }
-                self.drag = None;
-                cx.release_pointer();
-                return Ok(InputOutcome::Handled);
             }
-            _ => {}
+            _ => return Ok(InputOutcome::Ignored),
         }
-        Ok(InputOutcome::Ignored)
+        Ok(InputOutcome::Handled)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hover.take().is_some() {
-            cx.invalidate(Invalidation::Paint);
+        if !hovered {
+            set_hovered(cx, &mut self.hover, None);
         }
     }
     fn keyboard_event(
@@ -1367,72 +1288,38 @@ impl Component for WindowFrame {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keyboard.control_key(event);
-        if control == KeyCode::Escape
-            && event.transition == KeyTransition::Pressed
-            && self.drag.is_some()
-        {
-            self.cancel(cx);
-            return Ok(InputOutcome::Handled);
-        }
-        // Focus the frame itself, then Alt+arrows moves and Alt+Shift+arrows resizes.
-        let chord_modifiers = keyboard.chord_modifiers(event);
-        if self.drag.is_none()
-            && cx.focused()
-            && chord_modifiers.alt
-            // Only Alt, optionally with Shift to resize; other chords belong
-            // to command bindings.
-            && !chord_modifiers.control
-            && !chord_modifiers.super_key
-            && event.transition.is_down()
-        {
-            let delta = match control {
-                KeyCode::ArrowLeft => (-8.0, 0.0),
-                KeyCode::ArrowRight => (8.0, 0.0),
-                KeyCode::ArrowUp => (0.0, -8.0),
-                KeyCode::ArrowDown => (0.0, 8.0),
-                _ => return Ok(InputOutcome::Ignored),
-            };
-            if let Some(g) = self.geometry.get() {
-                if chord_modifiers.shift {
-                    if !self.resizable || self.status != WindowStatus::Open {
-                        return Ok(InputOutcome::Handled);
-                    }
-                    self.state.live()?;
-                    let mut placement = self.state.current_placement()?;
-                    placement.size = Some(g.limits.constrain(Size::new(
-                        (g.size.width() + delta.0).max(0.0),
-                        (g.size.height() + delta.1).max(0.0),
-                    )?));
-                    self.state.place(placement, ChangeOrigin::User)?;
-                } else if self.movable
-                    && let (Some(origin), Some(parent)) =
-                        (cx.position_in_parent(), cx.parent_size())
-                {
-                    let (w, h) = (parent.width(), parent.height());
-                    self.state.live()?;
-                    let mut placement = self.state.current_placement()?;
-                    placement.position = Point::new(
-                        (origin.x() + delta.0).clamp(0.0, (w - g.size.width().min(48.0)).max(0.0)),
-                        (origin.y() + delta.1).clamp(0.0, (h - g.size.height().min(48.0)).max(0.0)),
-                    )?;
-                    self.state.place(placement, ChangeOrigin::User)?;
-                }
+        if self.drag.is_some() {
+            if keyboard.control_key(event) == KeyCode::Escape
+                && event.transition == KeyTransition::Pressed
+            {
+                self.cancel(cx);
                 return Ok(InputOutcome::Handled);
             }
+            return Ok(InputOutcome::Ignored);
         }
-        Ok(InputOutcome::Ignored)
+        // Only the frame itself takes these keys, not what it holds.
+        let key = FrameKey::of(keyboard, event).filter(|_| cx.focused());
+        let (Some(key), Some(g)) = (key, self.geometry.get()) else {
+            return Ok(InputOutcome::Ignored);
+        };
+        // A key for what the user may not change is consumed all the same.
+        if self.may(key.part)
+            && let Some(frame) = key.lead(cx, g.limits)?
+        {
+            self.state.live()?;
+            let placement = self.placed(key.part, frame)?;
+            self.state.place(placement, ChangeOrigin::User)?;
+        }
+        Ok(InputOutcome::Handled)
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
         self.cancel(cx);
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if let (Some(on_frame), Some((placement, origin))) =
-            (&mut self.on_frame, self.pending_frame.take())
-        {
-            on_frame(cx, placement, origin)?;
+        match self.committed {
+            Some(placement) => self.report.deliver(cx, placement),
+            None => Ok(()),
         }
-        Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
@@ -1454,7 +1341,10 @@ impl Component for WindowFrame {
             Semantics::new(SemanticRole::Window)
                 .name(self.title.text())
                 .actions(self.movable.then_some(SemanticAction::Move))
-                .actions(self.resizable.then_some(SemanticAction::Resize)),
+                .actions(
+                    self.allows(FramePart::Grip)
+                        .then_some(SemanticAction::Resize),
+                ),
         );
         d
     }
@@ -1512,14 +1402,10 @@ impl Component for WindowTitle {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         if let Some(text) = self.prepared.borrow().as_ref() {
-            text.paint(
-                p,
-                crate::Point::new(
-                    p.metric(MetricRole::ControlPaddingX),
-                    centered(self.size.get().height(), text.size().height()),
-                )?,
-                p.color(ColorRole::OnSurfaceContainer),
-            )?;
+            let (size, lead) = (self.size.get(), p.metric(MetricRole::ControlPaddingX));
+            let room = Rect::new(lead, 0.0, (size.width() - lead).max(0.0), size.height())?;
+            let color = p.color(ColorRole::OnSurfaceContainer);
+            paint_line(p, text, room, LineAlign::Left, color)?;
         }
         Ok(())
     }
@@ -1529,15 +1415,7 @@ impl Component for WindowTitle {
             "text".into(),
             InspectValue::Text(self.text.text().to_owned()),
         );
-        let shown = self.shown.borrow();
-        details
-            .properties
-            .insert("truncated".into(), InspectValue::Bool(shown.is_some()));
-        if let Some(shown) = shown.as_ref() {
-            details
-                .properties
-                .insert("shown".into(), InspectValue::Text(shown.clone()));
-        }
+        report_fit(self.shown.borrow().as_deref(), &mut details);
         details
     }
 }

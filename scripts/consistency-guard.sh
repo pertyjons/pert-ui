@@ -113,8 +113,7 @@ check_allowlist \
     "$widgets_src/controls/link.rs" \
     "$widgets_src/controls/chip.rs" \
     "$widgets_src/controls/select/paint_failure_tests.rs" \
-    "$widgets_src/layout/split.rs" \
-    "$widgets_src/windows/tool_windows/divider.rs" \
+    "$widgets_src/shared/divider.rs" \
     "$widgets_src/collections/property_grid.rs" \
     "$runtime_src/theme/palette.rs"
 

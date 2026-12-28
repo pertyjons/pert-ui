@@ -1050,3 +1050,46 @@ fn declarative_group_split_sets_default_and_yields_to_chosen_split() -> TestResu
     flush(&mut ui);
     Ok(())
 }
+
+/// A drag reports its panels in the order they lie, and a controller's write in
+/// the order they are described.
+#[test]
+fn a_pair_reports_its_extents_in_a_fixed_order() -> TestResult {
+    let described = ToolWindowLayout::new(button("main"))
+        .window(window("notes", ToolEdge::Left).group(StripeGroup::End))
+        .window(window("files", ToolEdge::Left));
+    let (mut ui, root, controller, log) = mounted(described);
+    controller.expand("files")?;
+    controller.expand("notes")?;
+    flush(&mut ui);
+    let reported = |log: &Log| -> Vec<String> {
+        let log = std::mem::take(&mut *log.borrow_mut());
+        log.into_iter().map(|change| change.key).collect()
+    };
+    reported(&log);
+    let at = rect(&ui, &root, "divider-left").center();
+    support::drag_between(&mut ui, at, at.offset(30.0, 0.0)?);
+    assert_eq!(reported(&log), ["files", "notes"]);
+    controller.set_extent("files", Length::new(210.0)?)?;
+    flush(&mut ui);
+    assert_eq!(reported(&log), ["notes", "files"]);
+    Ok(())
+}
+
+#[test]
+fn a_panel_with_hidden_content_keeps_its_header() -> TestResult {
+    let (mut ui, root, controller, _) = mounted(layout());
+    controller.expand("files")?;
+    flush(&mut ui);
+    let panel = find(&ui, &root, "files");
+    let hide = rect(&ui, &panel, "hide");
+    let body = find(&ui, &root, "files-body");
+    ui.set_visible(&body, false)?;
+    let now = ui.now();
+    ui.flush(now)?;
+    assert_eq!(rect(&ui, &panel, "hide"), hide);
+    ui.set_visible(&body, true)?;
+    ui.flush(now)?;
+    assert!(rect(&ui, &root, "files-body").height() > 0.0);
+    Ok(())
+}

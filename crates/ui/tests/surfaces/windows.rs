@@ -1251,3 +1251,63 @@ fn title_hover_composites_over_the_header_and_local_override_suppresses_it()
     assert_eq!(cpu.render(&ui.paint()?)?.pixels(), hovered.pixels());
     Ok(())
 }
+
+/// A pointer outside the window reports where it was last, which can be behind
+/// what the drag already shows.
+#[test]
+fn a_release_outside_commits_the_placement_the_drag_shows() {
+    let mut ui = runtime();
+    let first = window(&ui, "one", 20.0, 20.0);
+    let root = ui
+        .mount_tree(Element::new("layer", WindowLayer::new([first])))
+        .unwrap();
+    settle(&mut ui);
+    let one = widget(&ui, &root, "one");
+    let [x, y, ..] = area(&ui, &one);
+    down(&mut ui, x + 30.0, y + 10.0);
+    support::pointer(&mut ui, x + 70.0, y + 40.0, PointerKind::Move);
+    let release = PointerEvent::new(
+        Point::new(x + 50.0, y + 20.0).unwrap(),
+        PointerKind::Release(PointerButton::Primary),
+    );
+    ui.pointer_input(release.outside()).unwrap();
+    settle(&mut ui);
+    assert_eq!(&area(&ui, &one)[..2], &[x + 40.0, y + 30.0]);
+}
+
+#[test]
+fn the_keys_move_a_window_without_a_bar() {
+    let mut ui = runtime();
+    let first = window(&ui, "one", 20.0, 20.0).decorated(false);
+    let root = ui
+        .mount_tree(Element::new("layer", WindowLayer::new([first])))
+        .unwrap();
+    settle(&mut ui);
+    let one = widget(&ui, &root, "one");
+    ui.focus(&one).unwrap();
+    ui.key_input(KeyCode::AltLeft, KeyAction::Press).unwrap();
+    support::key(&mut ui, KeyCode::ArrowRight);
+    settle(&mut ui);
+    assert_eq!(&area(&ui, &one)[..2], &[28.0, 20.0]);
+}
+
+#[test]
+fn a_minimized_window_offers_no_resize() {
+    let mut ui = runtime();
+    let first = window(&ui, "one", 20.0, 20.0);
+    let controller = first.controller();
+    ui.mount_tree(Element::new("layer", WindowLayer::new([first])))
+        .unwrap();
+    settle(&mut ui);
+    let resizes = |ui: &Runtime| {
+        let inspection = ui.inspect();
+        let mut components = inspection.components.iter();
+        let window = components.find(|component| component.key == "one").unwrap();
+        let actions = &window.details.semantics.as_ref().unwrap().actions;
+        actions.contains(&SemanticAction::Resize)
+    };
+    assert!(resizes(&ui));
+    controller.minimize().unwrap();
+    settle(&mut ui);
+    assert!(!resizes(&ui));
+}

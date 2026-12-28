@@ -66,6 +66,11 @@ on crates.io.
   not other spellings of their numbers.
 - The open overflow menu of a `Breadcrumb` stays open when the string table
   changes.
+- A `FloatingWindow` whose move or resize permission is withdrawn takes no press
+  or key for it from then on, instead of from its next update.
+- A `FloatingWindow` placement that is changed and changed back before
+  `on_frame` is called is not reported.
+- A minimized `FloatingWindow` no longer lists a resize action in its semantics.
 - Added `KeyTransition::is_down`, true for a press and a repeat.
 
 ## 0.3.221 (2026-12-28): Shortened captions, hidden content and dialog fixes

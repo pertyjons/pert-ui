@@ -1,37 +1,45 @@
 //! The stripe of buttons along an edge that expands and collapses the edge's
 //! tool windows.
-use super::model::{self, Link};
+use super::model::{self, Capability, Link, Model, Window};
 use super::{StripeGroup, ToolEdge};
+use crate::shared::{
+    axis::Axis,
+    chrome::{control_shape, focus_ring},
+    drag_scroll::DragScroll,
+    hover::{resting_point, set_hovered},
+    keys::{SetKey, key_result},
+    manipulation::edge_step,
+    support::centered,
+    surface::{HelpTimer, place_help, shared_help_child},
+};
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 
-/// The input that armed a button, and which button it armed.
-#[derive(Clone, PartialEq)]
-enum Armed {
-    /// A pointer press: where it was, in window coordinates, and whether the
-    /// tool window was expanded then. A click sets the opposite, so an
-    /// overlay panel that hid when the press took focus from it stays hidden.
+/// A press that armed a button, and which one it armed.
+#[derive(Clone)]
+struct Armed {
+    key: String,
+    incarnation: u64,
+    by: Press,
+}
+#[derive(Clone, Copy)]
+enum Press {
     Pointer {
-        key: String,
-        incarnation: u64,
+        /// Where it was, in window coordinates.
         at: Point,
+        /// Whether the tool window was expanded then. A click sets the
+        /// opposite, so an overlay panel that hid when the press took focus
+        /// from it stays hidden.
         expanded: bool,
         /// Whether releasing without dragging may still toggle; permanently
         /// cleared if toggle permission is revoked during the press.
         can_toggle: bool,
     },
-    Key(KeyCode, String, u64),
-}
-impl Armed {
-    fn key(&self) -> &str {
-        match self {
-            Self::Pointer { key, .. } | Self::Key(_, key, _) => key,
-        }
-    }
+    Key(KeyCode),
 }
 
 /// What the user may do with one button's tool window, read at update.
@@ -40,8 +48,27 @@ struct Rights {
     toggle: bool,
     /// Drag the button: the drag permission and a move or reorder permission.
     drag: bool,
-    /// Any options-menu action (move, reorder, overlay, float, detach) is allowed.
+    /// Any action of the options menu.
     options: bool,
+}
+impl Rights {
+    fn read(
+        cx: &mut UpdateContext,
+        permissions: Vec<(Capability, Permission)>,
+    ) -> Result<Self, RuntimeError> {
+        let mut allowed = Vec::with_capacity(permissions.len());
+        for (capability, permission) in permissions {
+            if permission.read_paint(cx)? {
+                allowed.push(capability);
+            }
+        }
+        let has = |capability| allowed.contains(&capability);
+        Ok(Self {
+            toggle: has(Capability::Toggle),
+            drag: has(Capability::Drag) && (has(Capability::Move) || has(Capability::Reorder)),
+            options: Capability::OPTIONS.into_iter().any(has),
+        })
+    }
 }
 
 /// The drag payload of a stripe button: which layout, by its shared state,
@@ -49,7 +76,7 @@ struct Rights {
 /// held weakly: it is only compared, and a weak handle cannot be taken for a
 /// later layout allocated at the same address.
 pub(super) struct ButtonDrag {
-    layout: std::rc::Weak<RefCell<model::Model>>,
+    layout: Weak<RefCell<Model>>,
     key: String,
     incarnation: u64,
 }
@@ -64,6 +91,11 @@ struct Placed {
     /// Whether the button shows its tool window's whole title, which then
     /// needs no help.
     named: bool,
+}
+
+/// The button of the tool window `key` among those placed.
+fn find<'a>(placed: &'a [Placed], key: Option<&String>) -> Option<&'a Placed> {
+    placed.iter().find(|placed| Some(&placed.key) == key)
 }
 
 /// One button's content: the tool window's key, icon and title.
@@ -96,16 +128,15 @@ pub(super) struct Stripe {
     size: Cell<Size>,
     offset: Cell<f32>,
     extent: Cell<f32>,
-    /// Logical pixels per tick that a drag resting near an edge of an
-    /// overflowing stripe scrolls it by: negative towards the start.
-    autoscroll: f32,
+    /// Scrolls an overflowing stripe while a drag rests near one of its ends.
+    drag_scroll: DragScroll,
     reveal_active: Cell<bool>,
     geometry: Option<(Vec<ButtonSpec>, bool)>,
     /// The stripe's name from the installed string table.
     name: String,
     /// Delayed help naming one button: the one under the pointer, or the
     /// current one while the stripe has keyboard focus.
-    help: crate::shared::surface::HelpTimer,
+    help: HelpTimer,
     /// The title the help shows; empty while the button names itself.
     help_text: Rc<RefCell<String>>,
     /// The button the help was last taken for.
@@ -137,11 +168,11 @@ impl Stripe {
             size: Cell::new(Size::ZERO),
             offset: Cell::new(0.0),
             extent: Cell::new(0.0),
-            autoscroll: 0.0,
+            drag_scroll: DragScroll::default(),
             reveal_active: Cell::new(true),
             geometry: None,
             name: UiStrings::english().text(edge.stripe_role()).to_owned(),
-            help: crate::shared::surface::HelpTimer::default(),
+            help: HelpTimer::default(),
             help_text: Rc::new(RefCell::new(String::new())),
             help_part: None,
             help_moved: false,
@@ -150,19 +181,23 @@ impl Stripe {
             menu_shown: false,
         }
     }
-    const fn content_workspace_slot(edge: ToolEdge) -> &'static str {
-        match edge {
-            ToolEdge::Top => "stripe-top",
-            ToolEdge::Bottom => "stripe-bottom",
-            ToolEdge::Left | ToolEdge::Right => "stripe-content",
-        }
+    /// The direction the stripe runs in.
+    fn axis(&self) -> Axis {
+        self.edge.axis().other()
     }
-    const fn content_slot_key(edge: ToolEdge) -> &'static str {
-        match edge {
-            ToolEdge::Top => "top-stripe-content",
-            ToolEdge::Bottom => "bottom-stripe-content",
-            ToolEdge::Left | ToolEdge::Right => "stripe-content",
+    /// The length of the stripe, which its buttons may exceed.
+    fn viewport(&self) -> f32 {
+        self.axis().along(self.size.get())
+    }
+    /// Scrolls to `offset`, as far as there are buttons. Returns whether that
+    /// moved them.
+    fn scroll_to(&self, offset: f32) -> bool {
+        let offset = offset.clamp(0.0, (self.extent.get() - self.viewport()).max(0.0));
+        let moved = self.offset.replace(offset) != offset;
+        if moved {
+            self.reveal_active.set(false);
         }
+        moved
     }
     /// Opens the context menu of `key`'s button at `at`, in local
     /// coordinates: the options its panel header's menu has. A tool window
@@ -176,16 +211,9 @@ impl Stripe {
         if !self.link.model().borrow().has_options(key) {
             return Ok(InputOutcome::Ignored);
         }
-        let (Some(open), Some(generation)) = (
-            self.menu.open.borrow().clone(),
-            self.menu.generation.borrow().clone(),
-        ) else {
+        if !self.menu.open(key, at)? {
             return Ok(InputOutcome::Ignored);
-        };
-        *self.menu.target.borrow_mut() = Some(key.to_owned());
-        generation.set(generation.get()?.wrapping_add(1))?;
-        open.set(true)?;
-        self.menu.at.set(at);
+        }
         self.help.dismiss();
         self.armed = None;
         cx.release_pointer();
@@ -205,12 +233,7 @@ impl Stripe {
         let Some(key) = self.help_button() else {
             return String::new();
         };
-        if self
-            .placed
-            .borrow()
-            .iter()
-            .any(|placed| &placed.key == key && placed.named)
-        {
+        if find(&self.placed.borrow(), Some(key)).is_some_and(|placed| placed.named) {
             return String::new();
         }
         self.link
@@ -220,14 +243,13 @@ impl Stripe {
             .map(|window| window.title.clone())
             .unwrap_or_default()
     }
-    /// The edge's buttons, start group first, each in description order.
+    /// The edge's buttons, start group first, each in stripe order.
     fn buttons(&self) -> (Vec<ButtonSpec>, bool) {
         let model = self.link.model();
         let model = model.borrow();
-        let mut buttons: Vec<ButtonSpec> = model
-            .windows
-            .iter()
-            .filter(|window| window.edge == self.edge)
+        let buttons = model
+            .windows_on(self.edge, |_| true)
+            .into_iter()
             .map(|window| ButtonSpec {
                 key: window.key.clone(),
                 title: window.title.clone(),
@@ -235,15 +257,7 @@ impl Stripe {
                 group: window.group,
             })
             .collect();
-        buttons.sort_by_key(|button| button.group == StripeGroup::End);
         (buttons, model.names)
-    }
-    fn keys(&self) -> Vec<String> {
-        self.buttons()
-            .0
-            .into_iter()
-            .map(|button| button.key)
-            .collect()
     }
     fn is_allowed(&self, key: &str) -> bool {
         self.rights.get(key).is_some_and(|rights| rights.toggle)
@@ -251,95 +265,41 @@ impl Stripe {
     fn may_drag(&self, key: &str) -> bool {
         self.rights.get(key).is_some_and(|rights| rights.drag)
     }
-    /// How fast a drag at `point` scrolls an overflowing stripe, with the
-    /// lists' zone and speed.
-    fn autoscroll_at(&self, point: Point) -> f32 {
-        let main = if self.edge.vertical() {
-            self.size.get().height()
-        } else {
-            self.size.get().width()
-        };
-        if self.extent.get() <= main {
-            return 0.0;
-        }
-        crate::shared::manipulation::edge_step(self.along(point), main)
-    }
-    /// Starts, retargets or stops the autoscroll for a drag at `speed`.
-    fn set_autoscroll(&mut self, cx: &mut EventContext, speed: f32) -> Result<(), RuntimeError> {
-        if speed != 0.0 && self.autoscroll == 0.0 {
-            cx.set_timer(crate::shared::manipulation::AUTOSCROLL_INTERVAL)?;
-        } else if speed == 0.0 && self.autoscroll != 0.0 {
-            cx.cancel_timer();
-        }
-        self.autoscroll = speed;
-        Ok(())
-    }
-    /// Along the stripe: the coordinate of a point and the span of a rect.
-    fn along(&self, point: Point) -> f32 {
-        if self.edge.vertical() {
-            point.y()
-        } else {
-            point.x()
-        }
-    }
-    fn span(&self, rect: Rect) -> (f32, f32) {
-        if self.edge.vertical() {
-            (rect.y(), rect.y() + rect.height())
-        } else {
-            (rect.x(), rect.x() + rect.width())
-        }
+    /// The tool window a press armed, while its button is still on this stripe.
+    fn armed_window<'a>(&self, model: &'a Model, armed: &Armed) -> Option<&'a Window> {
+        model
+            .same_window(&armed.key, armed.incarnation)
+            .filter(|window| window.edge == self.edge)
     }
     /// Where dropping `dragged` at `point` (local) would put it: the group,
     /// the position among that group's other buttons, and the coordinate
     /// along the stripe where the insertion line goes.
     fn drop_target(&self, dragged: &str, point: Point) -> (StripeGroup, usize, f32) {
         let placed = self.placed.borrow();
-        let others: Vec<&Placed> = placed
-            .iter()
-            .filter(|placed| placed.key != dragged)
-            .collect();
-        let total = if self.edge.vertical() {
-            self.size.get().height()
-        } else {
-            self.size.get().width()
+        let (axis, along) = (self.axis(), self.axis().coordinate(point));
+        let spans = |group| -> Vec<(f32, f32)> {
+            placed
+                .iter()
+                .filter(|placed| placed.key != dragged && placed.group == group)
+                .map(|placed| axis.span(placed.rect))
+                .map(|(start, length)| (start, start + length))
+                .collect()
         };
-        let starts: Vec<&&Placed> = others
-            .iter()
-            .filter(|p| p.group == StripeGroup::Start)
-            .collect();
-        let ends: Vec<&&Placed> = others
-            .iter()
-            .filter(|p| p.group == StripeGroup::End)
-            .collect();
-        let start_end = starts.last().map_or(0.0, |p| self.span(p.rect).1);
-        let end_begin = ends.first().map_or(total, |p| self.span(p.rect).0);
-        let along = self.along(point);
-        let group = if along >= (start_end + end_begin) / 2.0 {
-            StripeGroup::End
+        let (starts, ends) = (spans(StripeGroup::Start), spans(StripeGroup::End));
+        let start_end = starts.last().map_or(0.0, |span| span.1);
+        let end_begin = ends.first().map_or(self.viewport(), |span| span.0);
+        let (group, members, empty) = if along >= (start_end + end_begin) / 2.0 {
+            (StripeGroup::End, ends, end_begin)
         } else {
-            StripeGroup::Start
-        };
-        let members = if group == StripeGroup::Start {
-            &starts
-        } else {
-            &ends
+            (StripeGroup::Start, starts, start_end)
         };
         let index = members
             .iter()
-            .filter(|p| {
-                let (a, b) = self.span(p.rect);
-                (a + b) / 2.0 < along
-            })
+            .filter(|(start, end)| (start + end) / 2.0 < along)
             .count();
-        let line = match members.get(index) {
-            Some(p) => self.span(p.rect).0,
-            None => match members.last() {
-                Some(p) => self.span(p.rect).1,
-                None if group == StripeGroup::Start => start_end,
-                None => end_begin,
-            },
-        };
-        (group, index, line)
+        let before = members.get(index).map(|span| span.0);
+        let after = members.last().map(|span| span.1);
+        (group, index, before.or(after).unwrap_or(empty))
     }
     fn button_at(&self, point: Point) -> Option<String> {
         if !Rect::from_size(self.size.get()).contains(point) {
@@ -360,68 +320,39 @@ impl Stripe {
         key: &str,
         was: Option<bool>,
     ) -> Result<(), RuntimeError> {
-        if !self.is_allowed(key) {
-            return Ok(());
-        }
-        let model = self.link.model();
-        model::check_writable(&model)?;
-        let (expanded, panel) = {
-            let mut model = model.borrow_mut();
-            let expanded = !was.unwrap_or_else(|| model.is_expanded(key));
-            model.set_expanded(key, expanded, ChangeOrigin::User);
-            (expanded, model.panels.get(key).cloned())
-        };
-        if expanded && let Some(panel) = panel {
-            cx.request_focus_within(&panel)?;
-        }
+        let mut opened = None;
+        model::act(
+            &self.link.model(),
+            |model| model.permission(key, Capability::Toggle),
+            |model| {
+                let expanded = !was.unwrap_or_else(|| model.is_expanded(key));
+                opened = model.panels.get(key).filter(|_| expanded).cloned();
+                model.set_expanded(key, expanded, ChangeOrigin::User)
+            },
+        )?;
         cx.invalidate(Invalidation::Paint);
-        model::touch(&model)
+        match opened {
+            Some(panel) => cx.request_focus_within(&panel),
+            None => Ok(()),
+        }
     }
     /// Moves the active button by an arrow, Home or End key.
-    fn step(&mut self, cx: &mut EventContext, code: KeyCode) -> bool {
-        let keys = self.keys();
-        if keys.is_empty() {
-            return false;
-        }
-        let (back, forward) = if self.edge.vertical() {
-            (KeyCode::ArrowUp, KeyCode::ArrowDown)
-        } else {
-            (KeyCode::ArrowLeft, KeyCode::ArrowRight)
-        };
-        let current = self
-            .active
-            .as_ref()
-            .and_then(|active| keys.iter().position(|key| key == active))
-            .unwrap_or(0);
-        let next = match code {
-            code if code == back => crate::shared::keys::wrapping_step(current, keys.len(), false),
-            code if code == forward => {
-                crate::shared::keys::wrapping_step(current, keys.len(), true)
-            }
-            KeyCode::Home => 0,
-            KeyCode::End => keys.len() - 1,
-            _ => return false,
-        };
-        let needs_reveal = self
-            .placed
-            .borrow()
+    fn step(&mut self, cx: &mut EventContext, key: SetKey) -> bool {
+        let (buttons, _) = self.buttons();
+        let current = buttons
             .iter()
-            .find(|placed| placed.key == keys[next])
-            .is_none_or(|placed| {
-                let (a, b) = self.span(placed.rect);
-                let viewport = if self.edge.vertical() {
-                    self.size.get().height()
-                } else {
-                    self.size.get().width()
-                };
-                if b - a > viewport {
-                    a != 0.0
-                } else {
-                    a < 0.0 || b > viewport
-                }
-            });
-        if self.active.as_ref() != Some(&keys[next]) || needs_reveal {
-            self.active = Some(keys[next].clone());
+            .position(|button| Some(&button.key) == self.active.as_ref());
+        let next = key.lead(current.unwrap_or(0), buttons.len(), |_| true);
+        let Some(next) = next.map(|next| buttons[next].key.clone()) else {
+            return false;
+        };
+        let shown = find(&self.placed.borrow(), Some(&next)).is_some_and(|placed| {
+            let (start, length) = self.axis().span(placed.rect);
+            let viewport = self.viewport();
+            start == 0.0 || start > 0.0 && start + length <= viewport
+        });
+        if self.active.as_ref() != Some(&next) || !shown {
+            self.active = Some(next);
             self.reveal_active.set(true);
             cx.invalidate(Invalidation::Layout);
         }
@@ -480,110 +411,88 @@ struct Laid {
 fn lay_out(
     cx: &MeasureContext<'_>,
     metrics: Metrics,
-    vertical: bool,
+    axis: Axis,
     button: &ButtonSpec,
     names: bool,
 ) -> Result<Laid, RuntimeError> {
-    let show_name = names || button.icon.is_none();
-    let name_width = metrics.control * 3.0;
+    let has_icon = button.icon.is_some();
+    let shows_name = names || !has_icon;
     // A vertical stripe gives a name a fixed width and cuts it with an
     // ellipsis; a horizontal stripe gives it the room it needs. Both set it
     // in the same style.
-    let mut named = show_name;
-    let name = show_name
-        .then(|| {
-            if vertical {
-                let fitted = cx.fitted_text(
-                    &button.title,
-                    name_width,
-                    TextStyle::Caption,
-                    TextOverflow::Ellipsis,
-                )?;
-                named = !fitted.is_truncated();
-                Ok::<_, RuntimeError>(fitted.into_layout())
-            } else {
-                cx.text(&button.title, None, TextStyle::Caption)
-            }
-        })
-        .transpose()?;
-    let icon_side = metrics.icon.min(metrics.control);
-    let has_icon = button.icon.is_some();
-    if vertical {
-        let name_size = name.as_ref().map_or(Size::ZERO, |text| text.size());
-        let width = metrics
-            .control
-            .max(name_size.width() + 2.0 * metrics.padding_x);
-        let icon_height = if has_icon { metrics.control } else { 0.0 };
-        let name_height = if name.is_some() {
-            name_size.height() + metrics.padding_y
-        } else {
-            0.0
-        };
-        let height = (icon_height + name_height).max(metrics.control);
-        let icon = has_icon
-            .then(|| {
-                Rect::new(
-                    (width - icon_side) / 2.0,
-                    (metrics.control - icon_side) / 2.0,
-                    icon_side,
-                    icon_side,
-                )
-            })
-            .transpose()?;
-        let name = name
-            .map(|text| -> Result<_, RuntimeError> {
-                let point = Point::new(
-                    (width - text.size().width()) / 2.0,
-                    if has_icon {
-                        icon_height
-                    } else {
-                        (height - text.size().height()) / 2.0
-                    },
-                )?;
-                Ok((text, point))
-            })
-            .transpose()?;
-        Ok(Laid {
-            size: Size::new(width, height)?,
-            icon,
-            name,
-            named,
-        })
-    } else {
-        let name_size = name.as_ref().map_or(Size::ZERO, |text| text.size());
-        let icon_width = if has_icon { icon_side } else { 0.0 };
-        let between = if has_icon && name.is_some() {
-            metrics.gap
-        } else {
-            0.0
-        };
-        let content = icon_width + between + name_size.width();
-        let width = if name.is_some() {
-            content + 2.0 * metrics.padding_x
-        } else {
-            metrics.control
-        };
-        let height = metrics.frame.height(name_size.height());
-        let start = (width - content) / 2.0;
-        let icon = has_icon
-            .then(|| Rect::new(start, (height - icon_side) / 2.0, icon_side, icon_side))
-            .transpose()?;
-        let name = name
-            .map(|text| -> Result<_, RuntimeError> {
-                let point = Point::new(
-                    start + icon_width + between,
-                    (height - text.size().height()) / 2.0,
-                )?;
-                Ok((text, point))
-            })
-            .transpose()?;
-        Ok(Laid {
-            size: Size::new(width, height)?,
-            icon,
-            name,
-            named,
-        })
+    let mut named = shows_name;
+    let mut text = None;
+    if shows_name && axis == Axis::Vertical {
+        let width = metrics.control * 3.0;
+        let overflow = TextOverflow::Ellipsis;
+        let fitted = cx.fitted_text(&button.title, width, TextStyle::Caption, overflow)?;
+        named = !fitted.is_truncated();
+        text = Some(fitted.into_layout());
+    } else if shows_name {
+        text = Some(cx.text(&button.title, None, TextStyle::Caption)?);
     }
+    let name = text.as_ref().map_or(Size::ZERO, TextLayout::size);
+    let Metrics {
+        control,
+        padding_x,
+        padding_y,
+        ..
+    } = metrics;
+    let side = metrics.icon.min(control);
+    // The icon stands over the name, or before it.
+    let (size, icon, name) = match axis {
+        Axis::Vertical => {
+            let above = if has_icon { control } else { 0.0 };
+            let below = if shows_name {
+                name.height() + padding_y
+            } else {
+                0.0
+            };
+            let width = control.max(name.width() + 2.0 * padding_x);
+            let height = (above + below).max(control);
+            let top = if has_icon {
+                above
+            } else {
+                (height - name.height()) / 2.0
+            };
+            (
+                Size::new(width, height)?,
+                ((width - side) / 2.0, (control - side) / 2.0),
+                ((width - name.width()) / 2.0, top),
+            )
+        }
+        Axis::Horizontal => {
+            let before = match (has_icon, shows_name) {
+                (true, true) => side + metrics.gap,
+                (true, false) => side,
+                (false, _) => 0.0,
+            };
+            let content = before + name.width();
+            let width = if shows_name {
+                content + 2.0 * padding_x
+            } else {
+                control
+            };
+            let height = metrics.frame.height(name.height());
+            let start = (width - content) / 2.0;
+            (
+                Size::new(width, height)?,
+                (start, (height - side) / 2.0),
+                (start + before, (height - name.height()) / 2.0),
+            )
+        }
+    };
+    Ok(Laid {
+        size,
+        icon: has_icon
+            .then(|| Rect::new(icon.0, icon.1, side, side))
+            .transpose()?,
+        name: match text {
+            Some(text) => Some((text, Point::new(name.0, name.1)?)),
+            None => None,
+        },
+        named,
+    })
 }
 
 impl Stripe {
@@ -602,19 +511,15 @@ impl Stripe {
 }
 
 impl Component for Stripe {
-    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
+    fn reconcile(&mut self, _: Self) -> Option<Invalidation> {
         // The buttons come from the shared model, which the layout updates.
-        // Keep an armed press across same-edge redescription; `update` cancels
-        // it if the button disappeared or lost permission.
-        if self.edge != next.edge {
-            self.reset_input();
-            self.edge = next.edge;
-        }
+        // An armed press stays; `update` cancels it if the button disappeared
+        // or lost permission.
         Some(Invalidation::Layout)
     }
     fn take_children(&mut self) -> Vec<Element> {
         let mut children = vec![
-            crate::shared::surface::shared_help_child(self.help_text.clone()),
+            shared_help_child(self.help_text.clone()),
             Element::new(
                 "menu",
                 super::options::ContextOptions::new(
@@ -630,10 +535,10 @@ impl Component for Stripe {
             // stripe content never claim a workspace segment), while this
             // mounted wrapper contributes the reserved `stripe-top` /
             // `stripe-bottom` slot segment only when content is present.
-            children.push(
-                Element::new(Self::content_slot_key(self.edge), Container::new(content))
-                    .slot(Self::content_workspace_slot(self.edge)),
-            );
+            let edge = self.edge.name();
+            let key = format!("{edge}-stripe-content");
+            children
+                .push(Element::new(key, Container::new(content)).slot(format!("stripe-{edge}")));
         }
         children
     }
@@ -663,8 +568,8 @@ impl Component for Stripe {
         self.button_at(point).map(|_| CursorIcon::Default)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hovered.take().is_some() {
-            cx.invalidate(Invalidation::Paint);
+        if !hovered {
+            set_hovered(cx, &mut self.hovered, None);
         }
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -673,118 +578,49 @@ impl Component for Stripe {
         let edge = self.edge;
         // The buttons compare their titles below, which relayouts on change.
         model::read_titles(&model, cx, |window| window.edge == edge)?;
-        type Permissions = (
-            String,
-            Permission,
-            Permission,
-            Permission,
-            Permission,
-            Permission,
-            Permission,
-            Permission,
-        );
-        let permissions: Vec<Permissions> = {
+        let permissions: Vec<_> = {
             let model = model.borrow();
-            model
-                .windows
-                .iter()
-                .filter(|window| window.edge == self.edge)
-                .map(|window| {
-                    let key = &window.key;
-                    (
-                        key.clone(),
-                        model.toggle_permission(key),
-                        model.drag_permission(key),
-                        model.move_permission(key),
-                        model.reorder_permission(key),
-                        model.overlay_permission(key),
-                        model.float_permission(key),
-                        model.detach_permission(key),
-                    )
-                })
+            let needed = |key: &str| {
+                [Capability::Toggle, Capability::Drag]
+                    .into_iter()
+                    .chain(Capability::OPTIONS)
+                    .map(|capability| (capability, model.permission(key, capability)))
+                    .collect()
+            };
+            let windows = model.windows_on(edge, |_| true).into_iter();
+            windows
+                .map(|window| (window.key.clone(), needed(&window.key)))
                 .collect()
         };
         let revision = model::revision(&model, cx);
         cx.read_paint(&revision)?;
         self.rights.clear();
-        for (key, toggle, drag, movable, reorderable, overlayable, floatable, detachable) in
-            permissions
-        {
-            let toggle = toggle.read_paint(cx)?;
-            let drag = drag.read_paint(cx)?;
-            let movable = movable.read_paint(cx)?;
-            let reorderable = reorderable.read_paint(cx)?;
-            let overlayable = overlayable.read_paint(cx)?;
-            let floatable = floatable.read_paint(cx)?;
-            let detachable = detachable.read_paint(cx)?;
-            self.rights.insert(
-                key,
-                Rights {
-                    toggle,
-                    drag: drag && (movable || reorderable),
-                    options: movable || reorderable || overlayable || floatable || detachable,
-                },
-            );
+        for (key, permissions) in permissions {
+            self.rights.insert(key, Rights::read(cx, permissions)?);
         }
         let geometry = self.buttons();
+        let listed = |key: &String| geometry.0.iter().any(|button| &button.key == key);
+        self.hovered = self.hovered.take().filter(listed);
+        let old_active = self.active.clone();
+        if !self.active.as_ref().is_some_and(listed) {
+            self.active = geometry.0.first().map(|button| button.key.clone());
+        }
         let geometry_changed = self.geometry.as_ref() != Some(&geometry);
         self.geometry = Some(geometry);
-        let keys = self.keys();
-        if self
-            .hovered
-            .as_ref()
-            .is_some_and(|hovered| !keys.contains(hovered))
-        {
-            self.hovered = None;
-        }
-        let old_active = self.active.clone();
-        if !self
-            .active
-            .as_ref()
-            .is_some_and(|active| keys.contains(active))
-        {
-            self.active = keys.first().cloned();
-        }
-        let mut cancel_armed = false;
-        let armed_matches = |key: &str, incarnation: u64| {
-            model
-                .borrow()
-                .window(key)
-                .is_some_and(|window| window.incarnation == incarnation && window.edge == self.edge)
-        };
-        match &mut self.armed {
-            Some(Armed::Pointer {
-                key,
-                incarnation,
-                can_toggle,
-                ..
-            }) => {
-                if !armed_matches(key, *incarnation) {
-                    cancel_armed = true;
-                } else {
-                    let rights = self.rights.get(key.as_str()).copied().unwrap_or_default();
-                    if !rights.toggle {
-                        *can_toggle = false;
-                    }
-                    if !*can_toggle && !rights.drag {
-                        cancel_armed = true;
-                    }
+        if let Some(mut armed) = self.armed.take() {
+            let rights = self.rights.get(&armed.key).copied().unwrap_or_default();
+            let held = match &mut armed.by {
+                Press::Pointer { can_toggle, .. } => {
+                    *can_toggle &= rights.toggle;
+                    *can_toggle || rights.drag
                 }
+                Press::Key(_) => rights.toggle,
+            };
+            if held && self.armed_window(&model.borrow(), &armed).is_some() {
+                self.armed = Some(armed);
+            } else {
+                cx.cancel_input();
             }
-            Some(Armed::Key(_, key, incarnation))
-                if !armed_matches(key, *incarnation)
-                    || !self
-                        .rights
-                        .get(key.as_str())
-                        .is_some_and(|rights| rights.toggle) =>
-            {
-                cancel_armed = true;
-            }
-            Some(Armed::Key(..)) | None => {}
-        }
-        if cancel_armed {
-            self.armed = None;
-            cx.cancel_input();
         }
         let focused = cx.focused();
         if geometry_changed || self.active != old_active {
@@ -793,31 +629,10 @@ impl Component for Stripe {
         }
         self.focused = focused;
         // The context menu's bindings exist from the first update, so an
-        // event can open it; reading `open` hides it again once a row,
-        // Escape or an outside press closed it.
-        if self.menu.open.borrow().is_none() {
-            *self.menu.open.borrow_mut() = Some(cx.signal(false));
-            *self.menu.generation.borrow_mut() = Some(cx.signal(0));
-        }
-        let (open, generation) = (
-            self.menu.open.borrow().clone(),
-            self.menu.generation.borrow().clone(),
-        );
-        self.menu_shown = match (open, generation) {
-            (Some(open), Some(generation)) => {
-                // An opening whose tool window is gone, moved to another
-                // stripe or lost its last option is over.
-                let generation = cx.read(&generation)?;
-                if cx.read(&open)? {
-                    let revision = model::revision(&model, cx);
-                    cx.read(&revision)?;
-                    self.menu.live(&model.borrow(), self.edge, generation)
-                } else {
-                    false
-                }
-            }
-            _ => false,
-        };
+        // event can open it; reading them hides it again once a row, Escape
+        // or an outside press closed it.
+        self.menu.prepare(cx);
+        self.menu_shown = self.menu.read(cx, &model, edge)?.is_some();
         // Help names the button under the pointer, or the current one under
         // keyboard focus; each button is its own anchor. A drag shows none.
         let idle = self.dragging.is_none() && self.armed.is_none() && !self.menu_shown;
@@ -854,47 +669,28 @@ impl Component for Stripe {
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let metrics = Metrics::read(cx);
-        let vertical = self.edge.vertical();
+        let axis = self.axis();
         let (buttons, names) = self.buttons();
         let (mut along, mut across): (f32, f32) = (0.0, metrics.control);
         for button in &buttons {
-            let laid = lay_out(cx, metrics, vertical, button, names)?;
-            if vertical {
-                along += laid.size.height();
-                across = across.max(laid.size.width());
-            } else {
-                along += laid.size.width();
-                across = across.max(laid.size.height());
-            }
+            let laid = lay_out(cx, metrics, axis, button, names)?;
+            along += axis.along(laid.size);
+            across = across.max(axis.across(laid.size));
         }
-        Ok(if vertical {
-            Size::new(across, along)?
-        } else {
-            Size::new(along, across)?
-        })
+        Ok(axis.size(along, across)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let m = cx.measurement();
         let metrics = Metrics::read(m);
-        let vertical = self.edge.vertical();
+        let axis = self.axis();
         let (buttons, names) = self.buttons();
         let mut placed = Vec::with_capacity(buttons.len());
         let laid: Vec<Laid> = buttons
             .iter()
-            .map(|button| lay_out(m, metrics, vertical, button, names))
+            .map(|button| lay_out(m, metrics, axis, button, names))
             .collect::<Result<_, _>>()?;
-        let (across, total) = if vertical {
-            (size.width(), size.height())
-        } else {
-            (size.height(), size.width())
-        };
-        let length = |laid: &Laid| {
-            if vertical {
-                laid.size.height()
-            } else {
-                laid.size.width()
-            }
-        };
+        let (across, total) = (axis.across(size), axis.along(size));
+        let length = |laid: &Laid| axis.along(laid.size);
         let extent: f32 = laid.iter().map(length).sum();
         let overflow = (extent - total).max(0.0);
         self.extent.set(extent);
@@ -931,54 +727,28 @@ impl Component for Stripe {
             total - ends
         };
         for (button, laid) in buttons.into_iter().zip(laid) {
-            let length = if vertical {
-                laid.size.height()
-            } else {
-                laid.size.width()
+            let length = length(&laid);
+            let next = match button.group {
+                StripeGroup::Start => &mut start,
+                StripeGroup::End => &mut end,
             };
-            let offset = if button.group == StripeGroup::End {
-                let offset = end;
-                end += length;
-                offset
-            } else {
-                let offset = start;
-                start += length;
-                offset
-            };
-            let offset = offset - self.offset.get();
+            let offset = *next - self.offset.get();
+            *next += length;
             // Every button spans the stripe, so the buttons of one stripe
             // are equally wide whatever their names, with the content
             // centered in it.
-            let (rect, dx, dy) = if vertical {
-                let width = across.max(laid.size.width());
-                (
-                    Rect::new(0.0, offset, width, laid.size.height())?,
-                    (width - laid.size.width()) / 2.0,
-                    offset,
-                )
-            } else {
-                let height = across.max(laid.size.height());
-                (
-                    Rect::new(offset, 0.0, laid.size.width(), height)?,
-                    offset,
-                    (height - laid.size.height()) / 2.0,
-                )
-            };
-            let shift = |r: Rect| -> Result<Rect, RuntimeError> {
-                let [rx, ry, rw, rh] = r.values();
-                Ok(Rect::new(rx + dx, ry + dy, rw, rh)?)
-            };
+            let breadth = across.max(axis.across(laid.size));
+            let rect = axis.rect((offset, 0.0), (length, breadth))?;
+            let (dx, dy) = axis.order(offset, (breadth - axis.across(laid.size)) / 2.0);
             placed.push(Placed {
                 icon: match (button.icon, laid.icon) {
-                    (Some(icon), Some(r)) => Some((icon, shift(r)?)),
+                    (Some(icon), Some(area)) => Some((icon, area.offset(dx, dy)?)),
                     _ => None,
                 },
-                name: laid
-                    .name
-                    .map(|(text, point)| -> Result<_, RuntimeError> {
-                        Ok((text, point.offset(dx, dy)?))
-                    })
-                    .transpose()?,
+                name: match laid.name {
+                    Some((text, point)) => Some((text, point.offset(dx, dy)?)),
+                    None => None,
+                },
                 named: laid.named,
                 group: button.group,
                 key: button.key,
@@ -986,85 +756,55 @@ impl Component for Stripe {
             });
         }
         // Help anchors to the button it names, as far as the stripe shows it.
-        let anchor = self.help_part.as_ref().and_then(|key| {
-            placed
-                .iter()
-                .find(|placed| &placed.key == key)
-                .map(|placed| placed.rect.intersection(Rect::from_size(size)))
-        });
+        let anchor = find(&placed, self.help_part.as_ref())
+            .map(|placed| placed.rect.intersection(Rect::from_size(size)));
         if let Some(anchor) = anchor.filter(|anchor| !anchor.is_empty()) {
             cx.set_help_anchor(anchor);
         }
         // Whether the help button shows its whole name decides whether it
         // has help, which the update decided from the previous arrangement.
-        let named = |placed: &[Placed]| {
-            self.help_part.as_ref().and_then(|key| {
-                placed
-                    .iter()
-                    .find(|placed| &placed.key == key)
-                    .map(|placed| placed.named)
-            })
-        };
+        let named =
+            |placed: &[Placed]| find(placed, self.help_part.as_ref()).map(|placed| placed.named);
         if named(&placed) != named(&self.placed.borrow()) {
             cx.request_update();
         }
         *self.placed.borrow_mut() = placed;
         self.size.set(size);
-        // Help: only its size counts, the runtime moves it to its side.
         // The menu child covers the stripe, so its surface opens at a point
         // in the stripe's coordinates. Horizontal stripe content fills the
         // remaining gap between start and end groups (clipped away on overflow).
-        let left_gap = if start > 0.0 {
-            metrics.gap
-        } else {
-            metrics.padding_x
+        let beside = |used: f32| {
+            if used > 0.0 {
+                metrics.gap
+            } else {
+                metrics.padding_x
+            }
         };
-        let right_gap = if ends > 0.0 {
-            metrics.gap
-        } else {
-            metrics.padding_x
-        };
-        let content_x = start + left_gap;
-        let content_w = if vertical || overflow > 0.0 {
+        let content_x = start + beside(start);
+        let room = if axis == Axis::Vertical || overflow > 0.0 || across <= 0.0 {
             0.0
         } else {
-            (total - content_x - ends - right_gap).max(0.0)
+            (total - content_x - ends - beside(ends)).max(0.0)
         };
         for index in 0..cx.len() {
             match cx.measurement().key(index)? {
-                "help" => {
-                    let help = crate::shared::surface::measure_help(cx, index)?;
-                    cx.place(
-                        index,
-                        Rect::new(0.0, size.height(), help.width(), help.height())?,
-                    )?;
-                }
-                "menu" => {
-                    cx.place(index, Rect::new(0.0, 0.0, size.width(), size.height())?)?;
-                }
+                "help" => place_help(cx, index, size)?,
+                "menu" => cx.place(index, Rect::from_size(size))?,
                 _ => {
-                    if content_w > 0.0 && across > 0.0 {
-                        let measured =
-                            cx.measure(index, Constraints::new(Some(content_w), Some(across))?)?;
-                        let content_h = if measured.height() > 0.0 {
-                            measured.height().min(across)
-                        } else {
-                            across
-                        };
-                        let content_y = ((across - content_h) / 2.0).max(0.0);
-                        let rect = Rect::new(content_x, content_y, content_w, content_h)?;
-                        let clip = Rect::new(content_x, 0.0, content_w, across)?;
-                        cx.place_clipped(index, rect, clip)?;
+                    // Without room it keeps its measured box, with nothing of
+                    // it visible.
+                    let offered = (room > 0.0).then_some(room);
+                    let natural = cx.measure(index, Constraints::new(offered, Some(across))?)?;
+                    let width = offered.unwrap_or(natural.width());
+                    let height = if offered.is_some() && natural.height() <= 0.0 {
+                        across
                     } else {
-                        let natural = cx.measure(index, Constraints::new(None, Some(across))?)?;
-                        let box_rect = Rect::new(
-                            content_x,
-                            0.0,
-                            natural.width(),
-                            natural.height().min(across),
-                        )?;
-                        cx.place_clipped(index, box_rect, Rect::new(content_x, 0.0, 0.0, 0.0)?)?;
-                    }
+                        natural.height().min(across)
+                    };
+                    let y = centered(across, height);
+                    let area = Rect::new(content_x, y, width, height)?;
+                    let clip = Rect::new(content_x, 0.0, room, across)?;
+                    cx.place_clipped(index, area, clip)?;
                 }
             }
         }
@@ -1072,18 +812,18 @@ impl Component for Stripe {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = self.size.get();
-        p.fill_rect(
-            Rect::new(0.0, 0.0, size.width(), size.height())?,
-            p.color(ColorRole::Background),
-        );
+        p.fill_rect(Rect::from_size(size), p.color(ColorRole::Background));
+        // A rule along the side towards the panels.
         let line = p.metric(MetricRole::BorderWidth);
-        let rule = match self.edge {
-            ToolEdge::Left => Rect::new((size.width() - line).max(0.0), 0.0, line, size.height())?,
-            ToolEdge::Right => Rect::new(0.0, 0.0, line, size.height())?,
-            ToolEdge::Top => Rect::new(0.0, (size.height() - line).max(0.0), size.width(), line)?,
-            ToolEdge::Bottom => Rect::new(0.0, 0.0, size.width(), line)?,
+        let (axis, across) = (self.axis(), self.axis().across(size));
+        let side = if self.edge.leads() {
+            (across - line).max(0.0)
+        } else {
+            0.0
         };
+        let rule = axis.rect((0.0, side), (axis.along(size), line))?;
         p.fill_line(rule, p.color(ColorRole::Divider));
+        let shape = control_shape(p)?;
         let model = self.link.model();
         for placed in self.placed.borrow().iter() {
             if placed.rect.intersection(Rect::from_size(size)).is_empty() {
@@ -1094,25 +834,20 @@ impl Component for Stripe {
             let armed = self
                 .armed
                 .as_ref()
-                .is_some_and(|armed| armed.key() == placed.key)
+                .is_some_and(|armed| armed.key == placed.key)
                 || self.dragging.as_ref() == Some(&placed.key);
-            let radius = Length::new(p.metric(MetricRole::CornerRadius))?;
             // The fills keep inside the button's cell, so the stripe's rule
             // stays visible and neighbouring buttons, also those of the
             // stripe this one meets at a corner, stay apart.
             let face = inset(placed.rect, p.metric(MetricRole::FocusWidth))?;
-            if expanded {
-                p.fill_shape(
-                    face,
-                    Shape::rounded(radius),
-                    p.color(ColorRole::TabSelected),
-                )?;
-            } else if allowed && (armed || self.hovered.as_ref() == Some(&placed.key)) {
-                p.fill_shape(
-                    face,
-                    Shape::rounded(radius),
-                    p.color(ColorRole::SurfaceHover),
-                )?;
+            let raised = armed || self.hovered.as_ref() == Some(&placed.key);
+            let fill = if expanded {
+                Some(ColorRole::TabSelected)
+            } else {
+                (allowed && raised).then_some(ColorRole::SurfaceHover)
+            };
+            if let Some(fill) = fill {
+                p.fill_shape(face, shape, p.color(fill))?;
             }
             let color = p.color(if !allowed {
                 ColorRole::Muted
@@ -1129,7 +864,7 @@ impl Component for Stripe {
                 text.paint(p, *point, color)?;
             }
             if self.focused && self.active.as_ref() == Some(&placed.key) {
-                p.focus_ring(face, Shape::rounded(radius))?;
+                focus_ring(p, face)?;
             }
         }
         Ok(())
@@ -1138,13 +873,10 @@ impl Component for Stripe {
         // Painted above stripe content so inline widgets cannot obscure the
         // drop insertion line during a stripe button drag.
         if let Some(along) = self.indicator {
-            let size = self.size.get();
             let width = p.metric(MetricRole::FocusWidth);
-            let line = if self.edge.vertical() {
-                Rect::new(0.0, (along - width / 2.0).max(0.0), size.width(), width)?
-            } else {
-                Rect::new((along - width / 2.0).max(0.0), 0.0, width, size.height())?
-            };
+            let start = (along - width / 2.0).max(0.0);
+            let across = self.axis().across(self.size.get());
+            let line = self.axis().rect((start, 0.0), (width, across))?;
             p.fill_rect(line, p.color(ColorRole::Primary));
         }
         Ok(())
@@ -1155,23 +887,14 @@ impl Component for Stripe {
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         if let PointerKind::Scroll(delta) = event.kind() {
-            let delta = if self.edge.vertical() || delta.x() == 0.0 {
+            let delta = if self.axis() == Axis::Vertical || delta.x() == 0.0 {
                 delta.y()
             } else {
                 delta.x()
             };
-            let viewport = if self.edge.vertical() {
-                self.size.get().height()
-            } else {
-                self.size.get().width()
-            };
-            let next =
-                (self.offset.get() + delta).clamp(0.0, (self.extent.get() - viewport).max(0.0));
-            if next == self.offset.get() {
+            if !self.scroll_to(self.offset.get() + delta) {
                 return Ok(InputOutcome::Ignored);
             }
-            self.offset.set(next);
-            self.reveal_active.set(false);
             self.armed = None;
             self.indicator = None;
             if self.dragging.is_none() {
@@ -1180,10 +903,8 @@ impl Component for Stripe {
             cx.invalidate(Invalidation::Layout);
             return Ok(InputOutcome::Handled);
         }
-        let over = (event.kind() != PointerKind::Leave && cx.pointer_inside())
-            .then(|| cx.to_local(event.position()))
-            .flatten()
-            .and_then(|point| self.button_at(point));
+        let rest = resting_point(cx).filter(|_| event.kind() != PointerKind::Leave);
+        let over = rest.and_then(|point| self.button_at(point));
         if over != self.hovered {
             self.hovered = over.clone();
             // A refresh after layout is not the pointer moving.
@@ -1194,7 +915,7 @@ impl Component for Stripe {
             // A secondary press on a button opens its options; on the
             // stripe's empty space it opens nothing.
             PointerKind::Press(PointerButton::Secondary) => {
-                let (Some(key), Some(at)) = (over, cx.to_local(event.position())) else {
+                let Some((key, at)) = over.zip(rest) else {
                     return Ok(InputOutcome::Ignored);
                 };
                 self.open_menu(cx, &key, at)
@@ -1207,40 +928,39 @@ impl Component for Stripe {
                 if self.armed.is_some() || self.dragging.is_some() {
                     return Ok(InputOutcome::Handled);
                 }
+                let can_toggle = self.is_allowed(&key);
+                let press = |window: &Window| Armed {
+                    key: key.clone(),
+                    incarnation: window.incarnation,
+                    by: Press::Pointer {
+                        at: event.position(),
+                        expanded: window.expanded,
+                        can_toggle,
+                    },
+                };
+                let Some(armed) = self.link.model().borrow().window(&key).map(press) else {
+                    return Ok(InputOutcome::Handled);
+                };
                 cx.capture_pointer()?;
-                if self.is_allowed(&key) {
+                self.armed = Some(armed);
+                if can_toggle {
                     // Pointer dispatch already focused the stripe. Explicit
                     // focus would scroll its entire bounds into view.
-                    self.active = Some(key.clone());
+                    self.active = Some(key);
                 }
-                let can_toggle = self.is_allowed(&key);
-                let (expanded, incarnation) = {
-                    let model = self.link.model();
-                    let borrowed = model.borrow();
-                    let Some(window) = borrowed.window(&key) else {
-                        cx.release_pointer();
-                        return Ok(InputOutcome::Handled);
-                    };
-                    (window.expanded, window.incarnation)
-                };
-                self.armed = Some(Armed::Pointer {
-                    key,
-                    incarnation,
-                    at: event.position(),
-                    expanded,
-                    can_toggle,
-                });
                 cx.invalidate(Invalidation::Paint);
                 Ok(InputOutcome::Handled)
             }
             PointerKind::Release(PointerButton::Primary) => {
-                let Some(Armed::Pointer {
-                    key,
-                    incarnation,
-                    expanded,
-                    can_toggle,
-                    ..
-                }) = self.armed.clone()
+                let Some((armed, expanded, can_toggle)) =
+                    self.armed.clone().and_then(|armed| match armed.by {
+                        Press::Pointer {
+                            expanded,
+                            can_toggle,
+                            ..
+                        } => Some((armed, expanded, can_toggle)),
+                        Press::Key(_) => None,
+                    })
                 else {
                     return Ok(InputOutcome::Ignored);
                 };
@@ -1248,51 +968,40 @@ impl Component for Stripe {
                 cx.release_pointer();
                 cx.invalidate(Invalidation::Paint);
                 let same = self
-                    .link
-                    .model()
-                    .borrow()
-                    .window(&key)
-                    .is_some_and(|w| w.incarnation == incarnation);
-                if same && can_toggle && over.as_ref() == Some(&key) {
-                    self.activate(cx, &key, Some(expanded))?;
+                    .armed_window(&self.link.model().borrow(), &armed)
+                    .is_some();
+                if same && can_toggle && over.as_ref() == Some(&armed.key) {
+                    self.activate(cx, &armed.key, Some(expanded))?;
                 }
                 Ok(InputOutcome::Handled)
             }
             PointerKind::Move => {
-                let Some(Armed::Pointer {
-                    key,
-                    incarnation,
-                    at,
-                    ..
-                }) = self.armed.clone()
-                else {
+                let Some(armed) = self.armed.clone() else {
                     return Ok(InputOutcome::Ignored);
                 };
-                if self.may_drag(&key) && event.position().distance(at) >= DRAG_THRESHOLD {
-                    let (layout, title) = {
-                        let model = self.link.model();
-                        let borrowed = model.borrow();
-                        let Some(window) = borrowed
-                            .window(&key)
-                            .filter(|w| w.incarnation == incarnation)
-                        else {
-                            self.armed = None;
-                            cx.release_pointer();
-                            return Ok(InputOutcome::Handled);
-                        };
-                        (Rc::downgrade(&model), window.title.clone())
+                let Press::Pointer { at, .. } = armed.by else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                if self.may_drag(&armed.key) && event.position().distance(at) >= DRAG_THRESHOLD {
+                    let model = self.link.model();
+                    self.armed = None;
+                    let title = self
+                        .armed_window(&model.borrow(), &armed)
+                        .map(|window| window.title.clone());
+                    let Some(title) = title else {
+                        cx.release_pointer();
+                        return Ok(InputOutcome::Handled);
                     };
                     cx.start_drag(
                         DragPayload::new(ButtonDrag {
-                            layout,
-                            key: key.clone(),
-                            incarnation,
+                            layout: Rc::downgrade(&model),
+                            key: armed.key.clone(),
+                            incarnation: armed.incarnation,
                         }),
                         DropOperation::Move,
                         DragPreview::element(Element::new("tool-window-drag", Label::new(title))),
                     )?;
-                    self.armed = None;
-                    self.dragging = Some(key);
+                    self.dragging = Some(armed.key);
                     cx.invalidate(Invalidation::Paint);
                 }
                 Ok(InputOutcome::Handled)
@@ -1310,15 +1019,13 @@ impl Component for Stripe {
         let Some(drag) = event
             .payload()
             .downcast_ref::<ButtonDrag>()
-            .filter(|drag| std::rc::Weak::ptr_eq(&drag.layout, &Rc::downgrade(&model)))
+            .filter(|drag| Weak::ptr_eq(&drag.layout, &Rc::downgrade(&model)))
         else {
             return Ok(DropResponse::Rejected);
         };
         if event.phase() == DragPhase::Leave || event.role() == DragRole::Observer {
-            if self.indicator.take().is_some() {
-                cx.invalidate(Invalidation::Paint);
-            }
-            self.set_autoscroll(cx, 0.0)?;
+            set_hovered(cx, &mut self.indicator, None);
+            self.drag_scroll.stop(cx);
             return Ok(DropResponse::Rejected);
         }
         let Some(point) = cx.to_local(event.position()) else {
@@ -1326,88 +1033,64 @@ impl Component for Stripe {
         };
         // Resting near an edge of an overflowing stripe scrolls it, as the
         // lists do, so a button can be dropped beyond the shown part.
-        let speed = if event.phase() == DragPhase::Drop {
+        let viewport = self.viewport();
+        let speed = if event.phase() == DragPhase::Drop || self.extent.get() <= viewport {
             0.0
         } else {
-            self.autoscroll_at(point)
+            edge_step(self.axis().coordinate(point), viewport)
         };
-        self.set_autoscroll(cx, speed)?;
+        self.drag_scroll.aim(cx, speed)?;
         let (group, index, line) = self.drop_target(&drag.key, point);
         // Within its own group a drop reorders; anywhere else it moves. The
         // drag permission is checked again, so revoking it during a drag
         // forbids the drop.
         let permission = {
             let model = model.borrow();
-            let Some(window) = model
-                .window(&drag.key)
-                .filter(|window| window.incarnation == drag.incarnation)
-            else {
+            let Some(window) = model.same_window(&drag.key, drag.incarnation) else {
                 return Ok(DropResponse::Rejected);
             };
             let placement = if window.edge == self.edge && window.group == group {
-                model.reorder_permission(&drag.key)
+                Capability::Reorder
             } else {
-                model.move_permission(&drag.key)
+                Capability::Move
             };
-            model.drag_permission(&drag.key).and(placement)
+            model
+                .permission(&drag.key, Capability::Drag)
+                .and(model.permission(&drag.key, placement))
         };
         if !permission.get()? {
-            if self.indicator.take().is_some() {
-                cx.invalidate(Invalidation::Paint);
-            }
+            set_hovered(cx, &mut self.indicator, None);
             return Ok(DropResponse::Forbidden);
         }
         if event.phase() == DragPhase::Drop {
-            self.indicator = None;
-            cx.invalidate(Invalidation::Paint);
-            model::check_writable(&model)?;
-            let changed = model.borrow_mut().move_window(
-                &drag.key,
-                self.edge,
-                group,
-                Some(index),
-                ChangeOrigin::User,
-            );
-            if changed {
-                model::touch(&model)?;
-            }
-            return Ok(DropResponse::Accepted(DropOperation::Move));
-        }
-        if self.indicator != Some(line) {
-            self.indicator = Some(line);
-            cx.invalidate(Invalidation::Paint);
+            set_hovered(cx, &mut self.indicator, None);
+            model::change(&model, |model| {
+                let (edge, index) = (self.edge, Some(index));
+                Ok(model.move_window(&drag.key, edge, group, index, ChangeOrigin::User))
+            })?;
+        } else {
+            set_hovered(cx, &mut self.indicator, Some(line));
         }
         Ok(DropResponse::Accepted(DropOperation::Move))
     }
     fn drag_finished(&mut self, cx: &mut EventContext, _: DragOutcome) -> Result<(), RuntimeError> {
         self.dragging = None;
         self.indicator = None;
-        self.set_autoscroll(cx, 0.0)?;
+        self.drag_scroll.stop(cx);
         cx.invalidate(Invalidation::Paint);
         Ok(())
     }
     fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if self.autoscroll == 0.0 || !cx.drag_active() {
-            self.autoscroll = 0.0;
+        let Some(step) = self.drag_scroll.due(cx.drag_active()) else {
             return Ok(());
-        }
-        let viewport = if self.edge.vertical() {
-            self.size.get().height()
-        } else {
-            self.size.get().width()
         };
-        let next = (self.offset.get() + self.autoscroll)
-            .clamp(0.0, (self.extent.get() - viewport).max(0.0));
-        if next == self.offset.get() {
-            self.autoscroll = 0.0;
-            return Ok(());
-        }
         // The buttons move under a still pointer; the runtime resolves the drag
         // again after this layout and the insertion line follows.
-        self.offset.set(next);
-        self.reveal_active.set(false);
-        cx.invalidate(Invalidation::Layout);
-        cx.set_timer(crate::shared::manipulation::AUTOSCROLL_INTERVAL)
+        if self.scroll_to(self.offset.get() + step) {
+            cx.invalidate(Invalidation::Layout);
+            self.drag_scroll.repeat(cx, step)?;
+        }
+        Ok(())
     }
     fn keyboard_event(
         &mut self,
@@ -1420,8 +1103,7 @@ impl Component for Stripe {
             return Ok(InputOutcome::Ignored);
         }
         if matches!(control, KeyCode::Enter | KeyCode::Space)
-            && crate::shared::keys::key_result(control, self.armed.is_some(), cx.modifiers())
-                == InputOutcome::Ignored
+            && key_result(control, self.armed.is_some(), cx.modifiers()) == InputOutcome::Ignored
         {
             return Ok(InputOutcome::Ignored);
         }
@@ -1431,7 +1113,7 @@ impl Component for Stripe {
         {
             let target = self.active.clone().and_then(|key| {
                 let placed = self.placed.borrow();
-                let rect = placed.iter().find(|placed| placed.key == key)?.rect;
+                let rect = find(&placed, Some(&key))?.rect;
                 Some((key, rect.center()))
             });
             return match target {
@@ -1451,47 +1133,42 @@ impl Component for Stripe {
             }
             KeyCode::Enter | KeyCode::Space => match event.transition {
                 KeyTransition::Pressed if self.armed.is_none() => {
-                    if let Some(key) = self.active.clone().filter(|key| self.is_allowed(key))
-                        && let Some(incarnation) = self
-                            .link
-                            .model()
-                            .borrow()
-                            .window(&key)
-                            .map(|window| window.incarnation)
-                    {
-                        self.armed = Some(Armed::Key(event.code, key, incarnation));
+                    let model = self.link.model();
+                    let model = model.borrow();
+                    let active = self.active.as_deref().filter(|key| self.is_allowed(key));
+                    if let Some(window) = active.and_then(|key| model.window(key)) {
+                        self.armed = Some(Armed {
+                            key: window.key.clone(),
+                            incarnation: window.incarnation,
+                            by: Press::Key(event.code),
+                        });
                         cx.invalidate(Invalidation::Paint);
                     }
                     Ok(InputOutcome::Handled)
                 }
                 KeyTransition::Released => {
-                    if let Some(Armed::Key(code, key, incarnation)) = self.armed.clone()
-                        && code == event.code
-                    {
-                        self.armed = None;
+                    let held = |armed: &mut Armed| matches!(armed.by, Press::Key(code) if code == event.code);
+                    if let Some(armed) = self.armed.take_if(held) {
                         cx.invalidate(Invalidation::Paint);
-                        let same = self
-                            .link
-                            .model()
-                            .borrow()
-                            .window(&key)
-                            .is_some_and(|w| w.incarnation == incarnation);
+                        let model = self.link.model();
+                        let same = self.armed_window(&model.borrow(), &armed).is_some();
                         if same {
-                            self.activate(cx, &key, None)?;
+                            self.activate(cx, &armed.key, None)?;
                         }
                     }
                     Ok(InputOutcome::Handled)
                 }
                 _ => Ok(InputOutcome::Handled),
             },
-            code if event.transition.is_down() && self.armed.is_none()
-                // Modified navigation chords are left to command bindings.
-                && keys.chord_modifiers(event) == Modifiers::default()
-                && self.step(cx, code) =>
-            {
-                Ok(InputOutcome::Handled)
-            }
-            _ => Ok(InputOutcome::Ignored),
+            // Modified navigation chords are left to command bindings.
+            _ => match SetKey::of(&[self.axis()], keys, event) {
+                Some(key)
+                    if event.transition.is_down() && self.armed.is_none() && self.step(cx, key) =>
+                {
+                    Ok(InputOutcome::Handled)
+                }
+                _ => Ok(InputOutcome::Ignored),
+            },
         }
     }
     fn input_reset(&mut self) {
@@ -1508,11 +1185,7 @@ impl Component for Stripe {
         self.cancel_input(cx);
         // Focus that moved into the stripe's own context menu has not left
         // the stripe; `focus_within_changed` tells when it has.
-        let menu = match self.menu.open.borrow().as_ref() {
-            Some(open) => open.get()?,
-            None => false,
-        };
-        if !menu {
+        if !self.menu.is_open()? {
             self.give_up_focus();
         }
         Ok(())
@@ -1522,13 +1195,9 @@ impl Component for Stripe {
         _: &mut EventContext,
         within: bool,
     ) -> Result<(), RuntimeError> {
-        let menu = match self.menu.open.borrow().as_ref() {
-            Some(open) => open.get()?,
-            None => false,
-        };
         // Only focus on the stripe's own buttons or open context menu keeps
         // overlays open; focus inside inline stripe content dismisses them.
-        if within && (self.focused || menu) {
+        if within && (self.focused || self.menu.is_open()?) {
             self.owns_focus = true;
             self.link.model().borrow_mut().stripe_focus = true;
         } else {
@@ -1553,16 +1222,17 @@ impl Component for Stripe {
         // scrolled out of view is clipped away by inspection.
         let placed = self.placed.borrow();
         let items = self
-            .buttons_with(&model)
+            .buttons()
+            .0
             .into_iter()
-            .map(|(key, title)| {
+            .map(|ButtonSpec { key, title, .. }| {
                 let expanded = model.is_expanded(&key);
                 let allowed = self.is_allowed(&key);
                 let item = SemanticItem::new(title)
                     .selected(self.active.as_ref() == Some(&key))
                     .disabled(!allowed)
                     .expanded(expanded);
-                let item = match placed.iter().find(|placed| placed.key == key) {
+                let item = match find(&placed, Some(&key)) {
                     Some(placed) => item.local_bounds(placed.rect),
                     None => item,
                 };
@@ -1615,19 +1285,5 @@ impl Component for Stripe {
             InspectValue::Text(self.help_text.borrow().clone()),
         );
         details
-    }
-}
-impl Stripe {
-    fn buttons_with(&self, model: &model::Model) -> Vec<(String, String)> {
-        let mut buttons: Vec<&model::Window> = model
-            .windows
-            .iter()
-            .filter(|window| window.edge == self.edge)
-            .collect();
-        buttons.sort_by_key(|window| window.group == StripeGroup::End);
-        buttons
-            .into_iter()
-            .map(|window| (window.key.clone(), window.title.clone()))
-            .collect()
     }
 }
