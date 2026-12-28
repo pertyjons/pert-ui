@@ -1,4 +1,5 @@
 //! External commit acknowledgement over the same public control binding.
+use super::delivery::Sink;
 use super::*;
 use crate::signal::ReceiptStatus;
 
@@ -137,8 +138,6 @@ pub enum SubmissionDelivery {
     /// Transport refused it; the error and full proposal remain available.
     Failed(SinkError),
 }
-type SubmissionSink<T> = Box<dyn FnMut(&RemoteCommit<T>) -> Result<(), SinkError>>;
-
 struct Pending<T> {
     request: RemoteCommit<T>,
     receipt: AuthorityReceipt<T>,
@@ -150,29 +149,31 @@ pub(super) struct RemoteState<T: ParameterValue> {
     pending: RefCell<Option<Pending<T>>>,
     status: Signal<AuthorityStatus<T>>,
     last: RefCell<Option<AuthorityReceipt<T>>>,
-    submission_sink: RefCell<Option<SubmissionSink<T>>>,
+    submission_sink: RefCell<Option<Sink<RemoteCommit<T>>>>,
     submission_delivery: Signal<SubmissionDelivery>,
 }
 impl<T: ParameterValue> RemoteState<T> {
-    fn deliver_submission(&self, shared: &Rc<Shared>) -> Result<(), RuntimeError> {
-        let request = self
-            .pending
-            .borrow()
-            .as_ref()
-            .map(|p| p.request.clone())
-            .ok_or(DeliveryError::UnknownEdit)?;
-        let Some(mut sink) = self.submission_sink.borrow_mut().take() else {
-            return Err(DeliveryError::NoSubmissionSink.into());
-        };
-        let result = {
-            let _guard = shared.enter_delivery();
-            sink(&request)
-        };
-        // Host drop can retire the parameter from inside a callback. Do not
-        // resurrect its transport owner after that teardown.
-        if self.connected.get() {
-            *self.submission_sink.borrow_mut() = Some(sink);
+    fn new(runtime: &Runtime) -> Self {
+        Self {
+            connected: Cell::new(true),
+            generation: Cell::new(0),
+            pending: RefCell::new(None),
+            status: runtime.signal(AuthorityStatus::Ready),
+            last: RefCell::new(None),
+            submission_sink: RefCell::new(None),
+            submission_delivery: runtime.signal(SubmissionDelivery::Unobserved),
         }
+    }
+    /// The proposal no response has resolved.
+    fn request(&self) -> Option<RemoteCommit<T>> {
+        let pending = self.pending.borrow();
+        Some(pending.as_ref()?.request.clone())
+    }
+    fn deliver_submission(&self, shared: &Rc<Shared>) -> Result<(), RuntimeError> {
+        let request = self.request().ok_or(DeliveryError::UnknownEdit)?;
+        let sink = self.submission_sink.borrow().clone();
+        let sink = sink.ok_or(DeliveryError::NoSubmissionSink)?;
+        let result = sink.call(shared, &request);
         self.submission_delivery.publish_trusted(match &result {
             Ok(()) => SubmissionDelivery::Delivered,
             Err(error) => SubmissionDelivery::Failed(error.clone()),
@@ -185,11 +186,9 @@ impl<T: ParameterValue> RemoteState<T> {
         drop(sink);
     }
     pub(super) fn submitted(&self, token: &EditToken) -> Option<T> {
-        self.pending
-            .borrow()
-            .as_ref()
-            .filter(|p| &p.request.token == token)
-            .map(|p| p.request.value.clone())
+        let pending = self.pending.borrow();
+        let request = &pending.as_ref()?.request;
+        (request.token == *token).then(|| request.value.clone())
     }
     pub(super) fn drop_guard(&self, token: &EditToken) -> bool {
         let mut pending = self.pending.borrow_mut();
@@ -204,24 +203,19 @@ impl<T: ParameterValue> RemoteState<T> {
         self.status.publish_trusted(value);
     }
     pub(super) fn synchronize(&self, parameter: &Inner<T>) {
-        let outcome = self.pending.borrow().as_ref().and_then(|p| {
-            parameter
-                .state
-                .borrow()
-                .outcome(&p.request.token)
-                .ok()
-                .flatten()
+        let ended = self.pending.borrow().as_ref().and_then(|pending| {
+            let state = parameter.state.borrow();
+            state.outcome(&pending.request.token).ok().flatten()
         });
-        if let Some(outcome) = outcome
+        if let Some(outcome) = ended
             && let Some(pending) = self.pending.borrow_mut().take()
         {
-            let status = if matches!(pending.receipt.status(), AuthorityStatus::Unknown(_)) {
-                pending.receipt.status()
-            } else {
-                AuthorityStatus::Resolved {
+            let status = match pending.receipt.status() {
+                unknown @ AuthorityStatus::Unknown(_) => unknown,
+                _ => AuthorityStatus::Resolved {
                     request: pending.request.clone(),
                     outcome,
-                }
+                },
             };
             pending.receipt.0.set(status.clone());
             self.publish(status);
@@ -263,7 +257,7 @@ impl<T: ParameterValue> RemoteState<T> {
         }
         let invalid = parameter.state.borrow().spec().validate(&value).is_err();
         if invalid {
-            return parameter.change(crate::EventKind::EditCommit, |state| {
+            return parameter.change(EventKind::EditCommit, |state| {
                 state.commit(token, sequence, value)
             });
         }
@@ -271,20 +265,13 @@ impl<T: ParameterValue> RemoteState<T> {
         // revision its commit takes, before admitting the proposal: an
         // authority must never accept a value the local commit then refuses.
         let revision = parameter.state.borrow().snapshot().revision;
-        sequence
+        let room = sequence
             .get()
             .checked_add(1)
             .and_then(|_| revision.get().checked_add(1))
-            .ok_or(EditError::Exhausted)
-            .inspect_err(|error| {
-                parameter.shared.record(
-                    crate::EventKind::EditCommit,
-                    None,
-                    Some(&parameter.id),
-                    || crate::EventStatus::Failed(error.to_string()),
-                );
-            })?;
-        parameter.change(crate::EventKind::EditCommit, |state| {
+            .ok_or(EditError::Exhausted);
+        parameter.admitted(EventKind::EditCommit, room)?;
+        parameter.change(EventKind::EditCommit, |state| {
             state.update(token, sequence, value.clone())
         })?;
         let request = RemoteCommit {
@@ -476,7 +463,7 @@ impl<T: ParameterValue> RemoteHost<T> {
         if current.is_some() {
             return Err(DeliveryError::AlreadyRegistered.into());
         }
-        *current = Some(Box::new(sink));
+        *current = Some(Sink::new(sink));
         Ok(())
     }
     /// Removes the transport callback after all local/pending edits have ended.
@@ -489,15 +476,7 @@ impl<T: ParameterValue> RemoteHost<T> {
     /// refusal keeps the callback.
     pub fn clear_submission_sink(&self) -> Result<(), RuntimeError> {
         self.host.inner.shared.writable()?;
-        if self
-            .host
-            .inner
-            .state
-            .borrow()
-            .snapshot()
-            .edit_source
-            .is_some()
-        {
+        if self.host.inner.is_editing() {
             return Err(DeliveryError::ActiveEdit.into());
         }
         let sink = self.state.submission_sink.borrow_mut().take();
@@ -525,13 +504,7 @@ impl<T: ParameterValue> RemoteHost<T> {
         if !self.state.connected.get() {
             return Err(EditError::Unavailable.into());
         }
-        if !self
-            .state
-            .pending
-            .borrow()
-            .as_ref()
-            .is_some_and(|p| p.request == *request)
-        {
+        if self.state.request().as_ref() != Some(request) {
             return Err(DeliveryError::UnknownEdit.into());
         }
         if self.state.submission_delivery.get()? == SubmissionDelivery::Delivered {
@@ -541,14 +514,8 @@ impl<T: ParameterValue> RemoteHost<T> {
     }
     /// Clones the retained proposal, or returns none while idle/disconnected.
     pub fn request(&self) -> Option<RemoteCommit<T>> {
-        if !self.state.connected.get() {
-            return None;
-        }
-        self.state
-            .pending
-            .borrow()
-            .as_ref()
-            .map(|p| p.request.clone())
+        let connected = self.state.connected.get();
+        connected.then(|| self.state.request()).flatten()
     }
     /// The most recent submission's independent, UI-local receipt.
     /// Retain it after each `Submitted` result or submitting input dispatch,
@@ -595,16 +562,18 @@ impl<T: ParameterValue> RemoteHost<T> {
         {
             return Ok(ResponseDisposition::Stale);
         }
-        let matches = self
-            .state
-            .pending
-            .borrow()
-            .as_ref()
-            .is_some_and(|p| p.request == *request);
-        if !matches {
-            return Ok(if self.receipt().is_some_and(|receipt| matches!(receipt.status(), AuthorityStatus::Resolved { request: prior, .. } if prior == *request)) {
+        if self.state.request().as_ref() != Some(request) {
+            let resolved = self.receipt().is_some_and(|receipt| {
+                receipt.0.with(|status| match status {
+                    AuthorityStatus::Resolved { request: prior, .. } => prior == request,
+                    _ => false,
+                })
+            });
+            return Ok(if resolved {
                 ResponseDisposition::AlreadyResolved
-            } else { ResponseDisposition::Stale });
+            } else {
+                ResponseDisposition::Stale
+            });
         }
         match response {
             AuthorityResponse::Accepted(value) => {
@@ -622,18 +591,14 @@ impl<T: ParameterValue> RemoteHost<T> {
                         .checked_add(1)
                         .ok_or(EditError::Exhausted)?,
                 );
-                self.host
-                    .inner
-                    .change(crate::EventKind::EditCommit, |state| {
-                        state.commit(&request.token, sequence, value)
-                    })?;
+                self.host.inner.change(EventKind::EditCommit, |state| {
+                    state.commit(&request.token, sequence, value)
+                })?;
             }
             AuthorityResponse::Rejected => {
-                self.host
-                    .inner
-                    .change(crate::EventKind::EditCommit, |state| {
-                        state.reject_authority(&request.token)
-                    })?;
+                self.host.inner.change(EventKind::EditCommit, |state| {
+                    state.reject_authority(&request.token)
+                })?;
             }
         }
         Ok(ResponseDisposition::Applied)
@@ -653,17 +618,13 @@ impl<T: ParameterValue> RemoteHost<T> {
         self.host.inner.shared.writable()?;
         self.state.disconnect();
         if self.state.pending.borrow().is_none() {
-            let token = self
-                .host
-                .inner
-                .tracked
-                .borrow()
-                .as_ref()
-                .map(|t| t.token.clone());
+            let tracked = self.host.inner.tracked.borrow();
+            let token = tracked.as_ref().map(|tracked| tracked.token.clone());
+            drop(tracked);
             if let Some(token) = token {
                 self.host
                     .inner
-                    .change(crate::EventKind::EditCancel, |state| state.cancel(&token))?;
+                    .change(EventKind::EditCancel, |state| state.cancel(&token))?;
             }
         }
         self.host.inner.publish();
@@ -709,11 +670,8 @@ impl<T: ParameterValue> Parameter<T> {
     /// `Unknown` and `Disconnected` block new gestures while retaining display.
     /// Custom controls can reproduce this policy with an update-phase binding read.
     pub fn authority_status(&self) -> Option<ReadSignal<AuthorityStatus<T>>> {
-        self.inner
-            .remote
-            .borrow()
-            .as_ref()
-            .map(|state| state.status.read_only())
+        let remote = self.inner.remote.as_ref()?;
+        Some(remote.status.read_only())
     }
 }
 impl Runtime {
@@ -729,17 +687,9 @@ impl Runtime {
         id: ParameterId,
         spec: ParameterSpec<T>,
     ) -> Result<(Parameter<T>, RemoteHost<T>), RuntimeError> {
-        let (parameter, host) = self.parameter(id, spec)?;
-        let state = Rc::new(RemoteState {
-            connected: Cell::new(true),
-            generation: Cell::new(0),
-            pending: RefCell::new(None),
-            status: self.signal(AuthorityStatus::Ready),
-            last: RefCell::new(None),
-            submission_sink: RefCell::new(None),
-            submission_delivery: self.signal(SubmissionDelivery::Unobserved),
-        });
-        *host.inner.remote.borrow_mut() = Some(state.clone());
+        self.shared.writable()?;
+        let state = Rc::new(RemoteState::new(self));
+        let (parameter, host) = self.register_parameter(id, spec, Some(state.clone()))?;
         Ok((parameter, RemoteHost { host, state }))
     }
 }

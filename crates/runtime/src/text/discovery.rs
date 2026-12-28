@@ -195,9 +195,7 @@ impl FallbackDiscovery {
     pub fn found(family: DiscoveredFamily, candidates_checked: usize) -> Self {
         Self {
             family: Some(family),
-            candidates_checked,
-            budget_exhausted: false,
-            unreadable: Vec::new(),
+            ..Self::not_found(candidates_checked)
         }
     }
 
@@ -222,12 +220,9 @@ impl FallbackDiscovery {
     /// With more than 4096 missing characters at once, the runtime leaves the
     /// rest until their text is prepared for another reason.
     pub const fn budget_exhausted(candidates_checked: usize) -> Self {
-        Self {
-            family: None,
-            candidates_checked,
-            budget_exhausted: true,
-            unreadable: Vec::new(),
-        }
+        let mut search = Self::not_found(candidates_checked);
+        search.budget_exhausted = true;
+        search
     }
 
     /// Adds the failures of candidate fonts this query passed over because

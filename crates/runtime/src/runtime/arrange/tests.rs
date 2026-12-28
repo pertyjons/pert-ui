@@ -197,13 +197,13 @@ fn measurement_reads_outlive_an_evicted_entry_until_layout_is_invalidated()
         measured.get(width(1.0)?).is_none(),
         "the first was replaced"
     );
-    let reads = node.metric_layout[1].get();
+    let reads = node.reads.measure.metrics.mask();
     assert_ne!(reads & MetricRole::ControlWidth.mask(), 0, "its read stays");
     assert_ne!(reads & MetricRole::IconSize.mask(), 0);
     node.invalidate_layout();
     assert!(node.measured.get().is_empty());
-    assert_eq!(node.metric_layout[1].get(), 0);
-    assert_eq!(node.font_layout[1].get(), 0);
+    assert_eq!(node.reads.measure.metrics.mask(), 0);
+    assert_eq!(node.reads.measure.fonts.mask(), 0);
     Ok(())
 }
 

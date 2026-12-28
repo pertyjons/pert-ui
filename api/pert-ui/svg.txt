@@ -96,7 +96,7 @@ pub use pert_ui::prelude::WindowError
 pub use pert_ui::prelude::system_fonts
 #[non_exhaustive] pub enum pert_ui::prelude::AppError
 pub pert_ui::prelude::AppError::DeviceLost(alloc::string::String)
-pub pert_ui::prelude::AppError::Drawing(pert_ui_runtime::painting::painter::DrawError)
+pub pert_ui::prelude::AppError::Drawing(pert_ui_runtime::painting::error::DrawError)
 pub pert_ui::prelude::AppError::ErrorReporting
 pub pert_ui::prelude::AppError::ErrorReporting::failure: alloc::boxed::Box<pert_ui::AppError>
 pub pert_ui::prelude::AppError::ErrorReporting::io: core::io::error::Error
@@ -119,7 +119,7 @@ impl core::fmt::Debug for pert_ui::AppError
 pub fn pert_ui::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for pert_ui::AppError
 pub fn pert_ui::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<E> core::convert::From<E> for pert_ui::AppError where pert_ui_runtime::painting::painter::DrawError: core::convert::From<E>
+impl<E> core::convert::From<E> for pert_ui::AppError where pert_ui_runtime::painting::error::DrawError: core::convert::From<E>
 pub fn pert_ui::AppError::from(E) -> Self
 impl core::marker::Forget for pert_ui::AppError
 impl core::marker::Freeze for pert_ui::AppError
@@ -221,9 +221,9 @@ impl pert_ui_runtime::runtime::component::Component for pert_ui::Svg
 pub fn pert_ui::Svg::arrange(&self, &mut pert_ui_runtime::layout::context::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui::Svg::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
-pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::error::DrawError>
 pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
-pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::context::update::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui::Svg
 impl !core::marker::Freeze for pert_ui::Svg
 impl !core::marker::Send for pert_ui::Svg
@@ -236,7 +236,7 @@ pub mod pert_ui::svg_images
 #[non_exhaustive] pub enum pert_ui::svg_images::SvgError
 pub pert_ui::svg_images::SvgError::InvalidSize
 pub pert_ui::svg_images::SvgError::Parse(alloc::string::String)
-pub pert_ui::svg_images::SvgError::Resource(pert_ui_runtime::painting::painter::DrawError)
+pub pert_ui::svg_images::SvgError::Resource(pert_ui_runtime::painting::error::DrawError)
 pub pert_ui::svg_images::SvgError::TooLarge
 pub pert_ui::svg_images::SvgError::TooLarge::height: u32
 pub pert_ui::svg_images::SvgError::TooLarge::width: u32
@@ -245,8 +245,8 @@ pub fn pert_ui::svg_images::SvgError::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui::svg_images::SvgError
 impl core::cmp::PartialEq for pert_ui::svg_images::SvgError
 pub fn pert_ui::svg_images::SvgError::eq(&self, &Self) -> bool
-impl core::convert::From<pert_ui_runtime::painting::painter::DrawError> for pert_ui::svg_images::SvgError
-pub fn pert_ui::svg_images::SvgError::from(pert_ui_runtime::painting::painter::DrawError) -> Self
+impl core::convert::From<pert_ui_runtime::painting::error::DrawError> for pert_ui::svg_images::SvgError
+pub fn pert_ui::svg_images::SvgError::from(pert_ui_runtime::painting::error::DrawError) -> Self
 impl core::error::Error for pert_ui::svg_images::SvgError
 pub fn pert_ui::svg_images::SvgError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for pert_ui::svg_images::SvgError
@@ -341,7 +341,7 @@ pub mod pert_ui::windowing
 pub use pert_ui::windowing::<<pert_ui_widgets::windowing::*>>
 #[non_exhaustive] pub enum pert_ui::AppError
 pub pert_ui::AppError::DeviceLost(alloc::string::String)
-pub pert_ui::AppError::Drawing(pert_ui_runtime::painting::painter::DrawError)
+pub pert_ui::AppError::Drawing(pert_ui_runtime::painting::error::DrawError)
 pub pert_ui::AppError::ErrorReporting
 pub pert_ui::AppError::ErrorReporting::failure: alloc::boxed::Box<pert_ui::AppError>
 pub pert_ui::AppError::ErrorReporting::io: core::io::error::Error
@@ -364,7 +364,7 @@ impl core::fmt::Debug for pert_ui::AppError
 pub fn pert_ui::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for pert_ui::AppError
 pub fn pert_ui::AppError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<E> core::convert::From<E> for pert_ui::AppError where pert_ui_runtime::painting::painter::DrawError: core::convert::From<E>
+impl<E> core::convert::From<E> for pert_ui::AppError where pert_ui_runtime::painting::error::DrawError: core::convert::From<E>
 pub fn pert_ui::AppError::from(E) -> Self
 impl core::marker::Forget for pert_ui::AppError
 impl core::marker::Freeze for pert_ui::AppError
@@ -466,9 +466,9 @@ impl pert_ui_runtime::runtime::component::Component for pert_ui::Svg
 pub fn pert_ui::Svg::arrange(&self, &mut pert_ui_runtime::layout::context::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui::Svg::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
-pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::error::DrawError>
 pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
-pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::context::update::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui::Svg
 impl !core::marker::Freeze for pert_ui::Svg
 impl !core::marker::Send for pert_ui::Svg

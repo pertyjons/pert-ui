@@ -9,8 +9,8 @@
 //! self-describing format. A binary format (`Serializer::is_human_readable`
 //! false) carries IEEE floats, non-finite ones included, so there the plain
 //! number is written and read. Either way a snapshot never loses or invents a
-//! value. Used through `#[serde(with = "...")]` on the fields that can carry
-//! them; an `Option` field also takes `serde(default)`, so that an omitted
+//! value. Used through `#[serde(with = "crate::serde_float")]` on the fields that can
+//! carry them; an `Option` field also takes `serde(default)`, so that an omitted
 //! field reads as absent like a `null` one.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
@@ -36,8 +36,7 @@ fn write<S: Serializer>(value: f64, serializer: S) -> Result<S::Ok, S::Error> {
 
 fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
     if !deserializer.is_human_readable() {
-        // Not the module of that name, which would call this again.
-        return <core::primitive::f64 as Deserialize>::deserialize(deserializer);
+        return f64::deserialize(deserializer);
     }
     match Float::deserialize(deserializer)? {
         Float::Number(value) => Ok(value),
@@ -52,135 +51,92 @@ fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
     }
 }
 
-/// An `f64` that may be non-finite.
-pub(crate) mod f64 {
-    use super::*;
+/// A value whose floating-point numbers this module encodes.
+pub(crate) trait Exact: Sized {
+    fn write<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error>;
+    fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error>;
+}
 
-    pub(crate) fn serialize<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
-        write(*value, serializer)
+/// For `#[serde(with = "crate::serde_float")]`.
+pub(crate) fn serialize<T: Exact, S: Serializer>(
+    value: &T,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    value.write(serializer)
+}
+
+/// For `#[serde(with = "crate::serde_float")]`.
+pub(crate) fn deserialize<'de, T: Exact, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<T, D::Error> {
+    T::read(deserializer)
+}
+
+/// Reads an `f32` that `valid` describes, refusing a number that rounding would
+/// carry to infinity, or make valid or invalid: that is a value the input did
+/// not carry. The explicit spellings still read as such.
+pub(crate) fn narrow<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    valid: impl Fn(f64) -> bool,
+) -> Result<f32, D::Error> {
+    let wide = read(deserializer)?;
+    let narrow = wide as f32;
+    let lost = wide.is_finite() && !narrow.is_finite();
+    if lost || valid(wide) != valid(f64::from(narrow)) {
+        return Err(D::Error::custom(format!("{wide} does not fit an f32")));
     }
+    Ok(narrow)
+}
 
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
+impl Exact for f64 {
+    fn write<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        write(*self, serializer)
+    }
+    fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         read(deserializer)
     }
 }
-
-/// An `f32` that may be non-finite.
-pub(crate) mod f32 {
-    use super::*;
-
-    pub(crate) fn serialize<S: Serializer>(value: &f32, serializer: S) -> Result<S::Ok, S::Error> {
-        write(f64::from(*value), serializer)
+impl Exact for f32 {
+    fn write<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        write(f64::from(*self), serializer)
     }
+    fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        narrow(deserializer, |_| true)
+    }
+}
 
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-        let wide = read(deserializer)?;
-        let narrow = wide as f32;
-        // A finite number beyond f32 would become infinity, which is a value
-        // the input did not carry; the explicit spellings still read as such.
-        if wide.is_finite() && !narrow.is_finite() {
-            return Err(D::Error::custom(format!("{wide} does not fit an f32")));
+/// An encoded part of a larger value.
+struct Part<T>(T);
+impl<T: Exact> Serialize for Part<&T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.write(serializer)
+    }
+}
+impl<'de, T: Exact> Deserialize<'de> for Part<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        T::read(deserializer).map(Self)
+    }
+}
+
+impl<T: Exact> Exact for Option<T> {
+    fn write<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.as_ref().map(Part).serialize(serializer)
+    }
+    fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Option::<Part<T>>::deserialize(deserializer)?.map(|part| part.0))
+    }
+}
+
+macro_rules! arrays {
+    ($($length:literal),+) => {$(
+        impl<T: Exact> Exact for [T; $length] {
+            fn write<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                self.each_ref().map(Part).serialize(serializer)
+            }
+            fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                Ok(<[Part<T>; $length]>::deserialize(deserializer)?.map(|part| part.0))
+            }
         }
-        Ok(narrow)
-    }
+    )+};
 }
-
-/// An `Option<f32>` whose value may be non-finite.
-pub(crate) mod option_f32 {
-    use super::*;
-
-    #[derive(Serialize)]
-    struct Write<'a>(#[serde(with = "super::f32")] &'a f32);
-    #[derive(Deserialize)]
-    struct Read(#[serde(with = "super::f32")] f32);
-
-    pub(crate) fn serialize<S: Serializer>(
-        value: &Option<f32>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        value.as_ref().map(Write).serialize(serializer)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<f32>, D::Error> {
-        Ok(Option::<Read>::deserialize(deserializer)?.map(|read| read.0))
-    }
-}
-
-/// An `Option<f64>` whose value may be non-finite.
-pub(crate) mod option_f64 {
-    use super::*;
-
-    #[derive(Serialize)]
-    struct Write<'a>(#[serde(with = "super::f64")] &'a f64);
-    #[derive(Deserialize)]
-    struct Read(#[serde(with = "super::f64")] f64);
-
-    pub(crate) fn serialize<S: Serializer>(
-        value: &Option<f64>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        value.as_ref().map(Write).serialize(serializer)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<f64>, D::Error> {
-        Ok(Option::<Read>::deserialize(deserializer)?.map(|read| read.0))
-    }
-}
-
-/// Four `f32` values, a rectangle, insets or a color, any of which may be
-/// non-finite.
-pub(crate) mod array4 {
-    use super::*;
-
-    #[derive(Serialize)]
-    struct Write<'a>(#[serde(with = "super::f32")] &'a f32);
-    #[derive(Deserialize)]
-    struct Read(#[serde(with = "super::f32")] f32);
-
-    pub(crate) fn serialize<S: Serializer>(
-        value: &[f32; 4],
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        [
-            Write(&value[0]),
-            Write(&value[1]),
-            Write(&value[2]),
-            Write(&value[3]),
-        ]
-        .serialize(serializer)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<[f32; 4], D::Error> {
-        let [a, b, c, d] = <[Read; 4]>::deserialize(deserializer)?;
-        Ok([a.0, b.0, c.0, d.0])
-    }
-}
-
-/// An optional [`array4`].
-pub(crate) mod option_array4 {
-    use super::*;
-
-    #[derive(Serialize)]
-    struct Write<'a>(#[serde(with = "super::array4")] &'a [f32; 4]);
-    #[derive(Deserialize)]
-    struct Read(#[serde(with = "super::array4")] [f32; 4]);
-
-    pub(crate) fn serialize<S: Serializer>(
-        value: &Option<[f32; 4]>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        value.as_ref().map(Write).serialize(serializer)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<[f32; 4]>, D::Error> {
-        Ok(Option::<Read>::deserialize(deserializer)?.map(|read| read.0))
-    }
-}
+arrays!(2, 4);

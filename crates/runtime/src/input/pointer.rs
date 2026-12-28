@@ -62,6 +62,17 @@ pub enum PointerKind {
     Pinch(Magnification),
 }
 
+impl PointerKind {
+    pub(crate) const fn operation(self) -> crate::ProfileOperation {
+        match self {
+            Self::Move => crate::ProfileOperation::PointerMove,
+            Self::Press(_) | Self::Release(_) => crate::ProfileOperation::PointerButton,
+            Self::Leave => crate::ProfileOperation::PointerLeave,
+            Self::Scroll(_) | Self::Pinch(_) => crate::ProfileOperation::Scroll,
+        }
+    }
+}
+
 /// A validated relative change of magnification: finite and positive, where 1
 /// changes nothing, 1.1 grows by a tenth and 0.9 shrinks by a tenth.
 ///
@@ -192,6 +203,23 @@ impl PointerEvent {
     pub const fn outside(mut self) -> Self {
         self.outside = true;
         self
+    }
+    /// The event for a recipient drawn at `scale`. A scroll displacement is a
+    /// distance, which it receives in its own local pixels: what is seen moves by
+    /// what was scrolled.
+    pub(crate) fn for_scale(self, scale: f32) -> Self {
+        let PointerKind::Scroll(delta) = self.kind else {
+            return self;
+        };
+        let local = Point::new(delta.x() / scale, delta.y() / scale).unwrap_or(delta);
+        Self {
+            kind: PointerKind::Scroll(local),
+            ..self
+        }
+    }
+    /// The position, unless it is history.
+    pub(crate) fn inside(self) -> Option<Point> {
+        (!self.is_outside()).then_some(self.position)
     }
     /// Whether the position is history rather than a current hit on the
     /// receiver: true for an event marked [`Self::outside`] and for every

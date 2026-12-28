@@ -2,10 +2,28 @@
 //! arcs and triangles, whose coverage a renderer computes per pixel.
 use crate::{
     ArcGeometry, Border, Color, CornerPosition, DrawCommand, DrawError, Length, Paint, Painter,
-    Point, Rect, Shadow, Shape, ShapeGeometry, ShapeStyle, TriangleGeometry,
+    Point, RecordedPaint, Rect, Shadow, ShadowCaster, Shape, ShapeGeometry, ShapeStyle,
+    TriangleGeometry,
 };
 
 impl Painter {
+    pub(super) fn push_shape(
+        &mut self,
+        geometry: ShapeGeometry,
+        fill: Option<RecordedPaint>,
+        border: Option<Border>,
+    ) {
+        let shape = DrawCommand::draw_shape(geometry, fill, border, self.clip);
+        self.list.push(shape);
+    }
+    fn push_shadow(&mut self, caster: ShadowCaster, shadow: Shadow, color: Color) {
+        let shadow = DrawCommand::draw_shadow(caster, shadow, color, self.clip);
+        self.list.push(shadow);
+    }
+    fn control_shape(&self) -> Result<Shape, DrawError> {
+        let radius = Length::new(self.metric(crate::MetricRole::CornerRadius))?;
+        Ok(Shape::rounded(radius))
+    }
     /// Strokes a circular arc with round end caps in local logical coordinates.
     /// Angles are degrees clockwise from the rightward radius in screen coordinates.
     /// `start_degrees` may be any finite angle; `sweep_degrees` must be in 0..=360.
@@ -58,10 +76,7 @@ impl Painter {
         width: Length,
         paint: impl Into<Paint>,
     ) -> Result<(), DrawError> {
-        if !start_degrees.is_finite()
-            || !sweep_degrees.is_finite()
-            || !(0.0..=360.0).contains(&sweep_degrees)
-        {
+        if !start_degrees.is_finite() || !(0.0..=360.0).contains(&sweep_degrees) {
             return Err(crate::PathError::InvalidParameter.into());
         }
         if sweep_degrees == 0.0 || width.get() == 0.0 {
@@ -76,12 +91,7 @@ impl Painter {
         )?;
         let arc = ArcGeometry::new(center, radius, start_degrees, sweep_degrees, width)?;
         let fill = self.intern_paint(paint.into());
-        self.list.push(DrawCommand::draw_shape(
-            ShapeGeometry::Arc(arc),
-            Some(fill),
-            None,
-            self.clip,
-        ));
+        self.push_shape(ShapeGeometry::Arc(arc), Some(fill), None);
         Ok(())
     }
     /// Fills a triangle defined by three local logical points, in either winding order.
@@ -111,12 +121,7 @@ impl Painter {
         let height = a.y().max(b.y()).max(c.y()) - y;
         Rect::new(x, y, width, height)?;
         let fill = self.intern_paint(paint.into());
-        self.list.push(DrawCommand::draw_shape(
-            ShapeGeometry::Triangle(triangle),
-            Some(fill),
-            None,
-            self.clip,
-        ));
+        self.push_shape(ShapeGeometry::Triangle(triangle), Some(fill), None);
         Ok(())
     }
     /// Fills a silhouette with antialiased coverage. A shape whose corners
@@ -202,24 +207,19 @@ impl Painter {
         shape: Shape,
         style: ShapeStyle,
     ) -> Result<(), DrawError> {
-        let [_, _, w, h] = rect.values();
         let (fill, border, inset) = style.into_parts();
         let border = border.filter(|(width, _)| width.get() > 0.0);
-        if w == 0.0 || h == 0.0 || (fill.is_none() && border.is_none()) {
+        if rect.is_empty() || (fill.is_none() && border.is_none()) {
             return Ok(());
         }
         let fill = fill.map(|p| p.record(&mut self.list));
         let border = border.map(|(w, p)| Border::new(w, p.record(&mut self.list)));
-        self.list.push(DrawCommand::draw_shape(
-            if inset.get() > 0.0 {
-                ShapeGeometry::InsetRect { rect, shape, inset }
-            } else {
-                ShapeGeometry::Rect { rect, shape }
-            },
-            fill,
-            border,
-            self.clip,
-        ));
+        let geometry = if inset.get() > 0.0 {
+            ShapeGeometry::InsetRect { rect, shape, inset }
+        } else {
+            ShapeGeometry::Rect { rect, shape }
+        };
+        self.push_shape(geometry, fill, border);
         Ok(())
     }
     /// Draws an outer drop shadow behind the silhouette `(rect, shape)` with
@@ -280,15 +280,10 @@ impl Painter {
         }
         let [_, _, w, h] = rect.values().map(f64::from);
         let spread = f64::from(shadow.spread());
-        if w == 0.0 || h == 0.0 || !(w + 2.0 * spread > 0.0 && h + 2.0 * spread > 0.0) {
+        if rect.is_empty() || !(w + 2.0 * spread > 0.0 && h + 2.0 * spread > 0.0) {
             return;
         }
-        self.list.push(DrawCommand::draw_shadow(
-            crate::ShadowCaster::shape(rect, shape),
-            shadow,
-            color,
-            self.clip,
-        ));
+        self.push_shadow(ShadowCaster::shape(rect, shape), shadow, color);
     }
 
     /// Shades the inside rim of a shape, usually after filling it.
@@ -312,12 +307,7 @@ impl Painter {
     /// ```
     pub fn inner_shadow_shape(&mut self, rect: Rect, shape: Shape, shadow: Shadow, color: Color) {
         if !rect.is_empty() && color.alpha() != 0. {
-            self.list.push(DrawCommand::draw_shadow(
-                crate::ShadowCaster::inner_shape(rect, shape),
-                shadow,
-                color,
-                self.clip,
-            ));
+            self.push_shadow(ShadowCaster::inner_shape(rect, shape), shadow, color);
         }
     }
 
@@ -398,17 +388,11 @@ impl Painter {
         color: Color,
         turn: crate::QuarterTurn,
     ) {
-        let [_, _, w, h] = rect.values();
-        if color.alpha() == 0.0 || w == 0.0 || h == 0.0 {
+        if color.alpha() == 0.0 || rect.is_empty() {
             return;
         }
         let mask = self.list.intern_mask(image);
-        self.list.push(DrawCommand::draw_shadow(
-            crate::ShadowCaster::mask(rect, mask, turn),
-            shadow,
-            color,
-            self.clip,
-        ));
+        self.push_shadow(ShadowCaster::mask(rect, mask, turn), shadow, color);
     }
 
     /// Draws an outer shadow cast by `path` filled or stroked as `style`
@@ -474,12 +458,8 @@ impl Painter {
         }
         let vector = crate::VectorGeometry::new(path.clone(), style);
         let vector = self.list.intern_vector(&vector);
-        self.list.push(DrawCommand::draw_shadow(
-            crate::ShadowCaster::vector(vector, Point::default(), 1.0),
-            shadow,
-            color,
-            self.clip,
-        ));
+        let caster = ShadowCaster::vector(vector, Point::default(), 1.0);
+        self.push_shadow(caster, shadow, color);
         Ok(())
     }
     /// Draws one inward keyboard focus outline along `shape` at the edges of
@@ -643,29 +623,31 @@ impl Painter {
         role: crate::PaintRole,
         focused: bool,
     ) -> Result<(), DrawError> {
-        let shape = Shape::rounded(Length::new(self.metric(crate::MetricRole::CornerRadius))?);
+        let shape = self.control_shape()?;
         let Some(background) = self.resolve_paint(role, rect) else {
             return Ok(());
         };
-        let width = self.metric(crate::MetricRole::BorderWidth);
-        let border = (matches!(
+        let disabled = matches!(
             role,
             crate::PaintRole::ButtonFrameDisabled
                 | crate::PaintRole::SelectFrameDisabled
                 | crate::PaintRole::MultiSelectFrameDisabled
-        ) && width > 0.0)
-            .then(|| (width, self.color(crate::ColorRole::Outline)));
+        );
+        // Focus takes the border, or lies over the outline of a disabled one.
+        let outlined = disabled && self.metric(crate::MetricRole::BorderWidth) > 0.0;
+        let border = if outlined {
+            Some((crate::MetricRole::BorderWidth, crate::ColorRole::Outline))
+        } else if focused {
+            Some((crate::MetricRole::FocusWidth, crate::ColorRole::FocusRing))
+        } else {
+            None
+        };
         let mut style = ShapeStyle::fill(background);
         if let Some((width, color)) = border {
-            style = style.with_border(Length::new(width)?, color);
-        } else if focused {
-            style = style.with_border(
-                Length::new(self.metric(crate::MetricRole::FocusWidth))?,
-                self.color(crate::ColorRole::FocusRing),
-            );
+            style = style.with_border(Length::new(self.metric(width))?, self.color(color));
         }
         self.draw_shape(rect, shape, style)?;
-        if focused && border.is_some() {
+        if focused && outlined {
             self.focus_ring(rect, shape)?;
         }
         Ok(())
@@ -713,7 +695,7 @@ impl Painter {
     /// # Errors
     /// As [`Self::draw_shape`].
     pub fn field_frame(&mut self, rect: Rect, state: crate::ControlState) -> Result<(), DrawError> {
-        let shape = Shape::rounded(Length::new(self.metric(crate::MetricRole::CornerRadius))?);
+        let shape = self.control_shape()?;
         let fill = self.color(if state.is_hovered() && state.is_enabled() {
             crate::ColorRole::SurfaceHover
         } else {

@@ -2,7 +2,7 @@
 
 use super::{
     Repr, ViewState, Workspace, WorkspacePath, WorkspaceSettings, WorkspaceValue,
-    error::WorkspaceError,
+    error::WorkspaceError, is_name_character,
 };
 
 impl Workspace {
@@ -95,11 +95,8 @@ impl Workspace {
             .and_then(|rest| rest.strip_prefix(' '))
             .ok_or_else(|| malformed("unknown document format"))?;
         let version = version.trim_matches(' ');
-        let version: u32 = version
-            .parse()
-            .ok()
-            .filter(|parsed: &u32| parsed.to_string() == version)
-            .ok_or_else(|| malformed("unreadable schema version"))?;
+        let version: u32 =
+            canonical(version).ok_or_else(|| malformed("unreadable schema version"))?;
         if version != Self::SCHEMA_VERSION {
             return Err(WorkspaceError::UnsupportedVersion {
                 found: version,
@@ -110,7 +107,8 @@ impl Workspace {
         let mut entries = Vec::new();
         let mut settings_seen = false;
         for line in lines {
-            let mut scanner = Scanner::new(line);
+            let mut scanner = Scanner { text: line };
+            scanner.skip_spaces();
             match scanner.word()? {
                 "settings" => {
                     if settings_seen || !entries.is_empty() {
@@ -151,7 +149,7 @@ const fn density_name(density: crate::Density) -> &'static str {
     }
 }
 
-pub(crate) fn write_quoted(out: &mut String, text: &str) {
+fn write_quoted(out: &mut String, text: &str) {
     out.push('"');
     for character in text.chars() {
         match character {
@@ -187,32 +185,27 @@ fn write_value(out: &mut String, value: &WorkspaceValue) {
 fn decode_settings(scanner: &mut Scanner<'_>) -> Result<WorkspaceSettings, WorkspaceError> {
     let mut settings = WorkspaceSettings::default();
     let mut seen = std::collections::BTreeSet::new();
-    while !scanner.at_end_raw() {
-        scanner.require_space()?;
-        if scanner.rest().is_empty() {
-            break;
-        }
-        let name = scanner.word_here()?;
+    while let Some(name) = scanner.field()? {
         if !seen.insert(name) {
             return Err(malformed("duplicate setting"));
         }
         scanner.expect('=')?;
         match name {
             "zoom" => {
-                let factor = canonical_number(scanner.bare_here()?)?;
+                let factor = number(scanner.bare()?)?;
                 settings.zoom = Some(
                     crate::UiZoom::new(factor).map_err(|_| malformed("zoom outside 0.75..=2.0"))?,
                 );
             }
             "mode" => {
-                settings.mode = Some(match scanner.bare_here()? {
+                settings.mode = Some(match scanner.bare()? {
                     "dark" => crate::ThemeMode::Dark,
                     "light" => crate::ThemeMode::Light,
                     other => return Err(malformed(&format!("unknown theme mode `{other}`"))),
                 });
             }
             "density" => {
-                settings.density = Some(match scanner.bare_here()? {
+                settings.density = Some(match scanner.bare()? {
                     "compact" => crate::Density::Compact,
                     "standard" => crate::Density::Standard,
                     "comfortable" => crate::Density::Comfortable,
@@ -230,21 +223,16 @@ fn decode_settings(scanner: &mut Scanner<'_>) -> Result<WorkspaceSettings, Works
 
 fn decode_entry(scanner: &mut Scanner<'_>) -> Result<(WorkspacePath, ViewState), WorkspaceError> {
     scanner.require_space()?;
-    let path = scanner.quoted_here()?;
+    let path = scanner.quoted()?;
     let path = decode_path(&path)?;
     scanner.require_space()?;
-    let mut state = ViewState::new(scanner.word_here()?)?;
-    while !scanner.at_end_raw() {
-        scanner.require_space()?;
-        if scanner.rest().is_empty() {
-            break;
-        }
-        let name = scanner.word_here()?.to_owned();
-        if state.get(&name).is_some() {
+    let mut state = ViewState::new(scanner.word()?)?;
+    while let Some(name) = scanner.field()? {
+        if state.get(name).is_some() {
             return Err(malformed("duplicate field"));
         }
         scanner.expect('=')?;
-        let value = scanner.value(true)?;
+        let value = scanner.value()?;
         state = state.with(name, value)?;
     }
     Ok((path, state))
@@ -252,12 +240,13 @@ fn decode_entry(scanner: &mut Scanner<'_>) -> Result<(WorkspacePath, ViewState),
 
 /// Reads a number spelled exactly as [`Workspace::encode`] writes it, so that
 /// each value has one spelling: `0.5`, not `.5`, `0.50` or `+0.5`.
-fn canonical_number(token: &str) -> Result<f64, WorkspaceError> {
-    token
-        .parse()
-        .ok()
-        .filter(|number: &f64| format!("{number:?}") == token)
-        .ok_or_else(|| malformed(&format!("unreadable number `{token}`")))
+fn canonical<T: std::str::FromStr + std::fmt::Debug>(token: &str) -> Option<T> {
+    let number = token.parse().ok();
+    number.filter(|number| format!("{number:?}") == token)
+}
+
+fn number<T: std::str::FromStr + std::fmt::Debug>(token: &str) -> Result<T, WorkspaceError> {
+    canonical(token).ok_or_else(|| malformed(&format!("unreadable number `{token}`")))
 }
 
 fn decode_path(text: &str) -> Result<WorkspacePath, WorkspaceError> {
@@ -281,142 +270,122 @@ fn decode_path(text: &str) -> Result<WorkspacePath, WorkspaceError> {
     WorkspacePath::new(segments)
 }
 
-pub(crate) struct Scanner<'a> {
+/// What is left to read of a line.
+struct Scanner<'a> {
     text: &'a str,
-    position: usize,
 }
 
 impl<'a> Scanner<'a> {
-    pub(crate) const fn new(text: &'a str) -> Self {
-        Self { text, position: 0 }
-    }
-    fn rest(&self) -> &'a str {
-        &self.text[self.position..]
-    }
-    fn skip_spaces(&mut self) {
-        while self.rest().starts_with(' ') {
-            self.position += 1;
-        }
-    }
-    fn at_end_raw(&self) -> bool {
-        self.rest().is_empty()
+    /// Skips spaces, and tells whether there were any.
+    fn skip_spaces(&mut self) -> bool {
+        let rest = self.text.trim_start_matches(' ');
+        let skipped = rest.len() < self.text.len();
+        self.text = rest;
+        skipped
     }
     fn require_space(&mut self) -> Result<(), WorkspaceError> {
-        if !self.rest().starts_with(' ') {
-            return Err(malformed("expected space separator"));
-        }
-        self.skip_spaces();
-        Ok(())
-    }
-    pub(crate) fn expect(&mut self, character: char) -> Result<(), WorkspaceError> {
-        if self.rest().starts_with(character) {
-            self.position += character.len_utf8();
+        if self.skip_spaces() {
             Ok(())
         } else {
-            Err(malformed(&format!("expected `{character}`")))
+            Err(malformed("expected space separator"))
         }
     }
-    /// A bare token of `A-Za-z0-9_-`, used for names, kinds and settings values.
-    pub(crate) fn word(&mut self) -> Result<&'a str, WorkspaceError> {
-        self.skip_spaces();
-        self.word_here()
+    fn expect(&mut self, character: char) -> Result<(), WorkspaceError> {
+        self.text = self
+            .text
+            .strip_prefix(character)
+            .ok_or_else(|| malformed(&format!("expected `{character}`")))?;
+        Ok(())
     }
-    fn word_here(&mut self) -> Result<&'a str, WorkspaceError> {
-        let rest = self.rest();
-        let end = rest
-            .bytes()
-            .position(|byte| !(byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'))
-            .unwrap_or(rest.len());
-        if end == 0 {
-            return Err(malformed("expected a name"));
+    /// The next character inside quotes; `what` it would end otherwise.
+    fn character(&mut self, what: &str) -> Result<char, WorkspaceError> {
+        let mut characters = self.text.chars();
+        let character = characters
+            .next()
+            .ok_or_else(|| malformed(&format!("unterminated {what}")))?;
+        self.text = characters.as_str();
+        Ok(character)
+    }
+    /// A bare token, `what` was expected, of the characters that `inside` admits.
+    fn token(
+        &mut self,
+        what: &str,
+        inside: impl Fn(char) -> bool,
+    ) -> Result<&'a str, WorkspaceError> {
+        let end = self.text.find(|character| !inside(character));
+        let (token, rest) = self.text.split_at(end.unwrap_or(self.text.len()));
+        if token.is_empty() {
+            return Err(malformed(&format!("expected {what}")));
         }
-        self.position += end;
-        Ok(&rest[..end])
+        self.text = rest;
+        Ok(token)
     }
-    /// A bare token up to the next space, starting immediately without skipping spaces.
-    fn bare_here(&mut self) -> Result<&'a str, WorkspaceError> {
-        let rest = self.rest();
-        let end = rest.find(' ').unwrap_or(rest.len());
-        if end == 0 {
-            return Err(malformed("expected a value"));
+    /// A token of `A-Za-z0-9_-`, used for names, kinds and line types.
+    fn word(&mut self) -> Result<&'a str, WorkspaceError> {
+        self.token("a name", is_name_character)
+    }
+    /// A token up to the next space.
+    fn bare(&mut self) -> Result<&'a str, WorkspaceError> {
+        self.token("a value", |character| character != ' ')
+    }
+    /// The name of the next field, or `None` at the end of the line.
+    fn field(&mut self) -> Result<Option<&'a str>, WorkspaceError> {
+        if self.text.is_empty() {
+            return Ok(None);
         }
-        self.position += end;
-        Ok(&rest[..end])
+        self.require_space()?;
+        if self.text.is_empty() {
+            return Ok(None);
+        }
+        self.word().map(Some)
     }
-    fn quoted_here(&mut self) -> Result<String, WorkspaceError> {
+    fn quoted(&mut self) -> Result<String, WorkspaceError> {
         self.expect('"')?;
         let mut value = String::new();
         loop {
-            let rest = self.rest();
-            let mut characters = rest.chars();
-            let character = characters
-                .next()
-                .ok_or_else(|| malformed("unterminated text"))?;
-            self.position += character.len_utf8();
-            match character {
+            match self.character("text")? {
                 '"' => return Ok(value),
-                '\\' => {
-                    let escaped = characters
-                        .next()
-                        .ok_or_else(|| malformed("unterminated escape"))?;
-                    self.position += escaped.len_utf8();
-                    match escaped {
-                        '"' | '\\' => value.push(escaped),
-                        _ => return Err(malformed("unknown escape")),
-                    }
-                }
-                _ => value.push(character),
+                '\\' => match self.character("escape")? {
+                    escaped @ ('"' | '\\') => value.push(escaped),
+                    _ => return Err(malformed("unknown escape")),
+                },
+                character => value.push(character),
             }
         }
     }
-    fn value(&mut self, maps: bool) -> Result<WorkspaceValue, WorkspaceError> {
-        let rest = self.rest();
-        if rest.starts_with('"') {
-            return WorkspaceValue::text(self.quoted_here()?);
+    fn value(&mut self) -> Result<WorkspaceValue, WorkspaceError> {
+        if !self.text.starts_with('{') {
+            return self.scalar();
         }
-        if rest.starts_with('{') {
-            if !maps {
-                return Err(WorkspaceError::NestedMap);
+        self.expect('{')?;
+        let mut entries = Vec::new();
+        loop {
+            let spaced = self.skip_spaces();
+            if self.text.starts_with('}') {
+                self.expect('}')?;
+                return WorkspaceValue::map(entries);
             }
-            self.expect('{')?;
-            let mut entries = Vec::new();
-            let mut first = true;
-            loop {
-                if first || self.rest().starts_with(' ') {
-                    self.skip_spaces();
-                } else if !self.rest().starts_with('}') {
-                    return Err(malformed("expected space separator"));
-                }
-                if self.rest().starts_with('}') {
-                    self.expect('}')?;
-                    return WorkspaceValue::map(entries);
-                }
-                first = false;
-                let key = self.quoted_here()?;
-                self.expect('=')?;
-                entries.push((key, self.value(false)?));
+            if !spaced && !entries.is_empty() {
+                return Err(malformed("expected space separator"));
             }
+            let key = self.quoted()?;
+            self.expect('=')?;
+            entries.push((key, self.scalar()?));
         }
-        let token = {
-            let end = rest.find([' ', '}']).unwrap_or(rest.len());
-            self.position += end;
-            &rest[..end]
-        };
+    }
+    fn scalar(&mut self) -> Result<WorkspaceValue, WorkspaceError> {
+        if self.text.starts_with('"') {
+            return WorkspaceValue::text(self.quoted()?);
+        }
+        if self.text.starts_with('{') {
+            return Err(WorkspaceError::NestedMap);
+        }
+        let token = self.token("a value", |character| !matches!(character, ' ' | '}'))?;
         match token {
             "true" => Ok(WorkspaceValue::flag(true)),
             "false" => Ok(WorkspaceValue::flag(false)),
-            "" => Err(malformed("expected a value")),
-            _ if token.contains(['.', 'e', 'E']) => {
-                WorkspaceValue::number(canonical_number(token)?)
-            }
-            _ => {
-                let number: i64 = token
-                    .parse()
-                    .ok()
-                    .filter(|number: &i64| number.to_string() == token)
-                    .ok_or_else(|| malformed(&format!("unreadable number `{token}`")))?;
-                Ok(WorkspaceValue::integer(number))
-            }
+            _ if token.contains(['.', 'e', 'E']) => WorkspaceValue::number(number(token)?),
+            _ => number(token).map(WorkspaceValue::integer),
         }
     }
 }

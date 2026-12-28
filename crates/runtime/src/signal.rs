@@ -1,258 +1,91 @@
+//! Runtime-local values that components observe.
+
+mod derived;
+mod observed;
+mod owner;
+mod receipt;
+
+pub(crate) use derived::Computation;
+pub use derived::{CombineInput, CombineInputs};
+pub(crate) use observed::{Observed, Setting};
+pub use owner::{DescribeContext, StateOwner};
+pub use receipt::ReceiptStatus;
+pub(crate) use receipt::show_status;
+
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, RefCell, RefMut},
     collections::BTreeMap,
     rc::{Rc, Weak},
 };
 
 use crate::runtime::{Invalidation, Node, RuntimeError, Shared};
 
-/// A runtime-local owner that creates new state: [`crate::Runtime`],
-/// [`crate::UpdateContext`], [`crate::EventContext`] and
-/// [`crate::DescribeContext`], and references to them.
-///
-/// Constructors of built-in components that need local state (the open state
-/// of a `Select` or `ContextMenu`, a controller's signals)
-/// take `&impl StateOwner`, so they can be called with the [`crate::Runtime`]
-/// while an application builds its tree, and with the [`crate::UpdateContext`]
-/// or [`crate::EventContext`] a [`crate::Component`] receives when it
-/// describes its children from `update` or reacts to input. Each creates the
-/// same [`Signal`] type in the same runtime; the handle is UI-thread local and
-/// its value lives as long as any clone of it, as [`crate::Runtime::signal`]
-/// documents. A component that creates state in every update creates new
-/// state each time, so it keeps what must survive a description.
-///
-/// The trait is sealed: the library implements it, so it can gain methods
-/// without breaking applications. An application's own type holds the
-/// [`crate::Runtime`] or the context it was given and passes that on; it
-/// cannot implement the trait, and this does not compile:
-///
-/// ```compile_fail
-/// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{Runtime, Signal, StateOwner, UiSettings};
-///
-/// struct MyOwner(Runtime);
-/// impl StateOwner for MyOwner {
-///     fn signal<T>(&self, value: T) -> Signal<T> {
-///         self.0.signal(value)
-///     }
-///     fn ui_settings(&self) -> UiSettings {
-///         self.0.ui_settings()
-///     }
-/// }
-/// ```
-///
-/// ```
-/// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{Component, Element, ReadSignal, Runtime, RuntimeError, StateOwner, UpdateContext};
-///
-/// struct Counter(ReadSignal<u8>);
-/// impl Counter {
-///     fn new(ui: &impl StateOwner) -> Self {
-///         Self(ui.signal(1_u8).read_only())
-///     }
-/// }
-/// impl Component for Counter {
-///     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-///         let _ = cx.read(&self.0)?;
-///         Ok(())
-///     }
-/// }
-///
-/// /// A custom component that creates child state from its update, with no `Runtime` at hand.
-/// #[derive(Default)]
-/// struct Panel {
-///     described: bool,
-/// }
-/// impl Component for Panel {
-///     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-///         if !self.described {
-///             cx.request_children(vec![Element::new("mode", Counter::new(cx))]);
-///             self.described = true;
-///         }
-///         Ok(())
-///     }
-/// }
-///
-/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
-/// ui.mount_tree(Element::new("panel", Panel::default()))?;
-/// ui.flush(std::time::Duration::ZERO)?;
-/// assert!(ui.inspect().components.iter().any(|item| item.key == "mode"));
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// ```
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` cannot create signals",
-    label = "expected a `Runtime`, `UpdateContext`, `EventContext` or `DescribeContext`",
-    note = "pass the runtime or the context of the callback you are in; `StateOwner` cannot be implemented outside pert-ui"
-)]
-pub trait StateOwner: sealed::StateOwnerSeal {
-    /// Creates a signal owned by this owner's runtime, holding `value`.
-    #[must_use]
-    fn signal<T>(&self, value: T) -> Signal<T>;
-    /// Shared UI-thread presentation settings for this owner's runtime.
-    ///
-    /// Clones share the installed settings. Reading them while constructing
-    /// initial child descriptions subscribes nothing; retained components use
-    /// [`UpdateContext::strings`](crate::UpdateContext::strings) in update to
-    /// track later table changes. Setters obey ordinary phase restrictions.
-    /// The handle can outlive the owner; getters return `Closed` after shutdown.
-    ///
-    /// ```
-    /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Runtime, StateOwner, UiStrings};
-    /// fn initial_strings(owner: &impl StateOwner) -> Result<UiStrings, pert_ui::RuntimeError> {
-    ///     owner.ui_settings().strings()
-    /// }
-    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
-    /// assert_eq!(initial_strings(&ui)?, UiStrings::english());
-    /// # Ok::<(), pert_ui::RuntimeError>(())
-    /// ```
-    fn ui_settings(&self) -> crate::UiSettings;
-}
-pub(crate) mod sealed {
-    /// Seals [`StateOwner`](super::StateOwner). The distinct name keeps rustc
-    /// from pointing at a dependency's own `Sealed` trait when an application
-    /// tries to implement `StateOwner`, and the message below replaces the
-    /// private path in that error.
-    #[diagnostic::on_unimplemented(
-        message = "`StateOwner` is sealed and cannot be implemented for `{Self}`",
-        label = "not one of pert-ui's state owners",
-        note = "only `Runtime`, `UpdateContext`, `EventContext` and `DescribeContext` own state; hold one of them, or take `&impl StateOwner` and pass one through"
-    )]
-    pub trait StateOwnerSeal {}
-    impl StateOwnerSeal for crate::Runtime {}
-    impl StateOwnerSeal for crate::UpdateContext {}
-    impl StateOwnerSeal for crate::EventContext {}
-    impl<O: StateOwnerSeal + ?Sized> StateOwnerSeal for &O {}
-    impl<O: StateOwnerSeal + ?Sized> StateOwnerSeal for &mut O {}
-
-    use super::{CombineInput, CombineInputs, ReadSignal};
-    use crate::RuntimeError;
-
-    /// Proves a call of a sealed operation comes from this crate: its field
-    /// is crate-private, so code outside the crate cannot construct one and cannot
-    /// call [`CombineInputSeal::read_signal`] or [`CombineInputsSeal::derive`],
-    /// although a bound on the public trait brings them into scope.
-    #[derive(Debug, Clone, Copy)]
-    pub struct Token(pub(crate) ());
-
-    /// Seals [`CombineInput`](super::CombineInput) and carries the operation
-    /// [`ReadSignal::combine`] needs from each input.
-    #[diagnostic::on_unimplemented(
-        message = "`CombineInput` is sealed and cannot be implemented for `{Self}`",
-        label = "not one of pert-ui's bindings",
-        note = "only `Signal`, `ReadSignal` and references to them implement `CombineInput`"
-    )]
-    pub trait CombineInputSeal {
-        /// The read binding this input observes.
-        fn read_signal(&self, token: Token) -> &ReadSignal<<Self as CombineInput>::Value>
-        where
-            Self: CombineInput;
-    }
-
-    /// Seals [`CombineInputs`](super::CombineInputs) and carries the
-    /// derivation [`ReadSignal::combine`] runs for each tuple arity.
-    #[diagnostic::on_unimplemented(
-        message = "`CombineInputs` is sealed and cannot be implemented for `{Self}`",
-        label = "not one of pert-ui's input tuples",
-        note = "only pert-ui's tuples of 2 to 12 `CombineInput`s implement `CombineInputs`"
-    )]
-    pub trait CombineInputsSeal {
-        /// Derives a binding over these inputs; see [`ReadSignal::combine`].
-        fn derive<T, F>(&self, token: Token, map: F) -> Result<ReadSignal<T>, RuntimeError>
-        where
-            Self: CombineInputs,
-            T: Clone + PartialEq + 'static,
-            F: Fn(&<Self as CombineInputs>::Values) -> T + 'static;
-    }
-}
-impl StateOwner for crate::Runtime {
-    fn signal<T>(&self, value: T) -> Signal<T> {
-        Self::signal(self, value)
-    }
-    fn ui_settings(&self) -> crate::UiSettings {
-        Self::ui_settings(self)
-    }
-}
-impl StateOwner for crate::UpdateContext {
-    fn signal<T>(&self, value: T) -> Signal<T> {
-        Self::signal(self, value)
-    }
-    fn ui_settings(&self) -> crate::UiSettings {
-        Self::ui_settings(self)
-    }
-}
-impl StateOwner for crate::EventContext {
-    fn signal<T>(&self, value: T) -> Signal<T> {
-        Self::signal(self, value)
-    }
-    fn ui_settings(&self) -> crate::UiSettings {
-        Self::ui_settings(self)
-    }
-}
-impl<O: StateOwner + ?Sized> StateOwner for &O {
-    fn signal<T>(&self, value: T) -> Signal<T> {
-        O::signal(self, value)
-    }
-    fn ui_settings(&self) -> crate::UiSettings {
-        O::ui_settings(self)
-    }
-}
-impl<O: StateOwner + ?Sized> StateOwner for &mut O {
-    fn signal<T>(&self, value: T) -> Signal<T> {
-        O::signal(self, value)
-    }
-    fn ui_settings(&self) -> crate::UiSettings {
-        O::ui_settings(self)
-    }
-}
-
-/// The state owner a description callback of a reactive container (`Dynamic`,
-/// `Show`, `Each`, or a custom equivalent) receives, for constructors that
-/// create their own UI-local state.
-///
-/// It only creates state: the callback runs during the component's update,
-/// where writes are rejected, and it offers no tracked reads and cannot change
-/// structure. Reading a captured signal with `get` inside the callback creates
-/// no dependency, so a change of that signal alone describes nothing again:
-/// combine every input the description depends on into the source binding,
-/// for example with [`ReadSignal::combine`]. A signal created here is new on
-/// every description, so a control bound to it starts over whenever the value
-/// changes; keep state that must survive in signals created outside the
-/// callback.
-pub struct DescribeContext<'a>(&'a crate::UpdateContext);
-
-impl<'a> DescribeContext<'a> {
-    /// Creates a state-creation-only context from an active `UpdateContext`.
-    #[must_use]
-    pub fn from_update(cx: &'a crate::UpdateContext) -> Self {
-        Self(cx)
-    }
-}
-
-/// Shows nothing of the component being described.
-impl std::fmt::Debug for DescribeContext<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DescribeContext").finish_non_exhaustive()
-    }
-}
-
-impl sealed::StateOwnerSeal for DescribeContext<'_> {}
-impl StateOwner for DescribeContext<'_> {
-    fn signal<T>(&self, value: T) -> Signal<T> {
-        self.0.signal(value)
-    }
-    fn ui_settings(&self) -> crate::UiSettings {
-        self.0.ui_settings()
-    }
-}
-
 struct Inner<T> {
     shared: Rc<Shared>,
     value: RefCell<T>,
     /// Advances on every write that changed the value.
-    revision: std::cell::Cell<u64>,
+    revision: Cell<u64>,
     subscribers: RefCell<BTreeMap<usize, (Weak<Node>, Invalidation)>>,
     computations: RefCell<BTreeMap<usize, Weak<dyn Computation>>>,
+}
+
+impl<T> Inner<T> {
+    fn new(shared: Rc<Shared>, value: T) -> Self {
+        Self {
+            shared,
+            value: RefCell::new(value),
+            revision: Cell::new(0),
+            subscribers: RefCell::new(BTreeMap::new()),
+            computations: RefCell::new(BTreeMap::new()),
+        }
+    }
+    fn value_mut(&self) -> Result<RefMut<'_, T>, RuntimeError> {
+        self.value
+            .try_borrow_mut()
+            .map_err(|_| RuntimeError::BorrowConflict)
+    }
+    /// Marks what is computed from this value as out of date.
+    fn invalidate_computations(&self) {
+        self.computations.borrow_mut().retain(|key, weak| {
+            let Some(computation) = weak.upgrade() else {
+                return false;
+            };
+            computation.invalidate();
+            let mut pending = self.shared.computations.borrow_mut();
+            pending.insert(*key, weak.clone());
+            true
+        });
+    }
+}
+
+impl<T: PartialEq> Inner<T> {
+    /// Puts `value` where `current` was, unless they are equal, and tells
+    /// everything that observes it. The one way a value changes: it counts a
+    /// revision, as [`Signal::revision`] documents, and drops the old value
+    /// last, so its drop finds nothing borrowed. Returns whether it changed.
+    fn store(
+        &self,
+        // Declared first to drop last, since its drop may read this signal.
+        value: T,
+        mut current: RefMut<'_, T>,
+        invalidate: fn(&Rc<Node>, Invalidation),
+    ) -> bool {
+        if *current == value {
+            return false;
+        }
+        let _old = std::mem::replace(&mut *current, value);
+        drop(current);
+        self.revision.set(self.revision.get().wrapping_add(1));
+        self.invalidate_computations();
+        self.subscribers.borrow_mut().retain(|_, (node, kind)| {
+            let node = node.upgrade();
+            if let Some(node) = &node {
+                invalidate(node, *kind);
+            }
+            node.is_some()
+        });
+        true
+    }
 }
 
 /// Mutable UI-local observable value created by [crate::Runtime::signal].
@@ -410,13 +243,7 @@ impl<T> Signal<T> {
     pub(crate) fn new(shared: Rc<Shared>, value: T) -> Self {
         Self {
             read: ReadSignal {
-                inner: Rc::new(Inner {
-                    shared,
-                    value: RefCell::new(value),
-                    revision: std::cell::Cell::new(0),
-                    subscribers: RefCell::new(BTreeMap::new()),
-                    computations: RefCell::new(BTreeMap::new()),
-                }),
+                inner: Rc::new(Inner::new(shared, value)),
                 computation: None,
             },
         }
@@ -533,35 +360,19 @@ impl<T: Clone> Signal<T> {
     /// # Errors
     /// Returns `Closed` after runtime drop, or `BorrowConflict` for a reentrant read.
     pub fn get(&self) -> Result<T, RuntimeError> {
-        self.read_only().get()
+        self.read.get()
     }
 }
 
 impl<T: PartialEq> Signal<T> {
-    /// Live revision publication may defer presentation-only readers behind clips.
-    pub(crate) fn publish_presentation_copy(&self, value: T)
-    where
-        T: Copy,
-    {
-        let mut current = self.inner.value.borrow_mut();
-        if *current == value {
-            return;
-        }
-        *current = value;
-        drop(current);
-        self.advance_revision();
-        self.invalidate_computations();
-        self.inner
-            .subscribers
-            .borrow_mut()
-            .retain(|_, (node, kind)| {
-                if let Some(node) = node.upgrade() {
-                    node.invalidate_presentation(*kind);
-                    true
-                } else {
-                    false
-                }
-            });
+    /// Publishes a live revision, which presentation-only readers behind clips
+    /// may take later.
+    pub(crate) fn publish_presentation(&self, value: T) {
+        self.inner.store(
+            value,
+            self.inner.value.borrow_mut(),
+            Node::invalidate_presentation,
+        );
     }
     /// Publishes a component-owned lifecycle status or revision value without
     /// enforcing the application write-phase check.
@@ -576,25 +387,8 @@ impl<T: PartialEq> Signal<T> {
     /// Publishes a library-owned value whose equality and drop run no user code,
     /// so no reentrant borrow can occur and publication cannot fail.
     pub(crate) fn publish_trusted(&self, value: T) {
-        let mut current = self.inner.value.borrow_mut();
-        if *current == value {
-            return;
-        }
-        *current = value;
-        drop(current);
-        self.advance_revision();
-        self.invalidate_computations();
         self.inner
-            .subscribers
-            .borrow_mut()
-            .retain(|_, (node, kind)| {
-                if let Some(node) = node.upgrade() {
-                    node.invalidate(*kind);
-                    true
-                } else {
-                    false
-                }
-            });
+            .store(value, self.inner.value.borrow_mut(), Node::invalidate);
     }
     /// Replaces a changed value and coalesces dependent component invalidations.
     ///
@@ -623,62 +417,10 @@ impl<T: PartialEq> Signal<T> {
         self.inner.shared.writable()?;
         self.publish(value)
     }
-    pub(crate) fn check_writable(&self) -> Result<(), RuntimeError> {
-        let _guard = self
+    fn publish(&self, value: T) -> Result<bool, RuntimeError> {
+        Ok(self
             .inner
-            .value
-            .try_borrow_mut()
-            .map_err(|_| RuntimeError::BorrowConflict)?;
-        Ok(())
-    }
-    pub(crate) fn publish(&self, value: T) -> Result<bool, RuntimeError> {
-        let mut current = self
-            .inner
-            .value
-            .try_borrow_mut()
-            .map_err(|_| RuntimeError::BorrowConflict)?;
-        if *current == value {
-            return Ok(false);
-        }
-        let old = std::mem::replace(&mut *current, value);
-        drop(current);
-        self.advance_revision();
-        self.invalidate_computations();
-        self.inner
-            .subscribers
-            .borrow_mut()
-            .retain(|_, (node, kind)| {
-                if let Some(node) = node.upgrade() {
-                    node.invalidate(*kind);
-                    true
-                } else {
-                    false
-                }
-            });
-        drop(old);
-        Ok(true)
-    }
-    /// Counts a write that changed the value, as [`Self::revision`]
-    /// documents for every publication path.
-    fn advance_revision(&self) {
-        self.inner
-            .revision
-            .set(self.inner.revision.get().wrapping_add(1));
-    }
-    fn invalidate_computations(&self) {
-        self.inner.computations.borrow_mut().retain(|key, weak| {
-            if let Some(computation) = weak.upgrade() {
-                computation.invalidate();
-                self.inner
-                    .shared
-                    .computations
-                    .borrow_mut()
-                    .insert(*key, weak.clone());
-                true
-            } else {
-                false
-            }
-        });
+            .store(value, self.inner.value_mut()?, Node::invalidate))
     }
 }
 
@@ -778,484 +520,35 @@ impl<T: 'static> ReadSignal<T> {
             .entry(key)
             .and_modify(|(_, old)| *old = (*old).max(kind))
             .or_insert((Rc::downgrade(node), kind));
-        let weak = Rc::downgrade(&self.inner);
-        Subscription {
-            remove: Some(Box::new(move || {
-                if let Some(inner) = weak.upgrade() {
-                    inner.subscribers.borrow_mut().remove(&key);
-                }
-            })),
-        }
+        Subscription::to(&self.inner, move |inner| {
+            inner.subscribers.borrow_mut().remove(&key);
+        })
     }
 }
 
+/// What a component or a derived binding observes; dropping it stops that.
 pub(crate) struct Subscription {
     remove: Option<Box<dyn FnOnce()>>,
 }
 
 impl Subscription {
+    /// A subscription that `remove` takes back from `inner`, if it still exists.
+    fn to<T: 'static>(inner: &Rc<Inner<T>>, remove: impl FnOnce(&Inner<T>) + 'static) -> Self {
+        let inner = Rc::downgrade(inner);
+        Self {
+            remove: Some(Box::new(move || {
+                if let Some(inner) = inner.upgrade() {
+                    remove(&inner);
+                }
+            })),
+        }
+    }
     /// Keeps `value` alive until the subscription is released, for a weakly
     /// held setting signal that a component reads.
     pub(crate) fn keep_alive<T: 'static>(value: T) -> Self {
         Self {
             remove: Some(Box::new(move || drop(value))),
         }
-    }
-}
-
-pub(crate) trait Computation {
-    fn invalidate(&self);
-    fn refresh(&self) -> Result<(), RuntimeError>;
-}
-
-struct Derived {
-    shared: Rc<Shared>,
-    dirty: Cell<bool>,
-    compute: RefCell<Box<dyn FnMut() -> Result<(), RuntimeError>>>,
-    invalidate_dependents: Box<dyn Fn()>,
-    _inputs: Vec<Subscription>,
-}
-impl Computation for Derived {
-    fn invalidate(&self) {
-        if !self.dirty.replace(true) {
-            (self.invalidate_dependents)();
-        }
-    }
-    fn refresh(&self) -> Result<(), RuntimeError> {
-        if !self.dirty.get() {
-            return Ok(());
-        }
-        self.shared.check_evaluation()?;
-        let mut compute = self
-            .compute
-            .try_borrow_mut()
-            .map_err(|_| RuntimeError::BorrowConflict)?;
-        let _guard = self.shared.evaluating();
-        compute()?;
-        self.dirty.set(false);
-        Ok(())
-    }
-}
-impl Drop for Derived {
-    fn drop(&mut self) {
-        self.shared
-            .computations
-            .borrow_mut()
-            .remove(&(self as *const Self as usize));
-    }
-}
-
-/// Builds a derived binding: checks the phase, evaluates once under the
-/// evaluation guard, and stores the result with one node that owns `sources`
-/// and `evaluate` and holds the subscriptions `subscribe` makes. [`ReadSignal::map`]
-/// and [`ReadSignal::combine`] share it, so their rules live here.
-fn derived<S: 'static, T: Clone + PartialEq + 'static>(
-    shared: Rc<Shared>,
-    sources: S,
-    evaluate: impl Fn(&S) -> Result<T, RuntimeError> + 'static,
-    subscribe: impl FnOnce(&S, &Weak<dyn Computation>) -> Vec<Subscription>,
-) -> Result<ReadSignal<T>, RuntimeError> {
-    shared.check_evaluation()?;
-    let initial = {
-        let _guard = shared.evaluating();
-        evaluate(&sources)?
-    };
-    let output = Signal::new(shared.clone(), initial);
-    let target = output.clone();
-    let downstream = output.clone();
-    let derived: Rc<Derived> = Rc::new_cyclic(|weak: &Weak<Derived>| {
-        let weak: Weak<dyn Computation> = weak.clone();
-        let inputs = subscribe(&sources, &weak);
-        Derived {
-            shared,
-            dirty: Cell::new(false),
-            compute: RefCell::new(Box::new(move || {
-                target.publish(evaluate(&sources)?).map(|_| ())
-            })),
-            invalidate_dependents: Box::new(move || downstream.invalidate_computations()),
-            _inputs: inputs,
-        }
-    });
-    Ok(ReadSignal {
-        inner: output.read.inner,
-        computation: Some(derived),
-    })
-}
-
-impl<T: Clone + 'static> ReadSignal<T> {
-    /// Derives a read-only value, retaining this input for the result's lifetime.
-    ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
-    ///
-    /// The pure UI-thread function runs once here, then at most once per batch of
-    /// input writes. Equal results do not invalidate downstream widgets.
-    /// No callback runs from `Signal::set`. The runtime settles
-    /// derived values before component updates or sooner on a read or paint.
-    /// Do not mutate state or perform I/O in the function. Dropping the last
-    /// result releases its subscriptions.
-    /// [`Self::combine`] derives from several bindings at once.
-    ///
-    /// The function runs in the evaluation phase, so a write it attempts is
-    /// refused: the write returns `WriteDuringUpdate` to the function and
-    /// changes nothing, here and at every later evaluation. A later
-    /// evaluation error, such as a failed input read, reaches the operation
-    /// that settles the result. For example, [`Self::get`] and
-    /// [`crate::Runtime::flush`] return the runtime error directly, while
-    /// [`crate::Runtime::paint`] wraps it in [`crate::DrawError::Runtime`].
-    ///
-    /// # Errors
-    /// `Closed` after the runtime shut down; `WriteDuringLayout`,
-    /// `WriteDuringPaint`, `WriteDuringInspection` or `WriteDuringDelivery`
-    /// when called inside that phase (a component's update may derive); then
-    /// the input's read errors, such as `BorrowConflict` for a cyclic
-    /// reentrant read, without calling the function.
-    ///
-    /// ```
-    /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::Runtime;
-    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
-    /// let count = ui.signal(2);
-    /// let caption = count.map(|n| format!("{n} items"))?;
-    /// count.set(3)?;
-    /// assert_eq!(caption.get()?, "3 items");
-    /// # Ok::<(), pert_ui::RuntimeError>(())
-    /// ```
-    pub fn map<U: Clone + PartialEq + 'static>(
-        &self,
-        map: impl Fn(&T) -> U + 'static,
-    ) -> Result<ReadSignal<U>, RuntimeError> {
-        derived(
-            self.inner.shared.clone(),
-            self.clone(),
-            move |source| Ok(map(&source.get()?)),
-            |source, weak| vec![source.subscribe_computation(weak.clone())],
-        )
-    }
-
-    fn subscribe_computation(&self, computation: Weak<dyn Computation>) -> Subscription {
-        let key = computation.as_ptr() as *const () as usize;
-        self.inner
-            .computations
-            .borrow_mut()
-            .insert(key, computation);
-        let weak = Rc::downgrade(&self.inner);
-        Subscription {
-            remove: Some(Box::new(move || {
-                if let Some(inner) = weak.upgrade() {
-                    inner.computations.borrow_mut().remove(&key);
-                }
-            })),
-        }
-    }
-}
-
-/// One input of [`ReadSignal::combine`]: a [`Signal`] or a [`ReadSignal`], or a
-/// reference to one.
-///
-/// An application never names this trait: it writes its inputs in a tuple,
-/// and each element implements it. `&signal` and `&binding` work, and so does
-/// a binding a call returns, such as `count.map(..)?` or `filter.items()`, or an
-/// owned clone of a signal; every element is cloned into the derived binding,
-/// so a reference is not kept. Only generic code over inputs names it, as a
-/// bound.
-///
-/// The trait is sealed: only pert-ui's bindings implement it, so a value that
-/// is not a binding is refused with a message saying so. A fixed value the
-/// derivation needs is captured by the function instead.
-///
-/// ```
-/// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{ReadSignal, Runtime};
-/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
-/// let count = ui.signal(2_u32);
-/// let label = ui.signal(String::from("items"));
-/// let doubled = count.map(|n| n * 2)?;
-/// let caption = ReadSignal::combine(
-///     (&count, &doubled, count.map(|n| n + 1)?, label.clone()),
-///     |(count, doubled, next, label)| format!("{count} {label}, {doubled} doubled, {next} next"),
-/// )?;
-/// assert_eq!(caption.get()?, "2 items, 4 doubled, 3 next");
-/// count.set(3)?;
-/// assert_eq!(caption.get()?, "3 items, 6 doubled, 4 next");
-/// # Ok::<(), pert_ui::RuntimeError>(())
-/// ```
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` is not a signal or read binding",
-    label = "not an input `ReadSignal::combine` can observe",
-    note = "each element of the tuple is a `Signal` or `ReadSignal`, or a reference to one; capture a fixed value in the function instead"
-)]
-pub trait CombineInput: sealed::CombineInputSeal {
-    /// The type of the value the input holds, which the derivation reads.
-    type Value: Clone + 'static;
-}
-impl<T: Clone + 'static> CombineInput for Signal<T> {
-    type Value = T;
-}
-impl<T: Clone + 'static> sealed::CombineInputSeal for Signal<T> {
-    fn read_signal(
-        &self,
-        _token: sealed::Token,
-    ) -> &ReadSignal<<Signal<T> as CombineInput>::Value> {
-        &self.read
-    }
-}
-impl<T: Clone + 'static> CombineInput for ReadSignal<T> {
-    type Value = T;
-}
-impl<T: Clone + 'static> sealed::CombineInputSeal for ReadSignal<T> {
-    fn read_signal(
-        &self,
-        _token: sealed::Token,
-    ) -> &ReadSignal<<ReadSignal<T> as CombineInput>::Value> {
-        self
-    }
-}
-impl<B: CombineInput> CombineInput for &B {
-    type Value = B::Value;
-}
-impl<'a, B: CombineInput> sealed::CombineInputSeal for &'a B {
-    fn read_signal(&self, token: sealed::Token) -> &ReadSignal<<&'a B as CombineInput>::Value> {
-        (**self).read_signal(token)
-    }
-}
-
-/// The inputs of [`ReadSignal::combine`]: a tuple of 2 to 12
-/// [`CombineInput`]s.
-///
-/// An application writes the tuple, `(&name, &port)`, and never names this
-/// trait; generic code over a set of inputs names it as a bound, with
-/// [`Self::Values`] the tuple of their values. The limit 12 is the arity to
-/// which the standard library implements its tuple traits (`Debug`,
-/// `PartialEq`, `Hash`, `Default`). There is no 1-tuple: a derivation from
-/// one binding is [`ReadSignal::map`]. More than 12 inputs combine in steps,
-/// a `combine` over a tuple of derived bindings, or related fields live in
-/// one signal that `map` projects.
-///
-/// The trait is sealed: only pert-ui's tuples implement it, so a tuple outside
-/// the limit is refused with a message naming the limit.
-///
-/// Twelve inputs, the most one call takes:
-///
-/// ```
-/// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{ReadSignal, Runtime};
-/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
-/// let [a, b, c, d, e, f, g, h, i, j, k, l] = std::array::from_fn(|n| ui.signal(n));
-/// let sum = ReadSignal::combine(
-///     (&a, &b, &c, &d, &e, &f, &g, &h, &i, &j, &k, &l),
-///     |(a, b, c, d, e, f, g, h, i, j, k, l)| a + b + c + d + e + f + g + h + i + j + k + l,
-/// )?;
-/// assert_eq!(sum.get()?, 66);
-/// l.set(100)?;
-/// assert_eq!(sum.get()?, 155);
-/// # Ok::<(), pert_ui::RuntimeError>(())
-/// ```
-///
-/// Thirteen inputs do not compile, because the tuple is longer than 12:
-///
-/// ```compile_fail
-/// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{ReadSignal, Runtime};
-/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
-/// let a = ui.signal(1_u32);
-/// let sum = ReadSignal::combine(
-///     (&a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a),
-///     |values| values.0,
-/// )?;
-/// # Ok::<(), pert_ui::RuntimeError>(())
-/// ```
-///
-/// Nor does one input, because a 1-tuple is shorter than 2; write
-/// `count.map(|n| *n)` instead:
-///
-/// ```compile_fail
-/// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{ReadSignal, Runtime};
-/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
-/// let count = ui.signal(1_u32);
-/// let same = ReadSignal::combine((&count,), |(n,)| *n)?;
-/// # Ok::<(), pert_ui::RuntimeError>(())
-/// ```
-///
-/// Generic code over any inputs, here whether their values differ from the
-/// applied ones:
-///
-/// ```
-/// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{CombineInputs, ReadSignal, Runtime, RuntimeError};
-///
-/// fn changed<I>(inputs: I, applied: I::Values) -> Result<ReadSignal<bool>, RuntimeError>
-/// where
-///     I: CombineInputs,
-///     I::Values: PartialEq,
-/// {
-///     ReadSignal::combine(inputs, move |values| *values != applied)
-/// }
-///
-/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
-/// let name = ui.signal(String::from("server"));
-/// let port = ui.signal(8080_u16);
-/// let dirty = changed((&name, &port), (String::from("server"), 8080))?;
-/// assert!(!dirty.get()?);
-/// port.set(8443)?;
-/// assert!(dirty.get()?);
-/// # Ok::<(), pert_ui::RuntimeError>(())
-/// ```
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` is not a tuple of 2 to 12 bindings",
-    label = "expected a tuple of signals or read bindings, such as `(&a, &b)`",
-    note = "`ReadSignal::combine((&a, &b), |(a, b)| ...)` derives from 2 to 12 bindings; `ReadSignal::map` derives from one, and more than 12 combine in steps"
-)]
-pub trait CombineInputs: sealed::CombineInputsSeal {
-    /// The inputs' values as a tuple in input order, `(A::Value, B::Value, …)`;
-    /// the derivation's function receives a reference to it.
-    type Values: 'static;
-}
-
-/// Implements [`CombineInputs`] for one tuple arity: the first input names the
-/// runtime every other must share.
-macro_rules! combine_inputs {
-    ($first_input:ident $first:ident $(, $input:ident $value:ident)+) => {
-        impl<$first_input: CombineInput $(, $input: CombineInput)+> CombineInputs
-            for ($first_input, $($input,)+)
-        {
-            type Values = ($first_input::Value, $($input::Value,)+);
-        }
-        impl<$first_input: CombineInput $(, $input: CombineInput)+> sealed::CombineInputsSeal
-            for ($first_input, $($input,)+)
-        {
-            fn derive<T, Map>(
-                &self,
-                token: sealed::Token,
-                map: Map,
-            ) -> Result<ReadSignal<T>, RuntimeError>
-            where
-                T: Clone + PartialEq + 'static,
-                Map: Fn(&<($first_input, $($input,)+) as CombineInputs>::Values) -> T + 'static,
-            {
-                let ($first, $($value,)+) = self;
-                let ($first, $($value,)+) = (
-                    $first.read_signal(token).clone(),
-                    $($value.read_signal(token).clone(),)+
-                );
-                let shared = $first.inner.shared.clone();
-                $(
-                    if !Rc::ptr_eq(&shared, &$value.inner.shared) {
-                        return Err(RuntimeError::ForeignRuntime);
-                    }
-                )+
-                derived(
-                    shared,
-                    ($first, $($value,)+),
-                    move |($first, $($value,)+)| {
-                        Ok(map(&($first.get()?, $($value.get()?,)+)))
-                    },
-                    |($first, $($value,)+), weak| {
-                        vec![
-                            $first.subscribe_computation(weak.clone()),
-                            $($value.subscribe_computation(weak.clone()),)+
-                        ]
-                    },
-                )
-            }
-        }
-    };
-}
-combine_inputs!(A a, B b);
-combine_inputs!(A a, B b, C c);
-combine_inputs!(A a, B b, C c, D d);
-combine_inputs!(A a, B b, C c, D d, E e);
-combine_inputs!(A a, B b, C c, D d, E e, F f);
-combine_inputs!(A a, B b, C c, D d, E e, F f, G g);
-combine_inputs!(A a, B b, C c, D d, E e, F f, G g, H h);
-combine_inputs!(A a, B b, C c, D d, E e, F f, G g, H h, I i);
-combine_inputs!(A a, B b, C c, D d, E e, F f, G g, H h, I i, J j);
-combine_inputs!(A a, B b, C c, D d, E e, F f, G g, H h, I i, J j, K k);
-combine_inputs!(A a, B b, C c, D d, E e, F f, G g, H h, I i, J j, K k, L l);
-
-impl<T: Clone + PartialEq + 'static> ReadSignal<T> {
-    /// Derives a read-only value from 2 to 12 bindings of one runtime, with
-    /// the batching, equality and ownership rules of [`Self::map`].
-    ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
-    ///
-    /// `inputs` is a tuple of [`Signal`]s and [`ReadSignal`]s, or references
-    /// to them, in any mix: `(&name, &port)`, `(filter.items(), &query)`. Each
-    /// element is cloned into the result, so a reference is not kept and a
-    /// signal needs no `read_only()`. Every input must belong to the runtime of
-    /// the first. The limit is 12, the arity of the standard library's tuple
-    /// traits; a derivation from one binding is [`Self::map`], and more than
-    /// 12 inputs combine in steps, a `combine` over derived bindings, or live
-    /// as related fields of one signal that `map` projects
-    /// ([`CombineInputs`]).
-    ///
-    /// `map` receives a reference to the tuple of the inputs' values, in input
-    /// order. The pattern `|(a, b)|` binds `a` and `b` as references to the
-    /// values, as two parameters would; an annotated closure names the tuple,
-    /// `|values: &(u32, String)|`, and a named function takes `&(A, B)`. A
-    /// closure with two parameters, `|a, b|`, does not compile ("expected
-    /// closure that takes 1 argument").
-    ///
-    /// The pure UI-thread function runs once here, reading the inputs in tuple
-    /// order, and then at most once per batch of input writes however many
-    /// inputs changed: the result is one derived binding with one
-    /// subscription per input, so writes mark it stale and run nothing, and
-    /// the runtime evaluates it before component updates or sooner on a read
-    /// or paint. Do not mutate state or perform I/O in the function. An
-    /// equal result advances no revision and updates no component that reads
-    /// it; a binding derived from the result was marked stale with it and
-    /// still evaluates again, its own equal result stopping there.
-    ///
-    /// The result retains every input, a derived input with its own
-    /// computation so it stays current, and the function with whatever it
-    /// captured; clones of the result share them, and dropping the last clone
-    /// releases the subscriptions, the inputs and the function. An input may
-    /// repeat, `(&a, &a)`: both positions read the same value.
-    ///
-    /// The function runs in the evaluation phase, so a write it attempts is
-    /// refused: the write returns `WriteDuringUpdate` to the function and
-    /// changes nothing, here and at every later evaluation. A later
-    /// evaluation error, such as a failed input read, reaches the operation
-    /// that settles the result. For example, [`Self::get`] and
-    /// [`crate::Runtime::flush`] return the runtime error directly, while
-    /// [`crate::Runtime::paint`] wraps it in [`crate::DrawError::Runtime`].
-    ///
-    /// # Errors
-    /// In this order: `ForeignRuntime` when an input belongs to another
-    /// runtime than the first, before any input is read or the function runs;
-    /// `Closed` after the runtime shut down; `WriteDuringLayout`,
-    /// `WriteDuringPaint`, `WriteDuringInspection` or `WriteDuringDelivery`
-    /// when called inside that phase (a component's update may derive); then
-    /// the first input read error in tuple order, such as `BorrowConflict`
-    /// for a reentrant read, without calling the function.
-    ///
-    /// A settings form's dirty flag, over three field signals and the applied
-    /// record:
-    ///
-    /// ```
-    /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{ReadSignal, Runtime};
-    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
-    /// let name = ui.signal(String::from("server"));
-    /// let port = ui.signal(8080_u16);
-    /// let secure = ui.signal(true);
-    /// let applied = ui.signal((String::from("server"), 8080_u16, true));
-    /// let dirty = ReadSignal::combine(
-    ///     (&name, &port, &secure, &applied),
-    ///     |(name, port, secure, applied)| {
-    ///         (name, port, secure) != (&applied.0, &applied.1, &applied.2)
-    ///     },
-    /// )?;
-    /// assert!(!dirty.get()?);
-    /// port.set(8443)?;
-    /// assert!(dirty.get()?);
-    /// # Ok::<(), pert_ui::RuntimeError>(())
-    /// ```
-    pub fn combine<I: CombineInputs>(
-        inputs: I,
-        map: impl Fn(&I::Values) -> T + 'static,
-    ) -> Result<Self, RuntimeError> {
-        sealed::CombineInputsSeal::derive(&inputs, sealed::Token(()), map)
     }
 }
 
@@ -1277,68 +570,5 @@ impl<T> ReadSignal<T> {
     #[must_use]
     pub fn same_source(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.inner, &other.inner)
-    }
-}
-
-/// The shared receipt contract's storage: an owned status that stays readable
-/// after runtime shutdown, mirrored by a [`ReadSignal`] for components.
-///
-/// Component receipts keep their status here and expose `status()` from
-/// [`Self::get`] and `status_binding()` from [`Self::binding`]. Store only
-/// small status values whose equality and drop run no user code, so
-/// publication cannot fail and may happen in any phase, including teardown;
-/// after shutdown the binding reads [`RuntimeError::Closed`] while the owned
-/// status keeps its last value.
-pub struct ReceiptStatus<S> {
-    status: Rc<RefCell<S>>,
-    binding: Signal<S>,
-}
-impl<S: std::fmt::Debug> std::fmt::Debug for ReceiptStatus<S> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ReceiptStatus")
-            .field("status", &*self.status.borrow())
-            .finish_non_exhaustive()
-    }
-}
-impl<S> Clone for ReceiptStatus<S> {
-    fn clone(&self) -> Self {
-        Self {
-            status: self.status.clone(),
-            binding: self.binding.clone(),
-        }
-    }
-}
-impl<S: Clone + PartialEq> ReceiptStatus<S> {
-    pub(crate) fn new(shared: Rc<Shared>, status: S) -> Self {
-        Self {
-            status: Rc::new(RefCell::new(status.clone())),
-            binding: Signal::new(shared, status),
-        }
-    }
-    /// Creates a new receipt status owned by the same runtime as `owner`.
-    #[must_use]
-    pub fn new_for<T>(owner: &Signal<T>, status: S) -> Self {
-        Self::new(owner.inner.shared.clone(), status)
-    }
-    /// The owned status, readable even after runtime shutdown.
-    #[must_use]
-    pub fn get(&self) -> S {
-        self.status.borrow().clone()
-    }
-    /// The status as a reactive binding, which reads [`RuntimeError::Closed`]
-    /// after shutdown.
-    #[must_use]
-    pub fn binding(&self) -> ReadSignal<S> {
-        self.binding.read_only()
-    }
-    /// Records a new status and notifies the binding's readers.
-    pub fn set(&self, status: S) {
-        self.status.replace(status.clone());
-        self.binding.publish_trusted(status);
-    }
-    /// Whether two handles refer to the same receipt instance.
-    #[must_use]
-    pub fn same(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.status, &other.status)
     }
 }

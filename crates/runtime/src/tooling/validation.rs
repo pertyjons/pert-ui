@@ -121,10 +121,7 @@ pub struct ValidationHints {
     /// runtime reports none while the component's committed geometry is from
     /// another window than the one it is now presented in (after a detach or
     /// redock, until that window's layout commits it).
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, with = "crate::serde_float::option_array4")
-    )]
+    #[cfg_attr(feature = "serde", serde(default, with = "crate::serde_float"))]
     pub clip: Option<[f32; 4]>,
     /// Whether a visible measured component is interactive: requires a
     /// nonempty hit area ([`ValidationCode::EmptyHitArea`]), and also drives
@@ -353,15 +350,12 @@ pub struct ValidationMarker {
     pub component: u64,
     /// Safe visible marker bounds in root logical pixels, if known and nonempty.
     /// Missing bounds still allow the inspector's component row to be marked.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, with = "crate::serde_float::option_array4")
-    )]
+    #[cfg_attr(feature = "serde", serde(default, with = "crate::serde_float"))]
     pub bounds: Option<[f32; 4]>,
     /// Outline color in linear RGBA: opaque red when any code on this marker
     /// has [`ValidationSeverity::Error`], amber when all codes are
     /// [`ValidationSeverity::Advisory`].
-    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::array4"))]
+    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
     pub color: [f32; 4],
     /// Validation categories affecting this component, without duplicates.
     pub codes: Vec<ValidationCode>,

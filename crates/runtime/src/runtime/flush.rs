@@ -5,13 +5,18 @@ use super::{
     component::{ChildInfo, Invalidation},
     context::{EventContext, UpdateContext},
     error::{FailurePhase, RuntimeError},
-    node::{Node, PreviousLabel, WidgetId},
+    node::{Node, WidgetId},
     notify,
-    shared::{Phase, Shared},
+    shared::{Held, Phase, Shared},
 };
-use std::{cell::Cell, rc::Rc, time::Duration};
+use crate::layout::LabelText;
 #[cfg(debug_assertions)]
-use std::{cell::RefCell, collections::BTreeMap};
+use std::collections::BTreeMap;
+use std::{
+    cell::{Cell, RefCell},
+    rc::{Rc, Weak},
+    time::Duration,
+};
 
 /// Observable work count and the earliest pending headless wake after a flush.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,30 +41,17 @@ impl Runtime {
             self.flush_state.exhausted.set(true);
             #[cfg(debug_assertions)]
             {
-                let pending = self
-                    .window
-                    .shared
-                    .pending
-                    .borrow()
-                    .keys()
-                    .filter_map(|serial| {
-                        self.entries
-                            .get(serial)
-                            .map(|entry| (*serial, entry.key.clone()))
-                    })
-                    .collect();
+                let key = |serial: &u64| Some((*serial, self.entries.get(serial)?.key.clone()));
+                let pending = self.window.shared.pending.borrow();
+                let pending = pending.keys().filter_map(key).collect();
                 // Refresh recipients that scheduled work more than once are
                 // evidence of a pointer-refresh loop; once may be legitimate.
-                let refreshed = self
-                    .flush_state
-                    .refresh_work
-                    .borrow()
+                let refreshed = self.flush_state.refresh_work.borrow();
+                let refreshed = refreshed
                     .iter()
                     .filter(|(_, count)| **count >= 2)
                     .filter_map(|(serial, count)| {
-                        self.entries
-                            .get(serial)
-                            .map(|entry| (*serial, entry.key.clone(), *count))
+                        key(serial).map(|(serial, key)| (serial, key, *count))
                     })
                     .collect();
                 // The failing flush validates once it has returned.
@@ -103,23 +95,8 @@ impl Runtime {
         {
             return Some(self.shared.now.get());
         }
-        let update = self
-            .window
-            .shared
-            .deadlines
-            .borrow()
-            .first_key_value()
-            .map(|((time, _), _)| *time);
-        let timer = self
-            .window
-            .shared
-            .timers
-            .borrow()
-            .first_key_value()
-            .map(|((time, _), _)| *time);
         [
-            update,
-            timer,
+            self.window.shared.scheduled(),
             self.interval_deadline(),
             self.shared.scale_settle_deadline(),
             self.shared.font_search_deadline(),
@@ -135,53 +112,37 @@ impl Runtime {
     /// update waves of the same flush. A re-armed timer is strictly later than
     /// `now`, so this loop cannot starve the flush.
     fn dispatch_timers(&mut self, now: Duration) -> Result<(), RuntimeError> {
-        loop {
-            let due = self
-                .window
-                .shared
-                .timers
-                .borrow()
-                .first_key_value()
-                .map(|(key, _)| *key);
-            let Some(key) = due.filter(|(time, _)| *time <= now) else {
-                break;
-            };
-            let node = self
-                .window
-                .shared
-                .timers
-                .borrow_mut()
-                .remove(&key)
-                .and_then(|weak| weak.upgrade());
-            let Some(node) = node else {
+        while let Some(node) = {
+            let window = &self.window.shared;
+            window.timers.take_due(now)
+        } {
+            let serial = node.serial;
+            let Some(entry) = self.entries.get_mut(&serial) else {
                 continue;
             };
-            node.timer.set(None);
-            if !node.mounted.get() || !node.visible.get() {
+            if !node.visible.get() {
                 continue;
             }
-            let Some(entry) = self.entries.get_mut(&key.1) else {
-                continue;
-            };
             let result = {
                 let _timing = self.shared.profiler.span(
                     crate::ProfileOperation::Timer,
-                    Some(key.1),
+                    Some(serial),
                     &entry.key,
                 );
-                entry.component.timer_elapsed(&mut EventContext { node })
+                entry.component.timer_elapsed(&mut EventContext::new(&node))
             };
-            self.shared.record(
-                crate::EventKind::Timer,
-                Some(key.1),
-                None,
-                || match &result {
-                    Ok(()) => crate::EventStatus::Succeeded,
-                    Err(error) => crate::EventStatus::Failed(error.to_string()),
-                },
-            );
+            self.shared
+                .record(crate::EventKind::Timer, Some(serial), None, || {
+                    crate::EventStatus::of(&result)
+                });
             result?;
         }
+        Ok(())
+    }
+
+    /// Flushes at the time of the last flush.
+    pub(super) fn flush_now(&mut self) -> Result<(), RuntimeError> {
+        self.flush(self.shared.now.get())?;
         Ok(())
     }
 
@@ -215,9 +176,8 @@ impl Runtime {
     pub fn flush(&mut self, now: Duration) -> Result<FlushReport, RuntimeError> {
         // Classification belongs to this flush's propagated error, not an error
         // a caller caught from an earlier invocation.
-        if let Some(input) = self.shared.notification_input.borrow().as_ref() {
-            input.error_from_current_input.set(None);
-        }
+        self.shared
+            .note_input_fault(|fault| fault.from_current_input = None);
         if self.shared.notification_settlement.get() && self.flush_state.depth.get() > 0 {
             if now < self.shared.now.get() {
                 return Err(RuntimeError::TimeReversed);
@@ -241,12 +201,12 @@ impl Runtime {
         // A new outermost flush describes its own failure, if any.
         self.shared.reset_failure();
         let result = {
-            let _boundary = AnswerBoundary::new(self.shared.clone());
+            let _boundary = self.shared.answer_boundary();
             self.flush_inner(now)
         };
         #[cfg(debug_assertions)]
         self.validate_failed_flush(&result);
-        self.answer_after_flush(result)
+        self.answer_after_flush(result, Self::next_deadline)
     }
 
     /// Answers queued inspection requests after an outermost flush, whether it
@@ -254,15 +214,15 @@ impl Runtime {
     /// and an inspector called in to diagnose a failing flush is not left
     /// waiting. A successful report then states the deadline as it stands
     /// after answering, since the requests it counted are gone.
-    fn answer_after_flush(
+    pub(super) fn answer_after_flush(
         &mut self,
         result: Result<FlushReport, RuntimeError>,
+        next_deadline: fn(&Self) -> Option<Duration>,
     ) -> Result<FlushReport, RuntimeError> {
-        let flush_error = result.as_ref().err();
         let shared = self.shared.clone();
-        shared.answer_inspection(self, flush_error);
+        shared.answer_inspection(self, result.as_ref().err());
         result.map(|report| FlushReport {
-            next_deadline: self.next_deadline(),
+            next_deadline: next_deadline(self),
             ..report
         })
     }
@@ -348,9 +308,8 @@ impl Runtime {
             self.shared.dispatch_deferred();
         }
         if let Some((error, current_input)) = notification_error {
-            if let Some(input) = self.shared.notification_input.borrow().as_ref() {
-                input.error_from_current_input.set(Some(current_input));
-            }
+            self.shared
+                .note_input_fault(|fault| fault.from_current_input = Some(current_input));
             return Err(error);
         }
         reveal_result?;
@@ -400,7 +359,7 @@ impl Runtime {
     pub(super) fn notification_presentation_pending(&self) -> bool {
         self.geometry_pending()
             || self.window.unsettled()
-            || self.window.shared.requested_focus.borrow().is_some()
+            || self.window.shared.requested_focus().is_some()
             || !self.shared.computations.borrow().is_empty()
             || self.shared.component_requests_pending()
             || self.drag_needs_service_in_window()
@@ -408,22 +367,8 @@ impl Runtime {
 
     /// Promotes every deadline due by `now` to a paint invalidation.
     fn promote_due_deadlines(&self, now: Duration) {
-        loop {
-            let due = self
-                .window
-                .shared
-                .deadlines
-                .borrow()
-                .first_key_value()
-                .map(|(key, _)| *key);
-            let Some(key) = due.filter(|(time, _)| *time <= now) else {
-                break;
-            };
-            let weak = self.window.shared.deadlines.borrow_mut().remove(&key);
-            if let Some(node) = weak.and_then(|weak| weak.upgrade()) {
-                node.deadline.set(None);
-                node.invalidate(Invalidation::Paint);
-            }
+        while let Some(node) = self.window.shared.deadlines.take_due(now) {
+            node.invalidate(Invalidation::Paint);
         }
     }
 
@@ -454,7 +399,7 @@ impl Runtime {
             return Vec::new();
         };
         let window = entry.node.window();
-        let focus_chain = self.ownership_chain(window.focused.get());
+        let focus_chain = self.ownership_chain(window.focused_serial());
         let capture_chain = self.ownership_chain(window.capture.get());
         entry
             .children
@@ -464,8 +409,7 @@ impl Runtime {
                 Some(ChildInfo {
                     detachable: child.node.detachable.borrow().clone(),
                     key: child.key.clone(),
-                    label: child.label.clone(),
-                    rich_label: child.rich_label.clone(),
+                    label: child.metadata.label.text.clone(),
                     id: WidgetId(child.node.clone()),
                     visible: child.node.visible.get(),
                     focus_within: focus_chain.contains(serial),
@@ -476,54 +420,38 @@ impl Runtime {
     }
 
     /// Reads the bound labels (`Element::with_label` with a binding) of the
-    /// children `serials` with the parent's update context, storing the text
-    /// in each child's metadata and in the context's child snapshot.
+    /// children of `serial` with its update context, storing the text in each
+    /// child's metadata and in the context's child snapshot. A root reads its
+    /// own label, which no parent reads.
     ///
-    /// Adds each changed child's previous label and rich label to `previous`,
-    /// also when a later child's label fails to read; the caller restores them
-    /// when the parent's update fails.
+    /// Adds each changed child's previous label to `previous`, also when a
+    /// later child's label fails to read; the caller restores them when the
+    /// parent's update fails.
     fn resolve_child_labels(
         &mut self,
-        serials: &[u64],
+        serial: u64,
         cx: &mut UpdateContext,
-        previous: &mut Vec<PreviousLabel>,
+        previous: &mut Vec<(u64, LabelText)>,
     ) -> Result<(), RuntimeError> {
+        let mut serials = self.entries[&serial].children.clone();
+        if cx.node.logical_parent().is_none() {
+            serials.push(serial);
+        }
         for serial in serials {
-            let Some(entry) = self.entries.get(serial) else {
+            let Some(entry) = self.entries.get_mut(&serial) else {
                 continue;
             };
-            let Some(source) = entry
-                .label_source
-                .clone()
-                .filter(crate::TextSource::is_bound)
-            else {
+            let label = &mut entry.metadata.label;
+            let Some(source) = label.source.clone() else {
                 continue;
             };
-            let leading = entry.label_leading.clone();
-            let content = source.read(cx)?;
-            let label = content.plain_text();
-            let rich_label = match leading {
-                Some(icon) => Some(content.leading_icon(icon)),
-                None if content.as_plain().is_some() => None,
-                None => Some(content),
-            };
-            if let Some(entry) = self.entries.get_mut(serial)
-                && (entry.label.as_deref() != Some(label.as_str())
-                    || entry.rich_label != rich_label)
-            {
-                previous.push((
-                    *serial,
-                    entry.label.replace(label.clone()),
-                    std::mem::replace(&mut entry.rich_label, rich_label.clone()),
-                ));
+            let text = LabelText::new(source.read(cx)?, label.leading.clone());
+            if label.text != text {
+                previous.push((serial, std::mem::replace(&mut label.text, text.clone())));
             }
-            if let Some(info) = cx
-                .children
-                .iter_mut()
-                .find(|info| info.id.0.serial == *serial)
-            {
-                info.label = Some(label);
-                info.rich_label = rich_label;
+            let mut children = cx.children.iter_mut();
+            if let Some(info) = children.find(|info| info.id.0.serial == serial) {
+                info.label = text;
             }
         }
         Ok(())
@@ -532,263 +460,203 @@ impl Runtime {
     /// Runs one queued component's update, returning whether it ran: an
     /// unmounted, hidden or no longer dirty component is skipped.
     fn update_component(&mut self, serial: u64) -> Result<bool, RuntimeError> {
-        #[cfg(debug_assertions)]
-        let promoted = self.surface_kind(serial).is_some() || self.stacked_child(serial);
         self.window.shared.pending.borrow_mut().remove(&serial);
         let children = self.child_snapshot(serial);
         let Some(entry) = self.entries.get_mut(&serial) else {
             return Ok(false);
         };
-        if !entry.node.visible.get() {
+        let node = entry.node.clone();
+        if !node.visible.get() {
             return Ok(false);
         }
-        let Some(kind) = entry.node.dirty.take() else {
+        let Some(kind) = node.dirty.take() else {
             return Ok(false);
         };
-        entry.node.stop_deadline();
+        node.stop_deadline();
         entry.subscriptions.clear();
-        entry.node.animated.set(false);
+        node.animated.set(false);
         let was_focusable = entry.component.focusable();
         let mut context = UpdateContext {
             children,
-            node: entry.node.clone(),
+            node: node.clone(),
             kind,
             subscriptions: Vec::new(),
             series: Vec::new(),
             deadline: None,
         };
-        let mut child_serials = entry.children.clone();
-        if entry.node.logical_parent().is_none() {
-            // A root has no parent to read its own bound label.
-            child_serials.push(serial);
-        }
         // Bound child labels are read for this parent, so a change updates
         // it again and its children's metadata is current in its update.
         let mut previous = Vec::new();
-        let resolved = self.resolve_child_labels(&child_serials, &mut context, &mut previous);
+        let resolved = self.resolve_child_labels(serial, &mut context, &mut previous);
         let Some(entry) = self.entries.get_mut(&serial) else {
             return Ok(false);
         };
-        entry.node.hover_reader.set(false);
-        entry.node.focus_update_reader.set(false);
-        entry.node.motion_reader.set(false);
-        entry.node.viewport_update.set(false);
-        let guard = EvaluationGuard::new(entry.node.clone(), kind);
+        node.reads.update.clear();
+        let guard = EvaluationGuard::new(node.clone(), kind);
         let result = {
             let _timing = self.shared.profiler.span(
                 crate::ProfileOperation::Update,
                 Some(serial),
                 &entry.key,
             );
-            match &resolved {
-                Ok(()) => entry.component.update(&mut context),
-                Err(error) => Err(error.clone()),
-            }
+            resolved.and_then(|()| entry.component.update(&mut context))
         };
-        if result.is_err() {
-            self.note_failure(serial, FailurePhase::Update);
-        }
-        if result.is_err() {
-            // A rejected update commits no child label it read: each one it
-            // replaced gets back what it held before the update.
-            for (child, label, rich_label) in previous {
-                if let Some(child) = self.entries.get_mut(&child) {
-                    child.label = label;
-                    child.rich_label = rich_label;
-                }
-            }
-        }
-        let Some(entry) = self.entries.get_mut(&serial) else {
-            return Ok(false);
-        };
-        self.shared.record(
-            crate::EventKind::Update,
-            Some(serial),
-            None,
-            || match &result {
-                Ok(()) => crate::EventStatus::Succeeded,
-                Err(error) => crate::EventStatus::Failed(error.to_string()),
-            },
-        );
+        self.shared
+            .record(crate::EventKind::Update, Some(serial), None, || {
+                crate::EventStatus::of(&result)
+            });
         entry.subscriptions = std::mem::take(&mut context.subscriptions);
-        if result.is_ok() {
-            entry.series = std::mem::take(&mut context.series);
-        } else {
+        if let Err(error) = result {
             // A failed update may not have reached every series it reads. Those
             // of the last successful one stay active until the retry, or they
             // would discard what arrives.
             for series in &entry.series {
                 let kind = crate::live_data::series::READ_KIND;
-                entry
-                    .subscriptions
-                    .push(series.subscribe(&entry.node, kind));
+                entry.subscriptions.push(series.subscribe(&node, kind));
             }
-        }
-        if result.is_ok() {
-            entry.paint_dirty.set(true);
-            if entry.component.opacity() != entry.last_opacity.get() {
-                entry.node.window().scene_dirty.set(true);
-            }
-            #[cfg(debug_assertions)]
-            {
-                let previous = self.shared.phase.replace(Phase::Inspect);
-                let _inspection_guard = InspectionGuard {
-                    shared: self.shared.clone(),
-                    previous,
-                };
-                let mut details = entry.component.inspect();
-                if promoted {
-                    details.validation.overlap = crate::OverlapPolicy::Allow;
+            self.note_failure(serial, FailurePhase::Update);
+            // It commits no child label it read: each one it replaced gets back
+            // what it held before the update.
+            for (child, label) in previous {
+                if let Some(child) = self.entries.get_mut(&child) {
+                    child.metadata.label.text = label;
                 }
-                // Geometry committed in another window, before a move's
-                // destination lays the node out, is not this window's, as
-                // the move's relocation already recorded.
-                let committed = entry.node.committed_geometry();
-                details.box_model.border_box =
-                    committed.and_then(|_| entry.node.bounds.get().map(crate::Rect::values));
-                details.validation.clip =
-                    committed.and_then(|_| entry.node.clip.get().map(crate::Rect::values));
-                let measured_height = entry.node.measured_height();
-                self.validator.update(
-                    serial,
-                    crate::tooling::validation::development::NodeData {
-                        measured_height,
-                        measured_width: entry.node.measured_width(),
-                        slot: entry.node.slot_extent(),
-                        collection: entry.component.collection_extent(),
-                        parent: entry.node.presentation_parent_serial(),
-                        window: entry.node.window().serial,
-                        key: entry.key.clone(),
-                        visible: entry.node.visible.get(),
-                        focused: self
-                            .window
-                            .focus
-                            .as_ref()
-                            .is_some_and(|id| id.0.serial == serial),
-                        has_semantics: details.semantics.is_some(),
-                        box_model: details.box_model,
-                        hints: details.validation,
-                    },
-                );
             }
-            if let Some(deadline) = context.deadline.filter(|_| entry.node.is_presented()) {
-                entry.node.deadline.set(Some(deadline));
-                self.window
-                    .shared
-                    .deadlines
-                    .borrow_mut()
-                    .insert((deadline, serial), Rc::downgrade(&entry.node));
-            }
-            entry
-                .node
-                .presentation_suspended
-                .set(context.deadline.is_some() && !entry.node.is_presented());
-            guard.succeeded.set(true);
+            return Err(error);
         }
+        entry.series = std::mem::take(&mut context.series);
+        entry.paint_dirty.set(true);
+        if entry.component.opacity() != entry.last_opacity.get() {
+            node.window().scene_dirty.set(true);
+        }
+        #[cfg(debug_assertions)]
+        self.observe_update(serial);
+        // A component that is not presented is updated again when it is.
+        let presented = node.is_presented();
+        if let Some(deadline) = context.deadline.filter(|_| presented) {
+            node.window().deadlines.set(&node, deadline);
+        }
+        node.presentation_suspended
+            .set(context.deadline.is_some() && !presented);
+        guard.succeeded.set(true);
         drop(guard);
-        result?;
-        if was_focusable && !entry.component.focusable() {
+        if was_focusable
+            && let Some(entry) = self.entries.get_mut(&serial)
+            && !entry.component.focusable()
+        {
             entry.cancel_input_once();
-            if self
-                .window
-                .focus
-                .as_ref()
-                .is_some_and(|id| id.0.serial == serial)
-            {
-                entry.node.invalidate_focus_path();
-                self.window.focus = None;
-                self.window.shared.forget_focus();
-                self.window.restore_focus = true;
-                self.window.focus_fallback = Self::focus_fallback_of(&entry.node);
-            }
+            self.drop_focus(&node);
         }
         self.refresh_child_visibility(serial);
         self.sync_view_scale(serial);
         Ok(true)
     }
 
-    /// Applies the reparenting requests components made. On an error the
-    /// unapplied requests stay queued ahead of any new ones.
-    fn apply_requested_moves(&mut self) -> Result<(), RuntimeError> {
-        let moves = std::mem::take(&mut *self.shared.requested_moves.borrow_mut());
-        for (index, (child, parent, position)) in moves.iter().enumerate() {
-            let (Some(child), Some(parent)) = (child.upgrade(), parent.upgrade()) else {
-                continue;
-            };
-            if !child.mounted.get() || !parent.mounted.get() {
-                continue;
-            }
-            if let Err(error) = self.reparent(&WidgetId(child), &WidgetId(parent), *position) {
-                let mut queued = self.shared.requested_moves.borrow_mut();
-                queued.splice(0..0, moves[index + 1..].to_vec());
+    /// Hands development validation what a successful update left.
+    #[cfg(debug_assertions)]
+    fn observe_update(&mut self, serial: u64) {
+        let promoted = self.surface_kind(serial).is_some() || self.stacked_child(serial);
+        let entry = &self.entries[&serial];
+        let node = &entry.node;
+        let _inspection_guard = self.shared.enter(Phase::Inspect);
+        let mut details = entry.component.inspect();
+        if promoted {
+            details.validation.overlap = crate::OverlapPolicy::Allow;
+        }
+        // Geometry committed in another window, before a move's
+        // destination lays the node out, is not this window's, as
+        // the move's relocation already recorded.
+        let committed = node.committed_geometry();
+        details.box_model.border_box = committed.map(|geometry| geometry.bounds.values());
+        details.validation.clip = committed.map(|geometry| geometry.clip.values());
+        let window = node.window();
+        self.validator.update(
+            serial,
+            crate::tooling::validation::development::NodeData {
+                measured: node.measured_extent(),
+                slot: node.slot_extent(),
+                collection: entry.component.collection_extent(),
+                parent: node.presentation_parent_serial(),
+                window: window.serial,
+                key: entry.key.clone(),
+                visible: node.visible.get(),
+                focused: window.focused_serial() == Some(serial),
+                has_semantics: details.semantics.is_some(),
+                box_model: details.box_model,
+                hints: details.validation,
+            },
+        );
+    }
+
+    /// Hands each request in `queue` to `apply`. After an error the rest stays
+    /// queued, ahead of any new ones.
+    fn apply_requests<T>(
+        &mut self,
+        queue: fn(&Shared) -> &RefCell<Vec<T>>,
+        mut apply: impl FnMut(&mut Self, T) -> Result<(), RuntimeError>,
+    ) -> Result<(), RuntimeError> {
+        let mut requests = std::mem::take(&mut *queue(&self.shared).borrow_mut()).into_iter();
+        while let Some(request) = requests.next() {
+            if let Err(error) = apply(self, request) {
+                queue(&self.shared).borrow_mut().splice(0..0, requests);
                 return Err(error);
             }
         }
         Ok(())
     }
 
-    /// Reconciles the child descriptions components requested. On an error
-    /// the unapplied requests stay queued ahead of any new ones.
+    /// Applies the reparenting requests components made.
+    fn apply_requested_moves(&mut self) -> Result<(), RuntimeError> {
+        self.apply_requests(
+            |shared| &shared.requested_moves,
+            |ui, (child, parent, position)| match (mounted(&child), mounted(&parent)) {
+                (Some(child), Some(parent)) => {
+                    ui.reparent(&WidgetId(child), &WidgetId(parent), position)
+                }
+                _ => Ok(()),
+            },
+        )
+    }
+
+    /// Reconciles the child descriptions components requested.
     fn apply_requested_children(&mut self) -> Result<(), RuntimeError> {
-        let requests = std::mem::take(&mut *self.shared.requested_children.borrow_mut());
-        let mut requests = requests.into_iter();
-        while let Some((owner, children)) = requests.next() {
-            let Some(owner) = owner.upgrade() else {
-                continue;
-            };
-            if !owner.mounted.get() {
-                continue;
-            }
-            let mut trail = Vec::new();
-            if let Err(error) =
-                self.reconcile_children_traced(&WidgetId(owner.clone()), children, &mut trail)
-            {
-                trail.reverse();
-                self.note_failure_at(owner.serial, FailurePhase::Reconcile, trail);
-                let mut queued = self.shared.requested_children.borrow_mut();
-                queued.splice(0..0, requests);
-                return Err(error);
-            }
-            owner.children_current.set(true);
-        }
-        Ok(())
+        self.apply_requests(
+            |shared| &shared.requested_children,
+            |ui, (owner, children)| {
+                let Some(owner) = mounted(&owner) else {
+                    return Ok(());
+                };
+                ui.describe_children(&WidgetId(owner.clone()), children)
+                    .map_err(|mut refusal| {
+                        refusal.trail.reverse();
+                        ui.note_failure_at(owner.serial, FailurePhase::Reconcile, refusal.trail);
+                        refusal.error
+                    })?;
+                owner.children_current.set(true);
+                Ok(())
+            },
+        )
     }
 
     /// Delivers the text commands components requested to visible targets.
-    /// On an error the undelivered commands stay queued ahead of any new ones.
     fn apply_requested_text_commands(&mut self) -> Result<(), RuntimeError> {
-        let commands = std::mem::take(&mut *self.shared.requested_text_commands.borrow_mut());
-        for (index, (target, command)) in commands.iter().enumerate() {
-            let Some(node) = target.upgrade() else {
-                continue;
-            };
-            if !node.mounted.get() || !node.visible.get() {
-                continue;
-            }
-            if !self.entries.contains_key(&node.serial) {
-                continue;
-            }
-            let result = if self.modal_allows_in_own_window(node.serial) {
-                self.deliver_text_command(&node, *command)
-            } else {
-                Err(RuntimeError::ModalBlocked)
-            };
-            if let Err(error) = result {
-                let mut queued = self.shared.requested_text_commands.borrow_mut();
-                queued.splice(0..0, commands[index + 1..].to_vec());
-                return Err(error);
-            }
-        }
-        Ok(())
+        self.apply_requests(
+            |shared| &shared.requested_text_commands,
+            |ui, (target, command)| match mounted(&target).filter(|node| node.visible.get()) {
+                Some(node) if !ui.modal_allows_in_own_window(node.serial) => {
+                    Err(RuntimeError::ModalBlocked)
+                }
+                Some(node) => ui.deliver_text_command(&node, command).map(drop),
+                None => Ok(()),
+            },
+        )
     }
 
     /// Unmounts the components whose removal was requested.
-    fn apply_requested_removals(&mut self) -> Result<(), RuntimeError> {
+    pub(super) fn apply_requested_removals(&mut self) -> Result<(), RuntimeError> {
         let removals = std::mem::take(&mut *self.shared.requested_removals.borrow_mut());
-        for node in removals.into_values().filter_map(|node| node.upgrade()) {
-            if node.mounted.get() {
-                self.unmount(&WidgetId(node))?;
-            }
+        for node in removals.values().filter_map(mounted) {
+            self.unmount(&WidgetId(node))?;
         }
         Ok(())
     }
@@ -802,11 +670,11 @@ impl Runtime {
         if had_layout
             || self.window.surface_error.is_some()
             || (!self.window.surfaces.is_empty()
-                && self.window.surface_focus != self.window.shared.focused.get())
+                && self.window.surface_focus != self.window.shared.focused_serial())
             || self.window.surfaces.iter().any(|surface| surface.departed)
         {
             self.sync_surfaces()?;
-            self.window.surface_focus = self.window.shared.focused.get();
+            self.window.surface_focus = self.window.shared.focused_serial();
         }
         Ok(had_layout)
     }
@@ -869,44 +737,22 @@ impl Drop for FlushGuard {
     }
 }
 
-/// Marks an answering boundary while it runs; restored on unwinding too, so a
-/// caught panic cannot leave every later flush silent.
-pub(crate) struct AnswerBoundary {
-    shared: Rc<Shared>,
-}
-impl AnswerBoundary {
-    pub(crate) fn new(shared: Rc<Shared>) -> Self {
-        shared.answer_depth.set(shared.answer_depth.get() + 1);
-        Self { shared }
-    }
-}
-impl Drop for AnswerBoundary {
-    fn drop(&mut self) {
-        self.shared
-            .answer_depth
-            .set(self.shared.answer_depth.get().saturating_sub(1));
-    }
+/// The component a request names, unless it was unmounted meanwhile.
+fn mounted(node: &Weak<Node>) -> Option<Rc<Node>> {
+    node.upgrade().filter(|node| node.mounted.get())
 }
 
-pub(super) struct InspectionGuard {
-    pub(super) shared: Rc<Shared>,
-    pub(super) previous: Phase,
-}
-impl Drop for InspectionGuard {
-    fn drop(&mut self) {
-        self.shared.phase.set(self.previous);
-    }
-}
-
+/// Marks one component's update; one that did not succeed runs again.
 struct EvaluationGuard {
     node: Rc<Node>,
     kind: Invalidation,
     succeeded: Cell<bool>,
+    _phase: Held<Phase>,
 }
 impl EvaluationGuard {
     fn new(node: Rc<Node>, kind: Invalidation) -> Self {
-        node.shared.phase.set(Phase::Update);
         Self {
+            _phase: node.shared.enter(Phase::Update),
             node,
             kind,
             succeeded: Cell::new(false),
@@ -915,7 +761,6 @@ impl EvaluationGuard {
 }
 impl Drop for EvaluationGuard {
     fn drop(&mut self) {
-        self.node.shared.phase.set(Phase::Idle);
         if !self.succeeded.get() {
             self.node.invalidate(self.kind);
         }

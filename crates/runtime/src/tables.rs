@@ -1,30 +1,40 @@
-//! Crate-private helpers for per-variant tables (defaults, palettes, metrics),
-//! which are keyed by variant and checked for completeness at compile time
-//! rather than indexed by array position.
+//! One declaration for an enum of roles and what each role has built in, so
+//! that a role cannot lack its value, and a value cannot belong to another role.
 
-/// Declares a constant array of every variant of a fieldless enum, in
-/// declaration order, and checks at compile time that it is complete: the list
-/// is also the pattern of an exhaustive match, so adding a variant fails to
-/// compile until it is listed, and every entry's discriminant must equal its
-/// position, which rejects duplicates and reordering. The array's length is
-/// therefore the variant count, for per-variant tables and bit masks.
-macro_rules! variant_list {
-    ($(#[$meta:meta])* $vis:vis const $name:ident: $ty:ident = [$($variant:ident),+ $(,)?];) => {
+/// Declares a fieldless enum with a constant that lists every variant, in
+/// declaration order. With a value beside each variant, a second constant holds
+/// the values; index it with the variant. The arrays' length is the variant
+/// count, for per-variant tables and bit masks.
+macro_rules! roles {
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $name:ident {
+            $($(#[$role_meta:meta])* $role:ident,)+
+        }
+        $list_vis:vis const $list:ident;
+    ) => {
         $(#[$meta])*
-        $vis const $name: [$ty; [$($ty::$variant),+].len()] = [$($ty::$variant),+];
-        const _: () = {
-            let _: fn($ty) = |value| match value {
-                $($ty::$variant)|+ => {}
-            };
-            let mut index = 0;
-            while index < $name.len() {
-                assert!(
-                    $name[index] as usize == index,
-                    concat!("list every ", stringify!($ty), " once, in declaration order"),
-                );
-                index += 1;
+        $vis enum $name {
+            $($(#[$role_meta])* $role,)+
+        }
+        $list_vis const $list: [$name; [$($name::$role),+].len()] = [$($name::$role),+];
+    };
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $name:ident {
+            $($(#[$role_meta:meta])* $role:ident = $value:expr,)+
+        }
+        $list_vis:vis const $list:ident;
+        $values_vis:vis const $values:ident: [$type:ty];
+    ) => {
+        crate::tables::roles! {
+            $(#[$meta])*
+            $vis enum $name {
+                $($(#[$role_meta])* $role,)+
             }
-        };
+            $list_vis const $list;
+        }
+        $values_vis const $values: [$type; $list.len()] = [$($value),+];
     };
 }
-pub(crate) use variant_list;
+pub(crate) use roles;

@@ -1,6 +1,7 @@
 //! Prepared text: its size, metrics and painting.
 
 use super::{
+    bounds::Pixels,
     cache::RasterSignature,
     coverage::{Coverage, MaskPart, combine},
     decorations,
@@ -8,7 +9,11 @@ use super::{
     rich::TextColor,
     tabs::TextBrush,
 };
-use crate::{Color, DrawError, Painter, Rect, RuntimeError, Size};
+use crate::{
+    Color, DrawError, MaskBlend, Painter, Point, QuarterTurn, Rect, RuntimeError, Size,
+    TextRenderingMode,
+    painting::text::{TextSnap, nearest},
+};
 use std::sync::Arc;
 
 /// Owned measured text and immutable coverage, independent of its renderer.
@@ -59,7 +64,7 @@ pub struct TextLayout {
     pub(super) parts: Arc<Coverage>,
     /// The physical raster bounds `[left, top, right, bottom]` the coverage
     /// is composited into.
-    pub(super) canvas: [i64; 4],
+    pub(super) canvas: Pixels,
     /// The bytes the composited coverage takes, known before it is rendered.
     pub(super) coverage_bytes: usize,
     pub(super) colors: Arc<[TextColor]>,
@@ -165,15 +170,12 @@ impl TextLayout {
         rect: Rect,
         color: Color,
         nominal_scale: f32,
-        turn: crate::QuarterTurn,
+        turn: QuarterTurn,
     ) -> Result<(), DrawError> {
         let [x, y, w, h] = rect.values();
         let Some([left, top, right, bottom]) = self.ink else {
             return Ok(());
         };
-        if right <= left || bottom <= top {
-            return Ok(());
-        }
         // Lay the ink out upright in the extent the turn will occupy, then place
         // each part where the turn puts it.
         let upright = turn.turned(Size::new(w, h)?);
@@ -185,51 +187,34 @@ impl TextLayout {
             .text
             .clone()
             .with_service(|service| Ok(service.coverage(self)?))?;
-        let snap_icon = turn == crate::QuarterTurn::None
-            && ((f64::from(factor) * painter.physical_scale / f64::from(self.scale)) - 1.0).abs()
-                < 0.001;
+        let raster_scale = f64::from(factor) * painter.physical_scale / f64::from(self.scale);
+        let snap_icon = turn == QuarterTurn::None && (raster_scale - 1.0).abs() < 0.001;
         if snap_icon {
             painter.grid_aligned.set(true);
         }
         painter.with_clip(rect, |painter| {
-            for p in parts.iter() {
-                let part = turn.place(
-                    upright,
-                    Rect::new(
-                        (w - (right - left) * factor) / 2.0 + (p.offset[0] - left) * factor,
-                        (h - (bottom - top) * factor) / 2.0 + (p.offset[1] - top) * factor,
-                        p.image.width() as f32 / self.scale * factor,
-                        p.image.height() as f32 / self.scale * factor,
-                    )?,
-                )?;
-                let (dx, dy) = if snap_icon {
-                    let px = painter.physical_origin[0]
-                        + f64::from(x + part.x()) * painter.physical_scale;
-                    let py = painter.physical_origin[1]
-                        + f64::from(y + part.y()) * painter.physical_scale;
-                    (
-                        (((px + 0.5).floor() - px) / painter.physical_scale) as f32,
-                        (((py + 0.5).floor() - py) / painter.physical_scale) as f32,
-                    )
-                } else {
-                    (0.0, 0.0)
-                };
-                painter.draw_mask_blended(
-                    &p.image,
-                    Rect::new(
-                        x + part.x() + dx,
-                        y + part.y() + dy,
-                        part.width(),
-                        part.height(),
-                    )?,
-                    color,
-                    turn,
-                    crate::MaskBlend::Text,
-                );
+            for part in parts.iter() {
+                let [part_x, part_y] = part.offset(self.scale);
+                let mut placed = turn
+                    .place(
+                        upright,
+                        Rect::new(
+                            (w - (right - left) * factor) / 2.0 + (part_x - left) * factor,
+                            (h - (bottom - top) * factor) / 2.0 + (part_y - top) * factor,
+                            part.image.width() as f32 / self.scale * factor,
+                            part.image.height() as f32 / self.scale * factor,
+                        )?,
+                    )?
+                    .offset(x, y)?;
+                if snap_icon {
+                    let pixel = painter.to_physical([placed.x(), placed.y()]).map(nearest);
+                    let [x, y] = painter.to_local(pixel);
+                    placed = Rect::new(x, y, placed.width(), placed.height())?;
+                }
+                painter.draw_mask_blended(&part.image, placed, color, turn, MaskBlend::Text);
             }
-            Ok::<(), DrawError>(())
-        })?;
-        Ok(())
+            Ok(())
+        })
     }
     /// Records this layout with its top-left at the local logical `origin`.
     /// `color` supplies inherited foreground; explicit span colors are
@@ -240,10 +225,10 @@ impl TextLayout {
     pub fn paint(
         &self,
         painter: &mut Painter,
-        origin: crate::Point,
+        origin: Point,
         color: Color,
     ) -> Result<(), DrawError> {
-        self.paint_turned(painter, origin, crate::QuarterTurn::None, color)
+        self.paint_turned(painter, origin, QuarterTurn::None, color)
     }
     /// Records this layout turned by a quarter turn, with the turned text's
     /// top-left at the local logical `origin`.
@@ -264,35 +249,24 @@ impl TextLayout {
     pub fn paint_turned(
         &self,
         painter: &mut Painter,
-        origin: crate::Point,
-        turn: crate::QuarterTurn,
+        origin: Point,
+        turn: QuarterTurn,
         color: Color,
     ) -> Result<(), DrawError> {
-        let (parts, anchor, dec_origin) = self.placed_parts(painter, origin, turn)?;
-        for part in parts.iter() {
+        let placed = self.placed(painter, origin, turn)?;
+        for part in placed.parts.iter() {
             let tint = decorations::resolve_color(painter, self.colors[part.brush], color);
-            let dest = self.part_rect(painter, part, origin, turn, anchor)?;
-            painter.draw_mask_blended(&part.image, dest, tint, turn, crate::MaskBlend::Text);
+            let dest = self.part_rect(painter, part, &placed)?;
+            painter.draw_mask_blended(&part.image, dest, tint, turn, MaskBlend::Text);
         }
         for line in self.decorations.iter() {
-            let tint = decorations::resolve_color(painter, line.color, color);
-            let local_x = line.x + self.origin[0];
-            let local_y = line.y + self.origin[1];
-            let dest = if let Some([ox, oy]) = dec_origin {
-                Rect::new(ox + local_x, oy + local_y, line.width, line.thickness)?
-            } else {
-                let placed = turn.place(
-                    self.size,
-                    Rect::new(local_x, local_y, line.width, line.thickness)?,
-                )?;
-                Rect::new(
-                    origin.x() + placed.x(),
-                    origin.y() + placed.y(),
-                    placed.width(),
-                    placed.height(),
-                )?
+            let [x, y] = [line.x + self.origin[0], line.y + self.origin[1]];
+            let upright = Rect::new(x, y, line.width, line.thickness)?;
+            let dest = match &placed.snap {
+                Some(snap) => upright.offset(snap.lines[0], snap.lines[1])?,
+                None => self.turned(upright, &placed)?,
             };
-            decorations::paint_line(painter, dest, line.width, line.thickness, tint);
+            line.paint(painter, dest, color);
         }
         Ok(())
     }
@@ -339,11 +313,11 @@ impl TextLayout {
     pub fn paint_shadow(
         &self,
         painter: &mut Painter,
-        origin: crate::Point,
+        origin: Point,
         shadow: crate::Shadow,
         color: Color,
     ) -> Result<(), DrawError> {
-        self.paint_shadow_turned(painter, origin, crate::QuarterTurn::None, shadow, color)
+        self.paint_shadow_turned(painter, origin, QuarterTurn::None, shadow, color)
     }
     /// Records the shadow of this layout turned by a quarter turn, placed as
     /// [`Self::paint_turned`] places the text; the shadow's offset stays in
@@ -357,147 +331,101 @@ impl TextLayout {
     pub fn paint_shadow_turned(
         &self,
         painter: &mut Painter,
-        origin: crate::Point,
-        turn: crate::QuarterTurn,
+        origin: Point,
+        turn: QuarterTurn,
         shadow: crate::Shadow,
         color: Color,
     ) -> Result<(), DrawError> {
         if color.alpha() == 0.0 {
             return Ok(());
         }
-        let (parts, anchor, _) = self.placed_parts(painter, origin, turn)?;
+        let placed = self.placed(painter, origin, turn)?;
         let combined;
-        let part = match &*parts {
+        let part = match &*placed.parts {
             [] => return Ok(()),
             [part] => part,
             parts => {
-                combined = combine(parts, self.scale)?;
+                combined = combine(parts)?;
                 &combined
             }
         };
-        let dest = self.part_rect(painter, part, origin, turn, anchor)?;
+        let dest = self.part_rect(painter, part, &placed)?;
         painter.shadow_mask_turned(&part.image, dest, shadow, color, turn);
         Ok(())
     }
-    /// The coverage parts this layout draws at `origin` turned by `turn`,
-    /// and the physical anchor they are snapped to, if any.
-    fn placed_parts(
+    /// The coverage parts this layout draws at `origin` turned by `turn`, and
+    /// how upright ones at the physical scale are snapped to pixels.
+    fn placed(
         &self,
         painter: &mut Painter,
-        origin: crate::Point,
-        turn: crate::QuarterTurn,
-    ) -> Result<PlacedParts, DrawError> {
+        origin: Point,
+        turn: QuarterTurn,
+    ) -> Result<Placed, DrawError> {
         painter.text_drawn.set(true);
-        let scale_matches = (painter.physical_scale - f64::from(self.scale)).abs() < 0.001;
-        let unstretched = turn == crate::QuarterTurn::None && scale_matches;
-        let physical = [
-            painter.physical_origin[0] + f64::from(origin.x()) * painter.physical_scale,
-            painter.physical_origin[1] + f64::from(origin.y()) * painter.physical_scale,
-        ];
-        let phase_parts =
-            if scale_matches && painter.text_rendering != crate::TextRenderingMode::LineMask {
-                // Keep quarter-pixel horizontal phasing while snapping vertical
-                // baselines to whole physical pixels so horizontal stems stay crisp
-                // and phase caches hold 4 phases instead of 16. Quarter-turned text
-                // shares the zero-phase mask so turning never triggers a second
-                // rasterization or duplicate mask texture.
-                let (phase, anchor, dec_origin) = if turn == crate::QuarterTurn::None {
-                    let snapped_x = (physical[0] * 4.0 + 0.5).floor() * 0.25;
-                    let anchor = [snapped_x.floor(), (physical[1] + 0.5).floor()];
-                    let dec_origin = [
-                        ((snapped_x - painter.physical_origin[0]) / painter.physical_scale) as f32,
-                        ((anchor[1] - painter.physical_origin[1]) / painter.physical_scale) as f32,
-                    ];
-                    (
-                        [((snapped_x - anchor[0]) * 4.0) as u8, 0],
-                        Some(anchor),
-                        Some(dec_origin),
-                    )
-                } else {
-                    ([0, 0], None, None)
-                };
-                let text = painter.text.clone();
-                match text.with_service(|service| Ok(service.phase_parts(self, phase)?)) {
-                    Ok(parts) => Some((parts, anchor, dec_origin)),
-                    // Phase coverage can be one pixel larger than the already
-                    // prepared mask. Retain valid text at the raster limit.
-                    Err(RuntimeError::Text(TextError::TooLarge(_))) => None,
-                    Err(error) => return Err(error.into()),
-                }
-            } else {
-                None
-            };
-        let (parts, snapped_anchor, dec_origin) = match phase_parts {
-            Some(placed) => placed,
-            None => {
-                // Snap 1:1 LineMask text vertically to whole physical pixels so
-                // horizontal stems stay crisp while preserving exact horizontal
-                // alignment (for example right-aligned monospace readouts).
-                let (anchor, dec_origin) = if unstretched {
-                    painter.grid_aligned.set(true);
-                    let snapped_y = (physical[1] + 0.5).floor();
-                    let dec_origin = [
-                        origin.x(),
-                        ((snapped_y - painter.physical_origin[1]) / painter.physical_scale) as f32,
-                    ];
-                    (Some([physical[0], snapped_y]), Some(dec_origin))
-                } else {
-                    (None, None)
-                };
-                (
-                    painter
-                        .text
-                        .clone()
-                        .with_service(|service| Ok(service.coverage(self)?))?,
-                    anchor,
-                    dec_origin,
-                )
-            }
+        let text = painter.text.clone();
+        let at_scale = painter.at_raster_scale(self.scale);
+        let snapped = at_scale && turn == QuarterTurn::None;
+        let placed = |parts, snap| Placed {
+            parts,
+            snap,
+            origin,
+            turn,
         };
-        Ok((parts, snapped_anchor, dec_origin))
+        if at_scale && painter.text_rendering == TextRenderingMode::PhaseLine {
+            let snap = snapped.then(|| painter.snap_text(origin, true));
+            // Quarter-turned text shares the zero-phase mask so turning never
+            // triggers a second rasterization or duplicate mask texture.
+            let phase = snap.as_ref().and_then(|snap| snap.phase).unwrap_or(0);
+            match text.with_service(|service| Ok(service.phase_parts(self, [phase, 0])?)) {
+                Ok(parts) => return Ok(placed(parts, snap)),
+                // Phase coverage can be one pixel larger than the already
+                // prepared mask. Retain valid text at the raster limit.
+                Err(RuntimeError::Text(TextError::TooLarge(_))) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        if snapped {
+            painter.grid_aligned.set(true);
+        }
+        let snap = snapped.then(|| painter.snap_text(origin, false));
+        let parts = text.with_service(|service| Ok(service.coverage(self)?))?;
+        Ok(placed(parts, snap))
     }
-    /// Where `part` of this layout is drawn at `origin` turned by `turn`,
-    /// snapped to `anchor` when one is given.
+    /// Where `part` of this layout is drawn.
     fn part_rect(
         &self,
         painter: &Painter,
         part: &MaskPart,
-        origin: crate::Point,
-        turn: crate::QuarterTurn,
-        anchor: Option<[f64; 2]>,
+        placed: &Placed,
     ) -> Result<Rect, DrawError> {
-        let (x, y) = (origin.x(), origin.y());
-        Ok(if let Some(anchor) = anchor {
+        let size = [part.image.width(), part.image.height()];
+        if let Some(snap) = &placed.snap {
             // Compute final local coordinates directly in f64 from integer
             // physical pixel offsets to avoid intermediate f32 drift at
             // non-binary scales (e.g. 0.9, 1.1).
-            let scale = painter.physical_scale;
-            let dest_x = ((anchor[0] + part.offset_px[0] as f64 - painter.physical_origin[0])
-                / scale) as f32;
-            let dest_y = ((anchor[1] + part.offset_px[1] as f64 - painter.physical_origin[1])
-                / scale) as f32;
-            let dest_w = (f64::from(part.image.width()) / scale) as f32;
-            let dest_h = (f64::from(part.image.height()) / scale) as f32;
-            Rect::new(dest_x, dest_y, dest_w, dest_h)?
-        } else {
-            let placed = turn.place(
-                self.size,
-                Rect::new(
-                    part.offset[0],
-                    part.offset[1],
-                    part.image.width() as f32 / self.scale,
-                    part.image.height() as f32 / self.scale,
-                )?,
-            )?;
-            Rect::new(
-                x + placed.x(),
-                y + placed.y(),
-                placed.width(),
-                placed.height(),
-            )?
-        })
+            let [x, y] = painter.to_local([
+                snap.pixel[0] + part.offset_px[0] as f64,
+                snap.pixel[1] + part.offset_px[1] as f64,
+            ]);
+            let [w, h] = size.map(|side| (f64::from(side) / painter.physical_scale) as f32);
+            return Ok(Rect::new(x, y, w, h)?);
+        }
+        let [x, y] = part.offset(self.scale);
+        let [w, h] = size.map(|side| side as f32 / self.scale);
+        self.turned(Rect::new(x, y, w, h)?, placed)
+    }
+    /// Where the turn puts `upright`, a rectangle of the unturned layout.
+    fn turned(&self, upright: Rect, placed: &Placed) -> Result<Rect, DrawError> {
+        let turned = placed.turn.place(self.size, upright)?;
+        Ok(turned.offset(placed.origin.x(), placed.origin.y())?)
     }
 }
-/// A layout's coverage parts, physical anchor for mask placement, and
-/// snapped logical origin for upright decoration lines.
-pub(super) type PlacedParts = (Arc<[MaskPart]>, Option<[f64; 2]>, Option<[f32; 2]>);
+/// A layout's coverage parts and where they are drawn.
+struct Placed {
+    parts: Arc<[MaskPart]>,
+    /// How the text is snapped to physical pixels, unless it is turned or drawn
+    /// at another scale than it was rasterized for.
+    snap: Option<TextSnap>,
+    origin: Point,
+    turn: QuarterTurn,
+}

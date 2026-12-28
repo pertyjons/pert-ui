@@ -1,8 +1,11 @@
 //! Shared text decoration extraction and painting for `TextLayout` and
 //! `ParagraphLayout`.
 
-use super::{MAX_SIDE, TextBrush};
-use crate::{Color, MaskImage, Painter, Rect, TextColor, TextError, TextLimit};
+use super::{
+    bounds::{Pixels, enclosing},
+    tabs::TextBrush,
+};
+use crate::{Color, Painter, Rect, TextColor};
 use std::sync::Arc;
 
 /// One extracted underline or strikethrough segment in logical coordinates
@@ -17,8 +20,22 @@ pub(crate) struct DecorationLine {
     /// from Parley's physical layout coordinates before logical division so
     /// [`extend_bounds`] never inflates exact-boundary widths via float
     /// roundtrip error.
-    bounds_px: [i64; 4],
+    bounds_px: Pixels,
     pub(crate) color: TextColor,
+}
+
+impl DecorationLine {
+    /// Records the line at `rect`, its place after any turn. A fragment shorter
+    /// than it is thick is filled as a rectangle, so that `Painter::fill_line`
+    /// never takes its length for the stroke's thickness.
+    pub(crate) fn paint(&self, painter: &mut Painter, rect: Rect, inherited: Color) {
+        let color = resolve_color(painter, self.color, inherited);
+        if self.width < self.thickness {
+            painter.fill_rect(rect, color);
+        } else {
+            painter.fill_line(rect, color);
+        }
+    }
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -27,12 +44,93 @@ enum Kind {
     Strikethrough,
 }
 
+/// A line in Parley's physical coordinates, which has a finite position and
+/// extent.
 struct RawLine {
     x0_px: f32,
     y_px: f32,
     x1_px: f32,
     thickness_px: f32,
     color: TextColor,
+}
+impl RawLine {
+    /// Joins `next` when it goes on from the end of this line in the same way.
+    fn join(&mut self, next: &Self) -> bool {
+        const TOLERANCE_PX: f32 = 0.5;
+        let near = |a: f32, b: f32| (a - b).abs() <= TOLERANCE_PX;
+        let joins = self.color == next.color
+            && near(self.y_px, next.y_px)
+            && near(self.thickness_px, next.thickness_px)
+            && near(self.x1_px, next.x0_px);
+        if joins {
+            self.x1_px = self.x1_px.max(next.x1_px);
+        }
+        joins
+    }
+    fn logical(&self, scale: f32) -> Option<DecorationLine> {
+        let line = DecorationLine {
+            x: self.x0_px / scale,
+            y: self.y_px / scale,
+            width: (self.x1_px - self.x0_px) / scale,
+            thickness: self.thickness_px / scale,
+            bounds_px: [
+                self.x0_px.floor() as i64,
+                self.y_px.floor() as i64,
+                self.x1_px.ceil() as i64,
+                (self.y_px + self.thickness_px).ceil() as i64,
+            ],
+            color: self.color,
+        };
+        let finite = [line.x, line.y, line.width, line.thickness]
+            .into_iter()
+            .all(f32::is_finite);
+        (finite && line.width > 0.0 && line.thickness > 0.0).then_some(line)
+    }
+}
+
+/// A font's or a style's own measurement, unless it is missing or not usable.
+fn positive(value: f32) -> Option<f32> {
+    Some(value).filter(|value| value.is_finite() && *value > 0.0)
+}
+
+/// The vertical position and thickness of a decoration of `run`, whose own
+/// values override the font's; zeroed or missing font metrics fall back to
+/// shares of the font size.
+fn placement(
+    kind: Kind,
+    decoration: &parley::Decoration<TextBrush>,
+    run: &parley::GlyphRun<'_, TextBrush>,
+) -> Option<[f32; 2]> {
+    let metrics = run.run().font_metrics();
+    let font_size = run.run().font_size();
+    let least = (font_size / 14.0).max(1.0);
+    let (offset, size) = match kind {
+        Kind::Underline => (metrics.underline_offset, metrics.underline_size),
+        Kind::Strikethrough => (metrics.strikethrough_offset, metrics.strikethrough_size),
+    };
+    let size = positive(size);
+    // Offsets use font y-up coordinates relative to the baseline
+    // (underline_offset is negative, strikethrough_offset is positive), whereas
+    // Parley line coordinates are y-down. Zero-valued font metrics (for example
+    // zero-filled OS/2 or post fields or FontMetrics::fallback) fall back
+    // rather than placing a strikethrough or unset underline on the baseline.
+    let known = offset != 0.0 || (kind == Kind::Underline && size.is_some());
+    let offset = decoration
+        .offset
+        .filter(|offset| offset.is_finite())
+        .or_else(|| Some(offset).filter(|offset| offset.is_finite() && known))
+        .unwrap_or_else(|| match kind {
+            Kind::Underline => -(font_size * 0.1).max(least),
+            Kind::Strikethrough => metrics
+                .x_height
+                .and_then(positive)
+                .map(|height| height * 0.55)
+                .or_else(|| positive(metrics.ascent).map(|ascent| ascent * 0.4))
+                .unwrap_or(font_size * 0.32),
+        });
+    let thickness = decoration.size.and_then(positive).or(size).unwrap_or(least);
+    let y = run.baseline() - offset;
+    (y.is_finite() && thickness.is_finite()).then_some([y, thickness])
 }
 
 /// Extracts merged underline and strikethrough lines from a finalized Parley
@@ -49,215 +147,81 @@ pub(crate) fn extract_decorations(
     colors: &[TextColor],
     scale: f32,
 ) -> Arc<[DecorationLine]> {
-    let mut raw_lines: Vec<RawLine> = Vec::new();
-    let is_rtl = layout.is_rtl();
-
+    let mut lines: Vec<RawLine> = Vec::new();
     for line in layout.lines() {
         let m = line.metrics();
         // Exclude hanging whitespace at the line's trailing edge.
-        let (vis_start, vis_end) = if m.hanging_advance > 0.0 {
-            if is_rtl {
-                (m.offset + m.hanging_advance, m.offset + m.advance)
+        let (mut start, mut end) = (m.offset, m.offset + m.advance);
+        if m.hanging_advance > 0.0 {
+            if layout.is_rtl() {
+                start += m.hanging_advance;
             } else {
-                (m.offset, m.offset + m.advance - m.hanging_advance)
+                end -= m.hanging_advance;
             }
-        } else {
-            (m.offset, m.offset + m.advance)
-        };
-        if vis_end <= vis_start {
+        }
+        if end <= start {
             continue;
         }
-
-        let mut active_underline: Option<usize> = None;
-        let mut active_strikethrough: Option<usize> = None;
-
+        // The line of each kind that the next segment may go on from.
+        let mut open = [None::<usize>; 2];
         for item in line.items() {
-            let parley::PositionedLayoutItem::GlyphRun(glyph_run) = item else {
+            let parley::PositionedLayoutItem::GlyphRun(run) = item else {
                 // Inline boxes (including inline gaps) break adjacency so
                 // narrow positive gaps are never bridged by a decoration line.
-                active_underline = None;
-                active_strikethrough = None;
+                open = [None; 2];
                 continue;
             };
-            let style = glyph_run.style();
-            if style.underline.is_none() {
-                active_underline = None;
-            }
-            if style.strikethrough.is_none() {
-                active_strikethrough = None;
-            }
-            if style.underline.is_none() && style.strikethrough.is_none() {
-                continue;
-            }
-            let run_start = glyph_run.offset().max(vis_start);
-            let run_end = (glyph_run.offset() + glyph_run.advance()).min(vis_end);
-            if !run_start.is_finite() || !run_end.is_finite() || run_end <= run_start {
-                continue;
-            }
-
-            let run = glyph_run.run();
-            let fm = run.font_metrics();
-            let font_size = run.font_size();
-            let baseline = glyph_run.baseline();
-            let fallback_thickness = (font_size / 14.0).max(1.0);
-            let strike_fallback_offset = if let Some(xh) = fm.x_height
-                && xh.is_finite()
-                && xh > 0.0
-            {
-                xh * 0.55
-            } else if fm.ascent.is_finite() && fm.ascent > 0.0 {
-                fm.ascent * 0.4
-            } else {
-                font_size * 0.32
-            };
-            let underline_fallback_y = baseline + (font_size * 0.1).max(fallback_thickness);
-            let strike_fallback_y = baseline - strike_fallback_offset;
-
-            for (kind, active, dec, raw_offset, raw_size, fallback_y) in [
-                (
-                    Kind::Underline,
-                    &mut active_underline,
-                    style.underline.as_ref(),
-                    fm.underline_offset,
-                    fm.underline_size,
-                    underline_fallback_y,
-                ),
-                (
-                    Kind::Strikethrough,
-                    &mut active_strikethrough,
-                    style.strikethrough.as_ref(),
-                    fm.strikethrough_offset,
-                    fm.strikethrough_size,
-                    strike_fallback_y,
-                ),
-            ] {
-                let Some(dec) = dec else {
+            let run_start = run.offset().max(start);
+            let run_end = (run.offset() + run.advance()).min(end);
+            let visible = run_start.is_finite() && run_end.is_finite() && run_end > run_start;
+            let style = run.style();
+            let decorations = [
+                (Kind::Underline, &style.underline),
+                (Kind::Strikethrough, &style.strikethrough),
+            ];
+            for (open, (kind, decoration)) in open.iter_mut().zip(decorations) {
+                let Some(decoration) = decoration else {
+                    *open = None;
                     continue;
                 };
-                let TextBrush::Color(brush) = dec.brush else {
-                    *active = None;
-                    continue;
-                };
-                let Some(&color) = colors.get(brush) else {
-                    *active = None;
-                    continue;
-                };
-                let font_size_valid = raw_size.is_finite() && raw_size > 0.0;
-                let thickness_px = match dec.size {
-                    Some(s) if s.is_finite() && s > 0.0 => s,
-                    _ if font_size_valid => raw_size,
-                    _ => fallback_thickness,
-                };
-                // FontMetrics offsets use font y-up coordinates relative to the
-                // baseline (underline_offset is negative, strikethrough_offset
-                // is positive), whereas Parley line coordinates are y-down.
-                // Zero-valued font metrics (for example zero-filled OS/2 or
-                // post fields or FontMetrics::fallback) fall back rather than
-                // placing a strikethrough or unset underline on the baseline.
-                let use_font_offset = raw_offset.is_finite()
-                    && match kind {
-                        Kind::Underline => font_size_valid || raw_offset != 0.0,
-                        Kind::Strikethrough => raw_offset != 0.0,
-                    };
-                let y_px = match dec.offset {
-                    Some(off) if off.is_finite() => baseline - off,
-                    _ if use_font_offset => baseline - raw_offset,
-                    _ => fallback_y,
-                };
-                if !y_px.is_finite() || !thickness_px.is_finite() || thickness_px <= 0.0 {
-                    *active = None;
+                if !visible {
                     continue;
                 }
-
-                // Merge only with the immediately preceding eligible segment of
-                // the same kind on this visual line.
-                const TOL_PX: f32 = 0.5;
-                let merged = if let Some(idx) = *active {
-                    let prev = &mut raw_lines[idx];
-                    if prev.color == color
-                        && (prev.y_px - y_px).abs() <= TOL_PX
-                        && (prev.thickness_px - thickness_px).abs() <= TOL_PX
-                        && (prev.x1_px - run_start).abs() <= TOL_PX
-                    {
-                        prev.x1_px = prev.x1_px.max(run_end);
-                        true
-                    } else {
-                        false
-                    }
-                } else {
-                    false
+                let color = match decoration.brush {
+                    TextBrush::Color(brush) => colors.get(brush).copied(),
+                    TextBrush::HiddenTab => None,
                 };
-                if !merged {
-                    let idx = raw_lines.len();
-                    raw_lines.push(RawLine {
+                let next = color.zip(placement(kind, decoration, &run)).map(
+                    |(color, [y_px, thickness_px])| RawLine {
                         x0_px: run_start,
                         y_px,
                         x1_px: run_end,
                         thickness_px,
                         color,
-                    });
-                    *active = Some(idx);
-                }
+                    },
+                );
+                // Join only the immediately preceding segment of the same kind
+                // on this visual line.
+                *open = next.map(|next| match *open {
+                    Some(last) if lines[last].join(&next) => last,
+                    _ => {
+                        lines.push(next);
+                        lines.len() - 1
+                    }
+                });
             }
         }
     }
-
-    raw_lines
-        .into_iter()
-        .filter_map(|line| {
-            let x = line.x0_px / scale;
-            let y = line.y_px / scale;
-            let width = (line.x1_px - line.x0_px) / scale;
-            let thickness = line.thickness_px / scale;
-            if !x.is_finite()
-                || !y.is_finite()
-                || !width.is_finite()
-                || !thickness.is_finite()
-                || width <= 0.0
-                || thickness <= 0.0
-            {
-                return None;
-            }
-            let bounds_px = [
-                line.x0_px.floor() as i64,
-                line.y_px.floor() as i64,
-                line.x1_px.ceil() as i64,
-                (line.y_px + line.thickness_px).ceil() as i64,
-            ];
-            Some(DecorationLine {
-                x,
-                y,
-                width,
-                thickness,
-                bounds_px,
-                color: line.color,
-            })
-        })
+    lines
+        .iter()
+        .filter_map(|line| line.logical(scale))
         .collect()
 }
 
-/// Extends physical raster `[left, top, right, bottom]` bounds to include every
-/// extracted decoration line, enforcing the shared raster side and area limits.
-pub(crate) fn extend_bounds(
-    mut bounds: [i64; 4],
-    decorations: &[DecorationLine],
-) -> Result<[i64; 4], TextError> {
-    for line in decorations {
-        let [l, t, r, b] = line.bounds_px;
-        bounds[0] = bounds[0].min(l);
-        bounds[1] = bounds[1].min(t);
-        bounds[2] = bounds[2].max(r);
-        bounds[3] = bounds[3].max(b);
-    }
-    let width = bounds[2] - bounds[0];
-    let height = bounds[3] - bounds[1];
-    if width > MAX_SIDE || height > MAX_SIDE {
-        return Err(TextError::TooLarge(TextLimit::RasterSide));
-    }
-    if width * height > MaskImage::MAX_PIXELS as i64 {
-        return Err(TextError::TooLarge(TextLimit::Coverage));
-    }
-    Ok(bounds)
+/// Extends physical raster bounds to include every extracted decoration line.
+pub(crate) fn extend_bounds(bounds: Pixels, decorations: &[DecorationLine]) -> Pixels {
+    let lines = decorations.iter().map(|line| line.bounds_px);
+    enclosing(lines.chain([bounds])).unwrap_or(bounds)
 }
 
 /// Resolves a decoration's color against the inherited paint color.
@@ -266,25 +230,5 @@ pub(crate) fn resolve_color(painter: &Painter, text_color: TextColor, inherited:
         TextColor::Inherit => inherited,
         TextColor::Literal(color) => color,
         TextColor::Role(role) => painter.color(role),
-    }
-}
-
-/// Paints one decoration rectangle, guarding short fragments where
-/// `upright_width < upright_thickness` so `Painter::fill_line` never treats
-/// horizontal span as stroke thickness.
-pub(crate) fn paint_line(
-    painter: &mut Painter,
-    rect: Rect,
-    upright_width: f32,
-    upright_thickness: f32,
-    color: Color,
-) {
-    if upright_width <= 0.0 || upright_thickness <= 0.0 || rect.is_empty() {
-        return;
-    }
-    if upright_width < upright_thickness {
-        painter.fill_rect(rect, color);
-    } else {
-        painter.fill_line(rect, color);
     }
 }

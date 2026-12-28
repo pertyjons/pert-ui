@@ -81,7 +81,7 @@ pub enum InspectValue {
     /// A boolean observation.
     Bool(bool),
     /// A numeric observation in units described by its property name/provider.
-    Number(#[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f64"))] f64),
+    Number(#[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))] f64),
     /// UTF-8 text deliberately exposed by the application/component.
     Text(String),
     /// Ordered observations.
@@ -115,28 +115,16 @@ pub struct BoxModelInspection {
     /// none while that allocation is from another window than the one the
     /// component is now presented in (after a detach or redock, until that
     /// window's layout commits it).
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, with = "crate::serde_float::option_array4")
-    )]
+    #[cfg_attr(feature = "serde", serde(default, with = "crate::serde_float"))]
     pub border_box: Option<[f32; 4]>,
     /// Margins `[top, right, bottom, left]` in logical pixels.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, with = "crate::serde_float::option_array4")
-    )]
+    #[cfg_attr(feature = "serde", serde(default, with = "crate::serde_float"))]
     pub margin: Option<[f32; 4]>,
     /// Padding `[top, right, bottom, left]` in logical pixels.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, with = "crate::serde_float::option_array4")
-    )]
+    #[cfg_attr(feature = "serde", serde(default, with = "crate::serde_float"))]
     pub padding: Option<[f32; 4]>,
     /// Effective foreground color `[red, green, blue, alpha]`, each in `0..=1`.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, with = "crate::serde_float::option_array4")
-    )]
+    #[cfg_attr(feature = "serde", serde(default, with = "crate::serde_float"))]
     pub foreground: Option<[f32; 4]>,
     /// Effective component-local background paint of the last recorded box.
     pub background: Option<crate::PaintInspection>,
@@ -149,10 +137,7 @@ pub struct BoxModelInspection {
     ///
     /// Absent at detail levels below [`Detail::Full`](crate::Detail::Full) or
     /// when the component is fully opaque (`1.0`).
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, with = "crate::serde_float::option_f32")
-    )]
+    #[cfg_attr(feature = "serde", serde(default, with = "crate::serde_float"))]
     pub opacity: Option<f32>,
 }
 
@@ -171,7 +156,7 @@ pub struct BoxModelInspection {
 )]
 pub struct BorderInspection {
     /// Stroke width in logical pixels, from the effective `MetricRole::BorderWidth`.
-    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f32"))]
+    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
     pub width: f32,
     /// Effective component-local border paint.
     pub paint: crate::PaintInspection,
@@ -261,7 +246,7 @@ pub struct ComponentInspection {
     /// layout succeeds, when `border_box` and the clip are absent too), it is
     /// the scale the component will be laid out at. Schema 11 added this
     /// field; schema 16 made it the committed layout's scale.
-    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f32"))]
+    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
     pub view_scale: f32,
     /// Whether presentation is enabled for this mount. It stays true for a
     /// component that is scrolled out of view, whose
@@ -406,6 +391,13 @@ pub enum EventStatus {
 }
 
 impl EventStatus {
+    /// Whether an operation succeeded, or how it failed.
+    pub(crate) fn of<T, E: std::fmt::Display>(result: &Result<T, E>) -> Self {
+        match result {
+            Ok(_) => Self::Succeeded,
+            Err(error) => Self::Failed(error.to_string()),
+        }
+    }
     /// The most Unicode characters of a [`Self::Failed`] message that event
     /// history retains; the rest is cut off when the event is recorded.
     pub const MAX_MESSAGE_CHARS: usize = 512;

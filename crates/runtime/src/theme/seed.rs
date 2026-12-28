@@ -9,14 +9,14 @@
 use crate::{
     Color, OpaqueColor,
     theme::{
-        metrics::ThemeMode,
+        metrics::{PerMode, ThemeMode},
         palette::{COLOR_ROLE_COUNT, COLOR_ROLES, COLOR_SOURCES, ColorRole, Source},
     },
 };
 
 /// How a role is generated from the seeds.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Class {
+#[derive(Clone, Copy)]
+pub(crate) enum Class {
     /// Takes the primary seed's hue rotation and full chroma factor.
     Accent,
     /// Takes the secondary seed's transform, or the primary one without it.
@@ -25,42 +25,7 @@ pub(super) enum Class {
     Neutral,
     /// Keeps its built-in value: status colors and foregrounds.
     Fixed,
-    /// Has no value of its own; it follows another role.
-    Follower,
 }
-
-pub(super) const fn class(role: ColorRole) -> Class {
-    use ColorRole::*;
-    match role {
-        Primary | FocusRing | PrimaryContainer | TextSelection | Link | TabSelected | Selection
-        | SelectionFocused => Class::Accent,
-        Secondary | SecondaryContainer => Class::Secondary,
-        Background | Surface | SurfaceHover | Muted | Outline | OnSurface | Button
-        | ButtonHover | Tab | Divider | ResizeHandle | ResizeHandleHover | SurfaceContainer
-        | ScrollbarThumb | ScrollbarThumbHover => Class::Neutral,
-        OnPrimary | OnSecondary | Error | OnError | Warning | OnWarning | Info | OnInfo
-        | Success | OnSuccess | FocusRingContrast | ErrorContainer | WarningContainer
-        | InfoContainer | SuccessContainer | Highlight | Scrim | Shadow => Class::Fixed,
-        OnButton | ButtonPressed | OnButtonPressed | OnTab | PanelBorder | Tooltip | OnTooltip
-        | TooltipBorder | OnSurfaceContainer | OnPrimaryContainer | OnSecondaryContainer
-        | OnErrorContainer | OnWarningContainer | OnInfoContainer | OnSuccessContainer
-        | OnTextSelection | OnSelection => Class::Follower,
-    }
-}
-
-// Exactly the roles that follow another are classed as followers, so a role
-// moved between its own value and following cannot be generated wrongly.
-const _: () = {
-    let mut index = 0;
-    while index < COLOR_ROLE_COUNT {
-        let follower = matches!(class(COLOR_ROLES[index]), Class::Follower);
-        assert!(
-            follower == matches!(COLOR_SOURCES[index], Source::Follows(_)),
-            "a seed class disagrees with the role's default source"
-        );
-        index += 1;
-    }
-};
 
 /// Bisection steps for lightness and for chroma; each halves an interval no
 /// wider than one, well past `f64` resolution of the result.
@@ -81,10 +46,7 @@ pub(crate) fn generate(
     primary: OpaqueColor,
     secondary: Option<OpaqueColor>,
 ) -> [Color; COLOR_ROLE_COUNT] {
-    let generated = try_generate(mode, primary, secondary);
-    std::array::from_fn(|index| {
-        generated[index].unwrap_or_else(|| built_in(COLOR_ROLES[index], mode))
-    })
+    or_built_in(mode, try_generate(mode, primary, secondary))
 }
 
 /// [`generate`] with `None` for a role the solve could not place.
@@ -97,30 +59,48 @@ fn try_generate(
     let secondary = secondary.map_or(primary, |seed| {
         Transform::mapping(built_in(ColorRole::Secondary, mode), seed.into())
     });
-    let own = |role: ColorRole| {
+    every_role(|role| {
         let color = built_in(role, mode);
         match class(role) {
             Class::Accent => recolor(color, primary, f64::INFINITY),
             Class::Secondary => recolor(color, secondary, f64::INFINITY),
             Class::Neutral => recolor(color, primary, 1.0),
-            Class::Fixed | Class::Follower => Some(color),
+            Class::Fixed => Some(color),
         }
-    };
-    std::array::from_fn(|index| match COLOR_SOURCES[index] {
-        Source::Own { .. } => own(COLOR_ROLES[index]),
-        Source::Follows(source) => own(source),
     })
 }
 
-/// The built-in value of a role with its own value, or of the role it follows.
-pub(super) fn built_in(role: ColorRole, mode: ThemeMode) -> Color {
+/// The color `generate` gives each role with its own value; a follower's entry
+/// holds its source's.
+pub(super) fn every_role(
+    generate: impl Fn(ColorRole) -> Option<Color>,
+) -> [Option<Color>; COLOR_ROLE_COUNT] {
+    let own = COLOR_ROLES.map(|role| match role.follows() {
+        Some(_) => None,
+        None => generate(role),
+    });
+    COLOR_ROLES.map(|role| own[role.follows().unwrap_or(role) as usize])
+}
+/// Puts the built-in color where none could be generated.
+pub(super) fn or_built_in(
+    mode: ThemeMode,
+    colors: [Option<Color>; COLOR_ROLE_COUNT],
+) -> [Color; COLOR_ROLE_COUNT] {
+    std::array::from_fn(|index| colors[index].unwrap_or_else(|| built_in(COLOR_ROLES[index], mode)))
+}
+
+/// The built-in class and colors of a role, or of the role it follows.
+fn own(role: ColorRole) -> (Class, PerMode<Color>) {
     match COLOR_SOURCES[role as usize] {
-        Source::Own { dark, light } => match mode {
-            ThemeMode::Dark => dark,
-            ThemeMode::Light => light,
-        },
-        Source::Follows(source) => built_in(source, mode),
+        Source::Own { class, colors } => (class, colors),
+        Source::Follows(source) => own(source),
     }
+}
+pub(super) fn class(role: ColorRole) -> Class {
+    own(role).0
+}
+pub(super) fn built_in(role: ColorRole, mode: ThemeMode) -> Color {
+    *own(role).1.get(mode)
 }
 
 /// The hue rotation and chroma factor that map a reference color onto a seed.
@@ -235,6 +215,13 @@ impl Lch {
         let [red, green, blue, _] = color.channels().map(f64::from);
         Self::from_linear([red, green, blue])
     }
+    /// The same hue with at most this chroma.
+    pub(super) fn capped(self, chroma: f64) -> Self {
+        Self {
+            chroma: self.chroma.min(chroma),
+            ..self
+        }
+    }
     fn from_linear([red, green, blue]: [f64; 3]) -> Self {
         let [lightness, a, b] = crate::theme::paint::oklab_from_linear([red, green, blue]);
         Self {
@@ -245,14 +232,7 @@ impl Lch {
     }
     fn to_linear(self) -> [f64; 3] {
         let (a, b) = (self.chroma * self.hue.cos(), self.chroma * self.hue.sin());
-        let l = (self.lightness + 0.396_337_777_4 * a + 0.215_803_757_3 * b).powi(3);
-        let m = (self.lightness - 0.105_561_345_8 * a - 0.063_854_172_8 * b).powi(3);
-        let s = (self.lightness - 0.089_484_177_5 * a - 1.291_485_548_0 * b).powi(3);
-        [
-            4.076_741_662_1 * l - 3.307_711_591_3 * m + 0.230_969_929_2 * s,
-            -1.268_438_004_6 * l + 2.609_757_401_1 * m - 0.341_319_396_5 * s,
-            -0.004_196_086_3 * l - 0.703_418_614_7 * m + 1.707_614_701_0 * s,
-        ]
+        crate::theme::paint::linear_from_oklab([self.lightness, a, b])
     }
 }
 

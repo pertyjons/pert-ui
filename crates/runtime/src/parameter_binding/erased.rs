@@ -17,36 +17,20 @@ impl Runtime {
         id: ParameterId,
         spec: AnySpec,
     ) -> Result<(AnyParameter, AnyParameterHost), RuntimeError> {
-        Ok(match spec {
-            AnySpec::Continuous(spec) => {
-                let (parameter, host) = self.parameter(id, spec)?;
-                (
-                    AnyParameter::Continuous(parameter),
-                    AnyParameterHost::Continuous(host),
-                )
-            }
-            AnySpec::Stepped(spec) => {
-                let (parameter, host) = self.parameter(id, spec)?;
-                (
-                    AnyParameter::Stepped(parameter),
-                    AnyParameterHost::Stepped(host),
-                )
-            }
-            AnySpec::Boolean(spec) => {
-                let (parameter, host) = self.parameter(id, spec)?;
-                (
-                    AnyParameter::Boolean(parameter),
-                    AnyParameterHost::Boolean(host),
-                )
-            }
-            AnySpec::Choice(spec) => {
-                let (parameter, host) = self.parameter(id, spec)?;
-                (
-                    AnyParameter::Choice(parameter),
-                    AnyParameterHost::Choice(host),
-                )
-            }
-        })
+        match spec {
+            AnySpec::Continuous(spec) => self.erased(id, spec),
+            AnySpec::Stepped(spec) => self.erased(id, spec),
+            AnySpec::Boolean(spec) => self.erased(id, spec),
+            AnySpec::Choice(spec) => self.erased(id, spec),
+        }
+    }
+    fn erased<T: Family>(
+        &mut self,
+        id: ParameterId,
+        spec: ParameterSpec<T>,
+    ) -> Result<(AnyParameter, AnyParameterHost), RuntimeError> {
+        let (parameter, host) = self.parameter(id, spec)?;
+        Ok((T::parameter(parameter), T::host(host)))
     }
 }
 
@@ -66,6 +50,43 @@ pub enum AnyParameter {
     Choice(Parameter<ChoiceId>),
 }
 
+/// Wraps what belongs to one family in the matching variant.
+trait Family: ParameterValue {
+    fn parameter(parameter: Parameter<Self>) -> AnyParameter;
+    fn host(host: ParameterHost<Self>) -> AnyParameterHost;
+    fn terminal(event: TerminalEvent<Self>) -> AnyTerminalEvent;
+    fn preview(event: PreviewEvent<Self>) -> AnyPreviewEvent;
+    fn monitor(monitor: DeliveryMonitor<Self>) -> AnyDeliveryMonitor;
+}
+macro_rules! family {
+    ($($value:ty => $variant:ident),+ $(,)?) => {$(
+        impl Family for $value {
+            fn parameter(parameter: Parameter<Self>) -> AnyParameter {
+                AnyParameter::$variant(parameter)
+            }
+            fn host(host: ParameterHost<Self>) -> AnyParameterHost {
+                AnyParameterHost::$variant(host)
+            }
+            fn terminal(event: TerminalEvent<Self>) -> AnyTerminalEvent {
+                AnyTerminalEvent::$variant(event)
+            }
+            fn preview(event: PreviewEvent<Self>) -> AnyPreviewEvent {
+                AnyPreviewEvent::$variant(event)
+            }
+            fn monitor(monitor: DeliveryMonitor<Self>) -> AnyDeliveryMonitor {
+                AnyDeliveryMonitor::$variant(monitor)
+            }
+        }
+    )+};
+}
+family! {
+    f32 => Continuous,
+    i64 => Stepped,
+    bool => Boolean,
+    ChoiceId => Choice,
+}
+
+/// Runs one body for whichever family `self` holds.
 macro_rules! each {
     ($value:expr, $binding:ident => $body:expr) => {
         match $value {
@@ -363,19 +384,9 @@ impl AnyParameterHost {
         &self,
         mut sink: impl FnMut(&AnyTerminalEvent) -> Result<(), SinkError> + 'static,
     ) -> Result<AnyDeliveryMonitor, RuntimeError> {
-        Ok(match self {
-            Self::Continuous(host) => AnyDeliveryMonitor::Continuous(
-                host.on_outcome(move |event| sink(&AnyTerminalEvent::Continuous(event.clone())))?,
-            ),
-            Self::Stepped(host) => AnyDeliveryMonitor::Stepped(
-                host.on_outcome(move |event| sink(&AnyTerminalEvent::Stepped(event.clone())))?,
-            ),
-            Self::Boolean(host) => AnyDeliveryMonitor::Boolean(
-                host.on_outcome(move |event| sink(&AnyTerminalEvent::Boolean(event.clone())))?,
-            ),
-            Self::Choice(host) => AnyDeliveryMonitor::Choice(
-                host.on_outcome(move |event| sink(&AnyTerminalEvent::Choice(event.clone())))?,
-            ),
+        each!(self, host => {
+            let monitor = host.on_outcome(move |event| sink(&Family::terminal(event.clone())))?;
+            Ok(Family::monitor(monitor))
         })
     }
     /// Registers an erased preview sink; see [`ParameterHost::on_preview`].
@@ -388,20 +399,9 @@ impl AnyParameterHost {
         &self,
         mut sink: impl FnMut(&AnyPreviewEvent) -> Result<(), SinkError> + 'static,
     ) -> Result<(), RuntimeError> {
-        match self {
-            Self::Continuous(host) => {
-                host.on_preview(move |event| sink(&AnyPreviewEvent::Continuous(event.clone())))
-            }
-            Self::Stepped(host) => {
-                host.on_preview(move |event| sink(&AnyPreviewEvent::Stepped(event.clone())))
-            }
-            Self::Boolean(host) => {
-                host.on_preview(move |event| sink(&AnyPreviewEvent::Boolean(event.clone())))
-            }
-            Self::Choice(host) => {
-                host.on_preview(move |event| sink(&AnyPreviewEvent::Choice(event.clone())))
-            }
-        }
+        each!(self, host => {
+            host.on_preview(move |event| sink(&Family::preview(event.clone())))
+        })
     }
     /// Detaches both sinks; see [`ParameterHost::clear_sinks`].
     ///

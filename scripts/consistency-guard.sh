@@ -353,7 +353,7 @@ check_allowlist \
     'parley::fontique::Collection::new($$$)' \
     -- \
     "$runtime_src/text/service.rs" \
-    "$runtime_src/text/fonts.rs"
+    "$runtime_src/text/faces.rs"
 
 if [ "$status" -eq 0 ]; then
     echo "consistency-guard: all structural rules passed"

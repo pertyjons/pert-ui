@@ -1,10 +1,19 @@
-use super::*;
+use super::{
+    overlap::{OVERLAP_PAIRS_SAMPLED, overlap_issues},
+    subject::Subjects,
+    *,
+};
+use crate::BoxModelInspection;
+
+/// The nodes in measured windows.
+fn subjects(nodes: &BTreeMap<u64, NodeData>) -> Subjects<'_> {
+    Subjects::new(nodes, |_| true)
+}
 
 fn node() -> NodeData {
     NodeData {
         collection: None,
-        measured_height: None,
-        measured_width: None,
+        measured: None,
         slot: None,
         window: 1,
         parent: None,
@@ -270,7 +279,7 @@ fn disjoint_rows_and_columns_are_swept_without_pairwise_comparison() {
             nodes.insert(index + 1, peer(Some(1000), 1, bounds));
         }
         let mut issues = Vec::new();
-        let comparisons = overlap_issues(&nodes, &mut issues);
+        let comparisons = overlap_issues(&subjects(&nodes), &mut issues);
         assert!(issues.is_empty(), "{issues:?}");
         // Pairwise checking would make 19,900 comparisons.
         assert!(
@@ -285,7 +294,7 @@ fn up_to_eight_overlapping_pairs_are_listed_and_more_are_summarized() {
     let mut nodes = BTreeMap::new();
     chain(&mut nodes, 1, 9, 100);
     let mut issues = Vec::new();
-    overlap_issues(&nodes, &mut issues);
+    overlap_issues(&subjects(&nodes), &mut issues);
     assert_eq!(issues.len(), 8, "{issues:?}");
     assert!(issues.iter().all(|issue| issue.components.len() == 2));
     assert_eq!(issues[0].components, [1, 2]);
@@ -297,7 +306,7 @@ fn up_to_eight_overlapping_pairs_are_listed_and_more_are_summarized() {
     }
     chain(&mut nodes, 1, 10, 100);
     let mut issues = Vec::new();
-    overlap_issues(&nodes, &mut issues);
+    overlap_issues(&subjects(&nodes), &mut issues);
     assert_eq!(issues.len(), 1, "{issues:?}");
     let summary = &issues[0];
     assert_eq!(summary.code, ValidationCode::UnexpectedOverlap);
@@ -323,7 +332,7 @@ fn overlaps_are_summarized_per_parent_and_never_across_windows() {
     // The same geometry in another window overlaps nothing of the first.
     nodes.insert(41, peer(Some(100), 2, [5.0, 0.0, 20.0, 20.0]));
     let mut issues = Vec::new();
-    overlap_issues(&nodes, &mut issues);
+    overlap_issues(&subjects(&nodes), &mut issues);
     let members: Vec<Vec<u64>> = issues
         .iter()
         .map(|issue| issue.components.clone())
@@ -376,7 +385,7 @@ fn a_summary_marks_every_participant_logs_once_and_returns_after_a_fix() {
 fn a_slot_is_checked_only_with_committed_geometry_in_a_measured_window() {
     let mut row = peer(Some(100), 1, [0.0, 0.0, 200.0, 24.0]);
     row.slot = Some((crate::Orientation::Vertical, 24.0));
-    row.measured_height = Some(32.0);
+    row.measured = Some([200.0, 32.0]);
     let mut validator = Validator::default();
     validator.set_measured(BTreeSet::from([1]));
     validator.update(1, row.clone());
@@ -449,7 +458,7 @@ fn malformed_geometry_and_colors_do_not_cascade_into_overlap() {
     invalid.box_model.margin = Some([f32::INFINITY; 4]);
     invalid.box_model.background = Some(crate::PaintInspection::Solid { color: [2.0; 4] });
     invalid.hints.clip = Some([0.0, 0.0, -1.0, 1.0]);
-    let codes: BTreeSet<_> = check(&BTreeMap::from([(1, invalid)]))
+    let codes: BTreeSet<_> = check(&subjects(&BTreeMap::from([(1, invalid)])))
         .iter()
         .map(|i| i.code)
         .collect();
@@ -469,7 +478,7 @@ fn malformed_geometry_and_colors_do_not_cascade_into_overlap() {
             color: [f32::NAN, 0., 0., 1.],
         },
     });
-    let codes: BTreeSet<_> = check(&BTreeMap::from([(1, bordered)]))
+    let codes: BTreeSet<_> = check(&subjects(&BTreeMap::from([(1, bordered)])))
         .iter()
         .map(|i| i.code)
         .collect();
@@ -484,7 +493,7 @@ fn malformed_geometry_and_colors_do_not_cascade_into_overlap() {
     padded.box_model.border_box = Some([0.0, 0.0, 10.0, 10.0]);
     padded.box_model.padding = Some([6.0; 4]);
     assert_eq!(
-        check(&BTreeMap::from([(1, padded)]))[0].code,
+        check(&subjects(&BTreeMap::from([(1, padded)])))[0].code,
         ValidationCode::PaddingExceedsBounds
     );
 }

@@ -332,7 +332,7 @@ impl Runtime {
         self.intervals
             .retain(|_, interval| !interval.cancelled.get());
         // A timer whose tick is running is out of the map but still counts.
-        if self.intervals.len() + self.intervals_ticking.get() >= Self::MAX_INTERVALS {
+        if self.intervals.len() + self.shared.intervals_ticking.get() >= Self::MAX_INTERVALS {
             return Err(RuntimeError::IntervalsFull);
         }
         let due = self
@@ -433,43 +433,25 @@ impl Runtime {
     /// A handler that selects another window has the previous one selected
     /// again, so window-specific work after delivery stays where it was.
     pub(super) fn deliver_mailboxes(&mut self) -> Result<(), RuntimeError> {
-        if self.shared.mailbox_dispatching.replace(true) {
+        let Some(_running) = self.shared.begin(|shared| &shared.mailbox_dispatching) else {
             return Ok(());
-        }
-        // Cleared on return and on unwind from a panicking handler alike.
-        struct Delivering(Rc<super::Shared>);
-        impl Drop for Delivering {
-            fn drop(&mut self) {
-                self.0.mailbox_dispatching.set(false);
-            }
-        }
-        let _delivering = Delivering(self.shared.clone());
-        let fronts: Vec<_> = {
-            let mut mailboxes = self.shared.mailboxes.borrow_mut();
-            mailboxes.retain(|weak| weak.strong_count() > 0);
-            mailboxes
-                .iter()
-                .filter_map(Weak::upgrade)
-                .map(|mailbox| {
-                    let count = mailbox.pending_len();
-                    (mailbox, count)
-                })
-                .collect()
         };
-        for (mailbox, count) in fronts {
+        let mailboxes = self.shared.mailboxes.live().into_iter();
+        let fronts: Vec<_> = mailboxes
+            .map(|mailbox| (mailbox.pending_len(), mailbox))
+            .collect();
+        for (count, mailbox) in fronts {
             // One value per call, so each handler invocation starts in the
             // window selected before delivery.
             for _ in 0..count {
-                let previous = self.current_window();
-                let result = {
-                    let _errors = notify::InputErrorGuard::new(&self.shared);
-                    mailbox.deliver(self, 1)
-                };
-                // A handler may select, or retire, another window.
-                if previous.0.mounted.get() && self.current_window() != previous {
-                    self.select_window(&previous)?;
+                // A handler that shuts the runtime down empties every mailbox.
+                if self.shared.is_closed() {
+                    return Ok(());
                 }
-                result?;
+                // A handler may select, or retire, another window.
+                self.in_window(&self.current_window(), |ui| {
+                    ui.call_application(|ui| mailbox.deliver_next(ui))
+                })?;
             }
         }
         Ok(())
@@ -502,17 +484,12 @@ impl Runtime {
             if interval.cancelled.get() {
                 continue;
             }
-            struct Ticking(Rc<Cell<usize>>);
-            impl Drop for Ticking {
-                fn drop(&mut self) {
-                    self.0.set(self.0.get().saturating_sub(1));
-                }
-            }
-            self.intervals_ticking.set(self.intervals_ticking.get() + 1);
-            let result = {
-                let _ticking = Ticking(self.intervals_ticking.clone());
-                let _errors = notify::InputErrorGuard::new(&self.shared);
-                (interval.tick)(self)
+            let ticking = self.shared.intervals_ticking.get() + 1;
+            let mut result = {
+                let _ticking = self
+                    .shared
+                    .hold(|shared| &shared.intervals_ticking, ticking);
+                self.call_application(|ui| (interval.tick)(ui))
             };
             // A tick that flushed at a later time moved the runtime there.
             let now = now.max(self.shared.now.get());
@@ -521,19 +498,15 @@ impl Runtime {
                 .checked_add(interval.period)
                 .filter(|&scheduled| scheduled > now)
                 .or_else(|| now.checked_add(interval.period));
-            let mut overflowed = false;
             if !interval.cancelled.get() && !self.shared.closed.get() {
                 if let Some(due) = next_due {
                     interval.due = due;
                     self.intervals.insert(id, interval);
                 } else {
-                    overflowed = true;
+                    result = result.and(Err(RuntimeError::Exhausted));
                 }
             }
             result?;
-            if overflowed {
-                return Err(RuntimeError::Exhausted);
-            }
         }
         Ok(())
     }
@@ -612,15 +585,10 @@ impl Runtime {
         if self.shared.failure.borrow().is_some() {
             return;
         }
-        let mut path = Vec::new();
-        let mut at = Some(serial);
-        while let Some(serial) = at {
-            let Some(entry) = self.entries.get(&serial) else {
-                break;
-            };
-            path.push(entry.key.clone());
-            at = entry.node.logical_parent_serial();
-        }
+        let mut path: Vec<_> = self
+            .owned_by(serial)
+            .map(|entry| entry.key.clone())
+            .collect();
         path.reverse();
         self.shared.failure.replace(Some(crate::FailureSite {
             path,

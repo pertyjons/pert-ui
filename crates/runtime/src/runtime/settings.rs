@@ -1,6 +1,7 @@
 //! User-controlled presentation scale, independent of theme and native DPI.
 use super::*;
 pub use crate::UiZoom;
+use crate::signal::Observed;
 
 /// Whether components may run decorative or continuous animation.
 ///
@@ -47,98 +48,17 @@ pub enum TextRenderingMode {
     PhaseLine,
 }
 
-/// One observable presentation setting: a weakly held signal created on the
-/// first request, so an unobserved setting publishes nothing.
-pub(crate) struct Observed<T>(RefCell<crate::signal::WeakSignal<T>>);
-
-impl<T> Default for Observed<T> {
-    fn default() -> Self {
-        Self(RefCell::new(crate::signal::WeakSignal::default()))
-    }
-}
-
-impl<T: Copy + PartialEq + 'static> Observed<T> {
-    /// Returns the live signal, or creates one holding `current`.
-    pub(crate) fn read(&self, shared: &Rc<Shared>, current: T) -> ReadSignal<T> {
-        let mut weak = self.0.borrow_mut();
-        let signal = weak.upgrade().unwrap_or_else(|| {
-            let signal = Signal::new(shared.clone(), current);
-            *weak = signal.downgrade();
-            signal
-        });
-        signal.read_only()
-    }
-}
-
-impl<T: PartialEq + 'static> Observed<T> {
-    /// Publishes a changed setting to its observers, if any. The type's
-    /// equality and drop must run no user code.
-    pub(crate) fn publish(&self, value: T) {
-        let signal = self.0.borrow().upgrade();
-        if let Some(signal) = signal {
-            signal.publish_trusted(value);
-        }
-    }
-}
-
-impl<T: Clone + PartialEq + 'static> Observed<T> {
-    /// Returns the live signal, or creates one holding a clone of `current`.
-    pub(crate) fn read_cloned(&self, shared: &Rc<Shared>, current: &T) -> ReadSignal<T> {
-        let mut weak = self.0.borrow_mut();
-        let signal = weak.upgrade().unwrap_or_else(|| {
-            let signal = Signal::new(shared.clone(), current.clone());
-            *weak = signal.downgrade();
-            signal
-        });
-        signal.read_only()
-    }
-    /// Checks that any live observer signal can be borrowed mutably before
-    /// committing a state change alongside publication.
-    pub(crate) fn check_writable(&self) -> Result<(), RuntimeError> {
-        let signal = self.0.borrow().upgrade();
-        if let Some(signal) = signal {
-            signal.check_writable()?;
-        }
-        Ok(())
-    }
-    /// Publishes a changed value to its observers, if any.
-    pub(crate) fn publish_cloned(&self, value: T) -> Result<(), RuntimeError> {
-        let signal = self.0.borrow().upgrade();
-        if let Some(signal) = signal {
-            signal.publish(value)?;
-        }
-        Ok(())
-    }
-}
-
-/// The observable views of one runtime's presentation settings.
+/// The observers of the theme and the default fonts.
 #[derive(Default)]
 pub(crate) struct SettingsSignals {
-    pub(crate) theme_mode: Observed<crate::ThemeMode>,
-    pub(crate) density: Observed<crate::Density>,
-    pub(crate) metrics: Observed<crate::ThemeMetrics>,
-    pub(crate) palette: Observed<crate::Palette>,
-    pub(crate) theme: Observed<crate::Theme>,
-    pub(crate) zoom: Observed<UiZoom>,
-    pub(crate) motion: Observed<MotionPreference>,
-    pub(crate) text_rendering: Observed<TextRenderingMode>,
-    pub(crate) debug_overlay: Observed<crate::DebugOverlay>,
-    pub(crate) strings: Observed<crate::UiStrings>,
-    pub(crate) body_font: Observed<Option<crate::FontFamilyId>>,
-    pub(crate) heading_font: Observed<Option<crate::FontFamilyId>>,
-    pub(crate) monospace_font: Observed<Option<crate::FontFamilyId>>,
-}
-impl SettingsSignals {
-    pub(crate) fn default_font(
-        &self,
-        role: crate::FontRole,
-    ) -> &Observed<Option<crate::FontFamilyId>> {
-        match role {
-            crate::FontRole::Body => &self.body_font,
-            crate::FontRole::Heading => &self.heading_font,
-            crate::FontRole::Monospace => &self.monospace_font,
-        }
-    }
+    pub(super) theme_mode: Observed<crate::ThemeMode>,
+    pub(super) density: Observed<crate::Density>,
+    pub(super) metrics: Observed<crate::ThemeMetrics>,
+    pub(super) palette: Observed<crate::Palette>,
+    pub(super) theme: Observed<crate::Theme>,
+    /// By [`crate::FontRole`].
+    pub(super) default_fonts:
+        [Observed<Option<crate::FontFamilyId>>; crate::text::FONT_ROLES.len()],
 }
 
 /// Shared UI-thread presentation settings for one runtime, obtained from
@@ -197,12 +117,11 @@ impl UiSettings {
     /// after shutdown, leaving the current mode unchanged.
     pub fn set_text_rendering(&self, mode: TextRenderingMode) -> Result<bool, RuntimeError> {
         self.shared.writable()?;
-        if self.shared.text_rendering.replace(mode) == mode {
-            return Ok(false);
+        let changed = self.shared.text_rendering.set(mode);
+        if changed {
+            self.shared.damage_scenes();
         }
-        self.shared.damage_scenes();
-        self.shared.settings_signals.text_rendering.publish(mode);
-        Ok(true)
+        Ok(changed)
     }
 
     /// Observes the runtime's text strategy for settings controls. No polling
@@ -211,12 +130,7 @@ impl UiSettings {
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown.
     pub fn text_rendering_binding(&self) -> Result<ReadSignal<TextRenderingMode>, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self
-            .shared
-            .settings_signals
-            .text_rendering
-            .read(&self.shared, self.shared.text_rendering.get()))
+        self.shared.text_rendering.binding(&self.shared)
     }
     /// Current user zoom, independent of DPI.
     ///
@@ -251,19 +165,16 @@ impl UiSettings {
         let windows = self
             .shared
             .windows
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
+            .live()
+            .into_iter()
             .map(|window| {
                 effective(window.native_viewport.get(), zoom).map(|viewport| (window, viewport))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        self.shared.zoom.set(zoom);
         for (window, viewport) in windows {
             window.change_viewport(viewport);
         }
-        self.shared.settings_signals.zoom.publish(zoom);
-        Ok(true)
+        Ok(self.shared.zoom.set(zoom))
     }
     /// Observes the user zoom: a read-only signal that every change through
     /// [`Self::set_zoom`], including one made by
@@ -277,12 +188,7 @@ impl UiSettings {
     /// # Errors
     /// Returns `Closed` after shutdown.
     pub fn zoom_binding(&self) -> Result<ReadSignal<UiZoom>, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self
-            .shared
-            .settings_signals
-            .zoom
-            .read(&self.shared, self.shared.zoom.get()))
+        self.shared.zoom.binding(&self.shared)
     }
     /// Current motion preference, [`MotionPreference::Full`] unless set.
     ///
@@ -305,25 +211,14 @@ impl UiSettings {
     /// `WriteDuringDelivery` from inside that phase.
     pub fn set_motion(&self, motion: MotionPreference) -> Result<bool, RuntimeError> {
         self.shared.writable()?;
-        if self.shared.motion.replace(motion) == motion {
-            return Ok(false);
+        let changed = self.shared.motion.set(motion);
+        if changed {
+            self.shared.invalidate_readers(|node| {
+                let reads = node.reads.update.motion.get();
+                reads.then_some(Invalidation::Paint)
+            });
         }
-        let mut subscribers = self.shared.motion_subscribers.borrow_mut();
-        // A component whose last update stopped reading the preference leaves
-        // the list here; reading it again later lists it anew.
-        subscribers.retain(|node| {
-            node.upgrade().is_some_and(|node| {
-                let reads = node.motion_reader.get();
-                node.motion_listed.set(reads);
-                reads
-            })
-        });
-        for node in subscribers.iter().filter_map(Weak::upgrade) {
-            node.invalidate(Invalidation::Paint);
-        }
-        drop(subscribers);
-        self.shared.settings_signals.motion.publish(motion);
-        Ok(true)
+        Ok(changed)
     }
     /// Observes the motion preference as a read-only signal that
     /// [`Self::set_motion`] updates, for application chrome such as a settings
@@ -334,12 +229,7 @@ impl UiSettings {
     /// # Errors
     /// Returns `Closed` after shutdown.
     pub fn motion_binding(&self) -> Result<ReadSignal<MotionPreference>, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self
-            .shared
-            .settings_signals
-            .motion
-            .read(&self.shared, self.shared.motion.get()))
+        self.shared.motion.binding(&self.shared)
     }
     /// The installed table of library strings, [`UiStrings::english`](crate::UiStrings::english)
     /// unless replaced.
@@ -348,7 +238,7 @@ impl UiSettings {
     /// Returns [`RuntimeError::Closed`] after shutdown.
     pub fn strings(&self) -> Result<crate::UiStrings, RuntimeError> {
         self.shared.readable()?;
-        Ok(self.shared.strings.borrow().clone())
+        Ok(self.shared.strings.get())
     }
     /// Installs a table of library strings. Returns false when it equals the
     /// installed one.
@@ -365,15 +255,7 @@ impl UiSettings {
     /// after shutdown, leaving the installed table unchanged.
     pub fn set_strings(&self, strings: crate::UiStrings) -> Result<bool, RuntimeError> {
         self.shared.writable()?;
-        if *self.shared.strings.borrow() == strings {
-            return Ok(false);
-        }
-        *self.shared.strings.borrow_mut() = strings.clone();
-        self.shared
-            .settings_signals
-            .strings
-            .publish_cloned(strings)?;
-        Ok(true)
+        Ok(self.shared.strings.set(strings))
     }
     /// Observes the table of library strings as a read-only signal that
     /// [`Self::set_strings`] updates, for application chrome such as a language
@@ -383,18 +265,12 @@ impl UiSettings {
     /// # Errors
     /// Returns `Closed` after shutdown.
     pub fn strings_binding(&self) -> Result<ReadSignal<crate::UiStrings>, RuntimeError> {
-        self.shared.readable()?;
-        let current = self.shared.strings.borrow().clone();
-        Ok(self
-            .shared
-            .settings_signals
-            .strings
-            .read_cloned(&self.shared, &current))
+        self.shared.strings.binding(&self.shared)
     }
     /// Clones the currently installed string table without checking whether
     /// the runtime has shut down.
     pub fn current_strings(&self) -> crate::UiStrings {
-        self.shared.strings.borrow().clone()
+        self.shared.strings.get()
     }
     /// Returns `configured`, or a [`TextSource`](crate::TextSource) following
     /// `role` in the installed string table with its current text as initial
@@ -431,12 +307,7 @@ impl UiSettings {
     /// `WriteDuringDelivery` from inside that phase.
     pub fn set_debug_overlay(&self, overlay: crate::DebugOverlay) -> Result<bool, RuntimeError> {
         self.shared.writable()?;
-        if self.shared.overlay.replace(overlay) == overlay {
-            return Ok(false);
-        }
-        self.shared.damage_scenes();
-        self.shared.settings_signals.debug_overlay.publish(overlay);
-        Ok(true)
+        Ok(self.shared.set_overlay(overlay))
     }
     /// Observes the development overlay as a read-only signal that this
     /// handle's [`Self::set_debug_overlay`] and
@@ -446,12 +317,7 @@ impl UiSettings {
     /// # Errors
     /// Returns `Closed` after shutdown.
     pub fn debug_overlay_binding(&self) -> Result<ReadSignal<crate::DebugOverlay>, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self
-            .shared
-            .settings_signals
-            .debug_overlay
-            .read(&self.shared, self.shared.overlay.get()))
+        self.shared.overlay.binding(&self.shared)
     }
 }
 pub(super) fn effective(
@@ -510,31 +376,17 @@ impl Runtime {
         if previous_scale.is_none() && !theme_changed {
             return Ok(());
         }
-        let mut targets = std::collections::BTreeSet::new();
-        if let Some(serial) = self.window.shared.capture.get() {
-            targets.insert(serial);
-        }
-        if self.keyboard.pressed().next().is_some()
-            && let Some(serial) = self.window.shared.focused.get()
-        {
-            targets.insert(serial);
-        }
-        {
-            for (&serial, entry) in &self.entries {
-                if !Rc::ptr_eq(&entry.node.window(), &self.window.shared) {
-                    continue;
-                }
-                if entry
-                    .node
-                    .gestures
-                    .borrow()
-                    .iter()
-                    .any(|gesture| gesture.strong_count() > 0)
-                {
-                    targets.insert(serial);
-                }
-            }
-        }
+        let window = self.window.shared.clone();
+        let held = self.keyboard.pressed().next().is_some();
+        let mut targets: std::collections::BTreeSet<u64> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| entry.node.in_window(&window))
+            .filter(|(_, entry)| entry.node.gestures.any(|_| true))
+            .map(|(&serial, _)| serial)
+            .collect();
+        targets.extend(window.capture.get());
+        targets.extend(window.focused_serial().filter(|_| held));
         // Cancel actual owners once, even when zoom and density coalesce. Idle
         // focused or hovered components keep their local state and keyboard focus.
         for serial in targets {
@@ -545,78 +397,52 @@ impl Runtime {
         }
         // Cancellation callbacks may legally adjust presentation settings. Fold
         // those writes into this transition using its earliest coordinate scale.
-        let callback_scale = self.window.shared.geometry_change.take();
-        let previous_scale = previous_scale.or(callback_scale);
-        self.window.shared.theme_geometry_change.set(false);
-        if let Some(previous_scale) = previous_scale {
-            let old_point = self.window.shared.pointer_position.get();
-            let leave = if let Some(old) = self.window.pointer_target.take()
-                && let Some(point) = old_point
-            {
-                self.deliver_pointer_to(
-                    old.0.serial,
-                    crate::PointerEvent::new(point, crate::PointerKind::Leave),
-                )
-            } else {
-                Ok(crate::InputOutcome::Ignored)
-            };
-            // Finish coordinate cleanup even if Leave failed, and coalesce any
-            // settings changed by that callback before the single reprojection.
-            self.window.shared.geometry_change.set(None);
-            self.window.shared.theme_geometry_change.set(false);
-            let scale = self.window.shared.viewport.get().scale();
-            self.window
-                .shared
-                .pointer_position
-                .set(old_point.and_then(|point| {
-                    crate::Point::new(
-                        (f64::from(point.x()) * previous_scale / scale) as f32,
-                        (f64::from(point.y()) * previous_scale / scale) as f32,
-                    )
-                    .ok()
-                }));
-            if previous_scale == scale {
-                self.invalidate_extent_readers();
-            } else {
-                for entry in self
-                    .entries
-                    .values()
-                    .filter(|entry| Rc::ptr_eq(&entry.node.window(), &self.window.shared))
-                {
-                    entry.node.invalidate(Invalidation::Layout);
-                }
-            }
-            leave?;
-        }
-
+        let callback_scale = window.geometry_change.take();
+        window.theme_geometry_change.set(false);
+        let Some(previous_scale) = previous_scale.or(callback_scale) else {
+            return Ok(());
+        };
+        let point = window.pointer_position.get();
+        let target = self.window.pointer_target.take();
+        let leave = target.zip(point).map(|(target, point)| {
+            let leave = crate::PointerEvent::new(point, crate::PointerKind::Leave);
+            self.deliver_pointer_to(target.0.serial, leave)
+        });
+        // Finish coordinate cleanup even if Leave failed, and coalesce any
+        // settings changed by that callback before the single reprojection.
+        window.geometry_change.set(None);
+        window.theme_geometry_change.set(false);
+        let scale = window.viewport.get().scale();
+        let project = |value: f32| (f64::from(value) * previous_scale / scale) as f32;
+        let point =
+            point.and_then(|point| crate::Point::new(project(point.x()), project(point.y())).ok());
+        window.pointer_position.set(point);
+        self.invalidate_extent_readers(previous_scale != scale);
+        leave.transpose()?;
         Ok(())
     }
-    /// Invalidates what a change of the window extent at an unchanged scale
-    /// can change. Layout itself follows from the roots' new constraints:
-    /// retained measurements are keyed by constraints and arrangement by
-    /// size and clip. Beyond that, only explicit readers of the extent and
-    /// the surfaces placed against the window depend on it.
-    fn invalidate_extent_readers(&mut self) {
-        // Every reader is judged before any is invalidated: a layout
-        // invalidation clears the extent reads of the node and its ancestors.
-        let mut invalidated = Vec::new();
-        for (&serial, entry) in &self.entries {
-            let node = &entry.node;
-            if !Rc::ptr_eq(&node.window(), &self.window.shared) {
-                continue;
+    /// Invalidates what a change of the window extent can change: everything if
+    /// the scale changed too. At an unchanged scale, layout follows from the
+    /// roots' new constraints: retained measurements are keyed by constraints and
+    /// arrangement by size and clip. Beyond that, only explicit readers of the
+    /// extent and the surfaces placed against the window depend on it.
+    fn invalidate_extent_readers(&self, rescaled: bool) {
+        self.shared.invalidate_readers(|node| {
+            if !node.in_window(&self.window.shared) {
+                return None;
             }
-            if node.viewport_layout.get()
-                || node.viewport_update.get()
-                || self.surface_kind(serial).is_some()
+            let reads = &node.reads;
+            if rescaled
+                || reads.layout_viewport.get()
+                || reads.update.viewport.get()
+                || self.surface_kind(node.serial).is_some()
             {
-                invalidated.push((node.clone(), Invalidation::Layout));
-            } else if node.viewport_paint.get() {
-                invalidated.push((node.clone(), Invalidation::Paint));
+                Some(Invalidation::Layout)
+            } else {
+                let drawn = reads.paint.borrow().viewport.get();
+                drawn.then_some(Invalidation::Paint)
             }
-        }
-        for (node, kind) in invalidated {
-            node.invalidate(kind);
-        }
+        });
     }
 }
 impl UpdateContext {
@@ -637,15 +463,7 @@ impl UpdateContext {
     /// invalidated by it.
     #[must_use]
     pub fn motion(&self) -> MotionPreference {
-        self.node.motion_reader.set(true);
-        if !self.node.motion_listed.replace(true) {
-            let mut subscribers = self.node.shared.motion_subscribers.borrow_mut();
-            // Unmounted readers are dropped when the list would otherwise grow.
-            if subscribers.len() == subscribers.capacity() {
-                subscribers.retain(|node| node.strong_count() > 0);
-            }
-            subscribers.push(Rc::downgrade(&self.node));
-        }
+        self.node.reads.update.motion.set(true);
         self.node.shared.motion.get()
     }
     /// The installed table of library strings, subscribing this component to
@@ -662,11 +480,7 @@ impl UpdateContext {
     /// table's publication.
     pub fn strings(&mut self) -> Result<crate::UiStrings, RuntimeError> {
         let shared = self.node.shared.clone();
-        let current = shared.strings.borrow().clone();
-        let signal = shared
-            .settings_signals
-            .strings
-            .read_cloned(&shared, &current);
+        let signal = shared.strings.binding(&shared)?;
         let strings = self.read(&signal)?;
         // The setting's signal lives only while someone holds it; this
         // component holds it until its next update releases its subscriptions.
@@ -695,7 +509,7 @@ impl EventContext {
     /// component shows should be read in update through
     /// [`UpdateContext::strings`].
     pub fn strings(&self) -> crate::UiStrings {
-        self.node.shared.strings.borrow().clone()
+        self.node.shared.strings.get()
     }
 }
 
@@ -707,11 +521,7 @@ pub(crate) fn string_signal(
     shared: &Rc<Shared>,
     role: crate::StringRole,
 ) -> Option<ReadSignal<String>> {
-    let current = shared.strings.borrow().clone();
-    let strings = shared
-        .settings_signals
-        .strings
-        .read_cloned(shared, &current);
+    let strings = shared.strings.binding(shared).ok()?;
     strings.map(move |table| table.text(role).to_owned()).ok()
 }
 

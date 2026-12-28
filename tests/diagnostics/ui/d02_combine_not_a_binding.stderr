@@ -9,7 +9,7 @@ error[E0277]: `u32` is not a signal or read binding
   = help: the trait `CombineInput` is not implemented for `u32`
   = note: each element of the tuple is a `Signal` or `ReadSignal`, or a reference to one; capture a fixed value in the function instead
 help: the following other types implement trait `CombineInput`
- --> $WORKSPACE/crates/runtime/src/signal.rs
+ --> $WORKSPACE/crates/runtime/src/signal/derived.rs
   |
   | impl<T: Clone + 'static> CombineInput for Signal<T> {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Signal<T>`
@@ -20,10 +20,10 @@ help: the following other types implement trait `CombineInput`
   | impl<B: CombineInput> CombineInput for &B {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&B`
   = note: required for `(&Signal<u32>, u32)` to implement `CombineInputs`
-note: required by a bound in `pert_ui::ReadSignal::<T>::combine`
- --> $WORKSPACE/crates/runtime/src/signal.rs
+note: required by a bound in `pert_ui_runtime::signal::derived::<impl pert_ui::ReadSignal<T>>::combine`
+ --> $WORKSPACE/crates/runtime/src/signal/derived.rs
   |
   | impl<T: Clone + PartialEq + 'static> ReadSignal<T> {
 ...
   |     pub fn combine<I: CombineInputs>(
-  |                       ^^^^^^^^^^^^^ required by this bound in `ReadSignal::<T>::combine`
+  |                       ^^^^^^^^^^^^^ required by this bound in `pert_ui_runtime::signal::derived::<impl ReadSignal<T>>::combine`

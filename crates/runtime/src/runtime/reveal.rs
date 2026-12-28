@@ -165,37 +165,26 @@ pub enum RevealStatus {
 /// [`RevealRefusal`]'s historical identity formatting even after unmount/drop.
 ///
 /// Receipts compare equal when they report the same request.
-#[derive(Clone)]
+#[derive(Clone, Eq, PartialEq)]
 #[must_use = "the receipt is the only report of the reveal's outcome, including an error \
               that stopped it"]
-pub struct RevealReceipt(ReceiptStatus<RevealStatus>);
+pub struct RevealReceipt {
+    status: ReceiptStatus<RevealStatus>,
+}
+crate::signal::show_status!(RevealReceipt);
 impl RevealReceipt {
     /// Pending or the retained terminal result, readable after shutdown.
     /// Reading creates no subscription or timer.
     #[must_use]
     pub fn status(&self) -> RevealStatus {
-        self.0.get()
+        self.status.get()
     }
     /// The same status as a binding, so a component that reads it during
     /// update is invalidated when the reveal finishes. Like every binding it
     /// reads `Err(RuntimeError::Closed)` after runtime shutdown; use
     /// [`Self::status`] then.
     pub fn status_binding(&self) -> ReadSignal<RevealStatus> {
-        self.0.binding()
-    }
-}
-impl PartialEq for RevealReceipt {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same(&other.0)
-    }
-}
-impl Eq for RevealReceipt {}
-/// Shows the current status, as [`RevealReceipt::status`] reads it.
-impl std::fmt::Debug for RevealReceipt {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RevealReceipt")
-            .field("status", &self.status())
-            .finish()
+        self.status.binding()
     }
 }
 
@@ -228,46 +217,37 @@ pub enum ListRevealStatus {
 /// they report the same request. Discarding a receipt leaves the request in
 /// place; it only gives up its outcome, so a caller that does not need it
 /// discards it explicitly (`let _ = controller.reveal(key)?;`).
-#[derive(Clone)]
+#[derive(Clone, Eq, PartialEq)]
 #[must_use = "the receipt is the only report of whether the row was found and mounted"]
-pub struct ListRevealReceipt(ReceiptStatus<ListRevealStatus>);
+pub struct ListRevealReceipt {
+    status: ReceiptStatus<ListRevealStatus>,
+}
+crate::signal::show_status!(ListRevealReceipt);
 impl ListRevealReceipt {
     /// Creates a pending reveal receipt owned by the same runtime as `owner`.
     pub fn new_for<T>(owner: &crate::Signal<T>) -> Self {
-        Self(ReceiptStatus::new_for(owner, ListRevealStatus::Pending))
+        Self {
+            status: ReceiptStatus::new_for(owner, ListRevealStatus::Pending),
+        }
     }
     /// Pending or the retained terminal result, readable after shutdown.
     /// Reading creates no subscription or timer.
     #[must_use]
     pub fn status(&self) -> ListRevealStatus {
-        self.0.get()
+        self.status.get()
     }
     /// The same status as a binding, so a component that reads it during
     /// update is invalidated when the request completes. Like every binding it
     /// reads `Err(RuntimeError::Closed)` after runtime shutdown; use
     /// [`Self::status`] then.
     pub fn status_binding(&self) -> ReadSignal<ListRevealStatus> {
-        self.0.binding()
+        self.status.binding()
     }
     /// Records a terminal status unless one is already recorded.
     pub fn finish(&self, status: ListRevealStatus) {
-        if self.0.get() == ListRevealStatus::Pending {
-            self.0.set(status);
+        if self.status.get() == ListRevealStatus::Pending {
+            self.status.set(status);
         }
-    }
-}
-impl PartialEq for ListRevealReceipt {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same(&other.0)
-    }
-}
-impl Eq for ListRevealReceipt {}
-/// Shows the current status, as [`ListRevealReceipt::status`] reads it.
-impl std::fmt::Debug for ListRevealReceipt {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ListRevealReceipt")
-            .field("status", &self.status())
-            .finish()
     }
 }
 
@@ -280,7 +260,7 @@ pub(crate) struct QueuedReveal {
 }
 impl QueuedReveal {
     fn finish(&self, status: RevealStatus) {
-        self.receipt.0.set(status);
+        self.receipt.status.set(status);
     }
     /// Discards a request that runtime shutdown ended before it ran.
     pub(super) fn cancel(self) {
@@ -294,22 +274,6 @@ impl Drop for QueuedReveal {
         if self.receipt.status() == RevealStatus::Pending {
             self.finish(RevealStatus::Cancelled);
         }
-    }
-}
-
-struct RevealDispatchGuard {
-    shared: Rc<Shared>,
-    previous: bool,
-}
-impl RevealDispatchGuard {
-    fn new(shared: Rc<Shared>) -> Self {
-        let previous = shared.reveal_dispatching.replace(true);
-        Self { shared, previous }
-    }
-}
-impl Drop for RevealDispatchGuard {
-    fn drop(&mut self) {
-        self.shared.reveal_dispatching.set(self.previous);
     }
 }
 
@@ -414,14 +378,14 @@ impl EventContext {
     fn queue_reveal(&self, target: &WidgetId, focus: bool) -> Result<RevealReceipt, RuntimeError> {
         let shared = &self.node.shared;
         shared.writable()?;
-        if !Rc::ptr_eq(shared, &target.0.shared) {
-            return Err(RuntimeError::ForeignRuntime);
-        }
+        shared.check_same(&target.0.shared)?;
         let mut requests = shared.reveal_requests.borrow_mut();
         if requests.len() >= Runtime::MAX_REVEAL_REQUESTS {
             return Err(RuntimeError::RevealQueueFull);
         }
-        let receipt = RevealReceipt(ReceiptStatus::new(shared.clone(), RevealStatus::Pending));
+        let receipt = RevealReceipt {
+            status: ReceiptStatus::new(shared.clone(), RevealStatus::Pending),
+        };
         requests.push_back(QueuedReveal {
             notification_origin: shared.notification_origin.borrow().clone(),
             target: target.clone(),
@@ -431,6 +395,14 @@ impl EventContext {
         });
         Ok(receipt)
     }
+}
+
+/// What keeps a component from being shown, outermost first: a component on its
+/// path that is hidden itself, else a container that does not show its child.
+enum Obstruction {
+    Hidden(WidgetId),
+    /// The container and the key of the child on the path.
+    Closed(WidgetId, String),
 }
 
 impl Runtime {
@@ -636,11 +608,9 @@ impl Runtime {
     ) -> Result<ChildReveal, RuntimeError> {
         self.shared.writable()?;
         self.check(container)?;
-        let previous = self.current_window();
-        self.select_window(&self.window_of(container)?)?;
-        let result = self.reveal_child_selected(container, key);
-        self.restore_window(&previous)?;
-        result
+        self.in_window(&self.window_of(container)?, |ui| {
+            ui.reveal_child_selected(container, key)
+        })
     }
 
     fn reveal_child_selected(
@@ -668,26 +638,14 @@ impl Runtime {
         Ok(outcome)
     }
 
-    /// Restores the window selected before an operation, unless it closed.
-    pub(super) fn restore_window(&mut self, previous: &NativeWindowId) -> Result<(), RuntimeError> {
-        if previous.0.mounted.get() {
-            self.select_window(previous)
-        } else {
-            Ok(())
-        }
-    }
-
     fn call_reveal_child(&mut self, serial: u64, key: &str) -> Result<ChildReveal, RuntimeError> {
         let entry = self
             .entries
             .get_mut(&serial)
             .ok_or(RuntimeError::Unmounted)?;
-        entry.component.reveal_child(
-            &mut EventContext {
-                node: entry.node.clone(),
-            },
-            key,
-        )
+        entry
+            .component
+            .reveal_child(&mut EventContext::new(&entry.node), key)
     }
 
     /// Applies a container's changed child visibility and settles the result.
@@ -698,7 +656,7 @@ impl Runtime {
                 entry.node.invalidate(Invalidation::Layout);
             }
         }
-        self.flush(self.shared.now.get())?;
+        self.flush_now()?;
         Ok(())
     }
 
@@ -710,11 +668,9 @@ impl Runtime {
     ) -> Result<RevealOutcome, RuntimeError> {
         self.shared.writable()?;
         self.check(target)?;
-        let previous = self.current_window();
-        self.select_window(&self.window_of(target)?)?;
-        let result = self.reveal_selected(target, focus, origin);
-        self.restore_window(&previous)?;
-        result
+        self.in_window(&self.window_of(target)?, |ui| {
+            ui.reveal_selected(target, focus, origin)
+        })
     }
 
     fn reveal_selected(
@@ -723,7 +679,7 @@ impl Runtime {
         focus: bool,
         origin: &NativeWindowId,
     ) -> Result<RevealOutcome, RuntimeError> {
-        self.flush(self.shared.now.get())?;
+        self.flush_now()?;
         if !target.0.mounted.get() {
             return Ok(RevealOutcome::Unmounted);
         }
@@ -737,34 +693,22 @@ impl Runtime {
             if !target.0.mounted.get() {
                 return Ok(RevealOutcome::Unmounted);
             }
-            // The presentation path, target first, ending at its root.
-            let mut path = vec![target.0.clone()];
-            while let Some(parent) = path[path.len() - 1].presentation_parent() {
-                path.push(parent);
-            }
-            if let Some(hidden) = path.iter().rev().find(|node| !node.local_visible.get()) {
-                return Ok(RevealOutcome::Refused(RevealRefusal::Hidden {
-                    component: WidgetId(hidden.clone()),
-                }));
-            }
-            let link = (1..path.len()).rev().find_map(|index| {
-                let parent = &path[index];
-                let key = &self.entries.get(&path[index - 1].serial)?.key;
-                let entry = self.entries.get(&parent.serial)?;
-                (!entry.component.child_visible(key)).then(|| (parent.clone(), key.clone()))
-            });
-            let Some((parent, key)) = link else {
-                break;
+            let (ancestor, key) = match self.obstruction(target) {
+                None => break,
+                Some(Obstruction::Hidden(component)) => {
+                    return Ok(RevealOutcome::Refused(RevealRefusal::Hidden { component }));
+                }
+                Some(Obstruction::Closed(ancestor, key)) => (ancestor, key),
             };
-            let ancestor = WidgetId(parent.clone());
-            if !asked.insert(parent.serial) {
+            let serial = ancestor.0.serial;
+            if !asked.insert(serial) {
                 return Ok(RevealOutcome::Refused(RevealRefusal::AncestorRefused {
                     ancestor,
                 }));
             }
-            match self.call_reveal_child(parent.serial, &key)? {
+            match self.call_reveal_child(serial, &key)? {
                 ChildReveal::Changed | ChildReveal::AlreadyVisible => {
-                    self.settle_revealed(parent.serial)?;
+                    self.settle_revealed(serial)?;
                 }
                 ChildReveal::ApplicationControlled => {
                     return Ok(RevealOutcome::Refused(
@@ -781,7 +725,7 @@ impl Runtime {
         if !target.0.visible.get() {
             // Apply pending visibility. Even with every container showing its
             // child, a host-hidden native window can keep the target hidden.
-            self.flush(self.shared.now.get())?;
+            self.flush_now()?;
             if !target.0.mounted.get() {
                 return Ok(RevealOutcome::Unmounted);
             }
@@ -815,32 +759,30 @@ impl Runtime {
         })
     }
 
-    /// Why a mounted target that the walk had shown is hidden again: an
-    /// explicitly hidden component on its path, else the outermost container
-    /// whose [`Component::child_visible`] hides the next component, else the
-    /// target itself.
-    fn hiding_refusal(&self, target: &WidgetId) -> RevealRefusal {
-        let mut path = vec![target.0.clone()];
-        while let Some(parent) = path[path.len() - 1].presentation_parent() {
-            path.push(parent);
-        }
+    /// What hides a mounted `target` other than its window, if anything does.
+    fn obstruction(&self, target: &WidgetId) -> Option<Obstruction> {
+        // The presentation path, target first, ending at its root.
+        let path: Vec<_> = target.0.presentation_path().collect();
         if let Some(hidden) = path.iter().rev().find(|node| !node.local_visible.get()) {
-            return RevealRefusal::Hidden {
-                component: WidgetId(hidden.clone()),
-            };
+            return Some(Obstruction::Hidden(WidgetId(hidden.clone())));
         }
-        (1..path.len())
-            .rev()
-            .find_map(|index| {
-                let key = &self.entries.get(&path[index - 1].serial)?.key;
-                let entry = self.entries.get(&path[index].serial)?;
-                (!entry.component.child_visible(key)).then(|| RevealRefusal::AncestorRefused {
-                    ancestor: WidgetId(path[index].clone()),
-                })
-            })
-            .unwrap_or_else(|| RevealRefusal::Hidden {
+        path.windows(2).rev().find_map(|link| {
+            let key = &self.entries.get(&link[0].serial)?.key;
+            let entry = self.entries.get(&link[1].serial)?;
+            (!entry.component.child_visible(key))
+                .then(|| Obstruction::Closed(WidgetId(link[1].clone()), key.clone()))
+        })
+    }
+
+    /// Why a mounted target that the walk had shown is hidden again.
+    fn hiding_refusal(&self, target: &WidgetId) -> RevealRefusal {
+        match self.obstruction(target) {
+            Some(Obstruction::Hidden(component)) => RevealRefusal::Hidden { component },
+            Some(Obstruction::Closed(ancestor, _)) => RevealRefusal::AncestorRefused { ancestor },
+            None => RevealRefusal::Hidden {
                 component: target.clone(),
-            })
+            },
+        }
     }
 
     fn activation_for(
@@ -859,10 +801,12 @@ impl Runtime {
     /// settles the focus and presentation changes they made within the same
     /// flush. A reveal queued while these run waits for the next flush.
     pub(super) fn dispatch_reveal_requests(&mut self) -> Result<(), RuntimeError> {
-        if self.shared.reveal_dispatching.get() || self.shared.reveal_requests.borrow().is_empty() {
+        if self.shared.reveal_requests.borrow().is_empty() {
             return Ok(());
         }
-        let _guard = RevealDispatchGuard::new(self.shared.clone());
+        let Some(_running) = self.shared.begin(|shared| &shared.reveal_dispatching) else {
+            return Ok(());
+        };
         let requests = std::mem::take(&mut *self.shared.reveal_requests.borrow_mut());
         for request in requests {
             let _origin = super::notify::NotificationOriginGuard::new(
@@ -884,6 +828,6 @@ impl Runtime {
         if self.shared.closed.get() {
             return Ok(());
         }
-        self.flush(self.shared.now.get()).map(|_| ())
+        self.flush_now()
     }
 }

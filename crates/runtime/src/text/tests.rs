@@ -11,7 +11,7 @@ use super::{
     style::TextStyle,
 };
 use crate::MaskImage;
-use std::{cell::Cell, sync::Arc};
+use std::sync::Arc;
 fn image(layout: &TextLayout) -> &MaskImage {
     &layout.parts.first().unwrap().image
 }
@@ -86,7 +86,7 @@ fn phase_cache_scroll_profile() -> Result<(), Box<dyn std::error::Error>> {
                             phase,
                             canvas_origin: [layout.canvas[0], layout.canvas[1]],
                         };
-                        let hit = service.phase_lines.contains_key(&key);
+                        let hit = service.phase_lines.peek(&key).is_some();
                         let before = service.phase_lines.len();
                         let parts = service.phase_parts(layout, phase)?;
                         std::hint::black_box(parts);
@@ -95,7 +95,7 @@ fn phase_cache_scroll_profile() -> Result<(), Box<dyn std::error::Error>> {
                                 hits += 1;
                             } else {
                                 misses += 1;
-                                if service.phase_lines.contains_key(&key) {
+                                if service.phase_lines.peek(&key).is_some() {
                                     evictions += before + 1 - service.phase_lines.len();
                                 }
                             }
@@ -181,7 +181,7 @@ fn width_changes_reuse_identical_rasters_but_reflow_matches_fresh_preparation() 
 #[test]
 fn sizes_above_the_raster_limit_lower_the_scale_instead_of_failing() {
     let mut service = TextService::new().unwrap();
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     // A plain 200-pixel label at scale 2 rasterizes at 256 pixels.
     let plain = service
         .prepare_plain(
@@ -266,12 +266,12 @@ fn a_working_set_above_the_old_entry_limit_keeps_hitting() {
                 .unwrap();
         }
     }
-    assert_eq!(service.shapings.get(), labels.len());
+    assert_eq!(service.probe.shapings.get(), labels.len());
 }
 #[test]
 fn measured_text_renders_its_coverage_only_when_painted() {
     let mut lazy = TextService::new().unwrap();
-    lazy.eager_coverage = false;
+    lazy.probe.eager_coverage = false;
     let mut eager = TextService::new().unwrap();
     for scale in [1.0, 1.5] {
         let layout = lazy
@@ -288,7 +288,7 @@ fn measured_text_renders_its_coverage_only_when_painted() {
         assert_eq!(parts.len(), expected.parts.len());
         for (part, expected) in parts.iter().zip(expected.parts.iter()) {
             assert_eq!(part.image, expected.image);
-            assert_eq!(part.offset, expected.offset);
+            assert_eq!(part.offset_px, expected.offset_px);
         }
         let again = lazy
             .prepare("Lazy coverage", Some(180.0), scale, TextStyle::Body)
@@ -302,7 +302,7 @@ fn measured_text_renders_its_coverage_only_when_painted() {
 #[test]
 fn measured_placements_equal_rendered_placements() {
     let mut service = TextService::new().unwrap();
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     let texts = [
         "Hamburgefonts 0123456789 — Il1 O0 ,.;:!?'\"()[]{}",
         "abc אבג 123 ﻼ",
@@ -330,7 +330,10 @@ fn measured_placements_equal_rendered_placements() {
                         fallback_generation: service.registry.fallback_generation(),
                     };
                     let mut budget = fallback::FallbackBudget::new();
-                    let (layout, _) = service.build_layout(&key, &mut budget).unwrap();
+                    let shaped = service
+                        .shape(&key, parley::BaseDirection::Auto, &mut budget)
+                        .unwrap();
+                    let layout = shaped.layout;
                     let canvas = [layout.width().ceil() as i64, layout.height().ceil() as i64];
                     let signature = raster_signature(&key.resolved, &layout, canvas);
                     let (measured, measured_bounds) = service
@@ -382,5 +385,36 @@ fn a_hit_refreshes_the_entry_before_eviction() {
             .iter()
             .any(|entry| entry.key.resolved.text == "Label 0"),
         "the least recently used entry is evicted"
+    );
+}
+#[test]
+fn invalid_geometry_asks_no_font_source() {
+    let mut service = TextService::with_test_source(&crate::FontSource::none()).unwrap();
+    let reads = crate::runtime::Roles::default();
+    let request = TextRequest::new(TextStyle::Body, 14.0, &reads);
+    let geometry = crate::TextError::Geometry;
+    assert_eq!(
+        service
+            .prepare_plain("x", request.width(Some(-1.0)))
+            .unwrap_err(),
+        geometry.into()
+    );
+    assert_eq!(
+        service
+            .fit_plain("x", request, -1.0, crate::TextOverflow::Ellipsis)
+            .unwrap_err(),
+        geometry.into()
+    );
+    let sizeless = TextRequest::new(TextStyle::Body, f32::NAN, &reads);
+    assert_eq!(
+        service.prepare_plain("x", sizeless).unwrap_err(),
+        geometry.into()
+    );
+    let direction = crate::ParagraphDirection::Auto;
+    assert_eq!(
+        service
+            .paragraph("x", request.width(Some(-1.0)), direction)
+            .unwrap_err(),
+        geometry.into()
     );
 }

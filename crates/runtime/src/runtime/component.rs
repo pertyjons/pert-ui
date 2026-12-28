@@ -1849,8 +1849,7 @@ pub trait Component: std::any::Any {
 #[derive(Clone)]
 pub struct ChildInfo {
     pub(super) key: String,
-    pub(super) label: Option<String>,
-    pub(super) rich_label: Option<crate::RichText>,
+    pub(super) label: crate::layout::LabelText,
     pub(super) id: WidgetId,
     pub(super) visible: bool,
     pub(super) detachable: crate::Permission,
@@ -1886,11 +1885,11 @@ impl ChildInfo {
     }
     /// Optional styled display metadata supplied by `Element::with_rich_label`.
     pub fn rich_label(&self) -> Option<&crate::RichText> {
-        self.rich_label.as_ref()
+        self.label.rich.as_ref()
     }
     /// Optional display label supplied by the child description, independent of its key.
     pub fn label(&self) -> Option<&str> {
-        self.label.as_deref()
+        self.label.plain.as_deref()
     }
     /// Stable sibling key; independent of display labels and runtime incarnation.
     pub fn key(&self) -> &str {

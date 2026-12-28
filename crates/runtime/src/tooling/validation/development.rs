@@ -4,31 +4,24 @@ use std::{
 };
 
 use super::*;
-use crate::{BoxModelInspection, KeyCode, Modifiers};
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct NodeData {
-    /// A virtualized collection's extent, for `UnboundedCollection`.
-    pub(crate) collection: Option<CollectionExtent>,
-    /// The height the component was last measured at, by the parent that
-    /// laid it out, in window pixels; for `ExceedsFixedHeight`.
-    pub(crate) measured_height: Option<f64>,
-    /// The width the component was last measured at, in window pixels; for
-    /// `ExceedsFixedWidth`.
-    pub(crate) measured_width: Option<f64>,
-    /// The fixed slot its parent placed it into with
-    /// `ArrangeContext::place_fixed_slot`: the fixed axis's extent, in window
-    /// pixels; for `ExceedsFixedHeight` and `ExceedsFixedWidth`.
-    pub(crate) slot: Option<(crate::Orientation, f64)>,
-    pub(crate) window: u64,
-    pub(crate) parent: Option<u64>,
-    pub(crate) key: String,
-    pub(crate) visible: bool,
-    pub(crate) focused: bool,
-    pub(crate) has_semantics: bool,
-    pub(crate) box_model: BoxModelInspection,
-    pub(crate) hints: ValidationHints,
-}
+mod checks;
+mod log;
+mod node;
+mod overlap;
+mod subject;
+
+use checks::check;
+#[cfg(test)]
+pub(crate) use log::take_test_log;
+use log::with_log;
+pub(crate) use node::NodeData;
+use node::{Same, set};
+use subject::{Rect, Subject};
+
+/// The marker colors of the two severities: red and amber.
+const ERROR: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
+const ADVISORY: [f32; 4] = [0.95, 0.65, 0.05, 1.0];
 
 /// What a validation refresh changed, so the runtime can request exactly one
 /// repaint for an overlay that shows it.
@@ -48,10 +41,6 @@ pub(crate) struct OverlayBox {
     /// reported and leaves a nonempty area.
     pub(crate) content: Option<[f32; 4]>,
 }
-
-/// Minimum logical extent on each axis before [`ValidationCode::SmallHitArea`]
-/// advises that an interactive target is cramped.
-const MIN_HIT_TARGET: f64 = 12.0;
 
 type IssueKey = (ValidationCode, Vec<u64>, String);
 
@@ -77,35 +66,26 @@ pub(crate) struct Validator {
 
 impl Validator {
     pub(crate) fn relocate(&mut self, id: u64, window: u64, parent: Option<u64>) {
+        self.change(id, |node| {
+            set(&mut node.window, window) | set(&mut node.parent, parent) | node.forget_geometry()
+        });
+    }
+    /// Lets `edit` change a known node and say whether it did.
+    fn change(&mut self, id: u64, edit: impl FnOnce(&mut NodeData) -> bool) {
         if let Some(node) = self.nodes.get_mut(&id) {
-            node.window = window;
-            node.parent = parent;
-            node.box_model.border_box = None;
-            node.hints.clip = None;
-            node.measured_height = None;
-            node.measured_width = None;
-            self.dirty = true;
+            self.dirty |= edit(node);
         }
     }
 
     pub(crate) fn update(&mut self, id: u64, data: NodeData) {
-        // Compare bitwise so a persistent NaN observation does not force a global
-        // validation pass on every live tick. The numeric rule still rejects it.
-        let unchanged = self.nodes.get(&id).is_some_and(|old| same_node(old, &data));
-        if !unchanged {
+        if !self.nodes.get(&id).is_some_and(|old| old.same(&data)) {
             self.nodes.insert(id, data);
             self.dirty = true;
         }
     }
 
     pub(crate) fn unmeasured(&mut self, id: u64) {
-        if let Some(node) = self.nodes.get_mut(&id) {
-            node.box_model.border_box = None;
-            node.hints.clip = None;
-            node.measured_height = None;
-            node.measured_width = None;
-            self.dirty = true;
-        }
+        self.change(id, NodeData::forget_geometry);
     }
     /// Commits a node's arranged geometry and the height its parent last
     /// measured it at, with a collection's extents as that arrangement left
@@ -116,49 +96,26 @@ impl Validator {
         id: u64,
         bounds: [f32; 4],
         clip: [f32; 4],
-        measured_height: Option<f64>,
-        measured_width: Option<f64>,
+        measured: Option<[f64; 2]>,
         collection: Option<CollectionExtent>,
     ) {
-        if let Some(node) = self.nodes.get_mut(&id) {
-            if node.box_model.border_box == Some(bounds)
-                && node.hints.clip == Some(clip)
-                && same_height(node.measured_height, measured_height)
-                && same_height(node.measured_width, measured_width)
-                && same_collection(node.collection, collection)
-            {
-                return;
-            }
-            node.box_model.border_box = Some(bounds);
-            node.hints.clip = Some(clip);
-            node.measured_height = measured_height;
-            node.measured_width = measured_width;
-            node.collection = collection;
-            self.dirty = true;
-        }
+        self.change(id, |node| {
+            set(&mut node.box_model.border_box, Some(bounds))
+                | set(&mut node.hints.clip, Some(clip))
+                | set(&mut node.measured, measured)
+                | set(&mut node.collection, collection)
+        });
     }
     /// Records a measurement that changed without the node being arranged or
     /// updated again: a parent measured it under new constraints and placed
     /// it where it was.
-    pub(crate) fn measured(&mut self, id: u64, height: Option<f64>, width: Option<f64>) {
-        if let Some(node) = self.nodes.get_mut(&id)
-            && (!same_height(node.measured_height, height)
-                || !same_height(node.measured_width, width))
-        {
-            node.measured_height = height;
-            node.measured_width = width;
-            self.dirty = true;
-        }
+    pub(crate) fn measured(&mut self, id: u64, measured: Option<[f64; 2]>) {
+        self.change(id, |node| set(&mut node.measured, measured));
     }
     /// Records the fixed slot height a parent's committed arrangement gave the
     /// component, or its absence.
     pub(crate) fn slot(&mut self, id: u64, slot: Option<(crate::Orientation, f64)>) {
-        if let Some(node) = self.nodes.get_mut(&id)
-            && !same_slot(node.slot, slot)
-        {
-            node.slot = slot;
-            self.dirty = true;
-        }
+        self.change(id, |node| set(&mut node.slot, slot));
     }
     /// Replaces the windows whose geometry is validated, before a refresh.
     pub(crate) fn set_measured(&mut self, measured: BTreeSet<u64>) {
@@ -167,33 +124,10 @@ impl Validator {
             self.dirty = true;
         }
     }
-    /// The nodes as validation sees them: without geometry where their window
-    /// is not measured, so no geometry rule applies there.
-    fn validated_nodes(&self) -> std::borrow::Cow<'_, BTreeMap<u64, NodeData>> {
-        if self
-            .nodes
-            .values()
-            .all(|node| self.measured.contains(&node.window))
-        {
-            return std::borrow::Cow::Borrowed(&self.nodes);
-        }
-        let mut nodes = self.nodes.clone();
-        for node in nodes.values_mut() {
-            if !self.measured.contains(&node.window) {
-                node.box_model.border_box = None;
-                node.hints.clip = None;
-            }
-        }
-        std::borrow::Cow::Owned(nodes)
-    }
     pub(crate) fn flags(&mut self, id: u64, visible: bool, focused: bool) {
-        if let Some(node) = self.nodes.get_mut(&id)
-            && (node.visible != visible || node.focused != focused)
-        {
-            node.visible = visible;
-            node.focused = focused;
-            self.dirty = true;
-        }
+        self.change(id, |node| {
+            set(&mut node.visible, visible) | set(&mut node.focused, focused)
+        });
     }
 
     pub(crate) fn remove(&mut self, id: u64) {
@@ -244,9 +178,7 @@ impl Validator {
 
     pub(crate) fn mounted(&mut self) {
         // A successful corrected mount ends retained failed-admission markers.
-        if !self.attempts.is_empty() {
-            self.attempts.clear();
-        }
+        self.attempts.clear();
         self.dirty = true;
     }
 
@@ -258,16 +190,10 @@ impl Validator {
     }
 
     pub(crate) fn refresh(&mut self) -> Refreshed {
-        let ran = self.dirty;
-        if !ran && self.report.logging_error.is_none() {
+        if !self.dirty && self.report.logging_error.is_none() {
             return Refreshed::default();
         }
-        let before = self.report.markers.clone();
-        with_log(|log| self.refresh_to(log));
-        Refreshed {
-            ran,
-            markers_changed: before != self.report.markers,
-        }
+        with_log(|log| self.refresh_to(log))
     }
 
     /// Current markers paired with the window of the component they name, where
@@ -284,153 +210,113 @@ impl Validator {
     /// Visible boxes of `window`'s measured components, in incarnation order.
     pub(crate) fn boxes(&self, window: u64) -> impl Iterator<Item = OverlayBox> + '_ {
         let measured = self.measured.contains(&window);
-        self.nodes
-            .values()
-            .filter(move |node| measured && node.window == window)
-            .filter_map(|node| {
-                let border = visible_rect(node)?;
-                let content = node
-                    .box_model
-                    .padding
-                    .filter(|padding| padding.iter().all(|side| side.is_finite() && *side >= 0.0))
-                    .and_then(|[top, right, bottom, left]| {
-                        let outer = Rect::new(node.box_model.border_box?)?;
-                        let inner = Rect {
-                            x: outer.x + f64::from(left),
-                            y: outer.y + f64::from(top),
-                            w: outer.w - f64::from(left) - f64::from(right),
-                            h: outer.h - f64::from(top) - f64::from(bottom),
-                        };
-                        (inner.w > 0.0 && inner.h > 0.0).then_some(inner)
-                    })
-                    .and_then(|inner| inner.intersect(border));
+        let nodes = self.nodes.iter();
+        nodes
+            .filter(move |(_, node)| measured && node.window == window)
+            .filter_map(|(&id, node)| {
+                let subject = Subject::new(id, node, true);
                 Some(OverlayBox {
-                    border: border.array(),
-                    content: content.map(Rect::array),
+                    border: subject.shown?.array(),
+                    content: subject.shown_content().map(Rect::array),
                 })
             })
     }
 
-    fn refresh_to(&mut self, writer: &mut (impl Write + ?Sized)) {
-        match self.refresh_to_result(writer) {
-            Ok(()) => self.report.logging_error = None,
-            Err(error) => self.report.logging_error = Some(error.to_string()),
-        }
-    }
-
-    fn refresh_to_result(&mut self, writer: &mut (impl Write + ?Sized)) -> io::Result<()> {
-        if !self.dirty && self.report.logging_error.is_none() {
-            return Ok(());
-        }
-        if self.dirty {
+    /// Validates what changed, then writes the issues that are not written yet.
+    fn refresh_to(&mut self, writer: &mut (impl Write + ?Sized)) -> Refreshed {
+        let ran = std::mem::take(&mut self.dirty);
+        let mut markers_changed = false;
+        if ran {
             #[cfg(test)]
             {
                 self.passes += 1;
             }
-            let nodes = self.validated_nodes();
-            let mut issues = check(&nodes);
-            issues.extend(self.attempts.values().cloned());
-            issues.extend(self.update_limit.iter().cloned());
-            issues.sort_by_key(issue_key);
-            issues.dedup();
-            let mut markers: BTreeMap<u64, ValidationMarker> = BTreeMap::new();
-            for issue in &issues {
-                let is_error = issue.severity() == ValidationSeverity::Error;
-                for &id in &issue.components {
-                    let marker = markers.entry(id).or_insert_with(|| ValidationMarker {
-                        component: id,
-                        bounds: nodes.get(&id).and_then(visible_rect).map(Rect::array),
-                        color: if is_error {
-                            [1.0, 0.0, 0.0, 1.0]
-                        } else {
-                            [0.95, 0.65, 0.05, 1.0]
-                        },
-                        codes: Vec::new(),
-                    });
-                    if is_error {
-                        marker.color = [1.0, 0.0, 0.0, 1.0];
-                    }
-                    if !marker.codes.contains(&issue.code) {
-                        marker.codes.push(issue.code);
-                    }
+            let report = self.validate();
+            markers_changed = report.markers != self.report.markers;
+            self.report = report;
+            self.forget_fixed();
+        }
+        let logged = self.log_new(writer);
+        self.report.logging_error = logged.err().map(|error| error.to_string());
+        Refreshed {
+            ran,
+            markers_changed,
+        }
+    }
+
+    fn validate(&self) -> ValidationReport {
+        let subjects = self.subjects();
+        let mut issues = check(&subjects);
+        issues.extend(self.attempts.values().cloned());
+        issues.extend(self.update_limit.iter().cloned());
+        issues.sort_by_cached_key(issue_key);
+        issues.dedup();
+        let mut markers: BTreeMap<u64, ValidationMarker> = BTreeMap::new();
+        for issue in &issues {
+            for &id in &issue.components {
+                let marker = markers.entry(id).or_insert_with(|| ValidationMarker {
+                    component: id,
+                    bounds: (subjects.0.get(&id))
+                        .and_then(|subject| subject.shown)
+                        .map(Rect::array),
+                    color: ADVISORY,
+                    codes: Vec::new(),
+                });
+                if issue.severity() == ValidationSeverity::Error {
+                    marker.color = ERROR;
+                }
+                if !marker.codes.contains(&issue.code) {
+                    marker.codes.push(issue.code);
                 }
             }
-            drop(nodes);
-            self.report = ValidationReport {
-                enabled: true,
-                pending: false,
-                issues,
-                markers: markers.into_values().collect(),
-                logging_error: None,
-            };
-            let current: BTreeSet<_> = self.report.issues.iter().map(issue_key).collect();
-            // An issue withheld only because its window is not measured right
-            // now stays logged, so it is not written again once validated.
-            let nodes = &self.nodes;
-            let measured = &self.measured;
-            self.logged.retain(|key| {
-                current.contains(key)
-                    || (geometric(key.0)
-                        && !key.1.is_empty()
-                        && key.1.iter().all(|id| {
-                            nodes
-                                .get(id)
-                                .is_some_and(|node| !measured.contains(&node.window))
-                        }))
-            });
-            self.dirty = false;
         }
+        ValidationReport {
+            enabled: true,
+            pending: false,
+            issues,
+            markers: markers.into_values().collect(),
+            logging_error: None,
+        }
+    }
+
+    /// Lets an issue be written again when it returns, once it is gone. One
+    /// withheld only because its window is not measured right now is not gone.
+    fn forget_fixed(&mut self) {
+        let current: BTreeSet<_> = self.report.issues.iter().map(issue_key).collect();
+        let withheld = |id: &u64| {
+            let node = self.nodes.get(id);
+            node.is_some_and(|node| !self.measured.contains(&node.window))
+        };
+        self.logged.retain(|key| {
+            let (code, components, _) = key;
+            current.contains(key)
+                || (geometric(*code) && !components.is_empty() && components.iter().all(withheld))
+        });
+    }
+
+    fn log_new(&mut self, writer: &mut (impl Write + ?Sized)) -> io::Result<()> {
         for issue in &self.report.issues {
             let key = issue_key(issue);
-            if !self.logged.contains(&key) {
-                let level = match issue.severity() {
-                    ValidationSeverity::Error => "ERROR",
-                    ValidationSeverity::Advisory => "ADVISORY",
-                };
-                writeln!(
-                    writer,
-                    "[pert-ui validation {level} {:?}] {}",
-                    issue.code, issue.message
-                )?;
-                #[cfg(test)]
-                {
-                    self.logged_lines += 1;
-                }
-                self.logged.insert(key);
+            if self.logged.contains(&key) {
+                continue;
             }
+            let level = match issue.severity() {
+                ValidationSeverity::Error => "ERROR",
+                ValidationSeverity::Advisory => "ADVISORY",
+            };
+            writeln!(
+                writer,
+                "[pert-ui validation {level} {:?}] {}",
+                issue.code, issue.message
+            )?;
+            #[cfg(test)]
+            {
+                self.logged_lines += 1;
+            }
+            self.logged.insert(key);
         }
         Ok(())
     }
-}
-
-/// Runs `write` with the sink issue lines go to: standard error.
-///
-/// Direct writes, not `eprint!`, so a failing standard error is recorded in
-/// [`ValidationReport::logging_error`] and retried instead of panicking.
-#[cfg(not(test))]
-fn with_log<R>(write: impl FnOnce(&mut dyn Write) -> R) -> R {
-    write(&mut io::stderr().lock())
-}
-
-#[cfg(test)]
-thread_local! {
-    /// This crate's unit tests collect issue lines here instead: libtest
-    /// captures only the `print!` family, so direct standard-error writes from
-    /// tests that build invalid layouts on purpose would interleave with its
-    /// output. Per thread, so each test sees only its own lines.
-    static TEST_LOG: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// Runs `write` with this thread's test log in place of standard error.
-#[cfg(test)]
-fn with_log<R>(write: impl FnOnce(&mut dyn Write) -> R) -> R {
-    TEST_LOG.with_borrow_mut(|log| write(log))
-}
-
-/// Takes the issue lines this thread's validators wrote so far.
-#[cfg(test)]
-pub(crate) fn take_test_log() -> String {
-    TEST_LOG.with_borrow_mut(|log| String::from_utf8_lossy_owned(std::mem::take(log)))
 }
 
 /// Whether `code` judges measured geometry, which is withheld in a window
@@ -455,585 +341,6 @@ fn geometric(code: ValidationCode) -> bool {
 
 fn issue_key(issue: &ValidationIssue) -> IssueKey {
     (issue.code, issue.components.clone(), issue.message.clone())
-}
-
-fn same_collection(a: Option<CollectionExtent>, b: Option<CollectionExtent>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(a), Some(b)) => {
-            a.rows == b.rows
-                && a.horizontal == b.horizontal
-                && a.content.to_bits() == b.content.to_bits()
-                && a.allocated.to_bits() == b.allocated.to_bits()
-        }
-        _ => false,
-    }
-}
-
-fn same_height(a: Option<f64>, b: Option<f64>) -> bool {
-    a.map(f64::to_bits) == b.map(f64::to_bits)
-}
-
-fn same_slot(a: Option<(crate::Orientation, f64)>, b: Option<(crate::Orientation, f64)>) -> bool {
-    match (a, b) {
-        (Some((axis, a)), Some((other, b))) => axis == other && same_height(Some(a), Some(b)),
-        (None, None) => true,
-        _ => false,
-    }
-}
-fn same_array(a: Option<[f32; 4]>, b: Option<[f32; 4]>) -> bool {
-    a.map(|v| v.map(f32::to_bits)) == b.map(|v| v.map(f32::to_bits))
-}
-
-// Paint observations only contribute a validity diagnostic to this cache.
-// A stable invalid observation can contain NaN, which compares unequal to itself.
-fn same_paint(a: Option<&crate::PaintInspection>, b: Option<&crate::PaintInspection>) -> bool {
-    a == b || matches!((a,b),(Some(left),Some(right)) if !left.valid() && !right.valid())
-}
-
-fn same_border(a: Option<&crate::BorderInspection>, b: Option<&crate::BorderInspection>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => {
-            a.width.to_bits() == b.width.to_bits() && same_paint(Some(&a.paint), Some(&b.paint))
-        }
-        (None, None) => true,
-        _ => false,
-    }
-}
-
-fn same_node(a: &NodeData, b: &NodeData) -> bool {
-    same_collection(a.collection, b.collection)
-        && same_height(a.measured_height, b.measured_height)
-        && same_height(a.measured_width, b.measured_width)
-        && same_slot(a.slot, b.slot)
-        && a.window == b.window
-        && a.parent == b.parent
-        && a.key == b.key
-        && a.visible == b.visible
-        && a.focused == b.focused
-        && a.has_semantics == b.has_semantics
-        && same_array(a.box_model.border_box, b.box_model.border_box)
-        && same_array(a.box_model.margin, b.box_model.margin)
-        && same_array(a.box_model.padding, b.box_model.padding)
-        && same_array(a.box_model.foreground, b.box_model.foreground)
-        && same_paint(
-            a.box_model.background.as_ref(),
-            b.box_model.background.as_ref(),
-        )
-        && same_border(a.box_model.border.as_ref(), b.box_model.border.as_ref())
-        && a.box_model.opacity.map(f32::to_bits) == b.box_model.opacity.map(f32::to_bits)
-        && same_array(a.hints.clip, b.hints.clip)
-        && a.hints.overlap == b.hints.overlap
-        && a.hints.interactive == b.hints.interactive
-        && a.hints.shortcuts == b.hints.shortcuts
-        && a.hints.fixed_height == b.hints.fixed_height
-}
-
-#[derive(Clone, Copy)]
-struct Rect {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-}
-impl Rect {
-    fn new(value: [f32; 4]) -> Option<Self> {
-        if !value.iter().all(|v| v.is_finite()) || value[2] < 0.0 || value[3] < 0.0 {
-            return None;
-        }
-        Some(Self {
-            x: value[0].into(),
-            y: value[1].into(),
-            w: value[2].into(),
-            h: value[3].into(),
-        })
-    }
-    fn intersect(self, other: Self) -> Option<Self> {
-        let x = self.x.max(other.x);
-        let y = self.y.max(other.y);
-        let w = (self.x + self.w).min(other.x + other.w) - x;
-        let h = (self.y + self.h).min(other.y + other.h) - y;
-        (w > 0.0 && h > 0.0).then_some(Self { x, y, w, h })
-    }
-    fn array(self) -> [f32; 4] {
-        [self.x as f32, self.y as f32, self.w as f32, self.h as f32]
-    }
-}
-
-/// How much two peers must share before it counts as an overlap, in logical
-/// pixels.
-///
-/// Neighbours that tile a row or a column touch at a shared edge, and the two
-/// sides of that edge are computed from different sums. When the coordinate has
-/// no exact `f32` representation — a row at y = 208.8 under a fractional display
-/// scale, say — one side can land a single step above the other, and the
-/// rectangles then intersect by around 1.5e-5 logical pixels. That is not a
-/// layout error, so the check ignores anything that cannot become a pixel: this
-/// tolerance is roughly a thousand times the `f32` spacing at those coordinates
-/// and at most an eighth of a physical pixel at the highest scale we support.
-const OVERLAP_TOLERANCE: f64 = 1.0 / 32.0;
-
-/// How far a child may leave its parent before it is reported, in logical pixels. The reasoning is the
-/// one for [`OVERLAP_TOLERANCE`]: sums of fractional coordinates differ by
-/// amounts that can never become a pixel.
-const GEOMETRY_TOLERANCE: f64 = OVERLAP_TOLERANCE;
-
-/// At most this many overlapping pairs under one parent are reported one
-/// issue per pair; more are summarized in one issue for that parent.
-const OVERLAP_PAIRS_LISTED: usize = 8;
-
-/// How many pairs a summary names as examples.
-const OVERLAP_PAIRS_SAMPLED: usize = 4;
-
-const OVERLAP_ADVICE: &str = "correct their layout, or allow an intentional overlay: report OverlapPolicy::Allow in ComponentDetails::validation, or let the parent stack its children (Component::stacks_children).";
-
-/// Appends `UnexpectedOverlap` issues for visible peers that disallow overlap
-/// and share a window and a parent, and returns how many candidate pairs it
-/// compared.
-///
-/// Peers are grouped by window and parent, and each group is swept along the
-/// axis on which their starts spread more: sorted by start, a peer is compared
-/// only with the peers that start before it ends on that axis. A disjoint row
-/// or column therefore costs O(n log n) comparisons. A two-dimensional
-/// arrangement, such as a disjoint grid, or many genuine overlaps can still
-/// make the comparisons quadratic in the group's size.
-///
-/// Up to [`OVERLAP_PAIRS_LISTED`] overlapping pairs under one parent are
-/// reported one issue per pair. More are reported as one issue for the
-/// parent, whose `components` name every participant (so overlays mark each
-/// one) and whose message gives the counts and the first
-/// [`OVERLAP_PAIRS_SAMPLED`] pairs.
-fn overlap_issues(nodes: &BTreeMap<u64, NodeData>, issues: &mut Vec<ValidationIssue>) -> usize {
-    // Peers by (window, parent), each with its visible rectangle.
-    type Groups = BTreeMap<(u64, Option<u64>), Vec<(u64, Rect)>>;
-    let mut groups = Groups::new();
-    for (&id, node) in nodes
-        .iter()
-        .filter(|(_, node)| node.hints.overlap == OverlapPolicy::Disallow)
-    {
-        if let Some(rect) = visible_rect(node) {
-            groups
-                .entry((node.window, node.parent))
-                .or_default()
-                .push((id, rect));
-        }
-    }
-    let key = |id: u64| nodes.get(&id).map_or("", |node| node.key.as_str());
-    let mut comparisons = 0;
-    for ((_, parent), mut group) in groups {
-        if group.len() < 2 {
-            continue;
-        }
-        let spread = |start: fn(&Rect) -> f64| {
-            let (low, high) = group.iter().fold(
-                (f64::INFINITY, f64::NEG_INFINITY),
-                |(low, high), (_, rect)| (low.min(start(rect)), high.max(start(rect))),
-            );
-            high - low
-        };
-        let horizontal = spread(|rect| rect.x) >= spread(|rect| rect.y);
-        let span = |rect: &Rect| {
-            if horizontal {
-                (rect.x, rect.x + rect.w)
-            } else {
-                (rect.y, rect.y + rect.h)
-            }
-        };
-        group.sort_by(|(a, first), (b, second)| {
-            span(first).0.total_cmp(&span(second).0).then(a.cmp(b))
-        });
-        let mut listed: Vec<(u64, u64)> = Vec::new();
-        let mut pairs = 0_usize;
-        let mut members = BTreeSet::new();
-        for (index, &(a, first)) in group.iter().enumerate() {
-            let end = span(&first).1;
-            for &(b, second) in &group[index + 1..] {
-                // Later peers start later still, so none shares more than the
-                // tolerance with `first` along the sweep axis.
-                if span(&second).0 >= end - OVERLAP_TOLERANCE {
-                    break;
-                }
-                comparisons += 1;
-                if first.intersect(second).is_some_and(|shared| {
-                    shared.w > OVERLAP_TOLERANCE && shared.h > OVERLAP_TOLERANCE
-                }) {
-                    pairs += 1;
-                    members.insert(a);
-                    members.insert(b);
-                    if listed.len() <= OVERLAP_PAIRS_LISTED {
-                        listed.push((a.min(b), a.max(b)));
-                    }
-                }
-            }
-        }
-        listed.sort_unstable();
-        let pair = |&(a, b): &(u64, u64)| format!("{:?} (#{a}) and {:?} (#{b})", key(a), key(b));
-        if pairs <= OVERLAP_PAIRS_LISTED {
-            for (a, b) in listed {
-                issues.push(ValidationIssue {
-                    code: ValidationCode::UnexpectedOverlap,
-                    components: vec![a, b],
-                    message: format!("Components {} overlap; {OVERLAP_ADVICE}", pair(&(a, b))),
-                });
-            }
-        } else {
-            let under = parent.map_or_else(
-                || "at the window's root".to_owned(),
-                |parent| format!("under {:?} (#{parent})", key(parent)),
-            );
-            let sample: Vec<String> = listed
-                .iter()
-                .take(OVERLAP_PAIRS_SAMPLED)
-                .map(pair)
-                .collect();
-            issues.push(ValidationIssue {
-                code: ValidationCode::UnexpectedOverlap,
-                message: format!(
-                    "{pairs} pairs of components overlap {under}, among {} components; first pairs: {}; {OVERLAP_ADVICE}",
-                    members.len(),
-                    sample.join(", "),
-                ),
-                components: members.into_iter().collect(),
-            });
-        }
-    }
-    comparisons
-}
-
-/// A length for a message: at most two decimals, without trailing zeros.
-fn pixels(value: f64) -> String {
-    let text = format!("{value:.2}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
-}
-
-fn visible_rect(node: &NodeData) -> Option<Rect> {
-    if !node.visible {
-        return None;
-    }
-    let rect = Rect::new(node.box_model.border_box?)?;
-    if rect.w <= 0.0 || rect.h <= 0.0 {
-        return None;
-    }
-    match node.hints.clip {
-        Some(clip) => rect.intersect(Rect::new(clip)?),
-        None => Some(rect),
-    }
-}
-
-fn check(nodes: &BTreeMap<u64, NodeData>) -> Vec<ValidationIssue> {
-    let mut issues = Vec::new();
-    for (&id, node) in nodes {
-        let mut emit = |code, message: &str| {
-            issues.push(ValidationIssue {
-                code,
-                components: vec![id],
-                message: format!("Component {:?} (#{id}): {message}", node.key),
-            })
-        };
-        if node
-            .box_model
-            .border_box
-            .is_some_and(|rect| Rect::new(rect).is_none())
-        {
-            emit(
-                ValidationCode::InvalidBounds,
-                "bounds must be finite with nonnegative width/height.",
-            );
-        }
-        if node
-            .hints
-            .clip
-            .is_some_and(|rect| Rect::new(rect).is_none())
-        {
-            emit(
-                ValidationCode::InvalidClip,
-                "effective clip must be finite with nonnegative width/height.",
-            );
-        }
-        if node
-            .box_model
-            .margin
-            .is_some_and(|v| v.iter().any(|x| !x.is_finite()))
-        {
-            emit(
-                ValidationCode::InvalidMargin,
-                "margin must be finite; finite negative margins are allowed.",
-            );
-        }
-        if let Some(padding) = node.box_model.padding {
-            if padding.iter().any(|x| !x.is_finite() || *x < 0.0) {
-                emit(
-                    ValidationCode::InvalidPadding,
-                    "padding must be finite and nonnegative.",
-                );
-            } else if let Some(rect) = node.box_model.border_box.and_then(Rect::new)
-                && (f64::from(padding[0]) + f64::from(padding[2]) > rect.h
-                    || f64::from(padding[1]) + f64::from(padding[3]) > rect.w)
-            {
-                emit(
-                    ValidationCode::PaddingExceedsBounds,
-                    "padding exceeds the measured box and leaves negative content space.",
-                );
-            }
-        }
-        if node
-            .box_model
-            .border
-            .as_ref()
-            .is_some_and(|border| !border.width.is_finite() || border.width < 0.0)
-        {
-            emit(
-                ValidationCode::InvalidBorderWidth,
-                "border width must be finite and nonnegative.",
-            );
-        }
-        for (name, invalid) in [
-            (
-                "foreground",
-                node.box_model
-                    .foreground
-                    .is_some_and(|v| v.iter().any(|x| !(0. ..=1.).contains(x))),
-            ),
-            (
-                "background",
-                node.box_model
-                    .background
-                    .as_ref()
-                    .is_some_and(|p| !p.valid()),
-            ),
-            (
-                "border",
-                node.box_model
-                    .border
-                    .as_ref()
-                    .is_some_and(|b| !b.paint.valid()),
-            ),
-        ] {
-            if invalid {
-                emit(
-                    ValidationCode::InvalidColor,
-                    &format!("{name} must describe a valid paint with finite unit RGBA channels."),
-                );
-            }
-        }
-        if node.visible
-            && node.hints.interactive
-            && node
-                .box_model
-                .border_box
-                .and_then(Rect::new)
-                .is_some_and(|rect| rect.w == 0.0 || rect.h == 0.0)
-        {
-            emit(
-                ValidationCode::EmptyHitArea,
-                "visible interactive component has zero measured width or height.",
-            );
-        }
-        if node.visible && node.hints.interactive {
-            let vis = visible_rect(node);
-            if vis.is_some() {
-                if !node.has_semantics {
-                    emit(
-                        ValidationCode::MissingSemanticRole,
-                        "visible interactive component reports no Semantics role; report ComponentDetails::semantics so tooling and tests can identify it.",
-                    );
-                }
-                if let Some(rect) = node.box_model.border_box.and_then(Rect::new)
-                    && rect.w > 0.0
-                    && rect.h > 0.0
-                    && (rect.w < MIN_HIT_TARGET || rect.h < MIN_HIT_TARGET)
-                {
-                    // Keep the message constant (marker bounds carry the size)
-                    // so dragging a resize does not log a new line per pixel.
-                    emit(
-                        ValidationCode::SmallHitArea,
-                        "visible interactive component has a hit area smaller than 12 logical pixels on at least one axis.",
-                    );
-                }
-            }
-        }
-        let bounds = node.box_model.border_box.and_then(Rect::new);
-        if node.visible
-            && bounds.is_some_and(|rect| rect.w == 0.0 || rect.h == 0.0)
-            && nodes
-                .values()
-                .any(|child| child.parent == Some(id) && visible_rect(child).is_some())
-        {
-            emit(
-                ValidationCode::CollapsedParent,
-                "has zero measured width or height but visible children; its layout must reserve their space.",
-            );
-        }
-        if node.hints.overlap == OverlapPolicy::Disallow
-            && let Some(parent) = node.parent.and_then(|parent| nodes.get(&parent))
-            && parent.window == node.window
-            && parent.visible
-            && let Some(outer) = parent.box_model.border_box.and_then(Rect::new)
-            && outer.w > 0.0
-            && outer.h > 0.0
-            && let Some(inner) = visible_rect(node)
-            && (inner.x < outer.x - GEOMETRY_TOLERANCE
-                || inner.y < outer.y - GEOMETRY_TOLERANCE
-                || inner.x + inner.w > outer.x + outer.w + GEOMETRY_TOLERANCE
-                || inner.y + inner.h > outer.y + outer.h + GEOMETRY_TOLERANCE)
-        {
-            emit(
-                ValidationCode::EscapesParent,
-                &format!(
-                    "visible bounds leave its parent {:?} without a clip; correct the parent's arrangement, clip its children, or allow an intentional overlay: report OverlapPolicy::Allow in the component's ComponentDetails::validation.",
-                    parent.key
-                ),
-            );
-        }
-        if let Some(collection) = node.collection
-            && collection.rows >= 100
-            && collection.allocated > 0.0
-            && collection.content <= collection.allocated + GEOMETRY_TOLERANCE
-        {
-            // Both in window coordinates, so a scaling ancestor cancels out.
-            let along = |rect: Rect| {
-                if collection.horizontal {
-                    rect.w
-                } else {
-                    rect.h
-                }
-            };
-            let shown = visible_rect(node).map_or(0.0, along);
-            let whole = node
-                .box_model
-                .border_box
-                .and_then(Rect::new)
-                .map_or(0.0, along);
-            if node.visible && whole > 0.0 && shown < whole / 2.0 {
-                let owner = node
-                    .parent
-                    .and_then(|parent| nodes.get(&parent))
-                    .map_or(String::new(), |parent| format!(" in {:?}", parent.key));
-                emit(
-                    ValidationCode::UnboundedCollection,
-                    &format!(
-                        "this collection{owner} was given its whole content extent ({:.0} px), so it mounts all {} rows and cannot scroll itself, while only {:.0}% of it is visible; give it a bounded extent (a SplitPane pane, Tab::fixed, RegionLayout::fixed, View::fixed or a grown child of a bounded Column, or of a bounded Row for a horizontal collection) instead of a scrolling ancestor; see VirtualList's bounded extent.",
-                        collection.allocated,
-                        collection.rows,
-                        100.0 * shown / whole
-                    ),
-                );
-            }
-        }
-        for binding in &node.hints.shortcuts {
-            if binding.action.trim().is_empty() {
-                emit(
-                    ValidationCode::InvalidShortcut,
-                    "shortcut action description must not be empty.",
-                );
-            }
-        }
-        if node.visible
-            && let Some(parent_id) = node.parent
-            && let Some(parent) = nodes.get(&parent_id)
-            && parent.hints.fixed_height
-            && parent.window == node.window
-            && parent.visible
-            && let Some(outer) = parent.box_model.border_box.and_then(Rect::new)
-            && outer.w > 0.0
-            && outer.h > 0.0
-            && let Some(inner) = node.box_model.border_box.and_then(Rect::new)
-        {
-            // The parent compresses or cuts its children to its height, so
-            // the child's own measurement tells what it needed.
-            let height = node
-                .measured_height
-                .filter(|height| height.is_finite())
-                .map_or(inner.h, |measured| inner.h.max(measured));
-            if inner.y + height > outer.y + outer.h + GEOMETRY_TOLERANCE
-                || inner.y < outer.y - GEOMETRY_TOLERANCE
-            {
-                issues.push(ValidationIssue {
-                    code: ValidationCode::ExceedsFixedHeight,
-                    components: vec![id, parent_id],
-                    message: format!(
-                        "Component {:?} (#{id}): measured {} px tall in {:?} (#{parent_id}), which gives its children a fixed {} px height, so it is compressed or cut off; give the parent more height, such as a taller Table row, or use smaller content",
-                        node.key,
-                        pixels(height),
-                        parent.key,
-                        pixels(outer.h),
-                    ),
-                });
-            }
-        }
-        // A parent declared a fixed slot for this component, as a fixed-extent
-        // list does for its rows, and measured it across the slot. Geometry
-        // checks need committed geometry in a measured window, which
-        // `validated_nodes` withholds otherwise.
-        if node.visible
-            && node.box_model.border_box.is_some()
-            && let Some((axis, slot)) = node.slot.filter(|(_, slot)| slot.is_finite())
-        {
-            let (measured, code, extent, advice) = match axis {
-                crate::Orientation::Vertical => (
-                    node.measured_height,
-                    ValidationCode::ExceedsFixedHeight,
-                    "tall",
-                    "give the rows more height, such as a larger list row extent",
-                ),
-                crate::Orientation::Horizontal => (
-                    node.measured_width,
-                    ValidationCode::ExceedsFixedWidth,
-                    "wide",
-                    "give the items more width, such as a larger list item extent",
-                ),
-            };
-            if let Some(measured) = measured.filter(|measured| measured.is_finite())
-                && measured > slot + GEOMETRY_TOLERANCE
-            {
-                let parent_id = node.parent;
-                let parent = parent_id
-                    .and_then(|parent| nodes.get(&parent).map(|node| (parent, node)))
-                    .map_or_else(
-                        || "its parent".to_owned(),
-                        |(parent, node)| format!("{:?} (#{parent})", node.key),
-                    );
-                issues.push(ValidationIssue {
-                    code,
-                    components: std::iter::once(id).chain(parent_id).collect(),
-                    message: format!(
-                        "Component {:?} (#{id}): measured {} px {extent} in a fixed {} px slot of {parent}, so it is cut off; {advice}, or use smaller content",
-                        node.key,
-                        pixels(measured),
-                        pixels(slot),
-                    ),
-                });
-            }
-        }
-    }
-    overlap_issues(nodes, &mut issues);
-    type Chord = (u64, KeyCode, bool, bool, bool, bool);
-    let mut chords: BTreeMap<Chord, Vec<(u64, &str, &str)>> = BTreeMap::new();
-    for (&id, node) in nodes.iter().filter(|(_, node)| node.visible) {
-        for binding in node.hints.shortcuts.iter().filter(|binding| {
-            binding.enabled && (binding.scope == ShortcutScope::Window || node.focused)
-        }) {
-            let Modifiers {
-                shift,
-                control,
-                alt,
-                super_key,
-            } = binding.modifiers;
-            let chord = (node.window, binding.key, shift, control, alt, super_key);
-            let previous = chords.entry(chord).or_default();
-            for &(other, key, action) in previous.iter() {
-                let components = if other == id {
-                    vec![id]
-                } else {
-                    vec![other, id]
-                };
-                issues.push(ValidationIssue { code: ValidationCode::ShortcutConflict, components,
-                    message: format!("Shortcut {:?} {:?} is active for both {action:?} on {key:?} (#{other}) and {:?} on {:?} (#{id}); change the binding or its active scope.", binding.key, binding.modifiers, binding.action, node.key) });
-            }
-            previous.push((id, &node.key, &binding.action));
-        }
-    }
-    issues
 }
 
 #[cfg(test)]

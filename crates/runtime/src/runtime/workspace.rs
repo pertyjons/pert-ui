@@ -1,19 +1,24 @@
 //! Capturing and restoring the workspace arrangement of a mounted tree.
 use super::*;
 use crate::{
-    IgnoredEntry, ViewState, Workspace, WorkspacePath, WorkspaceReport, WorkspaceSettings,
-    layout::Addressing,
+    IgnoredEntry, RestoreRejection, ViewState, Workspace, WorkspacePath, WorkspaceReport,
+    WorkspaceSettings, layout::Addressing, workspace::EntryOutcome,
 };
 
-/// The mounted addresses a capture or restore works with.
-#[derive(Default)]
-struct WorkspaceIndex {
-    /// Participants by their validated path, with the state their
-    /// classification read; each path is unique. Capture and restore use this
-    /// state instead of asking again, so a participant answers once per call.
-    participants: BTreeMap<WorkspacePath, (u64, ViewState)>,
-    /// Every addressed raw path, `true` when several components share it.
-    addressed: BTreeMap<Vec<String>, bool>,
+/// What is mounted at an address.
+enum Place {
+    /// One participant, with the state its classification read. Capture and
+    /// restore use this state instead of asking again, so a participant answers
+    /// once per call.
+    Participant {
+        path: WorkspacePath,
+        serial: u64,
+        state: ViewState,
+    },
+    /// One component without state of its own.
+    Other,
+    /// Several components, none of them a participant.
+    Shared,
 }
 
 impl Runtime {
@@ -68,22 +73,17 @@ impl Runtime {
     /// ```
     pub fn capture_workspace(&self) -> Result<Workspace, crate::WorkspaceError> {
         self.shared.readable()?;
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         let theme = self.theme();
         let settings = WorkspaceSettings::default()
             .with_zoom(Some(self.shared.zoom.get()))
             .with_theme_mode(Some(theme.mode()?))
             .with_density(Some(theme.density()?));
-        let mounted = self.workspace_index()?;
-        let entries: Vec<_> = mounted
-            .participants
-            .into_iter()
-            .map(|(path, (_, state))| (path, state))
-            .collect();
+        let entries = self.workspace_index()?.into_values();
+        let entries = entries.filter_map(|place| match place {
+            Place::Participant { path, state, .. } => Some((path, state)),
+            Place::Other | Place::Shared => None,
+        });
         Workspace::new(settings, entries)
     }
 
@@ -129,10 +129,9 @@ impl Runtime {
         workspace: &Workspace,
     ) -> Result<WorkspaceReport, crate::WorkspaceError> {
         self.shared.writable()?;
-        let mounted = self.workspace_index()?;
+        let mut mounted = self.workspace_index()?;
         for (path, _) in workspace.entries() {
-            let segments: Vec<_> = path.segments().map(str::to_owned).collect();
-            if mounted.addressed.get(&segments) == Some(&true) {
+            if matches!(mounted.get(path.as_slice()), Some(Place::Shared)) {
                 return Err(crate::WorkspaceError::DuplicatePath(path.to_string()));
             }
         }
@@ -150,33 +149,20 @@ impl Runtime {
         let mut report = WorkspaceReport::default();
         let mut pending = Vec::new();
         for (path, state) in workspace.entries() {
-            let segments: Vec<_> = path.segments().map(str::to_owned).collect();
-            if mounted.addressed.contains_key(&segments) {
-                let Some((serial, mounted_state)) = mounted.participants.get(path) else {
-                    report
-                        .ignored
-                        .push((path.clone(), IgnoredEntry::NotAParticipant));
-                    continue;
-                };
-                // Restoring under a drag would move what the pointer is over.
-                // Settings above were applied regardless, as documented.
-                if self.drag_active() {
-                    report
-                        .rejected
-                        .push((path.clone(), crate::RestoreRejection::Busy));
+            let outcome = match mounted.remove(path.as_slice()) {
+                None => {
+                    report.pending.push(path.clone());
+                    pending.push((path.clone(), state.clone()));
                     continue;
                 }
-                self.apply_workspace_entry(
-                    *serial,
-                    path,
-                    state,
-                    Ok(Some(mounted_state.clone())),
-                    &mut report,
-                );
-            } else {
-                report.pending.push(path.clone());
-                pending.push((path.clone(), state.clone()));
-            }
+                Some(Place::Participant {
+                    serial,
+                    state: mounted,
+                    ..
+                }) => self.offer_workspace_entry(serial, state, Ok(Some(mounted))),
+                Some(Place::Other | Place::Shared) => IgnoredEntry::NotAParticipant.into(),
+            };
+            report.note(path.clone(), outcome);
         }
         self.workspace_pending = pending;
         self.workspace_report = report.clone();
@@ -232,16 +218,15 @@ impl Runtime {
     /// Nearest fallback wrapper and the number of segments below it.
     fn collision_slot(&self, serial: u64) -> Option<(u64, usize)> {
         let mut below = 1;
-        let mut parent = self.entries.get(&serial)?.node.logical_parent_serial();
-        while let Some(id) = parent {
-            let entry = self.entries.get(&id)?;
-            if entry.collision_slot {
-                return Some((id, below));
+        for entry in self.owned_by(serial).skip(1) {
+            if entry.addressing
+                == (Addressing::Structural {
+                    collision_slot: true,
+                })
+            {
+                return Some((entry.node.serial, below));
             }
-            if matches!(entry.addressing, Addressing::Own | Addressing::Slot(_)) {
-                below += 1;
-            }
-            parent = entry.node.logical_parent_serial();
+            below += usize::from(entry.addressing.inherited_segment(&entry.key).is_some());
         }
         None
     }
@@ -254,30 +239,34 @@ impl Runtime {
     /// file path or a very long row key, does not make the workspace unusable.
     /// A collision is an error when a participant takes part in it; a collision
     /// among nonparticipants only matters to a document entry addressing it.
-    fn workspace_index(&self) -> Result<WorkspaceIndex, crate::WorkspaceError> {
-        let mounted = self.workspace_addresses();
-        let mut index = WorkspaceIndex::default();
-        for (segments, serials) in mounted {
+    fn workspace_index(&self) -> Result<BTreeMap<Vec<String>, Place>, crate::WorkspaceError> {
+        let mut index = BTreeMap::new();
+        for (segments, serials) in self.workspace_addresses() {
+            let shared = serials.len() > 1;
             let mut participant = None;
-            let mut participants = 0;
-            for serial in &serials {
-                match self.read_workspace_state(*serial) {
-                    Ok(Some(state)) => {
-                        participants += 1;
-                        participant.get_or_insert((*serial, state));
-                    }
+            for serial in serials {
+                match self.read_workspace_state(serial) {
+                    Ok(Some(state)) => participant = Some((serial, state)),
                     Ok(None) => {}
                     Err(source) => return Err(participant_error(&display(&segments), source)),
                 }
             }
-            if let Some(participant) = participant {
-                let path = WorkspacePath::new(segments.iter().map(String::as_str))?;
-                if serials.len() > 1 || participants > 1 {
-                    return Err(crate::WorkspaceError::DuplicatePath(path.to_string()));
+            let place = match participant {
+                None if shared => Place::Shared,
+                None => Place::Other,
+                Some((serial, state)) => {
+                    let path = WorkspacePath::new(segments.clone())?;
+                    if shared {
+                        return Err(crate::WorkspaceError::DuplicatePath(path.to_string()));
+                    }
+                    Place::Participant {
+                        path,
+                        serial,
+                        state,
+                    }
                 }
-                index.participants.insert(path, participant);
-            }
-            index.addressed.insert(segments, serials.len() > 1);
+            };
+            index.insert(segments, place);
         }
         Ok(index)
     }
@@ -292,11 +281,7 @@ impl Runtime {
         let Some(entry) = self.entries.get(&serial) else {
             return Ok(None);
         };
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         entry
             .component
             .workspace_state_with_children(&self.child_snapshot(serial))
@@ -308,76 +293,55 @@ impl Runtime {
         if self.in_drag_preview(serial) {
             return None;
         }
-        let entry = self.entries.get(&serial)?;
-        let mut segments = vec![match &entry.addressing {
-            Addressing::Own => entry.key.clone(),
-            Addressing::Slot(name) | Addressing::Part(name) => name.clone(),
-            Addressing::Structural => return None,
-        }];
-        let mut current = entry.node.logical_parent_serial();
-        while let Some(serial) = current {
-            let entry = self.entries.get(&serial)?;
+        let mut path = self.owned_by(serial);
+        let entry = path.next()?;
+        let mut segments = vec![entry.addressing.segment(&entry.key)?.to_owned()];
+        for entry in path {
             // Preview descendants mount before the drag session is registered.
             // Their transient ancestor is already known at that point.
             let component: &dyn std::any::Any = &*entry.component;
             if component.is::<super::drag::PreviewRoot>() {
                 return None;
             }
-            match &entry.addressing {
-                Addressing::Own => segments.push(entry.key.clone()),
-                Addressing::Slot(name) => segments.push(name.clone()),
-                Addressing::Part(_) | Addressing::Structural => {}
-            }
-            current = entry.node.logical_parent_serial();
+            segments.extend(
+                entry
+                    .addressing
+                    .inherited_segment(&entry.key)
+                    .map(str::to_owned),
+            );
         }
         segments.reverse();
         Some(segments)
     }
 
-    /// Offers one entry to the component mounted at its path, given the state
-    /// that component reported when it was classified.
-    fn apply_workspace_entry(
+    /// Offers one entry's `state` to the component mounted at its path, given
+    /// the state that component reported when it was classified.
+    fn offer_workspace_entry(
         &mut self,
         serial: u64,
-        path: &WorkspacePath,
         state: &ViewState,
         mounted: Result<Option<ViewState>, crate::WorkspaceError>,
-        report: &mut WorkspaceReport,
-    ) {
-        if !self.entries.contains_key(&serial) {
-            report
-                .ignored
-                .push((path.clone(), IgnoredEntry::NotAParticipant));
-            return;
-        }
+    ) -> EntryOutcome {
         let mounted = match mounted {
             Ok(Some(mounted)) => mounted,
-            Ok(None) => {
-                report
-                    .ignored
-                    .push((path.clone(), IgnoredEntry::NotAParticipant));
-                return;
-            }
-            Err(error) => {
-                report
-                    .rejected
-                    .push((path.clone(), crate::RestoreRejection::State(error)));
-                return;
-            }
+            Ok(None) => return IgnoredEntry::NotAParticipant.into(),
+            Err(error) => return RestoreRejection::State(error).into(),
         };
+        // Restoring under a drag would move what the pointer is over. So a view
+        // that mounts during one, such as lazily built tab content, has its entry
+        // reported busy rather than applied.
+        if self.drag_active() {
+            return RestoreRejection::Busy.into();
+        }
         if mounted.kind() != state.kind() {
-            report.ignored.push((
-                path.clone(),
-                IgnoredEntry::KindMismatch {
-                    found: state.kind().to_owned(),
-                    mounted: mounted.kind().to_owned(),
-                },
-            ));
-            return;
+            return EntryOutcome::from(IgnoredEntry::KindMismatch {
+                found: state.kind().to_owned(),
+                mounted: mounted.kind().to_owned(),
+            });
         }
         let children = self.child_snapshot(serial);
         let Some(entry) = self.entries.get_mut(&serial) else {
-            return;
+            return IgnoredEntry::NotAParticipant.into();
         };
         match entry
             .component
@@ -385,9 +349,9 @@ impl Runtime {
         {
             Ok(invalidation) => {
                 entry.node.clone().invalidate(invalidation);
-                report.applied.push(path.clone());
+                EntryOutcome::Applied
             }
-            Err(rejection) => report.rejected.push((path.clone(), rejection)),
+            Err(rejection) => rejection.into(),
         }
     }
 
@@ -402,35 +366,19 @@ impl Runtime {
         let pending = std::mem::take(&mut self.workspace_pending);
         let mut report = std::mem::take(&mut self.workspace_report);
         for (path, state) in pending {
-            let segments: Vec<_> = path.segments().map(str::to_owned).collect();
-            match mounted.get(&segments).map(Vec::as_slice) {
+            let outcome = match mounted.get(path.as_slice()).map(Vec::as_slice) {
+                None => {
+                    self.workspace_pending.push((path, state));
+                    continue;
+                }
                 Some([serial]) => {
-                    report.pending.retain(|pending| *pending != path);
-                    // A failure is reported by `apply_workspace_entry` below.
-                    let mounted_state = self.read_workspace_state(*serial);
-                    let participant = matches!(mounted_state, Ok(Some(_)));
-                    // As in `restore_workspace`: applying under a drag would
-                    // move what the pointer is over, so a view that mounts
-                    // during one, such as lazily built tab content, has its
-                    // entry reported busy rather than applied.
-                    if participant && self.drag_active() {
-                        report.rejected.push((path, crate::RestoreRejection::Busy));
-                    } else {
-                        self.apply_workspace_entry(
-                            *serial,
-                            &path,
-                            &state,
-                            mounted_state,
-                            &mut report,
-                        );
-                    }
+                    let mounted = self.read_workspace_state(*serial);
+                    self.offer_workspace_entry(*serial, &state, mounted)
                 }
-                Some(_) => {
-                    report.pending.retain(|pending| *pending != path);
-                    report.ignored.push((path, IgnoredEntry::AmbiguousPath));
-                }
-                None => self.workspace_pending.push((path, state)),
-            }
+                Some(_) => IgnoredEntry::AmbiguousPath.into(),
+            };
+            report.pending.retain(|pending| *pending != path);
+            report.note(path, outcome);
         }
         self.workspace_report = report;
     }

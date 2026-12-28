@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// Physical key identity independent of generated text or keyboard layout.
 ///
@@ -201,6 +201,21 @@ impl KeyCode {
             Self::ControlLeft
         }
     }
+
+    /// Whether the key is held for what other keys then do.
+    pub(crate) const fn is_modifier(self) -> bool {
+        matches!(
+            self,
+            Self::ShiftLeft
+                | Self::ShiftRight
+                | Self::ControlLeft
+                | Self::ControlRight
+                | Self::AltLeft
+                | Self::AltRight
+                | Self::SuperLeft
+                | Self::SuperRight
+        )
+    }
 }
 
 /// Physical transition reported by a platform adapter.
@@ -296,6 +311,10 @@ pub struct KeyEvent {
 }
 
 impl KeyEvent {
+    /// Whether this is the first transition of a press of `code`.
+    pub(crate) fn presses(self, code: KeyCode) -> bool {
+        self.code == code && self.transition == KeyTransition::Pressed
+    }
     /// Whether this key is the keyboard request for a context menu: the
     /// [`KeyCode::ContextMenu`] key, or F10 while Shift is held.
     ///
@@ -425,11 +444,16 @@ impl Modifiers {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct KeyboardState {
     native_modifiers: Option<Modifiers>,
-    pressed: BTreeSet<KeyCode>,
-    control_keys: BTreeMap<KeyCode, KeyCode>,
-    /// The modifiers held when each held key was pressed.
-    press_modifiers: BTreeMap<KeyCode, Modifiers>,
+    held: BTreeMap<KeyCode, Held>,
     last_control_key: Option<(KeyEvent, KeyCode)>,
+}
+
+/// What was so when a held key was pressed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Held {
+    /// The named control action it had.
+    control: KeyCode,
+    modifiers: Modifiers,
 }
 
 impl KeyboardState {
@@ -473,19 +497,19 @@ impl KeyboardState {
         self.last_control_key
             .filter(|(last, _)| *last == event)
             .map(|(_, key)| key)
-            .or_else(|| self.control_keys.get(&event.code).copied())
+            .or_else(|| Some(self.held.get(&event.code)?.control))
             .unwrap_or(event.code)
     }
 
     /// Returns whether this physical key is currently held.
     #[must_use]
     pub fn is_pressed(&self, key: KeyCode) -> bool {
-        self.pressed.contains(&key)
+        self.held.contains_key(&key)
     }
 
     /// Iterates all held keys in deterministic key-code order, not press order.
     pub fn pressed(&self) -> impl Iterator<Item = KeyCode> + '_ {
-        self.pressed.iter().copied()
+        self.held.keys().copied()
     }
 
     /// Returns left/right-combined modifiers.
@@ -499,7 +523,16 @@ impl KeyboardState {
     /// [`Self::pressed`].
     #[must_use]
     pub fn modifiers(&self) -> Modifiers {
-        self.current_modifiers()
+        if let Some(modifiers) = self.native_modifiers {
+            return modifiers;
+        }
+        let held = |left, right| self.is_pressed(left) || self.is_pressed(right);
+        Modifiers {
+            shift: held(KeyCode::ShiftLeft, KeyCode::ShiftRight),
+            control: held(KeyCode::ControlLeft, KeyCode::ControlRight),
+            alt: held(KeyCode::AltLeft, KeyCode::AltRight),
+            super_key: held(KeyCode::SuperLeft, KeyCode::SuperRight),
+        }
     }
 
     /// The modifiers that decide whether `event` is a chord a component
@@ -524,27 +557,11 @@ impl KeyboardState {
     /// ```
     #[must_use]
     pub fn chord_modifiers(&self, event: KeyEvent) -> Modifiers {
-        match event.transition {
-            KeyTransition::Repeated => self
-                .press_modifiers
-                .get(&event.code)
-                .copied()
-                .unwrap_or_else(|| self.modifiers()),
-            _ => self.modifiers(),
-        }
-    }
-
-    fn current_modifiers(&self) -> Modifiers {
-        if let Some(modifiers) = self.native_modifiers {
-            return modifiers;
-        }
-        let held = |left, right| self.is_pressed(left) || self.is_pressed(right);
-        Modifiers {
-            shift: held(KeyCode::ShiftLeft, KeyCode::ShiftRight),
-            control: held(KeyCode::ControlLeft, KeyCode::ControlRight),
-            alt: held(KeyCode::AltLeft, KeyCode::AltRight),
-            super_key: held(KeyCode::SuperLeft, KeyCode::SuperRight),
-        }
+        let pressed_with = match event.transition {
+            KeyTransition::Repeated => self.held.get(&event.code).map(|held| held.modifiers),
+            _ => None,
+        };
+        pressed_with.unwrap_or_else(|| self.modifiers())
     }
 
     pub(crate) fn apply(&mut self, code: KeyCode, action: KeyAction) -> KeyEvent {
@@ -557,33 +574,30 @@ impl KeyboardState {
         action: KeyAction,
         named: KeyCode,
     ) -> KeyEvent {
-        let meaning = self.control_keys.get(&code).copied().unwrap_or_else(|| {
-            if action == KeyAction::Press {
-                named
-            } else {
-                code
-            }
-        });
-        let transition = match action {
+        let held = self.held.get(&code).map(|held| held.control);
+        let (transition, control) = match (action, held) {
             // An orphan repeat is reported but never establishes a press.
-            KeyAction::Repeat => KeyTransition::Repeated,
-            KeyAction::Press if self.pressed.insert(code) => {
-                if matches!(code, KeyCode::Native(_)) || named != code {
-                    self.control_keys.insert(code, named);
-                }
-                self.press_modifiers.insert(code, self.modifiers());
-                KeyTransition::Pressed
-            }
-            KeyAction::Press => KeyTransition::Repeated,
-            KeyAction::Release if self.pressed.remove(&code) => {
-                self.control_keys.remove(&code);
-                self.press_modifiers.remove(&code);
-                KeyTransition::Released
-            }
-            KeyAction::Release => KeyTransition::UnmatchedRelease,
+            (KeyAction::Repeat, held) => (KeyTransition::Repeated, held.unwrap_or(code)),
+            (KeyAction::Press, Some(control)) => (KeyTransition::Repeated, control),
+            (KeyAction::Press, None) => (KeyTransition::Pressed, named),
+            (KeyAction::Release, Some(control)) => (KeyTransition::Released, control),
+            (KeyAction::Release, None) => (KeyTransition::UnmatchedRelease, code),
         };
+        match transition {
+            KeyTransition::Pressed => {
+                let modifiers = Modifiers::default();
+                self.held.insert(code, Held { control, modifiers });
+                // A modifier counts itself among those held.
+                let modifiers = self.modifiers();
+                self.held.insert(code, Held { control, modifiers });
+            }
+            KeyTransition::Released => {
+                self.held.remove(&code);
+            }
+            KeyTransition::Repeated | KeyTransition::UnmatchedRelease => {}
+        }
         let event = KeyEvent { code, transition };
-        self.last_control_key = Some((event, meaning));
+        self.last_control_key = Some((event, control));
         event
     }
 
@@ -592,9 +606,7 @@ impl KeyboardState {
     }
     pub(crate) fn clear(&mut self) {
         self.native_modifiers = None;
-        self.pressed.clear();
-        self.control_keys.clear();
-        self.press_modifiers.clear();
+        self.held.clear();
         self.last_control_key = None;
     }
 }

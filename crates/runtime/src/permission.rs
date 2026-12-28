@@ -163,16 +163,9 @@ impl Permission {
     }
     /// Reads the current value without subscribing, refusing a bound
     /// condition from another runtime than `shared`.
-    pub(crate) fn get_in(
-        &self,
-        shared: &std::rc::Rc<crate::runtime::Shared>,
-    ) -> Result<bool, RuntimeError> {
-        if self
-            .bound
-            .iter()
-            .any(|signal| !std::rc::Rc::ptr_eq(signal.shared(), shared))
-        {
-            return Err(RuntimeError::ForeignRuntime);
+    pub(crate) fn get_in(&self, shared: &crate::runtime::Shared) -> Result<bool, RuntimeError> {
+        for signal in &self.bound {
+            shared.check_same(signal.shared())?;
         }
         self.get()
     }

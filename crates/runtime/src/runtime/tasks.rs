@@ -1,5 +1,5 @@
 //! Bounded application operations applied outside component callbacks.
-use super::*;
+use super::{native_windows::NativeWindowId, *};
 
 /// Result of an operation queued with [`EventContext::defer`],
 /// [`EventContext::defer_while_shown`] or [`Runtime::defer`].
@@ -54,35 +54,24 @@ pub enum TaskStatus {
 /// assert!(saved.get()?);
 /// # Ok::<(), pert_ui::RuntimeError>(())
 /// ```
-#[derive(Clone)]
-pub struct TaskReceipt(ReceiptStatus<TaskStatus>);
+#[derive(Clone, Eq, PartialEq)]
+pub struct TaskReceipt {
+    status: ReceiptStatus<TaskStatus>,
+}
+crate::signal::show_status!(TaskReceipt);
 impl TaskReceipt {
     /// Current admission/delivery outcome, including cancellation after teardown.
     /// Reading creates no subscription or timer.
     #[must_use]
     pub fn status(&self) -> TaskStatus {
-        self.0.get()
+        self.status.get()
     }
     /// The same status as a binding, so a component that reads it during
     /// update is invalidated when the operation finishes. Like every binding it
     /// reads `Err(RuntimeError::Closed)` after runtime shutdown; use
     /// [`Self::status`] then.
     pub fn status_binding(&self) -> ReadSignal<TaskStatus> {
-        self.0.binding()
-    }
-}
-impl PartialEq for TaskReceipt {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same(&other.0)
-    }
-}
-impl Eq for TaskReceipt {}
-/// Shows the current status, as [`TaskReceipt::status`] reads it.
-impl std::fmt::Debug for TaskReceipt {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TaskReceipt")
-            .field("status", &self.status())
-            .finish()
+        self.status.binding()
     }
 }
 
@@ -113,38 +102,27 @@ impl std::fmt::Debug for TaskReceipt {
 ///     Ok(())
 /// }
 /// ```
-#[derive(Clone)]
+#[derive(Clone, Eq, PartialEq)]
 #[must_use = "the receipt is the only report of a `Cancelled` operation, including the \
               cancellation by hiding or removing its component; failures also propagate \
               from flush"]
-pub struct ShownTaskReceipt(ReceiptStatus<TaskStatus>);
+pub struct ShownTaskReceipt {
+    status: ReceiptStatus<TaskStatus>,
+}
+crate::signal::show_status!(ShownTaskReceipt);
 impl ShownTaskReceipt {
     /// Current admission/delivery outcome, including cancellation by hiding,
     /// removal or teardown. Reading creates no subscription or timer.
     #[must_use]
     pub fn status(&self) -> TaskStatus {
-        self.0.get()
+        self.status.get()
     }
     /// The same status as a binding, so a component that reads it during
     /// update is invalidated when the operation finishes or is cancelled. Like
     /// every binding it reads `Err(RuntimeError::Closed)` after runtime
     /// shutdown; use [`Self::status`] then.
     pub fn status_binding(&self) -> ReadSignal<TaskStatus> {
-        self.0.binding()
-    }
-}
-impl PartialEq for ShownTaskReceipt {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same(&other.0)
-    }
-}
-impl Eq for ShownTaskReceipt {}
-/// Shows the current status, as [`ShownTaskReceipt::status`] reads it.
-impl std::fmt::Debug for ShownTaskReceipt {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ShownTaskReceipt")
-            .field("status", &self.status())
-            .finish()
+        self.status.binding()
     }
 }
 
@@ -333,7 +311,7 @@ impl EventContext {
             },
             Box::new(action),
         )
-        .map(TaskReceipt)
+        .map(|status| TaskReceipt { status })
     }
 
     /// Queues an operation on this component's behalf, cancelled when the
@@ -414,7 +392,7 @@ impl EventContext {
             Owner::Shown(Rc::downgrade(&self.node)),
             Box::new(action),
         )
-        .map(ShownTaskReceipt)
+        .map(|status| ShownTaskReceipt { status })
     }
 
     /// Starts `work` on a background thread from a callback and hands its
@@ -540,28 +518,17 @@ impl Runtime {
         &self,
         action: impl FnOnce(&mut Self) -> Result<(), RuntimeError> + 'static,
     ) -> Result<TaskReceipt, RuntimeError> {
-        enqueue(&self.shared, Owner::Application, Box::new(action)).map(TaskReceipt)
+        enqueue(&self.shared, Owner::Application, Box::new(action))
+            .map(|status| TaskReceipt { status })
     }
 
     pub(super) fn dispatch_tasks(&mut self) -> Result<(), RuntimeError> {
         // A flush nested inside a task does not deliver further tasks: the
         // outer loop delivers those queued before it started, and tasks queued
         // during delivery wait for the next flush, as `defer` documents.
-        if self.shared.task_dispatching.replace(true) {
+        let Some(_running) = self.shared.begin(|shared| &shared.task_dispatching) else {
             return Ok(());
-        }
-        // Cleared on return and on unwind from a panicking task alike.
-        struct Delivering(Rc<super::Shared>);
-        impl Drop for Delivering {
-            fn drop(&mut self) {
-                self.0.task_dispatching.set(false);
-            }
-        }
-        let _delivering = Delivering(self.shared.clone());
-        self.dispatch_tasks_inner()
-    }
-
-    fn dispatch_tasks_inner(&mut self) -> Result<(), RuntimeError> {
+        };
         let count = self.shared.tasks.borrow().len();
         for _ in 0..count {
             let task = self.shared.tasks.borrow_mut().pop_front();
@@ -576,34 +543,21 @@ impl Runtime {
                     .or_else(|| origin.upgrade())
                     // Routing never cancels or fails: a closed window is
                     // skipped, not selected.
-                    .filter(|w| w.mounted.get())
-                    .map(native_windows::NativeWindowId),
+                    .filter(|w| w.mounted.get()),
                 Owner::Shown(owner) => {
-                    let Some(node) = owner
-                        .upgrade()
-                        .filter(|n| n.mounted.get() && n.visible.get())
-                    else {
+                    let shown = |n: &Rc<Node>| n.mounted.get() && n.visible.get();
+                    let Some(node) = owner.upgrade().filter(shown) else {
                         continue;
                     };
-                    Some(native_windows::NativeWindowId(node.window()))
+                    Some(node.window())
                 }
                 Owner::Application => None,
             };
-            let previous = self.current_window();
-            if let Some(window) = window {
-                self.select_window(&window)?;
-            }
-            let result = match task.action.take() {
-                Some(action) => {
-                    let _errors = super::notify::InputErrorGuard::new(&self.shared);
-                    action(self)
-                }
-                None => Ok(()),
+            let window = window.map_or_else(|| self.current_window(), NativeWindowId);
+            let Some(action) = task.action.take() else {
+                continue;
             };
-            // An operation may retire its originating window.
-            if previous.0.mounted.get() {
-                self.select_window(&previous)?;
-            }
+            let result = self.in_window(&window, |ui| ui.call_application(action));
             let status = match &result {
                 Ok(()) => TaskStatus::Succeeded,
                 Err(e) => TaskStatus::Failed(e.clone()),

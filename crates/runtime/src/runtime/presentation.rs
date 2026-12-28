@@ -39,7 +39,7 @@ impl PresentationRate {
     /// Returns [`RuntimeError::InvalidPresentationRate`] for a non-finite rate
     /// or one outside [`Self::MIN`]`..=`[`Self::MAX`].
     pub fn new(hertz: f64) -> Result<Self, RuntimeError> {
-        if !hertz.is_finite() || !(Self::MIN.0..=Self::MAX.0).contains(&hertz) {
+        if !(Self::MIN.0..=Self::MAX.0).contains(&hertz) {
             return Err(RuntimeError::InvalidPresentationRate);
         }
         Ok(Self(hertz))
@@ -79,15 +79,7 @@ impl Runtime {
             .shared
             .presentation_interval
             .set(rate.map_or(PRESENTATION_INTERVAL, PresentationRate::interval));
-        let nodes: Vec<_> = self
-            .window
-            .shared
-            .deadlines
-            .borrow()
-            .values()
-            .filter_map(Weak::upgrade)
-            .collect();
-        for node in nodes {
+        for node in self.window.shared.deadlines.nodes() {
             if node.animated.get() {
                 node.stop_deadline();
                 node.invalidate(Invalidation::Paint);

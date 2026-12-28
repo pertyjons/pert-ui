@@ -1,5 +1,5 @@
 //! Public headless runtime, subscriptions, input and edit-lifecycle contracts.
-use pert_ui_runtime::testing::HostIntegration;
+use pert_ui_runtime::testing::{Driver, HostIntegration};
 use pert_ui_runtime::{
     BindingError, EditError, EditOutcome, InputOutcome, RuntimeError, component::*, parameter::*,
     prelude::*,
@@ -93,6 +93,35 @@ impl Component for Conditional {
         self.seen.borrow_mut().push(value);
         Ok(())
     }
+}
+
+/// The value an equal write rejects drops with nothing borrowed, so its drop
+/// may read the signal it was meant for.
+#[test]
+fn a_rejected_equal_value_may_read_the_signal_when_it_drops() -> TestResult {
+    #[derive(Clone)]
+    struct Value(Option<Rc<Cell<bool>>>, Rc<RefCell<Option<Signal<Value>>>>);
+    impl PartialEq for Value {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+    impl Drop for Value {
+        fn drop(&mut self) {
+            if let (Some(readable), Some(signal)) = (&self.0, &*self.1.borrow()) {
+                readable.set(signal.get().is_ok());
+            }
+        }
+    }
+    let ui = crate::noto_runtime();
+    let slot = Rc::new(RefCell::new(None));
+    let signal = ui.signal(Value(None, slot.clone()));
+    *slot.borrow_mut() = Some(signal.clone());
+    let readable = Rc::new(Cell::new(false));
+    signal.set(Value(Some(readable.clone()), slot.clone()))?;
+    assert!(readable.get());
+    slot.borrow_mut().take();
+    Ok(())
 }
 
 #[test]
@@ -987,5 +1016,204 @@ fn a_same_scale_resize_reaches_only_the_readers_of_the_window_extent() -> TestRe
     for (b, a) in before.iter().zip(&after) {
         assert_eq!((a.0 - b.0, a.1 - b.1, a.2 - b.2), (1, 1, 1));
     }
+    Ok(())
+}
+
+/// Reads nothing and refuses every composition.
+struct NoPreedit;
+impl Component for NoPreedit {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn text_preedit(&mut self, _: &mut EventContext, _: &TextPreedit) -> Result<(), RuntimeError> {
+        Err(RuntimeError::Hidden)
+    }
+}
+
+#[test]
+fn a_refused_preedit_schedules_nothing() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let editor = ui.mount_tree(Element::new("editor", NoPreedit))?;
+    ui.focus(&editor)?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(ui.next_deadline(), None);
+    assert_eq!(
+        ui.text_preedit(&TextPreedit::new("x", None)?),
+        Err(RuntimeError::Hidden)
+    );
+    assert_eq!(ui.next_deadline(), None);
+    Ok(())
+}
+
+#[test]
+fn formatting_a_receipt_leaves_it_free_to_finish() -> TestResult {
+    use std::fmt::Write as _;
+    /// Finishes the receipt while its status is written.
+    struct Finishing(ListRevealReceipt, String);
+    impl std::fmt::Write for Finishing {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            if text == "Pending" {
+                self.0.finish(ListRevealStatus::NotFound);
+            }
+            self.1.push_str(text);
+            Ok(())
+        }
+    }
+    let ui = crate::noto_runtime();
+    let receipt = ListRevealReceipt::new_for(&ui.signal(0));
+    let mut out = Finishing(receipt.clone(), String::new());
+    write!(out, "{receipt:?}")?;
+    assert_eq!(out.1, "ListRevealReceipt { status: Pending }");
+    assert_eq!(receipt.status(), ListRevealStatus::NotFound);
+    Ok(())
+}
+
+/// Answers whether it takes focus by its last update, and publishes that it was asked.
+struct PublishingFocus {
+    source: ReadSignal<bool>,
+    open: bool,
+    asked: Signal<u32>,
+    refused: Rc<Cell<bool>>,
+}
+impl Component for PublishingFocus {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.open = cx.read(&self.source)?;
+        Ok(())
+    }
+    fn focusable(&self) -> bool {
+        let written = self.asked.update(|count| *count += 1);
+        if matches!(written, Err(RuntimeError::WriteDuringUpdate)) {
+            self.refused.set(true);
+        }
+        self.open
+    }
+}
+
+#[test]
+fn a_component_that_stops_taking_focus_is_asked_after_its_update() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let open = ui.signal(true);
+    let refused = Rc::new(Cell::new(false));
+    let field = ui.mount_tree(Element::new(
+        "field",
+        PublishingFocus {
+            source: open.read_only(),
+            open: true,
+            asked: ui.signal(0),
+            refused: refused.clone(),
+        },
+    ))?;
+    ui.focus(&field)?;
+    ui.flush(Duration::ZERO)?;
+    refused.set(false);
+    open.set(false)?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(ui.focused(), None);
+    assert!(!refused.get());
+    Ok(())
+}
+
+/// A dialog in a scaled view, with a clip that overflows in the window.
+struct Overclipped(Vec<Element>);
+impl Component for Overclipped {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.0)
+    }
+    fn child_surface(&self, _: &str) -> Option<SurfaceKind> {
+        Some(SurfaceKind::Dialog)
+    }
+    fn child_transform(&self) -> ViewTransform {
+        ViewTransform::new(ViewScale::new(2.0).unwrap_or_default(), Point::default())
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+        let clip = Rect::new(0.0, 0.0, f32::MAX, 10.0)?;
+        cx.place_clipped(0, Rect::new(0.0, 0.0, 10.0, 10.0)?, clip)
+    }
+}
+
+#[test]
+fn a_surface_is_refused_a_clip_that_overflows() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let value = ui.signal(0);
+    let dialog = Element::new("dialog", probe(&value, false).0);
+    ui.mount_tree(Element::new("owner", Overclipped(vec![dialog])))?;
+    assert_eq!(
+        ui.flush(Duration::ZERO),
+        Err(pert_ui_runtime::GeometryError::NonFinite.into())
+    );
+    Ok(())
+}
+
+#[test]
+fn a_mailbox_handler_may_shut_the_runtime_down() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let delivered = Rc::new(Cell::new(0));
+    let count = delivered.clone();
+    let mailbox = ui.mailbox(pert_ui_core::Capacity::new(2)?, move |ui, ()| {
+        count.set(count.get() + 1);
+        ui.shutdown();
+        Ok(())
+    })?;
+    mailbox.sender().send(())?;
+    mailbox.sender().send(())?;
+    ui.service_application(Duration::ZERO)?;
+    assert_eq!(delivered.get(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_drag_keeps_the_window_a_callback_selected() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
+    let value = ui.signal(0);
+    ui.mount_tree(Element::new("main", probe(&value, false).0))?;
+    let view = ui.mount_tree(Element::new("view", probe(&value, false).0))?;
+    ui.flush(Duration::ZERO)?;
+    let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Second")?)?;
+    let second = ui.commit_detach(prepared)?;
+    let main = ui.primary_window();
+    ui.select_window(&main)?;
+    let chosen = second.clone();
+    let asked = Rc::new(Cell::new(true));
+    let ask = asked.clone();
+    let _interval = ui.start_interval(Duration::from_millis(1), move |ui| {
+        if ask.replace(false) {
+            ui.select_window(&chosen)?;
+        }
+        Ok(())
+    })?;
+    asked.set(false);
+    let mut driver = Driver::new(&mut ui);
+    let mut drag = driver.begin_drag(Point::new(5.0, 5.0)?)?;
+    asked.set(true);
+    drag.move_to(Point::new(9.0, 9.0)?)?;
+    assert!(!asked.get(), "the interval ran during the move");
+    assert_eq!(drag.runtime_mut().current_window(), second);
+    drag.release()?;
+    Ok(())
+}
+
+#[test]
+fn an_application_provider_may_install_its_successor() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let service = Rc::new(ui.inspection_service(pert_ui_core::Capacity::new(4)?)?);
+    let owner = Rc::downgrade(&service);
+    service.set_application(move || {
+        if let Some(service) = owner.upgrade() {
+            service.set_application(|| [("state".into(), InspectValue::Bool(true))].into());
+        }
+        Default::default()
+    });
+    let client = service.client();
+    let (first, second) = (client.snapshot()?, client.snapshot()?);
+    ui.flush(Duration::ZERO)?;
+    assert!(first.try_reply()?.value.application.is_empty());
+    assert_eq!(second.try_reply()?.value.application.len(), 1);
     Ok(())
 }

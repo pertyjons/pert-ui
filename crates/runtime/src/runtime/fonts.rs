@@ -1,55 +1,8 @@
 //! UI-local font mutation and layout/paint dependency notifications.
-use super::*;
+use super::{reads::Reads, *};
+use crate::text::{FONT_ROLES, UNFINISHED_SEARCH};
 use crate::{FontData, FontFamilyId, FontId, FontRole, Icon, IconGlyph, TextError};
 
-#[derive(Default)]
-pub(super) struct FontSubscribers(pub BTreeMap<u64, Weak<Node>>);
-impl FontSubscribers {
-    pub(super) fn track(&mut self, node: &Rc<Node>) {
-        self.0.insert(node.serial, Rc::downgrade(node));
-    }
-    /// Whether the last preparation of a visible component read any of `mask`.
-    /// A hidden one is prepared again when it is shown.
-    fn any_visible(&self, mask: u64) -> bool {
-        self.0.values().filter_map(Weak::upgrade).any(|node| {
-            node.visible.get()
-                && (node.font_layout.iter().any(|r| r.get() & mask != 0)
-                    || node.font_paint.get() & mask != 0)
-        })
-    }
-    fn notify(&mut self, changed: u64) {
-        if changed == 0 {
-            return;
-        }
-        // Every subscriber's reads are judged before any is invalidated: a
-        // layout invalidation clears the measurement reads of the node and its
-        // ancestors, which would otherwise hide an ancestor's own reads.
-        let mut invalidated = Vec::new();
-        self.0.retain(|_, weak| {
-            let Some(node) = weak.upgrade() else {
-                return false;
-            };
-            if node.font_layout.iter().any(|r| r.get() & changed != 0) {
-                invalidated.push((node, Invalidation::Layout));
-            } else if node.font_paint.get() & changed != 0 {
-                invalidated.push((node, Invalidation::Paint));
-            }
-            true
-        });
-        for (node, kind) in invalidated {
-            // A new default font ends the gestures on what it moves. A search
-            // that goes on seldom changes anything, and moves no more than any
-            // other new content.
-            if kind == Invalidation::Layout
-                && node.visible.get()
-                && changed != crate::text::UNFINISHED_SEARCH
-            {
-                node.window().theme_geometry_change.set(true);
-            }
-            node.invalidate(kind);
-        }
-    }
-}
 /// How long the missing-glyph boxes of an unfinished font search stand before
 /// it goes on. Every turn reads font files on the UI thread, so a long search
 /// leaves the application time in between.
@@ -58,7 +11,34 @@ const FONT_SEARCH_PACE: Duration = Duration::from_millis(50);
 /// of searches ends. A component whose layout was invalidated does not count
 /// until it is measured, so a shorter pause does not mean that nobody waits.
 const FONT_SEARCH_REST: Duration = Duration::from_secs(1);
+fn fonts_affected(reads: &Reads, changed: u64) -> Option<Invalidation> {
+    reads.affected(|layout| &layout.fonts, |paint| &paint.fonts, changed)
+}
+/// The runtime behind a weak handle, for a read or for a change.
+fn readable(shared: &Weak<Shared>) -> Result<Rc<Shared>, RuntimeError> {
+    let shared = shared.upgrade().ok_or(RuntimeError::Closed)?;
+    shared.readable()?;
+    Ok(shared)
+}
+fn writable(shared: &Weak<Shared>) -> Result<Rc<Shared>, RuntimeError> {
+    let shared = shared.upgrade().ok_or(RuntimeError::Closed)?;
+    shared.writable()?;
+    Ok(shared)
+}
 impl Shared {
+    fn default_font(&self, role: FontRole) -> Result<Option<FontFamilyId>, RuntimeError> {
+        self.text
+            .with_service(|s| Ok(s.registry.default_family_id(&mut s.fonts, role)?))
+    }
+    fn require_default_font(&self, role: FontRole) -> Result<FontFamilyId, RuntimeError> {
+        self.default_font(role)?.ok_or(TextError::NoFont.into())
+    }
+    /// Refreshes the components that read a font or icon in `changed`.
+    fn fonts_changed(&self, changed: u64) {
+        if changed != 0 {
+            self.invalidate_moved(|reads| fonts_affected(reads, changed));
+        }
+    }
     /// When an unfinished font search goes on, or `None` without one that a
     /// visible component waits for.
     pub(crate) fn font_search_deadline(&self) -> Option<Duration> {
@@ -80,10 +60,11 @@ impl Shared {
     }
     /// Whether a visible component waits, and since when none does.
     fn font_search_awaited(&self) -> bool {
-        let awaited = self
-            .font_subscribers
-            .borrow()
-            .any_visible(crate::text::UNFINISHED_SEARCH);
+        let awaited = self.nodes.borrow().values().any(|node| {
+            node.upgrade().is_some_and(|node| {
+                node.visible.get() && fonts_affected(&node.reads, UNFINISHED_SEARCH).is_some()
+            })
+        });
         let since = self.font_search_rest.get().unwrap_or(self.now.get());
         self.font_search_rest.set((!awaited).then_some(since));
         awaited
@@ -94,9 +75,9 @@ impl Shared {
         if self.font_search_deadline().is_some_and(|due| due <= now) {
             self.font_search.set(None);
             self.text.continue_search();
-            self.font_subscribers
-                .borrow_mut()
-                .notify(crate::text::UNFINISHED_SEARCH);
+            // A search that goes on seldom changes anything, and moves no more
+            // than any other new content.
+            self.invalidate_readers(|node| fonts_affected(&node.reads, UNFINISHED_SEARCH));
         } else if self
             .font_search_rest
             .get()
@@ -163,9 +144,7 @@ impl FontManager {
     /// [`FontError::TooLarge`](crate::FontError::TooLarge) beyond a family-count,
     /// face-count or byte limit.
     pub fn register(&self, data: FontData) -> Result<FontId, RuntimeError> {
-        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
-        shared.writable()?;
-        shared
+        writable(&self.shared)?
             .text
             .with_service(|s| Ok(s.registry.register(&mut s.fonts, data)?))
     }
@@ -204,9 +183,7 @@ impl FontManager {
         // or drop the runtime, while a huge or unbounded iterator must not
         // allocate without limit.
         let faces: Vec<FontData> = faces.into_iter().take(Self::MAX_CUSTOM_FACES + 1).collect();
-        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
-        shared.writable()?;
-        shared
+        writable(&self.shared)?
             .text
             .with_service(|s| Ok(s.registry.register_family(&mut s.fonts, faces)?))
     }
@@ -225,9 +202,7 @@ impl FontManager {
     pub fn unreadable_fallback_fonts(
         &self,
     ) -> Result<Vec<crate::FontDiscoveryError>, RuntimeError> {
-        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
-        shared.readable()?;
-        shared
+        readable(&self.shared)?
             .text
             .with_service(|s| Ok(s.registry.unreadable_fonts().to_vec()))
     }
@@ -240,13 +215,7 @@ impl FontManager {
     /// and [`RuntimeError::Text`] with [`TextError::NoFont`] when no font is
     /// available for `role`.
     pub fn default_font(&self, role: FontRole) -> Result<FontFamilyId, RuntimeError> {
-        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
-        shared.readable()?;
-        shared.text.with_service(|s| {
-            s.registry
-                .default_family_id(&mut s.fonts, role)?
-                .ok_or_else(|| TextError::NoFont.into())
-        })
+        readable(&self.shared)?.require_default_font(role)
     }
     /// Returns a read-only binding that follows the resolved default font family
     /// for `role`, including [`FontRole::Heading`] inheriting changes to
@@ -282,15 +251,9 @@ impl FontManager {
         &self,
         role: FontRole,
     ) -> Result<ReadSignal<Option<FontFamilyId>>, RuntimeError> {
-        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
-        shared.readable()?;
-        let current = shared
-            .text
-            .with_service(|s| Ok(s.registry.default_family_id(&mut s.fonts, role)?))?;
-        Ok(shared
-            .settings_signals
-            .default_font(role)
-            .read_cloned(&shared, &current))
+        let shared = readable(&self.shared)?;
+        let current = shared.default_font(role)?;
+        shared.settings_signals.default_fonts[role as usize].read(&shared, || current)
     }
     /// Changes a role's font family. Accepts either a [`FontFamilyId`] or a
     /// single-face [`FontId`]. Only readers of changed roles are invalidated;
@@ -328,24 +291,15 @@ impl FontManager {
         role: FontRole,
         font: Option<FontFamilyId>,
     ) -> Result<(), RuntimeError> {
-        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
-        shared.writable()?;
-        for candidate in crate::text::FONT_ROLES {
-            shared
-                .settings_signals
-                .default_font(candidate)
-                .check_writable()?;
-        }
+        let shared = writable(&self.shared)?;
         let (changed, resolved) = shared
             .text
             .with_service(|s| Ok(s.registry.set_default(&mut s.fonts, role, font.as_ref())?))?;
-        shared.font_subscribers.borrow_mut().notify(changed);
-        for (affected, value) in crate::text::FONT_ROLES.into_iter().zip(resolved) {
+        shared.fonts_changed(changed);
+        let observed = shared.settings_signals.default_fonts.iter();
+        for ((affected, observed), font) in FONT_ROLES.iter().zip(observed).zip(resolved) {
             if changed & affected.mask() != 0 {
-                shared
-                    .settings_signals
-                    .default_font(affected)
-                    .publish_cloned(value)?;
+                observed.publish(|| font);
             }
         }
         Ok(())
@@ -362,9 +316,7 @@ impl FontManager {
     /// [`FontError::InvalidData`](crate::FontError::InvalidData) when the font cannot be
     /// read.
     pub fn icon_glyph(&self, font: FontId, character: char) -> Result<IconGlyph, RuntimeError> {
-        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
-        shared.readable()?;
-        shared
+        readable(&self.shared)?
             .text
             .with_service(|s| Ok(s.registry.glyph(&font, character)?))
     }
@@ -407,12 +359,11 @@ impl IconManager {
         self.change(role, None)
     }
     fn change(&self, role: Icon, glyph: Option<IconGlyph>) -> Result<(), RuntimeError> {
-        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
-        shared.writable()?;
+        let shared = writable(&self.shared)?;
         let changed = shared
             .text
             .with_service(|s| Ok(s.registry.set_icon(role, glyph)?))?;
-        shared.font_subscribers.borrow_mut().notify(changed);
+        shared.fonts_changed(changed);
         Ok(())
     }
     /// Atomically replaces all overrides. Omitted roles use bundled glyphs.
@@ -434,12 +385,11 @@ impl IconManager {
         // Exhaust user iteration before borrowing the registry or checking lifecycle:
         // an iterator may itself call UI APIs or drop the runtime.
         let icons = icons.into_iter().collect();
-        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
-        shared.writable()?;
+        let shared = writable(&self.shared)?;
         let changed = shared
             .text
             .with_service(|s| Ok(s.registry.set_icons(icons)?))?;
-        shared.font_subscribers.borrow_mut().notify(changed);
+        shared.fonts_changed(changed);
         Ok(())
     }
 }
@@ -460,13 +410,6 @@ impl Runtime {
         &self,
         role: FontRole,
     ) -> Result<FontFamilyId, RuntimeError> {
-        self.text.with_service(|s| {
-            s.registry
-                .default_family_id(&mut s.fonts, role)?
-                .ok_or_else(|| TextError::NoFont.into())
-        })
-    }
-    pub(crate) fn track_fonts(&self, node: &Rc<Node>) {
-        self.shared.font_subscribers.borrow_mut().track(node);
+        self.shared.require_default_font(role)
     }
 }

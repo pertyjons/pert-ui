@@ -16,16 +16,16 @@ pub(crate) fn oklab_from_linear([r, g, b]: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-fn linear_from_oklab([light, a, b]: [f32; 3]) -> [f32; 3] {
-    let l = (light + 0.39633778 * a + 0.21580376 * b).powi(3);
-    let m = (light - 0.105561346 * a - 0.06385417 * b).powi(3);
-    let s = (light - 0.08948418 * a - 1.2914855 * b).powi(3);
+/// The inverse of [`oklab_from_linear`]; channels may lie outside sRGB.
+pub(crate) fn linear_from_oklab([lightness, a, b]: [f64; 3]) -> [f64; 3] {
+    let l = (lightness + 0.396_337_777_4 * a + 0.215_803_757_3 * b).powi(3);
+    let m = (lightness - 0.105_561_345_8 * a - 0.063_854_172_8 * b).powi(3);
+    let s = (lightness - 0.089_484_177_5 * a - 1.291_485_548_0 * b).powi(3);
     [
-        4.0767417 * l - 3.3077116 * m + 0.23096994 * s,
-        -1.268438 * l + 2.6097574 * m - 0.3413194 * s,
-        -0.0041960864 * l - 0.7034186 * m + 1.7076147 * s,
+        4.076_741_662_1 * l - 3.307_711_591_3 * m + 0.230_969_929_2 * s,
+        -1.268_438_004_6 * l + 2.609_757_401_1 * m - 0.341_319_396_5 * s,
+        -0.004_196_086_3 * l - 0.703_418_614_7 * m + 1.707_614_701_0 * s,
     ]
-    .map(|v| v.clamp(0., 1.))
 }
 
 /// Family of surfaces sharing one optional recipe in each theme mode.
@@ -40,61 +40,71 @@ pub enum PaintGroup {
     PanelSurface,
 }
 
-macro_rules! roles {
-    ($( $(#[$doc:meta])* $role:ident => ($base:ident,$group:expr)),+ $(,)?) => {
-        /// Independently themeable component surface and interaction state.
-        #[non_exhaustive]
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-        pub enum PaintRole { $( $(#[$doc])* $role ),+ }
-        impl PaintRole {
-            /// All independently themeable surfaces in declaration order.
-            pub const ALL: &'static [Self] = &[$(Self::$role),+];
-            /// Palette source for the default solid and state-relative recipe stops.
-            #[must_use]
-            pub const fn base(self) -> ColorRole {
-                match self { $(Self::$role => ColorRole::$base),+ }
-            }
-            /// Shared treatment inherited in the absence of a role override.
-            #[must_use]
-            pub const fn group(self) -> Option<PaintGroup> {
-                match self { $(Self::$role => $group),+ }
-            }
-            pub(crate) const fn mask(self) -> u64 { 1 << (self as usize) }
-        }
-    }
+/// What a surface draws with until it has a recipe.
+struct Surface {
+    base: ColorRole,
+    group: Option<PaintGroup>,
 }
+const fn surface(base: ColorRole, group: Option<PaintGroup>) -> Surface {
+    Surface { base, group }
+}
+use ColorRole::{Button, ButtonHover, ButtonPressed, SurfaceContainer, SurfaceHover, Tooltip};
 use PaintGroup::{ControlSurface, HeaderSurface, PanelSurface};
-roles! {
-    /// Resting framed button.
-    ButtonFrame => (Button, Some(ControlSurface)),
-    /// Hovered framed button.
-    ButtonFrameHover => (ButtonHover, Some(ControlSurface)),
-    /// Pressed button frame, including keyboard presses.
-    ButtonFramePressed => (ButtonPressed, Some(ControlSurface)),
-    /// Inactive button frame.
-    ButtonFrameDisabled => (Surface, None),
-    /// Resting framed single-choice anchor.
-    SelectFrame => (Button, Some(ControlSurface)),
-    /// Hovered framed single-choice anchor.
-    SelectFrameHover => (ButtonHover, Some(ControlSurface)),
-    /// Inactive framed single-choice anchor.
-    SelectFrameDisabled => (Surface, None),
-    /// Resting multiple-choice anchor.
-    MultiSelectFrame => (Button, Some(ControlSurface)),
-    /// Hovered multiple-choice anchor.
-    MultiSelectFrameHover => (ButtonHover, Some(ControlSurface)),
-    /// Inactive multiple-choice anchor.
-    MultiSelectFrameDisabled => (Surface, None),
-    /// Group background and the default opt-in role for application panels.
-    PanelBackground => (Surface, Some(PanelSurface)),
-    /// Shared frame behind transient panel content.
-    PopupBackground => (Surface, Some(PanelSurface)),
-    /// Fill behind tooltip help, from `ColorRole::Tooltip`.
-    TooltipBackground => (Tooltip, Some(PanelSurface)),
-    /// Entire decorated floating header.
-    FloatingTitle => (SurfaceContainer, Some(HeaderSurface)),
-    /// Hovered drag area, using the whole header for gradient placement.
-    FloatingTitleHover => (SurfaceHover, Some(HeaderSurface)),
+crate::tables::roles! {
+    /// Independently themeable component surface and interaction state.
+    #[non_exhaustive]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum PaintRole {
+        /// Resting framed button.
+        ButtonFrame = surface(Button, Some(ControlSurface)),
+        /// Hovered framed button.
+        ButtonFrameHover = surface(ButtonHover, Some(ControlSurface)),
+        /// Pressed button frame, including keyboard presses.
+        ButtonFramePressed = surface(ButtonPressed, Some(ControlSurface)),
+        /// Inactive button frame.
+        ButtonFrameDisabled = surface(ColorRole::Surface, None),
+        /// Resting framed single-choice anchor.
+        SelectFrame = surface(Button, Some(ControlSurface)),
+        /// Hovered framed single-choice anchor.
+        SelectFrameHover = surface(ButtonHover, Some(ControlSurface)),
+        /// Inactive framed single-choice anchor.
+        SelectFrameDisabled = surface(ColorRole::Surface, None),
+        /// Resting multiple-choice anchor.
+        MultiSelectFrame = surface(Button, Some(ControlSurface)),
+        /// Hovered multiple-choice anchor.
+        MultiSelectFrameHover = surface(ButtonHover, Some(ControlSurface)),
+        /// Inactive multiple-choice anchor.
+        MultiSelectFrameDisabled = surface(ColorRole::Surface, None),
+        /// Group background and the default opt-in role for application panels.
+        PanelBackground = surface(ColorRole::Surface, Some(PanelSurface)),
+        /// Shared frame behind transient panel content.
+        PopupBackground = surface(ColorRole::Surface, Some(PanelSurface)),
+        /// Fill behind tooltip help, from `ColorRole::Tooltip`.
+        TooltipBackground = surface(Tooltip, Some(PanelSurface)),
+        /// Entire decorated floating header.
+        FloatingTitle = surface(SurfaceContainer, Some(HeaderSurface)),
+        /// Hovered drag area, using the whole header for gradient placement.
+        FloatingTitleHover = surface(SurfaceHover, Some(HeaderSurface)),
+    }
+    const PAINT_ROLES;
+    const SURFACES: [Surface];
+}
+impl PaintRole {
+    /// All independently themeable surfaces in declaration order.
+    pub const ALL: &'static [Self] = &PAINT_ROLES;
+    /// Palette source for the default solid and state-relative recipe stops.
+    #[must_use]
+    pub const fn base(self) -> ColorRole {
+        SURFACES[self as usize].base
+    }
+    /// Shared treatment inherited in the absence of a role override.
+    #[must_use]
+    pub const fn group(self) -> Option<PaintGroup> {
+        SURFACES[self as usize].group
+    }
+    pub(crate) const fn mask(self) -> u64 {
+        1 << self as usize
+    }
 }
 const _: () = assert!(PaintRole::ALL.len() <= 64);
 
@@ -119,16 +129,10 @@ pub enum ThemeSourceKind {
 }
 /// A palette-dependent or literal solid or gradient stop.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ThemeSource(Source);
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Source {
-    Base(f32),
-    Role(ColorRole),
-    Literal(Color),
-}
+pub struct ThemeSource(ThemeSourceKind);
 impl ThemeSource {
     /// The current surface state's resolved palette color.
-    pub const BASE: Self = Self(Source::Base(0.));
+    pub const BASE: Self = Self(ThemeSourceKind::Base(0.));
     /// Applies a signed Oklab lightness delta to the base. Clips lightness and
     /// converted RGB to their unit ranges and preserves straight alpha.
     ///
@@ -138,43 +142,40 @@ impl ThemeSource {
         if !(-1. ..=1.).contains(&amount) {
             return Err(ThemePaintError::Tone);
         }
-        Ok(Self(Source::Base(amount)))
+        Ok(Self(ThemeSourceKind::Base(amount)))
     }
     /// Reads back what the source was created from.
     #[must_use]
     pub const fn kind(self) -> ThemeSourceKind {
-        match self.0 {
-            Source::Base(amount) => ThemeSourceKind::Base(amount),
-            Source::Role(role) => ThemeSourceKind::Role(role),
-            Source::Literal(color) => ThemeSourceKind::Literal(color),
-        }
+        self.0
     }
     fn resolve(self, base: ColorRole, palette: &Palette) -> Color {
         match self.0 {
-            Source::Literal(c) => c,
-            Source::Role(role) => palette.color(role),
-            Source::Base(amount) => {
+            ThemeSourceKind::Literal(c) => c,
+            ThemeSourceKind::Role(role) => palette.color(role),
+            ThemeSourceKind::Base(amount) => {
                 let c = palette.color(base);
                 if amount == 0. {
                     return c;
                 }
                 let [r, g, b, a] = c.channels();
-                let mut lab = oklab_from_linear([r, g, b].map(f64::from)).map(|v| v as f32);
-                lab[0] = (lab[0] + amount).clamp(0., 1.);
-                let [r, g, b] = linear_from_oklab(lab);
-                crate::painting::painter::const_linear_rgba(r, g, b, a)
+                let [lightness, x, y] = oklab_from_linear([r, g, b].map(f64::from));
+                let lightness = (lightness + f64::from(amount)).clamp(0., 1.);
+                let [r, g, b] = linear_from_oklab([lightness, x, y])
+                    .map(|channel| channel.clamp(0., 1.) as f32);
+                crate::painting::const_linear_rgba(r, g, b, a)
             }
         }
     }
 }
 impl From<Color> for ThemeSource {
     fn from(c: Color) -> Self {
-        Self(Source::Literal(c))
+        Self(ThemeSourceKind::Literal(c))
     }
 }
 impl From<ColorRole> for ThemeSource {
     fn from(role: ColorRole) -> Self {
-        Self(Source::Role(role))
+        Self(ThemeSourceKind::Role(role))
     }
 }
 
@@ -454,9 +455,9 @@ impl ThemePaint {
     ) -> bool {
         let changed = |source: ThemeSource| {
             let color = match source.0 {
-                Source::Literal(_) => return false,
-                Source::Role(r) => r,
-                Source::Base(_) => role.base(),
+                ThemeSourceKind::Literal(_) => return false,
+                ThemeSourceKind::Role(r) => r,
+                ThemeSourceKind::Base(_) => role.base(),
             };
             before.color(color) != after.color(color)
         };

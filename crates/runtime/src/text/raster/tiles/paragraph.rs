@@ -1,10 +1,22 @@
 //! Reusable paragraph shaping and viewport-local coverage.
-use super::{Admission, Bounds, LruCache, Outline, Outlines, SIDE, Shape, Vector, marker, rounded};
+use super::{
+    Bounds,
+    ink::{Ink, InkCache},
+    rounded,
+};
 use crate::{
-    Color, DrawError, MaskBlend, MaskImage, Painter, Point, QuarterTurn, Rect, RuntimeError,
-    SelectionExtension, Size, TextEditError, TextError, TextLayout, TextMovement,
-    TextRenderingMode, TextSelection,
-    text::{Key, RasterSignature, TextBrush, TextRequest, TextService, effective_scale},
+    Color, DrawError, MaskBlend, Painter, Point, QuarterTurn, Rect, RichText, RuntimeError,
+    SelectionExtension, Size, TextEditError, TextLayout, TextMovement, TextRenderingMode,
+    TextSelection,
+    text::{
+        bounds::intersect,
+        cache::{LruCache, PlainKey},
+        decorations::{DecorationLine, extract_decorations},
+        fallback::FallbackBudget,
+        input::check_text_rules,
+        service::{TextRequest, TextService},
+        shape::Shaped,
+    },
 };
 use std::sync::Arc;
 
@@ -20,72 +32,27 @@ pub enum ParagraphDirection {
     RightToLeft,
 }
 
-#[derive(Clone, Hash, PartialEq, Eq)]
-struct ShapeKey {
-    font: usize,
-    format: crate::TextFormat,
-    size: u32,
-    scale: u64,
-    width: Option<u32>,
-    direction: ParagraphDirection,
-    fallback_generation: u64,
-    text: Arc<str>,
-}
-
-#[derive(Debug)]
-struct Glyph {
-    outline: Arc<Outline>,
-    pen: Vector,
-    bounds: Bounds,
-}
-
-#[derive(Debug)]
-struct CellInk {
-    bounds: Bounds,
-    indices: Vec<usize>,
-}
-#[derive(Debug)]
-struct Ink {
-    cells: std::collections::BTreeMap<(i32, i32), CellInk>,
-    glyphs: Vec<Glyph>,
-    markers: Vec<Bounds>,
-    identity: Arc<()>,
-}
-
-#[derive(Clone)]
-struct TileKey(Arc<()>, Bounds, Option<u8>);
-impl PartialEq for TileKey {
-    fn eq(&self, b: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &b.0) && self.1 == b.1 && self.2 == b.2
-    }
-}
-impl Eq for TileKey {}
-impl std::hash::Hash for TileKey {
-    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
-        Arc::as_ptr(&self.0).hash(h);
-        self.1.hash(h);
-        self.2.hash(h);
+impl ParagraphDirection {
+    const fn to_parley(self) -> parley::BaseDirection {
+        match self {
+            Self::Auto => parley::BaseDirection::Auto,
+            Self::LeftToRight => parley::BaseDirection::Ltr,
+            Self::RightToLeft => parley::BaseDirection::Rtl,
+        }
     }
 }
 
-// Retain the allocation identity with a weak reference. Cache entries
-// cannot alias a newly allocated outline even after an LRU eviction.
-type MaskKey = (usize, Bounds, [u32; 2]);
-type Masks = LruCache<MaskKey, (std::sync::Weak<Outline>, Arc<[u8]>)>;
+type ShapeKey = (PlainKey<Arc<str>>, ParagraphDirection);
 
 pub(in crate::text) struct ParagraphCache {
-    masks: Masks,
-    outlines: Outlines,
     layouts: LruCache<ShapeKey, ParagraphLayout>,
-    tiles: LruCache<TileKey, MaskImage>,
+    ink: InkCache,
 }
 impl Default for ParagraphCache {
     fn default() -> Self {
         Self {
-            masks: LruCache::new(4096, 4 << 20),
-            outlines: Outlines(LruCache::new(4096, 8 << 20)),
             layouts: LruCache::new(1024, 16 << 20),
-            tiles: LruCache::new(2048, 32 << 20),
+            ink: InkCache::default(),
         }
     }
 }
@@ -113,9 +80,8 @@ impl Default for ParagraphCache {
 #[derive(Clone, Debug)]
 #[must_use]
 pub struct ParagraphLayout {
-    geometry: TextLayout,
+    pub(in crate::text) geometry: TextLayout,
     ink: Arc<Ink>,
-    pub(in crate::text) decorations: Arc<[crate::text::decorations::DecorationLine]>,
 }
 
 impl TextService {
@@ -125,207 +91,28 @@ impl TextService {
         request: TextRequest<'_>,
         direction: ParagraphDirection,
     ) -> Result<ParagraphLayout, RuntimeError> {
-        if text.len() > TextEditError::MAX_TEXT_BYTES {
-            return Err(TextEditError::TooLarge.into());
-        }
-        if text
-            .chars()
-            .any(|c| (c.is_control() && c != '\t') || matches!(c, '\u{2028}' | '\u{2029}'))
-        {
-            return Err(TextEditError::InvalidText.into());
-        }
-        if !request.font_size.is_finite() {
-            return Err(TextError::Geometry.into());
-        }
-        let scale = effective_scale(request.scale, [request.font_size]);
-        let px = scale as f32;
-        if !px.is_finite()
-            || px <= 0.
-            || request.font_size <= 0.
-            || request.width.is_some_and(|w| !w.is_finite() || w < 0.)
-        {
-            return Err(TextError::Geometry.into());
-        }
-        let role = request.format.style().font_role();
-        request.reads.set(request.reads.get() | role.mask());
-        let font = self
-            .registry
-            .default_family_index(&mut self.fonts, role)?
-            .ok_or(TextError::NoFont)?;
-        let mut cache_key = ShapeKey {
-            font,
-            format: request.format,
-            size: request.font_size.to_bits(),
-            scale: scale.to_bits(),
-            width: request.width.map(f32::to_bits),
-            direction,
-            fallback_generation: self.registry.fallback_generation(),
-            text: text.into(),
-        };
+        check_text_rules(text, &['\t'])?;
+        let plain = self.plain_key(text, request)?.with_text(Arc::from(text));
+        let mut cache_key = (plain, direction);
         if let Some(hit) = self.paragraphs.layouts.get(&cache_key) {
-            return Ok(hit);
+            return Ok(hit.clone());
         }
-        let resolved = self.resolve(&crate::RichText::from(text), request)?;
-        let key = Key {
-            resolved,
-            width: request.width,
-            scale,
-            fallback_generation: self.registry.fallback_generation(),
-        };
-        let mut budget = crate::text::fallback::FallbackBudget::new();
-        let (layout, cacheable) = self.build_directed(
-            &key,
-            match direction {
-                ParagraphDirection::Auto => parley::BaseDirection::Auto,
-                ParagraphDirection::LeftToRight => parley::BaseDirection::Ltr,
-                ParagraphDirection::RightToLeft => parley::BaseDirection::Rtl,
-            },
-            &mut budget,
-        )?;
+        let resolved = self.resolve(&RichText::from(text), request)?;
+        let key = self.key(resolved, request)?;
+        let mut budget = FallbackBudget::new();
+        let Shaped { layout, cacheable } = self.shape(&key, direction.to_parley(), &mut budget)?;
         self.note_search(&budget, request.reads);
-        cache_key.fallback_generation = self.registry.fallback_generation();
-        let size = Size::new(layout.full_width() / px, layout.height() / px)?;
-        let mut ink = Ink {
-            cells: Default::default(),
-            glyphs: Vec::new(),
-            markers: Vec::new(),
-            identity: Arc::new(()),
-        };
-        let mut grid = Admission::default();
-        let mut used = std::collections::HashSet::new();
-        let mut stored = 0usize;
-        for line in layout.lines() {
-            let m = line.metrics();
-            let line_box = rounded([
-                m.inline_min_coord.into(),
-                m.block_min_coord.into(),
-                m.inline_max_coord.into(),
-                m.block_max_coord.into(),
-            ]);
-            let halo = line_box[3].saturating_sub(line_box[1]).saturating_mul(2);
-            let mut items = Vec::new();
-            for item in line.items() {
-                let parley::PositionedLayoutItem::GlyphRun(gr) = item else {
-                    continue;
-                };
-                if !matches!(gr.style().brush, TextBrush::Color(_)) {
-                    continue;
-                }
-                let run = gr.run();
-                let font = run.font();
-                let coords: Vec<_> = run
-                    .normalized_coords()
-                    .iter()
-                    .map(|c| c.to_bits())
-                    .collect();
-                let skew = run.synthesis().skew().unwrap_or(0.0);
-                let mut last = None;
-                for (i, g) in gr.positioned_glyphs().enumerate() {
-                    let id = u16::try_from(g.id).map_err(|_| TextError::Font)?;
-                    let shape = match &last {
-                        Some((old, shape)) if *old == id => Shape::clone(shape),
-                        _ => {
-                            let shape = self
-                                .paragraphs
-                                .outlines
-                                .get(
-                                    &mut self.rasterizer,
-                                    &font.data,
-                                    font.index,
-                                    run.font_size(),
-                                    &coords,
-                                    skew,
-                                    id,
-                                )
-                                .ok_or(TextError::Font)?;
-                            last = Some((id, shape.clone()));
-                            shape
-                        }
-                    };
-                    let order = if run.is_rtl() { usize::MAX - i } else { i };
-                    items.push(((run.text_range().start, order), shape, g, run.font_size()));
-                }
-            }
-            items.sort_by_key(|item| item.0);
-            for (_, shape, g, em) in items {
-                let pen = Vector::new(g.x, -g.y);
-                let mut bounds = [g.x as i32, g.y as i32, g.x as i32, g.y as i32];
-                match shape {
-                    Shape::Empty => continue,
-                    Shape::Ink(outline) => {
-                        if used.insert(Arc::as_ptr(&outline)) {
-                            stored += size_of::<Outline>()
-                                + outline.edges.capacity() * size_of::<super::Edge>();
-                        }
-                        let [l, t, r, b] = outline.bounds(pen);
-                        bounds = [l, b.saturating_neg(), r, t.saturating_neg()];
-                        if bounds[1] >= line_box[1].saturating_sub(halo)
-                            && bounds[3] <= line_box[3].saturating_add(halo)
-                            && grid.admit(bounds, &outline)
-                        {
-                            ink.glyphs.push(Glyph {
-                                outline,
-                                pen,
-                                bounds,
-                            });
-                            continue;
-                        }
-                    }
-                    Shape::Excessive => {}
-                }
-                ink.markers.push(marker(
-                    bounds,
-                    line_box,
-                    [(g.x + g.advance * 0.5) as i32, g.y as i32],
-                    em.ceil() as i32,
-                ));
-            }
-        }
-        // Index coverage once. Painting visits just the cells that intersect
-        // the viewport, including overhang from another line. Keep clipped
-        // edge tiles so a tiny viewport never allocates a full cell.
-        for (index, glyph) in ink.glyphs.iter().enumerate() {
-            let [l, t, r, b] = glyph.bounds;
-            for cy in t.div_euclid(SIDE)..=(b - 1).div_euclid(SIDE) {
-                for cx in l.div_euclid(SIDE)..=(r - 1).div_euclid(SIDE) {
-                    let rect = [
-                        l.max(cx * SIDE),
-                        t.max(cy * SIDE),
-                        r.min((cx + 1).saturating_mul(SIDE)),
-                        b.min((cy + 1).saturating_mul(SIDE)),
-                    ];
-                    let cell = ink.cells.entry((cx, cy)).or_insert_with(|| CellInk {
-                        bounds: rect,
-                        indices: Vec::new(),
-                    });
-                    let a = &mut cell.bounds;
-                    *a = [
-                        a[0].min(rect[0]),
-                        a[1].min(rect[1]),
-                        a[2].max(rect[2]),
-                        a[3].max(rect[3]),
-                    ];
-                    cell.indices.push(index);
-                }
-            }
-        }
-        let cells: usize = ink
-            .cells
-            .values()
-            .map(|c| 128 + c.indices.capacity() * size_of::<usize>())
-            .sum();
-        let decorations =
-            crate::text::decorations::extract_decorations(&layout, &key.resolved.colors, px);
+        let scale = key.scale as f32;
+        let size = Size::new(layout.full_width() / scale, layout.height() / scale)?;
+        let (ink, ink_bytes) = self.paragraphs.ink.collect(&mut self.rasterizer, &layout)?;
+        let decorations = extract_decorations(&layout, &key.resolved.colors, scale);
         // Include estimated shaping storage for clusters, runs and lines.
         // Parley does not expose the capacities of all its allocations.
         let bytes = 512
-            + cells
+            + ink_bytes
             + layout.len() * 256
-            + stored
             + text.len() * 96
-            + ink.glyphs.capacity() * size_of::<Glyph>()
-            + ink.markers.capacity() * size_of::<Bounds>()
-            + decorations.len() * size_of::<crate::text::decorations::DecorationLine>();
+            + decorations.len() * size_of::<DecorationLine>();
         let layout = ParagraphLayout {
             geometry: TextLayout {
                 size,
@@ -333,36 +120,24 @@ impl TextService {
                 canvas: [0; 4],
                 coverage_bytes: 0,
                 colors: Arc::default(),
-                decorations: Arc::default(),
+                decorations,
                 ink: None,
                 shaped: Arc::new(layout),
-                scale: px,
+                scale,
                 origin: [0.; 2],
-                signature: Arc::new(RasterSignature {
-                    canvas: [0; 2],
-                    runs: Vec::new(),
-                }),
+                signature: Arc::default(),
             },
             ink: Arc::new(ink),
-            decorations,
         };
         if cacheable {
+            // Shaping may have admitted fallback fonts, which this text now has.
+            cache_key.0.fallback_generation = self.registry.fallback_generation();
             self.paragraphs
                 .layouts
                 .insert(cache_key, layout.clone(), bytes);
         }
         Ok(layout)
     }
-}
-
-fn intersect(a: Bounds, b: Bounds) -> Option<Bounds> {
-    let out = [
-        a[0].max(b[0]),
-        a[1].max(b[1]),
-        a[2].min(b[2]),
-        a[3].min(b[3]),
-    ];
-    (out[0] < out[2] && out[1] < out[3]).then_some(out)
 }
 
 impl ParagraphLayout {
@@ -488,68 +263,6 @@ impl ParagraphLayout {
         Ok(boxes)
     }
 
-    fn tile(
-        &self,
-        rect: Bounds,
-        phase: Option<u8>,
-        masks: &mut Masks,
-    ) -> Result<MaskImage, RuntimeError> {
-        let [left, top, right, bottom] = rect;
-        let width = (right - left) as usize;
-        let mut pixels = vec![0; width * (bottom - top) as usize];
-        let cell = self
-            .ink
-            .cells
-            .get(&(left.div_euclid(SIDE), top.div_euclid(SIDE)));
-        for &index in cell.into_iter().flat_map(|cell| &cell.indices) {
-            let glyph = &self.ink.glyphs[index];
-            let Some([l, t, r, b]) = intersect(rect, glyph.bounds) else {
-                continue;
-            };
-            let mut pen = glyph.pen;
-            if let Some(phase) = phase {
-                pen.x = (pen.x * 4. + f32::from(phase)).round() * 0.25;
-                pen.y = (pen.y * 4.).round() * 0.25;
-            }
-            let x = pen.x.floor() as i32;
-            let y = pen.y.floor() as i32;
-            let area = [
-                l.saturating_sub(x),
-                b.saturating_neg().saturating_sub(y),
-                r.saturating_sub(x),
-                t.saturating_neg().saturating_sub(y),
-            ];
-            let sub = Vector::new(pen.x - x as f32, pen.y - y as f32);
-            let key = (
-                Arc::as_ptr(&glyph.outline) as usize,
-                area,
-                [sub.x.to_bits(), sub.y.to_bits()],
-            );
-            let data = if let Some((_, data)) = masks.get(&key) {
-                data
-            } else {
-                let data: Arc<[u8]> = glyph.outline.render(area, sub).into();
-                if data.len() <= 4096 {
-                    masks.insert(
-                        key,
-                        (Arc::downgrade(&glyph.outline), data.clone()),
-                        data.len() + 128,
-                    );
-                }
-                data
-            };
-            for (dy, line) in data.chunks((r - l) as usize).rev().enumerate() {
-                let start = ((t - top) as usize + dy) * width + (l - left) as usize;
-                for (out, &v) in pixels[start..].iter_mut().zip(line) {
-                    *out =
-                        (u16::from(v) + (u16::from(*out) * (255 - u16::from(v)) + 127) / 255) as u8;
-                }
-            }
-        }
-        MaskImage::new(width as u32, (bottom - top) as u32, pixels)
-            .map_err(|_| TextError::Geometry.into())
-    }
-
     /// Draws at a logical origin, clipping to the local viewport. Only visible
     /// cells get masks. Excessive outlines appear as outlined markers.
     ///
@@ -564,110 +277,63 @@ impl ParagraphLayout {
     ) -> Result<(), DrawError> {
         p.text_drawn.set(true);
         p.grid_aligned.set(true);
-        let s = self.geometry.scale;
-        let mut x = origin.x();
-        let mut y = origin.y();
-        let mut phase = None;
-        if (p.physical_scale - f64::from(s)).abs() < 0.001 {
-            let [ox, oy] = p.physical_origin;
-            y = (((oy + f64::from(y) * p.physical_scale).round() - oy) / p.physical_scale) as f32;
-            if p.text_rendering == TextRenderingMode::PhaseLine {
-                let pos = ((ox + f64::from(x) * p.physical_scale) * 4.).round() * 0.25;
-                phase = Some(((pos - pos.floor()) * 4.) as u8);
-                x = ((pos.floor() - ox) / p.physical_scale) as f32;
-            }
-        }
-        let [vx, vy, w, h] = viewport.values();
-        let crop = rounded([
-            ((vx - x) * s).into(),
-            ((vy - y) * s).into(),
-            ((vx + w - x) * s).into(),
-            ((vy + h - y) * s).into(),
-        ]);
         if viewport.is_empty() {
             return Ok(());
         }
-        p.with_clip(viewport, |p| -> Result<(), DrawError> {
-            for cell in self.ink.cells.values() {
-                let Some(rect) = intersect(cell.bounds, crop) else {
-                    continue;
-                };
-                let key = TileKey(self.ink.identity.clone(), rect, phase);
+        let scale = self.geometry.scale;
+        let snap = p
+            .at_raster_scale(scale)
+            .then(|| p.snap_text(origin, p.text_rendering == TextRenderingMode::PhaseLine));
+        let origin = [origin.x(), origin.y()];
+        let ([x, y], text, phase) = snap.map_or((origin, origin, None), |snap| {
+            (snap.origin, snap.lines, snap.phase)
+        });
+        let place = |[l, t, r, b]: Bounds| {
+            Rect::new(
+                x + l as f32 / scale,
+                y + t as f32 / scale,
+                r.saturating_sub(l) as f32 / scale,
+                b.saturating_sub(t) as f32 / scale,
+            )
+        };
+        let [left, top, width, height] = viewport.values();
+        let crop = rounded([
+            ((left - x) * scale).into(),
+            ((top - y) * scale).into(),
+            ((left + width - x) * scale).into(),
+            ((top + height - y) * scale).into(),
+        ]);
+        p.with_clip(viewport, |p| {
+            for tile in self.ink.visible(crop) {
                 let image = p.text.with_service(|service| {
-                    let cache = &mut service.paragraphs.tiles;
-                    if let Some(hit) = cache.get(&key) {
-                        return Ok(hit);
-                    }
-                    let image = self.tile(rect, phase, &mut service.paragraphs.masks)?;
-                    cache.insert(
-                        key,
-                        image.clone(),
-                        image.width() as usize * image.height() as usize,
-                    );
-                    Ok(image)
+                    let ink = &mut service.paragraphs.ink;
+                    Ok(ink.tile(&self.ink, tile, phase)?)
                 })?;
-                let [l, t, r, b] = rect;
-                p.draw_mask_blended(
-                    &image,
-                    Rect::new(
-                        x + l as f32 / s,
-                        y + t as f32 / s,
-                        (r - l) as f32 / s,
-                        (b - t) as f32 / s,
-                    )?,
-                    color,
-                    QuarterTurn::None,
-                    MaskBlend::Text,
-                );
+                let (turn, blend) = (QuarterTurn::None, MaskBlend::Text);
+                p.draw_mask_blended(&image, place(tile)?, color, turn, blend);
             }
-            for &[l, t, r, b] in &self.ink.markers {
-                if intersect([l, t, r, b], crop).is_none() {
+            for &marker in &self.ink.markers {
+                if intersect(marker, crop).is_none() {
                     continue;
                 }
-                let w = r.saturating_sub(l);
-                let h = b.saturating_sub(t);
-                for [i, j, w, h] in [
-                    [l, t, w, 1],
-                    [l, b - 1, w, i32::from(h > 1)],
-                    [l, t + 1, 1, h - 2],
-                    [r - 1, t + 1, i32::from(w > 1), h - 2],
+                // The four edges, one pixel thick and without shared pixels.
+                let [l, t, r, b] = marker;
+                for edge in [
+                    [l, t, r, t + 1],
+                    [l, (b - 1).max(t + 1), r, b],
+                    [l, t + 1, l + 1, b - 1],
+                    [(r - 1).max(l + 1), t + 1, r, b - 1],
                 ] {
-                    if w <= 0 || h <= 0 {
-                        continue;
+                    if intersect(edge, marker).is_some() {
+                        p.fill_rect(place(edge)?, color);
                     }
-                    p.fill_rect(
-                        Rect::new(
-                            x + i as f32 / s,
-                            y + j as f32 / s,
-                            w as f32 / s,
-                            h as f32 / s,
-                        )?,
-                        color,
-                    );
                 }
             }
-            if !self.decorations.is_empty() {
-                let dec_x = x + phase.map_or(0.0, |ph| f32::from(ph) * 0.25 / s);
-                let v_right = vx + w;
-                let v_bottom = vy + h;
-                for line in self.decorations.iter() {
-                    let rx = dec_x + line.x;
-                    let ry = y + line.y;
-                    if rx + line.width <= vx
-                        || rx >= v_right
-                        || ry + line.thickness <= vy
-                        || ry >= v_bottom
-                    {
-                        continue;
-                    }
-                    let tint = crate::text::decorations::resolve_color(p, line.color, color);
-                    crate::text::decorations::paint_line(
-                        p,
-                        Rect::new(rx, ry, line.width, line.thickness)?,
-                        line.width,
-                        line.thickness,
-                        tint,
-                    );
+            for line in self.geometry.decorations.iter() {
+                let [x, y] = [text[0] + line.x, text[1] + line.y];
+                let rect = Rect::new(x, y, line.width, line.thickness)?;
+                if rect.intersects(viewport) {
+                    line.paint(p, rect, color);
                 }
             }
             Ok(())

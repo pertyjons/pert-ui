@@ -189,13 +189,37 @@ pub enum IgnoredEntry {
 #[derive(Clone, Debug, Default, PartialEq)]
 #[must_use]
 pub struct WorkspaceReport {
-    pub(crate) applied: Vec<WorkspacePath>,
+    applied: Vec<WorkspacePath>,
     pub(crate) pending: Vec<WorkspacePath>,
-    pub(crate) ignored: Vec<(WorkspacePath, IgnoredEntry)>,
-    pub(crate) rejected: Vec<(WorkspacePath, RestoreRejection)>,
+    ignored: Vec<(WorkspacePath, IgnoredEntry)>,
+    rejected: Vec<(WorkspacePath, RestoreRejection)>,
+}
+
+/// What became of an entry whose path is mounted.
+pub(crate) enum EntryOutcome {
+    Applied,
+    Ignored(IgnoredEntry),
+    Rejected(RestoreRejection),
+}
+impl From<IgnoredEntry> for EntryOutcome {
+    fn from(reason: IgnoredEntry) -> Self {
+        Self::Ignored(reason)
+    }
+}
+impl From<RestoreRejection> for EntryOutcome {
+    fn from(reason: RestoreRejection) -> Self {
+        Self::Rejected(reason)
+    }
 }
 
 impl WorkspaceReport {
+    pub(crate) fn note(&mut self, path: WorkspacePath, outcome: EntryOutcome) {
+        match outcome {
+            EntryOutcome::Applied => self.applied.push(path),
+            EntryOutcome::Ignored(reason) => self.ignored.push((path, reason)),
+            EntryOutcome::Rejected(reason) => self.rejected.push((path, reason)),
+        }
+    }
     /// Paths whose state a participant accepted.
     pub fn applied(&self) -> impl Iterator<Item = &WorkspacePath> {
         self.applied.iter()

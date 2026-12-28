@@ -475,7 +475,7 @@ impl core::marker::Unpin for pert_ui_runtime::CommandInfo
 impl core::marker::UnsafeUnpin for pert_ui_runtime::CommandInfo
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::CommandInfo
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::CommandInfo
-pub struct pert_ui_runtime::commands::CommandReceipt(_)
+pub struct pert_ui_runtime::commands::CommandReceipt
 impl pert_ui_runtime::CommandReceipt
 pub fn pert_ui_runtime::CommandReceipt::status(&self) -> pert_ui_runtime::CommandStatus
 pub fn pert_ui_runtime::CommandReceipt::status_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::CommandStatus>
@@ -486,6 +486,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::CommandReceipt
 pub fn pert_ui_runtime::CommandReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::CommandReceipt
 pub fn pert_ui_runtime::CommandReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::CommandReceipt
 impl core::marker::Forget for pert_ui_runtime::CommandReceipt
 impl core::marker::Freeze for pert_ui_runtime::CommandReceipt
 impl !core::marker::Send for pert_ui_runtime::CommandReceipt
@@ -2831,7 +2832,7 @@ impl core::marker::Unpin for pert_ui_runtime::CommandKeyInput
 impl core::marker::UnsafeUnpin for pert_ui_runtime::CommandKeyInput
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::CommandKeyInput
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::CommandKeyInput
-pub struct pert_ui_runtime::component::CommandReceipt(_)
+pub struct pert_ui_runtime::component::CommandReceipt
 impl pert_ui_runtime::CommandReceipt
 pub fn pert_ui_runtime::CommandReceipt::status(&self) -> pert_ui_runtime::CommandStatus
 pub fn pert_ui_runtime::CommandReceipt::status_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::CommandStatus>
@@ -2842,6 +2843,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::CommandReceipt
 pub fn pert_ui_runtime::CommandReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::CommandReceipt
 pub fn pert_ui_runtime::CommandReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::CommandReceipt
 impl core::marker::Forget for pert_ui_runtime::CommandReceipt
 impl core::marker::Freeze for pert_ui_runtime::CommandReceipt
 impl !core::marker::Send for pert_ui_runtime::CommandReceipt
@@ -3543,8 +3545,20 @@ pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_scene::primitives
 pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::primitives::Length, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::clip_children_shape(&mut self, pert_ui_scene::layers::LayerClip)
+pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_scene::primitives::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
+pub fn pert_ui_runtime::Painter::with_opacity<T>(&mut self, pert_ui_scene::layers::Opacity, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
+pub fn pert_ui_runtime::Painter::with_shape_clip<T>(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
+impl pert_ui_runtime::Painter
 pub const fn pert_ui_runtime::Painter::clip_rect(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::color::Color
+pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
+pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
+pub const fn pert_ui_runtime::Painter::pixel_scale(&self) -> f64
+pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_scene::primitives::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
+pub const fn pert_ui_runtime::Painter::size(&self) -> pert_ui_scene::primitives::Size
+pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
+pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_scene::viewport::Viewport
+impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::draw_external_texture(&mut self, pert_ui_scene::resources::ExternalTextureId, pert_ui_scene::primitives::Rect, pert_ui_runtime::ExternalTextureOptions)
 pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling)
 pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::color::Color)
@@ -3552,29 +3566,21 @@ pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_scene::re
 pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
 pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::display_list::MaskBlend)
 pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn)
-pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color)
-pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
-pub fn pert_ui_runtime::Painter::fitted_text(&self, &str, f32, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
-pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
-pub const fn pert_ui_runtime::Painter::pixel_scale(&self) -> f64
-pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_scene::primitives::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
-pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
-pub const fn pert_ui_runtime::Painter::size(&self) -> pert_ui_scene::primitives::Size
-pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
-pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
-pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_scene::viewport::Viewport
-pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_scene::primitives::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
-pub fn pert_ui_runtime::Painter::with_opacity<T>(&mut self, pert_ui_scene::layers::Opacity, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
-pub fn pert_ui_runtime::Painter::with_shape_clip<T>(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
 impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_scene::path::Path, pert_ui_scene::path::FillRule, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::stroke_ellipse(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_scene::path::Path, pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_scene::primitives::Point], pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+impl pert_ui_runtime::Painter
+pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color)
+pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
+impl pert_ui_runtime::Painter
+pub fn pert_ui_runtime::Painter::fitted_text(&self, &str, f32, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 impl core::fmt::Debug for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
@@ -3622,6 +3628,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::PresentationReceipt
 pub fn pert_ui_runtime::PresentationReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::PresentationReceipt
 pub fn pert_ui_runtime::PresentationReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PresentationReceipt
 impl core::marker::Forget for pert_ui_runtime::PresentationReceipt
 impl core::marker::Freeze for pert_ui_runtime::PresentationReceipt
 impl !core::marker::Send for pert_ui_runtime::PresentationReceipt
@@ -3675,17 +3682,21 @@ impl<T> core::marker::Unpin for pert_ui_runtime::ReadSignal<T>
 impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::ReadSignal<T>
 impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ReadSignal<T>
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ReadSignal<T>
-pub struct pert_ui_runtime::component::ReceiptStatus<S>
+pub struct pert_ui_runtime::component::ReceiptStatus<S>(_)
 impl<S: core::clone::Clone + core::cmp::PartialEq> pert_ui_runtime::ReceiptStatus<S>
-pub fn pert_ui_runtime::ReceiptStatus<S>::binding(&self) -> pert_ui_runtime::ReadSignal<S>
 pub fn pert_ui_runtime::ReceiptStatus<S>::get(&self) -> S
 pub fn pert_ui_runtime::ReceiptStatus<S>::new_for<T>(&pert_ui_runtime::Signal<T>, S) -> Self
-pub fn pert_ui_runtime::ReceiptStatus<S>::same(&self, &Self) -> bool
 pub fn pert_ui_runtime::ReceiptStatus<S>::set(&self, S)
+impl<S> pert_ui_runtime::ReceiptStatus<S>
+pub fn pert_ui_runtime::ReceiptStatus<S>::binding(&self) -> pert_ui_runtime::ReadSignal<S>
+pub fn pert_ui_runtime::ReceiptStatus<S>::same(&self, &Self) -> bool
 impl<S: core::fmt::Debug> core::fmt::Debug for pert_ui_runtime::ReceiptStatus<S>
 pub fn pert_ui_runtime::ReceiptStatus<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<S> core::clone::Clone for pert_ui_runtime::ReceiptStatus<S>
 pub fn pert_ui_runtime::ReceiptStatus<S>::clone(&self) -> Self
+impl<S> core::cmp::Eq for pert_ui_runtime::ReceiptStatus<S>
+impl<S> core::cmp::PartialEq for pert_ui_runtime::ReceiptStatus<S>
+pub fn pert_ui_runtime::ReceiptStatus<S>::eq(&self, &Self) -> bool
 impl<S> core::marker::Forget for pert_ui_runtime::ReceiptStatus<S>
 impl<S> core::marker::Freeze for pert_ui_runtime::ReceiptStatus<S>
 impl<S> !core::marker::Send for pert_ui_runtime::ReceiptStatus<S>
@@ -3694,7 +3705,7 @@ impl<S> core::marker::Unpin for pert_ui_runtime::ReceiptStatus<S>
 impl<S> core::marker::UnsafeUnpin for pert_ui_runtime::ReceiptStatus<S>
 impl<S> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ReceiptStatus<S>
 impl<S> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ReceiptStatus<S>
-pub struct pert_ui_runtime::component::RevealReceipt(_)
+pub struct pert_ui_runtime::component::RevealReceipt
 impl pert_ui_runtime::RevealReceipt
 pub fn pert_ui_runtime::RevealReceipt::status(&self) -> pert_ui_runtime::RevealStatus
 pub fn pert_ui_runtime::RevealReceipt::status_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::RevealStatus>
@@ -3705,6 +3716,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::RevealReceipt
 pub fn pert_ui_runtime::RevealReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::RevealReceipt
 pub fn pert_ui_runtime::RevealReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::RevealReceipt
 impl core::marker::Forget for pert_ui_runtime::RevealReceipt
 impl core::marker::Freeze for pert_ui_runtime::RevealReceipt
 impl !core::marker::Send for pert_ui_runtime::RevealReceipt
@@ -3868,7 +3880,7 @@ impl core::marker::Unpin for pert_ui_runtime::ShortcutBinding
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ShortcutBinding
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ShortcutBinding
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ShortcutBinding
-pub struct pert_ui_runtime::component::ShownTaskReceipt(_)
+pub struct pert_ui_runtime::component::ShownTaskReceipt
 impl pert_ui_runtime::ShownTaskReceipt
 pub fn pert_ui_runtime::ShownTaskReceipt::status(&self) -> pert_ui_runtime::TaskStatus
 pub fn pert_ui_runtime::ShownTaskReceipt::status_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::TaskStatus>
@@ -3879,6 +3891,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::ShownTaskReceipt
 pub fn pert_ui_runtime::ShownTaskReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::ShownTaskReceipt
 pub fn pert_ui_runtime::ShownTaskReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ShownTaskReceipt
 impl core::marker::Forget for pert_ui_runtime::ShownTaskReceipt
 impl core::marker::Freeze for pert_ui_runtime::ShownTaskReceipt
 impl !core::marker::Send for pert_ui_runtime::ShownTaskReceipt
@@ -3963,7 +3976,7 @@ impl core::marker::Unpin for pert_ui_runtime::SizeLimits
 impl core::marker::UnsafeUnpin for pert_ui_runtime::SizeLimits
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::SizeLimits
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SizeLimits
-pub struct pert_ui_runtime::component::TaskReceipt(_)
+pub struct pert_ui_runtime::component::TaskReceipt
 impl pert_ui_runtime::TaskReceipt
 pub fn pert_ui_runtime::TaskReceipt::status(&self) -> pert_ui_runtime::TaskStatus
 pub fn pert_ui_runtime::TaskReceipt::status_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::TaskStatus>
@@ -3974,6 +3987,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::TaskReceipt
 pub fn pert_ui_runtime::TaskReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::TaskReceipt
 pub fn pert_ui_runtime::TaskReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::TaskReceipt
 impl core::marker::Forget for pert_ui_runtime::TaskReceipt
 impl core::marker::Freeze for pert_ui_runtime::TaskReceipt
 impl !core::marker::Send for pert_ui_runtime::TaskReceipt
@@ -5816,10 +5830,8 @@ pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self,
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::Runtime::series_source<T: pert_ui_core::live::item::LiveItem>(&self, pert_ui_core::live::series::SeriesConsumer<T>, pert_ui_runtime::Delivery) -> pert_ui_runtime::SeriesSource<T>
 pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::viewport::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::Runtime::try_event<R, E: core::fmt::Display>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> core::result::Result<R, E>) -> core::result::Result<core::result::Result<R, E>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::with_fonts(pert_ui_runtime::FontSource) -> Self
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_PENDING_CAPTURES: usize
@@ -5837,7 +5849,6 @@ pub const pert_ui_runtime::Runtime::MAX_TASKS: usize
 pub fn pert_ui_runtime::Runtime::defer(&self, impl core::ops::function::FnOnce(&mut Self) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::TaskReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_WINDOW_REQUESTS: usize
-pub fn pert_ui_runtime::Runtime::read_signal<T: core::clone::Clone + 'static>(&self, &pert_ui_runtime::ReadSignal<T>) -> core::result::Result<T, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_close(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_detach(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::NativeWindowOptions) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_redock(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
@@ -5850,10 +5861,6 @@ pub fn pert_ui_runtime::Runtime::find_descendant(&self, &pert_ui_runtime::Widget
 pub fn pert_ui_runtime::Runtime::find_exposed_part(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::inspection_id(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<u64, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::key(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::mount_tree(&mut self, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::reconcile_children(&mut self, &pert_ui_runtime::WidgetId, alloc::vec::Vec<pert_ui_runtime::Element>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::can_focus(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::focus(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -5885,29 +5892,32 @@ pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::Widge
 pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
+pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::commands_for(&mut self, &pert_ui_runtime::CommandContext) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::CommandEntry>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::invoke_command(&mut self, &pert_ui_runtime::CommandId, pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_command_target(&mut self, core::option::Option<&pert_ui_runtime::WidgetId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_enabled(&mut self, &pert_ui_runtime::CommandId, impl core::ops::function::Fn(&pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<bool, pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_enabled_binding(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::ReadSignal<bool>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::command_enabled_signal(&mut self, &pert_ui_runtime::CommandId, impl core::convert::Into<pert_ui_runtime::ReadSignal<bool>>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_icon(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::IconSource>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_in_modals(&mut self, &pert_ui_runtime::CommandId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::command_key_input(&mut self, pert_ui_runtime::CommandKeyInput) -> core::result::Result<pert_ui_runtime::KeyDispatch, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_name(&self, &pert_ui_runtime::CommandId) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_repeats(&mut self, &pert_ui_runtime::CommandId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_shortcuts(&self, &pert_ui_runtime::CommandId) -> core::result::Result<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::KeyChord>>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::commands_for(&mut self, &pert_ui_runtime::CommandContext) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::CommandEntry>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::invoke_command(&mut self, &pert_ui_runtime::CommandId, pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandOutcome, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::rebind_command(&mut self, &pert_ui_runtime::CommandId, alloc::vec::Vec<pert_ui_runtime::KeyChord>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::register_command(&mut self, impl core::convert::Into<alloc::string::String>, pert_ui_runtime::CommandScope, alloc::vec::Vec<pert_ui_runtime::KeyChord>, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::CommandId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_command_icon(&mut self, &pert_ui_runtime::CommandId, core::option::Option<pert_ui_runtime::IconSource>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_command_target(&mut self, core::option::Option<&pert_ui_runtime::WidgetId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unregister_command(&mut self, &pert_ui_runtime::CommandId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::command_enabled_signal(&mut self, &pert_ui_runtime::CommandId, impl core::convert::Into<pert_ui_runtime::ReadSignal<bool>>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::command_key_input(&mut self, pert_ui_runtime::CommandKeyInput) -> core::result::Result<pert_ui_runtime::KeyDispatch, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::native_modifiers(&mut self, pert_ui_runtime::Modifiers) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::contains_window(&self, &pert_ui_runtime::NativeWindowId) -> bool
 pub fn pert_ui_runtime::Runtime::detached_view(&self) -> core::option::Option<pert_ui_runtime::WidgetId>
 pub fn pert_ui_runtime::Runtime::native_windows(&self) -> alloc::vec::Vec<pert_ui_runtime::NativeWindowId>
 pub fn pert_ui_runtime::Runtime::primary_window(&self) -> pert_ui_runtime::NativeWindowId
+pub fn pert_ui_runtime::Runtime::read_signal<T: core::clone::Clone + 'static>(&self, &pert_ui_runtime::ReadSignal<T>) -> core::result::Result<T, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::window_of(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<pert_ui_runtime::NativeWindowId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::content_search(&self, pert_ui_runtime::ContentQuery) -> pert_ui_runtime::ContentSearch
@@ -5917,13 +5927,12 @@ impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::drag_active(&self) -> bool
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::focus_next(&mut self, pert_ui_runtime::FocusDirection) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::pointer_input(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::press_target(&self, &pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::PressTarget, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fonts(&self) -> pert_ui_runtime::FontManager
 pub fn pert_ui_runtime::Runtime::icons(&self) -> pert_ui_runtime::IconManager
 impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::native_modifiers(&mut self, pert_ui_runtime::Modifiers) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::mount_tree(&mut self, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::paint(&mut self) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Runtime
@@ -5931,10 +5940,20 @@ pub fn pert_ui_runtime::Runtime::parameter<T: pert_ui_core::family::ParameterVal
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::parameter_any(&mut self, pert_ui_core::parameter_id::ParameterId, pert_ui_core::erased::AnySpec) -> core::result::Result<(pert_ui_runtime::AnyParameter, pert_ui_runtime::AnyParameterHost), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::pointer_input(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::press_target(&self, &pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::PressTarget, pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::reconcile_children(&mut self, &pert_ui_runtime::WidgetId, alloc::vec::Vec<pert_ui_runtime::Element>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::register_held_input(&mut self, &pert_ui_runtime::WidgetId, alloc::vec::Vec<pert_ui_runtime::KeyCode>, pert_ui_runtime::Modifiers, impl core::ops::function::FnMut(pert_ui_runtime::KeyCode, pert_ui_runtime::KeyTransition, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError> + 'static, impl core::ops::function::FnMut(pert_ui_runtime::KeyCode, pert_ui_runtime::HeldCancellation) + 'static) -> core::result::Result<pert_ui_runtime::HeldInputId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unregister_held_input(&mut self, &pert_ui_runtime::HeldInputId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::remote_parameter<T: pert_ui_core::family::ParameterValue>(&mut self, pert_ui_core::parameter_id::ParameterId, pert_ui_core::parameter::ParameterSpec<T>) -> core::result::Result<(pert_ui_runtime::Parameter<T>, pert_ui_runtime::RemoteHost<T>), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::shutdown(&mut self)
 impl pert_ui_runtime::Runtime
@@ -8399,7 +8418,7 @@ impl<T> core::marker::Unpin for pert_ui_runtime::AuthorityReceipt<T>
 impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::AuthorityReceipt<T>
 impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::AuthorityReceipt<T>
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::AuthorityReceipt<T>
-pub struct pert_ui_runtime::parameter::DeliveryMonitor<T>
+pub struct pert_ui_runtime::parameter::DeliveryMonitor<T>(_)
 impl<T: core::clone::Clone> pert_ui_runtime::DeliveryMonitor<T>
 pub fn pert_ui_runtime::DeliveryMonitor<T>::snapshot(&self) -> pert_ui_runtime::DeliverySnapshot<T>
 pub fn pert_ui_runtime::DeliveryMonitor<T>::snapshot_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::DeliverySnapshot<T>>
@@ -9977,7 +9996,7 @@ impl core::marker::Unpin for pert_ui_runtime::KeyChord
 impl core::marker::UnsafeUnpin for pert_ui_runtime::KeyChord
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::KeyChord
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::KeyChord
-pub struct pert_ui_runtime::prelude::ListRevealReceipt(_)
+pub struct pert_ui_runtime::prelude::ListRevealReceipt
 impl pert_ui_runtime::ListRevealReceipt
 pub fn pert_ui_runtime::ListRevealReceipt::finish(&self, pert_ui_runtime::ListRevealStatus)
 pub fn pert_ui_runtime::ListRevealReceipt::new_for<T>(&pert_ui_runtime::Signal<T>) -> Self
@@ -9990,6 +10009,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::ListRevealReceipt
 pub fn pert_ui_runtime::ListRevealReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::ListRevealReceipt
 pub fn pert_ui_runtime::ListRevealReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ListRevealReceipt
 impl core::marker::Forget for pert_ui_runtime::ListRevealReceipt
 impl core::marker::Freeze for pert_ui_runtime::ListRevealReceipt
 impl !core::marker::Send for pert_ui_runtime::ListRevealReceipt
@@ -10191,10 +10211,8 @@ pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self,
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::Runtime::series_source<T: pert_ui_core::live::item::LiveItem>(&self, pert_ui_core::live::series::SeriesConsumer<T>, pert_ui_runtime::Delivery) -> pert_ui_runtime::SeriesSource<T>
 pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::viewport::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::Runtime::try_event<R, E: core::fmt::Display>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> core::result::Result<R, E>) -> core::result::Result<core::result::Result<R, E>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::with_fonts(pert_ui_runtime::FontSource) -> Self
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_PENDING_CAPTURES: usize
@@ -10212,7 +10230,6 @@ pub const pert_ui_runtime::Runtime::MAX_TASKS: usize
 pub fn pert_ui_runtime::Runtime::defer(&self, impl core::ops::function::FnOnce(&mut Self) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::TaskReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_WINDOW_REQUESTS: usize
-pub fn pert_ui_runtime::Runtime::read_signal<T: core::clone::Clone + 'static>(&self, &pert_ui_runtime::ReadSignal<T>) -> core::result::Result<T, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_close(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_detach(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::NativeWindowOptions) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_redock(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
@@ -10225,10 +10242,6 @@ pub fn pert_ui_runtime::Runtime::find_descendant(&self, &pert_ui_runtime::Widget
 pub fn pert_ui_runtime::Runtime::find_exposed_part(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::inspection_id(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<u64, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::key(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::mount_tree(&mut self, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::reconcile_children(&mut self, &pert_ui_runtime::WidgetId, alloc::vec::Vec<pert_ui_runtime::Element>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::can_focus(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::focus(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -10260,29 +10273,32 @@ pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::Widge
 pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
+pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::commands_for(&mut self, &pert_ui_runtime::CommandContext) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::CommandEntry>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::invoke_command(&mut self, &pert_ui_runtime::CommandId, pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_command_target(&mut self, core::option::Option<&pert_ui_runtime::WidgetId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_enabled(&mut self, &pert_ui_runtime::CommandId, impl core::ops::function::Fn(&pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<bool, pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_enabled_binding(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::ReadSignal<bool>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::command_enabled_signal(&mut self, &pert_ui_runtime::CommandId, impl core::convert::Into<pert_ui_runtime::ReadSignal<bool>>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_icon(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::IconSource>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_in_modals(&mut self, &pert_ui_runtime::CommandId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::command_key_input(&mut self, pert_ui_runtime::CommandKeyInput) -> core::result::Result<pert_ui_runtime::KeyDispatch, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_name(&self, &pert_ui_runtime::CommandId) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_repeats(&mut self, &pert_ui_runtime::CommandId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_shortcuts(&self, &pert_ui_runtime::CommandId) -> core::result::Result<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::KeyChord>>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::commands_for(&mut self, &pert_ui_runtime::CommandContext) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::CommandEntry>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::invoke_command(&mut self, &pert_ui_runtime::CommandId, pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandOutcome, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::rebind_command(&mut self, &pert_ui_runtime::CommandId, alloc::vec::Vec<pert_ui_runtime::KeyChord>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::register_command(&mut self, impl core::convert::Into<alloc::string::String>, pert_ui_runtime::CommandScope, alloc::vec::Vec<pert_ui_runtime::KeyChord>, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::CommandId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_command_icon(&mut self, &pert_ui_runtime::CommandId, core::option::Option<pert_ui_runtime::IconSource>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_command_target(&mut self, core::option::Option<&pert_ui_runtime::WidgetId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unregister_command(&mut self, &pert_ui_runtime::CommandId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::command_enabled_signal(&mut self, &pert_ui_runtime::CommandId, impl core::convert::Into<pert_ui_runtime::ReadSignal<bool>>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::command_key_input(&mut self, pert_ui_runtime::CommandKeyInput) -> core::result::Result<pert_ui_runtime::KeyDispatch, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::native_modifiers(&mut self, pert_ui_runtime::Modifiers) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::contains_window(&self, &pert_ui_runtime::NativeWindowId) -> bool
 pub fn pert_ui_runtime::Runtime::detached_view(&self) -> core::option::Option<pert_ui_runtime::WidgetId>
 pub fn pert_ui_runtime::Runtime::native_windows(&self) -> alloc::vec::Vec<pert_ui_runtime::NativeWindowId>
 pub fn pert_ui_runtime::Runtime::primary_window(&self) -> pert_ui_runtime::NativeWindowId
+pub fn pert_ui_runtime::Runtime::read_signal<T: core::clone::Clone + 'static>(&self, &pert_ui_runtime::ReadSignal<T>) -> core::result::Result<T, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::window_of(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<pert_ui_runtime::NativeWindowId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::content_search(&self, pert_ui_runtime::ContentQuery) -> pert_ui_runtime::ContentSearch
@@ -10292,13 +10308,12 @@ impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::drag_active(&self) -> bool
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::focus_next(&mut self, pert_ui_runtime::FocusDirection) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::pointer_input(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::press_target(&self, &pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::PressTarget, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fonts(&self) -> pert_ui_runtime::FontManager
 pub fn pert_ui_runtime::Runtime::icons(&self) -> pert_ui_runtime::IconManager
 impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::native_modifiers(&mut self, pert_ui_runtime::Modifiers) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::mount_tree(&mut self, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::paint(&mut self) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Runtime
@@ -10306,10 +10321,20 @@ pub fn pert_ui_runtime::Runtime::parameter<T: pert_ui_core::family::ParameterVal
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::parameter_any(&mut self, pert_ui_core::parameter_id::ParameterId, pert_ui_core::erased::AnySpec) -> core::result::Result<(pert_ui_runtime::AnyParameter, pert_ui_runtime::AnyParameterHost), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::pointer_input(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::press_target(&self, &pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::PressTarget, pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::reconcile_children(&mut self, &pert_ui_runtime::WidgetId, alloc::vec::Vec<pert_ui_runtime::Element>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::register_held_input(&mut self, &pert_ui_runtime::WidgetId, alloc::vec::Vec<pert_ui_runtime::KeyCode>, pert_ui_runtime::Modifiers, impl core::ops::function::FnMut(pert_ui_runtime::KeyCode, pert_ui_runtime::KeyTransition, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError> + 'static, impl core::ops::function::FnMut(pert_ui_runtime::KeyCode, pert_ui_runtime::HeldCancellation) + 'static) -> core::result::Result<pert_ui_runtime::HeldInputId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unregister_held_input(&mut self, &pert_ui_runtime::HeldInputId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::remote_parameter<T: pert_ui_core::family::ParameterValue>(&mut self, pert_ui_core::parameter_id::ParameterId, pert_ui_core::parameter::ParameterSpec<T>) -> core::result::Result<(pert_ui_runtime::Parameter<T>, pert_ui_runtime::RemoteHost<T>), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::shutdown(&mut self)
 impl pert_ui_runtime::Runtime
@@ -10578,7 +10603,7 @@ pub trait pert_ui_runtime::prelude::IntoElement: pert_ui_runtime::Component + co
 pub fn pert_ui_runtime::prelude::IntoElement::key(self, impl core::convert::Into<alloc::string::String>) -> pert_ui_runtime::Element
 impl<C: pert_ui_runtime::Component + 'static> pert_ui_runtime::IntoElement for C
 pub fn C::key(self, impl core::convert::Into<alloc::string::String>) -> pert_ui_runtime::Element
-pub trait pert_ui_runtime::prelude::StateOwner: pert_ui_runtime::signal::sealed::StateOwnerSeal
+pub trait pert_ui_runtime::prelude::StateOwner: pert_ui_runtime::signal::owner::sealed::StateOwnerSeal
 pub fn pert_ui_runtime::prelude::StateOwner::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::prelude::StateOwner::ui_settings(&self) -> pert_ui_runtime::UiSettings
 impl pert_ui_runtime::StateOwner for pert_ui_runtime::DescribeContext<'_>
@@ -11459,30 +11484,33 @@ impl core::marker::UnsafeUnpin for pert_ui_runtime::ComponentInspection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ComponentInspection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ComponentInspection
 pub struct pert_ui_runtime::testing::Driver<'a>
+impl pert_ui_runtime::testing::Driver<'_>
+pub fn pert_ui_runtime::testing::Driver<'_>::address_children(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::testing::AddressChild>, pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::exposed_part(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::exposed_parts(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::testing::ExposedPart>, pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::semantics(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<pert_ui_runtime::Semantics, pert_ui_runtime::testing::TestError>
+impl pert_ui_runtime::testing::Driver<'_>
+pub fn pert_ui_runtime::testing::Driver<'_>::begin_drag(&mut self, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::testing::PointerDrag<'_>, pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::click(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::click_at(&mut self, pert_ui_scene::primitives::Point) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::click_item(&mut self, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::drag(&mut self, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Point) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::pointer(&mut self, pert_ui_scene::primitives::Point, pert_ui_runtime::PointerKind) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::testing::TestError>
+impl pert_ui_runtime::testing::Driver<'_>
+pub fn pert_ui_runtime::testing::Driver<'_>::chord(&mut self, pert_ui_runtime::KeyChord, pert_ui_runtime::KeyCode) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::clear_focus(&mut self) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::key(&mut self, pert_ui_runtime::KeyCode) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::replace_text(&mut self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'_>::type_text(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 impl<'a> pert_ui_runtime::testing::Driver<'a>
 pub const pert_ui_runtime::testing::Driver<'a>::FRAME: core::time::Duration
-pub fn pert_ui_runtime::testing::Driver<'a>::address_children(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::testing::AddressChild>, pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::advance(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::begin_drag(&mut self, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::testing::PointerDrag<'_>, pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::chord(&mut self, pert_ui_runtime::KeyChord, pert_ui_runtime::KeyCode) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::clear_focus(&mut self) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::click(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::click_at(&mut self, pert_ui_scene::primitives::Point) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::click_item(&mut self, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::drag(&mut self, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Point) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::exposed_part(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::exposed_parts(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::testing::ExposedPart>, pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::key(&mut self, pert_ui_runtime::KeyCode) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::new(&'a mut pert_ui_runtime::Runtime) -> Self
-pub fn pert_ui_runtime::testing::Driver<'a>::pointer(&mut self, pert_ui_scene::primitives::Point, pert_ui_runtime::PointerKind) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::quiet_for(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::testing::QuietReport, pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::replace_text(&mut self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::runtime(&self) -> &pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::testing::Driver<'a>::runtime_mut(&mut self) -> &mut pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::testing::Driver<'a>::semantics(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<pert_ui_runtime::Semantics, pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::settle(&mut self) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::testing::TestError>
-pub fn pert_ui_runtime::testing::Driver<'a>::type_text(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::wait_until(&mut self, core::time::Duration, impl core::ops::function::FnMut(&pert_ui_runtime::Runtime) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 impl core::fmt::Debug for pert_ui_runtime::testing::Driver<'_>
 pub fn pert_ui_runtime::testing::Driver<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -12170,6 +12198,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::PresentationReceipt
 pub fn pert_ui_runtime::PresentationReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::PresentationReceipt
 pub fn pert_ui_runtime::PresentationReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PresentationReceipt
 impl core::marker::Forget for pert_ui_runtime::PresentationReceipt
 impl core::marker::Freeze for pert_ui_runtime::PresentationReceipt
 impl !core::marker::Send for pert_ui_runtime::PresentationReceipt
@@ -15518,6 +15547,7 @@ pub pert_ui_runtime::StringRole::WindowClose
 pub pert_ui_runtime::StringRole::WindowMinimize
 impl pert_ui_runtime::StringRole
 pub const pert_ui_runtime::StringRole::ALL: &'static [Self]
+impl pert_ui_runtime::StringRole
 pub const fn pert_ui_runtime::StringRole::placeholders(self) -> &'static [&'static str]
 impl core::clone::Clone for pert_ui_runtime::StringRole
 pub fn pert_ui_runtime::StringRole::clone(&self) -> Self
@@ -16824,7 +16854,7 @@ impl core::marker::Unpin for pert_ui_runtime::CommandKeyInput
 impl core::marker::UnsafeUnpin for pert_ui_runtime::CommandKeyInput
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::CommandKeyInput
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::CommandKeyInput
-pub struct pert_ui_runtime::CommandReceipt(_)
+pub struct pert_ui_runtime::CommandReceipt
 impl pert_ui_runtime::CommandReceipt
 pub fn pert_ui_runtime::CommandReceipt::status(&self) -> pert_ui_runtime::CommandStatus
 pub fn pert_ui_runtime::CommandReceipt::status_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::CommandStatus>
@@ -16835,6 +16865,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::CommandReceipt
 pub fn pert_ui_runtime::CommandReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::CommandReceipt
 pub fn pert_ui_runtime::CommandReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::CommandReceipt
 impl core::marker::Forget for pert_ui_runtime::CommandReceipt
 impl core::marker::Freeze for pert_ui_runtime::CommandReceipt
 impl !core::marker::Send for pert_ui_runtime::CommandReceipt
@@ -17079,7 +17110,7 @@ impl core::marker::Unpin for pert_ui_runtime::ControlState
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ControlState
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ControlState
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ControlState
-pub struct pert_ui_runtime::DeliveryMonitor<T>
+pub struct pert_ui_runtime::DeliveryMonitor<T>(_)
 impl<T: core::clone::Clone> pert_ui_runtime::DeliveryMonitor<T>
 pub fn pert_ui_runtime::DeliveryMonitor<T>::snapshot(&self) -> pert_ui_runtime::DeliverySnapshot<T>
 pub fn pert_ui_runtime::DeliveryMonitor<T>::snapshot_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::DeliverySnapshot<T>>
@@ -18158,7 +18189,7 @@ impl core::marker::Unpin for pert_ui_runtime::KeyboardState
 impl core::marker::UnsafeUnpin for pert_ui_runtime::KeyboardState
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::KeyboardState
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::KeyboardState
-pub struct pert_ui_runtime::ListRevealReceipt(_)
+pub struct pert_ui_runtime::ListRevealReceipt
 impl pert_ui_runtime::ListRevealReceipt
 pub fn pert_ui_runtime::ListRevealReceipt::finish(&self, pert_ui_runtime::ListRevealStatus)
 pub fn pert_ui_runtime::ListRevealReceipt::new_for<T>(&pert_ui_runtime::Signal<T>) -> Self
@@ -18171,6 +18202,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::ListRevealReceipt
 pub fn pert_ui_runtime::ListRevealReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::ListRevealReceipt
 pub fn pert_ui_runtime::ListRevealReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ListRevealReceipt
 impl core::marker::Forget for pert_ui_runtime::ListRevealReceipt
 impl core::marker::Freeze for pert_ui_runtime::ListRevealReceipt
 impl !core::marker::Send for pert_ui_runtime::ListRevealReceipt
@@ -18386,8 +18418,20 @@ pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_scene::primitives
 pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::primitives::Length, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::clip_children_shape(&mut self, pert_ui_scene::layers::LayerClip)
+pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_scene::primitives::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
+pub fn pert_ui_runtime::Painter::with_opacity<T>(&mut self, pert_ui_scene::layers::Opacity, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
+pub fn pert_ui_runtime::Painter::with_shape_clip<T>(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
+impl pert_ui_runtime::Painter
 pub const fn pert_ui_runtime::Painter::clip_rect(&self) -> core::option::Option<pert_ui_scene::primitives::Rect>
 pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_scene::color::Color
+pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
+pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
+pub const fn pert_ui_runtime::Painter::pixel_scale(&self) -> f64
+pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_scene::primitives::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
+pub const fn pert_ui_runtime::Painter::size(&self) -> pert_ui_scene::primitives::Size
+pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
+pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_scene::viewport::Viewport
+impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::draw_external_texture(&mut self, pert_ui_scene::resources::ExternalTextureId, pert_ui_scene::primitives::Rect, pert_ui_runtime::ExternalTextureOptions)
 pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling)
 pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_scene::resources::RasterImage, pert_ui_scene::primitives::Rect, pert_ui_scene::resources::ImageSampling, pert_ui_scene::color::Color)
@@ -18395,29 +18439,21 @@ pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_scene::re
 pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
 pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn, pert_ui_scene::display_list::MaskBlend)
 pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn)
-pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color)
-pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
-pub fn pert_ui_runtime::Painter::fitted_text(&self, &str, f32, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
-pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
-pub const fn pert_ui_runtime::Painter::pixel_scale(&self) -> f64
-pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_scene::primitives::Rect) -> core::option::Option<pert_ui_scene::shapes::prepare::Paint>
-pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
-pub const fn pert_ui_runtime::Painter::size(&self) -> pert_ui_scene::primitives::Size
-pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
-pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
-pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_scene::viewport::Viewport
-pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_scene::primitives::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
-pub fn pert_ui_runtime::Painter::with_opacity<T>(&mut self, pert_ui_scene::layers::Opacity, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
-pub fn pert_ui_runtime::Painter::with_shape_clip<T>(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::shapes::prepare::Shape, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
 impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_scene::path::Path, pert_ui_scene::path::FillRule, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::stroke_ellipse(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_scene::path::Path, pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_scene::primitives::Point], pert_ui_scene::path::StrokeStyle, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+impl pert_ui_runtime::Painter
+pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color)
+pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
+impl pert_ui_runtime::Painter
+pub fn pert_ui_runtime::Painter::fitted_text(&self, &str, f32, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 impl core::fmt::Debug for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
@@ -18724,6 +18760,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::PresentationReceipt
 pub fn pert_ui_runtime::PresentationReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::PresentationReceipt
 pub fn pert_ui_runtime::PresentationReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PresentationReceipt
 impl core::marker::Forget for pert_ui_runtime::PresentationReceipt
 impl core::marker::Freeze for pert_ui_runtime::PresentationReceipt
 impl !core::marker::Send for pert_ui_runtime::PresentationReceipt
@@ -18913,17 +18950,21 @@ impl<T> core::marker::Unpin for pert_ui_runtime::ReadSignal<T>
 impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::ReadSignal<T>
 impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ReadSignal<T>
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ReadSignal<T>
-pub struct pert_ui_runtime::ReceiptStatus<S>
+pub struct pert_ui_runtime::ReceiptStatus<S>(_)
 impl<S: core::clone::Clone + core::cmp::PartialEq> pert_ui_runtime::ReceiptStatus<S>
-pub fn pert_ui_runtime::ReceiptStatus<S>::binding(&self) -> pert_ui_runtime::ReadSignal<S>
 pub fn pert_ui_runtime::ReceiptStatus<S>::get(&self) -> S
 pub fn pert_ui_runtime::ReceiptStatus<S>::new_for<T>(&pert_ui_runtime::Signal<T>, S) -> Self
-pub fn pert_ui_runtime::ReceiptStatus<S>::same(&self, &Self) -> bool
 pub fn pert_ui_runtime::ReceiptStatus<S>::set(&self, S)
+impl<S> pert_ui_runtime::ReceiptStatus<S>
+pub fn pert_ui_runtime::ReceiptStatus<S>::binding(&self) -> pert_ui_runtime::ReadSignal<S>
+pub fn pert_ui_runtime::ReceiptStatus<S>::same(&self, &Self) -> bool
 impl<S: core::fmt::Debug> core::fmt::Debug for pert_ui_runtime::ReceiptStatus<S>
 pub fn pert_ui_runtime::ReceiptStatus<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<S> core::clone::Clone for pert_ui_runtime::ReceiptStatus<S>
 pub fn pert_ui_runtime::ReceiptStatus<S>::clone(&self) -> Self
+impl<S> core::cmp::Eq for pert_ui_runtime::ReceiptStatus<S>
+impl<S> core::cmp::PartialEq for pert_ui_runtime::ReceiptStatus<S>
+pub fn pert_ui_runtime::ReceiptStatus<S>::eq(&self, &Self) -> bool
 impl<S> core::marker::Forget for pert_ui_runtime::ReceiptStatus<S>
 impl<S> core::marker::Freeze for pert_ui_runtime::ReceiptStatus<S>
 impl<S> !core::marker::Send for pert_ui_runtime::ReceiptStatus<S>
@@ -19033,7 +19074,7 @@ impl<K> core::marker::Unpin for pert_ui_runtime::RequestTracker<K>
 impl<K> core::marker::UnsafeUnpin for pert_ui_runtime::RequestTracker<K>
 impl<K> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::RequestTracker<K>
 impl<K> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::RequestTracker<K> where K: core::panic::unwind_safe::RefUnwindSafe
-pub struct pert_ui_runtime::RevealReceipt(_)
+pub struct pert_ui_runtime::RevealReceipt
 impl pert_ui_runtime::RevealReceipt
 pub fn pert_ui_runtime::RevealReceipt::status(&self) -> pert_ui_runtime::RevealStatus
 pub fn pert_ui_runtime::RevealReceipt::status_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::RevealStatus>
@@ -19044,6 +19085,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::RevealReceipt
 pub fn pert_ui_runtime::RevealReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::RevealReceipt
 pub fn pert_ui_runtime::RevealReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::RevealReceipt
 impl core::marker::Forget for pert_ui_runtime::RevealReceipt
 impl core::marker::Freeze for pert_ui_runtime::RevealReceipt
 impl !core::marker::Send for pert_ui_runtime::RevealReceipt
@@ -19136,10 +19178,8 @@ pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self,
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::Runtime::series_source<T: pert_ui_core::live::item::LiveItem>(&self, pert_ui_core::live::series::SeriesConsumer<T>, pert_ui_runtime::Delivery) -> pert_ui_runtime::SeriesSource<T>
 pub fn pert_ui_runtime::Runtime::set_viewport(&self, pert_ui_scene::viewport::Viewport) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::Runtime::try_event<R, E: core::fmt::Display>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> core::result::Result<R, E>) -> core::result::Result<core::result::Result<R, E>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::with_fonts(pert_ui_runtime::FontSource) -> Self
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_PENDING_CAPTURES: usize
@@ -19157,7 +19197,6 @@ pub const pert_ui_runtime::Runtime::MAX_TASKS: usize
 pub fn pert_ui_runtime::Runtime::defer(&self, impl core::ops::function::FnOnce(&mut Self) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::TaskReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_WINDOW_REQUESTS: usize
-pub fn pert_ui_runtime::Runtime::read_signal<T: core::clone::Clone + 'static>(&self, &pert_ui_runtime::ReadSignal<T>) -> core::result::Result<T, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_close(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_detach(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::NativeWindowOptions) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_redock(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
@@ -19170,10 +19209,6 @@ pub fn pert_ui_runtime::Runtime::find_descendant(&self, &pert_ui_runtime::Widget
 pub fn pert_ui_runtime::Runtime::find_exposed_part(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::inspection_id(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<u64, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::key(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::mount_tree(&mut self, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::reconcile_children(&mut self, &pert_ui_runtime::WidgetId, alloc::vec::Vec<pert_ui_runtime::Element>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::can_focus(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::focus(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -19205,29 +19240,32 @@ pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::Widge
 pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
+pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::commands_for(&mut self, &pert_ui_runtime::CommandContext) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::CommandEntry>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::invoke_command(&mut self, &pert_ui_runtime::CommandId, pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_command_target(&mut self, core::option::Option<&pert_ui_runtime::WidgetId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_enabled(&mut self, &pert_ui_runtime::CommandId, impl core::ops::function::Fn(&pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<bool, pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_enabled_binding(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::ReadSignal<bool>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::command_enabled_signal(&mut self, &pert_ui_runtime::CommandId, impl core::convert::Into<pert_ui_runtime::ReadSignal<bool>>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_icon(&self, &pert_ui_runtime::CommandId) -> core::result::Result<core::option::Option<pert_ui_runtime::IconSource>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_in_modals(&mut self, &pert_ui_runtime::CommandId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::command_key_input(&mut self, pert_ui_runtime::CommandKeyInput) -> core::result::Result<pert_ui_runtime::KeyDispatch, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_name(&self, &pert_ui_runtime::CommandId) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_repeats(&mut self, &pert_ui_runtime::CommandId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::command_shortcuts(&self, &pert_ui_runtime::CommandId) -> core::result::Result<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::KeyChord>>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::commands_for(&mut self, &pert_ui_runtime::CommandContext) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::CommandEntry>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::invoke_command(&mut self, &pert_ui_runtime::CommandId, pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandOutcome, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::rebind_command(&mut self, &pert_ui_runtime::CommandId, alloc::vec::Vec<pert_ui_runtime::KeyChord>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::register_command(&mut self, impl core::convert::Into<alloc::string::String>, pert_ui_runtime::CommandScope, alloc::vec::Vec<pert_ui_runtime::KeyChord>, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, &pert_ui_runtime::CommandContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::CommandId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_command_icon(&mut self, &pert_ui_runtime::CommandId, core::option::Option<pert_ui_runtime::IconSource>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::set_command_target(&mut self, core::option::Option<&pert_ui_runtime::WidgetId>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unregister_command(&mut self, &pert_ui_runtime::CommandId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::command_enabled_signal(&mut self, &pert_ui_runtime::CommandId, impl core::convert::Into<pert_ui_runtime::ReadSignal<bool>>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::command_key_input(&mut self, pert_ui_runtime::CommandKeyInput) -> core::result::Result<pert_ui_runtime::KeyDispatch, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::native_modifiers(&mut self, pert_ui_runtime::Modifiers) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::contains_window(&self, &pert_ui_runtime::NativeWindowId) -> bool
 pub fn pert_ui_runtime::Runtime::detached_view(&self) -> core::option::Option<pert_ui_runtime::WidgetId>
 pub fn pert_ui_runtime::Runtime::native_windows(&self) -> alloc::vec::Vec<pert_ui_runtime::NativeWindowId>
 pub fn pert_ui_runtime::Runtime::primary_window(&self) -> pert_ui_runtime::NativeWindowId
+pub fn pert_ui_runtime::Runtime::read_signal<T: core::clone::Clone + 'static>(&self, &pert_ui_runtime::ReadSignal<T>) -> core::result::Result<T, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::window_of(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<pert_ui_runtime::NativeWindowId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::content_search(&self, pert_ui_runtime::ContentQuery) -> pert_ui_runtime::ContentSearch
@@ -19237,13 +19275,12 @@ impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::drag_active(&self) -> bool
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::focus_next(&mut self, pert_ui_runtime::FocusDirection) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::pointer_input(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::press_target(&self, &pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::PressTarget, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fonts(&self) -> pert_ui_runtime::FontManager
 pub fn pert_ui_runtime::Runtime::icons(&self) -> pert_ui_runtime::IconManager
 impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::native_modifiers(&mut self, pert_ui_runtime::Modifiers) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::mount_tree(&mut self, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::replace_root(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Element) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::paint(&mut self) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Runtime
@@ -19251,10 +19288,20 @@ pub fn pert_ui_runtime::Runtime::parameter<T: pert_ui_core::family::ParameterVal
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::parameter_any(&mut self, pert_ui_core::parameter_id::ParameterId, pert_ui_core::erased::AnySpec) -> core::result::Result<(pert_ui_runtime::AnyParameter, pert_ui_runtime::AnyParameterHost), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::pointer_input(&mut self, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::press_target(&self, &pert_ui_runtime::NativeWindowId, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::PressTarget, pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::reconcile_children(&mut self, &pert_ui_runtime::WidgetId, alloc::vec::Vec<pert_ui_runtime::Element>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::register_held_input(&mut self, &pert_ui_runtime::WidgetId, alloc::vec::Vec<pert_ui_runtime::KeyCode>, pert_ui_runtime::Modifiers, impl core::ops::function::FnMut(pert_ui_runtime::KeyCode, pert_ui_runtime::KeyTransition, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError> + 'static, impl core::ops::function::FnMut(pert_ui_runtime::KeyCode, pert_ui_runtime::HeldCancellation) + 'static) -> core::result::Result<pert_ui_runtime::HeldInputId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unregister_held_input(&mut self, &pert_ui_runtime::HeldInputId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::remote_parameter<T: pert_ui_core::family::ParameterValue>(&mut self, pert_ui_core::parameter_id::ParameterId, pert_ui_core::parameter::ParameterSpec<T>) -> core::result::Result<(pert_ui_runtime::Parameter<T>, pert_ui_runtime::RemoteHost<T>), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::reparent(&mut self, &pert_ui_runtime::WidgetId, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::set_visible(&mut self, &pert_ui_runtime::WidgetId, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::shutdown(&mut self)
 impl pert_ui_runtime::Runtime
@@ -19476,7 +19523,7 @@ impl core::marker::Unpin for pert_ui_runtime::ShortcutBinding
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ShortcutBinding
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ShortcutBinding
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ShortcutBinding
-pub struct pert_ui_runtime::ShownTaskReceipt(_)
+pub struct pert_ui_runtime::ShownTaskReceipt
 impl pert_ui_runtime::ShownTaskReceipt
 pub fn pert_ui_runtime::ShownTaskReceipt::status(&self) -> pert_ui_runtime::TaskStatus
 pub fn pert_ui_runtime::ShownTaskReceipt::status_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::TaskStatus>
@@ -19487,6 +19534,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::ShownTaskReceipt
 pub fn pert_ui_runtime::ShownTaskReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::ShownTaskReceipt
 pub fn pert_ui_runtime::ShownTaskReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ShownTaskReceipt
 impl core::marker::Forget for pert_ui_runtime::ShownTaskReceipt
 impl core::marker::Freeze for pert_ui_runtime::ShownTaskReceipt
 impl !core::marker::Send for pert_ui_runtime::ShownTaskReceipt
@@ -19625,7 +19673,7 @@ impl core::marker::Unpin for pert_ui_runtime::SourceInspection
 impl core::marker::UnsafeUnpin for pert_ui_runtime::SourceInspection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::SourceInspection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SourceInspection
-pub struct pert_ui_runtime::TaskReceipt(_)
+pub struct pert_ui_runtime::TaskReceipt
 impl pert_ui_runtime::TaskReceipt
 pub fn pert_ui_runtime::TaskReceipt::status(&self) -> pert_ui_runtime::TaskStatus
 pub fn pert_ui_runtime::TaskReceipt::status_binding(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::TaskStatus>
@@ -19636,6 +19684,7 @@ impl core::cmp::PartialEq for pert_ui_runtime::TaskReceipt
 pub fn pert_ui_runtime::TaskReceipt::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::TaskReceipt
 pub fn pert_ui_runtime::TaskReceipt::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::TaskReceipt
 impl core::marker::Forget for pert_ui_runtime::TaskReceipt
 impl core::marker::Freeze for pert_ui_runtime::TaskReceipt
 impl !core::marker::Send for pert_ui_runtime::TaskReceipt
@@ -20564,7 +20613,7 @@ pub const pert_ui_runtime::DRAG_THRESHOLD: f32
 pub trait pert_ui_runtime::Clipboard
 pub fn pert_ui_runtime::Clipboard::read_text(&mut self) -> core::result::Result<alloc::string::String, pert_ui_runtime::ClipboardError>
 pub fn pert_ui_runtime::Clipboard::write_text(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::ClipboardError>
-pub trait pert_ui_runtime::CombineInput: pert_ui_runtime::signal::sealed::CombineInputSeal
+pub trait pert_ui_runtime::CombineInput: pert_ui_runtime::signal::derived::sealed::CombineInputSeal
 pub type pert_ui_runtime::CombineInput::Value: core::clone::Clone + 'static
 impl<B: pert_ui_runtime::CombineInput> pert_ui_runtime::CombineInput for &B
 pub type &B::Value = <B as pert_ui_runtime::CombineInput>::Value
@@ -20572,7 +20621,7 @@ impl<T: core::clone::Clone + 'static> pert_ui_runtime::CombineInput for pert_ui_
 pub type pert_ui_runtime::ReadSignal<T>::Value = T
 impl<T: core::clone::Clone + 'static> pert_ui_runtime::CombineInput for pert_ui_runtime::Signal<T>
 pub type pert_ui_runtime::Signal<T>::Value = T
-pub trait pert_ui_runtime::CombineInputs: pert_ui_runtime::signal::sealed::CombineInputsSeal
+pub trait pert_ui_runtime::CombineInputs: pert_ui_runtime::signal::derived::sealed::CombineInputsSeal
 pub type pert_ui_runtime::CombineInputs::Values: 'static
 impl<A: pert_ui_runtime::CombineInput, B: pert_ui_runtime::CombineInput, C: pert_ui_runtime::CombineInput, D: pert_ui_runtime::CombineInput, E: pert_ui_runtime::CombineInput, F: pert_ui_runtime::CombineInput, G: pert_ui_runtime::CombineInput, H: pert_ui_runtime::CombineInput, I: pert_ui_runtime::CombineInput, J: pert_ui_runtime::CombineInput, K: pert_ui_runtime::CombineInput, L: pert_ui_runtime::CombineInput> pert_ui_runtime::CombineInputs for (A, B, C, D, E, F, G, H, I, J, K, L)
 pub type (A, B, C, D, E, F, G, H, I, J, K, L)::Values = (<A as pert_ui_runtime::CombineInput>::Value, <B as pert_ui_runtime::CombineInput>::Value, <C as pert_ui_runtime::CombineInput>::Value, <D as pert_ui_runtime::CombineInput>::Value, <E as pert_ui_runtime::CombineInput>::Value, <F as pert_ui_runtime::CombineInput>::Value, <G as pert_ui_runtime::CombineInput>::Value, <H as pert_ui_runtime::CombineInput>::Value, <I as pert_ui_runtime::CombineInput>::Value, <J as pert_ui_runtime::CombineInput>::Value, <K as pert_ui_runtime::CombineInput>::Value, <L as pert_ui_runtime::CombineInput>::Value)
@@ -20694,7 +20743,7 @@ impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::ThemeMetrics
 pub fn pert_ui_runtime::ThemeMetrics::metric(&self, pert_ui_runtime::MetricRole) -> f32
-pub trait pert_ui_runtime::StateOwner: pert_ui_runtime::signal::sealed::StateOwnerSeal
+pub trait pert_ui_runtime::StateOwner: pert_ui_runtime::signal::owner::sealed::StateOwnerSeal
 pub fn pert_ui_runtime::StateOwner::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::StateOwner::ui_settings(&self) -> pert_ui_runtime::UiSettings
 impl pert_ui_runtime::StateOwner for pert_ui_runtime::DescribeContext<'_>

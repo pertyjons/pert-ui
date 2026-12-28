@@ -1,6 +1,9 @@
 //! Searching the application's own content: semantic names and values of
 //! mounted components, and the searchable rows collections offer.
-use crate::{ListRevealReceipt, ListRevealStatus, RevealOutcome, RuntimeError, SemanticRole};
+use crate::{
+    ListRevealReceipt, ListRevealStatus, RevealOutcome, RuntimeError, SemanticRole, runtime::Shared,
+};
+use std::rc::Weak;
 
 /// What a [content search](crate::Runtime::content_search) looks for, with
 /// its result limit and work budget.
@@ -277,11 +280,11 @@ pub struct ContentSearch {
     /// Every collection whose rows the search has started, with the rows it
     /// saw, so a later step notices one of them changing.
     pub(crate) visited: Vec<VisitedRows>,
-    pub(crate) generation: u64,
-    pub(crate) started: bool,
+    /// The structure of the tree at the first step; `None` before it.
+    pub(crate) generation: Option<u64>,
     pub(crate) done: bool,
-    /// Identity of the runtime that created the search.
-    pub(crate) owner: usize,
+    /// The runtime that created the search.
+    pub(crate) owner: Weak<Shared>,
 }
 
 /// A collection's rows as the search first saw them.
@@ -328,17 +331,16 @@ pub(crate) struct RowScan {
 }
 
 impl ContentSearch {
-    pub(crate) fn new(query: ContentQuery, owner: usize) -> Self {
+    pub(crate) fn new(query: ContentQuery, owner: Weak<Shared>) -> Self {
         Self {
             query,
-            discover: None,
+            discover: Some(0),
             roots: Vec::new(),
             pending: Vec::new(),
             items: None,
             rows: None,
             visited: Vec::new(),
-            generation: 0,
-            started: false,
+            generation: None,
             done: false,
             owner,
         }

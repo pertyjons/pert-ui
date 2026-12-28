@@ -1,30 +1,35 @@
 //! Admission, resolution and completion of rendered-frame captures.
-use super::*;
 
-/// One admitted capture, waiting for the host to render its window.
+use super::{Entry, Runtime, native_windows::WindowShared};
+use crate::{
+    Capture, CaptureError, CaptureJob, CaptureRequest, CaptureTarget, DisplayList, FrameError,
+    FrameImage, LimitError, Rect, RuntimeError, Selector, Viewport, tooling::service::ReplyHandle,
+};
+use std::{rc::Rc, sync::Arc};
+
+type CaptureHandle = ReplyHandle<Result<Capture, CaptureError>>;
+
+/// An admitted capture, waiting for the host to render its window.
 pub(super) struct PendingCapture {
-    id: u64,
-    pub(super) window: u64,
+    /// What the host is handed; its token identifies this request.
+    pub(super) job: CaptureJob,
     /// The incarnation admitted for a component or path target; a
     /// replacement at the same path is not it.
     component: Option<u64>,
-    request: crate::CaptureRequest,
+    request: CaptureRequest,
     /// The error of the flush that admitted it, carried into the reply.
-    flush_error: Option<crate::RuntimeError>,
-    pub(super) handle:
-        crate::tooling::service::ReplyHandle<Result<crate::Capture, crate::CaptureError>>,
-    /// This request's identity, which every job listed for it shares.
-    token: std::sync::Arc<()>,
+    flush_error: Option<RuntimeError>,
+    pub(super) handle: CaptureHandle,
 }
 
 /// Where a capture target lies, resolved from the current state.
 struct CaptureRegion {
-    window: u64,
+    window: Rc<WindowShared>,
     component: Option<u64>,
     /// Logical window coordinates, the visible intersection.
-    region: crate::Rect,
+    region: Rect,
     clipped: bool,
-    viewport: crate::Viewport,
+    viewport: Viewport,
 }
 
 impl Runtime {
@@ -64,9 +69,9 @@ impl Runtime {
     /// the capture from; nothing polls.
     pub fn request_capture(
         &self,
-        request: crate::CaptureRequest,
-    ) -> crate::Pending<Result<crate::Capture, crate::CaptureError>> {
-        let (handle, pending) = crate::tooling::service::ReplyHandle::new(None);
+        request: CaptureRequest,
+    ) -> crate::Pending<Result<Capture, CaptureError>> {
+        let (handle, pending) = ReplyHandle::new();
         self.admit_capture(request, handle, None);
         pending
     }
@@ -78,74 +83,55 @@ impl Runtime {
 
     pub(crate) fn admit_capture(
         &self,
-        request: crate::CaptureRequest,
-        handle: crate::tooling::service::ReplyHandle<Result<crate::Capture, crate::CaptureError>>,
-        flush_error: Option<&crate::RuntimeError>,
+        request: CaptureRequest,
+        handle: CaptureHandle,
+        flush_error: Option<&RuntimeError>,
     ) {
         // A closed runtime has no host left to render; the dropped handle
         // reports cancellation, as shutdown does for what was already queued.
         if self.shared.closed.get() || handle.is_cancelled() {
             return;
         }
-        if !self.shared.capture_support.get() {
-            handle.answer(Err(crate::CaptureError::Unsupported), flush_error);
-            return;
-        }
-        self.prune_cancelled_captures();
-        if self.shared.captures.borrow().len() >= Self::MAX_PENDING_CAPTURES {
-            handle.answer(Err(crate::CaptureError::Busy), flush_error);
-            return;
-        }
-        let region = match self.resolve_capture(request.target()) {
-            Ok(region) => region,
-            Err(error) => {
-                handle.answer(Err(error), flush_error);
-                return;
-            }
+        let target = match self.admissible_target(&request) {
+            Ok(target) => target,
+            Err(error) => return handle.answer(Err(error), flush_error),
         };
-        let extent = Self::frame_extent(&region.viewport);
-        if extent.is_empty() {
-            handle.answer(Err(crate::CaptureError::Hidden), flush_error);
-            return;
-        }
-        let bytes = u64::from(extent.width())
-            .checked_mul(u64::from(extent.height()))
-            .and_then(|pixels| pixels.checked_mul(4));
-        if bytes.is_none_or(|bytes| bytes > crate::FrameImage::MAX_BYTES as u64) {
-            let limit = crate::LimitError::FrameSize {
-                width: extent.width(),
-                height: extent.height(),
-            };
-            handle.answer(Err(crate::CaptureError::Limit(limit)), flush_error);
-            return;
-        }
+        target.window.scene_dirty.set(true);
         let id = self.shared.next_capture.get();
         self.shared.next_capture.set(id.saturating_add(1));
-        for window in self
-            .shared
-            .windows
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-        {
-            if window.serial == region.window {
-                window.scene_dirty.set(true);
-            }
-        }
         self.shared.captures.borrow_mut().push(PendingCapture {
-            id,
-            window: region.window,
-            component: region.component,
+            job: CaptureJob {
+                id,
+                window: target.window.serial,
+                include_overlay: request.overlay_included(),
+                request: Arc::new(()),
+            },
+            component: target.component,
             request,
             flush_error: flush_error.cloned(),
             handle,
-            token: std::sync::Arc::new(()),
         });
     }
 
-    /// The physical size a frame of `viewport` has.
-    fn frame_extent(viewport: &crate::Viewport) -> crate::PhysicalExtent {
-        viewport.frame_extent()
+    /// The target of `request`, when a host can render it now.
+    fn admissible_target(&self, request: &CaptureRequest) -> Result<CaptureRegion, CaptureError> {
+        if !self.captures_supported() {
+            return Err(CaptureError::Unsupported);
+        }
+        self.prune_cancelled_captures();
+        if self.shared.captures.borrow().len() >= Self::MAX_PENDING_CAPTURES {
+            return Err(CaptureError::Busy);
+        }
+        let target = self.resolve_capture(request.target())?;
+        let extent = target.viewport.frame_extent();
+        if extent.is_empty() {
+            return Err(CaptureError::Hidden);
+        }
+        let (width, height) = (extent.width(), extent.height());
+        if 4 * u128::from(width) * u128::from(height) > FrameImage::MAX_BYTES as u128 {
+            return Err(CaptureError::Limit(LimitError::FrameSize { width, height }));
+        }
+        Ok(target)
     }
 
     /// Drops captures whose service closed; each dropped handle cancels its
@@ -157,190 +143,123 @@ impl Runtime {
             .retain(|capture| !capture.handle.is_cancelled());
     }
 
-    /// Resolves a target against the current state: the window, the
-    /// component and its visible logical region.
-    fn resolve_capture(
+    /// The window a target is in, and its component when it names one.
+    fn capture_place(
         &self,
-        target: &crate::CaptureTarget,
-    ) -> Result<CaptureRegion, crate::CaptureError> {
-        let mounted: Vec<u64> = self
-            .native_windows()
-            .iter()
-            .map(crate::NativeWindowId::id)
-            .collect();
-        let windows: Vec<_> = self
-            .window_inspections()
-            .into_iter()
-            .filter(|window| mounted.contains(&window.id))
-            .collect();
+        target: &CaptureTarget,
+    ) -> Result<(Rc<WindowShared>, Option<&Entry>), CaptureError> {
         let serial = match target {
-            crate::CaptureTarget::Window(window) => {
-                let window = windows
-                    .iter()
-                    .find(|candidate| candidate.id == *window)
-                    .ok_or(crate::CaptureError::UnknownTarget)?;
-                if !window.presentable {
-                    return Err(crate::CaptureError::Hidden);
-                }
-                let viewport = window.viewport;
-                let region = crate::Rect::new(0.0, 0.0, viewport.width(), viewport.height())
-                    .map_err(|_| crate::CaptureError::Unmeasured)?;
-                if region.values()[2] <= 0.0 || region.values()[3] <= 0.0 {
-                    return Err(crate::CaptureError::Hidden);
-                }
-                return Ok(CaptureRegion {
-                    window: window.id,
-                    component: None,
-                    region,
-                    clipped: false,
-                    viewport,
-                });
+            CaptureTarget::Window(id) | CaptureTarget::Region { window: id, .. } => {
+                let mut windows = self.native_windows().into_iter();
+                let window = windows.find(|window| window.id() == *id);
+                let window = window.ok_or(CaptureError::UnknownTarget)?;
+                return Ok((window.0, None));
             }
-            crate::CaptureTarget::Region {
-                window,
+            CaptureTarget::Component(serial) => *serial,
+            CaptureTarget::Path(path) => {
+                match self.resolve_selector(&Selector::Path(path.clone()), None)[..] {
+                    [serial] => serial,
+                    _ => return Err(CaptureError::UnknownTarget),
+                }
+            }
+        };
+        let entry = self.entries.get(&serial);
+        let entry = entry.ok_or(CaptureError::UnknownTarget)?;
+        Ok((entry.node.window(), Some(entry)))
+    }
+
+    /// Resolves a target against the state now: the window, the visible
+    /// region in logical coordinates and whether clipping reduced it.
+    fn resolve_capture(&self, target: &CaptureTarget) -> Result<CaptureRegion, CaptureError> {
+        let (window, component) = self.capture_place(target)?;
+        // A malformed request is invalid wherever it points.
+        let part = match target {
+            CaptureTarget::Region {
                 x,
                 y,
                 width,
                 height,
+                ..
             } => {
-                let window = windows
-                    .iter()
-                    .find(|candidate| candidate.id == *window)
-                    .ok_or(crate::CaptureError::UnknownTarget)?;
-                // A malformed request is invalid wherever it points.
-                let requested = crate::Rect::new(*x, *y, *width, *height)
-                    .map_err(|_| crate::CaptureError::InvalidRegion)?;
-                if !window.presentable {
-                    return Err(crate::CaptureError::Hidden);
-                }
-                let viewport = window.viewport;
-                let frame = crate::Rect::new(0.0, 0.0, viewport.width(), viewport.height())
-                    .map_err(|_| crate::CaptureError::Unmeasured)?;
-                let region = requested.intersection(frame);
-                let [_, _, shown_width, shown_height] = region.values();
-                if shown_width <= 0.0 || shown_height <= 0.0 {
-                    return Err(crate::CaptureError::Hidden);
-                }
-                return Ok(CaptureRegion {
-                    window: window.id,
-                    component: None,
-                    clipped: region != requested,
-                    region,
-                    viewport,
-                });
+                let part = Rect::new(*x, *y, *width, *height);
+                Some(part.map_err(|_| CaptureError::InvalidRegion)?)
             }
-            crate::CaptureTarget::Component(serial) => *serial,
-            crate::CaptureTarget::Path(path) => {
-                let mut matches = self.resolve_selector(&crate::Selector::Path(path.clone()), None);
-                match (matches.pop(), matches.is_empty()) {
-                    (Some(serial), true) => serial,
-                    _ => return Err(crate::CaptureError::UnknownTarget),
-                }
-            }
+            _ => None,
         };
-        let entry = self
-            .entries
-            .get(&serial)
-            .ok_or(crate::CaptureError::UnknownTarget)?;
-        let window = entry.node.window();
-        let presentable = windows
-            .iter()
-            .find(|candidate| candidate.id == window.serial)
-            .is_some_and(|candidate| candidate.presentable);
-        if !presentable || !entry.node.visible.get() {
-            return Err(crate::CaptureError::Hidden);
+        if !window.visible.get() || component.is_some_and(|entry| !entry.node.visible.get()) {
+            return Err(CaptureError::Hidden);
         }
-        let _ = entry
-            .node
-            .committed_geometry()
-            .ok_or(crate::CaptureError::Unmeasured)?;
-        let bounds = entry
-            .node
-            .bounds
-            .get()
-            .ok_or(crate::CaptureError::Unmeasured)?;
         let viewport = window.viewport.get();
-        let frame = crate::Rect::new(0.0, 0.0, viewport.width(), viewport.height())
-            .map_err(|_| crate::CaptureError::Unmeasured)?;
-        let mut region = bounds.intersection(frame);
-        if let Some(clip) = entry.node.clip.get() {
-            region = region.intersection(clip);
+        let geometry = match component {
+            Some(entry) => {
+                let geometry = entry.node.committed_geometry();
+                Some(geometry.ok_or(CaptureError::Unmeasured)?)
+            }
+            None => None,
+        };
+        let frame = Rect::new(0.0, 0.0, viewport.width(), viewport.height())
+            .map_err(|_| CaptureError::Unmeasured)?;
+        let whole = geometry
+            .map(|geometry| geometry.bounds)
+            .or(part)
+            .unwrap_or(frame);
+        let mut region = whole.intersection(frame);
+        if let Some(geometry) = geometry {
+            region = region.intersection(geometry.clip);
         }
-        let [_, _, width, height] = region.values();
-        if width <= 0.0 || height <= 0.0 {
-            return Err(crate::CaptureError::Hidden);
+        if region.is_empty() {
+            return Err(CaptureError::Hidden);
         }
         Ok(CaptureRegion {
-            window: window.serial,
-            component: Some(serial),
+            window,
+            component: component.map(|entry| entry.node.serial),
+            clipped: region != whole,
             region,
-            clipped: region != bounds,
             viewport,
         })
     }
 
     // Documented on `crate::host::HostIntegration::pending_captures`.
     #[must_use]
-    pub(crate) fn pending_captures(&self) -> Vec<crate::CaptureJob> {
+    pub(crate) fn pending_captures(&self) -> Vec<CaptureJob> {
         self.prune_cancelled_captures();
-        self.shared
-            .captures
-            .borrow()
+        let captures = self.shared.captures.borrow();
+        captures.iter().map(|capture| capture.job.clone()).collect()
+    }
+
+    /// Where the request of `job` waits. A job is trusted only as a reference
+    /// to it, by the request's identity: another runtime's job can repeat the
+    /// id, the window and the overlay flag.
+    fn capture_position(&self, job: &CaptureJob) -> Option<usize> {
+        let captures = self.shared.captures.borrow();
+        captures
             .iter()
-            .map(|capture| crate::CaptureJob {
-                id: capture.id,
-                window: capture.window,
-                include_overlay: capture.request.overlay_included(),
-                request: capture.token.clone(),
-            })
-            .collect()
+            .position(|capture| Arc::ptr_eq(&capture.job.request, &job.request))
     }
 
     // Documented on `crate::host::HostIntegration::capture_scene`.
-    pub(crate) fn capture_scene(
-        &mut self,
-        job: &crate::CaptureJob,
-    ) -> Result<crate::DisplayList, crate::CaptureError> {
-        // A job is trusted only as a reference to a pending request, by the
-        // request's identity: another runtime's job can repeat the id, the
-        // window and the overlay flag.
-        let pending = self
-            .shared
-            .captures
-            .borrow()
-            .iter()
-            .find(|capture| std::sync::Arc::ptr_eq(&capture.token, &job.request))
-            .map(|capture| (capture.window, capture.request.overlay_included()));
-        let (window, include_overlay) = pending.ok_or(crate::CaptureError::UnknownTarget)?;
-        let window = self
-            .native_windows()
-            .into_iter()
-            .find(|candidate| candidate.id() == window)
-            .ok_or(crate::CaptureError::UnknownTarget)?;
-        self.select_window(&window)
-            .map_err(crate::CaptureError::from)?;
-        self.paint_scene(include_overlay)
-            .map_err(crate::CaptureError::from)
+    pub(crate) fn capture_scene(&mut self, job: &CaptureJob) -> Result<DisplayList, CaptureError> {
+        let position = self.capture_position(job);
+        let position = position.ok_or(CaptureError::UnknownTarget)?;
+        let job = self.shared.captures.borrow()[position].job.clone();
+        let mut windows = self.native_windows().into_iter();
+        let window = windows.find(|window| window.id() == job.window);
+        self.select_window(&window.ok_or(CaptureError::UnknownTarget)?)?;
+        Ok(self.paint_scene(job.include_overlay)?)
     }
 
     // Documented on `crate::host::HostIntegration::complete_capture`.
     pub(crate) fn complete_capture(
         &self,
-        job: &crate::CaptureJob,
-        frame: Result<crate::FrameImage, crate::CaptureError>,
+        job: &CaptureJob,
+        frame: Result<FrameImage, CaptureError>,
     ) -> bool {
-        let position = self
-            .shared
-            .captures
-            .borrow()
-            .iter()
-            .position(|capture| std::sync::Arc::ptr_eq(&capture.token, &job.request));
-        let Some(position) = position else {
+        let Some(position) = self.capture_position(job) else {
             return false;
         };
         let capture = self.shared.captures.borrow_mut().remove(position);
         if capture.handle.is_cancelled() {
-            // Its service closed; dropping the handle reports cancellation.
+            // Its service closed, so nobody waits for the image.
             return true;
         }
         let result = frame.and_then(|frame| self.finish_capture(&capture, frame));
@@ -351,18 +270,19 @@ impl Runtime {
     fn finish_capture(
         &self,
         capture: &PendingCapture,
-        frame: crate::FrameImage,
-    ) -> Result<crate::Capture, crate::CaptureError> {
+        frame: FrameImage,
+    ) -> Result<Capture, CaptureError> {
         let resolved = self.resolve_capture(capture.request.target())?;
-        if resolved.window != capture.window || resolved.component != capture.component {
-            return Err(crate::CaptureError::UnknownTarget);
+        let window = resolved.window.serial;
+        if window != capture.job.window || resolved.component != capture.component {
+            return Err(CaptureError::UnknownTarget);
         }
-        let scale = resolved.viewport.scale();
         // The frame must be the window at its physical extent, or the crop
         // would show other pixels than the region claims.
-        let expected = Self::frame_extent(&resolved.viewport);
+        let viewport = resolved.viewport;
+        let expected = viewport.frame_extent();
         if (frame.width(), frame.height()) != (expected.width(), expected.height()) {
-            return Err(crate::FrameError::ExtentMismatch {
+            return Err(FrameError::ExtentMismatch {
                 frame_width: frame.width(),
                 frame_height: frame.height(),
                 window_width: expected.width(),
@@ -371,40 +291,34 @@ impl Runtime {
             .into());
         }
         let [x, y, width, height] = resolved.region.values();
-        // Logical coordinates map onto the frame as renderers map them: each
-        // axis by its physical extent over its logical size, which differs
-        // slightly from `scale` when a host supplied the extent.
-        let scale_x = f64::from(expected.width()) / f64::from(resolved.viewport.width());
-        let scale_y = f64::from(expected.height()) / f64::from(resolved.viewport.height());
-        // Outward to the pixel grid, then inside the frame.
-        let left = (f64::from(x) * scale_x).floor().max(0.0) as u32;
-        let top = (f64::from(y) * scale_y).floor().max(0.0) as u32;
-        let right = (((f64::from(x) + f64::from(width)) * scale_x)
-            .ceil()
-            .max(0.0) as u32)
-            .min(frame.width());
-        let bottom = (((f64::from(y) + f64::from(height)) * scale_y)
-            .ceil()
-            .max(0.0) as u32)
-            .min(frame.height());
-        let image = frame.crop(
-            left.min(frame.width()),
-            top.min(frame.height()),
-            right.saturating_sub(left),
-            bottom.saturating_sub(top),
-        )?;
-        Ok(crate::Capture {
+        let (left, columns) = pixels(x, width, viewport.width(), frame.width());
+        let (top, rows) = pixels(y, height, viewport.height(), frame.height());
+        Ok(Capture {
             target: capture.request.target().clone(),
-            window: resolved.window,
+            window,
             component: resolved.component,
             region: resolved.region.values(),
             clipped: resolved.clipped,
-            scale,
+            scale: viewport.scale(),
             at: self.shared.now.get(),
-            overlay: capture.request.overlay_included()
+            overlay: capture.job.include_overlay
                 && cfg!(debug_assertions)
                 && self.shared.overlay.get() != crate::DebugOverlay::Off,
-            image,
+            image: frame.crop(left, top, columns, rows)?,
         })
     }
+}
+
+/// The first pixel and the number of pixels that show `extent` from `start` on
+/// one axis of a frame. Logical coordinates map onto the frame as renderers map
+/// them: by its physical size over its logical one, which differs slightly from
+/// the viewport's scale when a host supplied the extent.
+fn pixels(start: f32, extent: f32, logical: f32, physical: u32) -> (u32, u32) {
+    let scale = f64::from(physical) / f64::from(logical);
+    let inside = |at: f64| (at.max(0.0) as u32).min(physical);
+    let (start, extent) = (f64::from(start), f64::from(extent));
+    // Outward to the pixel grid, then inside the frame.
+    let first = inside((start * scale).floor());
+    let end = inside(((start + extent) * scale).ceil());
+    (first, end.saturating_sub(first))
 }

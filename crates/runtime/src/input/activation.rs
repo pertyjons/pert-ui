@@ -200,8 +200,7 @@ impl ActivationState {
             if event.transition != KeyTransition::Pressed || !self.pressed() {
                 return false;
             }
-            self.pointer = false;
-            self.key = None;
+            self.cancel();
             cx.release_pointer();
             cx.invalidate(Invalidation::Paint);
             return false;

@@ -1,7 +1,15 @@
-//! Single-line truncation with an ellipsis and highlighted ranges for matches.
-use super::{RichText, TextLayout, TextSpan};
-use crate::ColorRole;
-use std::ops::Range;
+//! Single-line truncation with an ellipsis where text does not fit.
+use super::{
+    TextLayout,
+    cache::{LruCache, PlainKey},
+    fallback::FallbackBudget,
+    resolve::Resolved,
+    rich::RichText,
+    service::{TextRequest, TextService},
+    shape::Shaped,
+};
+use crate::{RuntimeError, TextEditError};
+use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// The character that marks removed text: U+2026 HORIZONTAL ELLIPSIS.
@@ -149,10 +157,10 @@ pub(crate) const HARD_BREAKS: [char; 7] = [
 /// combining marks, before it can leave it out.
 pub(crate) fn bounded(text: &str, overflow: TextOverflow) -> Option<(String, Vec<usize>)> {
     let line = &text[..text.find(HARD_BREAKS).unwrap_or(text.len())];
-    if line.len() <= crate::TextEditError::MAX_TEXT_BYTES {
+    if line.len() <= TextEditError::MAX_TEXT_BYTES {
         return None;
     }
-    let budget = crate::TextEditError::MAX_TEXT_BYTES - ELLIPSIS.len();
+    let budget = TextEditError::MAX_TEXT_BYTES - ELLIPSIS.len();
     let tail_share = if overflow == TextOverflow::MiddleEllipsis {
         budget / 2
     } else {
@@ -194,116 +202,236 @@ pub(crate) fn bounded(text: &str, overflow: TextOverflow) -> Option<(String, Vec
     Some((cut, bounds))
 }
 
-/// The first line of `text` and the boundaries of its grapheme clusters,
-/// including the end, plus whether a line break removed more text.
-pub(crate) fn clusters(text: &str) -> (&str, Vec<usize>, bool) {
-    let end = text.find(HARD_BREAKS);
-    let line = &text[..end.unwrap_or(text.len())];
-    let bounds = line
-        .grapheme_indices(true)
+/// The boundaries of the grapheme clusters of `text`, including its end.
+pub(super) fn cluster_bounds(text: &str) -> Vec<usize> {
+    text.grapheme_indices(true)
         .map(|(index, _)| index)
-        .chain(std::iter::once(line.len()))
-        .collect();
-    (line, bounds, end.is_some())
+        .chain([text.len()])
+        .collect()
 }
 
-/// A text range could not be highlighted.
-#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-#[non_exhaustive]
-pub enum HighlightError {
-    /// The range ends after the text or starts after it ends.
-    #[error("highlight range {start}..{end} is outside the text of {len} bytes")]
-    OutOfBounds {
-        /// The range's start byte.
-        start: usize,
-        /// The range's end byte.
-        end: usize,
-        /// The text's length in bytes.
-        len: usize,
-    },
-    /// A range boundary falls inside a grapheme cluster.
-    #[error("highlight boundary {index} is not a grapheme cluster boundary")]
-    NotGraphemeBoundary {
-        /// The offending byte offset.
-        index: usize,
-    },
+/// What a single-line fit can show of a text: its first line, whole or cut to
+/// the byte limit.
+struct Line<'a> {
+    text: Cow<'a, str>,
+    /// The boundaries of the clusters a candidate can keep.
+    bounds: Vec<usize>,
+    /// Whether text was removed already, so the ellipsis always shows.
+    more: bool,
+}
+impl<'a> Line<'a> {
+    fn of(text: &'a str, overflow: TextOverflow) -> Self {
+        // A line too long to prepare is cut first.
+        if let Some((cut, bounds)) = bounded(text, overflow) {
+            return Self {
+                text: cut.into(),
+                bounds,
+                more: true,
+            };
+        }
+        let end = text.find(HARD_BREAKS);
+        let line = &text[..end.unwrap_or(text.len())];
+        Self {
+            text: line.into(),
+            bounds: cluster_bounds(line),
+            more: end.is_some(),
+        }
+    }
+    /// The most clusters a truncation keeps. The whole line did not fit unless
+    /// more text follows, so at least one cluster goes then.
+    fn most(&self) -> usize {
+        let count = self.bounds.len() - 1;
+        if self.more {
+            count
+        } else {
+            count.saturating_sub(1)
+        }
+    }
+    /// The candidate that keeps `kept` clusters, or `None` when it is longer
+    /// than text may be, which counts as too wide.
+    fn candidate(&self, kept: usize, overflow: TextOverflow) -> Option<String> {
+        let shown = candidate(&self.text, &self.bounds, kept, overflow);
+        (shown.len() <= TextEditError::MAX_TEXT_BYTES).then_some(shown)
+    }
 }
 
-impl RichText {
-    /// Builds text with `byte_ranges` highlighted, for showing what a search
-    /// or a filter matched.
-    ///
-    /// Ranges are UTF-8 byte offsets into `text` and must lie on grapheme
-    /// cluster boundaries. They may come in any order and may overlap or touch; they
-    /// are merged, and empty ranges are ignored. Highlighted text follows the
-    /// [`ColorRole::Highlight`] theme role, so a theme change only repaints;
-    /// the rest inherits the containing label's color. The plain text of the
-    /// result is `text` unchanged, so inspection and names see the same text.
-    ///
-    /// # Errors
-    /// Returns [`HighlightError::OutOfBounds`] for a range past the end or
-    /// with its start after its end, and
-    /// [`HighlightError::NotGraphemeBoundary`] for a boundary inside a
-    /// grapheme cluster; nothing is built then.
-    ///
-    /// ```
-    /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{HighlightError, RichText};
-    ///
-    /// let text = RichText::highlighted("Reverb send", [0..3, 7..11])?;
-    /// assert_eq!(text.plain_text(), "Reverb send");
-    /// assert!(RichText::highlighted("e\u{301}cho", [0..1]).is_err());
-    /// # Ok::<(), HighlightError>(())
-    /// ```
-    pub fn highlighted(
+/// Everything that decides where plain text is cut to fit a width.
+#[derive(Clone, Eq, Hash, PartialEq)]
+pub(super) struct FitKey {
+    /// The first line, which is all a truncation shows, and the width to fit.
+    line: PlainKey<String>,
+    /// Whether more text follows the line, so the ellipsis always shows.
+    more: bool,
+    /// Whether the line is the bounded cut of a longer line, whose cluster
+    /// boundaries at the join differ from a text of the same bytes.
+    cut: bool,
+    overflow: TextOverflow,
+}
+/// The most truncation results the service remembers: enough for a canvas that
+/// fits a name in each of many items every time it paints.
+pub(super) const FIT_MEMORY: usize = 1024;
+/// The truncation results the service remembers, within 1 MiB of text.
+pub(super) fn memory() -> LruCache<FitKey, usize> {
+    LruCache::new(FIT_MEMORY, 1024 * 1024)
+}
+
+impl TextService {
+    /// Prepares plain text to fit `width` as `overflow` asks. A truncated
+    /// result is searched once per text, font, size, scale and width: the
+    /// search shapes candidates without rasterizing them, and the cut is
+    /// remembered so later layout passes prepare only the shown text.
+    pub(crate) fn fit_plain(
+        &mut self,
         text: &str,
-        byte_ranges: impl IntoIterator<Item = Range<usize>>,
-    ) -> Result<Self, HighlightError> {
-        let mut ranges: Vec<Range<usize>> = byte_ranges.into_iter().collect();
-        for range in &ranges {
-            if range.start > range.end || range.end > text.len() {
-                return Err(HighlightError::OutOfBounds {
-                    start: range.start,
-                    end: range.end,
-                    len: text.len(),
-                });
+        request: TextRequest<'_>,
+        width: f32,
+        overflow: TextOverflow,
+    ) -> Result<FittedText, RuntimeError> {
+        if overflow == TextOverflow::Wrap {
+            return Ok(FittedText {
+                layout: self.prepare_plain(text, request.width(Some(width)))?,
+                shown: None,
+            });
+        }
+        let request = request.width(None);
+        let line = Line::of(text, overflow);
+        // One budget for all attempts. A new attempt requires that
+        // `fallback_generation` advanced, which the session's font budgets
+        // bound, so the loop ends.
+        let mut budget = FallbackBudget::new();
+        loop {
+            let attempt = self.try_fit(text, &line, request, width, overflow, &mut budget)?;
+            if let Some(fitted) = attempt {
+                self.note_search(&budget, request.reads);
+                return Ok(fitted);
             }
         }
-        let boundaries: Vec<usize> = text
-            .grapheme_indices(true)
-            .map(|(index, _)| index)
-            .chain(std::iter::once(text.len()))
-            .collect();
-        for range in &ranges {
-            for index in [range.start, range.end] {
-                if boundaries.binary_search(&index).is_err() {
-                    return Err(HighlightError::NotGraphemeBoundary { index });
+    }
+    /// One attempt to fit `line`, the first line of `text`, or `None` when it
+    /// found a fallback font: what was measured before it no longer holds.
+    fn try_fit(
+        &mut self,
+        text: &str,
+        line: &Line<'_>,
+        request: TextRequest<'_>,
+        width: f32,
+        overflow: TextOverflow,
+        budget: &mut FallbackBudget,
+    ) -> Result<Option<FittedText>, RuntimeError> {
+        let key = self.plain_key(&line.text, request.width(Some(width)))?;
+        let generation = key.fallback_generation;
+        let key = FitKey {
+            line: key.with_text(line.text.clone().into_owned()),
+            more: line.more,
+            cut: matches!(line.text, Cow::Owned(_)),
+            overflow,
+        };
+        // A cut is remembered only for a text that did not fit at this key,
+        // so with one the whole text is not measured again.
+        let remembered = self.fits.get(&key).copied();
+        if remembered.is_none()
+            && !line.more
+            && let Some(layout) = self.fit_whole(text, request, width, budget)?
+        {
+            return Ok(Some(FittedText {
+                layout,
+                shown: None,
+            }));
+        }
+        if self.registry.fallback_generation() != generation {
+            return Ok(None);
+        }
+        let mut kept = match remembered {
+            Some(kept) => kept,
+            None => {
+                #[cfg(test)]
+                self.probe
+                    .fit_searches
+                    .set(self.probe.fit_searches.get() + 1);
+                let (mut low, mut high) = (0, line.most());
+                while low < high {
+                    let middle = (low + high).div_ceil(2);
+                    let fits = match line.candidate(middle, overflow) {
+                        Some(shown) => self.plain_shape(&shown, request, budget)?.0 <= width,
+                        None => false,
+                    };
+                    if self.registry.fallback_generation() != generation {
+                        return Ok(None);
+                    }
+                    if fits {
+                        low = middle;
+                    } else {
+                        high = middle - 1;
+                    }
+                }
+                low
+            }
+        };
+        // The search measures advances; the prepared layout also counts glyph
+        // overhangs, so step back while the result is still too wide.
+        loop {
+            if let Some(shown) = line.candidate(kept, overflow) {
+                let layout = self.prepare_plain_with_budget(&shown, request, budget)?;
+                if self.registry.fallback_generation() != generation {
+                    return Ok(None);
+                }
+                if layout.size().width() <= width || kept == 0 {
+                    if !budget.hit_limit && remembered != Some(kept) {
+                        // The cache holds the line as the key and in its order.
+                        let bytes = 2 * (size_of::<FitKey>() + key.line.text.capacity());
+                        self.fits.insert(key, kept, bytes);
+                    }
+                    return Ok(Some(FittedText {
+                        layout,
+                        shown: Some(shown),
+                    }));
                 }
             }
+            kept -= 1;
         }
-        ranges.retain(|range| !range.is_empty());
-        ranges.sort_by_key(|range| range.start);
-        let mut merged: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
-        for range in ranges {
-            match merged.last_mut() {
-                Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
-                _ => merged.push(range),
+    }
+    /// Shapes plain text unwrapped without rasterizing, and returns its
+    /// logical width with what it resolved to and its shape.
+    pub(super) fn plain_shape(
+        &mut self,
+        text: &str,
+        request: TextRequest<'_>,
+        budget: &mut FallbackBudget,
+    ) -> Result<(f32, Resolved, Shaped), RuntimeError> {
+        let resolved = self.resolve(&RichText::from(text), request)?;
+        let key = self.key(resolved, request)?;
+        let shaped = self.shape(&key, parley::BaseDirection::Auto, budget)?;
+        let width = shaped.layout.width() / key.scale as f32;
+        Ok((width, key.resolved, shaped))
+    }
+    /// The whole unwrapped plain text prepared, if it fits `width`.
+    ///
+    /// Its advance width is read from a cached layout under the key
+    /// `prepare_plain` uses, or else measured by shaping without rasterizing
+    /// first: text far wider than `width` may exceed the raster limit as a
+    /// whole, though a truncation fits. A fitting text then reuses that
+    /// shaping for its raster, so it is shaped once. The prepared layout also
+    /// counts glyph overhangs, which can still make it too wide.
+    fn fit_whole(
+        &mut self,
+        text: &str,
+        request: TextRequest<'_>,
+        width: f32,
+        budget: &mut FallbackBudget,
+    ) -> Result<Option<TextLayout>, RuntimeError> {
+        let plain = self.plain_key(text, request)?;
+        let layout = if let Some(entry) = self.cache.find_plain(&plain) {
+            if entry.layout.advance_width() > width {
+                return Ok(None);
             }
-        }
-        let mut content = Self::new();
-        let mut at = 0;
-        for range in merged {
-            if at < range.start {
-                content = content.text(&text[at..range.start]);
+            entry.layout.clone()
+        } else {
+            let (advance, resolved, shaped) = self.plain_shape(text, request, budget)?;
+            if advance > width {
+                return Ok(None);
             }
-            content = content.span(
-                TextSpan::new(&text[range.start..range.end]).color_role(ColorRole::Highlight),
-            );
-            at = range.end;
-        }
-        if at < text.len() || text.is_empty() {
-            content = content.text(&text[at..]);
-        }
-        Ok(content)
+            self.prepare_resolved(resolved, request, Some(shaped), budget)?
+        };
+        Ok((layout.size().width() <= width).then_some(layout))
     }
 }
