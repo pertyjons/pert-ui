@@ -1,7 +1,7 @@
 //! Rows, columns and wrapping lines.
 
 use crate::{
-    ArrangeContext, Component, Constraints, Element, MeasureContext, MetricRole, Rect,
+    ArrangeContext, Component, Constraints, Element, MeasureContext, MetricRole, Presence, Rect,
     RuntimeError, Size, Spacing, UpdateContext, shared::support::rect,
 };
 
@@ -64,6 +64,25 @@ struct FlowStyle {
     justify: Justify,
     align: Align,
 }
+/// Which children have gaps around them: those with something to show, and in
+/// a row or column those with a growth weight, which keep their share of the
+/// space.
+fn spaced_children(cx: &MeasureContext<'_>, flow: Flow) -> Result<Vec<bool>, RuntimeError> {
+    (0..cx.len())
+        .map(|index| {
+            Ok(cx.presence(index)? == Presence::Shown
+                || (!matches!(flow, Flow::Wrap) && cx.grow(index)? > 0))
+        })
+        .collect()
+}
+/// The number of gaps between the children of [`spaced_children`].
+fn gaps_between(spaced: &[bool]) -> usize {
+    spaced
+        .iter()
+        .filter(|spaced| **spaced)
+        .count()
+        .saturating_sub(1)
+}
 fn flow_limits(
     cx: &MeasureContext<'_>,
     flow: Flow,
@@ -71,6 +90,7 @@ fn flow_limits(
 ) -> Result<crate::SizeLimits, RuntimeError> {
     let mut width = 0.0f32;
     let mut height = 0.0f32;
+    let spaced = spaced_children(cx, flow)?;
     for index in 0..cx.len() {
         let min = cx.limits(index)?.minimum();
         width = if matches!(flow, Flow::Row) {
@@ -84,7 +104,7 @@ fn flow_limits(
             height.max(min.height())
         };
     }
-    let gaps = gap * cx.len().saturating_sub(1) as f32;
+    let gaps = gap * gaps_between(&spaced) as f32;
     if matches!(flow, Flow::Row) {
         width += gaps;
     }
@@ -100,17 +120,20 @@ fn flow_rects(
     style: FlowStyle,
 ) -> Result<(Size, Vec<Rect>), RuntimeError> {
     let gap = style.gap;
+    let spaced = spaced_children(cx, flow)?;
     // A row's children: each one's final allocated width and height, and the
     // shortfall it took from its grown children, if one applied.
     let mut row_sizes = Vec::new();
     let mut row_shortfall = None;
     if matches!(flow, Flow::Row) {
-        (row_sizes, row_shortfall) = row_sizes_of(cx, available, gap)?;
+        (row_sizes, row_shortfall) = row_sizes_of(cx, available, gap, &spaced)?;
     }
     let mut out = Vec::with_capacity(cx.len());
     let mut row_start = 0;
+    // Whether this line, row or column already holds a child with gaps.
+    let mut started = false;
     let (mut x, mut y, mut row_height, mut width, mut height) = (0.0, 0.0, 0.0f32, 0.0f32, 0.0f32);
-    for index in 0..cx.len() {
+    for (index, &spaced) in spaced.iter().enumerate() {
         let child_available = match flow {
             Flow::Row => Constraints::new(None, available.height())?,
             Flow::Column => Constraints::new(available.width(), None)?.with_stretched_width(
@@ -123,17 +146,25 @@ fn flow_rects(
         } else {
             cx.measure(index, child_available)?
         };
+        let mut lead = if spaced && started { gap } else { 0.0 };
         if matches!(flow, Flow::Wrap)
-            && x > 0.0
+            && spaced
+            && started
             && available
                 .width()
-                .is_some_and(|limit| x + size.width() > limit)
+                .is_some_and(|limit| x + lead + size.width() > limit)
         {
             center_line(&mut out[row_start..], row_height)?;
             row_start = out.len();
             y += row_height + gap;
             x = 0.0;
+            lead = 0.0;
             row_height = 0.0;
+        }
+        started |= spaced;
+        match flow {
+            Flow::Column => y += lead,
+            _ => x += lead,
         }
         let minimum = cx.limits(index)?.minimum();
         let allocation_width = if matches!(flow, Flow::Column) {
@@ -148,8 +179,8 @@ fn flow_rects(
         height = height.max(y + size.height());
         row_height = row_height.max(size.height());
         match flow {
-            Flow::Column => y += size.height() + gap,
-            _ => x += size.width() + gap,
+            Flow::Column => y += size.height(),
+            _ => x += size.width(),
         }
     }
     if matches!(flow, Flow::Wrap) {
@@ -163,7 +194,7 @@ fn flow_rects(
         Flow::Column => match available.height() {
             Some(limit) => {
                 let heights: Vec<f32> = out.iter().map(|bounds| bounds.height()).collect();
-                take_shortfall(cx, &heights, gap, limit, Axis::Vertical)?
+                take_shortfall(cx, &heights, gap, &spaced, limit, Axis::Vertical)?
             }
             None => None,
         },
@@ -256,6 +287,7 @@ fn take_shortfall(
     cx: &MeasureContext<'_>,
     lengths: &[f32],
     gap: f32,
+    spaced: &[bool],
     limit: f32,
     axis: Axis,
 ) -> Result<Option<Shortfall>, RuntimeError> {
@@ -281,7 +313,7 @@ fn take_shortfall(
         return Ok(None);
     }
     let used = lengths.iter().map(|length| f64::from(*length)).sum::<f64>()
-        + f64::from(gap) * count.saturating_sub(1) as f64;
+        + f64::from(gap) * gaps_between(spaced) as f64;
     let deficit = used - f64::from(limit);
     Ok((deficit > 0.0).then(|| shortfall(deficit, count, shrinking)))
 }
@@ -301,6 +333,7 @@ fn row_sizes_of(
     cx: &MeasureContext<'_>,
     available: Constraints,
     gap: f32,
+    spaced: &[bool],
 ) -> Result<(Vec<Size>, Option<Shortfall>), RuntimeError> {
     let mut sizes = Vec::with_capacity(cx.len());
     let mut fills = Vec::with_capacity(cx.len());
@@ -313,7 +346,7 @@ fn row_sizes_of(
     let mut shortfall = match available.width() {
         Some(limit) => {
             let widths: Vec<f32> = sizes.iter().map(|size| size.width()).collect();
-            take_shortfall(cx, &widths, gap, limit, Axis::Horizontal)?
+            take_shortfall(cx, &widths, gap, spaced, limit, Axis::Horizontal)?
         }
         None => None,
     };
@@ -396,7 +429,9 @@ fn flex(
         }
     };
     let lengths: Vec<f32> = out.iter().map(main).collect();
-    let gaps = style.gap * count.saturating_sub(1) as f32;
+    let spaced = spaced_children(cx, flow)?;
+    let between = gaps_between(&spaced);
+    let gaps = style.gap * between as f32;
     let used = lengths.iter().sum::<f32>() + gaps;
     let limit = if column {
         available.height()
@@ -413,7 +448,7 @@ fn flex(
     let row_shrank = !column && shortfall.is_some();
     let row_total = row_shrank.then(|| {
         lengths.iter().map(|length| f64::from(*length)).sum::<f64>()
-            + f64::from(style.gap) * count.saturating_sub(1) as f64
+            + f64::from(style.gap) * between as f64
     });
     if let Some(total) = row_total {
         spare = if shortfall
@@ -490,7 +525,7 @@ fn flex(
         Justify::Start => (0.0, style.gap),
         Justify::Center => (spare / 2.0, style.gap),
         Justify::End => (spare, style.gap),
-        Justify::SpaceBetween if count > 1 => (0.0, style.gap + spare / (count - 1) as f32),
+        Justify::SpaceBetween if between > 0 => (0.0, style.gap + spare / between as f32),
         Justify::SpaceBetween => (0.0, style.gap),
     };
     // A column aligns within its width. A row aligns within its tallest child,
@@ -503,7 +538,11 @@ fn flex(
         (false, _) => natural.height(),
     };
     let mut position = start;
+    let mut started = false;
     for (index, bounds) in out.iter_mut().enumerate() {
+        if spaced[index] && std::mem::replace(&mut started, true) {
+            position += spacing;
+        }
         let length = shrunk[index].unwrap_or(lengths[index] + extra[index]);
         let [_, _, width, height] = bounds.values();
         let cross = if column { width } else { height };
@@ -537,7 +576,7 @@ fn flex(
         } else {
             rect(position, offset, length, cross)?
         };
-        position += length + spacing;
+        position += length;
     }
     // A container that grows or places children by its spare space fills its
     // bounded main axis; otherwise it keeps its natural size.
@@ -557,7 +596,7 @@ fn flex(
             .zip(&lengths)
             .map(|(shrunk, length)| f64::from(shrunk.unwrap_or(*length)))
             .sum::<f64>()
-            + f64::from(style.gap) * count.saturating_sub(1) as f64) as f32
+            + f64::from(style.gap) * between as f64) as f32
     } else {
         used
     };
@@ -649,6 +688,9 @@ macro_rules! flow_component {
             fn clips_children(&self) -> bool {
                 false
             }
+            fn presence(&self, children: &[Presence]) -> Presence {
+                Presence::combined(children)
+            }
             fn keyboard_event(
                 &mut self,
                 _: &mut crate::EventContext,
@@ -688,12 +730,12 @@ macro_rules! flow_component {
 flow_component!(
     Row,
     Row,
-    "One horizontal row with the theme item gap (8 logical pixels at Standard). Children receive the offered height; children opting into Component::fills_row_height contribute their natural height first, then fill the resolved content height up to the offered height. Children are vertically centered against the tallest resolved child, aligning labels with taller controls; with Align::Stretch they instead fill the height the row is allocated. Otherwise unused height below the row remains empty; overflow never implicitly wraps. Children with an [`Element::with_grow`] weight share the spare width, and give up width, down to their minimums, when the natural widths overflow a bounded width; a child that gave up width is measured again at its final width."
+    "One horizontal row with the theme item gap (8 logical pixels at Standard). Children receive the offered height; children opting into Component::fills_row_height contribute their natural height first, then fill the resolved content height up to the offered height. A child with nothing to show takes no gap. Children are vertically centered against the tallest resolved child, aligning labels with taller controls; with Align::Stretch they instead fill the height the row is allocated. Otherwise unused height below the row remains empty; overflow never implicitly wraps. Children with an [`Element::with_grow`] weight share the spare width, and give up width, down to their minimums, when the natural widths overflow a bounded width; a child that gave up width is measured again at its final width."
 );
 flow_component!(
     Column,
     Column,
-    "One vertical column with the theme item gap (8 logical pixels at Standard) and start alignment; allocated widths fit available space while hard minimums and reported overflow are preserved."
+    "One vertical column with the theme item gap (8 logical pixels at Standard) and start alignment; allocated widths fit available space while hard minimums and reported overflow are preserved. A child with nothing to show, such as a View its signal hides, a Show without its child or an empty Column, takes no gap unless it has an [`Element::with_grow`] weight."
 );
 /// The main-axis and cross-axis builders of [`Row`] and [`Column`]; [`Wrap`]
 /// keeps its own line placement.
@@ -731,5 +773,5 @@ flex_builders!(
 flow_component!(
     Wrap,
     Wrap,
-    "Horizontal wrapping flow with theme item/row gaps (8 logical pixels at Standard) and horizontal start alignment. Each line vertically centers its children against that line's tallest child. Exact fits stay on the row; oversized children occupy their own row. Hidden children consume no space."
+    "Horizontal wrapping flow with theme item/row gaps (8 logical pixels at Standard) and horizontal start alignment. Each line vertically centers its children against that line's tallest child. Exact fits stay on the row; oversized children occupy their own row. Hidden children, and children with nothing to show, consume no space and no gap."
 );

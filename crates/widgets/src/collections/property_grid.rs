@@ -519,6 +519,9 @@ impl PropertyGrid {
         let mut natural = 0.0_f32;
         let mut editor_minimum = 0.0_f32;
         for index in 0..cx.len() {
+            if cx.presence(index)? == Presence::Hidden {
+                continue;
+            }
             if measure_natural {
                 let row_width = match self.row_of(cx.key(index)?) {
                     Some(Row {
@@ -587,8 +590,22 @@ impl PropertyGrid {
         let mut rows = Vec::with_capacity(cx.len());
         let mut y = 0.0_f32;
         let mut widest = 0.0_f32;
+        let mut started = false;
         for index in 0..cx.len() {
             let key = cx.key(index)?;
+            // A hidden editor takes its label with it.
+            if cx.presence(index)? == Presence::Hidden {
+                rows.push((
+                    Rect::from_size(Size::ZERO),
+                    Placed {
+                        text: cx.text("", None, TextStyle::Body)?,
+                        x: 0.0,
+                        y,
+                        truncated: None,
+                    },
+                ));
+                continue;
+            }
             let (text, truncated) = match self.row_of(key) {
                 Some(Row {
                     rich: Some(rich), ..
@@ -638,7 +655,7 @@ impl PropertyGrid {
                 0.0
             };
             let height = editor.height().max(text_height + offset);
-            if index > 0 {
+            if std::mem::replace(&mut started, true) {
                 y += gap;
             }
             rows.push((
@@ -706,6 +723,16 @@ impl PropertyGrid {
     }
 }
 impl Component for PropertyGrid {
+    fn presence(&self, children: &[Presence]) -> Presence {
+        if self.rows.is_empty() {
+            Presence::Empty
+        } else if children.iter().all(|row| *row == Presence::Hidden) {
+            Presence::Hidden
+        } else {
+            // Beside an empty editor the label still shows.
+            Presence::Shown
+        }
+    }
     fn reconcile(&mut self, mut next: Self) -> Option<Invalidation> {
         let mut invalidation = None;
         // A callback that starts, or a description without one, takes the
@@ -872,11 +899,14 @@ impl Component for PropertyGrid {
         }
         let (_, geometry, rows) = self.layout(cx.measurement(), Some(size.width()))?;
         let mut placed = Vec::with_capacity(rows.len());
+        let mut shown = false;
         for (index, (rect, label)) in rows.into_iter().enumerate() {
+            shown |= cx.measurement().presence(index)? != Presence::Hidden;
             cx.place(index, rect)?;
             placed.push(label);
         }
-        self.geometry.set(Some(geometry));
+        // Without a row there is no divider to drag or focus.
+        self.geometry.set(shown.then_some(geometry));
         *self.placed.borrow_mut() = placed;
         Ok(())
     }

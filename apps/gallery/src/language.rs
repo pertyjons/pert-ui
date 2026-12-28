@@ -13,6 +13,8 @@ pub(crate) fn swedish() -> Result<UiStrings, RuntimeError> {
         (TextPasteAfter, "Klistra in efter"),
         (TextModified, "Ej sparade ändringar"),
         (SelectPlaceholder, "Välj…"),
+        (SelectOptions, "Alternativ"),
+        (MenuItems, "Meny"),
         (SearchPlaceholder, "Sök"),
         (NoMatches, "Inga träffar"),
         (PickerName, "Snabbval"),
@@ -52,6 +54,7 @@ pub(crate) fn swedish() -> Result<UiStrings, RuntimeError> {
         (ColorNoAlpha, "Den här färgen har ingen opacitet"),
         (DialogCancel, "Avbryt"),
         (ToastDismiss, "Stäng"),
+        (Notifications, "Meddelanden"),
         (ToolbarMore, "Mer"),
         (WindowMinimize, "Minimera eller återställ"),
         (WindowClose, "Stäng fönstret"),
@@ -143,6 +146,10 @@ pub(crate) fn swedish() -> Result<UiStrings, RuntimeError> {
             "Skriv ett filnamn utan mappavgränsare",
         ),
         (FileDialogAmbiguousName, "Flera poster har det här namnet"),
+        (
+            FileDialogNameTaken,
+            "Det finns redan en fil med det här namnet",
+        ),
     ];
     rows.into_iter()
         .try_fold(UiStrings::english(), |table, (role, text)| {

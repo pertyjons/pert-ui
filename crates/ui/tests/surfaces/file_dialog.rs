@@ -2900,3 +2900,111 @@ fn focus_follows_the_naming_of_a_folder() {
     settle(&mut stage.ui);
     assert_eq!(stage.outcome(), Some(FileDialogOutcome::Cancelled));
 }
+
+#[test]
+fn a_save_that_replaces_nothing_refuses_a_taken_name_and_stays_open() {
+    let fixed = || {
+        request(FileDialogMode::SaveFile)
+            .filters(text_filters())
+            .unwrap()
+            .replace_existing(false)
+    };
+    let taken = "A file with this name already exists";
+    // Typed, with its extension completed, and typed though the type filter
+    // hides the file.
+    for typed in ["a", "a.txt", "b.png"] {
+        let mut stage = stage();
+        stage.opened(fixed());
+        stage.type_name(typed);
+        assert!(!stage.confirm(), "{typed}");
+        assert_eq!(stage.text_of("refusal"), taken, "{typed}");
+        assert_eq!(stage.text_of("accept"), "Save", "{typed}");
+        assert_eq!(stage.status(), FileDialogStatus::Open, "{typed}");
+        assert!(!stage.confirm(), "{typed}: again");
+    }
+    // Copied from the list, and activated there.
+    let mut stage = self::stage();
+    stage.opened(fixed());
+    stage.click_row(1);
+    assert!(!stage.confirm());
+    assert_eq!(stage.text_of("refusal"), taken);
+    let mut stage = self::stage();
+    stage.opened(fixed());
+    stage.double_click_row(1);
+    assert_eq!(stage.status(), FileDialogStatus::Open);
+    assert_eq!(stage.text_of("refusal"), taken);
+
+    // A free name is accepted, a folder still opens.
+    stage.type_name("new");
+    let mut stage = self::stage();
+    stage.opened(fixed());
+    stage.type_name("new");
+    assert!(stage.confirm());
+    assert_eq!(stage.accepted(), [PathBuf::from("/r/new.txt")]);
+    let mut stage = self::stage();
+    stage.opened(fixed());
+    stage.type_name("sub");
+    assert!(!stage.confirm());
+    assert_eq!(stage.current(), PathBuf::from("/r/sub"));
+}
+
+#[test]
+fn a_file_that_appears_is_refused_by_a_save_that_replaces_nothing() {
+    let mut stage = stage();
+    stage.opened(request(FileDialogMode::SaveFile).replace_existing(false));
+    assert!(stage.dialog.cancel().unwrap());
+    let _ = stage.outcome();
+    settle(&mut stage.ui);
+    // The second session shows the kept listing while the fresh one is due.
+    stage.open(request(FileDialogMode::SaveFile).replace_existing(false));
+    stage.type_name("late.txt");
+    let mut entries = listing();
+    entries.push(file("/r/late.txt"));
+    stage.answer("/r", entries);
+    assert!(!stage.confirm());
+    assert_eq!(
+        stage.text_of("refusal"),
+        "A file with this name already exists"
+    );
+}
+
+/// Folders `/r/d000` to `/r/d149`.
+fn many() -> Vec<DirectoryEntry> {
+    (0..150).map(|i| dir(&format!("/r/d{i:03}"))).collect()
+}
+
+#[test]
+fn a_dialog_opens_with_its_folder_in_view_in_the_tree() {
+    let mut stage = stage();
+    stage.open(
+        request(FileDialogMode::OpenFile)
+            .start_folder("/r/d097/deep")
+            .unwrap(),
+    );
+    // The folders above it are listed only after the dialog chose the folder.
+    stage.answer("/r/d097/deep", vec![]);
+    stage.answer("/r", many());
+    stage.answer("/r/d097", vec![dir("/r/d097/deep")]);
+    let tree = widget(&stage.ui, &stage.root, "folders");
+    let names = |ui: &Runtime| -> Vec<String> {
+        let area = ui.bounds(&tree).unwrap().unwrap();
+        ui.inspect()
+            .components
+            .into_iter()
+            .filter_map(|component| {
+                let name = component.details.semantics?.name?;
+                let [x, y, _, height] = component.details.box_model.border_box?;
+                (area.x() <= x
+                    && x < area.x() + area.width()
+                    && area.y() <= y
+                    && y + height <= area.y() + area.height())
+                .then_some(name)
+            })
+            .collect()
+    };
+    assert!(
+        names(&stage.ui).iter().any(|name| name == "deep"),
+        "{:?}",
+        names(&stage.ui)
+    );
+}

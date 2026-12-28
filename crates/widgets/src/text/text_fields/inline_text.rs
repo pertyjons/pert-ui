@@ -26,6 +26,7 @@ use std::{
 ///
 /// At rest the control draws its bound text as body typography inside a
 /// ControlHeight row, with an optional muted placeholder when the text is empty.
+/// A text wider than the control ends in an ellipsis until it is edited.
 /// Double-click (two primary presses as [`ClickCounter`](crate::ClickCounter)
 /// counts them: within 500 ms and four logical pixels), Enter or F2 enters
 /// editing with the text selected, and so does [`TextCommand::BeginEdit`] sent
@@ -135,6 +136,8 @@ pub struct InlineText {
     focused: bool,
     hovered: bool,
     prepared: RefCell<Option<TextLayout>>,
+    /// What the last arrangement shows of a resting text it shortened.
+    shortened: RefCell<Option<String>>,
     area: Cell<Option<Rect>>,
     clicks: crate::ClickCounter,
     /// The label is part of a selectable row; see [`InlineText::in_row`].
@@ -257,6 +260,7 @@ impl InlineText {
             focused: false,
             hovered: false,
             prepared: RefCell::new(None),
+            shortened: RefCell::new(None),
             area: Cell::new(None),
             clicks: crate::ClickCounter::new(),
             in_row: false,
@@ -897,16 +901,23 @@ impl Component for InlineText {
         let dirty = self.dirty();
         self.modified.deliver(cx, dirty)
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
         let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline);
         let style = self.slot.style();
         let text = cx.text(&self.text, None, style)?.size();
         let placeholder = cx.text(self.placeholder.text(), None, style)?.size();
         Ok(Size::new(
-            control.width(
-                text.width()
-                    .max(placeholder.width())
-                    .max(cx.metric(MetricRole::IconSize)),
+            crate::shared::caption::offered_width(
+                control.width(
+                    text.width()
+                        .max(placeholder.width())
+                        .max(cx.metric(MetricRole::IconSize)),
+                ),
+                available,
             ),
             control.height(text.height().max(placeholder.height())),
         )?)
@@ -915,7 +926,17 @@ impl Component for InlineText {
         let measure = cx.measurement();
         let pad = (measure.metric(MetricRole::ControlPaddingX) * 0.5).min(size.width() / 2.0);
         let (rest, _) = self.rest_text();
-        let layout = measure.text(rest, None, self.slot.style())?;
+        let (layout, shown) = crate::shared::caption::fit_line(
+            measure,
+            &RichText::from(rest),
+            None,
+            None,
+            (size.width() - 2.0 * pad).max(0.0),
+            self.slot.style(),
+        )?;
+        // A placeholder is not the field's value.
+        self.shortened
+            .replace(shown.filter(|_| !self.text.is_empty()));
         let line = layout.size().height();
         let area = rect(
             pad,
@@ -1129,6 +1150,9 @@ impl Component for InlineText {
         let mut d = ComponentDetails::default();
         d.properties
             .insert("text".into(), InspectValue::Text(self.text.clone()));
+        if !self.editing() {
+            crate::shared::caption::report_fit(self.shortened.borrow().as_deref(), &mut d);
+        }
         d.properties
             .insert("editing".into(), InspectValue::Bool(self.editing()));
         if self.editing() {
@@ -1169,6 +1193,10 @@ impl Component for InlineText {
                 .invalid(self.rejected.is_some() || rejection.is_some())
                 .enabled_actions(editable.then_some(SemanticAction::SetValue)),
         );
+        // The editor of an open text mode takes the focus, and the name.
+        if self.slot.is_active() {
+            d.semantics = d.semantics.map(Semantics::names_children);
+        }
         d
     }
 }

@@ -598,6 +598,7 @@ impl<T: Clone + Eq + Hash + 'static> ListItems for Items<T> {
                     pressed: false,
                     pointer_at: None,
                     text: RefCell::new(None),
+                    shortened: RefCell::default(),
                 },
             )
             .structural()
@@ -644,6 +645,8 @@ struct ChoiceRow<T> {
     /// redescription and visibility changes, for this mounted row only.
     pointer_at: Option<Point>,
     text: RefCell<Option<TextLayout>>,
+    /// What the label shows when it is shortened.
+    shortened: RefCell<Option<String>>,
 }
 impl<T> ChoiceRow<T> {
     /// Whether the dropdown accepts input, whatever this option says.
@@ -691,23 +694,40 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
         };
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.content, None, TextStyle::Body)?.size();
         let mark = cx.metric(MetricRole::IconSize) + cx.metric(MetricRole::IconGap);
         Ok(Size::new(
-            2.0 * cx.metric(MetricRole::ControlPaddingX) + mark + text.width(),
+            crate::shared::caption::offered_width(
+                2.0 * cx.metric(MetricRole::ControlPaddingX) + mark + text.width(),
+                available,
+            ),
             crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.height()),
         )?)
     }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
             return Err(LayoutError::InvalidChild.into());
         }
-        *self.text.borrow_mut() = Some(cx.measurement().rich_text(
+        let m = cx.measurement();
+        let width = size.width()
+            - 2.0 * m.metric(MetricRole::ControlPaddingX)
+            - m.metric(MetricRole::IconSize)
+            - m.metric(MetricRole::IconGap);
+        let (text, shown) = crate::shared::caption::fit_line(
+            m,
             &self.content,
             None,
+            None,
+            width.max(0.0),
             TextStyle::Body,
-        )?);
+        )?;
+        self.text.replace(Some(text));
+        self.shortened.replace(shown);
         Ok(())
     }
     fn pointer_input(
@@ -826,6 +846,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
         details
             .properties
             .insert("highlighted".into(), InspectValue::Bool(self.highlighted));
+        crate::shared::caption::report_fit(self.shortened.borrow().as_deref(), &mut details);
         details.semantics = Some(
             Semantics::new(SemanticRole::Checkbox)
                 .name(self.label.as_str())
@@ -949,9 +970,11 @@ impl<T: Clone + Eq + Hash + 'static> Component for Panel<T> {
             cx.request_children(vec![
                 Element::new("search", search)
                     .structural()
+                    .with_label(search_placeholder.clone())
                     .expose_part("search"),
                 Element::new("list", list)
                     .structural()
+                    .with_label(crate::StringRole::SelectOptions)
                     .expose_part("options"),
             ]);
             self.described = Some(search_placeholder);
@@ -1260,14 +1283,22 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         let m = cx.measurement();
         let (lead, trail, _) = Self::padding(|role| m.metric(role));
-        *self.prepared.borrow_mut() = Some((
-            m.rich_text(&self.placeholder, None, TextStyle::Body)?,
-            m.rich_text(
-                &RichText::new().icon(Icon::ChevronDown),
-                None,
-                TextStyle::Body,
-            )?,
-        ));
+        let chevron = m.rich_text(
+            &RichText::new().icon(Icon::ChevronDown),
+            None,
+            TextStyle::Body,
+        )?;
+        let frame = crate::ControlBox::new(m, crate::ControlBoxKind::Framed).content_rect(s)?;
+        let width = frame.width() - chevron.size().width() - m.metric(MetricRole::IconGap);
+        let (placeholder, _) = crate::shared::caption::fit_line(
+            m,
+            &self.placeholder,
+            None,
+            None,
+            width.max(0.0),
+            TextStyle::Body,
+        )?;
+        self.prepared.replace(Some((placeholder, chevron)));
         if cx.is_empty() {
             return Ok(());
         }
@@ -1562,8 +1593,11 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
 ///   `placeholder` property is its placeholder text as last read. A test
 ///   opens the popup from the keyboard, by focusing `control` and pressing
 ///   Enter or Down, since the middle of the trigger can fall on a chip.
-/// - **Popup list.** A [`SemanticRole::ListBox`] with one item per match, in
-///   the popup's order: the option's label as its name, `checked` while the
+/// - **Search field.** A [`SemanticRole::SearchInput`] named by its
+///   placeholder ([`Self::search_placeholder`]).
+/// - **Popup list.** A [`SemanticRole::ListBox`] named by
+///   [`StringRole::SelectOptions`](crate::StringRole::SelectOptions), with one
+///   item per match, in the popup's order: the option's label as its name, `checked` while the
 ///   row shows the value chosen (the draft under
 ///   [`MultiSelectCommit::OnClose`]), `selected` on the highlighted row,
 ///   `disabled` when the option or the dropdown is, and the

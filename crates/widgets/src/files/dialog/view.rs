@@ -51,7 +51,8 @@ enum Scope {
 /// buttons. Escape cancels; Enter and double click on an entry, and Enter in
 /// the name field, confirm; Backspace inside the browser opens the parent
 /// folder. Before an existing file is replaced, the content shows the
-/// question in place of the browser, with Back and Replace.
+/// question in place of the browser, with Back and Replace; a request that
+/// [replaces no file](crate::FileDialogRequest::replace_existing) refuses the name.
 ///
 /// # Size
 ///
@@ -397,6 +398,10 @@ impl FileDialog {
     }
 }
 impl Component for FileDialog {
+    /// Its own place in the layout is its content's.
+    fn presence(&self, children: &[crate::Presence]) -> crate::Presence {
+        crate::Presence::combined(children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
         // The owner and the content are reconciled children; they carry the
         // new controller, scope and size themselves.
@@ -533,6 +538,10 @@ impl<T: Clone + PartialEq> Slots<T> {
 /// Lays its only child out as itself; a key without a presentation.
 struct Pass(Vec<Element>);
 impl Component for Pass {
+    /// Its own place in the layout is its content's.
+    fn presence(&self, children: &[crate::Presence]) -> crate::Presence {
+        crate::Presence::combined(children)
+    }
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.0)
     }

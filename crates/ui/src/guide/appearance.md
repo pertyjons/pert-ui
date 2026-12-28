@@ -570,7 +570,7 @@ constants such as `FontWeight::NORMAL`, `FontWeight::SEMIBOLD` and
 [`TextFormat`] to set whole-text weight, slant, underline and strikethrough
 across [`Label`], [`SelectableText`] and every custom text preparation entry
 point (`MeasureContext::{text, rich_text, fitted_text, paragraph}`,
-`Painter::{text, rich_text}` and `EventContext::{text, paragraph}`).
+`Painter::{text, rich_text, fitted_text}` and `EventContext::{text, paragraph}`).
 `TextFormat::with_style` (and `Label::style` / `SelectableText::style`) replaces
 the base [`TextStyle`] while preserving explicit overrides. Inline [`TextSpan`]
 settings override the surrounding format: `TextSpan::underline(false)` and

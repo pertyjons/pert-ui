@@ -415,8 +415,18 @@ impl Runtime {
                         .entries
                         .get(&parent)
                         .is_some_and(|p| p.addressing == crate::layout::Addressing::Structural);
+                    // A naming parent may take its own name from above.
+                    let names = || {
+                        !follow_presentation
+                            && self
+                                .entries
+                                .get(&parent)
+                                .and_then(|parent| parent.component.inspect().semantics)
+                                .is_some_and(|semantics| semantics.names_children)
+                    };
                     if entry.addressing != crate::layout::Addressing::Structural
                         && !parent_structural
+                        && !names()
                     {
                         break;
                     }
@@ -575,40 +585,60 @@ fn name_children(
             )
         })
         .collect();
-    for component in components {
-        let mut child = component.id;
-        let mut parent = component.parent;
-        let found = loop {
-            let Some(serial) = parent else { break None };
-            if let Some(found) = naming.get(&serial) {
-                break Some((serial, found));
+    // The nearest naming parent above a component, through internal structure.
+    let naming_above = |id: u64| {
+        let mut child = id;
+        let mut parent = tree.get(&id)?.0;
+        loop {
+            let serial = parent?;
+            if naming.contains_key(&serial) {
+                return Some(serial);
             }
             match tree.get(&serial) {
                 Some(&(above, false)) if structural.contains(&child) => {
                     child = serial;
                     parent = above;
                 }
-                _ => break None,
+                _ => return None,
             }
-        };
-        let Some((naming_parent, (name, description, invalid, warning))) = found else {
+        }
+    };
+    for component in components {
+        let Some(naming_parent) = naming_above(component.id) else {
             continue;
         };
         let Some(semantics) = component.details.semantics.as_mut() else {
             continue;
         };
-        if semantics.name.is_none() && name.is_some() {
-            semantics.name.clone_from(name);
-            component.labelled_by = Some(naming_parent);
+        // A naming parent can have a naming parent itself, such as an inline
+        // field in text mode inside a `Field`. The nearest name counts, and the
+        // most severe description, the nearest of equals.
+        let mut above = Some(naming_parent);
+        let mut rank = 0;
+        while let Some(serial) = above
+            && let Some((name, description, invalid, warning)) = naming.get(&serial)
+        {
+            if semantics.name.is_none() && name.is_some() {
+                semantics.name.clone_from(name);
+                component.labelled_by = Some(serial);
+            }
+            // An invalid naming parent describes its error, and a warning one
+            // its warning; either outranks a child's own description of its
+            // state. The warning mark travels with the description.
+            let severity = match description {
+                None => 0,
+                Some(_) if *invalid => 3,
+                Some(_) if *warning => 2,
+                Some(_) => 1,
+            };
+            if severity > rank && (severity > 1 || semantics.description.is_none()) {
+                semantics.description.clone_from(description);
+                semantics.warning = *warning;
+                rank = severity;
+            }
+            semantics.invalid |= invalid;
+            above = naming_above(serial);
         }
-        // An invalid naming parent describes its error, and a warning one
-        // its warning; either outranks a child's own description of its
-        // state. The warning mark travels with the description.
-        if semantics.description.is_none() || ((*invalid || *warning) && description.is_some()) {
-            semantics.description.clone_from(description);
-            semantics.warning = *warning && description.is_some();
-        }
-        semantics.invalid |= invalid;
     }
 }
 

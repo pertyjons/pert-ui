@@ -1,8 +1,8 @@
 //! Adaptive form layout without replacing or reparenting its controls.
 use crate::{
     ArrangeContext, Component, ComponentDetails, Constraints, Element, EventContext, InputOutcome,
-    InspectValue, KeyEvent, KeyboardState, MeasureContext, MetricRole, Rect, RuntimeError, Size,
-    SizeLimits, UpdateContext,
+    InspectValue, KeyEvent, KeyboardState, MeasureContext, MetricRole, Presence, Rect,
+    RuntimeError, Size, SizeLimits, UpdateContext,
 };
 use std::cell::Cell;
 
@@ -13,7 +13,8 @@ use std::cell::Cell;
 /// A column prefers the widest child's unconstrained preferred width, with a
 /// floor of four [`MetricRole::ControlWidth`] units (256 logical pixels at
 /// standard density). All columns share spare width. An unbounded width uses
-/// one column. Empty forms occupy no space.
+/// one column. Empty forms occupy no space, and a child with nothing to show, such
+/// as a [`View`](crate::View) its signal hides, takes no cell.
 ///
 /// When less than one preferred column fits, a single column may shrink to the
 /// larger of that themed floor and the largest child hard minimum. Below that,
@@ -70,9 +71,21 @@ impl Form {
         }
     }
 
-    fn minimum_width(cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
-        let mut width = cx.metric(MetricRole::ControlWidth) * 4.0;
+    /// The fields with something to show, by child index. The others take no
+    /// cell, so the fields after them close up.
+    fn shown_fields(cx: &MeasureContext<'_>) -> Result<Vec<usize>, RuntimeError> {
+        let mut shown = Vec::with_capacity(cx.len());
         for index in 0..cx.len() {
+            if cx.presence(index)? == Presence::Shown {
+                shown.push(index);
+            }
+        }
+        Ok(shown)
+    }
+
+    fn minimum_width(cx: &MeasureContext<'_>, shown: &[usize]) -> Result<f32, RuntimeError> {
+        let mut width = cx.metric(MetricRole::ControlWidth) * 4.0;
+        for &index in shown {
             width = width.max(cx.limits(index)?.minimum().width());
         }
         Ok(width)
@@ -82,12 +95,14 @@ impl Form {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<(Size, usize, Vec<Rect>), RuntimeError> {
-        if cx.is_empty() {
-            return Ok((Size::ZERO, 0, Vec::new()));
+        let shown = Self::shown_fields(cx)?;
+        let mut placements = vec![Rect::from_size(Size::ZERO); cx.len()];
+        if shown.is_empty() {
+            return Ok((Size::ZERO, 0, placements));
         }
-        let minimum = Self::minimum_width(cx)?;
+        let minimum = Self::minimum_width(cx, &shown)?;
         let mut preferred = minimum;
-        for index in 0..cx.len() {
+        for &index in &shown {
             preferred = preferred.max(cx.measure(index, Constraints::default())?.width());
         }
         let gap = cx.metric(MetricRole::ItemGap);
@@ -96,41 +111,38 @@ impl Form {
         let columns = (((f64::from(width) + f64::from(gap))
             / (f64::from(preferred) + f64::from(gap)))
         .floor() as usize)
-            .clamp(1, cx.len());
+            .clamp(1, shown.len());
         let cell_width =
             ((f64::from(width) - f64::from(gap) * (columns - 1) as f64) / columns as f64) as f32;
-        let mut placements = Vec::with_capacity(cx.len());
         let mut y = 0.0;
-        for start in (0..cx.len()).step_by(columns) {
-            let end = (start + columns).min(cx.len());
-            let mut sizes = Vec::with_capacity(end - start);
+        for (row, fields) in shown.chunks(columns).enumerate() {
+            if row > 0 {
+                y += gap;
+            }
             let mut height = 0.0_f32;
-            for index in start..end {
+            for (column, &index) in fields.iter().enumerate() {
                 let size = cx.measure(
                     index,
                     Constraints::new(Some(cell_width), None)?.with_stretched_width(true),
                 )?;
                 height = height.max(size.height());
-                sizes.push(size);
-            }
-            for (column, size) in sizes.into_iter().enumerate() {
-                placements.push(Rect::new(
+                placements[index] = Rect::new(
                     column as f32 * (cell_width + gap),
                     y,
                     cell_width,
                     size.height(),
-                )?);
+                )?;
             }
             y += height;
-            if end < cx.len() {
-                y += gap;
-            }
         }
         Ok((Size::new(width, y)?, columns, placements))
     }
 }
 
 impl Component for Form {
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn reconcile(&mut self, _: Self) -> Option<crate::Invalidation> {
         None
     }
@@ -152,11 +164,12 @@ impl Component for Form {
         Ok(InputOutcome::Ignored)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        if cx.is_empty() {
+        let shown = Self::shown_fields(cx)?;
+        if shown.is_empty() {
             return Ok(SizeLimits::default());
         }
         Ok(SizeLimits::at_least(Size::new(
-            Self::minimum_width(cx)?,
+            Self::minimum_width(cx, &shown)?,
             0.0,
         )?))
     }

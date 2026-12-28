@@ -18,6 +18,9 @@ use std::{
 
 /// A typed dropdown selector with retained options and standard popup ownership.
 ///
+/// A plain option wider than the control or its list ends in an ellipsis and
+/// keeps its full text in inspection.
+///
 /// Unmodified Enter/Space, an unmodified Up/Down arrow, the ContextMenu (Menu) key or
 /// Shift+F10 opens the list; the last two are the keyboard context-menu request
 /// ([`KeyEvent::requests_context_menu`]), which the control consumes instead of
@@ -210,6 +213,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
             hint: None,
             placeholder: TextSource::from(crate::StringRole::SelectPlaceholder),
             caption: RefCell::new(None),
+            shortened: RefCell::new(None),
             chevron: RefCell::new(None),
             painted: RefCell::new(None),
             parameter_name: None,

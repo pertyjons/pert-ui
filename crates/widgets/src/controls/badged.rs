@@ -38,7 +38,9 @@ impl Badged {
     /// indicators change. A zero item gap hides all dots.
     pub fn new(child: Element) -> Self {
         Self {
-            frame: Container::new(child).padding(MetricRole::ItemGap),
+            frame: Container::new(child)
+                .padding(MetricRole::ItemGap)
+                .framing_content(),
             dots: Vec::new(),
         }
     }
@@ -64,6 +66,13 @@ impl Badged {
     }
 }
 impl Component for Badged {
+    fn presence(&self, children: &[Presence]) -> Presence {
+        match children {
+            [] | [Presence::Hidden] => Presence::Hidden,
+            // The frame keeps its padding and dots around empty content.
+            _ => Presence::Shown,
+        }
+    }
     fn take_children(&mut self) -> Vec<Element> {
         self.frame.take_children()
     }

@@ -164,7 +164,7 @@ impl Headers {
             if let Some(index) = visible_index(cx, &row.key)? {
                 let content = cx.measure(index, content_space)?;
                 width = width.max(content.width());
-                height += cx.metric(MetricRole::ItemGap) + content.height();
+                height += content_gap(cx, index)? + content.height();
             }
         }
         Ok(Size::new(width, height)?)
@@ -187,7 +187,7 @@ impl Headers {
             });
             y += height;
             if let Some(index) = visible_index(cx.measurement(), &row.key)? {
-                y += cx.measurement().metric(MetricRole::ItemGap);
+                y += content_gap(cx.measurement(), index)?;
                 let content = cx.measure(
                     index,
                     Constraints::new(Some(size.width()), None)?.with_stretched_width(true),
@@ -390,6 +390,15 @@ fn same_binding(a: &Option<Signal<bool>>, b: &Option<Signal<bool>>) -> bool {
 }
 
 /// The visible child index holding `key`, if that child is shown.
+/// The space between a header and its open content: none while the content has
+/// nothing to show.
+fn content_gap(cx: &MeasureContext<'_>, index: usize) -> Result<f32, RuntimeError> {
+    Ok(if cx.presence(index)? == Presence::Shown {
+        cx.metric(MetricRole::ItemGap)
+    } else {
+        0.0
+    })
+}
 fn visible_index(cx: &MeasureContext<'_>, key: &str) -> Result<Option<usize>, RuntimeError> {
     for index in 0..cx.len() {
         if cx.key(index)? == key {
@@ -404,7 +413,8 @@ fn visible_index(cx: &MeasureContext<'_>, key: &str) -> Result<Option<usize>, Ru
 /// The header is drawn by the section: a chevron ([`Icon::ChevronRight`]
 /// collapsed, [`Icon::ChevronDown`] expanded, both overridable through
 /// [`Runtime::icons`]), the title and a divider, at least ControlHeight tall.
-/// The content sits below the header, after a [`MetricRole::ItemGap`], at the
+/// The content sits below the header, after a [`MetricRole::ItemGap`] while it has
+/// anything to show, at the
 /// section's full width, measured with unbounded height, and the section is as
 /// tall as both and the gap; put it
 /// in a scrolling container when the content can outgrow the page. The section
@@ -1254,6 +1264,13 @@ impl Accordion {
 }
 
 impl Component for Accordion {
+    fn presence(&self, _: &[Presence]) -> Presence {
+        if self.headers.rows.is_empty() {
+            Presence::Empty
+        } else {
+            Presence::Shown
+        }
+    }
     fn check_description(&self) -> Result<(), RuntimeError> {
         // The sections were taken when the element was built; the constructor
         // checked them.

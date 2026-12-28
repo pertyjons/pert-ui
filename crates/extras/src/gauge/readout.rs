@@ -48,8 +48,15 @@ impl Gauge {
             _ => ("–".to_owned(), ColorRole::Muted),
         };
         let gap = p.metric(MetricRole::ItemGap);
-        let value = p.text(&value, None, TextStyle::Monospace)?;
-        let left = (size.width() - value.size().width()) / 2.;
+        let value = p
+            .fitted_text(
+                &value,
+                size.width(),
+                TextStyle::Monospace,
+                TextOverflow::Ellipsis,
+            )?
+            .into_layout();
+        let left = ((size.width() - value.size().width()) / 2.).max(0.);
         let right = left + value.size().width();
         let limits = [self.scale.minimum(), self.scale.maximum()];
         let mut labels = Vec::new();

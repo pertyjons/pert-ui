@@ -1491,6 +1491,7 @@ impl Runtime {
             layout_dirty: Cell::new(true),
             measured: Cell::new(measurements::Measurements::default()),
             limits: Cell::new(None),
+            presence: Cell::new(None),
             bounds: Cell::new(None),
             size: Cell::new(None),
             scale: Cell::new(1.0),
@@ -2043,6 +2044,39 @@ impl Runtime {
     pub(crate) fn child_fills_row_height(&self, serial: u64) -> bool {
         self.entries[&serial].component.fills_row_height()
     }
+    /// What the component and its descendants have to show.
+    pub(crate) fn child_presence(&self, serial: u64) -> crate::Presence {
+        // Most components take their place whatever they carry, and then no
+        // descendant is visited.
+        let entry = &self.entries[&serial];
+        if let Some(presence) = entry.node.presence.get() {
+            return presence;
+        }
+        let component = &entry.component;
+        let presence = if component.presence(&[crate::Presence::Hidden]) == crate::Presence::Shown {
+            crate::Presence::Shown
+        } else {
+            // A popup is laid out in the window, not in this place.
+            let children: Vec<_> = entry
+                .children
+                .iter()
+                .map(|child| (*child, &self.entries[child]))
+                .filter(|(_, child)| {
+                    !child.node.detached.get() && component.child_surface(&child.key).is_none()
+                })
+                .map(|(serial, child)| {
+                    if child.node.visible.get() {
+                        self.child_presence(serial)
+                    } else {
+                        crate::Presence::Hidden
+                    }
+                })
+                .collect();
+            component.presence(&children)
+        };
+        entry.node.presence.set(Some(presence));
+        presence
+    }
     pub(crate) fn child_grow(&self, serial: u64) -> u16 {
         self.entries[&serial].grow
     }
@@ -2056,6 +2090,10 @@ impl Runtime {
         &self.entries[&serial].key
     }
     pub(crate) fn child_limits(&self, serial: u64) -> Result<crate::SizeLimits, RuntimeError> {
+        // Hidden content takes no space, whatever minimum it insists on.
+        if self.child_presence(serial) == crate::Presence::Hidden {
+            return Ok(crate::SizeLimits::default());
+        }
         let entry = &self.entries[&serial];
         if let Some(limits) = entry.node.limits.get() {
             return Ok(limits);
@@ -2098,6 +2136,9 @@ impl Runtime {
         serial: u64,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
+        if self.child_presence(serial) == crate::Presence::Hidden {
+            return Ok(Size::ZERO);
+        }
         let entry = &self.entries[&serial];
         let mut measured = entry.node.measured.get();
         #[cfg(debug_assertions)]
@@ -2182,6 +2223,15 @@ impl Runtime {
         staged: &mut Vec<Staged>,
     ) -> Result<(), RuntimeError> {
         let entry = &self.entries[&serial];
+        // Hidden content shows nothing wherever it is placed, also as a surface
+        // or a window's root.
+        let (placement, content_clip, inherited_clip) =
+            if self.child_presence(serial) == crate::Presence::Hidden {
+                let nothing = rect(placement.x(), placement.y(), 0.0, 0.0)?;
+                (nothing, nothing, nothing)
+            } else {
+                (placement, content_clip, inherited_clip)
+            };
         let [x, y, w, h] = placement.values();
         let size = self.child_limits(serial)?.constrain(Size::new(w, h)?);
         let scale = entry.node.scale.get();

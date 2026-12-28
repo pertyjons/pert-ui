@@ -1520,6 +1520,10 @@ impl ContextMenu {
     }
 }
 impl Component for ContextMenu {
+    /// Its own place in the layout is its content's.
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     /// Points the new description's rows at this menu's open state and captured
     /// context and takes whether any row can run. The content and every level
     /// are reconciled children; the open position is kept.

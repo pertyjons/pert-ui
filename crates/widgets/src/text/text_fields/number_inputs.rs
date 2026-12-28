@@ -310,8 +310,12 @@ description_debug!(DecimalInput);
 /// Inspection reports text mode as the
 /// `text_editing` property. Hiding and removal cancel. One Tab stop covers the caption,
 /// value and unit, and resting focus schedules no caret work. The preferred width
-/// reserves the formatted bounds, capped at eight characters for very large
-/// ranges; a custom [`NumberFormat`] supplies an explicit width example. The
+/// reserves the bounds with the decimals of the bounds and the step, or with the
+/// fixed [`decimal_places`](InlineDecimal::decimal_places); where a bound written
+/// so has more than 16 characters, as for a very large range or a very fine step,
+/// it reserves eight. A longer value takes the free space of a
+/// wider row, and what still does not fit ends in an ellipsis. A label without room
+/// ends in one too, which inspection reports as `label_truncated`; a custom [`NumberFormat`] supplies an explicit width example. The
 /// caption and unit are literal presentation text outside selection, clipboard
 /// text and IME composition. Values, bounds, steps and validation follow
 /// [`IntegerInput`].
@@ -381,6 +385,9 @@ trait Number: Copy + PartialEq + PartialOrd + std::fmt::Display + 'static {
     fn fine_step(self) -> Self;
     fn parse(text: &str) -> Result<Self, NumberInputError>;
     fn format(self, precision: Option<u8>) -> String;
+    /// Digits after the decimal point in the shortest text that reads back as
+    /// this value.
+    fn decimals(self) -> u8;
     fn increment(self, step: Self, up: bool, min: Self, max: Self) -> Self;
     fn drag(self, step: Self, count: i64, min: Self, max: Self) -> Self;
 }
@@ -409,6 +416,9 @@ impl Number for i64 {
     }
     fn format(self, _: Option<u8>) -> String {
         self.to_string()
+    }
+    fn decimals(self) -> u8 {
+        0
     }
     fn drag(self, step: Self, count: i64, min: Self, max: Self) -> Self {
         (i128::from(self) + i128::from(step) * i128::from(count))
@@ -460,12 +470,23 @@ impl Number for f64 {
             |n| format!("{:.*}", usize::from(n), self),
         ))
     }
+    fn decimals(self) -> u8 {
+        u8::try_from(fraction_digits(self)).unwrap_or(u8::MAX)
+    }
     fn drag(self, step: Self, count: i64, min: Self, max: Self) -> Self {
         decimal_steps(self, step, count as Self).clamp(min, max)
     }
     fn increment(self, step: Self, up: bool, min: Self, max: Self) -> Self {
         decimal_steps(self, step, if up { 1.0 } else { -1.0 }).clamp(min, max)
     }
+}
+
+/// Digits after the decimal point of `value`: `f64`'s `Display` is the
+/// shortest round-trip text and never uses an exponent.
+fn fraction_digits(value: f64) -> usize {
+    let text = value.abs().to_string();
+    text.split_once('.')
+        .map_or(0, |(_, fraction)| fraction.len())
 }
 
 /// Adds `count` steps to `value` as decimal numbers rather than binary ones.
@@ -477,13 +498,6 @@ impl Number for f64 {
 /// digits. Values or steps needing more than
 /// [`NumberInputError::MAX_PRECISION`] digits keep the binary sum.
 fn decimal_steps(value: f64, step: f64, count: f64) -> f64 {
-    fn fraction_digits(value: f64) -> usize {
-        // `f64`'s `Display` is the shortest round-trip text and never uses an
-        // exponent, so the digits after the point are the value's decimals.
-        let text = value.abs().to_string();
-        text.split_once('.')
-            .map_or(0, |(_, fraction)| fraction.len())
-    }
     let sum = value + step * count;
     let digits = fraction_digits(value).max(fraction_digits(step));
     if digits > usize::from(NumberInputError::MAX_PRECISION) || !sum.is_finite() {
@@ -2276,8 +2290,16 @@ impl<T: Number> NumberEditor<T> {
         Ok(())
     }
     fn width_hint(&self) -> String {
-        let a = self.min.format(self.precision);
-        let b = self.max.format(self.precision);
+        // Without a fixed precision a value shows the decimals it has, and one
+        // stepped from a bound has as many as the bounds and the step.
+        let precision = self.precision.or_else(|| {
+            [self.min, self.max, self.step]
+                .into_iter()
+                .map(Number::decimals)
+                .max()
+        });
+        let a = self.min.format(precision);
+        let b = self.max.format(precision);
         // Full-range inputs use a practical fixed slot and clip longer values.
         let fallback = if a.len().max(b.len()) > 16 {
             "00000000".into()
@@ -2390,6 +2412,7 @@ impl<T: Number> NumberEditor<T> {
                         .flatten(),
                 ),
         );
+        self.field.name_editor(&mut details);
         details
     }
 }
@@ -2735,7 +2758,9 @@ macro_rules! number_shared {
                 available: Constraints,
             ) -> Result<Size, RuntimeError> {
                 if self.0.field.inline {
-                    self.0.field.measure(cx, &self.0.width_hint(), false)
+                    self.0
+                        .field
+                        .measure(cx, available, &self.0.width_hint(), false)
                 } else {
                     let size = self.0.field.editor.measure(cx, available)?;
                     match available.width().filter(|_| self.0.fill) {

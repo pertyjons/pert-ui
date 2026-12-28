@@ -361,6 +361,36 @@ impl MeasureContext<'_> {
         let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
         Ok(self.runtime.child_fills_row_height(serial))
     }
+    /// Whether a visible child has anything to show: its
+    /// [`Component::presence`](crate::Component::presence), asked with that of
+    /// its own visible descendants. A custom container reads it to leave out the
+    /// gap or divider beside a child whose content is hidden or missing. It must
+    /// still place the child. A hidden one has no limits, measures nothing and is
+    /// placed with an empty size and clip, whatever rectangle it is given.
+    ///
+    /// The query does not measure the child.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{MeasureContext, Presence, RuntimeError};
+    ///
+    /// /// The gaps a stack needs: one between each pair of children that show.
+    /// fn gaps(cx: &MeasureContext<'_>, gap: f32) -> Result<f32, RuntimeError> {
+    ///     let mut shown = 0_u16;
+    ///     for index in 0..cx.len() {
+    ///         shown += u16::from(cx.presence(index)? == Presence::Shown);
+    ///     }
+    ///     Ok(gap * f32::from(shown.saturating_sub(1)))
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Layout`] with [`LayoutError::InvalidChild`] for an
+    /// index outside the visible children.
+    pub fn presence(&self, index: usize) -> Result<crate::Presence, RuntimeError> {
+        let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
+        Ok(self.runtime.child_presence(serial))
+    }
     /// A child's growth weight from [`Element::with_grow`](crate::Element::with_grow): its share of spare
     /// main-axis space in a container that distributes it, `0` for none. A
     /// custom container that grows children reads it here.

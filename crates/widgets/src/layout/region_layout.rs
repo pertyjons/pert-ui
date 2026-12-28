@@ -18,7 +18,11 @@ type RegionHandler = Box<
 /// minima are 24 pixels for top/bottom heights, 64 for left/right widths and 64×64
 /// for center. By default the whole region layout scrolls when these minima cannot fit;
 /// fixed region layouts clip at those limits and may leave controls unreachable. Empty slots consume
-/// no extent or gap. Opposite edges without center share one divider: top/left
+/// no extent or gap, and neither does an edge whose content is hidden
+/// ([`View::visible_signal`], [`Show`]): its divider goes with it, and its extent,
+/// described or dragged, returns when the content shows. An edge sized to its
+/// content also takes no space while that is empty, such as a [`Column`] without
+/// children; one with an extent of its own keeps it. Opposite edges without center share one divider: top/left
 /// resize permission and sizing take precedence when supplied, otherwise a supplied
 /// bottom/right resize permission controls its own extent. With neither permission,
 /// top/left sizing controls the locked divider. Region layouts may nest at any depth; they create no focus/modal scope,
@@ -324,6 +328,9 @@ impl RegionLayout {
     }
 }
 impl Component for RegionLayout {
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let Self {
             edges: _,
@@ -361,6 +368,12 @@ impl Component for RegionLayout {
                 .part("viewport")
                 .with_pass_through(open);
             let region = Container::new(viewport).size_limits(SizeLimits::at_least(minimum));
+            // The center fills what the edges leave, also when it is empty.
+            let region = if key == "center" {
+                region
+            } else {
+                region.framing_content()
+            };
             let region = if open {
                 region
             } else {
@@ -378,6 +391,7 @@ impl Component for RegionLayout {
             .center
             .take()
             .map(|content| region("center", content, Size::from([64, 64]), axes, open));
+        let centered = body.is_some();
         let mut lone_edge = None;
         for edge in Edge::WRAPPING {
             let Some(content) = self.edges.get_mut(edge).take() else {
@@ -399,6 +413,16 @@ impl Component for RegionLayout {
                         && self.resize.get(*seed).is_some()
                 })
                 .unwrap_or(edge);
+            // The sizing says whether the controlling edge keeps its space while
+            // it is empty. The part beside it does when it is the center or has
+            // an extent of its own.
+            let beside = if controller == edge {
+                let sized = seed.is_some_and(|seed| self.fixed.get(seed).is_some());
+                (!centered && !sized).then_some(usize::from(edge.is_leading()))
+            } else {
+                let sized = self.fixed.get(edge).is_some();
+                (!sized).then_some(usize::from(!edge.is_leading()))
+            };
             let previous = if let Some(seed) = seed.filter(|seed| seed.axis() != edge.axis()) {
                 Element::new(
                     "lone-region",
@@ -424,7 +448,8 @@ impl Component for RegionLayout {
             } else {
                 SplitPane::new(edge.axis(), previous, edge_region)
             }
-            .sizing(sizing);
+            .sizing(sizing)
+            .yielding(beside);
             let split = match self.resize.get_mut(controller).take() {
                 Some(permission) => split.resizable(permission.and(self.all.clone())),
                 None => split.locked(),
@@ -474,7 +499,7 @@ impl Component for RegionLayout {
                     Element::new(
                         "regions",
                         View::new(body.unwrap_or_else(|| {
-                            Element::new("empty", Container::default())
+                            Element::new("empty", crate::Column::new([]))
                                 .structural()
                                 .with_pass_through(open)
                         })),
@@ -511,7 +536,28 @@ struct LoneRegion {
     edge: Edge,
     extent: Option<Length>,
 }
+impl LoneRegion {
+    /// Whether the region takes no space: nothing is there, its content is
+    /// hidden, or it follows content that is empty.
+    fn collapsed(&self, cx: &MeasureContext<'_>) -> Result<bool, RuntimeError> {
+        if cx.is_empty() {
+            return Ok(true);
+        }
+        Ok(match cx.presence(0)? {
+            Presence::Shown => false,
+            Presence::Empty => self.extent.is_none(),
+            Presence::Hidden => true,
+        })
+    }
+}
 impl Component for LoneRegion {
+    fn presence(&self, children: &[Presence]) -> Presence {
+        match children {
+            [] => Presence::Hidden,
+            [Presence::Empty] if self.extent.is_some() => Presence::Shown,
+            _ => Presence::combined(children),
+        }
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let Self {
             child: _,
@@ -538,7 +584,7 @@ impl Component for LoneRegion {
         Ok(InputOutcome::Ignored)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        if cx.is_empty() {
+        if self.collapsed(cx)? {
             Ok(SizeLimits::default())
         } else {
             cx.limits(0)
@@ -549,7 +595,7 @@ impl Component for LoneRegion {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        if cx.is_empty() {
+        if self.collapsed(cx)? {
             return Ok(Size::ZERO);
         }
         let natural = cx.measure(0, available)?;
@@ -562,6 +608,11 @@ impl Component for LoneRegion {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if cx.is_empty() {
             return Ok(());
+        }
+        if self.collapsed(cx.measurement())? {
+            // Clipped away, whatever minimum the content insists on.
+            let nothing = Rect::from_size(Size::ZERO);
+            return cx.place_clipped(0, nothing, nothing);
         }
         let preferred = self.measure(cx.measurement(), Constraints::bounded(size))?;
         let minimum = cx.measurement().limits(0)?.minimum();

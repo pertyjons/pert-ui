@@ -98,6 +98,8 @@ pub struct InlineToggle {
     cancel_pending: bool,
     help: HelpTimer,
     prepared: RefCell<Option<TextLayout>>,
+    /// What a glyph of two characters shows when it was shortened.
+    shortened: RefCell<Option<String>>,
 }
 description_debug!(InlineToggle);
 /// The first `count` grapheme clusters of `text`, so an emoji or a letter
@@ -238,6 +240,7 @@ impl InlineToggle {
             cancel_pending: false,
             help: HelpTimer::default(),
             prepared: RefCell::new(None),
+            shortened: RefCell::default(),
         }
     }
     /// Replaces the accessible name with a [`TextSource`]: fixed text or a
@@ -370,6 +373,7 @@ impl Component for InlineToggle {
             cancel_pending: _,
             help: _,
             prepared: _,
+            shortened: _,
         } = next;
         self.on_change = on_change;
         let mut invalidation = None;
@@ -530,7 +534,11 @@ impl Component for InlineToggle {
         let (hovered, focused) = (cx.hovered(), cx.focus_within());
         self.help.update(cx, hovered, focused)
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
         let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline);
         let text = cx.rich_text(&self.content, None, TextStyle::Body)?;
         // At least square, so a letter and an icon are the same button.
@@ -538,16 +546,30 @@ impl Component for InlineToggle {
         let width = if self.icon_only {
             band
         } else {
-            control.width(text.size().width()).max(band)
+            let natural = control.width(text.size().width());
+            crate::shared::caption::offered_width(natural.max(band), available)
         };
         Ok(Size::new(width, band)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        *self.prepared.borrow_mut() = Some(cx.measurement().rich_text(
-            &self.content,
-            None,
-            TextStyle::Body,
-        )?);
+        let m = cx.measurement();
+        let plain = self.content.as_plain();
+        let (text, shown) = if plain.is_some_and(|glyph| leading_clusters(glyph, 1) != glyph) {
+            let control = crate::ControlBox::new(m, crate::ControlBoxKind::Inline);
+            crate::shared::caption::fit_line(
+                m,
+                &self.content,
+                None,
+                None,
+                (size.width() - 2.0 * control.padding_x()).max(0.0),
+                TextStyle::Body,
+            )?
+        } else {
+            // An icon or one character has nothing to shorten.
+            (m.rich_text(&self.content, None, TextStyle::Body)?, None)
+        };
+        self.shortened.replace(shown);
+        self.prepared.replace(Some(text));
         if cx.is_empty() {
             return Ok(());
         }
@@ -690,6 +712,7 @@ impl Component for InlineToggle {
         if let Some(glyph) = self.content.as_plain().filter(|_| !self.icon_only) {
             d.properties
                 .insert("glyph".into(), InspectValue::Text(glyph.to_owned()));
+            crate::shared::caption::report_fit(self.shortened.borrow().as_deref(), &mut d);
         }
         d.properties
             .insert("checked".into(), InspectValue::Bool(self.checked));
@@ -1093,9 +1116,13 @@ impl Component for InlineReadout {
         self.focused = cx.focused();
         self.field.update(cx)
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
         self.field
-            .measure(cx, &self.field.hint(&self.hint()), false)
+            .measure(cx, available, &self.field.hint(&self.hint()), false)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let hint = self.field.hint(&self.hint());
@@ -1250,6 +1277,7 @@ impl Component for InlineReadout {
                 .value(SemanticValue::Text(self.text.clone()))
                 .read_only(true),
         );
+        self.field.name_editor(&mut d);
         d
     }
 }

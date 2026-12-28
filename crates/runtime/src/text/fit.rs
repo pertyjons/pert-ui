@@ -49,7 +49,9 @@ pub enum TextOverflow {
 }
 
 /// Text prepared to fit a width, from
-/// [`MeasureContext::fitted_text`](crate::MeasureContext::fitted_text).
+/// [`MeasureContext::fitted_text`](crate::MeasureContext::fitted_text) during
+/// layout or [`Painter::fitted_text`](crate::Painter::fitted_text) while
+/// painting.
 ///
 /// The layout is what to measure and paint. When the text had to be
 /// truncated, [`Self::shown`] holds the text the layout shows, including the

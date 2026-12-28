@@ -5,6 +5,7 @@ use crate::{
     ActivationState,
     controls::choice::validate,
     shared::{
+        caption::{fit_line, report_fits},
         chrome::rounded,
         control_binding::{ValueBinding, same_binding},
         keys::{activation_key, key_result},
@@ -433,6 +434,10 @@ pub(crate) struct OptionList<T> {
     /// Present when the rows are menu commands rather than options of a value.
     pub(crate) menu: Option<MenuRows>,
     text: RefCell<Vec<TextLayout>>,
+    /// The accessibility name, from the string table.
+    name: String,
+    /// What the shortened labels and headings show.
+    shortened: RefCell<Vec<String>>,
     /// Prepared group headings, in the order of `geometry.headings`.
     heading_text: RefCell<Vec<TextLayout>>,
     pub(crate) geometry: Rc<RowGeometry>,
@@ -486,6 +491,10 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             rest_dropped: false,
             menu: None,
             text: RefCell::new(Vec::new()),
+            name: crate::UiStrings::english()
+                .text(crate::StringRole::SelectOptions)
+                .into(),
+            shortened: RefCell::default(),
             heading_text: RefCell::new(Vec::new()),
             geometry: Rc::new(RowGeometry {
                 separators: RefCell::new(separators),
@@ -654,11 +663,6 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
                 },
             )?;
         }
-        let lead = if self.menu.as_ref().is_some_and(MenuRows::marked) {
-            p.metric(MetricRole::IconSize) + p.metric(MetricRole::IconGap)
-        } else {
-            0.0
-        };
         let shortcuts = self.menu.as_ref().map(|menu| menu.shortcut_text.borrow());
         for (i, (c, text)) in self
             .options
@@ -689,14 +693,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
                 .and_then(|all| all.get(i))
                 .and_then(|s| s.as_ref());
             let extra = self.menu.as_ref().and_then(|menu| menu.extras.get(i));
-            let label_x = pad + lead + Self::icon_indent(extra, p);
-            let label_right = match shortcut {
-                Some(shortcut) => {
-                    (size.width() - pad - shortcut.size().width() - p.metric(MetricRole::IconGap))
-                        .max(label_x)
-                }
-                None => (size.width() - pad).max(label_x),
-            };
+            let (label_x, label_right) = self.label_span(i, size.width(), p);
             p.with_clip(
                 Rect::new(label_x, top, (label_right - label_x).max(0.0), h)?,
                 |p| {
@@ -785,6 +782,30 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             .get(index)
             .filter(|o| o.is_enabled())
             .map(|o| o.value().clone())
+    }
+    /// Where row `index`'s label starts and ends in a list `width` wide:
+    /// after the padding, the mark column and an icon's place, and before the
+    /// row's prepared shortcut.
+    fn label_span(
+        &self,
+        index: usize,
+        width: f32,
+        metrics: &impl crate::MetricSource,
+    ) -> (f32, f32) {
+        let pad = metrics.metric(MetricRole::ControlPaddingX);
+        let gap = metrics.metric(MetricRole::IconGap);
+        let mut left = pad;
+        let mut right = width - pad;
+        if let Some(menu) = &self.menu {
+            if menu.marked() {
+                left += metrics.metric(MetricRole::IconSize) + gap;
+            }
+            left += Self::icon_indent(menu.extras.get(index), metrics);
+            if let Some(Some(shortcut)) = menu.shortcut_text.borrow().get(index) {
+                right -= shortcut.size().width() + gap;
+            }
+        }
+        (left, right.max(left))
     }
     fn icon_indent(
         extra: Option<&crate::overlays::option_list::RowExtras>,
@@ -1022,6 +1043,13 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 || (self.menu.is_some() && !self.options.is_empty()))
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        cx.strings()?
+            .text(if self.menu.is_some() {
+                crate::StringRole::MenuItems
+            } else {
+                crate::StringRole::SelectOptions
+            })
+            .clone_into(&mut self.name);
         if std::mem::take(&mut self.retargeted) {
             // Whatever is armed now loses the pointer with the ended press.
             self.rest_dropped |= self.resting;
@@ -1205,7 +1233,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         let descriptions = self.description_layouts(cx, available.width().unwrap_or(width))?;
         let footer = Self::footer_height(&descriptions, cx);
         Ok(Size::new(
-            width,
+            crate::shared::caption::offered_width(width, available),
             footer + h * shown as f32 + bands as f32 * cx.metric(MetricRole::ItemGap) + headed,
         )?)
     }
@@ -1213,15 +1241,12 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         if !cx.is_empty() {
             return Err(LayoutError::InvalidChild.into());
         }
-        let texts: Vec<_> = self
+        let m = cx.measurement();
+        let mut texts: Vec<_> = self
             .options
             .iter()
-            .map(|c| {
-                cx.measurement()
-                    .rich_text(c.content(), None, TextStyle::Body)
-            })
+            .map(|c| m.rich_text(c.content(), None, TextStyle::Body))
             .collect::<Result<_, _>>()?;
-        let m = cx.measurement();
         let control = crate::ControlBox::new(m, crate::ControlBoxKind::Framed);
         self.geometry
             .row
@@ -1229,11 +1254,20 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 h.max(control.height(t.size().height()))
             }));
         self.geometry.band.set(m.metric(MetricRole::ItemGap));
+        let pad = m.metric(MetricRole::ControlPaddingX);
+        let mut shortened = Vec::new();
         if let Some((separators, headings)) = self.group_bands() {
+            let width = (s.width() - 2.0 * pad).max(0.0);
             let texts: Vec<_> = headings
                 .iter()
-                .map(|(_, group)| m.text(group, None, TextStyle::Caption))
-                .collect::<Result<_, _>>()?;
+                .map(|(_, group)| {
+                    let content = RichText::from(*group);
+                    let (text, shown) =
+                        fit_line(m, &content, None, None, width, TextStyle::Caption)?;
+                    shortened.extend(shown);
+                    Ok(text)
+                })
+                .collect::<Result<_, RuntimeError>>()?;
             // Every heading has the height of the tallest, so `top` needs one.
             self.geometry.heading.set(
                 texts
@@ -1254,9 +1288,8 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             .set(Size::new(s.width(), s.height() - footer)?);
         self.bar_extents
             .set(crate::shared::scrollbar::ScrollbarMetrics::read(m));
-        *self.text.borrow_mut() = texts;
         if let Some(menu) = &self.menu {
-            let shortcuts = menu
+            let shortcuts: Vec<Option<TextLayout>> = menu
                 .extras
                 .iter()
                 .map(|extra| {
@@ -1269,6 +1302,22 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 .collect::<Result<_, _>>()?;
             *menu.shortcut_text.borrow_mut() = shortcuts;
         }
+        // Labels end where painting starts the shortcut or the padding.
+        for (i, (text, option)) in texts.iter_mut().zip(&self.options).enumerate() {
+            let (left, right) = self.label_span(i, s.width(), m);
+            let (fitted, shown) = fit_line(
+                m,
+                option.content(),
+                None,
+                None,
+                right - left,
+                TextStyle::Body,
+            )?;
+            *text = fitted;
+            shortened.extend(shown);
+        }
+        *self.text.borrow_mut() = texts;
+        self.shortened.replace(shortened);
         self.geometry.count.set(self.options.len());
         self.geometry.settle(self.viewport.get().height());
         Ok(())
@@ -1685,6 +1734,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             "options".into(),
             InspectValue::Number(self.options.len() as f64),
         );
+        report_fits(&self.shortened.borrow(), &mut d);
         if let Some(c) = self
             .options
             .iter()
@@ -1752,6 +1802,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             } else {
                 SemanticRole::ListBox
             })
+            .name(self.name.as_str())
             .value(SemanticValue::Choice {
                 selected: active,
                 count: self.options.len(),

@@ -269,6 +269,8 @@ impl Element {
     /// itself always wins, and a blank label names nothing. On a composite
     /// without semantics of its own, the label names its unnamed structural
     /// control even when the composite itself is [structural](Self::structural).
+    /// A text field, a number field, a search field, an inline text or a select is
+    /// named this way where its label is drawn elsewhere or not at all.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;

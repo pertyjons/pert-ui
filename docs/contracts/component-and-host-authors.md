@@ -203,7 +203,9 @@ not all files, text that is not one file name, a name several entries share)
 are shown in place and write no outcome. A listed entry is reported by the
 path its listing delivered, unchanged; only a new save target is built, from
 the shown folder and the typed name. Saving over a listed file asks first,
-inside the dialog, with the candidate fixed when the question appears;
+inside the dialog, with the candidate fixed when the question appears, unless
+the request replaces no file (`FileDialogRequest::replace_existing(false)`),
+which refuses the name in place instead;
 `FileDialogController`'s rustdoc has the per-mode rules.
 
 With `FileDialog::on_outcome` the mounted dialog takes the outcome of a

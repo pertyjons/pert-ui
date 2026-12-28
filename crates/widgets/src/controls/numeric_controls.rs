@@ -519,7 +519,12 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
                     .fixed_cell_slot
                     .get()
                     .is_some_and(|width| rect.width() >= width);
-            let text = p.text(&self.value_text(fixed), None, self.value_style)?;
+            let text = crate::shared::caption::fit_painted_line(
+                p,
+                &RichText::from(self.value_text(fixed)),
+                rect.width(),
+                self.value_style,
+            )?;
             let x = if fixed {
                 rect.x()
             } else {
@@ -1069,9 +1074,13 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         }
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
         if self.field.inline {
-            return self.field.measure(cx, &self.inline_hint(), true);
+            return self.field.measure(cx, available, &self.inline_hint(), true);
         }
         let short = cx.metric(MetricRole::ControlHeight);
         let long = cx.metric(MetricRole::ControlWidth) * 3.0;
@@ -1688,6 +1697,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                     ]
                 })),
         );
+        self.field.name_editor(&mut d);
         d
     }
 }
@@ -1998,8 +2008,8 @@ macro_rules! readout_api {
             /// Ordinary value changes preserve track length and
             /// the slot edge. Decimal alignment depends on the font.
             /// Metadata, format or theme changes may resize it.
-            /// Constrained allocations clip text without wrapping it or overlapping
-            /// the control. Separate readouts stay outside the focus outline.
+            /// Constrained allocations end the text in an ellipsis without wrapping it
+            /// or overlapping the control. Separate readouts stay outside the focus outline.
             /// Slider readouts do not start gestures.
             pub fn show_value(mut self, visible: bool) -> Self {
                 self.0.show_value = visible;

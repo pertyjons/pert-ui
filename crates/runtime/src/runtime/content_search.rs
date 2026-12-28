@@ -417,17 +417,34 @@ impl Runtime {
         }
     }
 
-    /// The name a `Field` above `entry`, past internal structure, gives it.
+    /// The name a `Field` above `entry` gives it, past internal structure: as
+    /// inspection resolves it, and also for an ordinary component that structure
+    /// holds, such as an item of a structural `Each`.
     fn naming_parent(&self, entry: &Entry) -> Option<String> {
-        let mut current = self.entries.get(&entry.node.logical_parent_serial()?)?;
+        let mut child = entry;
+        // Whether everything so far is a part of a composite, and whether it
+        // stands in structure alone.
+        let (mut parts, mut wrappers) = (true, true);
         loop {
-            if let Some(semantics) = current.component.inspect().semantics {
-                return semantics.names_children.then_some(semantics.name).flatten();
+            let parent = self.entries.get(&child.node.logical_parent_serial()?)?;
+            if let Some(semantics) = parent.component.inspect().semantics {
+                if !semantics.names_children {
+                    return None;
+                }
+                let name = semantics.name.or_else(|| self.element_label_name(parent));
+                if name.is_some() {
+                    return name;
+                }
+            } else {
+                let structural =
+                    |entry: &Entry| entry.addressing == crate::layout::Addressing::Structural;
+                parts &= structural(child);
+                wrappers &= structural(parent);
+                if !parts && !wrappers {
+                    return None;
+                }
             }
-            if current.addressing != crate::layout::Addressing::Structural {
-                return None;
-            }
-            current = self.entries.get(&current.node.logical_parent_serial()?)?;
+            child = parent;
         }
     }
 

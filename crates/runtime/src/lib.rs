@@ -92,7 +92,7 @@ pub use text::{
 mod layout;
 pub use layout::{
     ArrangeContext, Constraints, EachItem, Element, IntoElement, LayoutError, MeasureContext,
-    Orientation, RowItem, SizeLimits,
+    Orientation, Presence, RowItem, SizeLimits,
 };
 pub use live_data::requests::{RequestTicket, RequestTracker, TicketStatus};
 pub use painting::painter::{DrawError, ExternalTextureOptions, Painter};
@@ -347,8 +347,8 @@ pub mod component {
     };
     #[doc(no_inline)]
     pub use crate::{
-        Constraints, CursorIcon, ModalBackdrop, Point, Rect, Size, SizeLimits, SurfaceDismissal,
-        SurfaceKind, Transform2D, ViewScale, ViewTransform, Viewport,
+        Constraints, CursorIcon, ModalBackdrop, Point, Presence, Rect, Size, SizeLimits,
+        SurfaceDismissal, SurfaceKind, Transform2D, ViewScale, ViewTransform, Viewport,
     };
     #[doc(no_inline)]
     pub use crate::{

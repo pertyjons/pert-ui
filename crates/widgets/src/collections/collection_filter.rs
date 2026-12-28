@@ -3,8 +3,8 @@
 use crate::{
     ArrangeContext, Component, ComponentDetails, Constraints, Element, EventContext, InspectValue,
     Invalidation, LayoutError, ListSelection, ListSource, MeasureContext, MetricRole, Permission,
-    ReadSignal, Rect, RuntimeError, SearchField, SearchKey, SemanticRole, Semantics, Signal, Size,
-    SizeLimits, TableController, TextSource, TreeController, UpdateContext, WidgetId,
+    Presence, ReadSignal, Rect, RuntimeError, SearchField, SearchKey, SemanticRole, Semantics,
+    Signal, Size, SizeLimits, TableController, TextSource, TreeController, UpdateContext, WidgetId,
     collections::filtering::{
         FilterCounts, FilterMatcher, FilterOutcome, HiddenActive, Replacement, effective, nearest,
         restrict,
@@ -541,6 +541,14 @@ impl CollectionFilter {
     pub fn query(&self) -> Signal<String> {
         self.query.clone()
     }
+    /// The gap below the search field: none before a collection that shows
+    /// nothing.
+    fn gap_before_collection(cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
+        Ok(match cx.presence(1)? {
+            Presence::Shown => Self::gap(cx),
+            Presence::Empty | Presence::Hidden => 0.0,
+        })
+    }
     fn gap(cx: &MeasureContext<'_>) -> f32 {
         cx.metric(MetricRole::ItemGap)
     }
@@ -575,6 +583,9 @@ impl CollectionFilter {
 }
 
 impl Component for CollectionFilter {
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn take_children(&mut self) -> Vec<Element> {
         let mut children = vec![self.field()];
         children.extend(self.collection.take());
@@ -705,7 +716,7 @@ impl Component for CollectionFilter {
             height += minimum.height();
         }
         if cx.len() > 1 {
-            height += Self::gap(cx);
+            height += Self::gap_before_collection(cx)?;
         }
         Ok(SizeLimits::at_least(Size::new(width, height)?))
     }
@@ -722,7 +733,7 @@ impl Component for CollectionFilter {
                 let collection = cx.measure(1, available)?;
                 Ok(Size::new(
                     field.width().max(collection.width()),
-                    field.height() + Self::gap(cx) + collection.height(),
+                    field.height() + Self::gap_before_collection(cx)? + collection.height(),
                 )?)
             }
             _ => Err(LayoutError::InvalidChild.into()),
@@ -738,7 +749,8 @@ impl Component for CollectionFilter {
                     .height()
                     .min(size.height());
                 cx.place(0, Rect::new(0.0, 0.0, size.width(), field)?)?;
-                let top = (field + Self::gap(cx.measurement())).min(size.height());
+                let top =
+                    (field + Self::gap_before_collection(cx.measurement())?).min(size.height());
                 cx.place(
                     1,
                     Rect::new(0.0, top, size.width(), (size.height() - top).max(0.0))?,

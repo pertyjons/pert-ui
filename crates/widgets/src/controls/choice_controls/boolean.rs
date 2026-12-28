@@ -206,25 +206,36 @@ impl Component for BooleanControl {
             cx.metric(MetricRole::ControlHeight),
         )?))
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.caption.display(), None, TextStyle::Body)?;
         let icon = cx.metric(MetricRole::IconSize) * if self.switch { 2.0 } else { 1.0 };
         Ok(Size::new(
-            icon + cx.metric(MetricRole::IconGap)
-                + text.size().width()
-                + 2.0 * cx.metric(MetricRole::ControlPaddingX),
+            crate::shared::caption::offered_width(
+                icon + cx.metric(MetricRole::IconGap)
+                    + text.size().width()
+                    + 2.0 * cx.metric(MetricRole::ControlPaddingX),
+                available,
+            ),
             crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.size().height()),
         )?)
     }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
             return Err(LayoutError::InvalidChild.into());
         }
-        *self.text.borrow_mut() = Some(cx.measurement().rich_text(
-            &self.caption.display(),
-            None,
-            TextStyle::Body,
-        )?);
+        let m = cx.measurement();
+        // What painting leaves the label beside the mark.
+        let mark =
+            m.metric(MetricRole::IconSize).min(size.height()) * if self.switch { 2.0 } else { 1.0 };
+        let width = size.width()
+            - 2.0 * m.metric(MetricRole::ControlPaddingX)
+            - mark
+            - m.metric(MetricRole::IconGap);
+        *self.text.borrow_mut() = Some(self.caption.fit(m, width.max(0.0), TextStyle::Body)?);
         Ok(())
     }
     fn pointer_input(
@@ -374,6 +385,7 @@ impl Component for BooleanControl {
             "text".into(),
             InspectValue::Text(self.caption.text().to_owned()),
         );
+        self.caption.report_fit(&mut d);
         d.properties
             .insert("checked".into(), InspectValue::Bool(self.checked));
         d.properties
@@ -415,6 +427,8 @@ macro_rules! boolean_widget {
         /// subscribed controls. Re-describing the control under the same key
         /// applies its label, binding and enabled state, cancelling a pending
         /// activation when the binding, the path or a controlled value changes.
+        /// A plain label wider than the control ends in an ellipsis and keeps
+        /// its full name.
         ///
         /// A control named by text shown elsewhere, such as a column header
         /// or a [`PropertyGrid`](crate::PropertyGrid) row's label, takes an

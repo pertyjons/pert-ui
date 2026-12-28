@@ -18,7 +18,7 @@ pub(crate) const DIALOG_SHADOW: crate::Shadow = crate::Shadow::DIALOG;
 /// it is reached only where the content declines the pointer. It passes such a
 /// point on: whether the area is claimed is up to the owner's own element.
 pub(crate) fn owned_content(key: &'static str, content: Element) -> Element {
-    Element::new(key, Container::new(content))
+    Element::new(key, Container::new(content).framing_content())
         .structural()
         .with_pass_through(true)
 }

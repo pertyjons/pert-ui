@@ -869,6 +869,7 @@ impl Shared {
 /// list. The search's `clipboard` menu belongs to that nested scope, rather
 /// than to the picker.
 ///
+/// - **Search.** The search field is a `SearchInput` with the picker's name.
 /// - **Results.** The result list is a `ListBox` named by
 ///   [`Self::list_name`], whose value is its row count and which offers
 ///   `Scroll` while it overflows, with one item per result in ranked order:
@@ -1071,7 +1072,7 @@ impl QuickPick {
         self
     }
     /// Sets the name inspection and assistive technology report for the
-    /// panel. Without it the string table supplies
+    /// panel and its search field. Without it the string table supplies
     /// [`StringRole::PickerName`](crate::StringRole::PickerName), "Quick pick"
     /// in English. A [`TextSource`] like [`Self::placeholder`]; only its plain
     /// text is used.
@@ -1149,6 +1150,10 @@ impl QuickPick {
     }
 }
 impl Component for QuickPick {
+    /// Its own place in the layout is its content's.
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         if !self.same_controller(&next) {
             return None;
@@ -1515,6 +1520,7 @@ impl PickContent {
                     .on_key(move |cx, key| shared.on_key(cx, key)),
             )
             .structural()
+            .with_label(self.shared.text(|texts| &texts.name))
             .expose_part("search"),
         ];
         if let Some(message) = message {

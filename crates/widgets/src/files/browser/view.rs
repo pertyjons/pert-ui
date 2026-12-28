@@ -216,10 +216,10 @@ impl FileBrowser {
         } else {
             bar.push(filter);
         }
-        files.push(Element::new(
-            "columns",
-            EntryColumns::new(controller, row_height),
-        ));
+        files.push(
+            Element::new("columns", EntryColumns::new(controller, row_height))
+                .with_label(strings.text(StringRole::FileBrowserEntries)),
+        );
         files.push(
             Element::new("entries", list)
                 .with_label(strings.text(StringRole::FileBrowserEntries))

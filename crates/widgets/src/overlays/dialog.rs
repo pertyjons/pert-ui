@@ -339,6 +339,10 @@ impl Drop for Dialog {
     }
 }
 impl Component for Dialog {
+    /// Its own place in the layout is its content's.
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn reconcile(&mut self, mut next: Self) -> Option<Invalidation> {
         let mut invalidation = None;
         if !self.state.same(&next.state) {
@@ -693,6 +697,10 @@ impl AlertDialog {
     }
 }
 impl Component for AlertDialog {
+    /// Its own place in the layout is its content's.
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The title, message and buttons are reconciled children.
         self.dialog.reconcile(next.dialog)

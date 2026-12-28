@@ -8,13 +8,24 @@ use super::{
 };
 use crate::shared::{chrome::field_frame, support::rect};
 use crate::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 #[derive(Clone, Copy)]
 struct Press {
     start: Point,
     last: Point,
     dragged: bool,
+}
+/// What an arrangement placed the value and its unit for.
+struct Settled {
+    display: String,
+    unit: String,
+    editing: bool,
+}
+/// The value and its unit, ready to paint at their places.
+struct Placed {
+    unit: Option<(TextLayout, Point)>,
+    value: Option<(TextLayout, Point, Rect)>,
 }
 pub(crate) struct InlineField<T> {
     /// The resting draft store, and for a plain field its framed editor.
@@ -33,7 +44,16 @@ pub(crate) struct InlineField<T> {
     pub(crate) focused: bool,
     pub(crate) error: Option<EntryError>,
     slot: Cell<Option<Rect>>,
+    /// Where the value shows at rest, which is more than its slot for a long
+    /// one.
+    value_area: Cell<Option<Rect>>,
+    /// What the value shows when it was shortened.
+    value_shown: RefCell<Option<String>>,
+    /// The texts the last arrangement placed, absent before the first.
+    settled: RefCell<Option<Settled>>,
     label_area: Cell<Option<Rect>>,
+    /// The caption as arranged, shortened when its area is too narrow.
+    label_text: RefCell<Option<TextLayout>>,
     baseline: Cell<f32>,
     pub(crate) track: Cell<Option<Rect>>,
     press: Option<Press>,
@@ -83,7 +103,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             focused: false,
             error: None,
             slot: Cell::new(None),
+            value_area: Cell::new(None),
+            value_shown: RefCell::default(),
+            settled: RefCell::default(),
             label_area: Cell::new(None),
+            label_text: RefCell::new(None),
             baseline: Cell::new(0.0),
             track: Cell::new(None),
             press: None,
@@ -328,10 +352,29 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
                 self.editing = false;
             }
             self.focused = cx.focus_within();
+            if self.outdated() {
+                cx.request_layout();
+            }
             return Ok(());
         }
         self.focused = cx.focused();
         self.editor.update(cx)
+    }
+    /// Whether the texts need another arrangement. A value in which only digits
+    /// changed keeps its place, as digits share one width, so a live value does
+    /// not lay out again.
+    fn outdated(&self) -> bool {
+        let digits_only = |a: &str, b: &str| {
+            a.len() == b.len()
+                && a.bytes()
+                    .zip(b.bytes())
+                    .all(|(a, b)| a == b || (a.is_ascii_digit() && b.is_ascii_digit()))
+        };
+        self.settled.borrow().as_ref().is_some_and(|settled| {
+            !digits_only(&settled.display, &self.display)
+                || settled.unit != self.unit_text()
+                || settled.editing != self.editing
+        })
     }
     pub(crate) fn enabled(&mut self, enabled: bool) {
         self.editor.enabled = enabled;
@@ -470,6 +513,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     pub(crate) fn measure(
         &self,
         cx: &MeasureContext<'_>,
+        available: Constraints,
         hint: &str,
         track: bool,
     ) -> Result<Size, RuntimeError> {
@@ -479,23 +523,25 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             .rich_text(&self.caption.display(), None, TextStyle::Caption)?
             .size();
         let value = cx.text(hint, None, self.editor.style)?.size();
+        let slot = self.slot_width(cx, value.width())?;
         let gap = cx.metric(MetricRole::IconGap);
         let padding = cx.metric(MetricRole::ControlPaddingX) * 0.5;
         let has_caption = !self.label().is_empty() || label.width() > 0.0;
+        let width = 2.0 * padding
+            + slot
+            + if !has_caption {
+                0.0
+            } else {
+                label.width() + gap
+            }
+            + if track {
+                cx.metric(MetricRole::ControlWidth) + gap
+            } else {
+                0.0
+            }
+            + self.stepper_width(cx);
         Size::new(
-            2.0 * padding
-                + value.width().max(cx.metric(MetricRole::IconSize))
-                + if !has_caption {
-                    0.0
-                } else {
-                    label.width() + gap
-                }
-                + if track {
-                    cx.metric(MetricRole::ControlWidth) + gap
-                } else {
-                    0.0
-                }
-                + self.stepper_width(cx),
+            crate::shared::caption::offered_width(width, available),
             crate::ControlBox::new(cx, crate::ControlBoxKind::Inline)
                 .height(label.height().max(value.height())),
         )
@@ -532,16 +578,19 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         } else {
             self.buttons.set(None);
         }
-        let vw = value
-            .width()
-            .max(cx.metric(MetricRole::IconSize))
-            .min(available);
+        let vw = self.slot_width(cx, value.width())?.min(available);
         let rest = (available - vw - if !has_caption && !track { 0.0 } else { gap }).max(0.0);
-        let lw = if !has_caption {
-            0.0
-        } else {
-            label.width().min(rest)
-        };
+        let mut lw = 0.0;
+        let mut label_text = None;
+        if has_caption {
+            let text = self.caption.fit(cx, rest, TextStyle::Caption)?;
+            // Without room for even an ellipsis, only the value shows.
+            if text.size().width() <= rest + 0.5 || self.caption.as_plain().is_none() {
+                lw = text.size().width().min(rest);
+                label_text = Some(text);
+            }
+        }
+        self.label_text.replace(label_text);
         self.label_area
             .set(Some(rect(pad, 0.0, lw, size.height())?));
         let left = pad
@@ -565,22 +614,125 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
                 .transpose()?,
         );
         self.slot.set(Some(rect(slot_x, 0.0, vw, size.height())?));
-        let hint_layout = cx.text(hint, None, self.editor.style)?;
-        let (line_height, value_baseline) = if self.draft_slot.is_some() {
-            (value_above + value_below, value_above)
-        } else {
-            (value.height(), hint_layout.first_baseline().unwrap_or(0.0))
-        };
-        self.editor_area(
-            cx.text(self.unit_text(), None, self.editor.style)?.size(),
+        let style = self.editor.style;
+        self.settle(
+            size,
             gap,
-            line_height,
-            value_baseline,
+            cx.metric(MetricRole::IconSize),
+            |text, width| -> Result<_, RuntimeError> {
+                Ok(match width {
+                    None => (cx.text(text, None, style)?, None),
+                    Some(width) => {
+                        let fitted = cx.fitted_text(text, width, style, TextOverflow::Ellipsis)?;
+                        let shown = fitted.shown().map(str::to_owned);
+                        (fitted.into_layout(), shown)
+                    }
+                })
+            },
         )?;
+        self.settled.replace(Some(Settled {
+            display: self.display.clone(),
+            unit: self.unit_text().to_owned(),
+            editing: self.editing,
+        }));
         if self.draft_slot.is_some() {
             return Ok(());
         }
         self.editor.arrange(cx, size)
+    }
+    /// The width reserved for a value whose example text is `hint` wide. An
+    /// example without the unit leaves no room for one that is as wide itself,
+    /// so the unit is added then.
+    fn slot_width(&self, cx: &MeasureContext<'_>, hint: f32) -> Result<f32, RuntimeError> {
+        let hint = hint.max(cx.metric(MetricRole::IconSize));
+        if self.unit_text().is_empty() {
+            return Ok(hint);
+        }
+        let unit = cx.text(self.unit_text(), None, self.editor.style)?;
+        let beside = unit.size().width() + cx.metric(MetricRole::IconGap);
+        Ok(if beside >= hint { hint + beside } else { hint })
+    }
+    /// Places the value and its unit in the arranged slot, while arranging and
+    /// again while painting. `text` prepares one line, whole or shortened to a
+    /// width.
+    ///
+    /// The unit leaves the value at least `least`, and is left out without room
+    /// for its ellipsis. A value longer than its slot takes the free space beside
+    /// the caption or the track, and is shortened beyond that, so it never reads
+    /// as another value.
+    fn settle<E: From<GeometryError>>(
+        &self,
+        size: Size,
+        gap: f32,
+        least: f32,
+        text: impl Fn(&str, Option<f32>) -> Result<(TextLayout, Option<String>), E>,
+    ) -> Result<Placed, E> {
+        let mut placed = Placed {
+            unit: None,
+            value: None,
+        };
+        self.value_area.set(None);
+        self.value_shown.replace(None);
+        let Some(slot) = self.slot.get() else {
+            return Ok(placed);
+        };
+        let mut unit_size = Size::ZERO;
+        if !self.unit_text().is_empty() {
+            let room = slot.width() - gap - least.min(slot.width() / 2.0);
+            let (mut unit, _) = text(self.unit_text(), None)?;
+            if unit.size().width() > room + 0.5 {
+                (unit, _) = text(self.unit_text(), Some(room.max(0.0)))?;
+            }
+            if unit.size().width() <= room + 0.5 {
+                unit_size = unit.size();
+                let left = slot.x() + (slot.width() - unit_size.width()).max(0.0);
+                let top = self.baseline.get() - unit.first_baseline().unwrap_or(0.0);
+                placed.unit = Some((unit, Point::new(left, top)?));
+            }
+        }
+        if self.drafting() {
+            let (line, _) = text("Mg", None)?;
+            let (above, below) = line.first_line_box().unwrap_or((0.0, 0.0));
+            self.editor_area(unit_size, gap, above + below, above)?;
+            return Ok(placed);
+        }
+        let (mut display, _) = text(&self.display, None)?;
+        self.editor_area(
+            unit_size,
+            gap,
+            display.size().height(),
+            display.first_baseline().unwrap_or(0.0),
+        )?;
+        let Some(mut area) = self.editor.area.get() else {
+            return Ok(placed);
+        };
+        let [x, y, w, h] = area.values();
+        if display.size().width() > w + 0.5 {
+            let start = self.value_start(gap).min(x);
+            area = Rect::new(start, y, x + w - start, h)?;
+            let (fitted, shown) = text(&self.display, Some(area.width()))?;
+            display = fitted;
+            self.value_shown.replace(shown);
+        }
+        let right = area.x() + area.width();
+        let left = (right - display.size().width()).max(area.x());
+        self.value_area
+            .set(Some(Rect::new(left, 0.0, right - left, size.height())?));
+        placed.value = Some((display, Point::new(left, y)?, area));
+        Ok(placed)
+    }
+    /// The first position a long value may start at: after the track, or else
+    /// after the caption.
+    fn value_start(&self, gap: f32) -> f32 {
+        let after = |area: Rect| match area.width() {
+            width if width > 0.0 => area.x() + width + gap,
+            _ => area.x(),
+        };
+        match (self.track.get(), self.label_area.get()) {
+            (Some(track), _) => after(track),
+            (None, Some(label)) => after(label),
+            (None, None) => 0.0,
+        }
     }
     fn editor_area(
         &self,
@@ -588,15 +740,15 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         gap: f32,
         line_height: f32,
         value_baseline: f32,
-    ) -> Result<(), RuntimeError> {
+    ) -> Result<(), GeometryError> {
         if let Some(slot) = self.slot.get() {
             let [x, y, w, h] = slot.values();
-            let unit = if self.unit_text().is_empty() {
-                0.0
-            } else {
-                suffix.width() + gap
+            // A unit without room is left out, with its gap.
+            let unit = match suffix.width() {
+                width if width > 0.0 => width + gap,
+                _ => 0.0,
             };
-            self.editor.area.set(Some(rect(
+            self.editor.area.set(Some(Rect::new(
                 x,
                 y + self.baseline.get() - value_baseline,
                 (w - unit).max(0.0),
@@ -624,8 +776,8 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         )?;
         if let Some(area) = self.label_area.get()
             && area.width() > 0.0
+            && let Some(text) = self.label_text.borrow().as_ref()
         {
-            let text = p.rich_text(&self.caption.display(), None, TextStyle::Caption)?;
             let [x, y, _, h] = area.values();
             let top = if self.label().is_empty() {
                 y + (h - text.size().height()).max(0.0) / 2.0
@@ -636,48 +788,37 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
                 text.paint(p, crate::Point::new(x, top)?, p.color(ColorRole::Muted))
             })?;
         }
-        let suffix = p.text(self.unit_text(), None, self.editor.style)?;
-        let display = p.text(&self.display, None, self.editor.style)?;
-        if !self.drafting() {
-            self.editor_area(
-                suffix.size(),
-                p.metric(MetricRole::IconGap),
-                display.size().height(),
-                display.first_baseline().unwrap_or(0.0),
-            )?;
-        }
+        let style = self.editor.style;
+        let placed = self.settle(
+            size,
+            p.metric(MetricRole::IconGap),
+            p.metric(MetricRole::IconSize),
+            |text, width| -> Result<_, DrawError> {
+                Ok(match width {
+                    None => (p.text(text, None, style)?, None),
+                    Some(width) => {
+                        let fitted = p.fitted_text(text, width, style, TextOverflow::Ellipsis)?;
+                        let shown = fitted.shown().map(str::to_owned);
+                        (fitted.into_layout(), shown)
+                    }
+                })
+            },
+        )?;
         let color = p.color(if self.editor.enabled {
             ColorRole::OnSurface
         } else {
             ColorRole::Muted
         });
-        if let Some(slot) = self.slot.get() {
-            let [x, _, w, _] = slot.values();
-            p.with_clip(slot, |p| {
-                suffix.paint(
-                    p,
-                    crate::Point::new(
-                        x + (w - suffix.size().width()).max(0.0),
-                        self.baseline.get() - suffix.first_baseline().unwrap_or(0.0),
-                    )?,
-                    color,
-                )
-            })?;
+        if let (Some((unit, origin)), Some(slot)) = (placed.unit, self.slot.get()) {
+            p.with_clip(slot, |p| unit.paint(p, origin, color))?;
         }
         if self.editing {
             // A child editor draws its own draft inside the value slot.
             if self.draft_slot.is_none() {
                 self.editor.paint(p)?;
             }
-        } else if let Some(area) = self.editor.area.get() {
-            let [x, y, w, _] = area.values();
-            p.with_clip(area, |p| {
-                display.paint(
-                    p,
-                    crate::Point::new(x + (w - display.size().width()).max(0.0), y)?,
-                    color,
-                )
-            })?;
+        } else if let Some((value, origin, area)) = placed.value {
+            p.with_clip(area, |p| value.paint(p, origin, color))?;
         }
         self.paint_buttons(p)
     }
@@ -752,8 +893,13 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         } else {
             format!("{} {}", self.display, self.suffix)
         };
-        let layout = p.text(&text, None, self.editor.style)?;
-        let [x, y, _, h] = area.values();
+        let [x, y, w, h] = area.values();
+        let layout = crate::shared::caption::fit_painted_line(
+            p,
+            &RichText::from(text),
+            w,
+            self.editor.style,
+        )?;
         let color = p.color(if self.editor.enabled {
             ColorRole::OnSurface
         } else {
@@ -814,7 +960,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         self.local_value(cx.to_local(point).unwrap_or(point))
     }
     pub(crate) fn local_value(&self, point: Point) -> bool {
-        self.slot.get().is_some_and(|slot| slot.contains(point))
+        // A long value reaches out of its slot.
+        [self.slot.get(), self.value_area.get()]
+            .into_iter()
+            .flatten()
+            .any(|area| area.contains(point))
     }
     pub(crate) fn press(
         &mut self,
@@ -846,6 +996,13 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         cx.release_pointer();
         self.press.take().is_some_and(|p| !p.dragged)
     }
+    /// Gives the editor of an open text mode, which takes the focus, the name of
+    /// its field.
+    pub(crate) fn name_editor(&self, details: &mut ComponentDetails) {
+        if self.drafting() {
+            details.semantics = details.semantics.take().map(Semantics::names_children);
+        }
+    }
     pub(crate) fn inspect(&self, details: &mut ComponentDetails) {
         details
             .properties
@@ -853,6 +1010,18 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         details
             .properties
             .insert("text_editing".into(), InspectValue::Bool(self.editing));
+        if self.inline {
+            crate::shared::caption::report_fit(self.value_shown.borrow().as_deref(), details);
+        }
+        // Without room for even an ellipsis the label is not drawn at all.
+        let dropped = self.label_area.get().is_some()
+            && self.label_text.borrow().is_none()
+            && !self.caption.text().is_empty();
+        if dropped || self.caption.is_shortened() {
+            details
+                .properties
+                .insert("label_truncated".into(), InspectValue::Bool(true));
+        }
         details.properties.insert(
             "display_value".into(),
             InspectValue::Text(self.display.clone()),

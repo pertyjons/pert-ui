@@ -30,6 +30,7 @@ mod progress;
 mod readable;
 mod scrollbar_emphasis;
 mod shadows;
+mod shortened_captions;
 mod text_fitting;
 mod text_overflow;
 mod text_source;

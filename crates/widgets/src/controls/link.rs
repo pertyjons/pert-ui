@@ -37,7 +37,8 @@ pub enum LinkUnderline {
 /// typography by default, with no resting fill or minimum width. Each side
 /// reserves [`MetricRole::FocusWidth`] plus twice [`Painter::FOCUS_CONTRAST_WIDTH`]
 /// for the single outline and clear space. Zero focus width removes this inset.
-/// Narrow allocations clip the caption and underline inside this inset.
+/// In a narrow allocation a plain caption ends in an ellipsis inside this inset,
+/// and styled text clips there; the name keeps the full text.
 /// The text uses
 /// [`ColorRole::Link`] and is underlined while hovered, or always with
 /// [`LinkUnderline::Always`]. A press shows a [`ColorRole::SurfaceHover`]
@@ -225,19 +226,25 @@ impl Component for Link {
         self.input.set_focused(cx.focused());
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.display_content(), None, self.style)?;
-        link_size(cx, text.size())
+        let size = link_size(cx, text.size())?;
+        Ok(Size::new(
+            crate::shared::caption::offered_width(size.width(), available),
+            size.height(),
+        )?)
     }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
             return Err(LayoutError::InvalidChild.into());
         }
-        *self.prepared.borrow_mut() = Some(cx.measurement().rich_text(
-            &self.display_content(),
-            None,
-            self.style,
-        )?);
+        let m = cx.measurement();
+        *self.prepared.borrow_mut() =
+            Some(self.caption.fit(m, link_text_width(m, size), self.style)?);
         Ok(())
     }
     fn pointer_input(
@@ -307,6 +314,7 @@ impl Component for Link {
                 .into(),
             ),
         );
+        self.caption.report_fit(&mut details);
         details.validation.interactive = self.enabled;
         details.semantics = Some(link_semantics(self.caption.text(), self.enabled));
         details
@@ -330,6 +338,11 @@ pub(crate) fn link_semantics(text: &str, enabled: bool) -> Semantics {
 pub(crate) fn link_size(cx: &MeasureContext<'_>, text: Size) -> Result<Size, RuntimeError> {
     let pad = 2.0 * crate::shared::support::text_focus_inset(cx);
     Ok(Size::new(text.width() + pad, text.height() + pad)?)
+}
+
+/// The width [`paint_link`] leaves the text of an activatable link in `size`.
+pub(crate) fn link_text_width(cx: &MeasureContext<'_>, size: Size) -> f32 {
+    (size.width() - 2.0 * crate::shared::support::text_focus_inset(cx)).max(0.0)
 }
 
 /// How [`paint_link`] presents a link-like control.

@@ -118,7 +118,8 @@ impl BreadcrumbSegment {
 /// a row reports that segment's key like activating it. The decision depends
 /// only on the width and the labels and is applied within the same flush, so a
 /// frame never shows the overflowing row. If even the first segment, the
-/// button and the last segment do not fit, the row is clipped.
+/// button and the last segment do not fit, the longest names are shortened with
+/// an ellipsis; inspection keeps the whole names.
 ///
 /// Identity is by key: an owner that describes the breadcrumb again with a new
 /// path keeps the state and focus of every segment whose key survives, and a
@@ -248,6 +249,7 @@ impl Breadcrumb {
                     activate: self.activate.clone(),
                     input: ActivationState::default(),
                     prepared: RefCell::new(None),
+                    shortened: RefCell::new(None),
                 },
             ));
             if index == 0 {
@@ -300,6 +302,9 @@ impl Breadcrumb {
     /// The row is as tall as its tallest segment, never less than the
     /// control height.
     fn row_height(&self, cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
+        if self.segments.is_empty() {
+            return Ok(0.0);
+        }
         let mut height = cx.metric(MetricRole::ControlHeight);
         for (segment, text) in self.segments.iter().zip(&self.texts) {
             height = height.max(crumb_size(cx, &segment.presented(text))?.height());
@@ -327,6 +332,13 @@ impl Breadcrumb {
     }
 }
 impl Component for Breadcrumb {
+    fn presence(&self, _: &[Presence]) -> Presence {
+        if self.segments.is_empty() {
+            Presence::Empty
+        } else {
+            Presence::Shown
+        }
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         *self.activate.borrow_mut() = next.activate.replace(Box::new(|_, _| Ok(())));
         if self.segments != next.segments {
@@ -416,7 +428,11 @@ impl Component for Breadcrumb {
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         let (widths, more) = self.widths(cx)?;
         let separator = Self::separator_width(cx)?;
-        let narrowest = Self::row_width(&widths, more, separator, self.collapsible());
+        // Segments keep a readable part of their names; `arrange` shortens
+        // longer ones.
+        let least = cx.metric(MetricRole::ControlWidth);
+        let short: Vec<f32> = widths.iter().map(|width| width.min(least)).collect();
+        let narrowest = Self::row_width(&short, more, separator, self.collapsible());
         Ok(SizeLimits::at_least(Size::new(
             narrowest.min(Self::row_width(&widths, more, separator, 0)),
             self.row_height(cx)?,
@@ -450,20 +466,28 @@ impl Component for Breadcrumb {
             None,
             TextStyle::Body,
         )?);
+        let mut children = Vec::with_capacity(cx.len());
+        for index in 0..cx.len() {
+            children.push(cx.measure(index, Constraints::new(None, Some(size.height()))?)?);
+        }
+        // The widest segments give way first, so a long folder name is
+        // shortened before the short names around it.
+        let room = size.width() - separator * children.len().saturating_sub(1) as f32;
+        let limit = widest_that_fits(children.iter().map(|child| child.width()), room);
         let mut separators = Vec::new();
         let mut x = 0.0;
-        for index in 0..cx.len() {
+        for (index, child) in children.into_iter().enumerate() {
             if index > 0 {
                 separators.push(x);
                 x += separator;
             }
-            let child = cx.measure(index, Constraints::new(None, Some(size.height()))?)?;
+            let width = child.width().min(limit);
             let height = child.height().min(size.height());
             cx.place(
                 index,
-                Rect::new(x, centered(size.height(), height), child.width(), height)?,
+                Rect::new(x, centered(size.height(), height), width, height)?,
             )?;
-            x += child.width();
+            x += width;
         }
         *self.separators.borrow_mut() = separators;
         Ok(())
@@ -496,6 +520,25 @@ impl Component for Breadcrumb {
     }
 }
 
+/// The width that items of `widths` are limited to so that together they take
+/// at most `room`: infinite when they fit as they are.
+fn widest_that_fits(widths: impl Iterator<Item = f32>, room: f32) -> f32 {
+    let mut widths: Vec<f32> = widths.collect();
+    if widths.iter().sum::<f32>() <= room + 0.5 {
+        return f32::INFINITY;
+    }
+    widths.sort_by(f32::total_cmp);
+    let mut room = room.max(0.0);
+    for (index, width) in widths.iter().enumerate() {
+        let share = room / (widths.len() - index) as f32;
+        if *width > share {
+            return share;
+        }
+        room -= width;
+    }
+    f32::INFINITY
+}
+
 /// The size of one segment with `content`, shared by the segment's own
 /// measurement and the breadcrumb's collapse decision.
 fn crumb_size(cx: &MeasureContext<'_>, content: &RichText) -> Result<Size, RuntimeError> {
@@ -518,11 +561,14 @@ struct Crumb {
     activate: SharedActivate,
     input: ActivationState,
     prepared: RefCell<Option<TextLayout>>,
+    /// What the last arrangement shows of a name it shortened.
+    shortened: RefCell<Option<String>>,
 }
 impl Component for Crumb {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let layout = self.content != next.content;
-        let paint = self.current != next.current;
+        // The current location has no focus outline to keep clear of, so its
+        // name gets more of the same width.
+        let layout = self.content != next.content || self.current != next.current;
         self.key = next.key;
         self.text = next.text;
         self.content = next.content;
@@ -531,11 +577,7 @@ impl Component for Crumb {
         if self.current {
             self.input.reset();
         }
-        if layout {
-            Some(Invalidation::Layout)
-        } else {
-            paint.then_some(Invalidation::Paint)
-        }
+        layout.then_some(Invalidation::Layout)
     }
     fn focusable(&self) -> bool {
         !self.current
@@ -556,15 +598,20 @@ impl Component for Crumb {
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         crumb_size(cx, &self.content)
     }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
             return Err(LayoutError::InvalidChild.into());
         }
-        *self.prepared.borrow_mut() = Some(cx.measurement().rich_text(
-            &self.content,
-            None,
-            TextStyle::Body,
-        )?);
+        let m = cx.measurement();
+        let width = if self.current {
+            size.width()
+        } else {
+            crate::controls::link::link_text_width(m, size)
+        };
+        let (text, shown) =
+            crate::shared::caption::fit_line(m, &self.content, None, None, width, TextStyle::Body)?;
+        self.prepared.replace(Some(text));
+        self.shortened.replace(shown);
         Ok(())
     }
     fn pointer_input(
@@ -620,6 +667,7 @@ impl Component for Crumb {
         details
             .properties
             .insert("text".into(), InspectValue::Text(self.text.clone()));
+        crate::shared::caption::report_fit(self.shortened.borrow().as_deref(), &mut details);
         details
             .properties
             .insert("current".into(), InspectValue::Bool(self.current));

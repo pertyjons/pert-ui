@@ -23,7 +23,6 @@ use super::{fonts::FontData, style::TextStyle};
 use crate::RuntimeError;
 use std::{
     cell::{Cell, RefCell},
-    collections::VecDeque,
     rc::Rc,
     sync::Arc,
 };
@@ -226,9 +225,9 @@ pub(crate) struct TextService {
     /// Lazily cached blank-outline checks per `(blob_id, face_index, glyph_id, coords)`
     /// for admitted discovered fonts.
     pub(super) blank_glyphs: LruCache<fallback::BlankGlyphKey, bool>,
-    /// Recent truncation results, so a layout pass at an unchanged width
-    /// reuses its cut instead of searching again.
-    pub(super) fits: VecDeque<(FitKey, usize)>,
+    /// Recent truncation results, so layout and paint at an unchanged width
+    /// reuse their cut instead of searching again.
+    pub(super) fits: LruCache<FitKey, usize>,
     #[cfg(test)]
     pub(super) resolutions: Cell<usize>,
     #[cfg(test)]
@@ -248,7 +247,7 @@ pub(crate) struct TextService {
     pub(super) longest_shaped: Cell<usize>,
 }
 /// Everything that decides where plain text is cut to fit a width.
-#[derive(PartialEq)]
+#[derive(Clone, Eq, Hash, PartialEq)]
 pub(super) struct FitKey {
     /// The first line, which is all a truncation shows.
     line: String,
@@ -259,7 +258,7 @@ pub(super) struct FitKey {
     cut: bool,
     font: usize,
     size: u32,
-    weight: FontWeight,
+    weight: u32,
     font_style: FontStyle,
     underline: bool,
     strikethrough: bool,
@@ -268,8 +267,11 @@ pub(super) struct FitKey {
     overflow: TextOverflow,
     fallback_generation: u64,
 }
-/// The most truncation results the service remembers.
-pub(super) const FIT_MEMORY: usize = 64;
+/// The most truncation results the service remembers: enough for a canvas
+/// that fits a name in each of many items every time it paints.
+pub(super) const FIT_MEMORY: usize = 1024;
+/// The most bytes of text those results keep.
+const FIT_MEMORY_BYTES: usize = 1024 * 1024;
 impl TextService {
     #[cfg(test)]
     pub(crate) fn noto_source() -> FontSource {
@@ -309,7 +311,7 @@ impl TextService {
             phase_glyphs: LruCache::new(4096, CACHE_BYTES),
             phase_lines: LruCache::new(PHASE_LINE_ENTRIES, CACHE_BYTES),
             blank_glyphs: LruCache::new(4096, 128 * 1024),
-            fits: VecDeque::new(),
+            fits: LruCache::new(FIT_MEMORY, FIT_MEMORY_BYTES),
             #[cfg(test)]
             resolutions: Cell::new(0),
             #[cfg(test)]
@@ -714,7 +716,7 @@ impl TextService {
                 cut: bounded.is_some(),
                 font,
                 size: request.font_size.to_bits(),
-                weight: request.format.weight(),
+                weight: request.format.weight().get().to_bits(),
                 font_style: request.format.font_style(),
                 underline: request.format.underline().is_some(),
                 strikethrough: request.format.strikethrough().is_some(),
@@ -725,11 +727,7 @@ impl TextService {
             };
             // A cut is remembered only for a text that did not fit at this key,
             // so with one the whole text is not measured again.
-            let remembered = self
-                .fits
-                .iter()
-                .find(|(k, _)| *k == key)
-                .map(|(_, kept)| *kept);
+            let remembered = self.fits.get(&key);
             if remembered.is_none()
                 && !broken
                 && let Some(full) = self.fit_whole(text, request, width, &mut budget)?
@@ -796,11 +794,9 @@ impl TextService {
                 }
                 if layout.size().width() <= width || kept == 0 {
                     if !budget.hit_limit && remembered != Some(kept) {
-                        self.fits.retain(|(k, _)| *k != key);
-                        if self.fits.len() >= FIT_MEMORY {
-                            self.fits.pop_front();
-                        }
-                        self.fits.push_back((key, kept));
+                        // The cache holds the line as the key and in its order.
+                        let bytes = 2 * (size_of::<FitKey>() + key.line.capacity());
+                        self.fits.insert(key, kept, bytes);
                     }
                     self.note_search(&budget, request.reads);
                     return Ok(FittedText {

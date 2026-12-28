@@ -173,6 +173,8 @@ pub(crate) struct Node {
     /// is invalidated.
     pub(super) measured: Cell<measurements::Measurements>,
     pub(super) limits: Cell<Option<crate::SizeLimits>>,
+    /// What the subtree has to show, kept until its layout is invalidated.
+    pub(super) presence: Cell<Option<crate::Presence>>,
     pub(super) bounds: Cell<Option<crate::Rect>>,
     /// Allocated size in this component's own local pixels. `bounds` is the same
     /// allocation in the window, so the two differ by `scale`.
@@ -381,6 +383,7 @@ impl Node {
         // retained, and record a new read of the window extent if they make one.
         self.viewport_layout.set(false);
         self.limits.set(None);
+        self.presence.set(None);
         if self.visible.get() {
             self.window().layout_pending.set(true);
             if let Some(parent) = self.presentation_parent() {

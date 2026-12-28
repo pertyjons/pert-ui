@@ -52,6 +52,9 @@ impl View {
     }
     /// Binds content visibility; the lightweight owner remains subscribed while hidden.
     ///
+    /// While it reads false the view takes no space, and the container leaves out
+    /// the gap or divider beside it ([`Presence::Hidden`]).
+    ///
     /// The visibility is the application's: a reveal through
     /// [`Runtime::reveal`](crate::Runtime::reveal) does not change the signal and
     /// refuses with [`RevealRefusal::ApplicationControlled`](crate::RevealRefusal::ApplicationControlled)
@@ -92,6 +95,13 @@ impl Component for View {
     }
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)
+    }
+    fn presence(&self, children: &[Presence]) -> Presence {
+        if self.visible {
+            Presence::combined(children)
+        } else {
+            Presence::Hidden
+        }
     }
     fn child_visible(&self, _: &str) -> bool {
         self.visible
@@ -705,6 +715,9 @@ impl ScrollArea {
 type ScrollHandler =
     Box<dyn FnMut(&mut EventContext, Point, ChangeOrigin) -> Result<(), RuntimeError>>;
 impl Component for ScrollArea {
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let Self {
             children: _,

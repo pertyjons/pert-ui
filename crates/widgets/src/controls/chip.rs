@@ -44,7 +44,7 @@ struct Prepared {
 /// even while unfocused. Inspection reports
 /// `text` and `removable`, and a removable, enabled chip lists
 /// [`SemanticAction::Dismiss`]. A constrained allocation reserves the trailing
-/// removal target before clipping label ink, including its leading icon. Tiny
+/// removal target before shortening the label with an ellipsis beside its leading icon. Tiny
 /// allocations bound the target and glyph to the chip; inspection keeps the
 /// complete label and removal name even when the text cannot fit.
 ///
@@ -282,11 +282,19 @@ impl Component for Chip {
         }
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.display_content(), None, TextStyle::Body)?;
         let frame = ControlBox::new(cx, ControlBoxKind::Chip);
         if !self.can_remove() {
-            return Ok(frame.size(text.size())?);
+            let size = frame.size(text.size())?;
+            return Ok(Size::new(
+                crate::shared::caption::offered_width(size.width(), available),
+                size.height(),
+            )?);
         }
         let icon = cx.metric(MetricRole::IconSize);
         let pad_y = frame
@@ -301,11 +309,14 @@ impl Component for Chip {
             height = height.min(framed.height(content));
         }
         Ok(Size::new(
-            self.leading_padding(cx)
-                + text.size().width()
-                + cx.metric(MetricRole::IconGap)
-                + icon
-                + Self::trailing_padding(cx),
+            crate::shared::caption::offered_width(
+                self.leading_padding(cx)
+                    + text.size().width()
+                    + cx.metric(MetricRole::IconGap)
+                    + icon
+                    + Self::trailing_padding(cx),
+                available,
+            ),
             height,
         )?)
     }
@@ -314,7 +325,6 @@ impl Component for Chip {
             return Err(LayoutError::InvalidChild.into());
         }
         let m = cx.measurement();
-        let label = m.rich_text(&self.display_content(), None, TextStyle::Body)?;
         let close = self.remove_rect(size, m);
         // Keep the original trailing click area when focus clearance moves the icon inward.
         let remove_hit = close
@@ -334,6 +344,7 @@ impl Component for Chip {
             .max(left)
             .min(size.width());
         let label_clip = Rect::new(left, 0.0, right - left, size.height())?;
+        let label = self.caption.fit(m, label_clip.width(), TextStyle::Body)?;
         *self.prepared.borrow_mut() = Some(Prepared {
             label,
             label_clip,
@@ -477,6 +488,7 @@ impl Component for Chip {
             "text".into(),
             InspectValue::Text(self.caption.text().to_owned()),
         );
+        self.caption.report_fit(&mut details);
         details.properties.insert(
             "removable".into(),
             InspectValue::Bool(self.remove.is_some()),

@@ -17,6 +17,9 @@ pub(crate) type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), Runt
 ///
 /// Default is enabled, at least 64×32 logical pixels at Standard density, with body text and themed
 /// padding and a themed action surface distinct from panels/tabs while enabled.
+/// A plain caption wider than the button ends in an ellipsis beside its icons;
+/// styled text clips ([`TextOverflow`](crate::TextOverflow)). The name keeps the full text,
+/// and inspection reports `truncated` and the text `shown`.
 /// A disabled framed button uses the neutral inactive-control frame: `Surface`
 /// fill, `Muted` content and an inward `Outline` at `BorderWidth`, with the same
 /// size and corner radius. These roles are shared with fields and panels;
@@ -386,7 +389,11 @@ impl Component for Button {
         self.input.set_focused(cx.focused());
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.display_content(), None, TextStyle::Body)?;
         // An icon alone needs no text padding: its box is the square the
         // minimum width states. An adorned icon button keeps the padding.
@@ -399,19 +406,26 @@ impl Component for Button {
             2.0 * cx.metric(MetricRole::ControlPaddingX)
         };
         Ok(Size::new(
-            (text.size().width() + padding).max(self.minimum_width(cx)),
+            crate::shared::caption::offered_width(
+                (text.size().width() + padding).max(self.minimum_width(cx)),
+                available,
+            ),
             crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.size().height()),
         )?)
     }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
             return Err(LayoutError::InvalidChild.into());
         }
-        *self.prepared.borrow_mut() = Some(cx.measurement().rich_text(
-            &self.display_content(),
-            None,
-            TextStyle::Body,
-        )?);
+        let m = cx.measurement();
+        let text = if self.icon.is_some() {
+            m.rich_text(&self.display_content(), None, TextStyle::Body)?
+        } else {
+            let inner =
+                crate::ControlBox::new(m, crate::ControlBoxKind::Framed).content_rect(size)?;
+            self.caption.fit(m, inner.width(), TextStyle::Body)?
+        };
+        *self.prepared.borrow_mut() = Some(text);
         Ok(())
     }
     fn pointer_input(
@@ -507,6 +521,9 @@ impl Component for Button {
         details
             .properties
             .insert("enabled".into(), InspectValue::Bool(self.enabled));
+        if self.icon.is_none() {
+            self.caption.report_fit(&mut details);
+        }
         details.validation.interactive = self.enabled;
         // The colors of the last paint: absent before the first, and as
         // painted until the next paint replaces them.

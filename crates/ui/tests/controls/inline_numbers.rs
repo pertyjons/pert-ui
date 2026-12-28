@@ -1212,3 +1212,47 @@ fn typing_starter_respects_commands_localized_integer_slider_busy_and_parameter_
     frame(&mut ui);
     assert_eq!(ro_param.snapshot().get().unwrap().base, 4);
 }
+
+/// How wide the text of a decimal field from 0 to 1 is painted, when all of it
+/// lies inside its clip.
+fn whole_text(value: f64, step: f64, stretched: bool) -> Option<f32> {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(216.0, 60.0, 1.0).unwrap())
+        .unwrap();
+    let field = InlineDecimal::new(ui.signal(value))
+        .range(0.0, 1.0)
+        .unwrap()
+        .step(step)
+        .unwrap();
+    let row = if stretched {
+        Column::new([Element::new("field", field)])
+            .align(Align::Stretch)
+            .key("root")
+    } else {
+        Row::new([Element::new("field", field)]).key("root")
+    };
+    ui.mount_tree(row).unwrap();
+    frame(&mut ui);
+    let scene = ui.paint().unwrap();
+    let mut texts = scene.commands().iter().filter_map(|command| match command {
+        DrawCommand::DrawMask { rect, clip, .. } => Some((*rect, *clip)),
+        _ => None,
+    });
+    let (rect, clip) = texts.next()?;
+    assert!(texts.next().is_none(), "one text");
+    let whole = clip.is_none_or(|clip| {
+        clip.x() <= rect.x() + 1.0 && rect.x() + rect.width() <= clip.x() + clip.width() + 1.0
+    });
+    whole.then_some(rect.width())
+}
+#[test]
+fn a_decimal_between_whole_bounds_shows_every_digit() {
+    // A digit of the monospaced style is at least seven pixels wide.
+    for (value, stretched, digits) in [(0.51, false, 4.0), (0.51, true, 4.0), (0.5151, true, 6.0)] {
+        let width = whole_text(value, 0.01, stretched);
+        assert!(
+            width.is_some_and(|width| width >= digits * 7.0),
+            "{value}, stretched: {stretched}: {width:?}"
+        );
+    }
+}

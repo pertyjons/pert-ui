@@ -174,6 +174,7 @@ impl FontStyle {
 /// [`MeasureContext::fitted_text`](crate::MeasureContext::fitted_text),
 /// [`MeasureContext::paragraph`](crate::MeasureContext::paragraph),
 /// [`Painter::text`](crate::Painter::text), [`Painter::rich_text`](crate::Painter::rich_text),
+/// [`Painter::fitted_text`](crate::Painter::fitted_text),
 /// [`EventContext::text`](crate::EventContext::text) and
 /// [`EventContext::paragraph`](crate::EventContext::paragraph)) accepts
 /// `impl Into<TextFormat>`, so a bare [`TextStyle`] converts automatically with

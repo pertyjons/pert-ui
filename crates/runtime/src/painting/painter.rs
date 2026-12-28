@@ -320,6 +320,83 @@ impl Painter {
                 )),
         )?)
     }
+    /// Prepares plain text to fit `width` logical pixels inside geometry already
+    /// reserved in layout, as
+    /// [`MeasureContext::fitted_text`](crate::MeasureContext::fitted_text) does
+    /// during layout: wrapped at the width, or kept on one line with an ellipsis
+    /// replacing the grapheme clusters that do not fit.
+    ///
+    /// Use it for text whose width is known only while painting, such as the
+    /// name inside a clip of a timeline or a node of a canvas. Tracks the
+    /// style's size as a paint dependency, like [`Self::text`]. The cut is
+    /// remembered per text, font, size, scale and width, so repainting the same
+    /// name at the same width usually searches nothing again: the memory holds
+    /// a bounded number of recent cuts. When even the ellipsis
+    /// alone does not fit, the result shows the ellipsis and is wider than
+    /// `width`; paint it inside [`Self::with_clip`].
+    ///
+    /// Inspection sees only what the component reports: report the full text
+    /// yourself, and [`FittedText::shown`](crate::FittedText::shown) if the cut
+    /// matters.
+    ///
+    /// # Errors
+    /// Returns [`DrawError::Runtime`] holding the errors of
+    /// [`MeasureContext::fitted_text`](crate::MeasureContext::fitted_text). The
+    /// failed paint stays pending for retry.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{
+    ///     ColorRole, Component, Constraints, DrawError, MeasureContext, Painter, Point, Rect,
+    ///     RuntimeError, Size, TextOverflow, TextStyle, UpdateContext,
+    /// };
+    ///
+    /// /// Named items at positions of the application's own model.
+    /// struct Lane(Vec<(Rect, String)>);
+    /// impl Component for Lane {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::new(400.0, 32.0)?)
+    ///     }
+    ///     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+    ///         let color = painter.color(ColorRole::OnSurface);
+    ///         for (item, name) in &self.0 {
+    ///             let name = painter.fitted_text(
+    ///                 name,
+    ///                 item.width(),
+    ///                 TextStyle::Caption,
+    ///                 TextOverflow::Ellipsis,
+    ///             )?;
+    ///             painter.with_clip(*item, |painter| {
+    ///                 name.layout()
+    ///                     .paint(painter, Point::new(item.x(), item.y())?, color)
+    ///             })?;
+    ///         }
+    ///         Ok(())
+    ///     }
+    /// }
+    /// ```
+    pub fn fitted_text(
+        &self,
+        text: &str,
+        width: f32,
+        format: impl Into<crate::TextFormat>,
+        overflow: crate::TextOverflow,
+    ) -> Result<crate::FittedText, DrawError> {
+        let format = format.into();
+        let _timing = self.profiler.span(crate::ProfileOperation::Text, None, "");
+        let size = self.metric(format.metric());
+        Ok(self.text.fit(
+            text,
+            crate::text::TextRequest::new(format, size, &self.font_reads).scale(
+                crate::Viewport::raster_scale(self.window_scale, self.view_scale),
+            ),
+            width,
+            overflow,
+        )?)
+    }
     /// Prepares rich text for geometry already reserved in layout. Font/icon and
     /// size reads subscribe paint only. Prefer `MeasureContext::rich_text` when
     /// content affects preferred size. Span colors resolve when the layout is painted.

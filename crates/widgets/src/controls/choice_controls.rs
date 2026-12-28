@@ -34,6 +34,7 @@ use std::{
 /// matched release. Pointer activation requires release over the pressed value.
 /// An external value absent from the choices leaves every option unchecked; the
 /// framework never silently rewrites application state. Empty groups cannot focus.
+/// A plain label wider than the group ends in an ellipsis and keeps its full name.
 /// [`Self::new`] supplies fixed options; [`Self::bound`] follows a dynamic list;
 /// [`RadioGroup::for_parameter`] uses the parameter specification exclusively.
 /// Dynamic list changes cancel pending activation, so removal/recreation cannot retarget input.
@@ -111,6 +112,9 @@ pub struct RadioGroup<T> {
     cancel_pending: bool,
     row_height: Cell<f32>,
     texts: RefCell<Vec<TextLayout>>,
+    /// Whether the last arrangement shortened a label.
+    /// What the shortened labels show.
+    shortened: RefCell<Vec<String>>,
 }
 description_debug!(RadioGroup<T>);
 impl<T: Clone + Eq + 'static> RadioGroup<T> {
@@ -159,6 +163,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             cancel_pending: false,
             row_height: Cell::new(0.0),
             texts: RefCell::new(Vec::new()),
+            shortened: RefCell::default(),
         }
     }
     /// Creates a group over a reactive choice list, read at update rather than construction.
@@ -264,20 +269,31 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
     fn enabled_value(&self, value: &T) -> bool {
         self.choices.iter().any(|c| &c.value == value && c.enabled)
     }
-    /// Preferred segment widths: inline squares for icon-only choices, padded
-    /// text otherwise; ordinary segmented controls share the widest segment.
-    fn segment_widths(&self, cx: &MeasureContext<'_>) -> Result<Vec<f32>, RuntimeError> {
-        let band = cx.metric(MetricRole::ControlHeight);
-        // Inline segments take the inline control's half padding.
-        let pad = crate::ControlBox::new(
-            cx,
+    /// The space beside a segment's label at its preferred width. Inline
+    /// segments take the inline control's half padding.
+    fn segment_padding(&self, metrics: &impl crate::MetricSource) -> f32 {
+        crate::ControlBox::new(
+            metrics,
             if self.inline {
                 crate::ControlBoxKind::Inline
             } else {
                 crate::ControlBoxKind::Framed
             },
         )
-        .padding_x();
+        .padding_x()
+    }
+    /// The space a segment narrower than its padded label still keeps on both
+    /// sides of the text: never more than it has at its preferred width.
+    fn segment_margin(&self, metrics: &impl crate::MetricSource) -> f32 {
+        metrics
+            .metric(MetricRole::IconGap)
+            .min(self.segment_padding(metrics))
+    }
+    /// Preferred segment widths: inline squares for icon-only choices, padded
+    /// text otherwise; ordinary segmented controls share the widest segment.
+    fn segment_widths(&self, cx: &MeasureContext<'_>) -> Result<Vec<f32>, RuntimeError> {
+        let band = cx.metric(MetricRole::ControlHeight);
+        let pad = self.segment_padding(cx);
         let mut widths = Vec::with_capacity(self.choices.len());
         let mut widest: f32 = 0.0;
         for c in &self.choices {
@@ -364,6 +380,13 @@ impl RadioGroup<ChoiceId> {
     }
 }
 impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
+    fn presence(&self, _: &[crate::Presence]) -> crate::Presence {
+        if self.choices.is_empty() {
+            crate::Presence::Empty
+        } else {
+            crate::Presence::Shown
+        }
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let Self {
             segmented,
@@ -395,6 +418,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             cancel_pending: _,
             row_height: _,
             texts: _,
+            shortened: _,
         } = next;
         // The wrapper type fixes the presentation; it never changes here.
         debug_assert!(segmented == self.segmented && inline == self.inline);
@@ -581,7 +605,14 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         }
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
+        if self.choices.is_empty() {
+            return Ok(Size::ZERO);
+        }
         let mut width: f32 = 0.0;
         let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
         let mut height = control.minimum_height();
@@ -592,13 +623,19 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         }
         if self.segmented {
             let widths = self.segment_widths(cx)?;
-            return Ok(Size::new(widths.iter().sum::<f32>(), height)?);
+            return Ok(Size::new(
+                crate::shared::caption::offered_width(widths.iter().sum::<f32>(), available),
+                height,
+            )?);
         }
         Ok(Size::new(
-            width
-                + cx.metric(MetricRole::IconSize)
-                + cx.metric(MetricRole::IconGap)
-                + 2.0 * cx.metric(MetricRole::ControlPaddingX),
+            crate::shared::caption::offered_width(
+                width
+                    + cx.metric(MetricRole::IconSize)
+                    + cx.metric(MetricRole::IconGap)
+                    + 2.0 * cx.metric(MetricRole::ControlPaddingX),
+                available,
+            ),
             height * self.choices.len() as f32,
         )?)
     }
@@ -606,7 +643,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         if !cx.is_empty() && !self.inline {
             return Err(LayoutError::InvalidChild.into());
         }
-        let text: Vec<_> = self
+        let mut text: Vec<_> = self
             .choices
             .iter()
             .map(|c| {
@@ -620,10 +657,36 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                 h.max(control.height(t.size().height()))
             }));
         let widths = if self.inline {
-            self.segment_widths(cx.measurement())?
+            let mut widths = self.segment_widths(cx.measurement())?;
+            share_width(&mut widths, size.width());
+            widths
         } else {
             vec![size.width() / self.choices.len().max(1) as f32; self.choices.len()]
         };
+        // What painting leaves each label.
+        let m = cx.measurement();
+        let around = if self.segmented {
+            2.0 * self.segment_margin(m)
+        } else {
+            2.0 * m.metric(MetricRole::ControlPaddingX)
+                + m.metric(MetricRole::IconSize).min(self.row_height.get())
+                + m.metric(MetricRole::IconGap)
+        };
+        let mut shortened = Vec::new();
+        for ((text, choice), width) in text.iter_mut().zip(&self.choices).zip(&widths) {
+            let room = if self.segmented { *width } else { size.width() };
+            let (fitted, shown) = crate::shared::caption::fit_line(
+                m,
+                choice.content(),
+                None,
+                None,
+                (room - around).max(0.0),
+                TextStyle::Body,
+            )?;
+            *text = fitted;
+            shortened.extend(shown);
+        }
+        self.shortened.replace(shortened);
         let mut x = 0.0;
         *self.segments.borrow_mut() = widths
             .into_iter()
@@ -841,6 +904,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             "options".into(),
             InspectValue::Number(self.choices.len() as f64),
         );
+        crate::shared::caption::report_fits(&self.shortened.borrow(), &mut d);
         let chosen = self
             .choices
             .iter()
@@ -888,6 +952,28 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         }
         d
     }
+}
+
+/// Narrows the widest of `widths` to one common width, so that together they
+/// take no more than `total`. Narrower ones keep their width while they can.
+fn share_width(widths: &mut [f32], total: f32) {
+    if widths.iter().sum::<f32>() <= total {
+        return;
+    }
+    let mut sorted = widths.to_vec();
+    sorted.sort_by(f32::total_cmp);
+    let mut rest = total.max(0.0);
+    let mut limit = 0.0;
+    for (index, width) in sorted.iter().enumerate() {
+        limit = rest / (sorted.len() - index) as f32;
+        if *width > limit {
+            break;
+        }
+        rest -= width;
+    }
+    widths
+        .iter_mut()
+        .for_each(|width| *width = width.min(limit));
 }
 
 type SelectionHandler<T> = Box<dyn FnMut(&mut EventContext, &T) -> Result<(), RuntimeError>>;
@@ -944,20 +1030,30 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
                         p.fill_shape(group, shape, p.color(ColorRole::Outline))
                     })?;
                 }
-                text.paint(
-                    p,
-                    crate::Point::new(
-                        x + centered(width, text.size().width()),
-                        centered(height, text.size().height()),
-                    )?,
-                    p.color(
-                        if enabled || (self.enabled && self.read_only && choice.enabled) {
-                            ColorRole::OnTab
-                        } else {
-                            ColorRole::Muted
-                        },
-                    ),
-                )?;
+                let color = p.color(
+                    if enabled || (self.enabled && self.read_only && choice.enabled) {
+                        ColorRole::OnTab
+                    } else {
+                        ColorRole::Muted
+                    },
+                );
+                let y = centered(height, text.size().height());
+                // A label that does not fit keeps its start and leaves the
+                // segment's edges clear.
+                let margin = self.segment_margin(p).min(width / 2.0);
+                let inner = Rect::new(x + margin, 0.0, width - 2.0 * margin, height)?;
+                let offset = (width - text.size().width()) / 2.0;
+                if offset >= margin {
+                    text.paint(
+                        p,
+                        crate::Point::new(x + centered(width, text.size().width()), y)?,
+                        color,
+                    )?;
+                } else {
+                    p.with_clip(inner, |p| {
+                        text.paint(p, crate::Point::new(inner.x(), y)?, color)
+                    })?;
+                }
                 if self.input.focused() && self.active.as_ref() == Some(&choice.value) {
                     let mut outline = shape;
                     if index > 0 {

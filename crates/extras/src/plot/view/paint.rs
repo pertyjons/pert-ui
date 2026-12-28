@@ -366,13 +366,14 @@ impl Plot {
                         } else {
                             p.stroke_shape(swatch, symbol, Length::from(1), ink)?;
                         }
-                        let text = p.text(&name, None, TextStyle::Body)?;
+                        let start = swatch.x() + side + 6.;
+                        let room = (content.x() + content.width() - start).max(0.);
+                        let text =
+                            p.fitted_text(&name, room, TextStyle::Body, TextOverflow::Ellipsis)?;
+                        let text = text.layout();
                         text.paint(
                             p,
-                            Point::new(
-                                swatch.x() + side + 6.,
-                                content.center().y() - text.size().height() / 2.,
-                            )?,
+                            Point::new(start, content.center().y() - text.size().height() / 2.)?,
                             ink,
                         )?;
                         Ok(())
@@ -438,7 +439,13 @@ impl Plot {
             line_within(p, lines, rect, ink);
         }
         if let Some(readout) = readout {
-            let text = p.text(&readout, None, TextStyle::Body)?;
+            let text = p.fitted_text(
+                &readout,
+                area.width(),
+                TextStyle::Body,
+                TextOverflow::Ellipsis,
+            )?;
+            let text = text.layout();
             let (top, inset) = if self.fit_gutters && self.x_style.hide_ticks {
                 (0., ((READOUT - text.size().height()) / 2.).max(0.))
             } else {

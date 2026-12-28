@@ -217,6 +217,7 @@ impl Component for VirtualList {
             self.placement.set(None);
             self.replacement_pending.set(true);
         }
+        let mut follows = false;
         if let (Some(state), Some(controller)) = (&mut self.scroll_state, &self.controller) {
             self.notifier.get_or_insert_with(|| cx.notifier());
             let markers = cx.read_paint(&controller.markers)?;
@@ -231,6 +232,8 @@ impl Component for VirtualList {
                     ListFollow::Off
                 });
                 if enabled {
+                    follows = true;
+                    self.active_awaited.set(false);
                     // A parent layout error can leave placement pending even
                     // after the row's mount receipt has completed.
                     self.placement.set(None);
@@ -298,10 +301,13 @@ impl Component for VirtualList {
             if replaced || active != self.active {
                 self.active_index = active.as_deref().and_then(|key| items.index_of(key));
                 // An active item set from outside, by the application or an owner
-                // such as a tree, is shown like one reached by the keyboard.
-                if active != self.active
-                    && let Some(index) = self.active_index
-                {
+                // such as a tree, is shown like one reached by the keyboard. One
+                // the source does not have yet is shown when it arrives.
+                let shows = active != self.active || self.active_awaited.get();
+                // Following the end, requested for the same update, comes first.
+                self.active_awaited
+                    .set(shows && !follows && active.is_some() && self.active_index.is_none());
+                if shows && let Some(index) = self.active_index {
                     let origin = selection.last_origin();
                     self.navigate(
                         self.axis().reveal(index, self.offset.get(), self.main()),
@@ -320,6 +326,7 @@ impl Component for VirtualList {
             && request.serial != self.reveal_seen.seen
         {
             self.reveal_seen.seen = request.serial;
+            self.active_awaited.set(false);
             request.claimed.set(true);
             if let Some(older) = self.revealing.0.take() {
                 older.receipt.finish(ListRevealStatus::Superseded);

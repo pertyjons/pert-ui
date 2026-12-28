@@ -381,6 +381,8 @@ pub struct Table {
     relayout: u64,
     header: std::cell::Cell<f32>,
     titles: RefCell<Vec<Option<TextLayout>>>,
+    /// What the shortened titles show.
+    shortened: RefCell<Vec<String>>,
     gesture: Option<HeaderGesture>,
     rows: std::cell::Cell<usize>,
     /// The themed ResizeWidth from the last arrangement; hit testing and the
@@ -626,6 +628,7 @@ impl Table {
             relayout: 0,
             header: std::cell::Cell::new(0.0),
             titles: RefCell::new(Vec::new()),
+            shortened: RefCell::default(),
             gesture: None,
             bar_hover: false,
             header_hover: None,

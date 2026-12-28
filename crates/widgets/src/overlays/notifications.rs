@@ -59,6 +59,13 @@ impl Banner {
     }
 }
 impl Component for Banner {
+    fn presence(&self, _: &[Presence]) -> Presence {
+        if self.shown {
+            Presence::Shown
+        } else {
+            Presence::Hidden
+        }
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The message label and the actions are reconciled children.
         let mut invalidation = None;
@@ -584,6 +591,10 @@ impl ToastHost {
 const TOAST_STACK_KEY: &str = "toasts";
 
 impl Component for ToastHost {
+    /// Its own place in the layout is its content's.
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn take_children(&mut self) -> Vec<Element> {
         let Some(content) = self.content.take() else {
             return Vec::new();
@@ -593,6 +604,9 @@ impl Component for ToastHost {
             Element::new(
                 TOAST_STACK_KEY,
                 ToastStack {
+                    name: crate::UiStrings::english()
+                        .text(crate::StringRole::Notifications)
+                        .into(),
                     queue: self.queue.clone(),
                     token: Rc::new(()),
                     label: self
@@ -701,6 +715,8 @@ struct PreparedToast {
     dismiss_rect: Rect,
 }
 struct ToastStack {
+    /// The accessibility name, from the string table.
+    name: String,
     queue: ToastController,
     /// Identifies this mount as the queue's owner.
     token: Rc<()>,
@@ -1011,6 +1027,7 @@ impl Component for ToastStack {
         });
         d.semantics = Some(
             Semantics::new(SemanticRole::Notifications)
+                .name(self.name.as_str())
                 .value(SemanticValue::Number {
                     value: self.items.len() as f64,
                     minimum: Some(0.0),
@@ -1025,6 +1042,9 @@ impl Component for ToastStack {
         !self.items.is_empty()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        cx.strings()?
+            .text(crate::StringRole::Notifications)
+            .clone_into(&mut self.name);
         let dismiss = self.label.read(cx)?.plain_text();
         if dismiss != self.dismiss {
             self.dismiss = dismiss;

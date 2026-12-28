@@ -2,7 +2,7 @@
 
 use crate::{
     ArrangeContext, Component, Constraints, Element, LayoutError, Length, MeasureContext,
-    MetricRole, Rect, RuntimeError, Size, Spacing, UpdateContext, layout::flow::Align,
+    MetricRole, Presence, Rect, RuntimeError, Size, Spacing, UpdateContext, layout::flow::Align,
     shared::support::rect,
 };
 use std::num::NonZeroU16;
@@ -203,6 +203,9 @@ impl From<MetricRole> for ColumnMinimum {
 /// [`Grid::equal`] instead gives every column one width, so separate grids
 /// line up, and lets a child span several columns with
 /// [`Element::with_column_span`].
+///
+/// Every child keeps its cell, also with nothing to show, but a row in which no
+/// child shows anything takes no row gap.
 ///
 /// Re-describing the grid under the same key applies its alignment, gaps and columns;
 /// its children reconcile by key.
@@ -513,9 +516,13 @@ impl Grid {
             )?;
             rows[index / columns] = rows[index / columns].max(size.height());
         }
+        let spaced = spaced_rows(cx, rows.len(), |index| index / columns)?;
         let mut out = Vec::with_capacity(cx.len());
         let mut y = 0.0;
         for (row, height) in rows.iter().enumerate() {
+            if spaced[row] {
+                y += gaps.row;
+            }
             let mut x = 0.0;
             for (column, width) in widths.iter().enumerate() {
                 if row * columns + column < cx.len() {
@@ -530,15 +537,9 @@ impl Grid {
                 }
                 x += width + gaps.column;
             }
-            y += height + gaps.row;
+            y += height;
         }
-        Ok((
-            Size::new(
-                widths.iter().sum::<f32>() + between,
-                (y - gaps.row).max(0.0),
-            )?,
-            out,
-        ))
+        Ok((Size::new(widths.iter().sum::<f32>() + between, y)?, out))
     }
     /// The size no arrangement goes below: each column keeps its fixed extent,
     /// or for a content column its children's intrinsic widths, and its
@@ -585,9 +586,31 @@ impl Grid {
         // Summed as `placements` sums them, so an arrangement at this minimum
         // fits its own columns exactly.
         let width = widths.iter().sum::<f32>() + gaps.column * columns.saturating_sub(1) as f32;
-        let height = rows.iter().sum::<f32>() + gaps.row * rows.len().saturating_sub(1) as f32;
+        let spaced = spaced_rows(cx, rows.len(), |index| index / columns)?;
+        let height = rows.iter().sum::<f32>() + gaps.row * gaps_above(&spaced);
         Ok(Size::new(width, height)?)
     }
+}
+/// Which of `rows` rows have a gap above them: those with a child to show
+/// below another such row. `row` gives a child's row.
+fn spaced_rows(
+    cx: &MeasureContext<'_>,
+    rows: usize,
+    row: impl Fn(usize) -> usize,
+) -> Result<Vec<bool>, RuntimeError> {
+    let mut spaced = vec![false; rows];
+    for index in 0..cx.len() {
+        let spaced = &mut spaced[row(index)];
+        *spaced = *spaced || cx.presence(index)? == Presence::Shown;
+    }
+    if let Some(first) = spaced.iter_mut().find(|spaced| **spaced) {
+        *first = false;
+    }
+    Ok(spaced)
+}
+/// The number of gaps [`spaced_rows`] found.
+fn gaps_above(spaced: &[bool]) -> f32 {
+    spaced.iter().filter(|spaced| **spaced).count() as f32
 }
 /// Refuses a child whose column span is wider than `widest`.
 fn check_spans(children: &[Element], widest: NonZeroU16) -> Result<(), LayoutError> {
@@ -672,7 +695,8 @@ impl EqualCells {
         for (index, (row, _)) in self.cells.iter().enumerate() {
             rows[*row] = rows[*row].max(cx.limits(index)?.minimum().height());
         }
-        let height = rows.iter().sum::<f32>() + self.gaps.row * self.rows.saturating_sub(1) as f32;
+        let spaced = spaced_rows(cx, self.rows, |index| self.cells[index].0)?;
+        let height = rows.iter().sum::<f32>() + self.gaps.row * gaps_above(&spaced);
         Ok(Size::new(self.extent(self.floor, self.count), height)?)
     }
     fn placements(
@@ -707,10 +731,11 @@ impl EqualCells {
         }
         // Gaps only between rows, and the bottom of the last row as the
         // height, so a large gap cannot round a row's height away.
+        let spaced = spaced_rows(cx, self.rows, |index| self.cells[index].0)?;
         let mut tops = Vec::with_capacity(self.rows);
         let mut y = 0.0;
         for (row, height) in heights.iter().enumerate() {
-            if row > 0 {
+            if spaced[row] {
                 y += self.gaps.row;
             }
             tops.push(y);
@@ -758,6 +783,13 @@ fn grid_cell(
 }
 
 impl Component for Grid {
+    fn presence(&self, children: &[Presence]) -> Presence {
+        match (Presence::combined(children), &self.columns) {
+            // Equal columns keep their minimum width without content.
+            (Presence::Hidden, Columns::Equal { .. }) => Presence::Empty,
+            (presence, _) => presence,
+        }
+    }
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
         let Self {
             align,

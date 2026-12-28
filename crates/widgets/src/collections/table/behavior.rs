@@ -11,12 +11,27 @@ use crate::{
     DRAG_THRESHOLD, DragEvent, DragOutcome, DragPayload, DragPhase, DragPreview, DragRole,
     DrawError, DropOperation, DropOperations, DropResponse, Element, EventContext, Icon,
     InputOutcome, InspectValue, Invalidation, KeyCode, KeyEvent, KeyTransition, KeyboardState,
-    Label, LayoutError, MeasureContext, MetricRole, Painter, Point, PointerButton, PointerEvent,
-    PointerKind, Rect, RuntimeError, SemanticAction, SemanticItem, SemanticRole, SemanticValue,
-    Semantics, Size, SortDirection, TextSource, TextStyle, UpdateContext,
+    Label, LayoutError, MeasureContext, MetricRole, MetricSource, Painter, Point, PointerButton,
+    PointerEvent, PointerKind, Rect, RuntimeError, SemanticAction, SemanticItem, SemanticRole,
+    SemanticValue, Semantics, Size, SortDirection, TextSource, TextStyle, UpdateContext,
     shared::{manipulation::AUTOSCROLL_INTERVAL, scrollbar},
 };
 
+impl Table {
+    /// Where the title of column `key` starts and ends inside its header,
+    /// `width` wide: after the padding, and before the sort mark if it has one.
+    fn title_span(&self, key: &str, width: f32, metrics: &impl MetricSource) -> (f32, f32) {
+        let padding = metrics.metric(MetricRole::ControlPaddingX);
+        let sorted = self.sort.as_ref().is_some_and(|sort| sort.column == key);
+        let right = if sorted {
+            (width - metrics.metric(MetricRole::IconSize) - padding / 2.0).max(0.0)
+                - metrics.metric(MetricRole::IconGap)
+        } else {
+            width - padding
+        };
+        (padding, right.max(padding))
+    }
+}
 impl Component for Table {
     fn workspace_state(&self) -> Result<Option<crate::ViewState>, crate::WorkspaceError> {
         let columns = self.state.0.shared.columns.borrow();
@@ -350,7 +365,14 @@ impl Component for Table {
             cx.request_layout();
         }
         self.body_id = cx.children().first().map(|child| child.id().clone());
-        self.sort = cx.read_paint(&self.state.sort())?;
+        let sort = cx.read_paint(&self.state.sort())?;
+        let column =
+            |sort: &Option<crate::TableSort>| sort.as_ref().map(|sort| sort.column.clone());
+        if column(&self.sort) != column(&sort) {
+            // The sort mark takes its place from the title beside it.
+            cx.request_layout();
+        }
+        self.sort = sort;
         self.rows.set(cx.read_paint(&self.state.0.items)?.len());
         Ok(())
     }
@@ -422,19 +444,34 @@ impl Component for Table {
         shared.resolve(size.width());
         self.grip
             .set(cx.measurement().metric(MetricRole::ResizeWidth));
+        let resolved = shared.resolved.borrow();
+        let mut shortened = Vec::new();
         *self.titles.borrow_mut() = shared
             .columns
             .borrow()
             .iter()
-            .map(|column| {
-                (!column.title.is_empty())
-                    .then(|| {
-                        cx.measurement()
-                            .rich_text(&column.content, None, TextStyle::Body)
-                    })
-                    .transpose()
+            .enumerate()
+            .map(|(index, column)| {
+                if column.title.is_empty() {
+                    return Ok(None);
+                }
+                let m = cx.measurement();
+                let width = resolved.get(index).map_or(0.0, |(_, width)| *width);
+                let (left, right) = self.title_span(&column.key, width, m);
+                let (title, shown) = crate::shared::caption::fit_line(
+                    m,
+                    &column.content,
+                    None,
+                    None,
+                    right - left,
+                    TextStyle::Body,
+                )?;
+                shortened.extend(shown);
+                Ok(Some(title))
             })
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<_, RuntimeError>>()?;
+        drop(resolved);
+        self.shortened.replace(shortened);
         cx.place(
             0,
             Rect::new(0.0, header, size.width(), size.height() - header)?,
@@ -483,26 +520,18 @@ impl Component for Table {
                 .filter(|sort| sort.column == columns[index].key);
             painter.with_clip(column, |painter| -> Result<(), DrawError> {
                 if let Some(Some(title)) = titles.get(index) {
-                    let left = start + padding;
-                    let right = if sorted.is_some() {
-                        start + (width - icon - padding / 2.0).max(0.0)
-                            - painter.metric(MetricRole::IconGap)
-                    } else {
-                        start + width - padding
-                    };
-                    painter.with_clip(
-                        Rect::new(left, 0.0, (right - left).max(0.0), header)?,
-                        |painter| {
-                            title.paint(
-                                painter,
-                                crate::Point::new(
-                                    left,
-                                    ((header - title.size().height()) / 2.0).max(0.0),
-                                )?,
-                                painter.color(ColorRole::OnSurface),
-                            )
-                        },
-                    )?;
+                    let (left, right) = self.title_span(&columns[index].key, width, painter);
+                    let (left, right) = (start + left, start + right);
+                    painter.with_clip(Rect::new(left, 0.0, right - left, header)?, |painter| {
+                        title.paint(
+                            painter,
+                            crate::Point::new(
+                                left,
+                                ((header - title.size().height()) / 2.0).max(0.0),
+                            )?,
+                            painter.color(ColorRole::OnSurface),
+                        )
+                    })?;
                 }
                 if let Some(sort) = sorted {
                     painter.icon(
@@ -945,6 +974,7 @@ impl Component for Table {
         details
             .properties
             .insert("columns".into(), InspectValue::Number(columns.len() as f64));
+        crate::shared::caption::report_fits(&self.shortened.borrow(), &mut details);
         details.properties.insert(
             "resize_allowed".into(),
             InspectValue::Bool(self.resize_allowed),

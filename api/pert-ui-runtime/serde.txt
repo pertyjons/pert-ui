@@ -1880,6 +1880,31 @@ impl core::marker::Unpin for pert_ui_runtime::PointerKind
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PointerKind
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PointerKind
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PointerKind
+pub enum pert_ui_runtime::component::Presence
+pub pert_ui_runtime::component::Presence::Empty
+pub pert_ui_runtime::component::Presence::Hidden
+pub pert_ui_runtime::component::Presence::Shown
+impl pert_ui_runtime::Presence
+pub fn pert_ui_runtime::Presence::combined(&[Self]) -> Self
+impl core::clone::Clone for pert_ui_runtime::Presence
+pub fn pert_ui_runtime::Presence::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::Presence
+impl core::cmp::PartialEq for pert_ui_runtime::Presence
+pub fn pert_ui_runtime::Presence::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::Presence
+pub fn pert_ui_runtime::Presence::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::Presence
+pub fn pert_ui_runtime::Presence::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::Presence
+impl core::marker::StructuralPartialEq for pert_ui_runtime::Presence
+impl core::marker::Forget for pert_ui_runtime::Presence
+impl core::marker::Freeze for pert_ui_runtime::Presence
+impl core::marker::Send for pert_ui_runtime::Presence
+impl core::marker::Sync for pert_ui_runtime::Presence
+impl core::marker::Unpin for pert_ui_runtime::Presence
+impl core::marker::UnsafeUnpin for pert_ui_runtime::Presence
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Presence
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Presence
 pub enum pert_ui_runtime::component::PresentationStatus
 pub pert_ui_runtime::component::PresentationStatus::ActivationRequested(pert_ui_runtime::NativeWindowId)
 pub pert_ui_runtime::component::PresentationStatus::ActivationUnsupported(pert_ui_runtime::NativeWindowId)
@@ -3469,6 +3494,7 @@ pub fn pert_ui_runtime::MeasureContext<'_>::measure(&self, usize, pert_ui_runtim
 pub fn pert_ui_runtime::MeasureContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub fn pert_ui_runtime::MeasureContext<'_>::paragraph(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::position(&self, usize) -> core::result::Result<pert_ui_scene::primitives::Point, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::presence(&self, usize) -> core::result::Result<pert_ui_runtime::Presence, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::raster_scale(&self) -> f64
 pub fn pert_ui_runtime::MeasureContext<'_>::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
@@ -3609,6 +3635,7 @@ pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_scene::re
 pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn)
 pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color)
 pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
+pub fn pert_ui_runtime::Painter::fitted_text(&self, &str, f32, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
 pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -4396,6 +4423,7 @@ pub fn pert_ui_runtime::component::Component::opacity(&self) -> pert_ui_scene::l
 pub fn pert_ui_runtime::component::Component::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::component::Component::paint_foreground(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::component::Component::pointer_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::component::Component::presence(&self, &[pert_ui_runtime::Presence]) -> pert_ui_runtime::Presence
 pub fn pert_ui_runtime::component::Component::receives_unfocused_keys(&self) -> bool
 pub fn pert_ui_runtime::component::Component::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::Invalidation> where Self: core::marker::Sized
 pub fn pert_ui_runtime::component::Component::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
@@ -15125,6 +15153,31 @@ impl core::marker::Unpin for pert_ui_runtime::PointerKind
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PointerKind
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PointerKind
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PointerKind
+pub enum pert_ui_runtime::Presence
+pub pert_ui_runtime::Presence::Empty
+pub pert_ui_runtime::Presence::Hidden
+pub pert_ui_runtime::Presence::Shown
+impl pert_ui_runtime::Presence
+pub fn pert_ui_runtime::Presence::combined(&[Self]) -> Self
+impl core::clone::Clone for pert_ui_runtime::Presence
+pub fn pert_ui_runtime::Presence::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::Presence
+impl core::cmp::PartialEq for pert_ui_runtime::Presence
+pub fn pert_ui_runtime::Presence::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::Presence
+pub fn pert_ui_runtime::Presence::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::Presence
+pub fn pert_ui_runtime::Presence::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::Presence
+impl core::marker::StructuralPartialEq for pert_ui_runtime::Presence
+impl core::marker::Forget for pert_ui_runtime::Presence
+impl core::marker::Freeze for pert_ui_runtime::Presence
+impl core::marker::Send for pert_ui_runtime::Presence
+impl core::marker::Sync for pert_ui_runtime::Presence
+impl core::marker::Unpin for pert_ui_runtime::Presence
+impl core::marker::UnsafeUnpin for pert_ui_runtime::Presence
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Presence
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Presence
 pub enum pert_ui_runtime::PresentationAction
 pub pert_ui_runtime::PresentationAction::Activate(pert_ui_runtime::NativeWindowId)
 pub pert_ui_runtime::PresentationAction::Close(pert_ui_runtime::NativeWindowId)
@@ -15926,6 +15979,7 @@ pub pert_ui_runtime::StringRole::FileDialogCreateFailed
 pub pert_ui_runtime::StringRole::FileDialogFolderName
 pub pert_ui_runtime::StringRole::FileDialogInvalidName
 pub pert_ui_runtime::StringRole::FileDialogName
+pub pert_ui_runtime::StringRole::FileDialogNameTaken
 pub pert_ui_runtime::StringRole::FileDialogNewFolder
 pub pert_ui_runtime::StringRole::FileDialogNotAllFiles
 pub pert_ui_runtime::StringRole::FileDialogOpen
@@ -15947,10 +16001,12 @@ pub pert_ui_runtime::StringRole::HistoryList
 pub pert_ui_runtime::StringRole::HistoryListName
 pub pert_ui_runtime::StringRole::HistoryName
 pub pert_ui_runtime::StringRole::HistorySearch
+pub pert_ui_runtime::StringRole::MenuItems
 pub pert_ui_runtime::StringRole::NoMatches
 pub pert_ui_runtime::StringRole::NotANumber
 pub pert_ui_runtime::StringRole::NotAWholeNumber
 pub pert_ui_runtime::StringRole::NotHexColor
+pub pert_ui_runtime::StringRole::Notifications
 pub pert_ui_runtime::StringRole::NumberOffStep
 pub pert_ui_runtime::StringRole::NumberOutOfRange
 pub pert_ui_runtime::StringRole::PaletteCommands
@@ -15961,6 +16017,7 @@ pub pert_ui_runtime::StringRole::PickerName
 pub pert_ui_runtime::StringRole::PickerResults
 pub pert_ui_runtime::StringRole::RemoveItem
 pub pert_ui_runtime::StringRole::SearchPlaceholder
+pub pert_ui_runtime::StringRole::SelectOptions
 pub pert_ui_runtime::StringRole::SelectPlaceholder
 pub pert_ui_runtime::StringRole::SplitterName
 pub pert_ui_runtime::StringRole::TextCopy
@@ -18816,6 +18873,7 @@ pub fn pert_ui_runtime::MeasureContext<'_>::measure(&self, usize, pert_ui_runtim
 pub fn pert_ui_runtime::MeasureContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub fn pert_ui_runtime::MeasureContext<'_>::paragraph(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::position(&self, usize) -> core::result::Result<pert_ui_scene::primitives::Point, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::presence(&self, usize) -> core::result::Result<pert_ui_runtime::Presence, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::raster_scale(&self) -> f64
 pub fn pert_ui_runtime::MeasureContext<'_>::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::text(&self, &str, core::option::Option<f32>, impl core::convert::Into<pert_ui_runtime::TextFormat>) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
@@ -18956,6 +19014,7 @@ pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_scene::re
 pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_scene::resources::MaskImage, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>, pert_ui_scene::transform::QuarterTurn)
 pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color)
 pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_scene::primitives::Rect, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>)
+pub fn pert_ui_runtime::Painter::fitted_text(&self, &str, f32, impl core::convert::Into<pert_ui_runtime::TextFormat>, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
 pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_scene::primitives::Rect, pert_ui_scene::color::Color, pert_ui_scene::transform::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -21274,6 +21333,7 @@ pub fn pert_ui_runtime::Component::opacity(&self) -> pert_ui_scene::layers::Opac
 pub fn pert_ui_runtime::Component::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Component::paint_foreground(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Component::pointer_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Component::presence(&self, &[pert_ui_runtime::Presence]) -> pert_ui_runtime::Presence
 pub fn pert_ui_runtime::Component::receives_unfocused_keys(&self) -> bool
 pub fn pert_ui_runtime::Component::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::Invalidation> where Self: core::marker::Sized
 pub fn pert_ui_runtime::Component::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>

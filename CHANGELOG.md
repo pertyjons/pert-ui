@@ -8,6 +8,42 @@ on crates.io.
 
 ## Unreleased
 
+## 0.3.221 (2026-12-28): Shortened captions, hidden content and dialog fixes
+
+- Controls with a one-line caption end it in "…" where they are too narrow
+  instead of cutting a letter: buttons, links, chips, toggles, checkboxes, radio
+  and segmented choices, dropdowns and their rows, breadcrumbs, table titles and
+  inline fields. The name keeps the full text, and inspection reports `truncated`
+  and `shown`, and `label_truncated` for the label of an inline field. Placeholders,
+  units, and the texts of `Plot` and `Gauge` end the same way. Such a control
+  measures no wider than its parent offers, as in a `Wrap` or a `ScrollArea` that
+  scrolls both ways, unless its minimum width is.
+- Added `Painter::fitted_text`, which fits a text to a width while painting, as
+  `MeasureContext::fitted_text` does during layout.
+- Content with nothing to show leaves no gap in `Column`, `Row`, `Wrap`, `Grid`,
+  `Form` and `Toolbar`, and no divider in `SplitPane` and `RegionLayout`: a `View`
+  or `Banner` hidden by its signal, a `Show` without its child, an empty
+  container, and a `Breadcrumb` or choice group without entries. A hidden control takes its `Field` or `PropertyGrid` row with it. A
+  hidden region gives its space to the center and gets its extent back. Added
+  `Component::presence`, `MeasureContext::presence` and `Presence`, with which
+  custom components and containers take part.
+- An inline decimal field between whole bounds, such as 0 to 1, reserves room
+  for the decimals of its step, and a longer value takes the free space of its
+  row. It showed 0.51 as "0.".
+- Added `FileDialogRequest::replace_existing(false)` for a save that never
+  overwrites: the dialog says that the name is taken and stays open. Added
+  `StringRole::FileDialogNameTaken`.
+- A list, table or tree shows an active item that was set before its row
+  existed as soon as the row arrives, so a file dialog's folder tree opens at
+  the current folder.
+- The search fields of `CommandPalette`, `QuickPick` and `MultiSelect`, the
+  option list of `MultiSelect` and the column titles of `FileBrowser` have names.
+  So have the open lists of `Select` and of menus, the stack of toasts, and the
+  editor of an inline field in text mode, which takes the name and the error of a
+  `Field` around it. Content search finds a dropdown by the name of its `Field`. Added
+  `StringRole::SelectOptions`, `StringRole::MenuItems` and
+  `StringRole::Notifications`.
+
 ## 0.3.220 (2026-12-27): First release on crates.io
 
 - Published the library packages on crates.io, with a homepage, docs.rs builds

@@ -5,8 +5,9 @@ use std::{cell::RefCell, rc::Rc};
 use crate::{
     Button, Component, ComponentDetails, Constraints, Element, EventContext, HistoryEntry,
     HistoryEntryId, Icon, InputOutcome, InspectValue, MeasureContext, MetricRole,
-    NavigationHistory, PickChoice, PickItem, PointerButton, PointerEvent, PointerKind, QuickPick,
-    QuickPickController, Rect, RuntimeError, SemanticRole, Semantics, Size, Tooltip, UpdateContext,
+    NavigationHistory, PickChoice, PickItem, PointerButton, PointerEvent, PointerKind, Presence,
+    QuickPick, QuickPickController, Rect, RuntimeError, SemanticRole, Semantics, Size, Tooltip,
+    UpdateContext,
 };
 
 /// The application's restoration of a history entry.
@@ -534,6 +535,9 @@ impl<T: Clone + Eq + 'static> HistoryButtons<T> {
 }
 
 impl<T: Clone + Eq + 'static> Component for HistoryButtons<T> {
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
         self.restore = next.restore;
         self.enabled = next.enabled;

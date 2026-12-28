@@ -193,6 +193,10 @@ impl Popover {
     }
 }
 impl Component for Popover {
+    /// Its own place in the layout is its content's.
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn retain_initial_children(&self) -> bool {
         self.retain_parts
     }
@@ -393,6 +397,10 @@ impl Tooltip {
     }
 }
 impl Component for Tooltip {
+    /// Its own place in the layout is its content's.
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let shadow_changed = self.shadow != next.shadow;
         let help_changed = self.help_text.reconcile(next.help_text);

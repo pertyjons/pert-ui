@@ -617,8 +617,13 @@ impl Component for SearchField {
             && !self.placeholder.text().is_empty()
             && let Some(area) = self.editor.area.get()
         {
-            let layout = p.rich_text(&self.placeholder.display(), None, self.editor.style)?;
-            let [x, y, _, h] = area.values();
+            let [x, y, w, h] = area.values();
+            let layout = crate::shared::caption::fit_painted_line(
+                p,
+                &self.placeholder.display(),
+                w,
+                self.editor.style,
+            )?;
             p.with_clip(area, |p| {
                 layout.paint(
                     p,

@@ -84,13 +84,23 @@ sources](component-and-host-authors.md#describing-and-redescribing-components)).
 ### Text beyond the limits
 
 Display text is application data, so its size does not fail a flush. An
-ellipsis truncation (`TextOverflow`, `MeasureContext::fitted_text`) cuts a
+ellipsis truncation (`TextOverflow`, `MeasureContext::fitted_text`,
+`Painter::fitted_text`) cuts a
 first line longer than `TextEditError::MAX_TEXT_BYTES` before fitting it:
 the start, or as many grapheme clusters from the start as from the end, on
 the line's own cluster boundaries and within the limit together with the
 ellipsis, which then always shows. For plain text, `Label` reserves the width
 of leading and trailing icon slots and their gaps before fitting the text.
-Explicit rich spans and inline icons clip together. A `Label` refuses what it
+Explicit rich spans and inline icons clip together. A control with a
+one-line caption (buttons, links, chips, toggles, checkboxes, radio and
+segmented choices, dropdowns and their rows, breadcrumbs, table titles, inline
+fields and placeholders) ends a plain caption in an ellipsis where the control
+is too narrow, keeps the full text as its name and value, and reports
+`truncated` and `shown` as `Label` does. One with several captions, such as a
+radio group, a list of options or a table, reports in `shown` a list of what the
+shortened ones show; the placeholder of a text field or `MultiSelect`
+reports nothing. Tab and menu-bar titles keep their
+natural width, since their strips scroll or clip. A `Label` refuses what it
 still cannot prepare (wrapped or rich text over the byte limit, a layout beyond a raster
 limit, rich content beyond its segment limit). It keeps its last prepared
 text and size, reports `text_error` with invalid semantics, and recovers
@@ -354,6 +364,41 @@ is, and its key, `items` included, is a segment of the items' addresses. The
 container's addressing is decided when it first mounts: a new description that
 keeps the container's key keeps its component and its addressing, and to change
 it the new container takes another key, which mounts the items again.
+
+### Content with nothing to show
+
+A component reports whether it has anything to show with `Component::presence`,
+and a container reads it for a child with `MeasureContext::presence`. Most
+components are always `Presence::Shown`, also at zero size: a canvas that fills
+what it is given has no size to report. `View` is `Hidden` while its signal
+reads false and `Show` while it has no child. The components that only carry
+others (`Column`, `Row`, `Wrap`, `Grid`, `Form`, `Dynamic`, `Each`, `ScrollArea`,
+`SplitPane`, `RegionLayout`, and the owners of a popup, dialog, tooltip or
+toast around their content) report what their children do: `Hidden` when all of
+them are, and `Empty` without any or when some are only empty. `Tabs`, `Accordion`,
+`PropertyGrid`, `Breadcrumb` and the choice groups are `Empty` without entries, and
+a `Banner` is `Hidden` while its signal reads false.
+
+Hidden content takes no space in any container, a custom one included: the
+runtime gives it no minimum, measures it as nothing and places it with an empty
+size and clip, so it neither draws nor takes the pointer.
+
+- Between children, a gap belongs to a child that is shown or has a growth
+  weight. The others are still placed, at zero size. A `Form` gives them no
+  cell; a `Grid` keeps their cells and leaves out the gap of a row where nothing
+  shows. With equal columns it keeps its minimum width, and is never `Hidden`.
+- A `SplitPane` gives the whole space to the other child, without a divider,
+  while a child is hidden, or is empty and sized to its content. A resize in
+  progress is cancelled and the sizing preference returns with the content.
+  The split itself is shown while a child takes space.
+- A `Field` and a row of a `PropertyGrid` disappear with a hidden control; beside an
+  empty one their texts still show.
+- An edge of `RegionLayout` follows the same rule, so an edge with an extent of
+  its own keeps it while its content is empty and loses it only while hidden.
+  The center always takes what the edges leave.
+
+A child hidden with `Runtime::set_visible` takes no part in layout at all, and
+counts as `Hidden` for what carries it.
 
 ### Controller ownership
 
@@ -712,7 +757,7 @@ region already has a divider. Use `SectionGap` between distinct sections and
 `GroupPadding` inside a group. Avoid adding child margins to those gaps.
 
 An expanded Collapsible or Accordion section places its content an `ItemGap`
-below the header.
+below the header, or directly below it while the content has nothing to show.
 
 A transparent `Container::new` leaves child geometry unchanged. Controls
 own their internal padding. For custom content `Container::control` uses

@@ -391,8 +391,13 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             p.icon(icon.clone(), area, muted)?;
         }
         if let Some(area) = self.suffix_rect.get() {
-            let text = p.text(&self.suffix, None, self.style)?;
-            let [x, y, _, h] = area.values();
+            let [x, y, w, h] = area.values();
+            let text = crate::shared::caption::fit_painted_line(
+                p,
+                &RichText::from(self.suffix.as_str()),
+                w,
+                self.style,
+            )?;
             p.with_clip(area, |p| {
                 text.paint(
                     p,
@@ -520,11 +525,12 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         p.with_clip(inner, |p| -> Result<(), DrawError> {
             if self.text.is_empty() && self.preedit.is_none() && !self.placeholder.text().is_empty()
             {
-                let hint = p.rich_text(
-                    &self.placeholder.display(),
-                    self.multi.then_some(w.max(1.0)),
-                    self.style,
-                )?;
+                let content = self.placeholder.display();
+                let hint = if self.multi {
+                    p.rich_text(&content, Some(w.max(1.0)), self.style)?
+                } else {
+                    crate::shared::caption::fit_painted_line(p, &content, w, self.style)?
+                };
                 hint.paint(
                     p,
                     crate::Point::new(origin[0], origin[1])?,
@@ -589,8 +595,14 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         if self.counter
             && let Some(area) = self.counter_rect.get()
         {
-            let count = p.text(&self.counter_text(), None, TextStyle::Caption)?;
             let [x, y, cw, ch] = area.values();
+            let clip = self.counter_clip(area, inner)?;
+            let count = crate::shared::caption::fit_painted_line(
+                p,
+                &RichText::from(self.counter_text()),
+                clip.width().min(cw),
+                TextStyle::Caption,
+            )?;
             let role = if !self.enabled {
                 ColorRole::Muted
             } else if self.counter_over() {
@@ -598,7 +610,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             } else {
                 ColorRole::Muted
             };
-            p.with_clip(self.counter_clip(area, inner)?, |p| {
+            p.with_clip(clip, |p| {
                 count.paint(
                     p,
                     crate::Point::new(

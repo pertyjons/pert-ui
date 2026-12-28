@@ -5,6 +5,7 @@ use crate::{
     ActivationState,
     controls::choice::validate,
     shared::{
+        caption::{fit_line, report_fit},
         chrome::{focus_ring, rounded},
         control_binding::{ValueBinding, same_binding},
         keys::{activation_key, key_result},
@@ -74,7 +75,10 @@ pub(super) struct SelectAnchor<T> {
     /// installed string table's [`StringRole::SelectPlaceholder`](crate::StringRole::SelectPlaceholder).
     pub(crate) placeholder: TextSource,
     pub(crate) caption: RefCell<Option<TextLayout>>,
-    /// Prepared chevron that a framed anchor paints at its trailing edge.
+    /// What the anchor shows of a value it shortened.
+    pub(crate) shortened: RefCell<Option<String>>,
+    /// Prepared chevron that a framed anchor paints at its trailing edge, and
+    /// an inline one only beside styled content cut at its edge.
     pub(crate) chevron: RefCell<Option<TextLayout>>,
     /// The colors the last paint used, which inspection reports.
     pub(crate) painted: RefCell<Option<crate::shared::chrome::Painted>>,
@@ -200,6 +204,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             presented: _,
             caption: _,
             chevron: _,
+            shortened: _,
             // Paint metadata stays with the mounted anchor.
             painted: _,
             parameter_name: _,
@@ -337,13 +342,19 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             cx.metric(MetricRole::ControlHeight),
         )?))
     }
-    fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        let _ = a;
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
         if self.inline {
             let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline);
             let line = cx.rich_text(&self.text, None, TextStyle::Body)?.size();
             return Ok(Size::new(
-                control.width(self.caption_width(cx)? + self.reserved_width(cx)?),
+                crate::shared::caption::offered_width(
+                    control.width(self.caption_width(cx)? + self.reserved_width(cx)?),
+                    available,
+                ),
                 control.height(line.height()),
             )?);
         }
@@ -351,37 +362,73 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         let caption = cx.rich_text(&self.shown, None, TextStyle::Body)?.size();
         let chevron = chevron(cx)?.size();
         Ok(Size::new(
-            (caption.width()
-                + cx.metric(MetricRole::IconGap)
-                + chevron.width()
-                + 2.0 * cx.metric(MetricRole::ControlPaddingX))
-            .max(cx.metric(MetricRole::ControlWidth)),
+            crate::shared::caption::offered_width(
+                (caption.width()
+                    + cx.metric(MetricRole::IconGap)
+                    + chevron.width()
+                    + 2.0 * cx.metric(MetricRole::ControlPaddingX))
+                .max(cx.metric(MetricRole::ControlWidth)),
+                available,
+            ),
             crate::ControlBox::new(cx, crate::ControlBoxKind::Framed)
                 .height(caption.height().max(chevron.height())),
         )?)
     }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
             return Err(LayoutError::InvalidChild.into());
         }
-        // A framed anchor paints its chevron apart at the trailing edge, so
-        // its caption is prepared without one.
-        let text = if self.inline { &self.text } else { &self.shown };
-        *self.prepared.borrow_mut() =
-            Some(cx.measurement().rich_text(text, None, TextStyle::Body)?);
-        *self.chevron.borrow_mut() = if self.inline {
-            None
+        let m = cx.measurement();
+        let chevron = chevron(m)?;
+        let gap = m.metric(MetricRole::IconGap);
+        if !self.inline {
+            // A framed anchor paints its chevron apart at the trailing edge,
+            // so its caption is prepared without one.
+            let inner =
+                crate::ControlBox::new(m, crate::ControlBoxKind::Framed).content_rect(size)?;
+            let width = (inner.width() - gap - chevron.size().width()).max(0.0);
+            let (text, shown) = fit_line(m, &self.shown, None, None, width, TextStyle::Body)?;
+            self.prepared.replace(Some(text));
+            self.shortened.replace(shown);
+            self.chevron.replace(Some(chevron));
+            self.caption.replace(None);
+            return Ok(());
+        }
+        let width = crate::ControlBox::new(m, crate::ControlBoxKind::Inline)
+            .content_rect(size)?
+            .width();
+        // The label keeps its width while the value has room for its chevron
+        // and a letter or two; the value takes the rest.
+        let mut rest = width;
+        let mut caption = None;
+        if !self.label.text().is_empty() {
+            let least = 2.0 * m.metric(MetricRole::IconSize) + gap;
+            let whole = m
+                .rich_text(&self.text, None, TextStyle::Body)?
+                .size()
+                .width();
+            let room = (width - gap - whole.min(least)).max(0.0);
+            let text = self.label.fit(m, room, TextStyle::Caption)?;
+            // Without room for even an ellipsis, only the value shows.
+            if text.size().width() <= room + 0.5 {
+                rest = (width - text.size().width() - gap).max(0.0);
+                caption = Some(text);
+            }
+        }
+        self.caption.replace(caption);
+        let icon = IconSource::from(Icon::ChevronDown);
+        let (text, shown) = fit_line(m, &self.shown, None, Some(&icon), rest, TextStyle::Body)?;
+        // Styled content is not shortened, so it would push the chevron past
+        // the edge: it is cut before a chevron painted apart instead.
+        if shown.is_none() && text.size().width() > rest + 0.5 {
+            self.prepared
+                .replace(Some(m.rich_text(&self.shown, None, TextStyle::Body)?));
+            self.chevron.replace(Some(chevron));
         } else {
-            Some(chevron(cx.measurement())?)
-        };
-        *self.caption.borrow_mut() = if self.inline && !self.label.text().is_empty() {
-            Some(
-                cx.measurement()
-                    .rich_text(&self.label.display(), None, TextStyle::Caption)?,
-            )
-        } else {
-            None
-        };
+            self.prepared.replace(Some(text));
+            self.chevron.replace(None);
+        }
+        self.shortened.replace(shown);
         Ok(())
     }
     fn pointer_input(
@@ -503,7 +550,23 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
                 x += caption.size().width() + p.metric(MetricRole::IconGap);
             }
             if let Some(text) = prepared.as_ref() {
-                let area = Rect::new(x, 0.0, (s.width() - x).max(0.0), s.height())?;
+                let mut right = s.width();
+                if let Some(chevron) = self.chevron.borrow().as_ref() {
+                    let inner =
+                        crate::ControlBox::new(p, crate::ControlBoxKind::Inline).content_rect(s)?;
+                    let width = chevron.size().width();
+                    let left = (inner.x() + inner.width() - width).max(x);
+                    let at =
+                        crate::Point::new(left, centered(s.height(), chevron.size().height()))?;
+                    let color = p.color(if self.focusable() {
+                        ColorRole::OnSurface
+                    } else {
+                        ColorRole::Muted
+                    });
+                    p.with_clip(rect, |p| chevron.paint(p, at, color))?;
+                    right = left - p.metric(MetricRole::IconGap);
+                }
+                let area = Rect::new(x, 0.0, (right - x).max(0.0), s.height())?;
                 let y = baseline - text.first_baseline().unwrap_or(0.0);
                 let color = p.color(if self.focusable() {
                     ColorRole::OnSurface
@@ -593,11 +656,20 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         crate::shared::chrome::Painted::report(self.painted.borrow().as_ref(), &mut d.box_model);
         d.properties
             .insert("text".into(), InspectValue::Text(self.text.plain_text()));
+        report_fit(self.shortened.borrow().as_deref(), &mut d);
         if self.inline {
             d.properties.insert(
                 "label".into(),
                 InspectValue::Text(self.label.text().to_owned()),
             );
+            // Without room for even an ellipsis the label is not drawn at all.
+            let dropped = self.prepared.borrow().is_some()
+                && self.caption.borrow().is_none()
+                && !self.label.text().is_empty();
+            if dropped || self.label.is_shortened() {
+                d.properties
+                    .insert("label_truncated".into(), InspectValue::Bool(true));
+            }
         }
         d.validation.interactive = self.interactive();
         d.properties

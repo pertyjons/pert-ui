@@ -924,6 +924,30 @@ pub trait Component: std::any::Any {
     fn fills_row_height(&self) -> bool {
         false
     }
+    /// Whether this component has anything to show, given the presence of each
+    /// of its children in order. One that [`Self::child_visible`] or
+    /// [`Runtime::set_visible`](crate::Runtime::set_visible) hides counts as
+    /// `Hidden`; popups and other surfaces, and views in windows of their own,
+    /// are left out.
+    ///
+    /// The default is [`Presence::Shown`](crate::Presence::Shown): a component
+    /// of its own always takes its place. One that only carries its children
+    /// returns [`Presence::combined`](crate::Presence::combined) of `children`,
+    /// so that a parent leaves no gap or divider for it while they show nothing, and one that hides them on the application's
+    /// request, as `View::visible_signal` does, returns
+    /// [`Presence::Hidden`](crate::Presence::Hidden) meanwhile. Containers read
+    /// the answer through
+    /// [`MeasureContext::presence`](crate::MeasureContext::presence).
+    ///
+    /// The runtime first asks with a single `Hidden` child, and takes an answer
+    /// of `Shown` as the answer for any children, so that most descendants are
+    /// never asked: accept a list of any length. Answer from retained state
+    /// only, and invalidate layout when the component's own part of the answer
+    /// changes.
+    fn presence(&self, children: &[crate::Presence]) -> crate::Presence {
+        let _ = children;
+        crate::Presence::Shown
+    }
 
     /// Hard outer limits applied to measurement and final allocation.
     /// Default permits any finite nonnegative size. Use retained values only;

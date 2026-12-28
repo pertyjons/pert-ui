@@ -9,8 +9,8 @@ use crate::*;
 /// exterior corners use the button theme's radius. Selection is the tab
 /// palette's selected fill alone; the group carries no underline or baseline,
 /// unlike [`Tabs`](crate::Tabs), whose selected title does. Preferred width
-/// fits the widest label in every segment; constrained labels clip within their
-/// segment. The entire group is one Tab stop. Arrows wrap over enabled choices;
+/// fits the widest label in every segment; constrained labels end in an
+/// ellipsis within their segment and keep their full names. The entire group is one Tab stop. Arrows wrap over enabled choices;
 /// Home/End select endpoints. Pointer selection requires release over the pressed
 /// value; unmodified Space/Enter activate on matched release. Escape/focus loss/hiding/removal
 /// cancel pending activation. [`Self::new`] binds UI-local selection;
@@ -121,6 +121,9 @@ impl SegmentedControl<ChoiceId> {
     }
 }
 impl<T: Clone + Eq + 'static> Component for SegmentedControl<T> {
+    fn presence(&self, children: &[crate::Presence]) -> crate::Presence {
+        self.0.presence(children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         self.0.reconcile(next.0)
     }

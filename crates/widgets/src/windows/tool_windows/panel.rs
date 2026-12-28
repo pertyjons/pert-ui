@@ -68,8 +68,10 @@ impl Panel {
         // focus when the panel is entered.
         let mut children = vec![content];
         if let Some(actions) = actions {
-            children
-                .push(Element::new("actions", Container::new(actions)).workspace_collision_slot());
+            children.push(
+                Element::new("actions", Container::new(actions).framing_content())
+                    .workspace_collision_slot(),
+            );
         }
         if options {
             children.push(
@@ -706,6 +708,17 @@ impl Component for Panel {
             .iter()
             .map(|index| m.measure(*index, Constraints::new(None, None)?))
             .collect::<Result<_, _>>()?;
+        // Application actions that show nothing now take no gap.
+        let spaced: Vec<bool> = trailing
+            .iter()
+            .map(|index| Ok(m.presence(*index)? == Presence::Shown))
+            .collect::<Result<_, RuntimeError>>()?;
+        let any_spaced = |shown: &[bool]| {
+            shown
+                .iter()
+                .zip(&spaced)
+                .any(|(shown, spaced)| *shown && *spaced)
+        };
         // A header too narrow for all of its parts gives them up in a fixed
         // order, so none is drawn over another: application actions go first
         // before squeezing the title below a readable width, then the title
@@ -727,11 +740,15 @@ impl Component for Panel {
                 .zip(shown)
                 .filter(|(_, shown)| **shown)
                 .map(|(size, _)| size.width());
-            let count = widths.clone().count();
+            let count = shown
+                .iter()
+                .zip(&spaced)
+                .filter(|(shown, spaced)| **shown && **spaced)
+                .count();
             widths.sum::<f32>() + gap * count.saturating_sub(1) as f32
         };
         // The gap before the controls, when there are any.
-        let lead_gap = |shown: &[bool]| if shown.contains(&true) { gap } else { 0.0 };
+        let lead_gap = |shown: &[bool]| if any_spaced(shown) { gap } else { 0.0 };
         let mut shown = vec![true; trailing.len()];
         let has_icon = self.icon.is_some();
         let icon_span = if has_icon { icon + gap } else { 0.0 };
@@ -819,7 +836,8 @@ impl Component for Panel {
             )
             .min(size.height());
         let mut x = size.width() - padding_x.min(size.width());
-        for ((index, measured), shown) in trailing.iter().zip(&sizes).zip(&shown).rev() {
+        let parts = trailing.iter().zip(&sizes).zip(&shown).zip(&spaced);
+        for (((index, measured), shown), spaced) in parts.rev() {
             let y = ((height - measured.height()) / 2.0).max(0.0);
             if !shown {
                 // A part given up keeps its measured box with nothing of it
@@ -836,7 +854,9 @@ impl Component for Panel {
             let end = (x + measured.width()).clamp(start, size.width());
             let clip = Rect::new(start, y, end - start, measured.height().min(height))?;
             cx.place_clipped(*index, rect, clip)?;
-            x -= gap;
+            if *spaced {
+                x -= gap;
+            }
         }
         // A floating frame keeps a strip below the content for its corner
         // grip, so the grip is never covered.

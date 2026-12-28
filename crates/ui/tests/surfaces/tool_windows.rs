@@ -2491,3 +2491,46 @@ fn inspection_preserves_tool_keys_with_summary_delimiters() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn hidden_header_actions_leave_the_title_their_space() -> TestResult {
+    // What a title too long for its panel shows, with and without actions.
+    let title = |actions: Option<bool>| -> Result<InspectValue, Box<dyn std::error::Error>> {
+        let mut ui = ui();
+        let text = "A tool window title that is far longer than its panel is wide";
+        let mut files = ToolWindow::new("files", text, button("body"))
+            .edge(ToolEdge::Left)
+            .extent(Length::from(300))
+            .expanded(true);
+        if let Some(shown) = actions {
+            let shown = ui.signal(shown);
+            files = files.actions(Element::new(
+                "action",
+                View::new(button("run")).visible_signal(shown),
+            ));
+        }
+        let layout = ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Left, EdgeMode::Stripe)
+            .window(files);
+        ui.mount_tree(Element::new("frame", layout))?;
+        flush(&mut ui);
+        ui.inspect()
+            .components
+            .into_iter()
+            .find_map(|component| {
+                component
+                    .details
+                    .properties
+                    .get("shown")
+                    .filter(|shown| {
+                        matches!(shown, InspectValue::Text(shown) if shown.starts_with("A tool"))
+                    })
+                    .cloned()
+            })
+            .ok_or_else(|| "no shortened title".into())
+    };
+    let alone = title(None)?;
+    assert_eq!(title(Some(false))?, alone);
+    assert_ne!(title(Some(true))?, alone);
+    Ok(())
+}

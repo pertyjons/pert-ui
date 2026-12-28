@@ -24,6 +24,8 @@ struct Described<T> {
     /// Set by a new description, whose callback may describe other children
     /// for the same value.
     stale: bool,
+    /// Whether the last description had no children.
+    vacant: bool,
 }
 
 impl<T: Clone + 'static> Described<T> {
@@ -33,6 +35,7 @@ impl<T: Clone + 'static> Described<T> {
             describe,
             shown: None,
             stale: true,
+            vacant: true,
         }
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
@@ -46,6 +49,7 @@ impl<T: Clone + 'static> Described<T> {
         let revision = self.source.revision();
         if self.stale || self.shown != Some(revision) {
             let children = (self.describe)(&DescribeContext::from_update(cx), &value);
+            self.vacant = children.is_empty();
             cx.request_children(children);
             self.shown = Some(revision);
             self.stale = false;
@@ -57,7 +61,7 @@ impl<T: Clone + 'static> Described<T> {
 /// Implements the shared pass-through layout and lifecycle for a wrapper of
 /// [`Described`].
 macro_rules! described_component {
-    ($name:ident $(<$param:ident>)?) => {
+    ($name:ident $(<$param:ident>)?, |$this:ident, $children:ident| $presence:expr) => {
         impl$(<$param: Clone + 'static>)? Component for $name$(<$param>)? {
             fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
                 self.0.reconcile(next.0)
@@ -74,6 +78,10 @@ macro_rules! described_component {
             }
             fn clips_children(&self) -> bool {
                 false
+            }
+            fn presence(&self, $children: &[Presence]) -> Presence {
+                let $this = self;
+                $presence
             }
         }
     };
@@ -170,13 +178,14 @@ impl<T: Clone + 'static> Dynamic<T> {
         ))
     }
 }
-described_component!(Dynamic<T>);
+described_component!(Dynamic<T>, |_this, children| Presence::combined(children));
 
 /// A child that exists only while a binding reads true.
 ///
 /// While `when` reads true, `build` describes the child, which fills this
 /// component's allocation; while it reads false there is no child, the
-/// component measures zero and the child is unmounted with its state, focus
+/// component measures zero, takes no gap in its container
+/// ([`Presence::Hidden`]) and the child is unmounted with its state, focus
 /// and subscriptions. Showing it again builds a fresh child. To hide content
 /// while keeping its state, use [`View::visible_signal`] instead.
 ///
@@ -219,7 +228,13 @@ impl Show {
         ))
     }
 }
-described_component!(Show);
+// Without a child, the application's binding reads false. A child that is
+// there but empty is not hidden.
+described_component!(Show, |this, children| if this.0.vacant {
+    Presence::Hidden
+} else {
+    Presence::combined(children)
+});
 
 type Within = Rc<dyn Fn(Vec<Element>) -> Element>;
 type BuildItem<T> = Rc<dyn Fn(&DescribeContext<'_>, &T) -> Element>;
@@ -416,5 +431,8 @@ impl<T: Clone + 'static> Component for Each<T> {
     }
     fn clips_children(&self) -> bool {
         false
+    }
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
     }
 }

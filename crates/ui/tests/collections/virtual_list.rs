@@ -905,3 +905,88 @@ fn mounted_count_tracks_adopted_rows_even_without_scroll_changes() -> TestResult
     assert_eq!(count.get()?, Some(2));
     Ok(())
 }
+
+/// A list with a selection and `count` rows, and whether `row` is in view.
+fn selected_fixture(
+    count: usize,
+) -> Result<(Runtime, Signal<ListSource>, ListSelection), Box<dyn std::error::Error>> {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
+    let items = ui.signal(rows(count));
+    let selection = ListSelection::new(&ui, SelectionMode::Single);
+    ui.mount_tree(Element::new(
+        "list",
+        VirtualList::new(items.read_only(), ROW)?.selection(selection.clone()),
+    ))?;
+    crate::support::settle(&mut ui);
+    Ok((ui, items, selection))
+}
+fn in_view(ui: &Runtime, row: &str) -> bool {
+    ui.inspect()
+        .components
+        .into_iter()
+        .find(|component| component.key == row)
+        .and_then(|component| component.details.box_model.border_box)
+        .is_some_and(|[_, y, _, height]| y >= 0.0 && y + height <= 200.0)
+}
+
+#[test]
+fn an_active_item_set_before_its_row_exists_is_shown_when_it_arrives() -> TestResult {
+    let (mut ui, items, selection) = selected_fixture(10)?;
+    selection.set_active(Some("row-90".into()))?;
+    crate::support::settle(&mut ui);
+    items.set(rows(20))?;
+    crate::support::settle(&mut ui);
+    assert!(in_view(&ui, "row-0"), "still missing, so nothing moves");
+    items.set(rows(100))?;
+    crate::support::settle(&mut ui);
+    assert!(in_view(&ui, "row-90"));
+
+    // Shown once: a later source keeps where the user scrolled.
+    let wheel = PointerKind::Scroll(Point::new(0.0, -10_000.0)?);
+    crate::support::pointer(&mut ui, 100.0, 100.0, wheel);
+    crate::support::settle(&mut ui);
+    assert!(in_view(&ui, "row-0"));
+    items.set(rows(120))?;
+    crate::support::settle(&mut ui);
+    assert!(in_view(&ui, "row-0") && !in_view(&ui, "row-90"));
+    Ok(())
+}
+
+#[test]
+fn scrolling_before_the_active_row_arrives_keeps_the_list_where_it_is() -> TestResult {
+    let (mut ui, items, selection) = selected_fixture(30)?;
+    selection.set_active(Some("row-90".into()))?;
+    crate::support::settle(&mut ui);
+    let wheel = PointerKind::Scroll(Point::new(0.0, 80.0)?);
+    crate::support::pointer(&mut ui, 100.0, 100.0, wheel);
+    crate::support::settle(&mut ui);
+    assert!(in_view(&ui, "row-2") && !in_view(&ui, "row-0"));
+    items.set(rows(100))?;
+    crate::support::settle(&mut ui);
+    assert!(in_view(&ui, "row-2") && !in_view(&ui, "row-90"));
+    Ok(())
+}
+
+#[test]
+fn following_the_end_comes_before_an_active_row_that_is_still_missing() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
+    let items = ui.signal(rows(30));
+    let selection = ListSelection::new(&ui, SelectionMode::Single);
+    let controller = ListController::new(&ui);
+    ui.mount_tree(Element::new(
+        "list",
+        VirtualList::new(items.read_only(), ROW)?
+            .selection(selection.clone())
+            .controller(controller.clone()),
+    ))?;
+    crate::support::settle(&mut ui);
+    selection.set_active(Some("row-60".into()))?;
+    controller.set_follow_end(true)?;
+    crate::support::settle(&mut ui);
+    items.set(rows(200))?;
+    crate::support::settle(&mut ui);
+    assert!(in_view(&ui, "row-199") && !in_view(&ui, "row-60"));
+    Ok(())
+}

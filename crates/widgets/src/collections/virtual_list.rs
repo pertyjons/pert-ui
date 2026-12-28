@@ -112,7 +112,9 @@ impl core::fmt::Debug for ListSource {
 /// that navigates by item position, which crosses items that are not mounted:
 /// arrows move the active item by one item or one line, Home/End go to the ends,
 /// Page Up/Down move by the viewport's whole lines, and the list scrolls the
-/// active item into view and mounts it. In
+/// active item into view and mounts it. An active item the application sets is
+/// shown the same way, and one the source does not have yet is shown when it
+/// arrives, unless the list is scrolled before that. In
 /// [`SelectionMode::Single`](crate::SelectionMode::Single) the selection follows
 /// the active item; in [`SelectionMode::Multiple`](crate::SelectionMode::Multiple)
 /// Space toggles it, Shift extends a range from the anchor and Control moves
@@ -278,6 +280,9 @@ pub struct VirtualList {
     focused: bool,
     active: Option<String>,
     active_index: Option<usize>,
+    /// The active item was set before the source had it, and is shown when it
+    /// arrives unless the list is scrolled first.
+    active_awaited: Cell<bool>,
     /// The selection's keys, shared with it: an update reads them without
     /// copying, and only mounted keys are looked up when painting.
     selected: Rc<BTreeSet<String>>,
@@ -490,6 +495,7 @@ impl VirtualList {
             focused: false,
             active: None,
             active_index: None,
+            active_awaited: Cell::new(false),
             selected: Rc::default(),
             markers: None,
             reorder: None,
@@ -1506,6 +1512,7 @@ impl VirtualList {
             pending.alignment.set(None);
         }
         self.placement.set(None);
+        self.active_awaited.set(false);
         self.apply_navigation(next, origin)
     }
 

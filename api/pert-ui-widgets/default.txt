@@ -69,6 +69,7 @@ pub fn pert_ui_widgets::CommandPalette::keyboard_event(&mut self, &mut pert_ui_r
 pub fn pert_ui_widgets::CommandPalette::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::CommandPalette::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::CommandPalette::mounted(&mut self)
+pub fn pert_ui_widgets::CommandPalette::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::CommandPalette::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::CommandPalette::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::CommandPalette::unmounted(&mut self)
@@ -1663,6 +1664,7 @@ pub fn pert_ui_widgets::Accordion::keyboard_event(&mut self, &mut pert_ui_runtim
 pub fn pert_ui_widgets::Accordion::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Accordion::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::Accordion::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Accordion::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Accordion::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Accordion::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
 pub fn pert_ui_widgets::Accordion::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::workspace::ViewState, &[pert_ui_runtime::runtime::component::ChildInfo]) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
@@ -1697,12 +1699,13 @@ pub fn pert_ui_widgets::AlertDialog::keyboard_event(&mut self, &mut pert_ui_runt
 pub fn pert_ui_widgets::AlertDialog::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::AlertDialog::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::AlertDialog::mounted(&mut self)
+pub fn pert_ui_widgets::AlertDialog::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::AlertDialog::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::AlertDialog::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::AlertDialog::unmounted(&mut self)
 pub fn pert_ui_widgets::AlertDialog::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::AlertDialog
-impl core::marker::Freeze for pert_ui_widgets::AlertDialog
+impl !core::marker::Freeze for pert_ui_widgets::AlertDialog
 impl !core::marker::Send for pert_ui_widgets::AlertDialog
 impl !core::marker::Sync for pert_ui_widgets::AlertDialog
 impl core::marker::Unpin for pert_ui_widgets::AlertDialog
@@ -1720,6 +1723,7 @@ pub fn pert_ui_widgets::Badged::arrange(&self, &mut pert_ui_runtime::layout::con
 pub fn pert_ui_widgets::Badged::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Badged::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Badged::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui_widgets::Badged::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Badged::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Badged::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Badged::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -1745,6 +1749,7 @@ pub fn pert_ui_widgets::Banner::keyboard_event(&mut self, &mut pert_ui_runtime::
 pub fn pert_ui_widgets::Banner::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Banner::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Banner::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui_widgets::Banner::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Banner::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Banner::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Banner::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -1769,6 +1774,7 @@ pub fn pert_ui_widgets::Breadcrumb::inspect(&self) -> pert_ui_runtime::tooling::
 pub fn pert_ui_widgets::Breadcrumb::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Breadcrumb::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Breadcrumb::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui_widgets::Breadcrumb::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Breadcrumb::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Breadcrumb::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::Breadcrumb
@@ -2052,6 +2058,7 @@ pub fn pert_ui_widgets::CollectionFilter::deliver_notifications(&mut self, &mut 
 pub fn pert_ui_widgets::CollectionFilter::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui_widgets::CollectionFilter::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::CollectionFilter::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::CollectionFilter::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::CollectionFilter::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::CollectionFilter::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::CollectionFilter::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -2137,6 +2144,7 @@ pub fn pert_ui_widgets::Column::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Column::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Column::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Column::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Column::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Column::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Column::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Column::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -2214,6 +2222,7 @@ pub fn pert_ui_widgets::Container::measure_limits(&self, &pert_ui_runtime::layou
 pub fn pert_ui_widgets::Container::opacity(&self) -> pert_ui_scene::layers::Opacity
 pub fn pert_ui_widgets::Container::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::Container::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui_widgets::Container::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Container::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Container::size_limits(&self) -> pert_ui_runtime::layout::constraints::SizeLimits
 pub fn pert_ui_widgets::Container::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -2243,6 +2252,7 @@ pub fn pert_ui_widgets::ContextMenu::keyboard_event(&mut self, &mut pert_ui_runt
 pub fn pert_ui_widgets::ContextMenu::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ContextMenu::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ContextMenu::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::ContextMenu::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::ContextMenu::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::ContextMenu::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::ContextMenu::unmounted(&mut self)
@@ -2389,12 +2399,13 @@ pub fn pert_ui_widgets::Dialog::keyboard_event(&mut self, &mut pert_ui_runtime::
 pub fn pert_ui_widgets::Dialog::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Dialog::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Dialog::mounted(&mut self)
+pub fn pert_ui_widgets::Dialog::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Dialog::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Dialog::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Dialog::unmounted(&mut self)
 pub fn pert_ui_widgets::Dialog::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::Dialog
-impl core::marker::Freeze for pert_ui_widgets::Dialog
+impl !core::marker::Freeze for pert_ui_widgets::Dialog
 impl !core::marker::Send for pert_ui_widgets::Dialog
 impl !core::marker::Sync for pert_ui_widgets::Dialog
 impl core::marker::Unpin for pert_ui_widgets::Dialog
@@ -2522,6 +2533,7 @@ pub fn pert_ui_widgets::Dynamic<T>::new(impl core::convert::Into<pert_ui_runtime
 impl<T: core::clone::Clone + 'static> pert_ui_runtime::runtime::component::Component for pert_ui_widgets::Dynamic<T>
 pub fn pert_ui_widgets::Dynamic<T>::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Dynamic<T>::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Dynamic<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Dynamic<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Dynamic<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> core::fmt::Debug for pert_ui_widgets::Dynamic<T>
@@ -2541,6 +2553,7 @@ pub fn pert_ui_widgets::Each<T>::within(self, impl core::ops::function::Fn(alloc
 impl<T: core::clone::Clone + 'static> pert_ui_runtime::runtime::component::Component for pert_ui_widgets::Each<T>
 pub fn pert_ui_widgets::Each<T>::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Each<T>::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Each<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Each<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Each<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> core::fmt::Debug for pert_ui_widgets::Each<T>
@@ -2619,6 +2632,7 @@ pub fn pert_ui_widgets::Field::measure(&self, &pert_ui_runtime::layout::context:
 pub fn pert_ui_widgets::Field::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Field::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::Field::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui_widgets::Field::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Field::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Field::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Field::unmounted(&mut self)
@@ -2727,6 +2741,7 @@ pub fn pert_ui_widgets::FileDialog::arrange(&self, &mut pert_ui_runtime::layout:
 pub fn pert_ui_widgets::FileDialog::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::context::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileDialog::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileDialog::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::FileDialog::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::FileDialog::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::FileDialog::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::FileDialog::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -2813,6 +2828,8 @@ pub fn pert_ui_widgets::FileDialogRequest::filters(self, impl core::iter::traits
 pub fn pert_ui_widgets::FileDialogRequest::mode(&self) -> pert_ui_widgets::FileDialogMode
 pub fn pert_ui_widgets::FileDialogRequest::name(&self) -> &str
 pub fn pert_ui_widgets::FileDialogRequest::new(pert_ui_widgets::FileDialogMode) -> Self
+pub fn pert_ui_widgets::FileDialogRequest::replace_existing(self, bool) -> Self
+pub fn pert_ui_widgets::FileDialogRequest::replaces_existing(&self) -> bool
 pub fn pert_ui_widgets::FileDialogRequest::start(&self) -> core::option::Option<&std::path::Path>
 pub fn pert_ui_widgets::FileDialogRequest::start_folder(self, impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, pert_ui_widgets::FileDialogError>
 pub fn pert_ui_widgets::FileDialogRequest::suggested_name(self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_widgets::FileDialogError>
@@ -3023,6 +3040,7 @@ pub fn pert_ui_widgets::Form::inspect(&self) -> pert_ui_runtime::tooling::diagno
 pub fn pert_ui_widgets::Form::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Form::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Form::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Form::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Form::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Form::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Form::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -3094,6 +3112,7 @@ pub fn pert_ui_widgets::Grid::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Grid::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Grid::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Grid::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Grid::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Grid::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Grid::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Grid::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -3145,6 +3164,7 @@ pub fn pert_ui_widgets::HistoryButtons<T>::clips_children(&self) -> bool
 pub fn pert_ui_widgets::HistoryButtons<T>::input_reset(&mut self)
 pub fn pert_ui_widgets::HistoryButtons<T>::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui_widgets::HistoryButtons<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::HistoryButtons<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::HistoryButtons<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::HistoryButtons<T>::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::HistoryButtons<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -3223,7 +3243,7 @@ pub fn pert_ui_widgets::HistoryNavigator<T>::update(&mut self, &mut pert_ui_runt
 impl<T> core::fmt::Debug for pert_ui_widgets::HistoryNavigator<T>
 pub fn pert_ui_widgets::HistoryNavigator<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::marker::Forget for pert_ui_widgets::HistoryNavigator<T>
-impl<T> core::marker::Freeze for pert_ui_widgets::HistoryNavigator<T>
+impl<T> !core::marker::Freeze for pert_ui_widgets::HistoryNavigator<T>
 impl<T> !core::marker::Send for pert_ui_widgets::HistoryNavigator<T>
 impl<T> !core::marker::Sync for pert_ui_widgets::HistoryNavigator<T>
 impl<T> core::marker::Unpin for pert_ui_widgets::HistoryNavigator<T>
@@ -3306,6 +3326,7 @@ pub fn pert_ui_widgets::InlineChoice<T>::keyboard_event(&mut self, &mut pert_ui_
 pub fn pert_ui_widgets::InlineChoice<T>::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::InlineChoice<T>::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::InlineChoice<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::InlineChoice<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::InlineChoice<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::InlineChoice<T>::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::InlineChoice<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -4045,7 +4066,7 @@ pub fn pert_ui_widgets::MenuItem::toggle(impl core::convert::Into<alloc::string:
 impl core::fmt::Debug for pert_ui_widgets::MenuItem
 pub fn pert_ui_widgets::MenuItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for pert_ui_widgets::MenuItem
-impl core::marker::Freeze for pert_ui_widgets::MenuItem
+impl !core::marker::Freeze for pert_ui_widgets::MenuItem
 impl !core::marker::Send for pert_ui_widgets::MenuItem
 impl !core::marker::Sync for pert_ui_widgets::MenuItem
 impl core::marker::Unpin for pert_ui_widgets::MenuItem
@@ -4222,6 +4243,7 @@ pub fn pert_ui_widgets::Popover::inspect(&self) -> pert_ui_runtime::tooling::dia
 pub fn pert_ui_widgets::Popover::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Popover::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Popover::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Popover::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Popover::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Popover::retain_initial_children(&self) -> bool
 pub fn pert_ui_widgets::Popover::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -4306,6 +4328,7 @@ pub fn pert_ui_widgets::PropertyGrid::measure_limits(&self, &pert_ui_runtime::la
 pub fn pert_ui_widgets::PropertyGrid::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::PropertyGrid::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::PropertyGrid::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::PropertyGrid::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::PropertyGrid::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::PropertyGrid::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
 pub fn pert_ui_widgets::PropertyGrid::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -4344,6 +4367,7 @@ pub fn pert_ui_widgets::QuickPick::keyboard_event(&mut self, &mut pert_ui_runtim
 pub fn pert_ui_widgets::QuickPick::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::QuickPick::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::QuickPick::mounted(&mut self)
+pub fn pert_ui_widgets::QuickPick::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::QuickPick::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::QuickPick::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::QuickPick::unmounted(&mut self)
@@ -4400,6 +4424,7 @@ pub fn pert_ui_widgets::RadioGroup<T>::keyboard_event(&mut self, &mut pert_ui_ru
 pub fn pert_ui_widgets::RadioGroup<T>::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::RadioGroup<T>::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::RadioGroup<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::RadioGroup<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::RadioGroup<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::RadioGroup<T>::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::RadioGroup<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -4430,6 +4455,7 @@ pub fn pert_ui_widgets::Row::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Row::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Row::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Row::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Row::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Row::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Row::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Row::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -4489,6 +4515,7 @@ pub fn pert_ui_widgets::ScrollArea::keyboard_event(&mut self, &mut pert_ui_runti
 pub fn pert_ui_widgets::ScrollArea::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ScrollArea::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::ScrollArea::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::ScrollArea::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::ScrollArea::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::ScrollArea::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
 pub fn pert_ui_widgets::ScrollArea::reveal(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
@@ -4592,6 +4619,7 @@ pub fn pert_ui_widgets::SegmentedControl<T>::keyboard_event(&mut self, &mut pert
 pub fn pert_ui_widgets::SegmentedControl<T>::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::SegmentedControl<T>::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::SegmentedControl<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::SegmentedControl<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::SegmentedControl<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::SegmentedControl<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> core::fmt::Debug for pert_ui_widgets::SegmentedControl<T>
@@ -4689,6 +4717,7 @@ pub fn pert_ui_widgets::Show::fmt(&self, &mut core::fmt::Formatter<'_>) -> core:
 impl pert_ui_runtime::runtime::component::Component for pert_ui_widgets::Show
 pub fn pert_ui_widgets::Show::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Show::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Show::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Show::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Show::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::Show
@@ -4960,6 +4989,7 @@ pub fn pert_ui_widgets::Tabs::measure(&self, &pert_ui_runtime::layout::context::
 pub fn pert_ui_widgets::Tabs::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Tabs::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::Tabs::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Tabs::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Tabs::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Tabs::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
 pub fn pert_ui_widgets::Tabs::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::workspace::ViewState, &[pert_ui_runtime::runtime::component::ChildInfo]) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
@@ -5146,6 +5176,7 @@ pub fn pert_ui_widgets::ToastHost::child_surface(&self, &str) -> core::option::O
 pub fn pert_ui_widgets::ToastHost::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToastHost::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToastHost::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::ToastHost::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::ToastHost::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::ToastHost::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::ToastHost
@@ -5277,11 +5308,12 @@ pub fn pert_ui_widgets::Tooltip::inspect(&self) -> pert_ui_runtime::tooling::dia
 pub fn pert_ui_widgets::Tooltip::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Tooltip::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Tooltip::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Tooltip::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Tooltip::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::Tooltip
-impl core::marker::Freeze for pert_ui_widgets::Tooltip
+impl !core::marker::Freeze for pert_ui_widgets::Tooltip
 impl !core::marker::Send for pert_ui_widgets::Tooltip
 impl !core::marker::Sync for pert_ui_widgets::Tooltip
 impl core::marker::Unpin for pert_ui_widgets::Tooltip
@@ -5411,6 +5443,7 @@ pub fn pert_ui_widgets::View::command_target(&self) -> bool
 pub fn pert_ui_widgets::View::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui_widgets::View::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::View::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::View::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::View::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::View::reveal_child(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, &str) -> core::result::Result<pert_ui_runtime::runtime::reveal::ChildReveal, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::View::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -5494,6 +5527,7 @@ pub fn pert_ui_widgets::Wrap::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Wrap::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Wrap::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Wrap::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Wrap::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Wrap::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Wrap::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Wrap::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -5913,6 +5947,7 @@ pub fn pert_ui_widgets::RegionLayout::fmt(&self, &mut core::fmt::Formatter<'_>) 
 impl pert_ui_runtime::runtime::component::Component for pert_ui_widgets::RegionLayout
 pub fn pert_ui_widgets::RegionLayout::hit_test(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_widgets::RegionLayout::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::RegionLayout::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::RegionLayout::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::RegionLayout::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::RegionLayout::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -5948,6 +5983,7 @@ pub fn pert_ui_widgets::SplitPane::measure(&self, &pert_ui_runtime::layout::cont
 pub fn pert_ui_widgets::SplitPane::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::SplitPane::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::SplitPane::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::SplitPane::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::SplitPane::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::SplitPane::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
 pub fn pert_ui_widgets::SplitPane::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -7736,6 +7772,7 @@ pub fn pert_ui_widgets::Accordion::keyboard_event(&mut self, &mut pert_ui_runtim
 pub fn pert_ui_widgets::Accordion::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Accordion::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::Accordion::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Accordion::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Accordion::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Accordion::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
 pub fn pert_ui_widgets::Accordion::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::workspace::ViewState, &[pert_ui_runtime::runtime::component::ChildInfo]) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
@@ -7770,12 +7807,13 @@ pub fn pert_ui_widgets::AlertDialog::keyboard_event(&mut self, &mut pert_ui_runt
 pub fn pert_ui_widgets::AlertDialog::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::AlertDialog::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::AlertDialog::mounted(&mut self)
+pub fn pert_ui_widgets::AlertDialog::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::AlertDialog::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::AlertDialog::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::AlertDialog::unmounted(&mut self)
 pub fn pert_ui_widgets::AlertDialog::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::AlertDialog
-impl core::marker::Freeze for pert_ui_widgets::AlertDialog
+impl !core::marker::Freeze for pert_ui_widgets::AlertDialog
 impl !core::marker::Send for pert_ui_widgets::AlertDialog
 impl !core::marker::Sync for pert_ui_widgets::AlertDialog
 impl core::marker::Unpin for pert_ui_widgets::AlertDialog
@@ -7823,6 +7861,7 @@ pub fn pert_ui_widgets::Badged::arrange(&self, &mut pert_ui_runtime::layout::con
 pub fn pert_ui_widgets::Badged::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Badged::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Badged::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui_widgets::Badged::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Badged::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Badged::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Badged::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -7848,6 +7887,7 @@ pub fn pert_ui_widgets::Banner::keyboard_event(&mut self, &mut pert_ui_runtime::
 pub fn pert_ui_widgets::Banner::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Banner::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Banner::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui_widgets::Banner::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Banner::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Banner::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Banner::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -7872,6 +7912,7 @@ pub fn pert_ui_widgets::Breadcrumb::inspect(&self) -> pert_ui_runtime::tooling::
 pub fn pert_ui_widgets::Breadcrumb::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Breadcrumb::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Breadcrumb::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui_widgets::Breadcrumb::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Breadcrumb::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Breadcrumb::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::Breadcrumb
@@ -8155,6 +8196,7 @@ pub fn pert_ui_widgets::CollectionFilter::deliver_notifications(&mut self, &mut 
 pub fn pert_ui_widgets::CollectionFilter::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui_widgets::CollectionFilter::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::CollectionFilter::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::CollectionFilter::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::CollectionFilter::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::CollectionFilter::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::CollectionFilter::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -8240,6 +8282,7 @@ pub fn pert_ui_widgets::Column::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Column::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Column::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Column::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Column::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Column::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Column::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Column::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -8322,6 +8365,7 @@ pub fn pert_ui_widgets::CommandPalette::keyboard_event(&mut self, &mut pert_ui_r
 pub fn pert_ui_widgets::CommandPalette::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::CommandPalette::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::CommandPalette::mounted(&mut self)
+pub fn pert_ui_widgets::CommandPalette::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::CommandPalette::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::CommandPalette::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::CommandPalette::unmounted(&mut self)
@@ -8393,6 +8437,7 @@ pub fn pert_ui_widgets::Container::measure_limits(&self, &pert_ui_runtime::layou
 pub fn pert_ui_widgets::Container::opacity(&self) -> pert_ui_scene::layers::Opacity
 pub fn pert_ui_widgets::Container::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::Container::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui_widgets::Container::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Container::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Container::size_limits(&self) -> pert_ui_runtime::layout::constraints::SizeLimits
 pub fn pert_ui_widgets::Container::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -8422,6 +8467,7 @@ pub fn pert_ui_widgets::ContextMenu::keyboard_event(&mut self, &mut pert_ui_runt
 pub fn pert_ui_widgets::ContextMenu::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ContextMenu::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ContextMenu::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::ContextMenu::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::ContextMenu::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::ContextMenu::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::ContextMenu::unmounted(&mut self)
@@ -8568,12 +8614,13 @@ pub fn pert_ui_widgets::Dialog::keyboard_event(&mut self, &mut pert_ui_runtime::
 pub fn pert_ui_widgets::Dialog::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Dialog::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Dialog::mounted(&mut self)
+pub fn pert_ui_widgets::Dialog::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Dialog::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Dialog::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Dialog::unmounted(&mut self)
 pub fn pert_ui_widgets::Dialog::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::Dialog
-impl core::marker::Freeze for pert_ui_widgets::Dialog
+impl !core::marker::Freeze for pert_ui_widgets::Dialog
 impl !core::marker::Send for pert_ui_widgets::Dialog
 impl !core::marker::Sync for pert_ui_widgets::Dialog
 impl core::marker::Unpin for pert_ui_widgets::Dialog
@@ -8855,6 +8902,7 @@ pub fn pert_ui_widgets::Dynamic<T>::new(impl core::convert::Into<pert_ui_runtime
 impl<T: core::clone::Clone + 'static> pert_ui_runtime::runtime::component::Component for pert_ui_widgets::Dynamic<T>
 pub fn pert_ui_widgets::Dynamic<T>::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Dynamic<T>::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Dynamic<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Dynamic<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Dynamic<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> core::fmt::Debug for pert_ui_widgets::Dynamic<T>
@@ -8874,6 +8922,7 @@ pub fn pert_ui_widgets::Each<T>::within(self, impl core::ops::function::Fn(alloc
 impl<T: core::clone::Clone + 'static> pert_ui_runtime::runtime::component::Component for pert_ui_widgets::Each<T>
 pub fn pert_ui_widgets::Each<T>::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Each<T>::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Each<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Each<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Each<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> core::fmt::Debug for pert_ui_widgets::Each<T>
@@ -8993,6 +9042,7 @@ pub fn pert_ui_widgets::Field::measure(&self, &pert_ui_runtime::layout::context:
 pub fn pert_ui_widgets::Field::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Field::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::Field::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
+pub fn pert_ui_widgets::Field::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Field::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Field::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Field::unmounted(&mut self)
@@ -9101,6 +9151,7 @@ pub fn pert_ui_widgets::FileDialog::arrange(&self, &mut pert_ui_runtime::layout:
 pub fn pert_ui_widgets::FileDialog::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::context::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileDialog::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::FileDialog::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::FileDialog::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::FileDialog::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::FileDialog::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::FileDialog::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -9187,6 +9238,8 @@ pub fn pert_ui_widgets::FileDialogRequest::filters(self, impl core::iter::traits
 pub fn pert_ui_widgets::FileDialogRequest::mode(&self) -> pert_ui_widgets::FileDialogMode
 pub fn pert_ui_widgets::FileDialogRequest::name(&self) -> &str
 pub fn pert_ui_widgets::FileDialogRequest::new(pert_ui_widgets::FileDialogMode) -> Self
+pub fn pert_ui_widgets::FileDialogRequest::replace_existing(self, bool) -> Self
+pub fn pert_ui_widgets::FileDialogRequest::replaces_existing(&self) -> bool
 pub fn pert_ui_widgets::FileDialogRequest::start(&self) -> core::option::Option<&std::path::Path>
 pub fn pert_ui_widgets::FileDialogRequest::start_folder(self, impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, pert_ui_widgets::FileDialogError>
 pub fn pert_ui_widgets::FileDialogRequest::suggested_name(self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_widgets::FileDialogError>
@@ -9452,6 +9505,7 @@ pub fn pert_ui_widgets::Form::inspect(&self) -> pert_ui_runtime::tooling::diagno
 pub fn pert_ui_widgets::Form::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Form::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Form::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Form::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Form::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Form::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Form::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -9523,6 +9577,7 @@ pub fn pert_ui_widgets::Grid::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Grid::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Grid::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Grid::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Grid::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Grid::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Grid::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Grid::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -9574,6 +9629,7 @@ pub fn pert_ui_widgets::HistoryButtons<T>::clips_children(&self) -> bool
 pub fn pert_ui_widgets::HistoryButtons<T>::input_reset(&mut self)
 pub fn pert_ui_widgets::HistoryButtons<T>::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui_widgets::HistoryButtons<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::HistoryButtons<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::HistoryButtons<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::HistoryButtons<T>::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::HistoryButtons<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -9652,7 +9708,7 @@ pub fn pert_ui_widgets::HistoryNavigator<T>::update(&mut self, &mut pert_ui_runt
 impl<T> core::fmt::Debug for pert_ui_widgets::HistoryNavigator<T>
 pub fn pert_ui_widgets::HistoryNavigator<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::marker::Forget for pert_ui_widgets::HistoryNavigator<T>
-impl<T> core::marker::Freeze for pert_ui_widgets::HistoryNavigator<T>
+impl<T> !core::marker::Freeze for pert_ui_widgets::HistoryNavigator<T>
 impl<T> !core::marker::Send for pert_ui_widgets::HistoryNavigator<T>
 impl<T> !core::marker::Sync for pert_ui_widgets::HistoryNavigator<T>
 impl<T> core::marker::Unpin for pert_ui_widgets::HistoryNavigator<T>
@@ -9735,6 +9791,7 @@ pub fn pert_ui_widgets::InlineChoice<T>::keyboard_event(&mut self, &mut pert_ui_
 pub fn pert_ui_widgets::InlineChoice<T>::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::InlineChoice<T>::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::InlineChoice<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::InlineChoice<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::InlineChoice<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::InlineChoice<T>::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::InlineChoice<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -10569,7 +10626,7 @@ pub fn pert_ui_widgets::MenuItem::toggle(impl core::convert::Into<alloc::string:
 impl core::fmt::Debug for pert_ui_widgets::MenuItem
 pub fn pert_ui_widgets::MenuItem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for pert_ui_widgets::MenuItem
-impl core::marker::Freeze for pert_ui_widgets::MenuItem
+impl !core::marker::Freeze for pert_ui_widgets::MenuItem
 impl !core::marker::Send for pert_ui_widgets::MenuItem
 impl !core::marker::Sync for pert_ui_widgets::MenuItem
 impl core::marker::Unpin for pert_ui_widgets::MenuItem
@@ -10797,6 +10854,7 @@ pub fn pert_ui_widgets::Popover::inspect(&self) -> pert_ui_runtime::tooling::dia
 pub fn pert_ui_widgets::Popover::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Popover::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Popover::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Popover::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Popover::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Popover::retain_initial_children(&self) -> bool
 pub fn pert_ui_widgets::Popover::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -10881,6 +10939,7 @@ pub fn pert_ui_widgets::PropertyGrid::measure_limits(&self, &pert_ui_runtime::la
 pub fn pert_ui_widgets::PropertyGrid::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::PropertyGrid::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::PropertyGrid::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::PropertyGrid::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::PropertyGrid::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::PropertyGrid::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
 pub fn pert_ui_widgets::PropertyGrid::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -10919,6 +10978,7 @@ pub fn pert_ui_widgets::QuickPick::keyboard_event(&mut self, &mut pert_ui_runtim
 pub fn pert_ui_widgets::QuickPick::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::QuickPick::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::QuickPick::mounted(&mut self)
+pub fn pert_ui_widgets::QuickPick::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::QuickPick::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::QuickPick::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::QuickPick::unmounted(&mut self)
@@ -10975,6 +11035,7 @@ pub fn pert_ui_widgets::RadioGroup<T>::keyboard_event(&mut self, &mut pert_ui_ru
 pub fn pert_ui_widgets::RadioGroup<T>::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::RadioGroup<T>::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::RadioGroup<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::RadioGroup<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::RadioGroup<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::RadioGroup<T>::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::RadioGroup<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -11015,6 +11076,7 @@ pub fn pert_ui_widgets::RegionLayout::fmt(&self, &mut core::fmt::Formatter<'_>) 
 impl pert_ui_runtime::runtime::component::Component for pert_ui_widgets::RegionLayout
 pub fn pert_ui_widgets::RegionLayout::hit_test(&self, pert_ui_scene::primitives::Point) -> bool
 pub fn pert_ui_widgets::RegionLayout::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::RegionLayout::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::RegionLayout::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::RegionLayout::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::RegionLayout::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -11043,6 +11105,7 @@ pub fn pert_ui_widgets::Row::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Row::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Row::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Row::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Row::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Row::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Row::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Row::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
@@ -11123,6 +11186,7 @@ pub fn pert_ui_widgets::ScrollArea::keyboard_event(&mut self, &mut pert_ui_runti
 pub fn pert_ui_widgets::ScrollArea::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ScrollArea::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::ScrollArea::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::ScrollArea::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::ScrollArea::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::ScrollArea::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
 pub fn pert_ui_widgets::ScrollArea::reveal(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
@@ -11288,6 +11352,7 @@ pub fn pert_ui_widgets::SegmentedControl<T>::keyboard_event(&mut self, &mut pert
 pub fn pert_ui_widgets::SegmentedControl<T>::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::SegmentedControl<T>::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::SegmentedControl<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::SegmentedControl<T>::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::SegmentedControl<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::SegmentedControl<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> core::fmt::Debug for pert_ui_widgets::SegmentedControl<T>
@@ -11385,6 +11450,7 @@ pub fn pert_ui_widgets::Show::fmt(&self, &mut core::fmt::Formatter<'_>) -> core:
 impl pert_ui_runtime::runtime::component::Component for pert_ui_widgets::Show
 pub fn pert_ui_widgets::Show::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Show::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Show::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Show::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Show::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::Show
@@ -11512,6 +11578,7 @@ pub fn pert_ui_widgets::SplitPane::measure(&self, &pert_ui_runtime::layout::cont
 pub fn pert_ui_widgets::SplitPane::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::SplitPane::paint_foreground(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::SplitPane::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::SplitPane::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::SplitPane::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::SplitPane::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
 pub fn pert_ui_widgets::SplitPane::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -11791,6 +11858,7 @@ pub fn pert_ui_widgets::Tabs::measure(&self, &pert_ui_runtime::layout::context::
 pub fn pert_ui_widgets::Tabs::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Tabs::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::painter::DrawError>
 pub fn pert_ui_widgets::Tabs::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Tabs::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Tabs::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Tabs::restore_workspace_state(&mut self, &pert_ui_runtime::workspace::ViewState) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
 pub fn pert_ui_widgets::Tabs::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::workspace::ViewState, &[pert_ui_runtime::runtime::component::ChildInfo]) -> core::result::Result<pert_ui_runtime::runtime::component::Invalidation, pert_ui_runtime::workspace::error::RestoreRejection>
@@ -11996,6 +12064,7 @@ pub fn pert_ui_widgets::ToastHost::child_surface(&self, &str) -> core::option::O
 pub fn pert_ui_widgets::ToastHost::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToastHost::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToastHost::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::ToastHost::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::ToastHost::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::ToastHost::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::ToastHost
@@ -12312,11 +12381,12 @@ pub fn pert_ui_widgets::Tooltip::inspect(&self) -> pert_ui_runtime::tooling::dia
 pub fn pert_ui_widgets::Tooltip::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Tooltip::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Tooltip::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Tooltip::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Tooltip::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl core::marker::Forget for pert_ui_widgets::Tooltip
-impl core::marker::Freeze for pert_ui_widgets::Tooltip
+impl !core::marker::Freeze for pert_ui_widgets::Tooltip
 impl !core::marker::Send for pert_ui_widgets::Tooltip
 impl !core::marker::Sync for pert_ui_widgets::Tooltip
 impl core::marker::Unpin for pert_ui_widgets::Tooltip
@@ -12472,6 +12542,7 @@ pub fn pert_ui_widgets::View::command_target(&self) -> bool
 pub fn pert_ui_widgets::View::inspect(&self) -> pert_ui_runtime::tooling::diagnostics::ComponentDetails
 pub fn pert_ui_widgets::View::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::View::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::View::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::View::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::View::reveal_child(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, &str) -> core::result::Result<pert_ui_runtime::runtime::reveal::ChildReveal, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::View::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
@@ -12656,6 +12727,7 @@ pub fn pert_ui_widgets::Wrap::clips_children(&self) -> bool
 pub fn pert_ui_widgets::Wrap::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::context::EventContext, pert_ui_runtime::input::keyboard::KeyEvent, &pert_ui_runtime::input::keyboard::KeyboardState) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Wrap::measure(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>, pert_ui_runtime::layout::constraints::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::Wrap::measure_limits(&self, &pert_ui_runtime::layout::context::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::layout::constraints::SizeLimits, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::Wrap::presence(&self, &[pert_ui_runtime::layout::presence::Presence]) -> pert_ui_runtime::layout::presence::Presence
 pub fn pert_ui_widgets::Wrap::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
 pub fn pert_ui_widgets::Wrap::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::element::Element>
 pub fn pert_ui_widgets::Wrap::update(&mut self, &mut pert_ui_runtime::runtime::context::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>

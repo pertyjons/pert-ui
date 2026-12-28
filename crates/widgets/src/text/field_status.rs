@@ -7,7 +7,7 @@
 use crate::{
     ArrangeContext, Caption, ColorRole, Component, ComponentDetails, Constraints, DrawError,
     Element, EventContext, InputOutcome, InspectValue, Invalidation, KeyEvent, KeyboardState,
-    LayoutError, Length, MeasureContext, MetricRole, Painter, ReadSignal, Rect, RichText,
+    LayoutError, Length, MeasureContext, MetricRole, Painter, Presence, ReadSignal, Rect, RichText,
     RuntimeError, SemanticRole, Semantics, Shape, Signal, Size, SizeLimits, TextLayout, TextSource,
     TextStyle, UpdateContext, WidgetId,
     controls::progress::{DOTS as SPINNER_DOTS, STEP as SPINNER_STEP, ValueSource},
@@ -801,6 +801,15 @@ impl Field {
     }
 }
 impl Component for Field {
+    /// A hidden control takes its texts with it, however it is hidden; beside an
+    /// empty one they still show.
+    fn presence(&self, children: &[Presence]) -> Presence {
+        match children {
+            [] => Presence::Hidden,
+            [Presence::Empty] if self.contents() != (None, None) => Presence::Shown,
+            _ => Presence::combined(children),
+        }
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let mut invalidation = None;
         let label = self.label.reconcile(next.label);
@@ -936,6 +945,11 @@ impl Component for Field {
         }
         if cx.len() != 1 {
             return Err(LayoutError::InvalidChild.into());
+        }
+        if cx.measurement().presence(0)? == Presence::Hidden {
+            *self.prepared.borrow_mut() = Prepared::default();
+            self.painted.set(false);
+            return cx.place(0, Rect::from_size(Size::ZERO));
         }
         let (label, message) = self.texts(cx.measurement(), Some(size.width()))?;
         let gap = Self::gap(cx.measurement());

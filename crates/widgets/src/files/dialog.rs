@@ -40,7 +40,8 @@ pub enum FileDialogMode {
     /// entry list shows folders only.
     ChooseFolder,
     /// A path to save to: a name typed into the name field, in the folder the
-    /// dialog shows, or an existing file after the user agreed to replace it.
+    /// dialog shows, or an existing file after the user agreed to replace it;
+    /// see [`FileDialogRequest::replace_existing`].
     SaveFile,
 }
 
@@ -359,6 +360,7 @@ pub struct FileDialogRequest {
     start: Option<PathBuf>,
     name: String,
     append_extension: bool,
+    replace_existing: bool,
 }
 impl FileDialogRequest {
     /// The most characters a context key or a filter identity can have.
@@ -377,6 +379,7 @@ impl FileDialogRequest {
             start: None,
             name: String::new(),
             append_extension: true,
+            replace_existing: true,
         }
     }
     /// Names the dialog. Without it the title is the mode's text from the
@@ -476,6 +479,28 @@ impl FileDialogRequest {
         self.append_extension = append;
         self
     }
+    /// Whether [`FileDialogMode::SaveFile`] may choose an existing file, after
+    /// asking about replacing it. On by default; other modes ignore it.
+    ///
+    /// Off, for an action that never overwrites, the dialog never asks: it
+    /// says that the name is taken and stays open, whether the name was typed
+    /// or the file activated. It compares names as its listing spells them, on
+    /// Windows and macOS without regard to case, and the listing may be out of
+    /// date. A folder that treats other spellings as one name, or a file made
+    /// meanwhile, can still hold the accepted path, so create the file with
+    /// [`create_new`](std::fs::OpenOptions::create_new).
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{FileDialogMode, FileDialogRequest};
+    ///
+    /// let export = FileDialogRequest::new(FileDialogMode::SaveFile).replace_existing(false);
+    /// assert!(!export.replaces_existing());
+    /// ```
+    pub fn replace_existing(mut self, replace: bool) -> Self {
+        self.replace_existing = replace;
+        self
+    }
     /// What the request asks for.
     #[must_use]
     pub fn mode(&self) -> FileDialogMode {
@@ -515,6 +540,12 @@ impl FileDialogRequest {
     #[must_use]
     pub fn appends_extension(&self) -> bool {
         self.append_extension
+    }
+    /// Whether a save may choose an existing file; see
+    /// [`Self::replace_existing`].
+    #[must_use]
+    pub fn replaces_existing(&self) -> bool {
+        self.replace_existing
     }
 }
 
@@ -610,6 +641,8 @@ enum Refusal {
     NotAllFiles,
     InvalidName,
     AmbiguousName,
+    /// An existing file has the name, and the request replaces none.
+    NameTaken,
     /// The host could not create the folder; its message says why.
     CreateFailed(String),
 }
@@ -620,6 +653,7 @@ impl Refusal {
             Self::NotAllFiles => StringRole::FileDialogNotAllFiles,
             Self::InvalidName => StringRole::FileDialogInvalidName,
             Self::AmbiguousName => StringRole::FileDialogAmbiguousName,
+            Self::NameTaken => StringRole::FileDialogNameTaken,
             Self::CreateFailed(reason) => {
                 return strings.format(UiMessage::FileDialogCreateFailed { reason });
             }
@@ -678,6 +712,7 @@ struct Facts<'a> {
     origin: Option<&'a DirectoryEntry>,
     filter: Option<&'a FileFilter>,
     append_extension: bool,
+    replace_existing: bool,
 }
 impl Facts<'_> {
     fn decide(&self) -> Decision {
@@ -719,6 +754,8 @@ impl Facts<'_> {
         let existing = |entry: &DirectoryEntry| {
             if is_folder(entry) {
                 Decision::Navigate(entry.path().to_owned())
+            } else if is_file(entry) && !self.replace_existing {
+                Decision::Refuse(Refusal::NameTaken)
             } else if is_file(entry) {
                 Decision::Ask(entry.path().to_owned())
             } else {
@@ -982,7 +1019,9 @@ fn chosen<'a>(
 ///   [`FileDialogRequest::append_extension`] describes and looked up in the
 ///   folder's unfiltered listing. No entry: the folder joined with the name
 ///   is accepted. A file: the dialog asks before replacing it, and Replace
-///   accepts that file's own path. An unusable entry, or a name several
+///   accepts that file's own path; a request that
+///   [replaces no file](FileDialogRequest::replace_existing) refuses the name
+///   instead. An unusable entry, or a name several
 ///   entries share, is refused.
 ///
 /// The listing may be out of date, so an accepted path says what the user
@@ -2040,6 +2079,7 @@ impl FileDialogController {
             origin,
             filter: filter.as_ref(),
             append_extension: config.0.append_extension,
+            replace_existing: config.0.replace_existing,
         }
         .decide();
         match decision {
@@ -2105,7 +2145,8 @@ impl FileDialogController {
         {
             return Ok(());
         }
-        let mode = inner.config.get()?.0.mode;
+        let config = inner.config.get()?;
+        let mode = config.0.mode;
         if mode == FileDialogMode::ChooseFolder {
             return Ok(());
         }
@@ -2116,6 +2157,9 @@ impl FileDialogController {
             // The activated entry itself is the candidate, whatever the name
             // field can show of its name.
             self.name_from(entry)?;
+            if !config.0.replace_existing {
+                return inner.message.set(Some(Refusal::NameTaken));
+            }
             inner.message.set(None)?;
             return inner.question.set(Some(entry.path().to_owned()));
         }

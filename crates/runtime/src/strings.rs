@@ -36,6 +36,11 @@ pub enum StringRole {
     /// A choice field's placeholder while nothing is chosen (`Select`,
     /// `MultiSelect`).
     SelectPlaceholder,
+    /// The accessibility name of the option list a `Select` or `MultiSelect`
+    /// opens.
+    SelectOptions,
+    /// The accessibility name of the list of items in a menu.
+    MenuItems,
     /// A search field's placeholder inside a picker or chooser.
     SearchPlaceholder,
     /// The text a filtered list shows when nothing matches.
@@ -121,6 +126,8 @@ pub enum StringRole {
     DialogCancel,
     /// A toast's dismiss action when the application names none.
     ToastDismiss,
+    /// The accessibility name of the stack of toasts a `ToastHost` shows.
+    Notifications,
     /// A toolbar's overflow menu button.
     ToolbarMore,
     /// A floating window's minimize-or-restore button.
@@ -298,6 +305,9 @@ pub enum StringRole {
     FileDialogInvalidName,
     /// The file dialog's refusal of a name several entries share.
     FileDialogAmbiguousName,
+    /// The file dialog's refusal of a name an existing file has, when its
+    /// request does not allow replacing files.
+    FileDialogNameTaken,
     /// The drag preview label for a multi-item list drag: `{count}` is the
     /// number of dragged items.
     DragItemCount,
@@ -313,7 +323,7 @@ crate::tables::variant_list! {
     /// Every string role in declaration order, checked complete at compile time.
     pub(crate) const STRING_ROLES: StringRole = [
         TextCopy, TextCut, TextPaste, TextPasteBefore, TextPasteAfter, TextSelectAll, TextModified,
-        SelectPlaceholder, SearchPlaceholder, NoMatches, PickerName, PickerResults,
+        SelectPlaceholder, SelectOptions, MenuItems, SearchPlaceholder, NoMatches, PickerName, PickerResults,
         PaletteName, PalettePlaceholder, PaletteNoMatches, PaletteCommands,
         CommandDisabled, CommandUnavailable, SplitterName, HistoryName, HistoryBack,
         HistoryForward, HistoryList, HistoryListName, HistorySearch, HistoryKind,
@@ -322,7 +332,7 @@ crate::tables::variant_list! {
         FileBrowserEmptyFolder, FileBrowserNoMatches, BreadcrumbName,
         BreadcrumbOverflow, ColorPickerName, ColorName, ColorHex, ColorArea,
         ColorHue, ColorAlpha, ColorRed, ColorGreen, ColorBlue, ColorAlphaChannel,
-        ColorNoAlpha, DialogCancel, ToastDismiss, ToolbarMore, WindowMinimize,
+        ColorNoAlpha, DialogCancel, ToastDismiss, Notifications, ToolbarMore, WindowMinimize,
         WindowClose, FilterName, FileBrowserFolderFilter, ToolWindowMove, ToolWindowMoveLeft,
         ToolWindowMoveRight, ToolWindowMoveTop, ToolWindowMoveBottom,
         ToolWindowGroupTop, ToolWindowGroupBottom, ToolWindowGroupLeft,
@@ -341,7 +351,7 @@ crate::tables::variant_list! {
         FileDialogType, FileDialogPlaces, FileDialogRecent, FileDialogNewFolder,
         FileDialogFolderName, FileDialogCreate, FileDialogCreateFailed, FileDialogReplaceQuestion, FileDialogReplace, FileDialogBack,
         FileDialogUnusable, FileDialogNotAllFiles, FileDialogInvalidName,
-        FileDialogAmbiguousName, DragItemCount, FileBrowserNameColumn, FileBrowserSizeColumn,
+        FileDialogAmbiguousName, FileDialogNameTaken, DragItemCount, FileBrowserNameColumn, FileBrowserSizeColumn,
         FileBrowserModifiedColumn,
     ];
 }
@@ -390,6 +400,8 @@ const ENGLISH: [(StringRole, &str); STRING_ROLE_COUNT] = [
     (StringRole::TextSelectAll, "Select All"),
     (StringRole::TextModified, "Unsaved changes"),
     (StringRole::SelectPlaceholder, "Select…"),
+    (StringRole::SelectOptions, "Options"),
+    (StringRole::MenuItems, "Menu"),
     (StringRole::SearchPlaceholder, "Search"),
     (StringRole::NoMatches, "No matches"),
     (StringRole::PickerName, "Quick pick"),
@@ -438,6 +450,7 @@ const ENGLISH: [(StringRole, &str); STRING_ROLE_COUNT] = [
     (StringRole::ColorNoAlpha, "This color has no alpha"),
     (StringRole::DialogCancel, "Cancel"),
     (StringRole::ToastDismiss, "Dismiss"),
+    (StringRole::Notifications, "Notifications"),
     (StringRole::ToolbarMore, "More"),
     (StringRole::WindowMinimize, "Minimize or restore"),
     (StringRole::WindowClose, "Close window"),
@@ -557,6 +570,10 @@ const ENGLISH: [(StringRole, &str); STRING_ROLE_COUNT] = [
     (
         StringRole::FileDialogAmbiguousName,
         "Several entries have this name",
+    ),
+    (
+        StringRole::FileDialogNameTaken,
+        "A file with this name already exists",
     ),
     (StringRole::DragItemCount, "{count} items"),
     (StringRole::FileBrowserNameColumn, "Name"),

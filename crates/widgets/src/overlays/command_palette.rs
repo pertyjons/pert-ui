@@ -639,6 +639,10 @@ impl CommandPalette {
 /// Every hook forwards to the [`QuickPick`] the palette is built on; only
 /// inspection names the status in the palette's own terms.
 impl Component for CommandPalette {
+    /// Its own place in the layout is its content's.
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         if !self.inner.same_controller(&next.inner) {
             return None;

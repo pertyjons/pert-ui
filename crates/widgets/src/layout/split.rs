@@ -74,6 +74,14 @@ impl SplitAxis {
 /// Allocation clamps to child min/max limits without changing this preference.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SplitSizing(Sizing);
+/// Which children of a split take space; only two of them have a divider.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Shares {
+    Both,
+    /// The child that gets the whole split.
+    One(usize),
+    Neither,
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Sizing {
     Ratio(f32),
@@ -201,6 +209,13 @@ struct Drag {
 /// press is then ignored until release. [`Self::on_resize`] reports committed
 /// preferences to the application.
 ///
+/// A child whose content is hidden ([`View::visible_signal`], [`Show`]) takes no
+/// space, and neither does an empty one, such as a [`Column`] without children,
+/// that is given the extent of its content ([`SplitSizing::CONTENT_FIRST`],
+/// [`SplitSizing::CONTENT_SECOND`]). The other child then fills the split without a
+/// divider, a resize in progress is cancelled, and the preference returns with the
+/// content.
+///
 /// The divider always claims the pointer, also while locked, when the split's
 /// own element lets it through ([`Element::with_pass_through`]). A split that is
 /// marked so takes part in hit testing with its divider and its children only.
@@ -219,6 +234,11 @@ pub struct SplitPane {
     focused: bool,
     hovered: bool,
     eligible: bool,
+    /// The child the last arrangement gave the whole split, if any.
+    shares: Cell<Shares>,
+    /// A child that takes no space while empty although the other one's extent
+    /// decides the sizing: an edge of a `RegionLayout` without its own extent.
+    yielding: Option<usize>,
     geometry: Cell<Option<Geometry>>,
     drag: Option<Drag>,
     key_origin: Option<SplitSizing>,
@@ -254,6 +274,8 @@ impl SplitPane {
             focused: false,
             hovered: false,
             eligible: false,
+            shares: Cell::new(Shares::Both),
+            yielding: None,
             geometry: Cell::new(None),
             drag: None,
             key_origin: None,
@@ -271,6 +293,11 @@ impl SplitPane {
         self.sizing.set(sizing);
         self.described = sizing;
         self.report = crate::shared::geometry_report::GeometryReport::new(sizing);
+        self
+    }
+    /// The child at `index` takes no space while it is empty, whatever the sizing.
+    pub(crate) fn yielding(mut self, index: Option<usize>) -> Self {
+        self.yielding = index;
         self
     }
     /// Reports the committed preference after it changed, with what changed
@@ -421,6 +448,37 @@ impl SplitPane {
             Resolved::Second(extent)
         })
     }
+    /// Which children take space.
+    ///
+    /// A child takes none while its content is hidden, and while it is empty if
+    /// the split gives it the extent of its content. A resize in progress does
+    /// not change that rule until it commits.
+    fn shares(&self, cx: &MeasureContext<'_>) -> Result<Shares, RuntimeError> {
+        let children = (0..cx.len())
+            .map(|index| cx.presence(index))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(self.shares_of(&children))
+    }
+    fn shares_of(&self, children: &[crate::Presence]) -> Shares {
+        let follows = match self.committed().0 {
+            Sizing::ContentFirst => Some(0),
+            Sizing::ContentSecond => Some(1),
+            Sizing::Ratio(_) | Sizing::First(_) | Sizing::Second(_) => None,
+        };
+        let takes = |index: usize| match children.get(index) {
+            Some(crate::Presence::Shown) => true,
+            Some(crate::Presence::Empty) => {
+                children.len() < 2 || (follows != Some(index) && self.yielding != Some(index))
+            }
+            Some(crate::Presence::Hidden) | None => false,
+        };
+        match (takes(0), takes(1)) {
+            (true, true) => Shares::Both,
+            (true, false) => Shares::One(0),
+            (false, true) => Shares::One(1),
+            (false, false) => Shares::Neither,
+        }
+    }
     fn current(&self, geometry: Geometry) -> Resolved {
         match self.sizing.get().0 {
             Sizing::Ratio(v) => Resolved::Ratio(v),
@@ -488,6 +546,15 @@ impl SplitPane {
     }
 }
 impl Component for SplitPane {
+    /// Shown while a child takes space, which an empty one with a chosen extent
+    /// does. Without the other child, the split is only what it carries.
+    fn presence(&self, children: &[crate::Presence]) -> crate::Presence {
+        if children.len() < 2 || self.shares_of(children) == Shares::Neither {
+            crate::Presence::combined(children)
+        } else {
+            crate::Presence::Shown
+        }
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let Self {
             children: _,
@@ -499,6 +566,8 @@ impl Component for SplitPane {
             focused: _,
             hovered: _,
             eligible: _,
+            shares: _,
+            yielding,
             geometry: _,
             drag: _,
             key_origin: _,
@@ -517,6 +586,7 @@ impl Component for SplitPane {
         self.on_resize = on_resize;
         let axis_changed = self.axis != axis;
         let sizing_changed = self.described != described;
+        let yielding_changed = std::mem::replace(&mut self.yielding, yielding) != yielding;
         // A bound permission is read at the next update, which cancels there.
         let permission_changed = !self.permission.same_as(&permission);
         let locked = permission.fixed() == Some(false);
@@ -535,7 +605,7 @@ impl Component for SplitPane {
             }
             self.permission = permission;
         }
-        if axis_changed || sizing_changed || (permission_changed && locked) {
+        if axis_changed || sizing_changed || yielding_changed || (permission_changed && locked) {
             Some(Invalidation::Layout)
         } else if permission_changed {
             Some(Invalidation::Paint)
@@ -651,7 +721,8 @@ impl Component for SplitPane {
             .text(crate::StringRole::SplitterName)
             .clone_into(&mut self.name);
         self.enabled = self.permission.read(cx)?;
-        self.eligible = cx.children().iter().filter(|child| child.visible()).count() == 2;
+        self.eligible = self.shares.get() == Shares::Both
+            && cx.children().iter().filter(|child| child.visible()).count() == 2;
         if !self.enabled || !self.eligible {
             self.cancel();
             cx.cancel_input();
@@ -664,11 +735,10 @@ impl Component for SplitPane {
         if cx.len() > 2 {
             return Err(LayoutError::InvalidChild.into());
         }
-        if cx.is_empty() {
-            return Ok(SizeLimits::default());
-        }
-        if cx.len() == 1 {
-            return cx.limits(0);
+        match self.shares(cx)? {
+            Shares::Both => {}
+            Shares::One(index) => return cx.limits(index),
+            Shares::Neither => return Ok(SizeLimits::default()),
         }
         let a = cx.limits(0)?;
         let b = cx.limits(1)?;
@@ -699,14 +769,15 @@ impl Component for SplitPane {
         if cx.len() > 2 {
             return Err(LayoutError::InvalidChild.into());
         }
-        if cx.is_empty() {
-            return Ok(Size::ZERO);
-        }
-        if cx.len() == 1 {
-            return cx.measure(
-                0,
-                available.with_stretched_width(available.width().is_some()),
-            );
+        match self.shares(cx)? {
+            Shares::Both => {}
+            Shares::One(index) => {
+                return cx.measure(
+                    index,
+                    available.with_stretched_width(available.width().is_some()),
+                );
+            }
+            Shares::Neither => return Ok(Size::ZERO),
         }
         let along = self.axis.available(available);
         let limits = [cx.limits(0)?, cx.limits(1)?];
@@ -735,10 +806,21 @@ impl Component for SplitPane {
         if cx.len() > 2 {
             return Err(LayoutError::InvalidChild.into());
         }
-        if cx.len() != 2 {
+        let shares = self.shares(cx.measurement())?;
+        if self.shares.replace(shares) != shares {
+            // A resize in progress ends with its divider.
+            cx.request_update();
+        }
+        if shares != Shares::Both {
             self.geometry.set(None);
-            if cx.len() == 1 {
-                cx.place(0, Rect::from_size(size))?;
+            for index in 0..cx.len() {
+                if shares == Shares::One(index) {
+                    cx.place(index, Rect::from_size(size))?;
+                } else {
+                    // Clipped away, whatever minimum the child insists on.
+                    let nothing = Rect::from_size(Size::ZERO);
+                    cx.place_clipped(index, nothing, nothing)?;
+                }
             }
             return Ok(());
         }
@@ -953,12 +1035,13 @@ impl Component for SplitPane {
                 .properties
                 .insert("extent".into(), InspectValue::Number(extent));
         }
-        details.semantics = Some(
+        // Only two children that take space have a divider between them.
+        details.semantics = (self.shares.get() == Shares::Both).then(|| {
             Semantics::new(SemanticRole::Splitter)
                 .name(self.name.clone())
                 .disabled(!self.enabled)
-                .enabled_actions([SemanticAction::Resize]),
-        );
+                .enabled_actions([SemanticAction::Resize])
+        });
         details
     }
 }

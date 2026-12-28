@@ -62,6 +62,12 @@ without instruction.
   button fill, which under the pointer is `ButtonHover`: 3.2:1 in the built-in dark
   palette, below 4.5:1 for text. Use the button's own foreground for the prefix
   while hovered, or change the fills, and add the pair to `assert_readable`.
+- [ ] 2026-12-28 `crates/widgets/src/shared/caption.rs` `fit_line`, and the
+  `measure` of `Button`, `OptionList` and the other controls with a caption —
+  Error handling: a caption is measured whole before it is shortened, so one
+  wider than the raster limit fails the flush with `TextLimit::RasterSide`
+  although its shortened form fits: 2000 letters "W" in a `Button` in a 120-pixel
+  `Wrap`. Measure plain captions with `fitted_text` at the offered width first.
 
 ## Needs another platform
 

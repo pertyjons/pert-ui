@@ -978,6 +978,13 @@ impl Tabs {
 }
 
 impl Component for Tabs {
+    fn presence(&self, _: &[Presence]) -> Presence {
+        if self.order.is_empty() {
+            Presence::Empty
+        } else {
+            Presence::Shown
+        }
+    }
     fn check_description(&self) -> Result<(), RuntimeError> {
         // The children were taken when the element was built; the
         // constructor checked them and kept their keys.

@@ -12,6 +12,8 @@ pub(crate) struct Caption {
     text: String,
     pub(crate) leading: Option<IconSource>,
     pub(crate) trailing: Option<IconSource>,
+    /// What the last [`Self::fit`] shows when it shortened the text.
+    shown: std::cell::RefCell<Option<String>>,
 }
 
 impl Caption {
@@ -24,6 +26,7 @@ impl Caption {
             source,
             leading: None,
             trailing: None,
+            shown: std::cell::RefCell::default(),
         }
     }
     pub(crate) fn source(&self) -> &TextSource {
@@ -48,6 +51,34 @@ impl Caption {
             self.leading.as_ref(),
             self.trailing.as_ref(),
         )
+    }
+    /// The caption with its icon slots, prepared by [`fit_line`]; what it
+    /// shows is kept for [`Self::report_fit`].
+    pub(crate) fn fit(
+        &self,
+        cx: &MeasureContext<'_>,
+        width: f32,
+        format: impl Into<TextFormat>,
+    ) -> Result<TextLayout, RuntimeError> {
+        let (layout, shown) = fit_line(
+            cx,
+            &self.content,
+            self.leading.as_ref(),
+            self.trailing.as_ref(),
+            width,
+            format,
+        )?;
+        self.shown.replace(shown);
+        Ok(layout)
+    }
+    /// Whether the last [`Self::fit`] shortened the text.
+    pub(crate) fn is_shortened(&self) -> bool {
+        self.shown.borrow().is_some()
+    }
+    /// Reports to inspection whether the last [`Self::fit`] shortened the
+    /// text, and what it shows then, under the names a `Label` uses.
+    pub(crate) fn report_fit(&self, details: &mut ComponentDetails) {
+        report_fit(self.shown.borrow().as_deref(), details);
     }
     /// Replaces the source, keeping the read text for the same binding.
     /// Icon slots are left alone. Returns whether the shown content changed.
@@ -106,6 +137,8 @@ impl Caption {
         }
         self.text = content.plain_text();
         self.content = content;
+        // It described the earlier text; the next arrangement fits this one.
+        self.shown.replace(None);
         true
     }
 }
@@ -127,6 +160,114 @@ pub(crate) fn adorned_content<'a>(
         result = result.trailing_icon(icon.clone());
     }
     std::borrow::Cow::Owned(result)
+}
+
+/// The natural `width` of a control that shortens its caption, within the
+/// offered space: where a parent gives children their measured size, as a
+/// [`Wrap`] does, a long caption then ends in an ellipsis instead of leaving the
+/// parent.
+pub(crate) fn offered_width(width: f32, available: Constraints) -> f32 {
+    available
+        .width()
+        .map_or(width, |offered| width.min(offered))
+}
+/// Reports a shortened text to inspection under the names a `Label` uses.
+pub(crate) fn report_fit(shown: Option<&str>, details: &mut ComponentDetails) {
+    details
+        .properties
+        .insert("truncated".into(), InspectValue::Bool(shown.is_some()));
+    if let Some(shown) = shown {
+        details
+            .properties
+            .insert("shown".into(), InspectValue::Text(shown.to_owned()));
+    }
+}
+
+/// Reports the shortened ones among a control's several texts, such as its
+/// options: whether there are any, and what each of them shows.
+pub(crate) fn report_fits(shown: &[String], details: &mut ComponentDetails) {
+    details
+        .properties
+        .insert("truncated".into(), InspectValue::Bool(!shown.is_empty()));
+    if !shown.is_empty() {
+        let shown = shown.iter().cloned().map(InspectValue::Text).collect();
+        details
+            .properties
+            .insert("shown".into(), InspectValue::List(shown));
+    }
+}
+
+/// A control's caption with its icon slots, prepared on its own lines and
+/// shortened with an ellipsis when it is one plain line wider than `width`.
+///
+/// Content that fits is prepared as it was measured, so a control at its
+/// preferred size shows the measured layout. Styled spans, inline icons other
+/// than one leading icon, and text of several lines keep their layout, for the
+/// control to clip at its edge ([`TextOverflow`]).
+///
+/// Returns the layout and `Some(shown)` when the text was shortened.
+pub(crate) fn fit_line(
+    cx: &MeasureContext<'_>,
+    content: &RichText,
+    leading: Option<&IconSource>,
+    trailing: Option<&IconSource>,
+    width: f32,
+    format: impl Into<TextFormat>,
+) -> Result<(TextLayout, Option<String>), RuntimeError> {
+    let format = format.into();
+    let whole = cx.rich_text(&adorned_content(content, leading, trailing), None, format)?;
+    // An allocation computed from the measured width can be a rounding error
+    // or less than half a physical pixel narrower than the text.
+    let tolerance = (0.5 / cx.raster_scale()) as f32;
+    if whole.size().width() <= width + tolerance {
+        return Ok((whole, None));
+    }
+    // Content built with its own leading icon, such as an option's, is fitted
+    // like a caption with an icon slot.
+    let (leading, plain) = match content.leading_icon_plain() {
+        Some((icon, plain)) if leading.is_none() => (Some(icon), Some(plain)),
+        _ => (leading, content.as_plain()),
+    };
+    match plain {
+        Some(plain)
+            if !plain.trim().is_empty() && !plain.contains(crate::shared::support::HARD_BREAKS) =>
+        {
+            fit_adorned_plain(
+                cx,
+                plain,
+                leading,
+                trailing,
+                width,
+                format,
+                TextOverflow::Ellipsis,
+            )
+        }
+        _ => Ok((whole, None)),
+    }
+}
+
+/// [`fit_line`] while painting, for content without icon slots whose width
+/// is known only then, such as a placeholder inside its field.
+pub(crate) fn fit_painted_line(
+    p: &Painter,
+    content: &RichText,
+    width: f32,
+    format: impl Into<TextFormat>,
+) -> Result<TextLayout, DrawError> {
+    let format = format.into();
+    let whole = p.rich_text(content, None, format)?;
+    let tolerance = (0.5 / p.pixel_scale()) as f32;
+    match content.as_plain() {
+        Some(plain)
+            if whole.size().width() > width + tolerance
+                && !plain.trim().is_empty()
+                && !plain.contains(crate::shared::support::HARD_BREAKS) =>
+        {
+            Ok(p.fitted_text(plain, width, format, TextOverflow::Ellipsis)?
+                .into_layout())
+        }
+        _ => Ok(whole),
+    }
 }
 
 /// Fits plain text with optional leading and trailing icon slots into `width`

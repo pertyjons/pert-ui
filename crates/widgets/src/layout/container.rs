@@ -46,6 +46,9 @@ pub struct Container {
     preferred: Option<Size>,
     limits: crate::SizeLimits,
     cursor: Option<crate::CursorIcon>,
+    /// Whether the container only frames its content, as a region does, and so
+    /// takes no place while that shows nothing.
+    frames_content: bool,
 }
 description_debug!(Container);
 impl Container {
@@ -450,6 +453,12 @@ impl Container {
         self.preferred = Some(size);
         self
     }
+    /// Leaves the container out of its parent's layout while its content has
+    /// nothing to show.
+    pub(crate) fn framing_content(mut self) -> Self {
+        self.frames_content = true;
+        self
+    }
     /// Applies already validated hard limits without a second fallible conversion.
     /// Explicit maximums cap propagated child minimums and padding; overflowing
     /// child content is clipped to this container.
@@ -530,6 +539,13 @@ impl Component for Container {
     }
     fn size_limits(&self) -> crate::SizeLimits {
         self.limits
+    }
+    fn presence(&self, children: &[crate::Presence]) -> crate::Presence {
+        if self.frames_content {
+            crate::Presence::combined(children)
+        } else {
+            crate::Presence::Shown
+        }
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<crate::SizeLimits, RuntimeError> {
         let child = if cx.is_empty() {

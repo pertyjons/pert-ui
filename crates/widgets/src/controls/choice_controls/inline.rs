@@ -113,6 +113,9 @@ impl InlineChoice<ChoiceId> {
     }
 }
 impl<T: Clone + Eq + 'static> Component for InlineChoice<T> {
+    fn presence(&self, children: &[crate::Presence]) -> crate::Presence {
+        self.0.presence(children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         self.0.reconcile(next.0)
     }
