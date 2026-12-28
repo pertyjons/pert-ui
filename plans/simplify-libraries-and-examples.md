@@ -62,7 +62,7 @@ a standalone application.
 | Step | Under `examples/` | What to check | State |
 |---|---|---|---|
 | 13. Documents and diagrams | `text-editor`, `diagram-editor` | Trace dirty state, background file operations and errors. Check close confirmation in the text editor and undo, export and both property modes in the diagram editor. | done |
-| 14. Direct manipulation | `interval-editor`, `tone-curve` | Compare model and screen coordinates, rounding, snapping, drag previews and cancellation. Preserve linked views and point ordering. | open |
+| 14. Direct manipulation | `interval-editor`, `tone-curve` | Compare model and screen coordinates, rounding, snapping, drag previews and cancellation. Preserve linked views and point ordering. | done |
 | 15. Live controls | `live-mixer` | Follow edits, retries, undo and shutdown across the producer boundary. Keep lossy meter readings separate from committed changes and saved layout. | open |
 | 16. Collections | `log-explorer`, `inventory` | Trace row identity through sorting, filtering and updates. Check bounded mounting, worker delivery, validation and undo where applicable. | open |
 | 17. Plots | `plot-records` | Follow selection and edits across table, list and plot. Compare navigation, transforms and drawing in default, linked, frequency and dense modes. | open |
@@ -116,3 +116,5 @@ Mark the row done when reviewed and account for any files left unchanged.
 **12.** Replaced the frame flag and timer pair with Wake, and shared the retry path for refused animation frames. Both reviewers called out the borrow comment. Clarified it and applied the scoped borrow to both schedulers as agy suggested. Both rechecked without findings. Wasm Clippy and Chrome and Firefox CPU Canvas 2D sessions passed, with headless Firefox composition and focus skips. No WebGPU execution claimed.
 
 **13.** Kept document revision, close and worker handling separate from Unicode search and completion. Diagram undo and redo move the label with the document and release the history borrow before installation. Both reviews found no regressions. Formatting, Clippy, package tests and headless sessions passed, including original UTF-8 byte positions and both diagram property modes.
+
+**14.** The same point replacement now drives painting and release. Preserved interval geometry, grid stepping with snapping off and independent navigation. Formatting, Clippy, tests and both headless sessions passed, including cancellation and ordered points. Both reviewers found no behavior issues. Kept the generated facade listings separate as agy advised.
