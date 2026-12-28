@@ -207,7 +207,9 @@ component is covered once a gallery page shows it.
 On 2026-12-29, `native_cpu_gpu_parity` passed on Fedora 45 Workstation,
 kernel 7.3.11-300.fc45.x86_64, GNOME Wayland, Intel UHD Graphics 770
 (ADL-S GT1), Vulkan, Mesa 26.3.2. The largest channel difference on the
-shape and stroke edge fixtures was one.
+shape and stroke edge fixtures was one. Shared targets and sub-viewports
+passed on wgpu 31. External texture lifecycle and CPU parity passed on
+wgpu 30 and 31.
 
 The target matrix is Fedora 44 with GNOME or KDE, Ubuntu 26.04 LTS with GNOME
 or KDE, Windows 11 25H2 with DirectX 12, and macOS Tahoe 26 with Metal. Linux
