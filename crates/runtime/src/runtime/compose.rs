@@ -145,6 +145,13 @@ impl Runtime {
             self.shared
                 .profiler
                 .span(crate::ProfileOperation::Paint, Some(serial), &entry.key);
+        let raster_viewport = match viewport.with_scale(entry.node.raster_scale()) {
+            Ok(viewport) => viewport,
+            Err(error) => {
+                self.note_failure(serial, crate::FailurePhase::Paint);
+                return Err(error.into());
+            }
+        };
         let mut painter = crate::Painter {
             text: self.text.clone(),
             text_drawn: Cell::new(false),
@@ -162,10 +169,7 @@ impl Runtime {
             in_foreground: false,
             view_scale: entry.node.prepared_scale.get(),
             window_scale: viewport.scale(),
-            list: crate::DisplayList::new(
-                viewport.with_scale(entry.node.raster_scale()),
-                crate::Color::BACKGROUND,
-            ),
+            list: crate::DisplayList::new(raster_viewport, crate::Color::BACKGROUND),
         };
         let painted = entry.component.paint(&mut painter).and_then(|()| {
             let foreground = painter.list.len();

@@ -895,7 +895,7 @@ mod rendered {
                 let mut ui = crate::support::noto_runtime();
                 ui.set_viewport(
                     Viewport::new(200.0, 200.0, 1.0)?
-                        .with_physical(Some(pert_ui::PhysicalExtent::new(width, 200))),
+                        .with_physical(Some(pert_ui::PhysicalExtent::new(width, 200)))?,
                 )?;
                 let zoom = ZoomController::new(&ui);
                 let canvas = Canvas(

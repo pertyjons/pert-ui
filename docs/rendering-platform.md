@@ -9,7 +9,11 @@ boundaries. [Architecture](architecture.md) explains package ownership;
 Component layout and `Painter` geometry use logical pixels. A `Viewport`
 connects logical size and physical scale; UI zoom and monitor DPI scale text,
 icons, spacing and hit regions together. Explicit transforms map content while
-input and clipping follow the same spaces. Fractional scale may place boundaries
+input and clipping follow the same spaces. Changing a viewport's raster
+scale requires a finite positive value.
+An explicit physical extent must be zero on exactly the same axes as the
+logical size. Both `Viewport::with_scale` and `Viewport::with_physical` return
+a geometry error on invalid input. Fractional scale may place boundaries
 between device pixels. The renderer preserves ordered clipping and alpha
 composition rather than silently rounding application coordinates.
 Positive `Painter::stroke_shape` outlines have a minimum rendered width of one

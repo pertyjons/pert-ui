@@ -1,6 +1,6 @@
 //! The logical viewport and the physical extent it is presented at.
 
-use crate::Rect;
+use crate::{GeometryError, Size};
 
 /// Logical window extent and physical pixels per logical pixel.
 ///
@@ -60,7 +60,7 @@ impl Default for Viewport {
 /// operating system reports it.
 ///
 /// This is the size a presentation surface is configured with. It is not drawing
-/// geometry: every [`Rect`], [`Point`](crate::Point) and [`Size`](crate::Size)
+/// geometry: every [`Rect`](crate::Rect), [`Point`](crate::Point) and [`Size`]
 /// stays in logical pixels. Every pair of values is valid; a zero width or height
 /// is what a minimized or zero-sized window reports, and suspends presentation.
 ///
@@ -105,26 +105,20 @@ impl Viewport {
     /// instead, so the extent its surface needs stays available.
     ///
     /// # Errors
-    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) for a
+    /// [`GeometryError::NonFinite`] for a
     /// non-finite dimension or scale,
-    /// [`GeometryError::Negative`](crate::GeometryError::Negative) for a negative
+    /// [`GeometryError::Negative`] for a negative
     /// dimension and
-    /// [`GeometryError::NonPositiveScale`](crate::GeometryError::NonPositiveScale)
+    /// [`GeometryError::NonPositiveScale`]
     /// for a zero or negative scale.
-    pub fn new(width: f32, height: f32, scale: f64) -> Result<Self, crate::GeometryError> {
-        Rect::new(0.0, 0.0, width, height)?;
-        if !scale.is_finite() {
-            return Err(crate::GeometryError::NonFinite);
-        }
-        if scale <= 0.0 {
-            return Err(crate::GeometryError::NonPositiveScale);
-        }
-        Ok(Self {
+    pub fn new(width: f32, height: f32, scale: f64) -> Result<Self, GeometryError> {
+        Size::new(width, height)?;
+        Self {
             width,
             height,
-            scale,
-            physical: None,
-        })
+            ..Self::default()
+        }
+        .with_scale(scale)
     }
     /// Creates the native viewport of a window from the operating system's
     /// physical extent and scale factor, and retains that extent.
@@ -144,21 +138,16 @@ impl Viewport {
     ///
     /// # Errors
     /// Rejects a non-finite or nonpositive scale, as [`Self::new`] does, and
-    /// [`GeometryError::Empty`](crate::GeometryError::Empty) when a nonzero
+    /// [`GeometryError::Empty`] when a nonzero
     /// physical dimension underflows to zero logical pixels at an extreme
     /// scale.
-    pub fn from_physical(extent: PhysicalExtent, scale: f64) -> Result<Self, crate::GeometryError> {
+    pub fn from_physical(extent: PhysicalExtent, scale: f64) -> Result<Self, GeometryError> {
         let logical = Self::new(
             (f64::from(extent.width()) / scale) as f32,
             (f64::from(extent.height()) / scale) as f32,
             scale,
         )?;
-        if (extent.width() > 0 && logical.width == 0.0)
-            || (extent.height() > 0 && logical.height == 0.0)
-        {
-            return Err(crate::GeometryError::Empty);
-        }
-        Ok(logical.with_physical(Some(extent)))
+        logical.with_physical(Some(extent))
     }
     /// Maximum raster density cap applied when magnifying a view above 1×.
     pub const MAX_VIEW_RASTER_SCALE: f64 = 8.0;
@@ -176,12 +165,8 @@ impl Viewport {
         }
     }
 
-    // Zoom derives an effective viewport with a new logical size and scale for the
-    // same window, so the extent is copied across rather than recomputed.
-    // A component under a view transform records against the window's extent at
-    // its own effective scale.
-    /// The physical size of a rendered frame of this viewport: the extent the
-    /// host supplied through [`Viewport::from_physical`], or otherwise the
+    /// The physical frame size is the explicit [`Self::physical`] extent when
+    /// present. Otherwise the renderer and capture use the
     /// logical size times the scale, rounded to the nearest pixel. Every
     /// renderer and capture uses this one rule, so a frame and the regions
     /// cropped from it agree.
@@ -204,26 +189,54 @@ impl Viewport {
         })
     }
     /// Returns a copy of this viewport using `scale` for rasterization while
-    /// preserving its logical size and physical extent.
-    #[must_use]
-    pub const fn with_scale(mut self, scale: f64) -> Self {
-        self.scale = scale;
-        self
-    }
-    /// Attaches an explicit host-supplied physical extent to this viewport.
-    #[must_use]
-    pub const fn with_physical(mut self, physical: Option<PhysicalExtent>) -> Self {
-        self.physical = physical;
-        self
-    }
-    /// The operating system's physical extent, when the host supplied one through
-    /// [`Viewport::from_physical`]; `None` for a viewport built from a logical size.
+    /// preserving its logical size and any explicit physical extent.
     ///
-    /// [`UiZoom`](crate::UiZoom) leaves it unchanged, so the effective viewport
-    /// read from `Runtime::viewport` or
-    /// [`DisplayList::viewport`](crate::DisplayList::viewport) reports exactly the extent the host passed in. It
-    /// is absent rather than reconstructed from `width * scale`, because that
-    /// product can miss the integer extent by a fraction of a pixel.
+    /// # Errors
+    /// Returns [`GeometryError::NonFinite`] for a non-finite scale and
+    /// [`GeometryError::NonPositiveScale`] for a zero or negative scale.
+    pub const fn with_scale(mut self, scale: f64) -> Result<Self, GeometryError> {
+        if !scale.is_finite() {
+            return Err(GeometryError::NonFinite);
+        }
+        if scale <= 0.0 {
+            return Err(GeometryError::NonPositiveScale);
+        }
+        self.scale = scale;
+        Ok(self)
+    }
+    /// Attaches a host-supplied physical extent or clears it with `None`.
+    /// A positive dimension can differ from the rounded logical size times
+    /// scale, for example when rendering at a different density.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// use pert_ui::{PhysicalExtent, Viewport};
+    /// let size = PhysicalExtent::new(1200, 800);
+    /// let native = Viewport::from_physical(size, 2.0)?;
+    /// let preview = native.with_scale(1.0)?.with_physical(None)?;
+    /// assert_eq!(preview.frame_extent(), PhysicalExtent::new(600, 400));
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`GeometryError::Empty`] if either axis is zero in only one
+    /// of the physical and logical sizes.
+    pub const fn with_physical(
+        mut self,
+        physical: Option<PhysicalExtent>,
+    ) -> Result<Self, GeometryError> {
+        if let Some(extent) = physical
+            && ((extent.width() == 0) != (self.width == 0.0)
+                || (extent.height() == 0) != (self.height == 0.0))
+        {
+            return Err(GeometryError::Empty);
+        }
+        self.physical = physical;
+        Ok(self)
+    }
+    /// The explicit extent from [`Self::from_physical`] or [`Self::with_physical`],
+    /// or `None` if absent or cleared. [`UiZoom`](crate::UiZoom) preserves it.
+    /// Use [`Self::frame_extent`] when a logical viewport needs a pixel size.
     #[must_use]
     pub const fn physical(self) -> Option<PhysicalExtent> {
         self.physical
@@ -252,9 +265,9 @@ impl Viewport {
     /// 100%, because zoom multiplies the scale.
     ///
     /// # Errors
-    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) for
+    /// [`GeometryError::NonFinite`] for
     /// non-finite input.
-    pub fn to_logical(self, x: f64, y: f64) -> Result<crate::Point, crate::GeometryError> {
+    pub fn to_logical(self, x: f64, y: f64) -> Result<crate::Point, GeometryError> {
         crate::Point::new((x / self.scale) as f32, (y / self.scale) as f32)
     }
 }
@@ -292,18 +305,12 @@ mod serde_impls {
             let repr = Repr::deserialize(deserializer)?;
             let viewport =
                 Self::new(repr.width, repr.height, repr.scale).map_err(D::Error::custom)?;
-            // A physical extent comes from dividing itself by the scale, and zoom
-            // keeps it, so an axis is zero physically exactly when it is zero
-            // logically. Anything else was not produced by this library.
-            if let Some(extent) = repr.physical
-                && ((extent.width() == 0) != (repr.width == 0.0)
-                    || (extent.height() == 0) != (repr.height == 0.0))
-            {
-                return Err(D::Error::custom(
-                    "physical extent disagrees with the logical size",
-                ));
-            }
-            Ok(viewport.with_physical(repr.physical))
+            viewport
+                .with_physical(repr.physical)
+                .map_err(|_| D::Error::custom("physical extent disagrees with the logical size"))
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

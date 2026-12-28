@@ -349,14 +349,10 @@ impl Rect {
     /// non-finite data and [`GeometryError::Negative`](crate::GeometryError::Negative)
     /// for a negative size.
     pub fn new(x: f32, y: f32, width: f32, height: f32) -> Result<Self, crate::GeometryError> {
-        let values = [x, y, width, height];
-        if !values.iter().all(|v| v.is_finite()) {
-            return Err(crate::GeometryError::NonFinite);
-        }
-        if width < 0.0 || height < 0.0 {
-            return Err(crate::GeometryError::Negative);
-        }
-        Ok(Self(values))
+        Ok(Self::from_origin_size(
+            Point::new(x, y)?,
+            Size::new(width, height)?,
+        ))
     }
     /// The rectangle a validated size occupies at its own origin.
     ///

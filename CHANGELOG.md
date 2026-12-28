@@ -8,6 +8,11 @@ on crates.io.
 
 ## Unreleased
 
+- **Breaking** `Viewport::with_scale` and `Viewport::with_physical` now return
+  `Result<Self, GeometryError>`. Use `viewport.with_scale(scale)?` and
+  `viewport.with_physical(extent)?` to propagate invalid scales and mismatched
+  zero dimensions.
+
 - `Row`, `Column` and `Wrap` gain `child` and `extend_children` for appending
   children in order before keying the container.
 - `ParameterSnapshot::preview_or_base` borrows the editor value independently

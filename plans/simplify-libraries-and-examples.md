@@ -37,7 +37,7 @@ The questions guide the review. They do not assume a defect.
 | 1. Core values | `core` — `choice`, `normalized`, `parameter_id`, `parameter`, `family`, `erased` | Do typed and erased values enforce the same identity, range and mapping rules? | done |
 | 2. Edits | `core` — `edit`, snapshots and outcomes | Trace begin, preview, commit, cancellation and conflicts. Keep stale tokens distinct from current edits and preserve terminal outcomes. | done |
 | 3. Live data | `core` — `live`, including item, series, sync and wake | Trace ownership through publish, overflow, drain, removal and shutdown. Preserve bounded producer work, gaps, wake ordering and reclamation. | done |
-| 4. Geometry and paint | `scene` — `primitives`, `transform`, `viewport`, `color`, `gradient`, `shapes`, `path` | Compare validation, clipping, projection and rounding across fills, strokes and shadows. Check fractional scales and empty bounds. | open |
+| 4. Geometry and paint | `scene` — `primitives`, `transform`, `viewport`, `color`, `gradient`, `shapes`, `path` | Compare validation, clipping, projection and rounding across fills, strokes and shadows. Check fractional scales and empty bounds. | done |
 | 5. Scene and frame | `scene` — `display_list`, `vector_scene`, `layers`, `resources`, `render_limits`, `error`, `frame` and PNG | Trace resource identity, nesting, limits and failure order. Check that capture preserves target, crop, scale and frame identity. | open |
 | 6. CPU rendering | `cpu` — renderer, preparation, frame, runs, sampling, gradients, blend, sRGB and cost examples | Compare pixel and span paths, mask coverage and compositing. Test refusal before cache mutation and compare rendered frames. | open |
 | 7. GPU preparation and drawing | `wgpu` — backend geometry, shapes, strokes, gradients, shadows, layers, pipelines and `shaders/` | Compare batch selection, pipeline state and shader inputs. Check clipping, masks and blending against the same CPU scenes. | open |
@@ -96,3 +96,5 @@ Mark the row done when reviewed and account for any files left unchanged.
 **2.** Cancellation and both rejection paths share one transition. Both reviewers suggested using the same receipt lookup on commit. Tested stale replies during a newer edit and active delivery failure. Core Clippy and tests with serde passed.
 
 **3.** All assigned sequences become visible at one release store. A test combines invalid and overflowed samples in a single gap. Both reviewers checked the ordering and found no regression. Core Clippy, tests and loom passed.
+
+**4.** Viewport updates now enforce the constructor and serde invariants. Both reviewers found ambiguous extent docs. Clarified both attachment paths, recorded paint failures and documented the breaking migration. Scene tests with serde, Clippy, rustdoc, consistency and doc hygiene passed. Reviewed both scene API listings.
