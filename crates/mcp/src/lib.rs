@@ -14,7 +14,8 @@
 //! In a windowed application, attach in the initializer of
 //! [`App`](https://docs.rs/pert-ui/latest/pert_ui/struct.App.html) and return
 //! the host as application state. Without windows, [`run_headless`] is the
-//! event loop.
+//! event loop. Its clock and the size of its interface can be controlled with
+//! tools, so that what depends on time looks the same each time.
 //!
 //! # A transport of your own
 //!

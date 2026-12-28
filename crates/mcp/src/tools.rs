@@ -3,16 +3,19 @@
 mod arguments;
 mod capture;
 mod check;
+mod clock;
 mod diff;
 mod hit_test;
 mod info;
 mod input;
 mod inspect;
+mod resize;
 mod values;
 mod wait;
 
 use crate::{
-    ToolDescription, ToolError, ToolGrants, ToolOutput, call::Slot, session::SessionShared,
+    HostKind, ToolDescription, ToolError, ToolGrants, ToolOutput, call::Slot,
+    session::SessionShared,
 };
 use arguments::Arguments;
 pub(crate) use check::Checked;
@@ -60,9 +63,11 @@ pub(crate) enum Tool {
     HitTest,
     Wait,
     Input,
+    Clock,
+    Resize,
 }
 
-const TOOLS: [Tool; 8] = [
+const TOOLS: [Tool; 10] = [
     Tool::Info,
     Tool::Inspect,
     Tool::Diff,
@@ -71,13 +76,16 @@ const TOOLS: [Tool; 8] = [
     Tool::HitTest,
     Tool::Wait,
     Tool::Input,
+    Tool::Clock,
+    Tool::Resize,
 ];
 
-/// The tools that a session with `grants` may use.
-pub(crate) fn granted(grants: ToolGrants) -> impl Iterator<Item = Tool> {
-    TOOLS
-        .into_iter()
-        .filter(move |tool| grants.includes(tool.grant()))
+/// The tools that a session with `grants` may use in an application of `kind`.
+pub(crate) fn granted(grants: ToolGrants, kind: HostKind) -> impl Iterator<Item = Tool> {
+    TOOLS.into_iter().filter(move |tool| {
+        let present = kind == HostKind::Headless || !matches!(tool, Tool::Clock | Tool::Resize);
+        present && grants.includes(tool.grant())
+    })
 }
 
 impl Tool {
@@ -91,6 +99,8 @@ impl Tool {
             Self::HitTest => "ui_hit_test",
             Self::Wait => "ui_wait",
             Self::Input => "ui_input",
+            Self::Clock => "ui_clock",
+            Self::Resize => "ui_resize",
         }
     }
 
@@ -100,7 +110,7 @@ impl Tool {
                 ToolGrants::new()
             }
             Self::Capture => ToolGrants::new().images(true),
-            Self::Input => ToolGrants::new().input(true),
+            Self::Input | Self::Clock | Self::Resize => ToolGrants::new().input(true),
         }
     }
 
@@ -114,12 +124,14 @@ impl Tool {
             Self::HitTest => (hit_test::DESCRIPTION, hit_test::schema()),
             Self::Wait => (wait::DESCRIPTION, wait::schema()),
             Self::Input => (input::DESCRIPTION, input::schema()),
+            Self::Clock => (clock::DESCRIPTION, clock::schema()),
+            Self::Resize => (resize::DESCRIPTION, resize::schema()),
         };
         ToolDescription {
             name: self.name(),
             description,
             input_schema,
-            read_only: self != Self::Input,
+            read_only: !matches!(self, Self::Input | Self::Clock | Self::Resize),
         }
     }
 
@@ -142,6 +154,8 @@ impl Tool {
             Self::HitTest => hit_test::run(session, arguments, deadline, call),
             Self::Wait => wait::run(session, arguments, call),
             Self::Input => input::run(session, arguments, deadline, call),
+            Self::Clock => clock::run(session, arguments, deadline, call),
+            Self::Resize => resize::run(session, arguments, deadline, call),
         }
     }
 }

@@ -5,6 +5,7 @@ use pert_ui::{
     inspection::{CaptureError, RequestError, WaitError},
 };
 use serde_json::{Value, json};
+use std::time::Duration;
 
 /// Why a step of `ui_input` was not sent, or `ui_hit_test` found no place.
 ///
@@ -86,6 +87,12 @@ pub enum InputRefusal {
     /// mouse. The rest was let go of too, without completing anything.
     #[error("what was held was interrupted and let go of; inspect and start again")]
     Interrupted,
+    /// The press would join the previous click, and the clock does not run.
+    #[error("the press would join the previous click; advance the paused clock by {} ms first", .wait.as_millis())]
+    TooSoon {
+        /// How far to advance the clock.
+        wait: Duration,
+    },
     /// The drag would end outside the window it starts in.
     #[error("the drag would end outside its window")]
     OutsideWindow,
@@ -126,6 +133,7 @@ impl InputRefusal {
             Self::InputHeld => "input_held",
             Self::NothingHeld => "nothing_held",
             Self::Interrupted => "interrupted",
+            Self::TooSoon { .. } => "too_soon",
             Self::OutsideWindow => "outside_window",
             Self::OutsideRoot { .. } => "outside_root",
             Self::NotRevealed { .. } => "not_revealed",
@@ -193,6 +201,10 @@ pub enum ToolError {
         /// Size as PNG, or without compression when it was not encoded.
         bytes: usize,
     },
+    /// Only an application that [`run_headless`](crate::run_headless) runs can
+    /// do this.
+    #[error("the application does not run in the way that this needs")]
+    Unsupported,
     /// The runtime refused an operation.
     #[error(transparent)]
     Runtime(#[from] RuntimeError),
@@ -252,6 +264,7 @@ impl ToolError {
             Self::Closed => "closed",
             Self::Capture(_) => "capture_failed",
             Self::ImageTooLarge { .. } => "image_too_large",
+            Self::Unsupported => "unsupported",
             Self::Runtime(_) => "runtime",
             Self::InputInUse => "input_in_use",
             Self::Unreachable(refusal) | Self::InputRefused { refusal, .. } => refusal.code(),

@@ -152,7 +152,7 @@ impl Fixture {
             let _close = CloseOnDrop(client.clone());
             open(&client).and_then(|session| tool(&session))
         });
-        let ran = run_headless(&mut self.ui);
+        let ran = run_headless(&mut self.ui, &host);
         let result = thread.join().map_err(|_| "the tool panicked")?;
         // A tool that expected an application error has read it itself.
         if let Err(error) = ran

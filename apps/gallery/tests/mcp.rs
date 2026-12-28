@@ -151,6 +151,8 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
         "ui_hit_test",
         "ui_wait",
         "ui_input",
+        "ui_clock",
+        "ui_resize",
     ];
     assert_eq!(names, expected);
     assert_eq!(tools[7]["annotations"]["readOnlyHint"], false);

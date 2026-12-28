@@ -79,7 +79,7 @@ fn with_tool(
             Err(_) => Err("the tool panicked".into()),
         }
     });
-    run_headless(ui)?;
+    run_headless(ui, &host)?;
     thread.join().map_err(|_| "the thread panicked")?
 }
 

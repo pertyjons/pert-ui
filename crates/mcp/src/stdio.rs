@@ -107,7 +107,7 @@ impl StdioServer {
 /// let grants = ToolGrants::new().images(true);
 /// let host = ToolHost::attach(&ui, &root, ToolOptions::new("Mixer", HostKind::Headless).grants(grants))?;
 /// let server = serve_stdio(&host.client(), grants, OnDisconnect::CloseApplication)?;
-/// run_headless(&mut ui)?;
+/// run_headless(&mut ui, &host)?;
 /// drop(host);
 /// server.join()?;
 /// ui.shutdown();

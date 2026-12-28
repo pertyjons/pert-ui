@@ -24,8 +24,11 @@ on crates.io.
 - `ui_diff` tells what has changed since an earlier `ui_inspect` answer, and
   `ui_check` what is new or resolved since an earlier check, in one part of the
   interface if wanted. `ui_capture` can frame the controls and label them with
-  their ids. `ToolError` has `ExpiredObservation` and
-  `IncompleteObservation`.
+  their ids. Without a window, `ui_clock` stops the clock or moves it on and
+  `ui_resize` changes size and scale; `run_headless` therefore takes the
+  `ToolHost`: replace `run_headless(&mut ui)` with
+  `run_headless(&mut ui, &host)`. `InputRefusal` has `TooSoon`. `ToolError` has `ExpiredObservation`,
+  `IncompleteObservation` and `Unsupported`.
 
 ## 0.3.225 (2026-12-28): Tools for AI clients
 

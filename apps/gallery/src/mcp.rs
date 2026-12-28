@@ -102,7 +102,7 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
         return Err(format!("there is no page {page}").into());
     }
     let (host, server) = serve(&ui, gallery.root(), HostKind::Headless)?;
-    let result = run_headless(&mut ui);
+    let result = run_headless(&mut ui, &host);
     drop(host);
     let served = server.join();
     ui.shutdown();

@@ -353,6 +353,9 @@ fn send(
                     error,
                 });
             }
+            Err(Stop::Later(wait)) if host.control.is_paused() == Some(true) => {
+                return Err(refused(InputRefusal::TooSoon { wait }));
+            }
             Err(Stop::Later(wait)) if wait >= deadline.left() => {
                 return Err(refused(InputRefusal::Expired));
             }

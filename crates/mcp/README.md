@@ -34,6 +34,8 @@ The gallery closes when its client leaves.
 | `ui_hit_test` | Tells what a press would reach at a place, and so what covers a control. |
 | `ui_wait` | Waits up to 50 seconds until a component is there, has a value, is gone or has come to rest. |
 | `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text and reveals what is out of view, in up to 20 steps. Can hold a button or a key from one call to the next. Only when the application grants input. |
+| `ui_clock` | Stops the clock or moves it on, to look at tooltips, animations and timers without waiting. Only without a window, and when the application grants input. |
+| `ui_resize` | Changes the size and scale of the interface. Only without a window, and when the application grants input. |
 
 Each step of `ui_input` names its component by the id that `ui_inspect` gave. It
 is refused, and nothing is sent, when the component is gone, disabled, out of
@@ -47,6 +49,9 @@ without completing anything, when the client cancels or leaves, after an error,
 and after 30 seconds without a step. A person who presses a key or a button
 takes over. A person who moves the mouse over the window moves what is held, so
 leave the mouse alone meanwhile.
+
+To see what a step led to, inspect first, take the step and then ask `ui_diff`
+with the number of the first answer.
 
 ## In your application
 

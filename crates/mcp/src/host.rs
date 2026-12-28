@@ -2,6 +2,7 @@
 
 use crate::{
     ToolError, ToolSession,
+    headless::Control,
     input::{Message, Operator, Probe, Watch},
     session::SessionShared,
 };
@@ -74,7 +75,9 @@ impl ToolGrants {
     }
 
     /// Whether the session may click, drag and type. Off by default. The
-    /// application cannot tell this input from its user's.
+    /// application cannot tell this input from its user's. With
+    /// [`run_headless`](crate::run_headless) the session may also move the clock
+    /// and change the size of the main window.
     pub const fn input(mut self, allowed: bool) -> Self {
         self.input = allowed;
         self
@@ -174,6 +177,8 @@ pub(crate) struct HostShared {
     pub(crate) probe: UiSender<Probe>,
     /// Has the UI thread let go of what no session holds any more.
     pub(crate) watch: Arc<Watch>,
+    /// Reaches the loop of an application without windows.
+    pub(crate) control: Control,
     /// Whether a call is sending input.
     pub(crate) input_in_use: AtomicBool,
     grants: ToolGrants,
@@ -298,6 +303,7 @@ impl ToolHost {
             active: AtomicUsize::new(0),
             input: input.sender(),
             watch,
+            control: Control::default(),
             probe: probe.sender(),
             input_in_use: AtomicBool::new(false),
             grants: options.grants,
@@ -321,6 +327,10 @@ impl ToolHost {
     /// [`InspectionService::set_application`].
     pub fn set_application(&self, provider: impl Fn() -> BTreeMap<String, InspectValue> + 'static) {
         self.service.set_application(provider);
+    }
+
+    pub(crate) fn control(&self) -> &Control {
+        &self.shared.control
     }
 
     /// A handle that a transport uses from its own thread.

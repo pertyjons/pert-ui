@@ -1,6 +1,6 @@
 //! `ui_info`: the application, its windows and what the session may do.
 
-use super::{Arguments, Deadline, granted, header, values};
+use super::{Arguments, Deadline, header, values};
 use crate::{ToolError, ToolOutput, session::SessionShared};
 use pert_ui::inspection::{InspectionQuery, InspectionSnapshot};
 use serde_json::{Value, json};
@@ -39,7 +39,7 @@ pub(super) fn run(
             })
         })
         .collect();
-    let tools: Vec<_> = granted(session.grants).map(|tool| tool.name()).collect();
+    let tools: Vec<_> = session.granted().map(|tool| tool.name()).collect();
     answer.insert("application".into(), values::text(&host.name));
     answer.insert("host".into(), host.kind.name().into());
     answer.insert("runtime_ms".into(), values::milliseconds(reply.value.at));
@@ -60,6 +60,9 @@ pub(super) fn run(
         }),
     );
     answer.insert("windows".into(), windows.into());
+    if let Some(paused) = host.control.is_paused() {
+        answer.insert("clock_paused".into(), paused.into());
+    }
     let state = reply.value.application.unwrap_or_default();
     if !state.is_empty() {
         answer.insert("state".into(), values::properties(&state));

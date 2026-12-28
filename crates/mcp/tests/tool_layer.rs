@@ -61,7 +61,7 @@ fn with_transport<T: Send + 'static>(
         let _close = CloseOnDrop(client.clone());
         transport(&client)
     });
-    run_headless(&mut ui)?;
+    run_headless(&mut ui, &host)?;
     drop(host);
     ui.shutdown();
     thread.join().map_err(|_| "the transport panicked")?
@@ -114,7 +114,7 @@ fn a_closed_dialog_is_not_in_view() -> Checked {
         client.request_close()?;
         Ok(())
     });
-    run_headless(&mut ui)?;
+    run_headless(&mut ui, &host)?;
     tool.join().map_err(|_| "the tool panicked")?
 }
 
@@ -431,7 +431,7 @@ fn a_failed_flush_is_reported_and_does_not_end_the_loop() -> Checked {
         client.request_close()?;
         Ok(after)
     });
-    let ended = run_headless(&mut ui);
+    let ended = run_headless(&mut ui, &host);
     assert!(ended.is_err_and(|error| error.to_string().contains("the disk is full")));
     let after = tool.join().map_err(|_| "the tool panicked")??;
     let error = after["flush_error"].as_str().ok_or("no error")?;

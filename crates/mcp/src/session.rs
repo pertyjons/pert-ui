@@ -4,7 +4,7 @@ use crate::{
     ToolCall, ToolDescription, ToolError, ToolGrants, ToolHost, ToolOutput,
     call::Slot,
     host::HostShared,
-    tools::{self, Checked, Deadline, Observation},
+    tools::{self, Checked, Deadline, Observation, Tool},
 };
 use serde_json::Value;
 use std::{
@@ -75,9 +75,15 @@ impl SessionShared {
         }
         // After `closed` is set, which is what the UI thread looks at.
         self.host.watch.hasten();
+        self.host.control.release(self);
         for waker in ended.closed_wakers {
             waker.wake();
         }
+    }
+
+    /// The tools that this session may use.
+    pub(crate) fn granted(&self) -> impl Iterator<Item = Tool> + use<> {
+        tools::granted(self.grants, self.host.kind)
     }
 
     pub(crate) fn is_closed(&self) -> bool {
@@ -167,7 +173,8 @@ impl ToolSession {
     /// The tools this session may use. They stay the same while it is open.
     #[must_use]
     pub fn tools(&self) -> Vec<ToolDescription> {
-        tools::granted(self.shared.grants)
+        self.shared
+            .granted()
             .map(|tool| tool.description())
             .collect()
     }
@@ -193,7 +200,7 @@ impl ToolSession {
     }
 
     fn start(&self, name: &str, arguments: Value, slot: &Arc<Slot>) -> Result<(), ToolError> {
-        let tool = tools::granted(self.shared.grants).find(|tool| tool.name() == name);
+        let tool = self.shared.granted().find(|tool| tool.name() == name);
         {
             let mut state = self.shared.state();
             if state.closed {

@@ -3,8 +3,9 @@
 Status: Active
 
 Steps [0](#results-of-step-0), [1A](#results-of-step-1a),
-[1B](#results-of-step-1b) and [2](#results-of-step-2) are done on 2026-12-28,
-except for what step 2 lists as left. Step 3 is next.
+[1B](#results-of-step-1b), [2](#results-of-step-2) and
+[3](#results-of-step-3) are done on 2026-12-29, except for what step 2 lists as
+left. Step 4 is next.
 
 An AI client should be able to start a test application, find a control by
 name, drag it, read the resulting value and inspect the rendered pixels.
@@ -320,6 +321,32 @@ images and scoped before/after checks. In headless mode, allow explicit
 clock advances and viewport changes. Verify tooltip timing, double clicks
 and layout at different scales. Keep native resize and virtual time outside
 the initial contract.
+
+### Results of step 3
+
+- **Differences.** `ui_diff` takes the number of a kept `ui_inspect` or `ui_diff`
+  answer and looks again with its filters, so a baseline of another scope cannot
+  be given. A session keeps its latest eight. Another component in the same
+  place is `replaced` only if both were alone there. One that is still mounted
+  but no longer matches is told from one that is gone. `ignore` and `ignore_ids`
+  leave out live values. Texts and lists that are reported in part are compared
+  whole. Too many matches are refused.
+- **Checks.** `ui_check` takes `within` and `since`. Findings are the same when
+  their code and components are, since messages also tell sizes.
+- **Marks.** `ui_capture` frames the controls that a press would reach, at most
+  100, and labels them with their ids. Capture and inspection are two requests,
+  so it inspects before and after and tries three times to get the same answer.
+  Otherwise the answer says that marks can be off.
+- **Time and size.** `ui_clock` and `ui_resize` are for `run_headless` only and
+  need the input grant. Advancing flushes at each deadline on the way. A click
+  that the paused clock would join to the previous one is refused as `too_soon`.
+  The clock runs again when the session that stopped it closes. Other threads
+  do not follow the clock.
+
+[`tests/comparing.rs`](../crates/mcp/tests/comparing.rs),
+[`tests/marking.rs`](../crates/mcp/tests/marking.rs) and
+[`tests/timing.rs`](../crates/mcp/tests/timing.rs) cover this, with tooltip timing,
+double clicks and layout at two scales.
 
 ## 4. Application extensions and release decision
 
