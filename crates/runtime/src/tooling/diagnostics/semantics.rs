@@ -463,7 +463,9 @@ impl SemanticItem {
     /// and free of duplicates.
     #[must_use]
     pub fn action(mut self, action: SemanticAction) -> Self {
-        self.actions.push(action);
+        if !self.disabled {
+            self.actions.push(action);
+        }
         normalize_actions(&mut self.actions, self.disabled);
         self
     }
@@ -646,7 +648,9 @@ impl Semantics {
     /// and [`Self::disabled`] is called first.
     #[must_use]
     pub fn action(mut self, action: SemanticAction) -> Self {
-        self.actions.push(action);
+        if !self.disabled {
+            self.actions.push(action);
+        }
         normalize_actions(&mut self.actions, self.disabled);
         self
     }

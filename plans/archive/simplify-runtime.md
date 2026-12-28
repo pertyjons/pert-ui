@@ -1,6 +1,6 @@
 # Simplify the runtime
 
-Status: Active
+Status: Done
 
 Goal: go through all of `crates/runtime`, and replace special cases with one
 rule, a shared helper or a better type wherever that makes the code simpler, and
@@ -28,7 +28,7 @@ Rules for each step:
 | 5. The mounted tree | `runtime/tree`, `component`, `context`, `node`, `flush`, `notify`, `tasks`, `reveal`, `compose`, `application`, `content_search` | done |
 | 6. Windows, surfaces and the workspace | `runtime/surfaces`, `overlay`, `native_windows`, `presentation`, `workspace/`, `runtime/workspace` | done |
 | 7. Hosts and tests | `host/`, `testing` | done |
-| 8. Tooling | `tooling/`, `runtime/inspect`, `capture`, `diagnostics` | |
+| 8. Tooling | `tooling/`, `runtime/inspect`, `capture`, `diagnostics` | done |
 
 ## What each step found
 
