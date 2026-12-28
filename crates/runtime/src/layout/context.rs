@@ -231,9 +231,9 @@ impl MeasureContext<'_> {
     ///
     /// # Errors
     /// The errors of [`Self::text`], except that with an ellipsis mode the
-    /// byte limit is never one; a shown truncation wider than the raster
-    /// limit (in a very wide `width`) is still
-    /// [`TextLimit::RasterSide`](crate::TextLimit::RasterSide). A non-finite
+    /// byte limit is never one, nor is a line wider than the raster limit
+    /// ([`TextLimit::RasterSide`](crate::TextLimit::RasterSide)): it is
+    /// truncated to about that limit. A non-finite
     /// or negative `width` is [`RuntimeError::Text`] with
     /// [`TextError::Geometry`](crate::TextError::Geometry).
     ///

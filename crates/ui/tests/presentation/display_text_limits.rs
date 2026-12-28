@@ -191,7 +191,7 @@ fn a_wrapped_label_beyond_the_raster_limit_is_refused_until_it_fits() {
 }
 
 #[test]
-fn rich_and_very_wide_ellipsis_labels_are_refused() {
+fn rich_ellipsis_labels_over_a_limit_are_refused() {
     // Rich content is clipped, not cut, so its length is refused.
     let mut ui = runtime(400.0);
     let rich = RichText::from("d".repeat(LIMIT + 1)).leading_icon(Icon::Info);
@@ -212,7 +212,10 @@ fn rich_and_very_wide_ellipsis_labels_are_refused() {
     ui.mount_tree(Label::new(many).key("label")).unwrap();
     ui.flush(Duration::ZERO).unwrap();
     assert!(text(&ui, "label", "text_error").is_some());
-    // A cut line shown in an allocation wider than the raster limit.
+}
+
+#[test]
+fn an_ellipsis_label_wider_than_the_raster_limit_is_cut_there() {
     let mut ui = runtime(9000.0);
     ui.mount_tree(
         Label::new(long_line())
@@ -221,7 +224,8 @@ fn rich_and_very_wide_ellipsis_labels_are_refused() {
     )
     .unwrap();
     ui.flush(Duration::ZERO).unwrap();
-    assert!(text(&ui, "label", "text_error").is_some());
+    assert!(text(&ui, "label", "text_error").is_none());
+    assert!(text(&ui, "label", "shown").is_some());
 }
 
 fn hover(ui: &mut Runtime, at: Duration) {
@@ -428,13 +432,11 @@ fn a_refused_label_draws_nothing_at_first_and_its_last_text_clipped_later() {
 
 #[test]
 fn open_help_closes_when_its_label_is_refused_and_returns_after() {
-    // A text within the byte limit whose truncation in a very wide window is
-    // wider than the raster limit. The column stretches the label, so it is
-    // arranged at the window's width even while its measurement is refused.
-    let words = "word ".repeat(1500);
+    let words = RichText::from("word ".repeat(1500));
     let mut ui = runtime(140.0);
+    let value = ui.signal(words.clone());
     ui.mount_tree(
-        Column::new([Label::new(words)
+        Column::new([Label::new(value.read_only())
             .overflow(TextOverflow::Ellipsis)
             .key("label")])
         .align(Align::Stretch)
@@ -448,16 +450,16 @@ fn open_help_closes_when_its_label_is_refused_and_returns_after() {
         property(&ui, "label", "help_open"),
         Some(InspectValue::Bool(true))
     );
-    ui.set_viewport(Viewport::new(9000.0, 200.0, 1.0).unwrap())
-        .unwrap();
+    // Rich content is clipped, not cut, so its length is refused.
+    let refused = RichText::from("r".repeat(LIMIT + 1)).leading_icon(Icon::Info);
+    value.set(refused).unwrap();
     ui.flush(Duration::from_millis(510)).unwrap();
     assert!(text(&ui, "label", "text_error").is_some());
     assert_eq!(
         property(&ui, "label", "help_open"),
         Some(InspectValue::Bool(false))
     );
-    ui.set_viewport(Viewport::new(140.0, 200.0, 1.0).unwrap())
-        .unwrap();
+    value.set(words).unwrap();
     ui.flush(Duration::from_millis(520)).unwrap();
     assert!(text(&ui, "label", "text_error").is_none());
     ui.flush(Duration::from_millis(1100)).unwrap();

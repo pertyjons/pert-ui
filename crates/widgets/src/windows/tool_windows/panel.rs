@@ -549,10 +549,11 @@ impl Component for Panel {
         let readable_title = if title.is_empty() {
             0.0
         } else {
-            let natural =
-                crate::shared::caption::natural_line(m, &RichText::from(title), TextStyle::Body)?
-                    .size()
-                    .width();
+            let natural = m
+                .fitted_text(title, f32::MAX, TextStyle::Body, TextOverflow::Ellipsis)?
+                .layout()
+                .size()
+                .width();
             natural.min(2.0 * control)
         };
         let mut dropped = Vec::new();

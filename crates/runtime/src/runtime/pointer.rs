@@ -565,6 +565,8 @@ impl Runtime {
         }
         .filter(|serial| self.entries.contains_key(serial));
         let target = captured.or(hit);
+        let elsewhere = captured.is_some() && captured != hit;
+        self.window.shared.captured_elsewhere.set(elsewhere);
         let blocked = |ui: &Self| {
             position.is_some_and(|point| ui.blocking_modal_in(&ui.window, point).is_some())
         };
@@ -582,7 +584,7 @@ impl Runtime {
             None => Ok(InputOutcome::Ignored),
         };
         self.end_released_capture();
-        if captured.is_some() && captured != hit && self.window.shared.capture.get().is_none() {
+        if elsewhere && self.window.shared.capture.get().is_none() {
             // What the pointer now rests on has not heard of it.
             self.window.shared.stack_hover_pending.set(true);
         }

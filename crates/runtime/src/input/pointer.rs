@@ -166,20 +166,21 @@ impl PointerEvent {
         }
     }
     /// The move the runtime repeats at the last position after a layout or
-    /// stacking change.
+    /// stacking change, or the end of a pointer capture.
     pub(crate) const fn refreshed(mut self) -> Self {
         self.refresh = true;
         self
     }
     /// Whether the runtime generated this [`PointerKind::Move`] after a layout
-    /// or stacking change, at the last position the host reported, rather
-    /// than the host reporting motion. Always false for an event made with
+    /// or stacking change or the end of a pointer capture, at the last position
+    /// the host reported, rather than the host reporting motion. Always false for an event made with
     /// [`Self::new`], which is how every host-supplied event is made.
     ///
     /// The runtime repeats the last position so that a component under a
     /// stationary pointer can follow geometry that changed beneath it: a hover
     /// subregion that moved, a held scrollbar thumb whose content grew, a
-    /// text selection whose layout changed. It is delivered like any move: to
+    /// text selection whose layout changed, a control that a drag from elsewhere
+    /// ended over. It is delivered like any move: to
     /// the capture owner while one exists, otherwise to the component under
     /// the pointer, bubbling as usual. It is not delivered during a drag
     /// session ([`EventContext::start_drag`](crate::EventContext::start_drag)).

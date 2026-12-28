@@ -596,18 +596,34 @@ fn other_lines_beyond_the_raster_limit_do_not_fail_the_flush() -> TestResult {
     let bar = MenuBar::new(&ui, vec![item])?.key("bar");
     let tab = Tab::new("tab", &*long, Label::new("Content").key("content"));
     let suffix = TextField::new(ui.signal(String::new())).suffix(&*long);
-    let row = Label::new("Value").key("value");
-    // Its label wraps.
-    let properties = PropertyGrid::new([Property::new("row", "Wide ".repeat(400), row)]);
+    let grid = |label: RichText, overflow| {
+        let row = Label::new("Value").key("value");
+        let grid = PropertyGrid::new([Property::new("row", label, row)]);
+        grid.label_overflow(overflow).key("grid")
+    };
+    let ellipsis = TextOverflow::Ellipsis;
+    let icon = RichText::from(&*long).leading_icon(Icon::Undo);
+    let words = "Wide ".repeat(400);
+    let section = Section::new("section", &*words, Label::new("In").key("in"));
     let cases = [
-        ("styled", button(RichText::new().span(styled))),
+        ("styled", button(RichText::new().span(styled.clone()))),
         (
             "two lines",
             button(RichText::from(format!("\n{long}\nmore"))),
         ),
         ("tabs", Tabs::new([tab]).key("tabs")),
         ("suffix", suffix.key("field")),
-        ("properties", properties.key("grid")),
+        (
+            "wrapped label",
+            grid(RichText::from(&*words), TextOverflow::Wrap),
+        ),
+        ("plain label", grid(RichText::from(&*long), ellipsis)),
+        (
+            "styled label",
+            grid(RichText::new().span(styled.clone()), ellipsis),
+        ),
+        ("icon label", grid(icon, ellipsis)),
+        ("collapsible", Accordion::new([section]).key("sections")),
         ("menu bar", bar),
     ];
     for (name, element) in cases {
@@ -628,5 +644,31 @@ fn a_placeholder_beyond_the_raster_limit_is_painted_shortened() -> TestResult {
     ui.mount_tree(field.key("field"))?;
     ui.flush(ui.now())?;
     ui.paint()?;
+    Ok(())
+}
+
+/// The lines that are left out show in an ellipsis, also when the first fits.
+#[test]
+fn a_short_first_line_of_a_refused_caption_ends_in_an_ellipsis() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+    let caption = format!("\n OK\n{}", "W".repeat(2000));
+    let button = Button::new(caption, |_: &mut EventContext| Ok(())).key("button");
+    let host = Column::new([button]).align(Align::Start).key("host");
+    let root = ui.mount_tree(host)?;
+    ui.flush(ui.now())?;
+    let mut shown = ui.inspect().components.into_iter();
+    let node = shown.find(|node| node.key == "button").ok_or("no button")?;
+    let shown = InspectValue::Text(" OK\u{2026}".into());
+    assert_eq!(
+        node.details.properties["truncated"],
+        InspectValue::Bool(true)
+    );
+    assert_eq!(node.details.properties["shown"], shown);
+    let width = ui
+        .bounds(&crate::support::widget(&ui, &root, "button"))?
+        .ok_or("no bounds")?
+        .width();
+    assert!(width < 100.0, "{width}");
     Ok(())
 }

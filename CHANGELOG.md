@@ -13,10 +13,13 @@ No public item is added, removed or renamed.
 - A caption, title or list row too large to prepare as one text, such as
   thousands of letters in a `Button`, is shortened. It failed the flush with
   `TextLimit::RasterSide`. Styled content that large shows its first line plain.
+  `fitted_text` with an ellipsis mode truncates such a line at any width, and so
+  does a `Label`, instead of refusing it.
 - An estimated `VirtualList` settles in one flush also when its estimate is many
   times the real heights. Without overscan it could fail with `UpdateLimit`.
 - A control that becomes enabled under a resting pointer shows its hover at once,
-  and so does one that a drag from elsewhere is released over.
+  and so does one that a drag from elsewhere ends over. The refresh that tells
+  it, `PointerEvent::is_refresh`, now also follows the end of a capture.
 - A component that is hidden under the pointer gets
   `Component::hover_changed(false)` before `cancel_input`.
 - In a theme with `BorderWidth` 0, slider tracks, the rings of radio buttons and

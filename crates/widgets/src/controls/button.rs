@@ -18,7 +18,8 @@ pub(crate) type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), Runt
 /// Default is enabled, at least 64×32 logical pixels at Standard density, with body text and themed
 /// padding and a themed action surface distinct from panels/tabs while enabled.
 /// A plain caption wider than the button ends in an ellipsis beside its icons;
-/// styled text clips ([`TextOverflow`](crate::TextOverflow)). The name keeps the full text,
+/// styled text clips ([`TextOverflow`](crate::TextOverflow)), or shows its first
+/// line plain when it is too large to prepare whole. The name keeps the full text,
 /// and inspection reports `truncated` and the text `shown`.
 /// A disabled framed button uses the neutral inactive-control frame: `Surface`
 /// fill, `Muted` content and an inward `Outline` at `BorderWidth`, with the same

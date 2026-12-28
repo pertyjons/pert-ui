@@ -872,7 +872,7 @@ impl Component for ScrollArea {
             .is_ok_and(|bars| bar_at(bars, point).is_some())
     }
     fn input_reset(&mut self) {
-        self.thumb.reset();
+        self.thumb.drop_held();
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         if !hovered {

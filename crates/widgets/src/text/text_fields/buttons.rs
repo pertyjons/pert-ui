@@ -15,24 +15,25 @@ impl FrameButton {
         self.area.get().is_some_and(|area| area.contains(point))
     }
     /// Follows a pointer event at the local `point`, absent when the pointer is
-    /// outside the field. Returns whether it is a press where the button is.
+    /// outside the field. Returns whether it presses the button.
     ///
     /// A button that is not shown follows it too, so it has its hover when it
-    /// is shown under a pointer that rests.
+    /// is `shown` under a pointer that rests.
     pub(super) fn pointer(
         &mut self,
         cx: &mut EventContext,
         kind: PointerKind,
         point: Option<Point>,
+        shown: bool,
     ) -> bool {
         let over = point.is_some_and(|point| self.contains(point));
         if matches!(kind, PointerKind::Move | PointerKind::Leave) {
             let hovered = over && kind == PointerKind::Move;
-            if std::mem::replace(&mut self.hovered, hovered) != hovered {
+            if std::mem::replace(&mut self.hovered, hovered) != hovered && shown {
                 cx.invalidate(Invalidation::Paint);
             }
         }
-        over && kind == PointerKind::Press(PointerButton::Primary)
+        shown && over && kind == PointerKind::Press(PointerButton::Primary)
     }
     pub(super) fn reset(&mut self) {
         self.hovered = false;

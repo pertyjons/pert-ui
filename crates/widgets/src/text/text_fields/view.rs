@@ -331,9 +331,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             }
         }
         if suffix {
-            let text = RichText::from(self.suffix.as_str());
-            let text = crate::shared::caption::natural_line(cx, &text, self.style)?;
-            let width = text.size().width().min(w / 2.0);
+            let overflow = TextOverflow::Ellipsis;
+            let text = cx.fitted_text(&self.suffix, f32::MAX, self.style, overflow)?;
+            let width = text.layout().size().width().min(w / 2.0);
             self.suffix_rect
                 .set(Some(rect(x + w - width, y, width, h)?));
             w = (w - width - gap).max(0.0);

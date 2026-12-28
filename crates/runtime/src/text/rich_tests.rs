@@ -2,7 +2,7 @@ use super::{
     MAX_SIDE,
     cache::LruCache,
     coverage::{MaskPart, RasterPass},
-    error::{TextError, TextLimit},
+    error::TextError,
     fallback,
     fit::{FIT_MEMORY, FittedText, TextOverflow},
     fonts::{self, FONT_ROLES, FontData, FontError, FontRole, FontSource},

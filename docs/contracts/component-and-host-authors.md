@@ -112,8 +112,8 @@ change, even with unchanged geometry, so stationary hover and drag targets are
 refreshed.
 
 That refresh is an ordinary `PointerKind::Move` at the last position, delivered
-after every layout or stacking change to the capture owner, or else to the
-component under the pointer, and marked by `PointerEvent::is_refresh`. It is
+after every layout or stacking change and after a pointer capture ends, to the
+capture owner, or else to the component under the pointer, and marked by `PointerEvent::is_refresh`. It is
 not delivered during a drag session, which retargets through its own service.
 Built-in components rely on it to follow geometry that changed under a
 stationary pointer (subregion hover, a held scrollbar thumb, text selection).

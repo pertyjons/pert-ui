@@ -1702,18 +1702,53 @@ fn marks_stay_visible_in_a_theme_without_borders() -> Result {
         Ok(link.key("link"))
     };
     assert_eq!(drawn_with_border(0., link)?, drawn_with_border(1., link)?);
-    let peak = |ui: &mut Runtime| {
-        let config = SeriesConfig::new(Capacity::new(8)?);
-        let (mut output, input) = series_bridge(config);
-        let _ = output.publish(0.8, Timestamp::new(1));
-        let source = ui.series_source(input, Delivery::Polled);
-        let scale = ParameterSpec::new("Level", 0.0, 1.0, 0.0)?;
-        let meter = LevelMeter::new(source, scale);
-        let held = std::time::Duration::from_secs(5);
-        Ok(meter.peak_hold(held).key("meter"))
+    let picker = |ui: &mut Runtime| {
+        let color = ui.signal(Color::from_srgb8(40, 120, 200, 255));
+        Ok(ColorPicker::new(color).key("picker"))
     };
-    assert_eq!(drawn_with_border(0., peak)?, drawn_with_border(1., peak)?);
+    // The frames around its parts do follow the border; the black edges of the
+    // thumbs stay.
+    let edges = |border| -> std::result::Result<Vec<String>, Box<dyn std::error::Error>> {
+        let black = format!("{:?}", Color::from_linear(0., 0., 0., 1.)?);
+        let drawn = drawn_with_border(border, picker)?;
+        let drawn = drawn.iter().map(|command| format!("{command:?}"));
+        Ok(drawn.filter(|command| command.contains(&black)).collect())
+    };
+    assert!(!edges(1.)?.is_empty());
+    assert_eq!(edges(0.)?, edges(1.)?);
+    assert_eq!(meter_with_peak(0.)?, meter_with_peak(1.)?);
     Ok(())
+}
+
+/// What a level meter that holds a peak draws with this border width.
+fn meter_with_peak(
+    border: f32,
+) -> std::result::Result<Vec<DrawCommand>, Box<dyn std::error::Error>> {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(200., 200., 1.)?)?;
+    let theme = ui.theme();
+    let density = theme.density()?;
+    let metrics = theme
+        .metrics(density)?
+        .with_metric(MetricRole::BorderWidth, Length::new(border)?)?;
+    theme.set_metrics(density, metrics)?;
+    let config = SeriesConfig::new(Capacity::new(8)?);
+    let (mut output, input) = series_bridge(config);
+    let source = ui.series_source(input, Delivery::Polled);
+    let scale = ParameterSpec::new("Level", 0.0, 1.0, 0.0)?;
+    let held = std::time::Duration::from_secs(5);
+    let meter = LevelMeter::new(source, scale).peak_hold(held);
+    ui.mount_tree(meter.key("meter"))?;
+    // The first update subscribes; the runtime then activates the source.
+    while ui.next_deadline() == Some(ui.now()) {
+        ui.flush(ui.now())?;
+    }
+    let _ = output.publish(0.8, Timestamp::new(1));
+    ui.flush(ui.now() + std::time::Duration::from_millis(100))?;
+    let mut shown = ui.inspect().components.into_iter();
+    let meter = shown.find(|node| node.key == "meter").ok_or("no meter")?;
+    assert!(meter.details.properties.contains_key("peak"));
+    Ok(ui.paint()?.commands().to_vec())
 }
 
 /// A theme gradient too fine or too large for a frame is its last stop there,

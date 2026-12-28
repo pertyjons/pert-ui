@@ -87,10 +87,25 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             }
         }
         if !hovered {
-            self.clear_button.pointer(cx, PointerKind::Leave, None);
-            self.reveal_button.pointer(cx, PointerKind::Leave, None);
+            self.point_at_buttons(cx, PointerKind::Leave, None);
             self.thumb.leave(cx);
         }
+    }
+
+    /// Whether a pointer event at the local `point` presses the reveal button,
+    /// and whether the clear button.
+    fn point_at_buttons(
+        &mut self,
+        cx: &mut EventContext,
+        kind: PointerKind,
+        point: Option<Point>,
+    ) -> (bool, bool) {
+        let reveal = self.enabled() && self.reveal_shown();
+        let clear = self.enabled() && self.clear_shown();
+        (
+            self.reveal_button.pointer(cx, kind, point, reveal),
+            self.clear_button.pointer(cx, kind, point, clear),
+        )
     }
 
     // Local pointer position relative to this editor's own bounds. An unarranged
@@ -317,19 +332,18 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         let inside = (!e.is_outside()).then(|| Self::local(cx, e));
-        let reveal = self.reveal_button.pointer(cx, e.kind(), inside);
-        let clear = self.clear_button.pointer(cx, e.kind(), inside);
+        let (reveal, clear) = self.point_at_buttons(cx, e.kind(), inside);
         if !self.enabled() {
             return Ok(InputOutcome::Ignored);
         }
-        if reveal && self.reveal_shown() {
+        if reveal {
             // The button toggles without moving the caret or starting a
             // selection drag.
             self.presses.reset();
             self.set_revealed(cx, !self.revealed)?;
             return Ok(InputOutcome::Handled);
         }
-        if clear && self.clear_shown() {
+        if clear {
             self.clear_text(cx)?;
             return Ok(InputOutcome::Handled);
         }

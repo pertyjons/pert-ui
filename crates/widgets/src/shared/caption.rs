@@ -220,8 +220,8 @@ pub(crate) fn report_fits(shown: &[String], details: &mut ComponentDetails) {
 
 /// The size of content that [`fit_line`] will prepare in at most the `offered`
 /// width: its own size, whatever is offered, for the control to add its padding
-/// to and limit with [`offered_width`]. Content too large to prepare whole takes
-/// the offered width when it can be shortened to it.
+/// to and limit with [`offered_width`]. Content too large to prepare whole has the
+/// size of what is shown of it.
 pub(crate) fn measure_line(
     cx: &MeasureContext<'_>,
     content: &RichText,
@@ -233,11 +233,11 @@ pub(crate) fn measure_line(
     let format = format.into();
     match cx.rich_text(&adorned_content(content, leading, trailing), None, format) {
         Err(error) if refused(&error) => {
-            let width = preparable_width(cx.raster_scale(), offered);
-            let (text, _) = fit_refused(cx, error, content, [leading, trailing], width, format)?;
-            // As much as was offered, so the text is shortened there alike.
-            let width = offered.map_or(text.size().width(), |_| width);
-            Ok(Size::new(width, text.size().height())?)
+            let width = offered.unwrap_or(f32::MAX);
+            let icons = [leading, trailing];
+            Ok(fit_refused(cx, error, content, icons, width, format)?
+                .0
+                .size())
         }
         whole => Ok(whole?.size()),
     }
@@ -253,28 +253,59 @@ pub(crate) fn natural_line(
     let format = format.into();
     match cx.rich_text(content, None, format) {
         Err(error) if refused(&error) => {
-            let width = preparable_width(cx.raster_scale(), None);
-            Ok(fit_refused(cx, error, content, [None, None], width, format)?.0)
+            Ok(fit_refused(cx, error, content, [None, None], f32::MAX, format)?.0)
         }
         whole => whole,
     }
 }
 
-/// The `offered` width, or the widest line that prepared text surely holds at
-/// `scale` where that is less.
-fn preparable_width(scale: f64, offered: Option<f32>) -> f32 {
-    // Ink may reach a little outside its line.
-    let widest = (f64::from(TextLimit::MAX_RASTER_SIDE) * 0.98 / scale) as f32;
-    offered.map_or(widest, |offered| offered.min(widest))
+/// Content that wraps at `width`, or at the widest line that can be prepared
+/// where that is less or none is given.
+pub(crate) fn wrapped_lines(
+    cx: &MeasureContext<'_>,
+    content: &RichText,
+    width: Option<f32>,
+    format: impl Into<TextFormat>,
+) -> Result<TextLayout, RuntimeError> {
+    let format = format.into();
+    match cx.rich_text(content, width, format) {
+        Err(error) if refused(&error) => {
+            let widest = preparable_width(cx);
+            let width = width.map_or(widest, |width| width.min(widest));
+            cx.rich_text(content, Some(width), format)
+        }
+        lines => lines,
+    }
 }
 
-/// The first line with something in it of content that cannot be prepared
-/// whole, without its styles and inline icons.
-fn refused_line(content: &RichText) -> Option<String> {
-    let text = content.plain_text();
-    text.split(crate::shared::support::HARD_BREAKS)
-        .find(|line| !line.trim().is_empty())
-        .map(str::to_owned)
+/// The widest line that prepared text surely holds.
+fn preparable_width(cx: &MeasureContext<'_>) -> f32 {
+    // Ink may reach a little outside its line.
+    (f64::from(TextLimit::MAX_RASTER_SIDE) * 0.98 / cx.raster_scale()) as f32
+}
+
+/// Content that cannot be prepared whole, from its first line with something in
+/// it and without its styles and inline icons. Only that line is shown, with an
+/// ellipsis where more follows.
+fn refused_text(content: &RichText) -> Option<std::borrow::Cow<'_, str>> {
+    use std::borrow::Cow;
+    let text = content
+        .as_plain()
+        .map_or_else(|| Cow::Owned(content.plain_text()), Cow::Borrowed);
+    let blank = text.len() - text.trim_start().len();
+    let start = text[..blank]
+        .rfind(crate::shared::support::HARD_BREAKS)
+        .map_or(0, |at| {
+            at + text[at..].chars().next().map_or(0, char::len_utf8)
+        });
+    match text {
+        _ if text.is_empty() => None,
+        Cow::Borrowed(text) => Some(Cow::Borrowed(&text[start..])),
+        Cow::Owned(mut text) => {
+            text.drain(..start);
+            Some(Cow::Owned(text))
+        }
+    }
 }
 
 /// A line of content that was refused whole with `error`, shortened to `width`
@@ -289,9 +320,9 @@ fn fit_refused(
     format: TextFormat,
 ) -> Result<(TextLayout, Option<String>), RuntimeError> {
     let leading = leading.or_else(|| Some(content.leading_icon_plain()?.0));
-    let line = refused_line(content).ok_or(error)?;
+    let text = refused_text(content).ok_or(error)?;
     let overflow = TextOverflow::Ellipsis;
-    fit_adorned_plain(cx, &line, leading, trailing, width, format, overflow)
+    fit_adorned_plain(cx, &text, leading, trailing, width, format, overflow)
 }
 
 /// A control's caption with its icon slots, prepared on its own lines and
@@ -320,7 +351,6 @@ pub(crate) fn fit_line(
     let whole = match whole {
         Ok(whole) if whole.size().width() > width + tolerance => whole,
         Err(error) if refused(&error) => {
-            let width = preparable_width(cx.raster_scale(), Some(width));
             return fit_refused(cx, error, content, [leading, trailing], width, format);
         }
         whole => return Ok((whole?, None)),
@@ -361,20 +391,19 @@ pub(crate) fn fit_painted_line(
     let format = format.into();
     let whole = p.rich_text(content, None, format);
     let tolerance = (0.5 / p.pixel_scale()) as f32;
-    let fitted = |line: &str, width| {
+    let fitted = |line: &str| {
         let fitted = p.fitted_text(line, width, format, TextOverflow::Ellipsis)?;
         Ok(fitted.into_layout())
     };
     let whole = match whole {
         Ok(whole) if whole.size().width() > width + tolerance => whole,
         Err(DrawError::Runtime(error)) if refused(&error) => {
-            let line = refused_line(content).ok_or(error)?;
-            return fitted(&line, preparable_width(p.pixel_scale(), Some(width)));
+            return fitted(&refused_text(content).ok_or(error)?);
         }
         whole => return whole,
     };
     match content.as_plain() {
-        Some(plain) if can_shorten(plain) => fitted(plain, width),
+        Some(plain) if can_shorten(plain) => fitted(plain),
         _ => Ok(whole),
     }
 }
@@ -398,6 +427,7 @@ pub(crate) fn fit_adorned_plain(
         let shown = fitted.shown().map(str::to_owned);
         return Ok((fitted.into_layout(), shown));
     }
+    let width = width.min(preparable_width(cx));
     // Measure actual glyphs (including custom icons) and both gaps.
     let mut slots = RichText::new();
     if let Some(icon) = leading {

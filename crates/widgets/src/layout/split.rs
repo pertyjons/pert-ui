@@ -386,6 +386,12 @@ impl SplitPane {
             SplitRule::ContentSecond => ("content-second", None),
         }
     }
+    /// Kept also while disabled, for when the divider is enabled there.
+    fn set_hover(&mut self, cx: &mut EventContext, hovered: bool) {
+        if std::mem::replace(&mut self.hovered, hovered) != hovered && self.enabled() {
+            cx.invalidate(Invalidation::Paint);
+        }
+    }
     fn enabled(&self) -> bool {
         self.access.mode().is_available()
     }
@@ -616,9 +622,8 @@ impl Component for SplitPane {
         Ok(Invalidation::Layout)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hovered {
-            self.hovered = false;
-            cx.invalidate(Invalidation::Paint);
+        if !hovered {
+            self.set_hover(cx, false);
         }
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
@@ -769,11 +774,7 @@ impl Component for SplitPane {
             && cx
                 .to_local(event.position())
                 .is_some_and(|point| self.on_divider(point));
-        if self.hovered != hovered {
-            // Kept also while disabled, for when the divider is enabled there.
-            self.hovered = hovered;
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.set_hover(cx, hovered);
         if !self.enabled() {
             cx.release_pointer();
             return Ok(InputOutcome::Ignored);

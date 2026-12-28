@@ -1,8 +1,9 @@
 //! A control looks the same under a resting pointer however it became usable
 //! there: the pointer is followed while the control is disabled, and a control
 //! that lost its press or focus still knows that the pointer rests on it.
-use crate::support::{noto_runtime, pointer_at, widget};
+use crate::support::{key, noto_runtime, pointer_at, widget};
 use pert_ui::testing::Driver;
+use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -317,7 +318,12 @@ fn a_control_that_a_drag_is_released_over_shows_its_hover() -> TestResult {
     hovered.focus("other")?;
     hovered.rest("control")?;
     let hovered = hovered.picture()?;
-    for allowed in [true, false] {
+    for (allowed, end) in [
+        (true, "release"),
+        (false, "release"),
+        (true, "cancel"),
+        (true, "escape"),
+    ] {
         let mut case = Case::new("button", allowed)?;
         case.rest("other")?;
         let primary = PointerButton::Primary;
@@ -325,9 +331,15 @@ fn a_control_that_a_drag_is_released_over_shows_its_hover() -> TestResult {
         let to = crate::support::center(&case.ui, &case.id("control"));
         pointer_at(&mut case.ui, from, PointerKind::Press(primary));
         pointer_at(&mut case.ui, to, PointerKind::Move);
-        pointer_at(&mut case.ui, to, PointerKind::Release(primary));
+        match end {
+            "cancel" => case.ui.cancel_input()?,
+            "escape" => key(&mut case.ui, KeyCode::Escape),
+            _ => {
+                pointer_at(&mut case.ui, to, PointerKind::Release(primary));
+            }
+        }
         case.allow(true)?;
-        assert_eq!(case.picture()?, hovered, "allowed {allowed}");
+        assert_eq!(case.picture()?, hovered, "allowed {allowed}, {end}");
     }
     Ok(())
 }

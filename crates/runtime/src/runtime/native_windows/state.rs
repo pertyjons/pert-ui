@@ -35,6 +35,9 @@ pub(in crate::runtime) struct WindowShared {
     /// `ColorRole::Background` when composing this window's `DisplayList`.
     pub(in crate::runtime) scene_background: Cell<Option<crate::Color>>,
     pub(in crate::runtime) stack_hover_pending: Cell<bool>,
+    /// Whether the last pointer event went to a capture owner that the pointer
+    /// was not over.
+    pub(in crate::runtime) captured_elsewhere: Cell<bool>,
     pub(in crate::runtime) capture: Cell<Option<u64>>,
     pub(in crate::runtime) requested_focus: RefCell<Option<FocusRequest>>,
     pub(in crate::runtime) held_buttons: Cell<usize>,
@@ -179,6 +182,7 @@ impl WindowShared {
             scene_dirty: Cell::new(false),
             scene_background: Cell::new(None),
             stack_hover_pending: Cell::new(false),
+            captured_elsewhere: Cell::new(false),
             capture: Cell::new(None),
             requested_focus: RefCell::default(),
             held_buttons: Cell::new(0),
@@ -228,6 +232,13 @@ impl WindowShared {
             .into_iter()
             .chain(self.timers.next())
             .min()
+    }
+    /// Ends the pointer capture. What the pointer rests on, if not the owner,
+    /// has not heard of it meanwhile, and does with the next hover refresh.
+    pub(in crate::runtime) fn end_capture(&self) {
+        if self.capture.take().is_some() && self.captured_elsewhere.get() {
+            self.stack_hover_pending.set(true);
+        }
     }
     /// Whether this window's components wait for update, layout or the hover
     /// refresh that follows layout.

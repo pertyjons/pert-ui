@@ -27,8 +27,9 @@ pub(crate) const ELLIPSIS: &str = "\u{2026}";
 /// line break (a line feed, carriage return, vertical tab, form feed, next
 /// line, or Unicode line or paragraph separator) keeps only its first line and
 /// always shows the ellipsis. Text far wider than its width is measured
-/// without being rasterized, so only the shown truncation must fit the
-/// [raster limit](crate::TextLimit::MAX_RASTER_SIDE).
+/// without being rasterized, and a width beyond the
+/// [raster limit](crate::TextLimit::MAX_RASTER_SIDE) truncates a longer line
+/// there.
 ///
 /// A first line longer than
 /// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES) is
@@ -280,7 +281,28 @@ impl TextService {
     /// result is searched once per text, font, size, scale and width: the
     /// search shapes candidates without rasterizing them, and the cut is
     /// remembered so later layout passes prepare only the shown text.
+    ///
+    /// A line that fits a `width` wider than text can be prepared is fitted to
+    /// what can.
     pub(crate) fn fit_plain(
+        &mut self,
+        text: &str,
+        request: TextRequest<'_>,
+        width: f32,
+        overflow: TextOverflow,
+    ) -> Result<FittedText, RuntimeError> {
+        let too_wide = RuntimeError::Text(crate::TextError::TooLarge(crate::TextLimit::RasterSide));
+        match self.fit_within(text, request, width, overflow) {
+            Err(error) if overflow != TextOverflow::Wrap && error == too_wide => {
+                // Ink may reach a little outside its line.
+                let scale = request.checked_scale([request.font_size])?;
+                let widest = f64::from(crate::TextLimit::MAX_RASTER_SIDE) * 0.98 / scale;
+                self.fit_within(text, request, width.min(widest as f32), overflow)
+            }
+            fitted => fitted,
+        }
+    }
+    fn fit_within(
         &mut self,
         text: &str,
         request: TextRequest<'_>,

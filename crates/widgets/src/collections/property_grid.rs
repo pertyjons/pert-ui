@@ -8,7 +8,6 @@ use crate::shared::{
     divider::{KeyResize, ResizeKeys, divider_line},
     ended::Ended,
     geometry_report::GeometryReport,
-    hover::set_hovered,
     labeled::{Title, check_labeled, with_leading_icon},
     support::{self, Gaps},
 };
@@ -487,7 +486,10 @@ impl PropertyGrid {
         }
     }
     fn hover(&mut self, cx: &mut EventContext, hovered: bool) {
-        set_hovered(cx, &mut self.hovered, hovered);
+        // Kept also while the width is fixed, for when it no longer is.
+        if std::mem::replace(&mut self.hovered, hovered) != hovered && self.can_resize() {
+            cx.invalidate(Invalidation::Paint);
+        }
     }
     /// A label on one line of the label column, or wrapped in it, and whether
     /// something of it is left out.
@@ -514,7 +516,9 @@ impl PropertyGrid {
             }
             None => {
                 let (first, had_break) = label.first_line();
-                (cx.rich_text(&first, None, style)?, had_break)
+                let (layout, shown) =
+                    crate::shared::caption::fit_line(cx, &first, None, None, width, style)?;
+                (layout, had_break || shown.is_some())
             }
         };
         let clipped = layout.size().width() > width;
@@ -863,7 +867,6 @@ impl Component for PropertyGrid {
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         let point = cx.to_local(event.position());
-        // Kept also while the width is fixed, for when it no longer is.
         let over = !event.is_outside()
             && self
                 .geometry

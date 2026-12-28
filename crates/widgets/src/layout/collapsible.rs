@@ -4,6 +4,7 @@ use crate::shared::{
     access::Access,
     adopt::{adopt, adopt_source},
     axis::Axis,
+    caption::wrapped_lines,
     change_queue::ChangeQueue,
     keys::SetKey,
     labeled::{Title, check_labeled, with_leading_icon},
@@ -109,7 +110,7 @@ impl Headers {
         self.press.reset();
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hovered.take().is_some() {
+        if !hovered && self.hovered.take().is_some() && self.is_enabled() {
             cx.invalidate(Invalidation::Paint);
         }
     }
@@ -147,7 +148,8 @@ impl Headers {
         let mut width: f32 = 0.0;
         let mut height = 0.0;
         for row in &self.rows {
-            let text = cx.rich_text(
+            let text = wrapped_lines(
+                cx,
                 &row.title.content,
                 metrics.text_width(available.width()),
                 TextStyle::Body,
@@ -167,7 +169,8 @@ impl Headers {
         let mut placed = Vec::with_capacity(self.rows.len());
         let mut y = 0.0;
         for row in &self.rows {
-            let text = cx.measurement().rich_text(
+            let text = wrapped_lines(
+                cx.measurement(),
                 &row.title.content,
                 metrics.text_width(Some(size.width())),
                 TextStyle::Body,

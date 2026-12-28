@@ -932,9 +932,8 @@ impl Component for VirtualList {
 
     fn input_reset(&mut self) {
         self.range_drag = None;
-        self.thumb.reset();
+        self.thumb.drop_held();
         self.armed = None;
-        self.hovered_point = None;
         // Hiding ends a drop indication without a `Leave`.
         self.mark = None;
         self.drag_scroll.reset();

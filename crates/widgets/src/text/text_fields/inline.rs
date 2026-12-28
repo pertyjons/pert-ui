@@ -104,7 +104,9 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     pub(crate) fn set_button_hover(&mut self, cx: &mut EventContext, button: Option<bool>) {
         if self.hovered_button != button {
             self.hovered_button = button;
-            cx.invalidate(Invalidation::Paint);
+            if self.editor.accepts_edits() {
+                cx.invalidate(Invalidation::Paint);
+            }
         }
     }
     /// Creates the shared field. An inline field embeds its editor in the

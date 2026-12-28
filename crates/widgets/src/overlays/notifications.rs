@@ -1209,7 +1209,6 @@ impl Component for ToastStack {
     }
     fn input_reset(&mut self) {
         self.press.reset();
-        self.hovered = None;
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let prepared = self.prepared.borrow();

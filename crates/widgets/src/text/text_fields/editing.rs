@@ -62,7 +62,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     pub(crate) fn reset(&mut self) {
         self.cancel_composition();
         self.dragging = false;
-        self.thumb.reset();
+        self.thumb.drop_held();
         self.ended.reset();
         self.presses.reset();
         self.focused = false;
