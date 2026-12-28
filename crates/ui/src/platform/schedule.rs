@@ -19,15 +19,9 @@ impl ComponentRecovery {
         now: Duration,
     ) -> Result<Duration, AppError> {
         app.host.runtime.cancel_input()?;
-        let (action, error) = app.handle_error(error)?;
-        if action == crate::ErrorAction::Retry
-            && let Some(deadline) = self.retry(now)
-        {
-            self.error = Some(error);
-            return Ok(deadline);
-        }
-        Err(error)
+        self.handle_service(app, error, now)
     }
+
     /// Handles an application-service failure without cancelling a specific
     /// window's input.
     pub(super) fn handle_service(
@@ -138,7 +132,11 @@ fn presentation_deadline(
     if !ready {
         return None;
     }
-    match (runtime, retry) {
+    earliest(runtime, retry)
+}
+
+fn earliest(first: Option<Duration>, second: Option<Duration>) -> Option<Duration> {
+    match (first, second) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),
     }
@@ -271,9 +269,7 @@ impl Runner {
             }
             match self.select_native(id) {
                 Ok(true) => {
-                    if let Some(deadline) = self.schedule_current(event_loop) {
-                        next = Some(next.map_or(deadline, |n| n.min(deadline)));
-                    }
+                    next = earliest(next, self.schedule_current(event_loop));
                     if event_loop.exiting() || self.error.is_some() {
                         return None;
                     }
@@ -307,17 +303,14 @@ impl Runner {
         #[cfg(test)]
         if self.smoke.is_some() {
             match self.smoke_step(event_loop) {
-                Ok(deadline) => next = Some(next.map_or(deadline, |time| time.min(deadline))),
+                Ok(deadline) => next = Some(deadline),
                 Err(error) => {
                     return self.fail(event_loop, error);
                 }
             }
         }
         if self.active() && self.current.component_recovery.waiting(now) {
-            next = match (next, self.current.component_recovery.retry_at) {
-                (Some(a), Some(b)) => Some(a.min(b)),
-                (a, b) => a.or(b),
-            };
+            next = earliest(next, self.current.component_recovery.retry_at);
             if let Err(error) = self.app.host.runtime.service_inspection() {
                 return self.fail(event_loop, error.into());
             }
@@ -378,10 +371,7 @@ impl Runner {
                 self.app.host.runtime.next_deadline(),
                 self.current.retry_at,
             );
-            next = match (next, scheduled) {
-                (Some(a), Some(b)) => Some(a.min(b)),
-                (a, b) => a.or(b),
-            };
+            next = earliest(next, scheduled);
         }
         self.sync_ime();
         next

@@ -44,7 +44,7 @@ The questions guide the review. They do not assume a defect.
 | 8. GPU resources and hosts | `wgpu` — textures, external textures, retained data, scene renderer, target, renderer, errors, `v30` and `wgpu_compat/` | Follow reuse, eviction, acquisition failure, retry and readback. Keep host devices and callbacks host-owned and version differences isolated. | done |
 | 9. Fonts | `system-fonts` — discovery and `sfnt`. `noto` — static font and asset tests | Trace fallback order, duplicate faces, search limits, malformed data and I/O failures. Preserve borrowing of the unmodified bundled font. | done |
 | 10. Facade | `ui` — exports, `app`, headless sessions, close, `cpu`, `images`, `svg_images`, guides and `crates/ui/examples/` | Compare setup, validation and error paths across features. Check the short examples as consumers. Keep the earlier `Svg` simplification intact. | done |
-| 11. Native host | `ui` — `platform` and all submodules | Trace input, IME, clipboard, focus loss, window closure, scheduling, presentation and recovery. Keep native software rendering opt-in. | open |
+| 11. Native host | `ui` — `platform` and all submodules | Trace input, IME, clipboard, focus loss, window closure, scheduling, presentation and recovery. Keep native software rendering opt-in. | done |
 | 12. Browser host | `web` — app, session, DOM, events, keyboard, IME, clipboard, wake, frame, renderer and errors | Trace listener cleanup, hidden pages, idle wakes, retries, resize and WebGPU fallback to Canvas 2D. Check browser sessions. | open |
 
 Preserve the decisions in [the engine review](engine-review.md#simplified-in-03203).
@@ -110,3 +110,5 @@ Mark the row done when reviewed and account for any files left unchanged.
 **9.** Unified skip handling while retaining the distinction between fallback and default I/O errors. Both reviewers found the memory deduplication gap. Added a shared-blob regression including a distinct blob with identical bytes. Noto remains borrowed. Both packages passed formatting, Clippy, tests and doctests.
 
 **10.** The facade now derives recognition, decoder selection, feature flags and file filters from the same variants. App and headless setup, public exports and Svg stay unchanged. Both reviews found no regressions. Clarified decoder availability per Claude. Formatting, Clippy, facade tests, doctests and the dynamic document and layout checks passed with image formats, SVG and desktop CPU enabled.
+
+**11.** Shared retry handling after window input cancellation and merged deadlines consistently across windows. Kept service failures independent of input and software presentation opt-in. Both reviews found no regressions. Applied the simpler first deadline assignment suggested by agy. Formatting, Clippy, facade tests, doctests and the new deadline cases passed. See the final verification for desktop evidence.
