@@ -117,8 +117,7 @@ impl Runtime {
     fn withdraw(&mut self, node: &Rc<Node>) {
         let serial = node.serial;
         // Hidden help forgets its side, so showing it again picks one.
-        self.window.help_sides.borrow_mut().remove(&serial);
-        self.window.help_rechosen.borrow_mut().remove(&serial);
+        self.window.help_sides.retain(|help| help != serial);
         // An ancestor hidden with the focused component is not told later that
         // focus left it.
         self.window.focus_within.retain(|id| *id != serial);

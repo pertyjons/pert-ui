@@ -71,16 +71,12 @@ impl Runtime {
         // The side is chosen when help is first laid out after being shown,
         // from a pointer whose hit is the anchor or inside it, and the side it
         // took is kept while it fits.
-        let kept = self.window.help_sides.borrow().get(&child).copied();
-        let side = kept.unwrap_or_else(|| {
-            let side = self.help_preferred(owner, anchor);
-            if !self.window.help_rechosen.borrow_mut().remove(&child) {
-                self.window
-                    .help_chosen
-                    .borrow_mut()
-                    .push((child, owner, anchor, side));
-            }
-            side
+        let sides = &self.window.help_sides;
+        let side = sides.preferred(child, || surfaces::ChosenSide {
+            help: child,
+            owner,
+            bounds: anchor,
+            side: self.help_preferred(owner, anchor),
         });
         // Runtime placement reads the gap for the owner, so a changed gap
         // arranges the owner and places help again.
@@ -94,7 +90,7 @@ impl Runtime {
             gap,
             side,
         )?;
-        self.window.help_sides.borrow_mut().insert(child, taken);
+        sides.take(child, taken);
         // A panel cut to fit must keep its hard minimum from painting outside
         // that allocation. Otherwise allow its outer shadow in the space up to
         // the anchor.
@@ -122,14 +118,12 @@ impl Runtime {
     /// a side the pointer no longer chooses, which the next pass of the same
     /// flush chooses again, once.
     pub(super) fn recheck_help_sides(&self) {
-        let chosen = std::mem::take(&mut *self.window.help_chosen.borrow_mut());
-        for (child, owner, bounds, side) in chosen {
-            let Some(entry) = self.entries.get(&owner) else {
+        for chosen in self.window.help_sides.unchecked() {
+            let Some(entry) = self.entries.get(&chosen.owner) else {
                 continue;
             };
-            if self.help_preferred(owner, bounds) != side {
-                self.window.help_sides.borrow_mut().remove(&child);
-                self.window.help_rechosen.borrow_mut().insert(child);
+            if self.help_preferred(chosen.owner, chosen.bounds) != chosen.side {
+                self.window.help_sides.choose_again(chosen.help);
                 entry.node.invalidate_layout();
             }
         }

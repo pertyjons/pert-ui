@@ -365,7 +365,7 @@ impl Runtime {
         let viewport = self.window.shared.viewport.get();
         let size = Size::new(viewport.width(), viewport.height())?;
         let mut staged = Vec::new();
-        self.window.help_chosen.borrow_mut().clear();
+        self.window.help_sides.start_layout();
         if let Err(error) = self.arrange_roots(size, &mut staged) {
             // The components the failed pass arranged already hold its
             // retained geometry, while their committed bounds stay older.

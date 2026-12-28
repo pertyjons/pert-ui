@@ -448,7 +448,10 @@ impl Runtime {
     pub fn with_fonts(fonts: crate::FontSource) -> Self {
         let text = Rc::new(crate::text::TextCache::new(fonts));
         let shared = Rc::new(Shared::new(text.clone()));
-        let window = native_windows::WindowData::new(1, Rc::downgrade(&shared));
+        let window = native_windows::WindowData::new(native_windows::WindowShared::new(
+            1,
+            Rc::downgrade(&shared),
+        ));
         let primary_window = native_windows::NativeWindowId(window.shared.clone());
         shared.windows.add(Rc::downgrade(&primary_window.0));
         Self {

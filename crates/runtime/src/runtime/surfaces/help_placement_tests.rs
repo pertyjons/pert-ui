@@ -18,21 +18,21 @@ fn place(anchor: Rect, help: Size, side: HelpSide) -> [f32; 4] {
 fn the_pointer_picks_one_of_eight_sides_and_the_middle_prefers_north() {
     let anchor = rect(100.0, 100.0, 90.0, 30.0).unwrap();
     let cases = [
-        ((105.0, 102.0), HelpSide::NorthWest),
-        ((145.0, 102.0), HelpSide::North),
-        ((185.0, 102.0), HelpSide::NorthEast),
-        ((105.0, 115.0), HelpSide::West),
-        ((145.0, 115.0), HelpSide::North),
-        ((185.0, 115.0), HelpSide::East),
-        ((105.0, 128.0), HelpSide::SouthWest),
-        ((145.0, 128.0), HelpSide::South),
-        ((185.0, 128.0), HelpSide::SouthEast),
+        ((105.0, 102.0), HelpSide::NORTH_WEST),
+        ((145.0, 102.0), HelpSide::NORTH),
+        ((185.0, 102.0), HelpSide::NORTH_EAST),
+        ((105.0, 115.0), HelpSide::WEST),
+        ((145.0, 115.0), HelpSide::NORTH),
+        ((185.0, 115.0), HelpSide::EAST),
+        ((105.0, 128.0), HelpSide::SOUTH_WEST),
+        ((145.0, 128.0), HelpSide::SOUTH),
+        ((185.0, 128.0), HelpSide::SOUTH_EAST),
     ];
     for ((x, y), side) in cases {
         assert_eq!(HelpSide::preferred(anchor, at(x, y)), side, "{x},{y}");
     }
-    assert_eq!(HelpSide::preferred(anchor, at(10.0, 10.0)), HelpSide::North);
-    assert_eq!(HelpSide::preferred(anchor, None), HelpSide::North);
+    assert_eq!(HelpSide::preferred(anchor, at(10.0, 10.0)), HelpSide::NORTH);
+    assert_eq!(HelpSide::preferred(anchor, None), HelpSide::NORTH);
 }
 
 #[test]
@@ -40,14 +40,14 @@ fn every_side_keeps_the_gap_and_never_covers_the_anchor() {
     let anchor = rect(150.0, 120.0, 60.0, 30.0).unwrap();
     let help = size(50.0, 20.0);
     let expected = [
-        (HelpSide::North, [155.0, 94.0]),
-        (HelpSide::South, [155.0, 156.0]),
-        (HelpSide::East, [216.0, 125.0]),
-        (HelpSide::West, [94.0, 125.0]),
-        (HelpSide::NorthEast, [216.0, 94.0]),
-        (HelpSide::NorthWest, [94.0, 94.0]),
-        (HelpSide::SouthEast, [216.0, 156.0]),
-        (HelpSide::SouthWest, [94.0, 156.0]),
+        (HelpSide::NORTH, [155.0, 94.0]),
+        (HelpSide::SOUTH, [155.0, 156.0]),
+        (HelpSide::EAST, [216.0, 125.0]),
+        (HelpSide::WEST, [94.0, 125.0]),
+        (HelpSide::NORTH_EAST, [216.0, 94.0]),
+        (HelpSide::NORTH_WEST, [94.0, 94.0]),
+        (HelpSide::SOUTH_EAST, [216.0, 156.0]),
+        (HelpSide::SOUTH_WEST, [94.0, 156.0]),
     ];
     for (side, [x, y]) in expected {
         let placed = place(anchor, help, side);
@@ -60,15 +60,15 @@ fn every_side_keeps_the_gap_and_never_covers_the_anchor() {
 #[test]
 fn a_side_without_room_gives_way_to_its_opposite_then_the_fixed_order() {
     let top = rect(150.0, 0.0, 60.0, 30.0).unwrap();
-    assert_eq!(place(top, size(50.0, 20.0), HelpSide::North)[1], 36.0);
+    assert_eq!(place(top, size(50.0, 20.0), HelpSide::NORTH)[1], 36.0);
     let corner = rect(0.0, 0.0, 60.0, 30.0).unwrap();
     assert_eq!(
-        place(corner, size(50.0, 20.0), HelpSide::NorthWest),
+        place(corner, size(50.0, 20.0), HelpSide::NORTH_WEST),
         [66.0, 36.0, 50.0, 20.0]
     );
     let strip = rect(0.0, 0.0, 40.0, 300.0).unwrap();
     assert_eq!(
-        place(strip, size(50.0, 20.0), HelpSide::West),
+        place(strip, size(50.0, 20.0), HelpSide::WEST),
         [46.0, 140.0, 50.0, 20.0]
     );
 }
@@ -81,10 +81,10 @@ fn with_north_and_south_full_the_fixed_order_puts_help_east() {
         size(50.0, 20.0),
         size(400.0, 300.0),
         6.0,
-        HelpSide::North,
+        HelpSide::NORTH,
     )
     .unwrap();
-    assert_eq!(taken, HelpSide::East);
+    assert_eq!(taken, HelpSide::EAST);
     assert_eq!(placed.values(), [216.0, 140.0, 50.0, 20.0]);
 }
 
@@ -92,11 +92,11 @@ fn with_north_and_south_full_the_fixed_order_puts_help_east() {
 fn north_and_south_slide_along_the_edge_but_diagonals_do_not() {
     let right = rect(370.0, 150.0, 30.0, 20.0).unwrap();
     assert_eq!(
-        place(right, size(80.0, 20.0), HelpSide::North),
+        place(right, size(80.0, 20.0), HelpSide::NORTH),
         [320.0, 124.0, 80.0, 20.0]
     );
     assert_eq!(
-        place(right, size(80.0, 20.0), HelpSide::NorthEast),
+        place(right, size(80.0, 20.0), HelpSide::NORTH_EAST),
         [284.0, 176.0, 80.0, 20.0]
     );
 }
@@ -104,8 +104,8 @@ fn north_and_south_slide_along_the_edge_but_diagonals_do_not() {
 #[test]
 fn with_no_side_fitting_whole_help_is_cut_at_the_window_edge() {
     let anchor = rect(0.0, 100.0, 400.0, 150.0).unwrap();
-    let placed = place(anchor, size(300.0, 120.0), HelpSide::South);
+    let placed = place(anchor, size(300.0, 120.0), HelpSide::SOUTH);
     assert_eq!(placed, [50.0, 0.0, 300.0, 94.0]);
     let full = rect(0.0, 0.0, 400.0, 300.0).unwrap();
-    assert_eq!(place(full, size(50.0, 20.0), HelpSide::North)[3], 0.0);
+    assert_eq!(place(full, size(50.0, 20.0), HelpSide::NORTH)[3], 0.0);
 }

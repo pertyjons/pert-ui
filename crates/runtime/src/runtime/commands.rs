@@ -443,9 +443,7 @@ impl Runtime {
         // captured target. This also separates successive queued invocations.
         self.flush_windows(self.now())?;
         let result = self.invoke_command_inner(id, &context);
-        if self.contains_window(&previous) {
-            self.select_window(&previous)?;
-        }
+        self.restore_window(&previous)?;
         result
     }
     fn invoke_command_inner(

@@ -224,10 +224,6 @@ impl Shared {
             || !self.requested_children.borrow().is_empty()
             || !self.requested_text_commands.borrow().is_empty()
     }
-    /// Whether `window` is an open presentation root of this runtime.
-    pub(super) fn has_window(&self, window: &native_windows::NativeWindowId) -> bool {
-        window.0.mounted.get() && std::ptr::eq(window.0.runtime.as_ptr(), self)
-    }
     /// Selects the development drawing over every window. Returns whether it changed.
     pub(super) fn set_overlay(&self, overlay: crate::DebugOverlay) -> bool {
         let changed = self.overlay.set(overlay);

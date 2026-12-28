@@ -206,7 +206,7 @@ impl Runtime {
         };
         #[cfg(debug_assertions)]
         self.validate_failed_flush(&result);
-        self.answer_after_flush(result)
+        self.answer_after_flush(result, Self::next_deadline)
     }
 
     /// Answers queued inspection requests after an outermost flush, whether it
@@ -214,15 +214,15 @@ impl Runtime {
     /// and an inspector called in to diagnose a failing flush is not left
     /// waiting. A successful report then states the deadline as it stands
     /// after answering, since the requests it counted are gone.
-    fn answer_after_flush(
+    pub(super) fn answer_after_flush(
         &mut self,
         result: Result<FlushReport, RuntimeError>,
+        next_deadline: fn(&Self) -> Option<Duration>,
     ) -> Result<FlushReport, RuntimeError> {
-        let flush_error = result.as_ref().err();
         let shared = self.shared.clone();
-        shared.answer_inspection(self, flush_error);
+        shared.answer_inspection(self, result.as_ref().err());
         result.map(|report| FlushReport {
-            next_deadline: self.next_deadline(),
+            next_deadline: next_deadline(self),
             ..report
         })
     }
@@ -653,7 +653,7 @@ impl Runtime {
     }
 
     /// Unmounts the components whose removal was requested.
-    fn apply_requested_removals(&mut self) -> Result<(), RuntimeError> {
+    pub(super) fn apply_requested_removals(&mut self) -> Result<(), RuntimeError> {
         let removals = std::mem::take(&mut *self.shared.requested_removals.borrow_mut());
         for node in removals.values().filter_map(mounted) {
             self.unmount(&WidgetId(node))?;

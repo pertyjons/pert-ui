@@ -16,6 +16,7 @@
 mod error;
 mod format;
 
+pub(crate) use error::EntryOutcome;
 pub use error::{IgnoredEntry, RestoreRejection, WorkspaceError, WorkspaceReport};
 use std::{collections::BTreeMap, fmt};
 
@@ -119,7 +120,6 @@ impl WorkspaceValue {
             if matches!(value.0, Repr::Map(_)) {
                 return Err(WorkspaceError::NestedMap);
             }
-            value.validate()?;
             match values.entry(key) {
                 std::collections::btree_map::Entry::Occupied(entry) => {
                     return Err(WorkspaceError::DuplicateKey(entry.key().clone()));
@@ -147,9 +147,8 @@ impl WorkspaceValue {
             _ => None,
         }
     }
-    /// The number, or `None` for another kind of value. It is finite for every
-    /// value read from a [`ViewState`] or a decoded document; a value built
-    /// directly from the variant returns what it holds.
+    /// The number, or `None` for another kind of value. It is always
+    /// finite.
     #[must_use]
     pub const fn as_number(&self) -> Option<f64> {
         match &self.0 {
@@ -171,27 +170,6 @@ impl WorkspaceValue {
         match &self.0 {
             Repr::Map(values) => Some(values),
             _ => None,
-        }
-    }
-    fn validate(&self) -> Result<(), WorkspaceError> {
-        match &self.0 {
-            Repr::Flag(_) | Repr::Integer(_) => Ok(()),
-            Repr::Number(value) if !value.is_finite() => Err(WorkspaceError::NotFinite),
-            Repr::Number(_) => Ok(()),
-            Repr::Text(value) => check_text(value),
-            Repr::Map(values) => {
-                for (key, value) in values {
-                    check_text(key)?;
-                    if key.is_empty() {
-                        return Err(WorkspaceError::InvalidName(key.clone()));
-                    }
-                    if matches!(value.0, Repr::Map(_)) {
-                        return Err(WorkspaceError::NestedMap);
-                    }
-                    value.validate()?;
-                }
-                Ok(())
-            }
         }
     }
 }
@@ -257,7 +235,6 @@ impl ViewState {
     ) -> Result<Self, WorkspaceError> {
         let name = name.into();
         check_name(&name)?;
-        value.validate()?;
         self.values.insert(name, value);
         Ok(self)
     }
@@ -296,50 +273,49 @@ impl ViewState {
             None => Ok(()),
         }
     }
+    fn read<'a, T>(
+        &'a self,
+        name: &str,
+        kind: impl FnOnce(&'a WorkspaceValue) -> Option<T>,
+    ) -> Result<T, RestoreRejection> {
+        self.get(name)
+            .and_then(kind)
+            .ok_or_else(|| RestoreRejection::Value(name.to_owned()))
+    }
     /// Reads a boolean.
     ///
     /// # Errors
     /// [`RestoreRejection::Value`] when it is missing or another kind of value.
     pub fn flag(&self, name: &str) -> Result<bool, RestoreRejection> {
-        self.get(name)
-            .and_then(WorkspaceValue::as_flag)
-            .ok_or_else(|| RestoreRejection::Value(name.to_owned()))
+        self.read(name, WorkspaceValue::as_flag)
     }
     /// Reads a whole number.
     ///
     /// # Errors
     /// [`RestoreRejection::Value`] when it is missing or another kind of value.
     pub fn integer(&self, name: &str) -> Result<i64, RestoreRejection> {
-        self.get(name)
-            .and_then(WorkspaceValue::as_integer)
-            .ok_or_else(|| RestoreRejection::Value(name.to_owned()))
+        self.read(name, WorkspaceValue::as_integer)
     }
     /// Reads a finite number.
     ///
     /// # Errors
     /// [`RestoreRejection::Value`] when it is missing or another kind of value.
     pub fn number(&self, name: &str) -> Result<f64, RestoreRejection> {
-        self.get(name)
-            .and_then(WorkspaceValue::as_number)
-            .ok_or_else(|| RestoreRejection::Value(name.to_owned()))
+        self.read(name, WorkspaceValue::as_number)
     }
     /// Reads text.
     ///
     /// # Errors
     /// [`RestoreRejection::Value`] when it is missing or another kind of value.
     pub fn text(&self, name: &str) -> Result<&str, RestoreRejection> {
-        self.get(name)
-            .and_then(WorkspaceValue::as_text)
-            .ok_or_else(|| RestoreRejection::Value(name.to_owned()))
+        self.read(name, WorkspaceValue::as_text)
     }
     /// Reads a map of scalars.
     ///
     /// # Errors
     /// [`RestoreRejection::Value`] when it is missing or another kind of value.
     pub fn map(&self, name: &str) -> Result<&BTreeMap<String, WorkspaceValue>, RestoreRejection> {
-        self.get(name)
-            .and_then(WorkspaceValue::as_map)
-            .ok_or_else(|| RestoreRejection::Value(name.to_owned()))
+        self.read(name, WorkspaceValue::as_map)
     }
 }
 
@@ -386,6 +362,9 @@ impl WorkspacePath {
             return Err(WorkspaceError::PathTooLong);
         }
         Ok(path)
+    }
+    pub(crate) fn as_slice(&self) -> &[String] {
+        &self.0
     }
     /// Ordered segments, root first.
     pub fn segments(&self) -> impl Iterator<Item = &str> {
@@ -544,11 +523,6 @@ impl Workspace {
                 return Err(WorkspaceError::DuplicatePath(pair[0].0.to_string()));
             }
         }
-        for (_, state) in &collected {
-            for value in state.values.values() {
-                value.validate()?;
-            }
-        }
         let workspace = Self {
             settings,
             entries: collected,
@@ -608,12 +582,14 @@ fn check_text(value: &str) -> Result<(), WorkspaceError> {
     Ok(())
 }
 
+fn is_name_character(character: char) -> bool {
+    character.is_ascii_alphanumeric() || matches!(character, '-' | '_')
+}
+
 fn check_name(value: &str) -> Result<(), WorkspaceError> {
     let valid = !value.is_empty()
         && value.len() <= ViewState::MAX_NAME_BYTES
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+        && value.chars().all(is_name_character);
     if valid {
         Ok(())
     } else {
@@ -621,222 +597,8 @@ fn check_name(value: &str) -> Result<(), WorkspaceError> {
     }
 }
 
+#[cfg(feature = "serde")]
+mod serde_impls;
+
 #[cfg(test)]
 mod tests;
-
-// The serde representation of the document; the public types document it.
-#[cfg(feature = "serde")]
-mod serde_impls {
-    use std::collections::BTreeMap;
-
-    use serde::{
-        Deserialize, Deserializer, Serialize, Serializer,
-        de::{Error as _, MapAccess, Visitor},
-    };
-
-    use super::{
-        ViewState, Workspace, WorkspaceError, WorkspacePath, WorkspaceSettings, WorkspaceValue,
-    };
-
-    /// A map that refuses a repeated key, as the text decoder does; serde's
-    /// own map deserialization would silently keep the last value.
-    fn unique_map<'de, D, T>(deserializer: D) -> Result<BTreeMap<String, T>, D::Error>
-    where
-        D: Deserializer<'de>,
-        T: Deserialize<'de>,
-    {
-        struct Unique<T>(std::marker::PhantomData<T>);
-        impl<'de, T: Deserialize<'de>> Visitor<'de> for Unique<T> {
-            type Value = BTreeMap<String, T>;
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("a map with distinct keys")
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Self::Value, A::Error> {
-                let mut values = BTreeMap::new();
-                while let Some((key, value)) = access.next_entry::<String, T>()? {
-                    if values.contains_key(&key) {
-                        return Err(A::Error::custom(format!("duplicate key {key:?}")));
-                    }
-                    values.insert(key, value);
-                }
-                Ok(values)
-            }
-        }
-        deserializer.deserialize_map(Unique(std::marker::PhantomData))
-    }
-
-    /// Scalar-only map entry values, preventing recursive stack growth on
-    /// hostile serde inputs; a nested `Map` fails immediately at depth 1.
-    #[derive(Deserialize)]
-    enum UncheckedScalar {
-        Flag(bool),
-        Integer(i64),
-        Number(f64),
-        Text(String),
-        Map(#[serde(deserialize_with = "reject_nested_map")] ()),
-    }
-
-    fn reject_nested_map<'de, D: Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
-        let _ = serde::de::IgnoredAny::deserialize(deserializer)?;
-        Err(D::Error::custom(WorkspaceError::NestedMap))
-    }
-
-    /// The representation without its validation; every value goes through
-    /// [`WorkspaceValue::validate`] before it becomes one.
-    #[derive(Deserialize)]
-    enum Unchecked {
-        Flag(bool),
-        Integer(i64),
-        Number(f64),
-        Text(String),
-        Map(#[serde(deserialize_with = "unique_map")] BTreeMap<String, UncheckedScalar>),
-    }
-
-    impl From<UncheckedScalar> for WorkspaceValue {
-        fn from(value: UncheckedScalar) -> Self {
-            match value {
-                UncheckedScalar::Flag(flag) => Self(super::Repr::Flag(flag)),
-                UncheckedScalar::Integer(integer) => Self(super::Repr::Integer(integer)),
-                UncheckedScalar::Number(number) => Self(super::Repr::Number(number)),
-                UncheckedScalar::Text(text) => Self(super::Repr::Text(text)),
-                UncheckedScalar::Map(()) => Self(super::Repr::Map(BTreeMap::new())),
-            }
-        }
-    }
-
-    impl From<Unchecked> for WorkspaceValue {
-        fn from(value: Unchecked) -> Self {
-            match value {
-                Unchecked::Flag(flag) => Self(super::Repr::Flag(flag)),
-                Unchecked::Integer(integer) => Self(super::Repr::Integer(integer)),
-                Unchecked::Number(number) => Self(super::Repr::Number(number)),
-                Unchecked::Text(text) => Self(super::Repr::Text(text)),
-                Unchecked::Map(values) => Self(super::Repr::Map(
-                    values
-                        .into_iter()
-                        .map(|(key, value)| (key, Self::from(value)))
-                        .collect(),
-                )),
-            }
-        }
-    }
-
-    impl<'de> Deserialize<'de> for WorkspaceValue {
-        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            let value = Self::from(Unchecked::deserialize(deserializer)?);
-            value.validate().map_err(D::Error::custom)?;
-            Ok(value)
-        }
-    }
-
-    impl Serialize for WorkspacePath {
-        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-            self.0.serialize(serializer)
-        }
-    }
-
-    impl<'de> Deserialize<'de> for WorkspacePath {
-        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            Self::new(Vec::<String>::deserialize(deserializer)?).map_err(D::Error::custom)
-        }
-    }
-
-    #[derive(Serialize)]
-    struct StateWrite<'a> {
-        kind: &'a str,
-        values: &'a BTreeMap<String, WorkspaceValue>,
-    }
-
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct StateRead {
-        kind: String,
-        #[serde(deserialize_with = "unique_map")]
-        values: BTreeMap<String, WorkspaceValue>,
-    }
-
-    impl Serialize for ViewState {
-        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-            StateWrite {
-                kind: &self.kind,
-                values: &self.values,
-            }
-            .serialize(serializer)
-        }
-    }
-
-    impl<'de> Deserialize<'de> for ViewState {
-        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            let repr = StateRead::deserialize(deserializer)?;
-            let mut state = Self::new(repr.kind).map_err(D::Error::custom)?;
-            for (name, value) in repr.values {
-                state = state.with(name, value).map_err(D::Error::custom)?;
-            }
-            Ok(state)
-        }
-    }
-
-    #[derive(Deserialize, Serialize)]
-    #[serde(deny_unknown_fields)]
-    struct EntryRepr<'a> {
-        path: std::borrow::Cow<'a, WorkspacePath>,
-        state: std::borrow::Cow<'a, ViewState>,
-    }
-
-    fn current_schema<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
-        let found = u32::deserialize(deserializer)?;
-        if found != Workspace::SCHEMA_VERSION {
-            return Err(D::Error::custom(WorkspaceError::UnsupportedVersion {
-                found,
-                supported: Workspace::SCHEMA_VERSION,
-            }));
-        }
-        Ok(found)
-    }
-
-    #[derive(Deserialize, Serialize)]
-    #[serde(deny_unknown_fields)]
-    struct DocumentRepr<'a> {
-        #[serde(deserialize_with = "current_schema")]
-        schema_version: u32,
-        settings: WorkspaceSettings,
-        entries: Vec<EntryRepr<'a>>,
-    }
-
-    impl Serialize for Workspace {
-        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-            DocumentRepr {
-                schema_version: Self::SCHEMA_VERSION,
-                settings: self.settings,
-                entries: self
-                    .entries
-                    .iter()
-                    .map(|(path, state)| EntryRepr {
-                        path: std::borrow::Cow::Borrowed(path),
-                        state: std::borrow::Cow::Borrowed(state),
-                    })
-                    .collect(),
-            }
-            .serialize(serializer)
-        }
-    }
-
-    impl<'de> Deserialize<'de> for Workspace {
-        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            let repr = DocumentRepr::deserialize(deserializer)?;
-            if repr.schema_version != Self::SCHEMA_VERSION {
-                return Err(D::Error::custom(WorkspaceError::UnsupportedVersion {
-                    found: repr.schema_version,
-                    supported: Self::SCHEMA_VERSION,
-                }));
-            }
-            Self::new(
-                repr.settings,
-                repr.entries
-                    .into_iter()
-                    .map(|entry| (entry.path.into_owned(), entry.state.into_owned())),
-            )
-            .map_err(D::Error::custom)
-        }
-    }
-}

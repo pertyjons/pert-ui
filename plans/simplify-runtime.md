@@ -179,3 +179,32 @@ Rules for each step:
   A component that is hidden is not asked which children it shows. An ambiguous lookup
   visits the whole subtree, as documented. A panic while mounting drops the new
   descriptions of kept components before it unmounts the new ones.
+
+**6. Windows, surfaces and the workspace.**
+
+- The eight sides of help were matched by name in four functions. `HelpSide` is a step
+  across and a step down, and the opposite is their negation. The three tables of sides
+  that a window kept are `HelpSides`.
+- What a modal surface blocks was told by its kind in five places:
+  `SurfaceKind::modal_scope`, and `open_modals` for the ones that block now. Whether a
+  modal blocks a point had two answers; the one that `press_target` gives is left.
+- Synchronizing surfaces was one function of three hundred lines with three copies of the
+  same refusal: stages, and `modal_conflict`.
+- Focus after a surface ended and focus into a new one searched for a target in their
+  own way: `focus_target_in`.
+- A press that dismissed everything and one that dismissed a submenu ran the same
+  code: `SurfacePress::Dismiss` says who consumes the press. Escape and presses share
+  `dismiss_and_settle`.
+- A window's data was made twice for one detachment, and the first half thrown away:
+  `WindowShared::new` and `WindowData::new`.
+- The components of a moved view were listed by six loops: `subtree_of`.
+- Restoring a workspace and applying what waited for its view reported entries in two
+  copies: `offer_workspace_entry` returns an `EntryOutcome`. The index of mounted
+  addresses says what each `Place` holds.
+- Workspace values are checked where they are made, so documents and states no longer
+  check them again, and reading with serde goes through the same constructors.
+- Split: `surfaces` into help, placement, modal reach, routing and synchronization,
+  `native_windows` into state, movement, requests and flushing, and the serde
+  representation out of `workspace`.
+- Accepted difference: in a serde document with several invalid values in one map, another
+  of them may be reported.

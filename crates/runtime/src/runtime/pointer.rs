@@ -141,12 +141,15 @@ impl Runtime {
                     return Ok(PressTarget::Blocked { surface, scope });
                 }
             }
-            surfaces::SurfacePress::DismissAll { topmost, .. } => {
+            surfaces::SurfacePress::Dismiss {
+                consumed_by: Some(topmost),
+                ..
+            } => {
                 if let Some(surface) = self.id_of(topmost) {
                     return Ok(PressTarget::Dismisses(surface));
                 }
             }
-            surfaces::SurfacePress::Pass | surfaces::SurfacePress::DismissSubmenu { .. } => {}
+            surfaces::SurfacePress::Pass | surfaces::SurfacePress::Dismiss { .. } => {}
         }
         if let Some(serial) = data.shared.capture.get()
             && let Some(owner) = self.id_of(serial)
@@ -158,7 +161,7 @@ impl Runtime {
             && let Some(entry) = self.entries.get(&serial)
         {
             if let Some(kind) = self.active_modal_kind(serial)
-                && let Some(scope) = surfaces::modal_scope_of(kind)
+                && let Some(scope) = kind.modal_scope()
                 && let Some(local) = entry.node.committed_window_to_local(point)
                 && let Some(backdrop) = entry.component.modal_backdrop(local)
             {
@@ -176,6 +179,42 @@ impl Runtime {
             return Ok(PressTarget::Blocked { surface, scope });
         }
         Ok(PressTarget::Nothing)
+    }
+
+    /// Tells components that the pointer came over or left them, now that it hits
+    /// `hit`.
+    pub(super) fn update_hover_path(&mut self, hit: Option<u64>) {
+        let path: Vec<_> = hit
+            .into_iter()
+            .flat_map(|hit| self.presented_in(hit))
+            .map(|entry| entry.node.serial)
+            .collect();
+        // Diff against the exact set of serials last marked hovered, so hiding,
+        // unmounting or reparenting a hovered leaf still clears surviving
+        // former ancestors.
+        let mut changes = std::mem::replace(&mut self.window.hover_within, path.clone());
+        changes.retain(|serial| !path.contains(serial));
+        let left = changes.into_iter().map(|serial| (serial, false));
+        let mut changes: Vec<_> = left
+            .chain(path.into_iter().map(|serial| (serial, true)))
+            .collect();
+        changes.retain(|(serial, hovered)| {
+            let Some(entry) = self.entries.get(serial) else {
+                return false;
+            };
+            let changed = entry.node.hover_within.replace(*hovered) != *hovered;
+            if changed && entry.node.reads.update.hover.get() {
+                entry.node.invalidate(Invalidation::Paint);
+            }
+            changed
+        });
+        for (serial, hovered) in changes {
+            if let Some(entry) = self.entries.get_mut(&serial) {
+                entry
+                    .component
+                    .hover_changed(&mut EventContext::new(&entry.node), hovered);
+            }
+        }
     }
 
     pub(super) fn pointer_hit(&self, point: crate::Point) -> Option<u64> {
@@ -525,7 +564,9 @@ impl Runtime {
         }
         .filter(|serial| self.entries.contains_key(serial));
         let target = captured.or(hit);
-        let blocked = |ui: &Self| position.is_some_and(|point| ui.modal_blocks_at(point));
+        let blocked = |ui: &Self| {
+            position.is_some_and(|point| ui.blocking_modal_in(&ui.window, point).is_some())
+        };
         let press_claimed =
             matches!(event.kind(), PointerKind::Press(_)) && (target.is_some() || blocked(self));
         if let PointerKind::Press(button) = event.kind()
