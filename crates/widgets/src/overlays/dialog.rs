@@ -1,9 +1,16 @@
 //! Modal task surfaces and reserved UI-local outcomes.
-use crate::shared::support::rect;
+use crate::shared::{
+    adopt::adopt,
+    owner::{Owner, OwnerToken},
+    support::{centered, invalidation, only_child_limits, rect},
+    surface::{
+        DIALOG_SHADOW, arrange_surface, measure_anchor, owned_content, scrolling, transient_panel,
+    },
+};
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
-    rc::{Rc, Weak},
+    rc::Rc,
 };
 
 /// One terminal response to an opened dialog. Retained until explicitly taken.
@@ -46,24 +53,27 @@ pub enum DialogStatus {
 #[must_use]
 pub struct DialogController {
     status: Signal<DialogStatus>,
-    /// The mounted owner's token; empty while no owner is mounted.
-    owner: Rc<RefCell<Weak<()>>>,
-    closing: Rc<Cell<bool>>,
-    /// The owner mounted when the latest session ended; empty when none was
-    /// or when the session ended by that owner's removal.
-    ended: Rc<RefCell<Weak<()>>>,
-    /// A composing component's request to hear of its owner's ended session.
-    watcher: Rc<RefCell<Option<Watcher>>>,
+    mount: Rc<Mount>,
 }
-/// An owner's token and the notifier requested when its session ends.
-type Watcher = (Weak<()>, Notifier);
+/// What a controller knows of its mounted owner.
+#[derive(Default)]
+struct Mount {
+    owner: Owner,
+    /// A session ended that the owner has not yet seen in an update.
+    closing: Cell<bool>,
+    /// The owner mounted when the latest session ended; none when that
+    /// owner's removal ended it.
+    ended: Owner,
+    /// Requested when a session ends, while the owner that asked is mounted.
+    watcher: RefCell<Option<Notifier>>,
+}
 /// Shows the session status, or the error reading it after runtime shutdown,
 /// and whether a mounted dialog owner uses this controller.
 impl std::fmt::Debug for DialogController {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DialogController")
             .field("status", &self.status.get())
-            .field("owned", &self.has_owner())
+            .field("owned", &self.mount.owner.exists())
             .finish()
     }
 }
@@ -78,43 +88,27 @@ impl DialogController {
     pub fn new(ui: &impl crate::StateOwner) -> Self {
         Self {
             status: ui.signal(DialogStatus::Idle),
-            owner: Rc::new(RefCell::new(Weak::new())),
-            closing: Rc::new(Cell::new(false)),
-            ended: Rc::new(RefCell::new(Weak::new())),
-            watcher: Rc::new(RefCell::new(None)),
+            mount: Rc::default(),
         }
-    }
-    /// Whether `token` identifies the live mounted owner.
-    fn owned_by(&self, token: &Rc<()>) -> bool {
-        self.owner
-            .borrow()
-            .upgrade()
-            .is_some_and(|owner| Rc::ptr_eq(&owner, token))
     }
     /// Requests `notifier` whenever a session ends while the owner
     /// identified by `token` is mounted, at the ending itself, so requests
     /// keep the order of endings and reach a hidden owner. Ignored unless
     /// that owner is the mounted one; a later owner's registration replaces
     /// it.
-    pub(crate) fn watch(&self, token: &Rc<()>, notifier: &Notifier) {
-        if self.owned_by(token) {
-            *self.watcher.borrow_mut() = Some((Rc::downgrade(token), notifier.clone()));
+    pub(crate) fn watch(&self, token: &OwnerToken, notifier: &Notifier) {
+        if self.mount.owner.is(token) {
+            self.mount.watcher.replace(Some(notifier.clone()));
         }
     }
     /// Whether the latest session ended while the owner identified by
     /// `token` was mounted, other than by that owner's removal.
-    pub(crate) fn ended_with(&self, token: &Rc<()>) -> bool {
-        self.ended
-            .borrow()
-            .upgrade()
-            .is_some_and(|owner| Rc::ptr_eq(&owner, token))
-    }
-    fn has_owner(&self) -> bool {
-        self.owner.borrow().strong_count() > 0
+    pub(crate) fn ended_with(&self, token: &OwnerToken) -> bool {
+        self.mount.ended.is(token)
     }
     /// Whether both handles address the same session.
     fn same(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.owner, &other.owner)
+        Rc::ptr_eq(&self.mount, &other.mount)
     }
     /// Subscribable session state, including the retained terminal outcome.
     pub fn status(&self) -> ReadSignal<DialogStatus> {
@@ -132,7 +126,7 @@ impl DialogController {
     /// [`Signal::set`](crate::Signal::set) on the status signal, such as `Closed` after
     /// shutdown or a phase write error.
     pub fn open(&self) -> Result<(), RuntimeError> {
-        if self.status.get()? != DialogStatus::Idle || self.closing.get() {
+        if self.status.get()? != DialogStatus::Idle || self.mount.closing.get() {
             return Err(RuntimeError::DialogBusy);
         }
         self.status.set(DialogStatus::Open)?;
@@ -161,17 +155,11 @@ impl DialogController {
             return Ok(false);
         }
         let changed = self.status.set_changed(DialogStatus::Finished(outcome))?;
-        self.closing.set(self.has_owner());
-        let owner = self.owner.borrow().clone();
-        if let Some((token, notifier)) = &*self.watcher.borrow()
-            && owner
-                .upgrade()
-                .zip(token.upgrade())
-                .is_some_and(|(owner, token)| Rc::ptr_eq(&owner, &token))
-        {
-            notifier.request();
+        self.mount.closing.set(self.mount.owner.exists());
+        if let Some(watcher) = &*self.mount.watcher.borrow() {
+            watcher.request();
         }
-        *self.ended.borrow_mut() = owner;
+        self.mount.ended.follow(&self.mount.owner);
         Ok(changed)
     }
     /// Takes the completed outcome and releases its slot. Returns None for an
@@ -241,7 +229,7 @@ impl DialogController {
 pub struct Dialog {
     state: DialogController,
     /// Identifies this mount as the controller's owner.
-    token: Rc<()>,
+    token: OwnerToken,
     /// An alert's title, which names it.
     alert: Option<Caption>,
     anchor: Option<Element>,
@@ -263,7 +251,7 @@ impl Dialog {
     fn with_parts(controller: DialogController, anchor: Element, content: Option<Element>) -> Self {
         Self {
             state: controller,
-            token: Rc::new(()),
+            token: OwnerToken::default(),
             alert: None,
             anchor: Some(anchor),
             content,
@@ -294,24 +282,17 @@ impl Dialog {
     }
     /// Identifies the mount by `token`, which a composing component keeps to
     /// ask the controller about this owner.
-    pub(crate) fn with_token(mut self, token: Rc<()>) -> Self {
+    pub(crate) fn with_token(mut self, token: OwnerToken) -> Self {
         self.token = token;
         self
     }
     fn owns(&self) -> bool {
-        self.state.owned_by(&self.token)
+        self.state.mount.owner.is(&self.token)
     }
     /// Takes the controller over unless another live mount owns it. Returns
     /// whether this mount owns it.
     fn claim(&self) -> bool {
-        let mut owner = self.state.owner.borrow_mut();
-        match owner.upgrade() {
-            Some(current) if !Rc::ptr_eq(&current, &self.token) => false,
-            _ => {
-                *owner = Rc::downgrade(&self.token);
-                true
-            }
-        }
+        self.state.mount.owner.claim(&self.token)
     }
     /// Dismisses an open session and gives the controller up, if this mount owns it.
     fn release(&self) {
@@ -325,10 +306,11 @@ impl Dialog {
                     SurfaceDismissal::OwnerRemoved,
                 )));
         }
-        *self.state.owner.borrow_mut() = Weak::new();
-        *self.state.ended.borrow_mut() = Weak::new();
-        *self.state.watcher.borrow_mut() = None;
-        self.state.closing.set(false);
+        let mount = &self.state.mount;
+        mount.owner.clear();
+        mount.ended.clear();
+        mount.watcher.take();
+        mount.closing.set(false);
     }
 }
 impl Drop for Dialog {
@@ -344,39 +326,28 @@ impl Component for Dialog {
         Presence::combined(children)
     }
     fn reconcile(&mut self, mut next: Self) -> Option<Invalidation> {
-        let mut invalidation = None;
-        if !self.state.same(&next.state) {
+        let replaced = !self.state.same(&next.state);
+        if replaced {
             self.release();
             // `next` keeps the old controller, which its token never owned, so
             // dropping it releases nothing.
             std::mem::swap(&mut self.state, &mut next.state);
             self.claim();
-            // The adopted controller's session is a new one here: it is
-            // admitted with this description's modality, not the old one's.
+            // The adopted controller's session is a new one here.
             self.shown = false;
-            self.kind = next.described;
-            invalidation = Some(Invalidation::Layout);
         }
-        if self.described != next.described {
-            self.described = next.described;
-            if !self.shown {
-                self.kind = self.described;
-            }
-            invalidation = Some(Invalidation::Layout);
+        let modality = adopt(&mut self.described, next.described);
+        if !self.shown {
+            // An open session keeps the modality it was admitted with.
+            self.kind = self.described;
         }
-        let alert_changed = match (&mut self.alert, next.alert.take()) {
-            (Some(mine), Some(theirs)) => mine.reconcile(theirs),
-            (None, None) => false,
-            (mine, theirs) => {
-                *mine = theirs;
-                true
-            }
-        };
-        if self.escape != next.escape || alert_changed {
-            self.escape = next.escape;
-            invalidation.get_or_insert(Invalidation::Paint);
-        }
-        invalidation
+        let alert = self
+            .alert
+            .as_mut()
+            .zip(next.alert.take())
+            .is_some_and(|(mine, theirs)| mine.reconcile(theirs));
+        let escape = adopt(&mut self.escape, next.escape);
+        invalidation(replaced || modality, escape || alert)
     }
     fn mounted(&mut self) {
         self.claim();
@@ -389,7 +360,7 @@ impl Component for Dialog {
             return Vec::new();
         };
         vec![
-            crate::shared::surface::owned_content("anchor", anchor),
+            owned_content("anchor", anchor),
             Element::new(
                 "dialog",
                 DialogPanel {
@@ -397,22 +368,8 @@ impl Component for Dialog {
                     children: vec![
                         Element::new(
                             "panel",
-                            crate::shared::surface::transient_panel(
-                                Element::new(
-                                    "scroll",
-                                    ScrollArea::new(
-                                        Element::new(
-                                            "body",
-                                            Container::new(content)
-                                                .padding(MetricRole::GroupPadding),
-                                        )
-                                        .structural(),
-                                    )
-                                    .axes(ScrollAxes::Both),
-                                )
-                                .structural(),
-                            )
-                            .shadow_role(crate::shared::surface::DIALOG_SHADOW, ColorRole::Shadow),
+                            transient_panel(scrolling("body", content, MetricRole::GroupPadding))
+                                .shadow_role(DIALOG_SHADOW, ColorRole::Shadow),
                         )
                         .structural(),
                     ],
@@ -433,7 +390,7 @@ impl Component for Dialog {
         }
         self.shown = cx.read(&self.state.status())? == DialogStatus::Open;
         if !self.shown {
-            self.state.closing.set(false);
+            self.state.mount.closing.set(false);
             self.kind = self.described;
         }
         Ok(())
@@ -461,16 +418,11 @@ impl Component for Dialog {
         if !self.owns() {
             return Ok(());
         }
-        if matches!(
-            reason,
-            SurfaceDismissal::OutsidePress
-                | SurfaceDismissal::FocusLeft
-                | SurfaceDismissal::WindowFocusLost
-        ) || (reason == SurfaceDismissal::Escape && !self.escape)
-        {
-            return Ok(());
-        }
         let outcome = match reason {
+            SurfaceDismissal::OutsidePress
+            | SurfaceDismissal::FocusLeft
+            | SurfaceDismissal::WindowFocusLost => return Ok(()),
+            SurfaceDismissal::Escape if !self.escape => return Ok(()),
             SurfaceDismissal::Escape => DialogOutcome::Cancelled,
             SurfaceDismissal::ModalConflict | SurfaceDismissal::NoSpace => {
                 DialogOutcome::Failed(reason)
@@ -482,13 +434,13 @@ impl Component for Dialog {
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        crate::shared::surface::measure_anchor(cx, a)
+        measure_anchor(cx, a)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        crate::shared::support::only_child_limits(cx)
+        only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
-        crate::shared::surface::arrange_surface(cx, s)
+        arrange_surface(cx, s)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
@@ -532,7 +484,8 @@ impl Component for DialogPanel {
         let desired = cx.measure(0, Constraints::new(Some(width), Some(height))?)?;
         let w = desired.width().min(width);
         let h = desired.height().min(height);
-        let placed = rect((size.width() - w) / 2.0, (size.height() - h) / 2.0, w, h)?;
+        let (x, y) = (centered(size.width(), w), centered(size.height(), h));
+        let placed = rect(x, y, w, h)?;
         self.panel.set(Some(placed));
         cx.place(0, placed)
     }
@@ -758,14 +711,6 @@ impl Component for AlertDialog {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         self.dialog.arrange(cx, s)
-    }
-    fn keyboard_event(
-        &mut self,
-        cx: &mut EventContext,
-        e: KeyEvent,
-        k: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        self.dialog.keyboard_event(cx, e, k)
     }
     fn inspect(&self) -> ComponentDetails {
         self.dialog.inspect()

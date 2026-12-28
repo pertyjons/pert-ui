@@ -1,8 +1,9 @@
 //! A retained text label.
 
 use crate::shared::adopt::adopt;
+use crate::shared::chrome::{PanelShadow, ShadowColor};
 use crate::shared::support::invalidation;
-use crate::shared::surface::{HelpTimer, arrange_help, help_panel};
+use crate::shared::surface::{HelpTimer, arrange_help, help_label, help_panel};
 use crate::*;
 use std::cell::{Cell, RefCell};
 
@@ -77,7 +78,7 @@ pub struct Label {
     /// Whether empty content still measures as one line of `format`.
     reserve_line: bool,
     help: HelpTimer,
-    shadow: Option<(crate::Shadow, crate::shared::chrome::ShadowColor)>,
+    shadow: Option<PanelShadow>,
 }
 description_debug!(Label);
 impl Label {
@@ -150,7 +151,7 @@ impl Label {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn shadow(mut self, shadow: crate::Shadow, color: Color) -> Self {
-        self.shadow = Some((shadow, crate::shared::chrome::ShadowColor::Literal(color)));
+        self.shadow = Some((shadow, ShadowColor::Literal(color)));
         self
     }
     /// Draws a shadow cast by the label's text in the color of a theme
@@ -171,7 +172,7 @@ impl Label {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn shadow_role(mut self, shadow: crate::Shadow, role: ColorRole) -> Self {
-        self.shadow = Some((shadow, crate::shared::chrome::ShadowColor::Role(role)));
+        self.shadow = Some((shadow, ShadowColor::Role(role)));
         self
     }
     /// Shows nothing while refused instead of the last prepared text, for help
@@ -405,10 +406,7 @@ impl Component for Label {
         }
         // The help follows the same source as the label, so a bound label's
         // help changes with it without any state of its own.
-        let help = Label::new(self.caption.source().clone())
-            .clearing_refused()
-            .style(crate::shared::surface::HELP_TEXT)
-            .color_role(ColorRole::OnTooltip);
+        let help = help_label(self.caption.source().clone());
         vec![Element::new("help", help_panel(Element::new("text", help)))]
     }
     fn child_visible(&self, key: &str) -> bool {

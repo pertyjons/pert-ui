@@ -10,10 +10,11 @@ use crate::{
     controls::choice::{Options, validate},
     shared::{
         access::Mode,
+        axis::Axis,
         bound::Bound,
         chrome::{LineAlign, control_shape, focus_ring, mark_role, paint_line, rounded, text_role},
         control_binding::ValueBinding,
-        keys::{activation_key, wrapping_step},
+        keys::{SetKey, activation_key},
         support::{invalidation, leaf},
         surface::{HelpTimer, arrange_help, shared_help_child},
     },
@@ -672,41 +673,21 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             }
             return Ok(outcome);
         }
-        // Modified navigation keys are left to command bindings.
-        if !matches!(
-            control,
-            KeyCode::ArrowUp
-                | KeyCode::ArrowLeft
-                | KeyCode::ArrowDown
-                | KeyCode::ArrowRight
-                | KeyCode::Home
-                | KeyCode::End
-        ) || keys.chord_modifiers(e) != Modifiers::default()
-        {
+        let Some(key) = SetKey::of(&[Axis::Horizontal, Axis::Vertical], keys, e) else {
             return Ok(InputOutcome::Ignored);
-        }
+        };
         if e.transition.is_down() {
-            let enabled: Vec<_> = self
+            let active = self.active.as_ref();
+            let current = self
                 .choices
                 .iter()
-                .filter(|c| c.enabled)
-                .map(|c| c.value.clone())
-                .collect();
-            if enabled.is_empty() {
-                return Ok(InputOutcome::Handled);
+                .position(|choice| Some(&choice.value) == active);
+            let next = key.lead(current.unwrap_or(0), self.choices.len(), |index| {
+                self.choices[index].enabled
+            });
+            if let Some(next) = next {
+                self.select_value(cx, self.choices[next].value.clone())?;
             }
-            let index = self
-                .active
-                .as_ref()
-                .and_then(|v| enabled.iter().position(|x| x == v))
-                .unwrap_or(0);
-            let next = match control {
-                KeyCode::Home => 0,
-                KeyCode::End => enabled.len() - 1,
-                KeyCode::ArrowUp | KeyCode::ArrowLeft => wrapping_step(index, enabled.len(), false),
-                _ => wrapping_step(index, enabled.len(), true),
-            };
-            self.select_value(cx, enabled[next].clone())?;
         }
         Ok(InputOutcome::Handled)
     }

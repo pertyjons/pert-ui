@@ -2,7 +2,11 @@
 //! writes only, under the user-write callback contract.
 use crate::support;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 use support::{find, press};
 
 fn ui() -> Runtime {
@@ -415,4 +419,122 @@ fn a_menu_title_that_changes_kind_ends_its_armed_press() {
         Some(false),
         "a press armed on the action does not open the new menu"
     );
+}
+
+#[test]
+fn a_title_that_is_disabled_for_a_moment_ends_its_press() {
+    let mut ui = runtime();
+    let (enabled, runs) = (ui.signal(true), Rc::new(Cell::new(0)));
+    let ran = runs.clone();
+    let about = MenuItem::new("about", "About", move |_| {
+        ran.set(ran.get() + 1);
+        Ok(())
+    });
+    let bar = MenuBar::new(&ui, vec![about.enabled(enabled.read_only())]).unwrap();
+    let root = ui.mount_tree(Element::new("bar", bar)).unwrap();
+    ui.flush(ui.now()).unwrap();
+    let title = ui.find_descendant(&root, "title/about").unwrap().unwrap();
+    let (x, y) = support::xy(support::center(&ui, &title));
+    support::pointer(&mut ui, x, y, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    for available in [false, true] {
+        enabled.set(available).unwrap();
+        ui.flush(ui.now()).unwrap();
+    }
+    support::pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+    assert_eq!(runs.get(), 0);
+    click(&mut ui, x, y, PointerButton::Primary);
+    assert_eq!(runs.get(), 1);
+}
+
+#[test]
+fn an_open_menu_stays_closed_once_its_title_was_disabled() {
+    let mut ui = runtime();
+    let bar = |ui: &Runtime, enabled: bool| {
+        let file = MenuItem::submenu(
+            "file",
+            "File",
+            vec![MenuItem::new("open", "Open", |_| Ok(()))],
+        );
+        MenuBar::new(ui, vec![file.enabled(enabled)]).unwrap()
+    };
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([Element::new("bar", bar(&ui, true))]),
+        ))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let title = ui.find_descendant(&root, "title/file").unwrap().unwrap();
+    let center = support::center(&ui, &title);
+    support::click_at(&mut ui, center);
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(title_expanded(&ui, "title/file"), Some(true));
+    for enabled in [false, true] {
+        ui.reconcile_children(&root, vec![Element::new("bar", bar(&ui, enabled))])
+            .unwrap();
+        ui.flush(ui.now()).unwrap();
+        assert_eq!(title_expanded(&ui, "title/file"), Some(false), "{enabled}");
+    }
+}
+
+#[test]
+fn a_submenu_closes_when_its_row_is_no_longer_available() {
+    let mut ui = ui();
+    let (allowed, runs) = (ui.signal(true), Rc::new(Cell::new(0)));
+    let ran = runs.clone();
+    let export = MenuItem::new("png", "PNG", move |_| {
+        ran.set(ran.get() + 1);
+        Ok(())
+    });
+    let more = MenuItem::submenu("export", "Export", vec![export]).enabled(allowed.read_only());
+    let other = MenuItem::new("save", "Save", |_| Ok(()));
+    let menu = Menu::new(&ui, "File", vec![more, other]).unwrap();
+    let root = mount_menu(&mut ui, menu);
+    let trigger = find(&ui, &root, "trigger").unwrap();
+    ui.focus(&trigger).unwrap();
+    press(&mut ui, KeyCode::Enter);
+    press(&mut ui, KeyCode::ArrowRight);
+    let lists = |ui: &Runtime| {
+        let shown = ui.inspect().components;
+        shown
+            .iter()
+            .filter(|c| c.key == "items" && c.visible)
+            .count()
+    };
+    assert_eq!(lists(&ui), 2);
+    allowed.set(false).unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert!(lists(&ui) < 2);
+    press(&mut ui, KeyCode::Enter);
+    assert_eq!(runs.get(), 0);
+    allowed.set(true).unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert!(lists(&ui) < 2, "the submenu does not open by itself");
+}
+
+#[test]
+fn a_menu_row_described_without_its_shortcut_no_longer_shows_it() {
+    let mut ui = ui();
+    let menu = |ui: &Runtime, shortcut: bool| {
+        let row = MenuItem::new("save", "Save", |_| Ok(()));
+        let row = if shortcut {
+            row.shortcut(KeyChord::primary('s'))
+        } else {
+            row
+        };
+        Menu::new(ui, "File", vec![row]).unwrap()
+    };
+    let first = menu(&ui, true);
+    let root = mount_menu(&mut ui, first);
+    let trigger = find(&ui, &root, "trigger").unwrap();
+    ui.focus(&trigger).unwrap();
+    press(&mut ui, KeyCode::Enter);
+    let glyphs = |ui: &mut Runtime| ui.paint().unwrap().commands().len();
+    let with = glyphs(&mut ui);
+    let next = menu(&ui, false);
+    ui.reconcile_children(&root, vec![Element::new("menu", next)])
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert!(glyphs(&mut ui) < with);
 }

@@ -26,7 +26,7 @@ Rules for each step:
 | 4. Text | TextInput, TextArea, SearchField, InlineText, DraftEditor, SelectableText, Field, Form | done |
 | 5. Layout | Container, Row, Column, Wrap, Grid, SplitPane, RegionLayout, LoneRegion, Tabs, Toolbar, OverflowColumn, Collapsible, Accordion, ScrollArea, Group, Divider, View, ZoomView, Each, Dynamic, Show | done |
 | 6. Collections | VirtualList, Tree, TreeRow, Table (TableRow, TableCell, CellContent, EditHost, EditEndReporter), PropertyGrid, CollectionFilter, FilterField | done |
-| 7. Overlays | Menu, ContextMenu, MenuBranch, MenuBar, MenuTitle, Popover, Tooltip, Dialog, AlertDialog, DialogPanel, QuickPick (PickPanel, PickContent, PickRow), CommandPalette, Banner, ToastHost, ToastStack | open |
+| 7. Overlays | Menu, ContextMenu, MenuBranch, MenuBar, MenuTitle, Popover, Tooltip, Dialog, AlertDialog, DialogPanel, QuickPick (PickPanel, PickContent, PickRow), CommandPalette, Banner, ToastHost, ToastStack, OptionList, PartTooltip, DragTooltip | done |
 | 8. Navigation and files | Breadcrumb, Crumb, HistoryNavigator, HistoryButtons, FileBrowser (EntryColumns, EntryRow, FolderRow, PathBar), FileDialog, Pass, Picker | open |
 | 9. Windows | WindowLayer, WindowFrame, WindowTitle, ToolWindowLayout, Panel, HideButton, Stripe, EdgeDivider, Options, ContextOptions | open |
 | 10. Extras | Document, Plot, and what is left of the extras | open |
@@ -92,3 +92,17 @@ say rather than by what changed. Where a cell is drawn was computed in five
 places and is `Shared::cell`. The list, table and tree filters each worked out
 which row a change hid, now `Hidden`. The property grid fitted its labels twice,
 once to measure and once to draw.
+
+**7.** A menu row was described by five fields that could contradict each other,
+and is an action, a submenu or a separator. The menu bar kept its own signal for
+the open menu, beside the one each submenu level has, and both are `LevelState`;
+its titles are pressed and enabled like any button. A context menu opened by a
+gesture and by its controller in two ways, and has one. Toasts kept hover, focus
+and press apart from the rest of the library, and wrote the layout of one and of
+two buttons separately; they use `Press` and lay out a list of buttons. The quick
+pick read its texts in two components and described itself again for each new
+one, and now hands their sources to the parts that show them. Which component
+presents a controller is `Owner`, for dialogs, toasts, pickers and drafts. The
+keys that move within a few choices were listed in six components and are
+`SetKey`. A closed banner answered "not shown" in five methods and now hides its
+content.

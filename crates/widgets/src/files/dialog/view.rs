@@ -3,6 +3,7 @@ use super::{
     FileDialogController, FileDialogError, FileDialogMode, FileDialogOutcome, FileDialogStatus,
     FilePlace,
 };
+use crate::shared::owner::OwnerToken;
 use crate::{
     ArrangeContext, Button, Column, Component, Constraints, Dialog, Dynamic, Element, EventContext,
     FileBrowser, Label, MeasureContext, MetricRole, Notifier, RuntimeError, ScrollArea, ScrollAxes,
@@ -112,7 +113,7 @@ pub struct FileDialog {
     outcome: Option<OutcomeFn>,
     notifier: Option<Notifier>,
     /// Identifies this mount's owner to the session controller.
-    token: Rc<()>,
+    token: OwnerToken,
 }
 type OutcomeFn = Box<dyn FnMut(&mut EventContext, FileDialogOutcome) -> Result<(), RuntimeError>>;
 description_debug!(FileDialog);
@@ -164,7 +165,7 @@ impl FileDialog {
             )),
             outcome: None,
             notifier: None,
-            token: Rc::new(()),
+            token: OwnerToken::default(),
         }
     }
     /// Calls `outcome` with each ended session's outcome, so the application

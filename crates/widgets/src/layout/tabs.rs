@@ -6,7 +6,7 @@ use crate::shared::{
     change_queue::ChangeQueue,
     chrome::control_shape,
     drag_scroll::DragScroll,
-    keys::alt_only,
+    keys::{SetKey, alt_only},
     labeled::{Title, check_labeled, with_leading_icon},
     manipulation::AUTOSCROLL_STEP,
     support::{centered, invalidation, rect},
@@ -1308,44 +1308,36 @@ impl Component for Tabs {
             return Ok(InputOutcome::Handled);
         }
         let modifiers = keyboard.chord_modifiers(event);
-        let arrow = Axis::Horizontal.arrow(control);
         // The keyboard equivalent of dragging the selected title one place.
         if self.reorder.is_some()
             && cx.focused()
             && alt_only(modifiers)
-            && let Some(forward) = arrow
+            && let Some(forward) = Axis::Horizontal.arrow(control)
         {
             self.move_selected(cx, forward)?;
             return Ok(InputOutcome::Handled);
         }
-        let forward = if control == KeyCode::Tab
+        let key = if control == KeyCode::Tab
             && modifiers.control
             && !modifiers.alt
             && !modifiers.super_key
         {
-            Some(!modifiers.shift)
-        } else if cx.focused() && modifiers == Modifiers::default() {
-            if arrow.is_none() && !matches!(control, KeyCode::Home | KeyCode::End) {
-                return Ok(InputOutcome::Ignored);
-            }
-            arrow
+            Some(SetKey::Step {
+                forward: !modifiers.shift,
+            })
         } else {
+            SetKey::of(&[Axis::Horizontal], keyboard, event).filter(|_| cx.focused())
+        };
+        let Some(key) = key else {
             return Ok(InputOutcome::Ignored);
         };
-        let current = self.selected_index().unwrap_or(0);
-        let len = self.tabs.len();
         // Stepping skips detached tabs, as the removal fallback does: selecting
         // one would only activate its window and leave the selection in place,
         // so the next press would land on it again.
-        let docked = |index: &usize| self.tabs[*index].window.is_none();
-        let index = match forward {
-            Some(true) => (1..=len).map(|step| (current + step) % len).find(docked),
-            Some(false) => (1..=len)
-                .map(|step| (current + len - step) % len)
-                .find(docked),
-            None if control == KeyCode::Home => (0..len).find(docked),
-            None => (0..len).rev().find(docked),
-        };
+        let current = self.selected_index().unwrap_or(0);
+        let index = key.lead(current, self.tabs.len(), |index| {
+            self.tabs[index].window.is_none()
+        });
         let Some(index) = index else {
             // Every tab is detached: there is no inline title to step to.
             return Ok(InputOutcome::Ignored);

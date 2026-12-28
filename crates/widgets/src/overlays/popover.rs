@@ -1,10 +1,11 @@
 //! Owned anchored surfaces built on the public component contract.
 
 use crate::shared::{
-    support::rect,
+    adopt::{SameSource, adopt},
+    chrome::{PanelShadow, ShadowColor},
     surface::{
-        HELP_TEXT, HelpTimer, arrange_surface, help_panel, measure_anchor, measure_help,
-        owned_content, transient_panel,
+        HelpTimer, arrange_surface, help_label, help_panel, measure_anchor, measure_help,
+        owned_content, place_anchor, place_help, scrolling, transient_panel,
     },
 };
 use crate::*;
@@ -16,20 +17,7 @@ fn children(anchor: Element, content: Element) -> Vec<Element> {
         owned_content("anchor", anchor),
         Element::new(
             "popup",
-            transient_panel(
-                Element::new(
-                    "scroll",
-                    ScrollArea::new(
-                        Element::new(
-                            "surface",
-                            Container::new(content).padding(MetricRole::ControlPaddingX),
-                        )
-                        .structural(),
-                    )
-                    .axes(ScrollAxes::Both),
-                )
-                .structural(),
-            ),
+            transient_panel(scrolling("surface", content, MetricRole::ControlPaddingX)),
         )
         .structural(),
     ]
@@ -209,7 +197,7 @@ impl Component for Popover {
         if let (Some(mine), Some(next)) = (&self.picker_changed, &next.picker_changed) {
             mine.replace_from(next);
         }
-        if self.retain_parts || self.open.read_only().same_source(&next.open.read_only()) {
+        if self.retain_parts || self.open.is_same(&next.open) {
             return None;
         }
         // The next update reads the new signal and shows or hides the surface.
@@ -311,7 +299,7 @@ impl Component for Popover {
 #[must_use]
 pub struct Tooltip {
     content: Option<(Element, Element)>,
-    shadow: Option<(Shadow, crate::shared::chrome::ShadowColor)>,
+    shadow: Option<PanelShadow>,
     help_text: crate::shared::caption::Caption,
     timer: HelpTimer,
 }
@@ -332,7 +320,12 @@ impl Tooltip {
     pub fn new(anchor: Element, text: impl Into<TextSource>) -> Self {
         let text = text.into();
         let help_text = crate::shared::caption::Caption::new(text.clone());
-        Self::with_help(anchor, Label::new(text).clearing_refused(), help_text)
+        Self {
+            content: Some((anchor, Element::new("help", help_label(text)).structural())),
+            shadow: None,
+            help_text,
+            timer: HelpTimer::default(),
+        }
     }
     /// Wraps an anchor that presents a registered command, such as a
     /// [`Button::command_icon`](crate::Button::command_icon), with help naming
@@ -362,25 +355,16 @@ impl Tooltip {
             })?;
         Ok(Self::new(anchor, help))
     }
-    fn with_help(anchor: Element, help: Label, help_text: crate::shared::caption::Caption) -> Self {
-        let help = help.style(HELP_TEXT).color_role(ColorRole::OnTooltip);
-        Self {
-            content: Some((anchor, Element::new("help", help).structural())),
-            shadow: None,
-            help_text,
-            timer: HelpTimer::default(),
-        }
-    }
     /// Sets an outer shadow with a literal color, replacing either earlier
     /// shadow. Default is none. Window and anchor clip the shadow without
     /// changing placement, measurements or hit testing.
     pub fn shadow(mut self, shadow: Shadow, color: Color) -> Self {
-        self.shadow = Some((shadow, crate::shared::chrome::ShadowColor::Literal(color)));
+        self.shadow = Some((shadow, ShadowColor::Literal(color)));
         self
     }
     /// Like [`Self::shadow`], following a theme color such as [`ColorRole::Shadow`].
     pub fn shadow_role(mut self, shadow: Shadow, role: ColorRole) -> Self {
-        self.shadow = Some((shadow, crate::shared::chrome::ShadowColor::Role(role)));
+        self.shadow = Some((shadow, ShadowColor::Role(role)));
         self
     }
 }
@@ -390,10 +374,9 @@ impl Component for Tooltip {
         Presence::combined(children)
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let shadow_changed = self.shadow != next.shadow;
-        let help_changed = self.help_text.reconcile(next.help_text);
-        self.shadow = next.shadow;
-        (shadow_changed || help_changed).then_some(Invalidation::Paint)
+        let changed =
+            adopt(&mut self.shadow, next.shadow) | self.help_text.reconcile(next.help_text);
+        changed.then_some(Invalidation::Paint)
     }
     fn take_children(&mut self) -> Vec<Element> {
         let Some((anchor, help)) = self.content.take() else {
@@ -401,7 +384,7 @@ impl Component for Tooltip {
         };
         vec![
             owned_content("anchor", anchor),
-            Element::new("popup", decorated_help(help, self.shadow)).structural(),
+            Element::new("popup", help_panel(help).with_shadow(self.shadow)).structural(),
         ]
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -441,16 +424,8 @@ impl Component for Tooltip {
         crate::shared::support::only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
-        if cx.len() > 2 {
-            return Err(LayoutError::InvalidChild.into());
-        }
-        if !cx.is_empty() {
-            cx.place(0, Rect::from_size(s))?;
-        }
-        if cx.len() == 2 {
-            // The runtime moves help to its compass side; this is its size.
-            let help = measure_help(cx, 1)?;
-            cx.place(1, rect(0.0, s.height(), help.width(), help.height())?)?;
+        if place_anchor(cx, s)? {
+            place_help(cx, 1, s)?;
         }
         Ok(())
     }
@@ -543,7 +518,7 @@ pub struct PartTooltip<K> {
     anchor: Option<Rect>,
     adopted_anchor: Option<Rect>,
     text: Option<String>,
-    shadow: Option<(Shadow, crate::shared::chrome::ShadowColor)>,
+    shadow: Option<PanelShadow>,
 }
 description_debug!(PartTooltip<K>);
 impl<K> Default for PartTooltip<K> {
@@ -567,12 +542,12 @@ impl<K: Eq> PartTooltip<K> {
     /// Sets the panel's outer shadow in a literal color before mounting.
     /// Replaces either earlier shadow. The window and anchor clip the shadow.
     pub fn shadow(mut self, shadow: Shadow, color: Color) -> Self {
-        self.shadow = Some((shadow, crate::shared::chrome::ShadowColor::Literal(color)));
+        self.shadow = Some((shadow, ShadowColor::Literal(color)));
         self
     }
     /// Like [`Self::shadow`], following a theme color such as [`ColorRole::Shadow`].
     pub fn shadow_role(mut self, shadow: Shadow, role: ColorRole) -> Self {
-        self.shadow = Some((shadow, crate::shared::chrome::ShadowColor::Role(role)));
+        self.shadow = Some((shadow, ShadowColor::Role(role)));
         self
     }
     /// Records a move or press over a part, or `None` on leaving it.
@@ -670,16 +645,9 @@ impl<K: Eq> PartTooltip<K> {
     }
 }
 
-fn help_child(
-    key: &str,
-    text: TextSource,
-    shadow: Option<(Shadow, crate::shared::chrome::ShadowColor)>,
-) -> Element {
-    let label = Label::new(text)
-        .clearing_refused()
-        .style(HELP_TEXT)
-        .color_role(ColorRole::OnTooltip);
-    Element::new(key, decorated_help(Element::new("text", label), shadow))
+fn help_child(key: &str, text: TextSource, shadow: Option<PanelShadow>) -> Element {
+    let label = Element::new("text", help_label(text));
+    Element::new(key, help_panel(label).with_shadow(shadow))
 }
 
 fn arrange_anchored_help(
@@ -695,17 +663,4 @@ fn arrange_anchored_help(
     cx.place(index, Rect::from_size(size))?;
     cx.set_help_anchor(anchor);
     Ok(())
-}
-
-fn decorated_help(
-    content: Element,
-    shadow: Option<(Shadow, crate::shared::chrome::ShadowColor)>,
-) -> Container {
-    use crate::shared::chrome::ShadowColor;
-    let panel = help_panel(content);
-    match shadow {
-        Some((shadow, ShadowColor::Literal(color))) => panel.shadow(shadow, color),
-        Some((shadow, ShadowColor::Role(role))) => panel.shadow_role(shadow, role),
-        None => panel,
-    }
 }

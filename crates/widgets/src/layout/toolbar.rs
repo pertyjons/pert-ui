@@ -6,6 +6,7 @@ use crate::shared::{
     caption::offered_width,
     shares::{Share, distribute},
     support::{Gaps, centered, invalidation, rect},
+    surface::measure_in_window,
 };
 use crate::*;
 use std::cell::{Cell, RefCell};
@@ -1032,10 +1033,7 @@ impl Component for Toolbar {
                 ));
             } else if key == OVERFLOW {
                 let viewport = m.viewport();
-                let popup = m.measure(
-                    i,
-                    Constraints::new(Some(viewport.width()), Some(viewport.height()))?,
-                )?;
+                let popup = measure_in_window(m, i)?;
                 let width = popup.width().min(viewport.width());
                 placements.push((
                     i,

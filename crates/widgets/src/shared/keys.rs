@@ -5,6 +5,8 @@ use pert_ui_runtime::{
     Modifiers,
 };
 
+use crate::shared::axis::Axis;
+
 /// Coarse, normal and fine normalized steps for keyboard-driven value controls.
 pub(crate) const VALUE_STEP: f32 = 0.01;
 pub(crate) const VALUE_FINE_STEP: f32 = 0.001;
@@ -110,6 +112,49 @@ pub(crate) fn wrapping_step(current: usize, len: usize, forward: bool) -> usize 
     }
 }
 
+/// A key that moves the active item of a set: an arrow along it, Home or End.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SetKey {
+    Step { forward: bool },
+    End { last: bool },
+}
+impl SetKey {
+    /// What `event` means to a set that runs along each of `axes`. A modified
+    /// key means nothing to it: those are left to command bindings.
+    pub(crate) fn of(axes: &[Axis], keys: &KeyboardState, event: KeyEvent) -> Option<Self> {
+        if keys.chord_modifiers(event) != Modifiers::default() {
+            return None;
+        }
+        match keys.control_key(event) {
+            KeyCode::Home => Some(Self::End { last: false }),
+            KeyCode::End => Some(Self::End { last: true }),
+            code => {
+                let forward = axes.iter().find_map(|axis| axis.arrow(code))?;
+                Some(Self::Step { forward })
+            }
+        }
+    }
+    /// The item among `len` the key leads to from `current`: the nearest one
+    /// `allowed` that way, wrapping past either end and at last `current`
+    /// itself, or the outermost one.
+    pub(crate) fn lead(
+        self,
+        current: usize,
+        len: usize,
+        allowed: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
+        let (mut at, forward) = match self {
+            Self::Step { forward } => (current, forward),
+            Self::End { last: false } => (len.saturating_sub(1), true),
+            Self::End { last: true } => (0, false),
+        };
+        (0..len).find_map(|_| {
+            at = wrapping_step(at, len, forward);
+            allowed(at).then_some(at)
+        })
+    }
+}
+
 /// Whether `modifiers` are Alt alone, the documented reorder chord of lists,
 /// trees, tables and tabs.
 pub(crate) fn alt_only(modifiers: Modifiers) -> bool {
@@ -120,3 +165,6 @@ pub(crate) fn alt_only(modifiers: Modifiers) -> bool {
 pub(crate) fn activation_key(code: KeyCode) -> bool {
     matches!(code, KeyCode::Enter | KeyCode::Space | KeyCode::Escape)
 }
+
+#[cfg(test)]
+mod tests;

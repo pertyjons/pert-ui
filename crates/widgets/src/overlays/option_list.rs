@@ -6,12 +6,13 @@ use crate::{
     controls::choice::Options,
     shared::{
         access::{Access, Mode},
-        adopt::adopt_source,
+        adopt::{adopt, adopt_source},
         axis::Axis,
         caption::{fit_line, report_fits},
-        chrome::rounded,
+        chrome::{LineAlign, paint_line, rounded},
         control_binding::ValueBinding,
-        keys::activation_key,
+        hover::Motion,
+        keys::{SetKey, activation_key},
         press::Press,
         support::{invalidation, leaf, rect},
         thumb_drag::{ThumbDrag, ThumbInput},
@@ -92,7 +93,7 @@ pub(crate) type SettingWrite = Box<dyn FnMut() -> Result<Option<bool>, RuntimeEr
 pub(crate) type ChangeHandler = Box<dyn FnMut(&mut EventContext, bool) -> Result<(), RuntimeError>>;
 type MarkRead = Box<dyn Fn(&mut UpdateContext) -> Result<bool, RuntimeError>>;
 pub(crate) type ChainClose = Rc<dyn Fn(&mut EventContext) -> Result<(), RuntimeError>>;
-pub(crate) type Sideways = Rc<dyn Fn(isize) -> Result<(), RuntimeError>>;
+pub(crate) type Sideways = Rc<dyn Fn(bool) -> Result<(), RuntimeError>>;
 
 /// How a menu row presents its two-state mark.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -125,39 +126,40 @@ pub(crate) struct RowExtras {
 /// commands and branches.
 pub(crate) struct MenuRows {
     pub(crate) keys: Vec<String>,
-    pub(crate) branches: Vec<String>,
-    pub(crate) level: Slot<Rc<LevelState>>,
+    pub(crate) submenus: Submenus,
     pub(crate) extras: Vec<RowExtras>,
+    /// Whether any row has a mark, and every label starts after their column.
+    pub(crate) marked: bool,
     pub(crate) shortcut_text: RefCell<Vec<Option<TextLayout>>>,
 }
 impl MenuRows {
-    pub(crate) fn marked(&self) -> bool {
-        self.extras.iter().any(|extra| extra.mark.is_some())
-    }
     /// Key of the submenu this list's level shows, read without subscribing.
     pub(crate) fn open_key(&self) -> Option<String> {
-        self.level.get().current()
+        self.submenus.level().current()
     }
     /// Takes a new description's rows, keeping the mounted level state and the
-    /// prepared shortcut text, which the next arrangement refreshes. Returns
-    /// whether the rows, as opposed to their callbacks, changed.
+    /// shortcuts already read, whose prepared text the next arrangement
+    /// refreshes. Returns whether the rows, as opposed to their callbacks,
+    /// changed.
     pub(crate) fn adopt(&mut self, next: Self) -> bool {
         let Self {
             keys,
-            branches,
-            level: _,
-            extras,
+            submenus,
+            mut extras,
+            marked,
             shortcut_text: _,
         } = next;
-        let changed = self.keys != keys
-            || self.branches != branches
-            || self
-                .extras
-                .iter()
-                .zip(&extras)
-                .any(|(a, b)| a.reserve_icon != b.reserve_icon);
-        self.keys = keys;
-        self.branches = branches;
+        for (key, extra) in keys.iter().zip(&mut extras) {
+            let old = self.keys.iter().position(|old| old == key);
+            extra.shown = old.and_then(|index| self.extras.get_mut(index)?.shown.take());
+        }
+        let reserved = |extras: &[RowExtras]| -> Vec<bool> {
+            extras.iter().map(|extra| extra.reserve_icon).collect()
+        };
+        let changed = adopt(&mut self.keys, keys)
+            | self.submenus.adopt_rows(submenus)
+            | adopt(&mut self.marked, marked)
+            | (reserved(&self.extras) != reserved(&extras));
         self.extras = extras;
         changed
     }
@@ -194,7 +196,7 @@ impl<T: Clone> Slot<T> {
 /// Keyed rather than positional, so an open submenu survives rows being added,
 /// removed or reordered around its row.
 pub(crate) struct LevelState {
-    pub(crate) open: Signal<Option<String>>,
+    open: Signal<Option<String>>,
     /// An open key whose row a description removed. Writes are not permitted
     /// during reconciliation, so the key stays in `open` but counts as closed
     /// until the next write, and a row re-added under it does not reopen.
@@ -202,14 +204,25 @@ pub(crate) struct LevelState {
 }
 impl LevelState {
     pub(crate) fn new<S>(like: &Signal<S>) -> Rc<Self> {
-        Rc::new(Self {
-            open: like.sibling(None),
-            closed: RefCell::new(None),
-        })
+        Rc::new(Self::holding(like.sibling(None)))
     }
-    /// The shown key among `open`, a value of the open-state signal.
-    pub(crate) fn shown(&self, open: Option<String>) -> Option<String> {
+    /// The state kept in `open`.
+    pub(crate) fn holding(open: Signal<Option<String>>) -> Self {
+        Self {
+            open,
+            closed: RefCell::new(None),
+        }
+    }
+    /// The signal that holds the open key.
+    pub(crate) fn signal(&self) -> &Signal<Option<String>> {
+        &self.open
+    }
+    fn shown(&self, open: Option<String>) -> Option<String> {
         open.filter(|key| self.closed.borrow().as_ref() != Some(key))
+    }
+    /// The shown key, subscribing the component.
+    pub(crate) fn read(&self, cx: &mut UpdateContext) -> Result<Option<String>, RuntimeError> {
+        Ok(self.shown(cx.read(&self.open)?))
     }
     /// The shown key, read without subscribing.
     pub(crate) fn current(&self) -> Option<String> {
@@ -225,14 +238,88 @@ impl LevelState {
         }
         self.open.set(key)
     }
-    /// Closes, until the next write, an open submenu whose row is not among
-    /// `branches`.
-    pub(crate) fn retain(&self, branches: &[String]) {
-        if let Some(open) = self.current()
-            && !branches.contains(&open)
-        {
+    /// Closes, until the next write, an open submenu whose key `stays` refuses:
+    /// its row is gone or no longer available.
+    pub(crate) fn retain(&self, stays: impl FnOnce(&str) -> bool) {
+        if let Some(open) = self.current().filter(|open| !stays(open)) {
             *self.closed.borrow_mut() = Some(open);
         }
+    }
+}
+/// A row that opens a submenu.
+#[derive(Clone)]
+pub(crate) struct Branch {
+    pub(crate) key: String,
+    pub(crate) permission: crate::Permission,
+}
+/// The rows of a menu level that open a submenu, and which one is open.
+#[derive(Clone)]
+pub(crate) struct Submenus {
+    level: Slot<Rc<LevelState>>,
+    branches: Rc<[Branch]>,
+}
+impl Submenus {
+    pub(crate) fn new(level: Rc<LevelState>, branches: impl Iterator<Item = Branch>) -> Self {
+        Self {
+            level: Slot::new(level),
+            branches: branches.collect(),
+        }
+    }
+    pub(crate) fn level(&self) -> Rc<LevelState> {
+        self.level.get()
+    }
+    pub(crate) fn contains(&self, key: &str) -> bool {
+        self.branches.iter().any(|branch| branch.key == key)
+    }
+    /// The open submenu's key, subscribing the component to it and to its
+    /// row's permission. A row that is no longer available closes its submenu,
+    /// which then stays closed.
+    pub(crate) fn read(&self, cx: &mut UpdateContext) -> Result<Option<String>, RuntimeError> {
+        let level = self.level();
+        let Some(open) = level.read(cx)? else {
+            return Ok(None);
+        };
+        let row = self.branches.iter().find(|branch| branch.key == open);
+        let available = match row {
+            Some(row) => row.permission.read(cx)?,
+            None => false,
+        };
+        level.retain(|_| available);
+        Ok(available.then_some(open))
+    }
+    /// Opens the submenu of the row keyed `key`, and returns whether it has
+    /// one.
+    pub(crate) fn open(&self, key: &str) -> Result<bool, RuntimeError> {
+        let opens = self.contains(key);
+        if opens {
+            self.level().set_open(Some(key.to_owned()))?;
+        }
+        Ok(opens)
+    }
+    /// Shows what belongs to the row keyed `key`: its submenu, or none.
+    pub(crate) fn rest_on(&self, key: &str) -> Result<(), RuntimeError> {
+        let wanted = self.contains(key).then(|| key.to_owned());
+        let level = self.level();
+        if level.current() == wanted {
+            return Ok(());
+        }
+        level.set_open(wanted)
+    }
+    /// Takes over the rows of a new description, whose callbacks then act on
+    /// this level, and returns whether they changed. The open submenu closes
+    /// if its row is gone.
+    pub(crate) fn adopt(&mut self, next: Self) -> bool {
+        let level = self.level();
+        level.retain(|open| next.contains(open));
+        next.level.set(level);
+        self.adopt_rows(next)
+    }
+    /// Takes over the rows alone, and returns whether their keys changed.
+    fn adopt_rows(&mut self, next: Self) -> bool {
+        let mine = self.branches.iter().map(|branch| &branch.key);
+        let changed = !mine.eq(next.branches.iter().map(|branch| &branch.key));
+        self.branches = next.branches;
+        changed
     }
 }
 
@@ -379,7 +466,7 @@ impl LiveLabel {
     }
 }
 
-/// A dropdown's derived bands: the rows preceded by a separator, and the
+/// The bands between a list's rows: the rows preceded by a separator, and the
 /// rows preceded by a heading with its text.
 type GroupBands<'a> = (Vec<usize>, Vec<(usize, &'a str)>);
 
@@ -401,11 +488,7 @@ pub(crate) struct OptionList<T> {
     /// the highlight or the pointer left. Only then does a move, including the runtime's
     /// refreshed one under a stationary pointer, set the active row.
     pointer_owns: bool,
-    /// The window position of the last move, refreshed or not, press or leave
-    /// this list received, whether or not it was editable. A host move at
-    /// the same position is no motion. Never cleared: a list shown again, or
-    /// made editable again, compares with it.
-    last_pointer: Option<crate::Point>,
+    motion: Motion,
     /// Its press is on a row.
     press: Press<T>,
     /// A redescription brought new options: once they validate, the update
@@ -464,7 +547,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             access: Access::default(),
             active: None,
             pointer_owns: false,
-            last_pointer: None,
+            motion: Motion::default(),
             press: Press::default(),
             rehighlight: false,
             on_choose,
@@ -542,11 +625,11 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
     /// The bands a dropdown's list puts between its rows: a heading before
     /// each run of options whose group differs from the option before it,
     /// and a separator where grouped options give way to ungrouped ones. A
-    /// menu's separators come from its description and its rows have no
-    /// groups, so it gets `None`.
-    fn group_bands(&self) -> Option<GroupBands<'_>> {
+    /// menu's separators come from its description, and its rows have no
+    /// groups.
+    fn group_bands(&self) -> GroupBands<'_> {
         if self.menu.is_some() {
-            return None;
+            return (self.geometry.separators.borrow().clone(), Vec::new());
         }
         let (mut separators, mut headings) = (Vec::new(), Vec::new());
         let mut previous = None;
@@ -560,7 +643,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             }
             previous = group;
         }
-        Some((separators, headings))
+        (separators, headings)
     }
     fn heading_height(cx: &MeasureContext<'_>, text: &TextLayout) -> f32 {
         text.size().height() + 1.5 * cx.metric(MetricRole::ControlPaddingY)
@@ -570,13 +653,6 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
         cx: &MeasureContext<'_>,
         width: f32,
     ) -> Result<Vec<Option<TextLayout>>, RuntimeError> {
-        if !self
-            .options
-            .iter()
-            .any(|option| option.description().is_some())
-        {
-            return Ok(Vec::new());
-        }
         let width = (width - 2.0 * cx.metric(MetricRole::ControlPaddingX)).max(0.0);
         self.options
             .iter()
@@ -637,16 +713,13 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             }
             // Clipped like a row's label, so the trailing padding that holds
             // the scrollbar stays clear of a long heading.
-            p.with_clip(
-                Rect::new(pad, top, (size.width() - 2.0 * pad).max(0.0), heading)?,
-                |p| {
-                    text.paint(
-                        p,
-                        crate::Point::new(pad, top + p.metric(MetricRole::ControlPaddingY))?,
-                        p.color(ColorRole::Muted),
-                    )
-                },
+            let line = Rect::new(
+                pad,
+                top + p.metric(MetricRole::ControlPaddingY),
+                (size.width() - 2.0 * pad).max(0.0),
+                text.size().height(),
             )?;
+            paint_line(p, text, line, LineAlign::Left, p.color(ColorRole::Muted))?;
         }
         let shortcuts = self.menu.as_ref().map(|menu| menu.shortcut_text.borrow());
         for (i, (c, text)) in self
@@ -666,29 +739,17 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             if active {
                 p.fill_rect(rect, p.color(ColorRole::Primary));
             }
-            let color = p.color(if !self.is_editable() || !c.is_enabled() {
-                ColorRole::Muted
-            } else if active {
-                ColorRole::OnPrimary
-            } else {
-                ColorRole::OnSurface
-            });
-            let shortcut = shortcuts
-                .as_ref()
-                .and_then(|all| all.get(i))
-                .and_then(|s| s.as_ref());
+            let usable = self.is_editable() && c.is_enabled();
+            let (label, detail) = match (usable, active) {
+                (true, true) => (ColorRole::OnPrimary, ColorRole::OnPrimary),
+                (true, false) => (ColorRole::OnSurface, ColorRole::Muted),
+                (false, _) => (ColorRole::Muted, ColorRole::Muted),
+            };
+            let color = p.color(label);
             let extra = self.menu.as_ref().and_then(|menu| menu.extras.get(i));
-            let (label_x, label_right) = self.label_span(i, size.width(), p);
-            p.with_clip(
-                Rect::new(label_x, top, (label_right - label_x).max(0.0), h)?,
-                |p| {
-                    text.paint(
-                        p,
-                        crate::Point::new(label_x, top + (h - text.size().height()) / 2.0)?,
-                        color,
-                    )
-                },
-            )?;
+            let (left, right) = self.label_span(i, size.width(), p);
+            let line = Rect::new(left, top, right - left, h)?;
+            paint_line(p, text, line, LineAlign::Left, color)?;
             if let Some(extra) = extra
                 && extra.checked
                 && let Some(mark) = &extra.mark
@@ -710,22 +771,11 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
                     }
                 }
             }
-            if let Some(shortcut) = shortcut {
-                let sx = (size.width() - pad - shortcut.size().width()).max(pad);
-                p.with_clip(
-                    Rect::new(pad, top, (size.width() - 2.0 * pad).max(0.0), h)?,
-                    |p| {
-                        shortcut.paint(
-                            p,
-                            crate::Point::new(sx, top + (h - shortcut.size().height()) / 2.0)?,
-                            p.color(if active && self.is_editable() && c.is_enabled() {
-                                ColorRole::OnPrimary
-                            } else {
-                                ColorRole::Muted
-                            }),
-                        )
-                    },
-                )?;
+            if let Some(Some(shortcut)) = shortcuts.as_ref().and_then(|all| all.get(i)) {
+                let end = (size.width() - pad).max(pad);
+                let start = (end - shortcut.size().width()).max(pad);
+                let line = Rect::new(start, top, end - start, h)?;
+                paint_line(p, shortcut, line, LineAlign::Left, p.color(detail))?;
             }
         }
         // The highlighted row's `Primary` fill is the whole indication, also
@@ -734,6 +784,38 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
     }
     fn max_offset(&self) -> f32 {
         (self.geometry.top(self.options.len()) - self.viewport.get().height()).max(0.0)
+    }
+    /// The enabled row a page `forward` or back from `current`. Positions are
+    /// rows of the flat list, so a page step and the rows it counts agree
+    /// however many options are disabled. A disabled row at the page's end
+    /// gives way to the next enabled one beyond it, or else the last one
+    /// before it.
+    fn page_from(&self, current: usize, forward: bool) -> Option<usize> {
+        let count = self.options.len();
+        self.geometry.count.set(count);
+        let page = self.geometry.page(self.viewport.get().height());
+        let enabled = |index: &usize| self.options[*index].is_enabled();
+        if forward {
+            let target = (current + page).min(count.saturating_sub(1));
+            (target..count)
+                .find(enabled)
+                .or_else(|| (0..target).rev().find(enabled))
+        } else {
+            let target = current.saturating_sub(page);
+            (0..count.min(target + 1))
+                .rev()
+                .find(enabled)
+                .or_else(|| (target + 1..count).find(enabled))
+        }
+    }
+    /// Moves the highlight to `value`, and returns whether it was elsewhere.
+    fn highlight(&mut self, cx: &mut EventContext, value: &T) -> bool {
+        let moved = self.active.as_ref() != Some(value);
+        if moved {
+            self.active = Some(value.clone());
+            cx.invalidate(Invalidation::Paint);
+        }
+        moved
     }
     fn active_index(&self) -> Option<usize> {
         self.active
@@ -778,51 +860,35 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
         metrics: &impl crate::MetricSource,
     ) -> (f32, f32) {
         let pad = metrics.metric(MetricRole::ControlPaddingX);
-        let gap = metrics.metric(MetricRole::IconGap);
-        let mut left = pad;
+        let left = pad + self.lead(index, metrics);
         let mut right = width - pad;
-        if let Some(menu) = &self.menu {
-            if menu.marked() {
-                left += metrics.metric(MetricRole::IconSize) + gap;
-            }
-            left += Self::icon_indent(menu.extras.get(index), metrics);
-            if let Some(Some(shortcut)) = menu.shortcut_text.borrow().get(index) {
-                right -= shortcut.size().width() + gap;
-            }
+        if let Some(menu) = &self.menu
+            && let Some(Some(shortcut)) = menu.shortcut_text.borrow().get(index)
+        {
+            right -= shortcut.size().width() + metrics.metric(MetricRole::IconGap);
         }
         (left, right.max(left))
     }
-    fn icon_indent(
-        extra: Option<&crate::overlays::option_list::RowExtras>,
-        metrics: &impl crate::MetricSource,
-    ) -> f32 {
-        if extra.is_some_and(|row| row.reserve_icon) {
-            metrics.metric(MetricRole::IconSize) + metrics.metric(MetricRole::IconGap)
-        } else {
-            0.0
-        }
-    }
-    /// Widths a menu adds around its labels: the mark column before them and the
-    /// shortcut column, with its separating gap, after them.
-    fn columns(&self, cx: &MeasureContext<'_>) -> Result<(f32, f32), RuntimeError> {
+    /// The width before row `index`'s label: a menu's mark column, and the
+    /// place of an icon that other rows have.
+    fn lead(&self, index: usize, metrics: &impl crate::MetricSource) -> f32 {
         let Some(menu) = &self.menu else {
-            return Ok((0.0, 0.0));
+            return 0.0;
         };
-        let lead = if menu.marked() {
-            cx.metric(MetricRole::IconSize) + cx.metric(MetricRole::IconGap)
-        } else {
-            0.0
-        };
+        let reserved = menu.extras.get(index).is_some_and(|row| row.reserve_icon);
+        let columns = f32::from(u8::from(menu.marked) + u8::from(reserved));
+        columns * (metrics.metric(MetricRole::IconSize) + metrics.metric(MetricRole::IconGap))
+    }
+    /// The width of a menu's shortcut column, with its separating gap.
+    fn trail(&self, cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
         let mut widest: f32 = 0.0;
-        for shown in menu.extras.iter().filter_map(|extra| extra.shown.as_ref()) {
-            widest = widest.max(cx.text(shown, None, TextStyle::Body)?.size().width());
+        for extra in self.menu.iter().flat_map(|menu| &menu.extras) {
+            if let Some(shown) = &extra.shown {
+                let text = cx.text(shown, None, TextStyle::Body)?;
+                widest = widest.max(text.size().width() + cx.metric(MetricRole::SectionGap));
+            }
         }
-        let trail = if widest > 0.0 {
-            cx.metric(MetricRole::SectionGap) + widest
-        } else {
-            0.0
-        };
-        Ok((lead, trail))
+        Ok(widest)
     }
     /// Whether this is a menu level whose submenus a resting pointer opens.
     fn hover_opens(&self) -> bool {
@@ -1082,40 +1148,26 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         let mut h = control.minimum_height();
         for (i, c) in self.options.iter().enumerate() {
             let t = cx.rich_text(c.content(), None, TextStyle::Body)?;
-            let extra = self.menu.as_ref().and_then(|menu| menu.extras.get(i));
-            label = label.max(Self::icon_indent(extra, cx) + t.size().width());
+            label = label.max(self.lead(i, cx) + t.size().width());
             h = h.max(control.height(t.size().height()));
         }
         // The preferred height holds the first eight rows, or fewer, with the
         // bands before them; how many whole rows show then depends on the
         // bands in view as the list scrolls.
         let shown = self.options.len().clamp(1, 8);
-        let mut headed: f32 = 0.0;
-        let bands = match self.group_bands() {
-            Some((separators, headings)) => {
-                // Every heading takes the tallest one's height, as arranged.
-                let mut tallest: f32 = 0.0;
-                for (_, group) in &headings {
-                    let t = cx.text(group, None, TextStyle::Caption)?;
-                    label = label.max(t.size().width());
-                    tallest = tallest.max(Self::heading_height(cx, &t));
-                }
-                let before = headings.iter().filter(|(index, _)| *index < shown).count();
-                headed = before as f32 * tallest;
-                separators.iter().filter(|index| **index < shown).count()
-            }
-            None => self
-                .geometry
-                .separators
-                .borrow()
-                .iter()
-                .filter(|index| **index < shown)
-                .count(),
-        };
-        let (lead, trail) = self.columns(cx)?;
+        let (separators, headings) = self.group_bands();
+        // Every heading takes the tallest one's height, as arranged.
+        let mut tallest: f32 = 0.0;
+        for (_, group) in &headings {
+            let t = cx.text(group, None, TextStyle::Caption)?;
+            label = label.max(t.size().width());
+            tallest = tallest.max(Self::heading_height(cx, &t));
+        }
+        let headed = headings.partition_point(|(index, _)| *index < shown) as f32 * tallest;
+        let bands = separators.partition_point(|index| *index < shown);
         let width = cx
             .metric(MetricRole::ControlWidth)
-            .max(2.0 * cx.metric(MetricRole::ControlPaddingX) + lead + label + trail);
+            .max(2.0 * cx.metric(MetricRole::ControlPaddingX) + label + self.trail(cx)?);
         let descriptions = self.description_layouts(cx, available.width().unwrap_or(width))?;
         let footer = Self::footer_height(&descriptions, cx);
         Ok(Size::new(
@@ -1140,30 +1192,25 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         self.geometry.band.set(m.metric(MetricRole::ItemGap));
         let pad = m.metric(MetricRole::ControlPaddingX);
         let mut shortened = Vec::new();
-        if let Some((separators, headings)) = self.group_bands() {
-            let width = (s.width() - 2.0 * pad).max(0.0);
-            let texts: Vec<_> = headings
-                .iter()
-                .map(|(_, group)| {
-                    let content = RichText::from(*group);
-                    let (text, shown) =
-                        fit_line(m, &content, None, None, width, TextStyle::Caption)?;
-                    shortened.extend(shown);
-                    Ok(text)
-                })
-                .collect::<Result<_, RuntimeError>>()?;
-            // Every heading has the height of the tallest, so `top` needs one.
-            self.geometry.heading.set(
-                texts
-                    .iter()
-                    .map(|text| Self::heading_height(m, text))
-                    .fold(0.0, f32::max),
-            );
-            *self.geometry.separators.borrow_mut() = separators;
-            *self.geometry.headings.borrow_mut() =
-                headings.into_iter().map(|(index, _)| index).collect();
-            *self.heading_text.borrow_mut() = texts;
+        let (separators, headings) = self.group_bands();
+        let line = (s.width() - 2.0 * pad).max(0.0);
+        let mut heading_text = Vec::with_capacity(headings.len());
+        for (_, group) in &headings {
+            let content = RichText::from(*group);
+            let (text, shown) = fit_line(m, &content, None, None, line, TextStyle::Caption)?;
+            shortened.extend(shown);
+            heading_text.push(text);
         }
+        // Every heading has the height of the tallest, so `top` needs one.
+        let heights = heading_text
+            .iter()
+            .map(|text| Self::heading_height(m, text));
+        self.geometry.heading.set(heights.fold(0.0, f32::max));
+        self.geometry
+            .headings
+            .replace(headings.into_iter().map(|(index, _)| index).collect());
+        self.geometry.separators.replace(separators);
+        self.heading_text.replace(heading_text);
         let descriptions = self.description_layouts(m, s.width())?;
         let footer = Self::footer_height(&descriptions, m)
             .min((s.height() - self.geometry.row.get()).max(0.0));
@@ -1211,14 +1258,9 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        // Positions are compared in window coordinates, which stay put while
-        // the rows scroll or the list moves under a stationary pointer.
-        let previous = match e.kind() {
-            PointerKind::Move | PointerKind::Press(_) | PointerKind::Leave => {
-                self.last_pointer.replace(e.position())
-            }
-            _ => self.last_pointer,
-        };
+        // Followed in window coordinates, which stay put while the rows scroll
+        // or the list moves under a stationary pointer.
+        let moved = self.motion.moved(e);
         if e.kind() == PointerKind::Leave {
             // The pointer rests on no row of this level any more. With a
             // submenu open, the rows it crossed on its way there give the
@@ -1229,11 +1271,9 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                     let open = menu.open_key()?;
                     menu.keys.iter().position(|key| *key == open)
                 });
-                if let Some(option) = owner.and_then(|index| self.options.get(index))
-                    && self.active.as_ref() != Some(option.value())
-                {
-                    self.active = Some(option.value().clone());
-                    cx.invalidate(Invalidation::Paint);
+                let owner = owner.and_then(|index| self.options.get(index));
+                if let Some(value) = owner.map(|option| option.value().clone()) {
+                    self.highlight(cx, &value);
                 }
             }
         }
@@ -1283,20 +1323,12 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                     self.pointer_owns = true;
                 }
                 let mut took = resumed;
-                if !e.is_refresh()
-                    && previous != Some(e.position())
-                    && cx.pointer_inside()
-                    && !key_armed
-                {
+                if moved && cx.pointer_inside() && !key_armed {
                     took |= !std::mem::replace(&mut self.pointer_owns, true);
                 }
                 if self.pointer_owns {
                     if let Some(value) = over {
-                        let moved = self.active.as_ref() != Some(&value);
-                        if moved {
-                            self.active = Some(value);
-                            cx.invalidate(Invalidation::Paint);
-                        }
+                        let moved = self.highlight(cx, &value);
                         // The pointer came to rest on another row, took over
                         // the row the keyboard had highlighted, or is back on
                         // its row after a rest that ended. A rest that has
@@ -1319,9 +1351,8 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 // move first, as `Driver::click_item` presses.
                 if !key_armed {
                     self.pointer_owns = true;
-                    if over.is_some() && self.active != over {
-                        self.active = over;
-                        cx.invalidate(Invalidation::Paint);
+                    if let Some(value) = over {
+                        self.highlight(cx, &value);
                     }
                 }
             }
@@ -1358,6 +1389,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             return Ok(InputOutcome::Ignored);
         }
         let control = keys.control_key(e);
+        let plain = keys.chord_modifiers(e) == Modifiers::default();
         // A held scrollbar thumb owns the gesture: Escape ends the drag where
         // it is, as a scroll area's does, and no key chooses a row meanwhile.
         if self.thumb.is_held() {
@@ -1375,41 +1407,29 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             }
             self.end_rest(cx);
         }
-        // Modified navigation chords are left to command bindings.
-        let plain = keys.chord_modifiers(e) == Modifiers::default();
-        if !plain
-            && matches!(
-                control,
-                KeyCode::ArrowUp
-                    | KeyCode::ArrowDown
-                    | KeyCode::ArrowLeft
-                    | KeyCode::ArrowRight
-                    | KeyCode::Home
-                    | KeyCode::End
-                    | KeyCode::PageUp
-                    | KeyCode::PageDown
-            )
-        {
-            return Ok(InputOutcome::Ignored);
-        }
         // A key that moves the highlight or acts on it takes the highlight
         // from the pointer first, even when its action then fails: the row a
         // stationary pointer rests on must not replace the keyboard's choice.
-        if control == KeyCode::ArrowRight && self.on_right.is_some() {
-            if e.transition == KeyTransition::Pressed {
+        let pressed = e.transition == KeyTransition::Pressed;
+        if plain
+            && control == KeyCode::ArrowRight
+            && let Some(open) = &mut self.on_right
+        {
+            if pressed {
                 self.pointer_owns = false;
-                if let (Some(action), Some(active)) = (&mut self.on_right, &self.active) {
-                    action(active, cx)?;
+                if let Some(active) = &self.active {
+                    open(active, cx)?;
                 }
             }
             return Ok(InputOutcome::Handled);
         }
-        if control == KeyCode::ArrowLeft && self.on_left.is_some() {
-            if e.transition == KeyTransition::Pressed {
+        if plain
+            && control == KeyCode::ArrowLeft
+            && let Some(back) = &mut self.on_left
+        {
+            if pressed {
                 self.pointer_owns = false;
-                if let Some(action) = &mut self.on_left {
-                    action(cx)?;
-                }
+                back(cx)?;
             }
             return Ok(InputOutcome::Handled);
         }
@@ -1424,55 +1444,25 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             }
             return Ok(outcome);
         }
-        if !matches!(
-            control,
-            KeyCode::ArrowUp
-                | KeyCode::ArrowDown
-                | KeyCode::Home
-                | KeyCode::End
-                | KeyCode::PageUp
-                | KeyCode::PageDown
-        ) {
+        // Modified navigation chords are left to command bindings.
+        let key = SetKey::of(&[Axis::Vertical], keys, e);
+        let page = match control {
+            KeyCode::PageUp | KeyCode::PageDown if plain => Some(control == KeyCode::PageDown),
+            _ => None,
+        };
+        if key.is_none() && page.is_none() {
             return Ok(InputOutcome::Ignored);
         }
         if e.transition.is_down() {
             self.pointer_owns = false;
-            let count = self.options.len();
-            let enabled = |index: &usize| self.options[*index].is_enabled();
-            if let Some(first) = (0..count).find(enabled) {
-                // Positions are rows of the flat list, so a page step and the
-                // rows it counts agree however many options are disabled.
-                let current = self.active_index().filter(enabled).unwrap_or(first);
-                let next = match control {
-                    KeyCode::Home => Some(first),
-                    KeyCode::End => (0..count).rev().find(enabled),
-                    KeyCode::ArrowUp => (0..current)
-                        .rev()
-                        .chain((current..count).rev())
-                        .find(enabled),
-                    KeyCode::ArrowDown => (current + 1..count).chain(0..=current).find(enabled),
-                    _ => {
-                        // Only a page key needs the rows in view.
-                        self.geometry.count.set(count);
-                        let page = self.geometry.page(self.viewport.get().height());
-                        // A disabled row at the page's end gives way to the
-                        // next enabled one beyond it, or else the last one
-                        // before it, which is at worst the current row.
-                        if control == KeyCode::PageUp {
-                            let target = current.saturating_sub(page);
-                            (0..=target)
-                                .rev()
-                                .find(enabled)
-                                .or_else(|| (target + 1..=current).find(enabled))
-                        } else {
-                            let target = (current + page).min(count - 1);
-                            (target..count)
-                                .find(enabled)
-                                .or_else(|| (current..target).rev().find(enabled))
-                        }
-                    }
-                };
-                let next = next.unwrap_or(current);
+            let current = self.active_index();
+            let next = match (key, page) {
+                (Some(key), _) => key.lead(current.unwrap_or(0), self.options.len(), |index| {
+                    self.options[index].is_enabled()
+                }),
+                (None, forward) => self.page_from(current.unwrap_or(0), forward == Some(true)),
+            };
+            if let Some(next) = next {
                 self.active = Some(self.options[next].value().clone());
                 cx.invalidate(if self.reveal_active() {
                     Invalidation::Layout
@@ -1564,18 +1554,12 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             InspectValue::Number(self.options.len() as f64),
         );
         report_fits(&self.shortened.borrow(), &mut d);
-        if let Some(c) = self
-            .options
-            .iter()
-            .find(|c| self.active.as_ref() == Some(c.value()))
-        {
+        let active = self.active_index();
+        if let Some(index) = active {
+            let label = self.options[index].label();
             d.properties
-                .insert("active".into(), InspectValue::Text(c.label().into()));
+                .insert("active".into(), InspectValue::Text(label.into()));
         }
-        let active = self
-            .options
-            .iter()
-            .position(|c| self.active.as_ref() == Some(c.value()));
         // A menu's rows are commands that run; a list's rows are options of a
         // value. A row that opens a submenu expands instead of running.
         let open = self.menu.as_ref().and_then(MenuRows::open_key);
@@ -1613,7 +1597,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 }
             }
             match menu.keys.get(index) {
-                Some(key) if menu.branches.contains(key) => {
+                Some(key) if menu.submenus.contains(key) => {
                     let expanded = open.as_ref() == Some(key);
                     item.expanded(expanded).action(if expanded {
                         SemanticAction::Collapse

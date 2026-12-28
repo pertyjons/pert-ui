@@ -1,12 +1,23 @@
 //! A searchable picker over application-supplied items, shared by the
 //! command palette and other pickers such as history or search results.
-use crate::shared::chrome::control_shape;
-use crate::shared::support::rect;
+use crate::shared::{
+    adopt::adopt,
+    caption::Caption,
+    chrome::control_shape,
+    keys::wrapping_step,
+    owner::{Owner, OwnerToken},
+    press::Press,
+    support::{centered, invalidation, only_child_limits, rect},
+    surface::{
+        DIALOG_SHADOW, POPUP_SHADOW, measure_anchor, measure_in_window, owned_content,
+        place_anchor, transient_panel_plain,
+    },
+};
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
-    rc::{Rc, Weak},
+    rc::Rc,
 };
 
 /// One row a [`QuickPick`] can offer.
@@ -167,14 +178,7 @@ impl PickMatcher {
     /// items are ranked like any other.
     #[must_use]
     pub fn rank(&self, query: &str, items: &[PickItem]) -> Vec<usize> {
-        let mut scored: Vec<(u32, usize)> = items
-            .iter()
-            .enumerate()
-            .filter_map(|(index, item)| self.score(query, item).map(|score| (score, index)))
-            .collect();
-        // Stable: equal scores keep the given order.
-        scored.sort_by_key(|scored| std::cmp::Reverse(scored.0));
-        scored.into_iter().map(|(_, index)| index).collect()
+        best_first(items.iter().map(|item| self.score(query, item)))
     }
     /// A case-insensitive subsequence match of `query` against `text`,
     /// ignoring whitespace in the query.
@@ -291,6 +295,16 @@ fn contiguous_run(needle: &[char], hay: &[(char, bool)]) -> Option<usize> {
         }
     }
     None
+}
+/// The positions of the scored entries, best first; equal scores keep the given
+/// order.
+pub(crate) fn best_first(scores: impl Iterator<Item = Option<u32>>) -> Vec<usize> {
+    let mut scored: Vec<(u32, usize)> = scores
+        .enumerate()
+        .filter_map(|(index, score)| Some((score?, index)))
+        .collect();
+    scored.sort_by_key(|scored| std::cmp::Reverse(scored.0));
+    scored.into_iter().map(|(_, index)| index).collect()
 }
 impl Default for PickMatcher {
     /// [`Self::fuzzy`].
@@ -463,7 +477,7 @@ pub struct QuickPickController {
     phase: Signal<Phase>,
     highlight: Signal<Option<Highlight>>,
     list: ListController,
-    owner: Rc<RefCell<Weak<()>>>,
+    owner: Rc<Owner>,
     generation: Rc<Cell<u64>>,
     choices: Rc<Cell<u64>>,
     /// The session whose picker unmounted while it was presented.
@@ -492,7 +506,7 @@ impl QuickPickController {
             phase: ui.signal(Phase::Closed),
             highlight: ui.signal(None),
             list: ListController::new(ui),
-            owner: Rc::new(RefCell::new(Weak::new())),
+            owner: Rc::default(),
             generation: Rc::new(Cell::new(0)),
             choices: Rc::new(Cell::new(0)),
             orphaned: Rc::new(Cell::new(0)),
@@ -571,13 +585,12 @@ impl QuickPickController {
         let orphaned = session.is_some_and(|s| s.generation == self.orphaned.get());
         match phase {
             Phase::Closed => (PickStatus::Closed, None),
-            Phase::Open { .. } if orphaned => (PickStatus::Closed, None),
+            Phase::Pending { .. } if result.is_none() => (PickStatus::Pending, None),
+            _ if orphaned => (PickStatus::Closed, None),
             Phase::Open { message } => (PickStatus::Open, message.clone()),
-            Phase::Pending { .. } => match result {
-                None => (PickStatus::Pending, None),
-                Some(Ok(())) => (PickStatus::Closed, None),
-                Some(Err(message)) if !orphaned => (PickStatus::Open, Some(message)),
-                Some(Err(_)) => (PickStatus::Closed, None),
+            Phase::Pending { .. } => match result.and_then(Result::err) {
+                Some(message) => (PickStatus::Open, Some(message)),
+                None => (PickStatus::Closed, None),
             },
         }
     }
@@ -648,15 +661,7 @@ struct Config {
     name: TextSource,
     list_name: TextSource,
     width: f32,
-}
-
-/// The configurable texts as last read, in the order of [`Config`].
-#[derive(Clone, Default, PartialEq)]
-struct Texts {
-    placeholder: String,
-    empty_text: String,
-    name: String,
-    list_name: String,
+    modal: bool,
 }
 
 /// The ranked view of the open session that the content, its rows and its key
@@ -688,70 +693,19 @@ struct Shared {
     controller: QuickPickController,
     config: RefCell<Config>,
     choose: Rc<RefCell<ChooseFn>>,
-    modal: Cell<bool>,
     view: RefCell<View>,
     /// The highlighted item's position in the session, as the content's last
     /// successful update resolved it, for the result list's items, which
     /// inspection reads without reading signals.
     highlighted: Cell<Option<usize>>,
-    /// The configurable texts as last read by the picker or its content;
-    /// `None` until the first read.
-    texts: RefCell<Option<Texts>>,
 }
 impl Shared {
-    /// One of the configurable texts as last read. Before the first read,
-    /// fixed text and the installed table's text for a role stand in, so the
-    /// picker is named from the start; a binding is empty until read.
-    fn text(&self, read: impl Fn(&Texts) -> &String) -> String {
-        if let Some(texts) = self.texts.borrow().as_ref() {
-            return read(texts).clone();
-        }
-        let strings = self.controller.query.ui_settings().current_strings();
-        let initial = |source: &TextSource| {
-            source
-                .fixed()
-                .map(RichText::plain_text)
-                .or_else(|| source.role().map(|role| strings.text(role).to_owned()))
-                .unwrap_or_default()
-        };
-        let config = self.config.borrow();
-        read(&Texts {
-            placeholder: initial(&config.placeholder),
-            empty_text: initial(&config.empty_text),
-            name: initial(&config.name),
-            list_name: initial(&config.list_name),
-        })
-        .clone()
+    fn is_modal(&self) -> bool {
+        self.config.borrow().modal
     }
-    /// Reads the configurable texts in an update, subscribing the component
-    /// to their bindings and to the string table for roles. Returns whether
-    /// any changed.
-    fn read_texts(&self, cx: &mut UpdateContext) -> Result<bool, RuntimeError> {
-        let sources = {
-            let config = self.config.borrow();
-            [
-                config.placeholder.clone(),
-                config.empty_text.clone(),
-                config.name.clone(),
-                config.list_name.clone(),
-            ]
-        };
-        let [placeholder, empty_text, name, list_name] = sources;
-        let texts = Texts {
-            placeholder: placeholder.read(cx)?.plain_text(),
-            empty_text: empty_text.read(cx)?.plain_text(),
-            name: name.read(cx)?.plain_text(),
-            list_name: list_name.read(cx)?.plain_text(),
-        };
-        let changed = self.texts.borrow().as_ref() != Some(&texts);
-        if changed {
-            *self.texts.borrow_mut() = Some(texts);
-        }
-        Ok(changed)
-    }
-    /// Moves the highlight by `step` rows, wrapping for single steps and
-    /// stopping at the ends for pages, and scrolls the row into view.
-    fn step(&self, step: isize, wrap: bool) -> Result<(), RuntimeError> {
+    /// Moves the highlight `along` the results, given its place and how many
+    /// there are, and scrolls the row into view.
+    fn step(&self, along: impl FnOnce(usize, usize) -> usize) -> Result<(), RuntimeError> {
         let highlight = self.controller.highlight.get()?;
         let view = self.view.borrow();
         let len = view.ranked.len();
@@ -762,14 +716,7 @@ impl Shared {
             .effective(highlight.as_ref())
             .and_then(|item| view.ranked.iter().position(|e| *e == item))
             .unwrap_or(0);
-        let len = isize::try_from(len).map_err(|_| RuntimeError::Exhausted)?;
-        let current = isize::try_from(current).map_err(|_| RuntimeError::Exhausted)?;
-        let next = if wrap {
-            (current + step).rem_euclid(len)
-        } else {
-            (current + step).clamp(0, len - 1)
-        };
-        let item = view.ranked[usize::try_from(next).map_err(|_| RuntimeError::Exhausted)?];
+        let item = view.ranked[along(current, len)];
         let query = view.query.clone();
         let key = view.key_of(item);
         drop(view);
@@ -787,12 +734,13 @@ impl Shared {
         self.controller.choose(cx, index, &choose)
     }
     fn on_key(&self, cx: &mut EventContext, key: SearchKey) -> Result<(), RuntimeError> {
-        let page = isize::try_from(QuickPick::VISIBLE_ROWS).unwrap_or(isize::MAX);
+        const PAGE: usize = QuickPick::VISIBLE_ROWS;
         match key {
-            SearchKey::Up => self.step(-1, true),
-            SearchKey::Down => self.step(1, true),
-            SearchKey::PageUp => self.step(-page, false),
-            SearchKey::PageDown => self.step(page, false),
+            // Single steps wrap; pages stop at the ends.
+            SearchKey::Up => self.step(|at, len| wrapping_step(at, len, false)),
+            SearchKey::Down => self.step(|at, len| wrapping_step(at, len, true)),
+            SearchKey::PageUp => self.step(|at, _| at.saturating_sub(PAGE)),
+            SearchKey::PageDown => self.step(|at, len| (at + PAGE).min(len - 1)),
             SearchKey::Submit => {
                 let highlight = self.controller.highlight.get()?;
                 let item = self.view.borrow().effective(highlight.as_ref());
@@ -980,16 +928,18 @@ impl Shared {
 #[must_use]
 pub struct QuickPick {
     shared: Rc<Shared>,
-    token: Rc<()>,
+    /// Identifies this mount as the controller's owner.
+    token: OwnerToken,
     anchor: Option<Element>,
-    described_modal: bool,
-    pending_config: Option<Config>,
+    /// The panel's name; its search field carries it too.
+    name: Caption,
+    /// A new description's configuration, adopted when the next session opens.
+    described: Option<Config>,
     session_generation: Option<u64>,
     shown: bool,
     /// The failed choice the presented session reopened with, if any.
     shown_choice: Option<u64>,
     status: PickStatus,
-    /// Whether content search may find the picker's own content.
     searchable: bool,
 }
 description_debug!(QuickPick);
@@ -1012,38 +962,38 @@ impl QuickPick {
         anchor: Element,
         choose: impl FnMut(&mut EventContext, &PickItem) -> Result<PickChoice, RuntimeError> + 'static,
     ) -> Self {
-        Self {
+        let picker = Self {
+            name: Caption::new(TextSource::default()),
             shared: Rc::new(Shared {
                 controller,
                 config: RefCell::new(Config {
                     matcher: PickMatcher::fuzzy(),
                     placeholder: crate::StringRole::SearchPlaceholder.into(),
                     empty_text: crate::StringRole::NoMatches.into(),
-                    name: crate::StringRole::PickerName.into(),
+                    name: TextSource::default(),
                     list_name: crate::StringRole::PickerResults.into(),
                     width: Self::DEFAULT_WIDTH.get(),
+                    modal: true,
                 }),
                 choose: Rc::new(RefCell::new(Box::new(choose))),
-                modal: Cell::new(true),
                 view: RefCell::new(View::default()),
                 highlighted: Cell::new(None),
-                texts: RefCell::new(None),
             }),
-            token: Rc::new(()),
+            token: OwnerToken::default(),
             anchor: Some(anchor),
-            described_modal: true,
-            pending_config: None,
+            described: None,
             session_generation: None,
             shown: false,
             shown_choice: None,
             status: PickStatus::Closed,
             searchable: true,
-        }
+        };
+        picker.name(crate::StringRole::PickerName)
     }
     /// Presents the picker as a nonmodal surface at the top of the anchor
     /// instead of a window-modal one; see the type documentation.
-    pub fn nonmodal(mut self) -> Self {
-        self.described_modal = false;
+    pub fn nonmodal(self) -> Self {
+        self.shared.config.borrow_mut().modal = false;
         self
     }
     /// Replaces the matching and ranking policy, [`PickMatcher::fuzzy`] by
@@ -1057,9 +1007,10 @@ impl QuickPick {
     /// installed string table. By default the installed
     /// [`UiStrings`](crate::UiStrings) supply
     /// [`StringRole::SearchPlaceholder`](crate::StringRole::SearchPlaceholder),
-    /// "Search" in English. Only the plain text is used. Like the other
-    /// settings, it applies from the next opening; a binding or role is read
-    /// while the picker is mounted, so a change relabels an open picker.
+    /// "Search" in English. The styling and icons of a
+    /// [`RichText`](crate::RichText) are shown. Like the other settings, it
+    /// applies from the next opening; a binding or role is read while the
+    /// picker is open, so a change relabels it.
     pub fn placeholder(self, text: impl Into<TextSource>) -> Self {
         self.shared.config.borrow_mut().placeholder = text.into();
         self
@@ -1067,7 +1018,7 @@ impl QuickPick {
     /// Sets the text shown when no item matches the query, a [`TextSource`]
     /// like [`Self::placeholder`]. Without it the string table supplies
     /// [`StringRole::NoMatches`](crate::StringRole::NoMatches), "No matches"
-    /// in English.
+    /// in English. Its styling and icons are shown.
     pub fn empty_text(self, text: impl Into<TextSource>) -> Self {
         self.shared.config.borrow_mut().empty_text = text.into();
         self
@@ -1077,8 +1028,17 @@ impl QuickPick {
     /// [`StringRole::PickerName`](crate::StringRole::PickerName), "Quick pick"
     /// in English. A [`TextSource`] like [`Self::placeholder`]; only its plain
     /// text is used.
-    pub fn name(self, name: impl Into<TextSource>) -> Self {
-        self.shared.config.borrow_mut().name = name.into();
+    pub fn name(mut self, name: impl Into<TextSource>) -> Self {
+        let name = name.into();
+        // A role reads in the installed table from the start, for inspection
+        // before the first flush.
+        let settings = self.shared.controller.query.ui_settings();
+        let name = match name.role() {
+            Some(role) => settings.library_text(None, role),
+            None => name,
+        };
+        self.name = Caption::new(name.clone());
+        self.shared.config.borrow_mut().name = name;
         self
     }
     /// Sets the name reported for the result list. Without it the string
@@ -1116,30 +1076,12 @@ impl QuickPick {
         self.shared.config.borrow_mut().width = width.get();
         Ok(self)
     }
-    fn owns(&self) -> bool {
-        self.shared
-            .controller
-            .owner
-            .borrow()
-            .upgrade()
-            .is_some_and(|owner| Rc::ptr_eq(&owner, &self.token))
-    }
     /// Checks description ownership independently of presentation invalidation.
     pub(crate) fn same_controller(&self, next: &Self) -> bool {
         self.shared.controller.same(&next.shared.controller)
     }
-    fn claim(&self) -> bool {
-        let mut owner = self.shared.controller.owner.borrow_mut();
-        match owner.upgrade() {
-            Some(current) if !Rc::ptr_eq(&current, &self.token) => false,
-            _ => {
-                *owner = Rc::downgrade(&self.token);
-                true
-            }
-        }
-    }
     fn kind(&self) -> SurfaceKind {
-        if self.shared.modal.get() {
+        if self.shared.is_modal() {
             SurfaceKind::Dialog
         } else {
             SurfaceKind::ContextMenu
@@ -1159,7 +1101,7 @@ impl Component for QuickPick {
         if !self.same_controller(&next) {
             return None;
         }
-        self.pending_config = Some(next.shared.config.borrow().clone());
+        self.described = Some(next.shared.config.borrow().clone());
         // The new description's callback replaces the old one. A callback
         // running now (re-entrantly) keeps the old one.
         if let (Ok(mut current), Ok(mut new)) = (
@@ -1168,39 +1110,35 @@ impl Component for QuickPick {
         ) {
             std::mem::swap(&mut *current, &mut *new);
         }
-        self.described_modal = next.described_modal;
         // Described settings do not affect the active session. Its next
         // generation wakes this owner and adopts the latest snapshot.
         None
     }
     fn mounted(&mut self) {
-        self.shared.modal.set(self.described_modal);
-        self.claim();
+        self.shared.controller.owner.claim(&self.token);
     }
     fn unmounted(&mut self) {
-        if !self.owns() {
+        let controller = &self.shared.controller;
+        if !controller.owner.is(&self.token) {
             return;
         }
         // A picker removed while presented, or while its session waits for a
         // pending result with the surface hidden, must not reappear in
         // another picker for the same session.
-        let pending = matches!(
-            self.shared.controller.phase.get(),
-            Ok(Phase::Pending { .. })
-        );
+        let pending = matches!(controller.phase.get(), Ok(Phase::Pending { .. }));
         if (self.shown || pending)
-            && let Ok(Some(session)) = self.shared.controller.session.get()
+            && let Ok(Some(session)) = controller.session.get()
         {
-            self.shared.controller.orphaned.set(session.generation);
+            controller.orphaned.set(session.generation);
         }
-        *self.shared.controller.owner.borrow_mut() = Weak::new();
+        controller.owner.clear();
     }
     fn take_children(&mut self) -> Vec<Element> {
         let Some(anchor) = self.anchor.take() else {
             return Vec::new();
         };
         vec![
-            crate::shared::surface::owned_content("anchor", anchor),
+            owned_content("anchor", anchor),
             Element::new(
                 "surface",
                 PickPanel {
@@ -1209,15 +1147,13 @@ impl Component for QuickPick {
                     children: vec![
                         Element::new(
                             "frame",
-                            crate::shared::surface::transient_panel_plain(
+                            transient_panel_plain(
                                 Element::new(
                                     "content",
                                     PickContent {
                                         shared: self.shared.clone(),
-                                        applied: None,
+                                        message: None,
                                         list_serial: 0,
-                                        message: false,
-                                        texts: None,
                                     },
                                 )
                                 .structural(),
@@ -1233,10 +1169,8 @@ impl Component for QuickPick {
         ]
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if !self.claim() {
-            // The panel's name may come from the string table or a binding,
-            // also while closed.
-            self.shared.read_texts(cx)?;
+        if !self.shared.controller.owner.claim(&self.token) {
+            self.name.update_paint(cx)?;
             // Another picker presents the controller. Stay subscribed to its
             // session so that this one claims it when the next session opens
             // after the other picker unmounted.
@@ -1251,18 +1185,16 @@ impl Component for QuickPick {
             .read_paint(&self.shared.controller.session)?
             .map(|session| session.generation);
         if status == PickStatus::Open && generation != self.session_generation {
-            if let Some(config) = self.pending_config.take() {
-                *self.shared.config.borrow_mut() = config;
+            if let Some(config) = self.described.take() {
+                self.name.reconcile(Caption::new(config.name.clone()));
+                self.shared.config.replace(config);
             }
-            self.shared.modal.set(self.described_modal);
             self.session_generation = generation;
             // A new opening may replace an already visible session, so no
             // visibility transition is guaranteed to remeasure the panel.
             cx.request_layout();
         }
-        // Read texts after adopting any pending config so a redescribed bound
-        // name stays subscribed once this session closes.
-        self.shared.read_texts(cx)?;
+        self.name.update_paint(cx)?;
         self.status = status;
         self.shown = status == PickStatus::Open;
         self.shown_choice = match self.shared.controller.phase.get()? {
@@ -1276,19 +1208,12 @@ impl Component for QuickPick {
         // before its own window observes it, and so does one with a new
         // choice. Whether that failed is not asked here, since it runs
         // application code; a failure opens the picker again in its update.
-        key != "surface"
-            || (self.shown
-                && !(self.shared.modal.get()
-                    && self
-                        .shared
-                        .controller
-                        .phase
-                        .get()
-                        .is_ok_and(|phase| match phase {
-                            Phase::Closed => true,
-                            Phase::Open { .. } => false,
-                            Phase::Pending { choice, .. } => self.shown_choice != Some(choice),
-                        })))
+        let finished = || match self.shared.controller.phase.get() {
+            Ok(Phase::Closed) => true,
+            Ok(Phase::Pending { choice, .. }) => self.shown_choice != Some(choice),
+            _ => false,
+        };
+        key != "surface" || (self.shown && !(self.shared.is_modal() && finished()))
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
         (key == "surface").then(|| self.kind())
@@ -1303,38 +1228,24 @@ impl Component for QuickPick {
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        crate::shared::surface::measure_anchor(cx, a)
+        measure_anchor(cx, a)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        crate::shared::support::only_child_limits(cx)
+        only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if cx.len() > 2 {
-            return Err(LayoutError::InvalidChild.into());
-        }
-        if !cx.is_empty() {
-            cx.place(0, Rect::from_size(size))?;
-        }
-        if cx.len() == 2 {
-            if self.shared.modal.get() {
+        if place_anchor(cx, size)? {
+            let area = if self.shared.is_modal() {
                 // The runtime places a modal surface over the whole window.
-                cx.place(1, Rect::from_size(size))?;
+                Rect::from_size(size)
             } else {
-                let viewport = cx.measurement().viewport();
-                let available = Constraints::new(Some(viewport.width()), Some(viewport.height()))?;
-                let panel = cx.measure(1, available)?;
+                // Centered on the anchor; the runtime keeps it inside the window.
+                let panel = measure_in_window(cx.measurement(), 1)?;
+                let x = (size.width() - panel.width()) / 2.0;
                 let top = cx.measurement().metric(MetricRole::ControlHeight);
-                cx.place(
-                    1,
-                    // Centered on the anchor; the runtime keeps it inside the window.
-                    rect(
-                        (size.width() - panel.width()) / 2.0,
-                        top,
-                        panel.width(),
-                        panel.height(),
-                    )?,
-                )?;
-            }
+                rect(x, top, panel.width(), panel.height())?
+            };
+            cx.place(1, area)?;
         }
         Ok(())
     }
@@ -1347,14 +1258,14 @@ impl Component for QuickPick {
             InspectValue::Text(format!("{:?}", self.status)),
         );
         d.properties
-            .insert("modal".into(), InspectValue::Bool(self.shared.modal.get()));
+            .insert("modal".into(), InspectValue::Bool(self.shared.is_modal()));
         d.semantics = Some(
-            Semantics::new(if self.shared.modal.get() {
+            Semantics::new(if self.shared.is_modal() {
                 SemanticRole::Dialog
             } else {
                 SemanticRole::Popover
             })
-            .name(self.shared.text(|texts| &texts.name))
+            .name(self.name.text())
             .expanded(self.shown)
             .enabled_actions(self.shown.then_some(SemanticAction::Dismiss)),
         );
@@ -1370,6 +1281,9 @@ struct PickPanel {
     children: Vec<Element>,
 }
 impl PickPanel {
+    fn outside_frame(&self, point: Point) -> bool {
+        self.frame.get().is_some_and(|frame| !frame.contains(point))
+    }
     fn frame_constraints(
         &self,
         cx: &MeasureContext<'_>,
@@ -1398,65 +1312,54 @@ impl Component for PickPanel {
         let viewport = cx.viewport();
         let window = Size::new(viewport.width(), viewport.height())?;
         let frame = cx.measure(0, self.frame_constraints(cx, window)?)?;
-        if self.shared.modal.get() {
+        if self.shared.is_modal() {
             Ok(window)
         } else {
             Ok(fit(a, frame)?)
         }
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if self.shared.modal.get() {
-            let constraints = self.frame_constraints(cx.measurement(), size)?;
-            let frame = cx.measure(0, constraints)?;
-            let width = frame
-                .width()
-                .min(constraints.width().unwrap_or(frame.width()));
-            let height = frame
-                .height()
-                .min(constraints.height().unwrap_or(frame.height()));
+        let placed = if self.shared.is_modal() {
+            let available = self.frame_constraints(cx.measurement(), size)?;
+            let frame = fit(available, cx.measure(0, available)?)?;
             let top = cx.measurement().metric(MetricRole::ControlHeight);
-            let placed = rect(((size.width() - width) / 2.0).max(0.0), top, width, height)?;
-            self.frame.set(Some(placed));
-            cx.place(0, placed)
+            let x = centered(size.width(), frame.width());
+            rect(x, top, frame.width(), frame.height())?
         } else {
-            self.frame.set(Some(Rect::from_size(size)));
-            cx.place(0, Rect::from_size(size))
-        }
+            Rect::from_size(size)
+        };
+        self.frame.set(Some(placed));
+        cx.place(0, placed)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
-        let modal = self.shared.modal.get();
+        let modal = self.shared.is_modal();
         if modal {
             p.fill_rect(Rect::from_size(size), p.color(ColorRole::Scrim));
         }
         if let Some(frame) = self.frame.get() {
             let shape = control_shape(p)?;
-            let shadow = if modal {
-                crate::shared::surface::DIALOG_SHADOW
-            } else {
-                crate::shared::surface::POPUP_SHADOW
-            };
+            let shadow = if modal { DIALOG_SHADOW } else { POPUP_SHADOW };
             p.shadow_shape(frame, shape, shadow, p.color(ColorRole::Shadow));
         }
         Ok(())
     }
     fn modal_backdrop(&self, point: Point) -> Option<ModalBackdrop> {
-        (self.shared.modal.get() && self.frame.get().is_some_and(|frame| !frame.contains(point)))
-            .then_some(ModalBackdrop::Dismisses)
+        (self.shared.is_modal() && self.outside_frame(point)).then_some(ModalBackdrop::Dismisses)
     }
     fn pointer_input(
         &mut self,
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.shared.modal.get() {
+        if !self.shared.is_modal() {
             return Ok(InputOutcome::Ignored);
         }
         // The backdrop belongs to the picker: a press on it closes the
         // picker, and nothing passes through to the content below.
         if let PointerKind::Press(_) = event.kind()
             && let Some(point) = cx.to_local(event.position())
-            && self.frame.get().is_some_and(|frame| !frame.contains(point))
+            && self.outside_frame(point)
         {
             self.shared.controller.close()?;
         }
@@ -1478,30 +1381,25 @@ impl Component for PickPanel {
 /// the session in `update`.
 struct PickContent {
     shared: Rc<Shared>,
-    /// The session generation, query and message last described.
-    applied: Option<(Option<u64>, String, Option<String>)>,
+    /// The outcome message last described; `None` before the first
+    /// description. The session and query described are the shared view's.
+    message: Option<Option<String>>,
     /// Increases when the results change, so the list starts at its top.
     list_serial: u64,
-    message: bool,
-    /// The texts this content last described its parts with. The picker's
-    /// own update stores newly read texts in `Shared` first, so this content
-    /// keeps its own record to notice a change.
-    texts: Option<Texts>,
 }
 impl PickContent {
     fn describe(&self, message: Option<&str>) -> Result<Vec<Element>, RuntimeError> {
-        let placeholder = self.shared.text(|texts| &texts.placeholder);
-        let empty_text = self.shared.text(|texts| &texts.empty_text);
+        let config = self.shared.config.borrow();
         let shared = self.shared.clone();
         let mut children = vec![
             Element::new(
                 "search",
                 SearchField::new(self.shared.controller.query.clone())
-                    .placeholder(placeholder)
+                    .placeholder(config.placeholder.clone())
                     .on_key(move |cx, key| shared.on_key(cx, key)),
             )
             .structural()
-            .with_label(self.shared.text(|texts| &texts.name))
+            .with_label(config.name.clone())
             .expose_part("search"),
         ];
         if let Some(message) = message {
@@ -1513,8 +1411,11 @@ impl PickContent {
         let view = self.shared.view.borrow();
         if view.ranked.is_empty() {
             children.push(
-                Element::new("empty", Label::new(empty_text).color_role(ColorRole::Muted))
-                    .structural(),
+                Element::new(
+                    "empty",
+                    Label::new(config.empty_text.clone()).color_role(ColorRole::Muted),
+                )
+                .structural(),
             );
         } else if let Some(session) = &view.session {
             let source = ListSource::new(PickItems {
@@ -1533,7 +1434,7 @@ impl PickContent {
                         .report_items(SemanticRole::ListBox),
                 )
                 .structural()
-                .with_label(self.shared.text(|texts| &texts.list_name))
+                .with_label(config.list_name.clone())
                 .expose_part("options"),
             );
         }
@@ -1580,24 +1481,11 @@ impl Component for PickContent {
         // The rows read the highlight too; the result list's items read it
         // from here.
         let highlight = cx.read_paint(&self.shared.controller.highlight)?;
-        let generation = session.as_ref().map(|s| s.generation);
-        let state = (generation, query.clone(), message.clone());
-        self.shared.read_texts(cx)?;
-        let texts = self.shared.texts.borrow().clone().unwrap_or_default();
-        let translated = self.texts.as_ref() != Some(&texts);
-        self.texts = Some(texts);
-        if self.applied.as_ref() == Some(&state) && !translated {
-            let highlighted = self.shared.view.borrow().effective(highlight.as_ref());
-            self.shared.highlighted.set(highlighted);
-            return Ok(());
-        }
-        let results_changed = self
-            .applied
-            .as_ref()
-            .is_none_or(|(g, q, _)| *g != generation || *q != query);
+        let mut view = self.shared.view.borrow_mut();
+        let results_changed =
+            self.message.is_none() || view.session != session || view.query != query;
         if results_changed {
             let matcher = self.shared.config.borrow().matcher.clone();
-            let mut view = self.shared.view.borrow_mut();
             view.ranked = match &session {
                 Some(session) => matcher.rank(&query, &session.items).into(),
                 None => Rc::from([]),
@@ -1606,11 +1494,13 @@ impl Component for PickContent {
             view.session = session;
             self.list_serial = self.list_serial.wrapping_add(1);
         }
-        self.message = message.is_some();
-        cx.request_children(self.describe(message.as_deref())?);
-        self.applied = Some(state);
-        let highlighted = self.shared.view.borrow().effective(highlight.as_ref());
+        let highlighted = view.effective(highlight.as_ref());
+        drop(view);
         self.shared.highlighted.set(highlighted);
+        if results_changed || self.message.as_ref() != Some(&message) {
+            cx.request_children(self.describe(message.as_deref())?);
+            self.message = Some(message);
+        }
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
@@ -1660,8 +1550,10 @@ impl Component for PickContent {
             "results".into(),
             InspectValue::Number(view.ranked.len() as f64),
         );
-        d.properties
-            .insert("message".into(), InspectValue::Bool(self.message));
+        d.properties.insert(
+            "message".into(),
+            InspectValue::Bool(matches!(self.message, Some(Some(_)))),
+        );
         d
     }
 }
@@ -1705,8 +1597,7 @@ impl ListItems for PickItems {
                 description: (!description.is_empty()).then_some(description),
                 enabled: !item.disabled,
                 highlighted: false,
-                hovered: false,
-                pressed: false,
+                press: Press::default(),
                 labels_dirty: false,
                 detail,
             }
@@ -1743,8 +1634,7 @@ struct PickRow {
     description: Option<String>,
     enabled: bool,
     highlighted: bool,
-    hovered: bool,
-    pressed: bool,
+    press: Press,
     detail: String,
     labels_dirty: bool,
 }
@@ -1797,24 +1687,17 @@ impl Component for PickRow {
         true
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let labels =
-            self.label != next.label || self.detail != next.detail || self.enabled != next.enabled;
-        let layout = self.has_icon_column != next.has_icon_column || self.icon != next.icon;
-        let paint = labels || self.item != next.item || self.description != next.description;
+        let labels = adopt(&mut self.label, next.label)
+            | adopt(&mut self.detail, next.detail)
+            | adopt(&mut self.enabled, next.enabled);
+        let layout = adopt(&mut self.has_icon_column, next.has_icon_column)
+            | adopt(&mut self.icon, next.icon);
+        let paint = labels
+            | adopt(&mut self.item, next.item)
+            | adopt(&mut self.description, next.description);
         self.shared = next.shared;
-        self.item = next.item;
-        self.label = next.label;
-        self.icon = next.icon;
-        self.has_icon_column = next.has_icon_column;
-        self.detail = next.detail;
-        self.description = next.description;
-        self.enabled = next.enabled;
         self.labels_dirty |= labels;
-        if layout {
-            Some(Invalidation::Layout)
-        } else {
-            paint.then_some(Invalidation::Paint)
-        }
+        invalidation(layout, paint)
     }
     fn take_children(&mut self) -> Vec<Element> {
         self.labels()
@@ -1850,7 +1733,7 @@ impl Component for PickRow {
         let available = (size.width() - 2.0 * pad).max(0.0);
         let (icon_size, raw_slot) = self.icon_column(cx.measurement());
         let icon_slot = raw_slot.min(available);
-        let center = |h: f32| ((size.height() - h) / 2.0).max(0.0);
+        let center = |height: f32| centered(size.height(), height);
         self.icon_area.set(
             if self.icon.is_some() && icon_size > 0.0 && available > 0.0 {
                 let side = icon_size.min(size.height()).min(available);
@@ -1895,7 +1778,7 @@ impl Component for PickRow {
         let size = p.size();
         if self.highlighted {
             p.fill_rect(Rect::from_size(size), p.color(ColorRole::SelectionFocused));
-        } else if self.hovered {
+        } else if self.press.hovered() {
             p.fill_rect(Rect::from_size(size), p.color(ColorRole::SurfaceHover));
         }
         if let (Some(icon), Some(area)) = (&self.icon, self.icon_area.get()) {
@@ -1904,39 +1787,22 @@ impl Component for PickRow {
         Ok(())
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if hovered != self.hovered {
-            self.hovered = hovered;
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.press.hover_changed(cx, hovered);
     }
     fn pointer_input(
         &mut self,
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        let inside = match (cx.size(), cx.to_local(event.position())) {
-            (Some(size), Some(point)) => Rect::from_size(size).contains(point),
-            _ => false,
-        };
-        match event.kind() {
-            PointerKind::Press(PointerButton::Primary) => {
-                cx.capture_pointer()?;
-                self.pressed = true;
-                Ok(InputOutcome::Handled)
-            }
-            PointerKind::Release(PointerButton::Primary) if self.pressed => {
-                self.pressed = false;
-                cx.release_pointer();
-                if inside {
-                    self.shared.choose(cx, self.item)?;
-                }
-                Ok(InputOutcome::Handled)
-            }
-            _ => Ok(InputOutcome::Ignored),
+        // A disabled row is chosen too, for the application to say why it is.
+        let (activated, outcome) = self.press.pointer(cx, event, true)?;
+        if activated {
+            self.shared.choose(cx, self.item)?;
         }
+        Ok(outcome)
     }
     fn input_reset(&mut self) {
-        self.pressed = false;
+        self.press.reset();
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();

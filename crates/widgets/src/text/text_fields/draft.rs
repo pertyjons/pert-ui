@@ -4,9 +4,12 @@ use super::{
     keys::edited_text_key,
 };
 use crate::shared::caption::offered_width;
-use crate::shared::{adopt::adopt, keys::layout_event};
+use crate::shared::{
+    adopt::adopt,
+    keys::layout_event,
+    owner::{Owner, OwnerToken},
+};
 use crate::*;
-use std::rc::Weak;
 use std::{
     cell::{Cell, RefCell},
     ops::Range,
@@ -57,7 +60,7 @@ type EditCallback<P> =
 struct Core<P> {
     editor: Editor<Option<P>>,
     /// Token of the mounted editor that owns this controller.
-    owner: Weak<()>,
+    owner: Owner,
     /// The owning editor's node, known after its first update.
     node: crate::WeakWidgetId,
 }
@@ -229,7 +232,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
             shared: Rc::new(Shared {
                 core: RefCell::new(Core {
                     editor,
-                    owner: Weak::new(),
+                    owner: Owner::default(),
                     node: crate::WeakWidgetId::default(),
                 }),
                 published: RefCell::new(Published {
@@ -764,7 +767,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
 pub struct DraftEditor<P = ()> {
     shared: Rc<Shared<P>>,
     /// Identifies this mount as the controller's owner.
-    token: Rc<()>,
+    token: OwnerToken,
     style: TextStyle,
     align: DraftAlign,
 }
@@ -786,7 +789,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditor<P> {
     pub fn new(controller: DraftEditorController<P>) -> Self {
         Self {
             shared: controller.shared,
-            token: Rc::new(()),
+            token: OwnerToken::default(),
             style: TextStyle::Body,
             align: DraftAlign::Start,
         }
@@ -807,26 +810,18 @@ impl<P: Copy + PartialEq + 'static> DraftEditor<P> {
     }
 
     fn owns(&self) -> bool {
-        self.shared
-            .core
-            .borrow()
-            .owner
-            .upgrade()
-            .is_some_and(|owner| Rc::ptr_eq(&owner, &self.token))
+        self.shared.core.borrow().owner.is(&self.token)
     }
     /// Takes the controller over unless another live mount owns it, and
     /// applies this editor's presentation. Returns whether this mount owns it.
     fn claim(&self) -> bool {
         let mut core = self.shared.core.borrow_mut();
-        match core.owner.upgrade() {
-            Some(owner) if !Rc::ptr_eq(&owner, &self.token) => false,
-            _ => {
-                core.owner = Rc::downgrade(&self.token);
-                core.editor.style = self.style;
-                core.editor.align = self.align;
-                true
-            }
+        let owns = core.owner.claim(&self.token);
+        if owns {
+            core.editor.style = self.style;
+            core.editor.align = self.align;
         }
+        owns
     }
     /// Ends the session and gives the controller up, if this mount owns it.
     fn release(&self) {
@@ -835,7 +830,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditor<P> {
         }
         let mut core = self.shared.core.borrow_mut();
         self.shared.end_in(&mut core);
-        core.owner = Weak::new();
+        core.owner.clear();
         core.node = crate::WeakWidgetId::default();
     }
     /// Whether this editor owns an active session and may take input.
@@ -1060,7 +1055,7 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
-        let busy = !self.owns() && self.shared.core.borrow().owner.upgrade().is_some();
+        let busy = !self.owns() && self.shared.core.borrow().owner.exists();
         d.properties.insert("busy".into(), InspectValue::Bool(busy));
         if busy {
             return d;

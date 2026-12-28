@@ -52,6 +52,11 @@ on crates.io.
 - A `PropertyGrid` ends a `RichText` label without formatting in "…" as it does a
   plain one.
 - A pressed scroll bar thumb is highlighted at once, not at its first move.
+- `QuickPick::placeholder` and `QuickPick::empty_text` show the styling and
+  icons of a `RichText`. A bound placeholder is read while the picker is open.
+- An open submenu closes when its row is no longer available, and stays closed
+  when the row becomes available again.
+- A menu row described again without its shortcut no longer shows it.
 - Added `KeyTransition::is_down`, true for a press and a repeat.
 
 ## 0.3.221 (2026-12-28): Shortened captions, hidden content and dialog fixes

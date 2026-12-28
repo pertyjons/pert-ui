@@ -554,3 +554,56 @@ fn a_replaced_toast_queue_forgets_the_hovered_control() {
     let fresh = role_count(&mut ui, ColorRole::ButtonHover);
     assert_eq!(after, fresh, "hover is what the pointer is over now");
 }
+
+#[test]
+fn a_hovered_toast_stays_while_the_keyboard_focus_leaves() {
+    let mut ui = runtime();
+    let queue = ToastController::new(&ui);
+    let receipt = queue.push(Toast::new("Saved")).unwrap();
+    let content = Element::new("save", Button::new("Save", |_| Ok(())));
+    let root = ui
+        .mount_tree(Element::new("host", ToastHost::new(queue, content)))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let stack = ui.find_descendant(&root, "toasts").unwrap().unwrap();
+    let content = ui.find_descendant(&root, "save").unwrap().unwrap();
+    let (x, y) = support::xy(support::center(&ui, &stack));
+    support::pointer(&mut ui, x, y, PointerKind::Move);
+    ui.focus(&stack).unwrap();
+    ui.flush(ui.now()).unwrap();
+    ui.focus(&content).unwrap();
+    ui.flush(ui.now() + Duration::from_secs(60)).unwrap();
+    assert_eq!(receipt.status(), ToastStatus::Visible);
+}
+
+#[test]
+fn escape_ends_a_press_beside_a_toasts_buttons() {
+    let mut s = fixture(1);
+    let bounds = s.ui.bounds(&s.stack).unwrap().unwrap();
+    s.ui.focus(&s.stack).unwrap();
+    s.ui.flush(s.ui.now()).unwrap();
+    let (x, y) = (bounds.x() + 4.0, bounds.y() + 4.0);
+    support::pointer(&mut s.ui, x, y, PointerKind::Move);
+    support::pointer(&mut s.ui, x, y, PointerKind::Press(PointerButton::Primary));
+    key(&mut s.ui, KeyCode::Escape);
+    // The backdrop gets the pointer although its button is still held.
+    support::pointer(
+        &mut s.ui,
+        5.0,
+        5.0,
+        PointerKind::Scroll(Point::new(0.0, 10.0).unwrap()),
+    );
+    assert_eq!(s.wheels.get(), 1);
+}
+
+#[test]
+fn a_toast_focused_since_the_last_flush_stays_when_the_pointer_leaves() {
+    let mut s = fixture(1);
+    let (x, y) = support::xy(support::center(&s.ui, &s.stack));
+    support::pointer(&mut s.ui, x, y, PointerKind::Move);
+    s.ui.flush(s.ui.now()).unwrap();
+    s.ui.focus(&s.stack).unwrap();
+    support::pointer(&mut s.ui, 5.0, 5.0, PointerKind::Move);
+    s.ui.flush(s.ui.now() + Duration::from_secs(60)).unwrap();
+    assert_eq!(s.receipts[0].status(), ToastStatus::Visible);
+}

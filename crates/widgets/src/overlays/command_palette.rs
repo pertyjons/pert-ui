@@ -65,14 +65,7 @@ impl CommandMatcher {
     /// any other, since invoking one reports why it did not run.
     #[must_use]
     pub fn rank(&self, query: &str, entries: &[CommandEntry]) -> Vec<usize> {
-        let mut scored: Vec<(u32, usize)> = entries
-            .iter()
-            .enumerate()
-            .filter_map(|(index, entry)| self.score(query, entry).map(|score| (score, index)))
-            .collect();
-        // Stable: equal scores keep snapshot order.
-        scored.sort_by_key(|scored| std::cmp::Reverse(scored.0));
-        scored.into_iter().map(|(_, index)| index).collect()
+        super::quick_pick::best_first(entries.iter().map(|entry| self.score(query, entry)))
     }
     /// A case-insensitive subsequence match of `query` against `text`,
     /// ignoring whitespace in the query.
@@ -583,7 +576,8 @@ impl CommandPalette {
         self
     }
     /// Sets the text shown when no row matches the query, a [`TextSource`] as
-    /// for [`Self::placeholder`]. By default the string table supplies
+    /// for [`Self::placeholder`]; its styling and icons are shown. By default
+    /// the string table supplies
     /// [`StringRole::PaletteNoMatches`](crate::StringRole::PaletteNoMatches),
     /// "No matching commands" in English.
     pub fn empty_text(mut self, text: impl Into<TextSource>) -> Self {
@@ -685,14 +679,6 @@ impl Component for CommandPalette {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         self.inner.arrange(cx, size)
-    }
-    fn keyboard_event(
-        &mut self,
-        cx: &mut EventContext,
-        event: KeyEvent,
-        keyboard: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        self.inner.keyboard_event(cx, event, keyboard)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = self.inner.inspect();

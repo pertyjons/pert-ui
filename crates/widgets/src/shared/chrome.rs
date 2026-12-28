@@ -213,6 +213,9 @@ pub(crate) enum ShadowColor {
     Role(crate::ColorRole),
 }
 
+/// A shadow and its color.
+pub(crate) type PanelShadow = (crate::Shadow, ShadowColor);
+
 impl ShadowColor {
     /// The color now, reading a role as a paint dependency.
     pub(crate) fn resolve(self, painter: &crate::Painter) -> Color {

@@ -62,12 +62,10 @@ impl<P: PartialEq> Press<P> {
         usable: bool,
         part: Option<P>,
     ) -> (Option<P>, InputOutcome) {
-        let pressed = if self.pressed() {
-            self.part.take()
-        } else {
-            part
-        };
-        let usable = usable && pressed.is_some();
+        // A press in progress may be on no part, and ends as any other.
+        let armed = self.pressed();
+        let pressed = if armed { self.part.take() } else { part };
+        let usable = usable && (armed || pressed.is_some());
         let (released, outcome) = self.keyboard(cx, event, keys, usable);
         if released {
             return (pressed, outcome);

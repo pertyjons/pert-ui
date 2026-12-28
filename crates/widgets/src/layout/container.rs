@@ -5,7 +5,7 @@ use crate::{
     MeasureContext, MetricRole, Painter, Rect, RuntimeError, Shape, Size, Spacing, UpdateContext,
     shared::{
         adopt::{SameSource, adopt, adopt_source},
-        chrome::{Painted, ShadowColor, control_shape},
+        chrome::{Painted, PanelShadow, ShadowColor, control_shape},
         support::{invalidation, only_child_limits, rect},
         value_source::ValueSource,
     },
@@ -35,7 +35,7 @@ pub struct Container {
     clip_shape: Option<Shape>,
     opacity: ValueSource<crate::Opacity>,
     shown_opacity: crate::Opacity,
-    shadow: Option<(crate::Shadow, ShadowColor)>,
+    shadow: Option<PanelShadow>,
     /// The fill of the frame being painted, which counts as painted once its
     /// border is too.
     pending_background: std::cell::Cell<Option<crate::Paint>>,
@@ -418,6 +418,11 @@ impl Container {
     /// ```
     pub fn opacity_signal(mut self, opacity: impl Into<crate::ReadSignal<crate::Opacity>>) -> Self {
         self.opacity = ValueSource::Bound(opacity.into());
+        self
+    }
+    /// Casts `shadow` instead of the one it has, if there is one.
+    pub(crate) fn with_shadow(mut self, shadow: Option<PanelShadow>) -> Self {
+        self.shadow = shadow.or(self.shadow);
         self
     }
     /// Draws an outer drop shadow behind this container in a literal linear

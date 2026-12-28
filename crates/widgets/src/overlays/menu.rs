@@ -6,10 +6,15 @@ use crate::*;
 use crate::{
     controls::choice::validate,
     overlays::option_list::{
-        ChainClose, ChangeHandler, HoverOpen, LevelState, Mark, MarkStyle, MenuAction, MenuRows,
-        OptionList, ReceiptSink, RowExtras, RowGeometry, SettingWrite, Shortcut, Sideways, Slot,
+        Branch, ChainClose, ChangeHandler, HoverOpen, LevelState, Mark, MarkStyle, MenuAction,
+        MenuRows, OptionList, ReceiptSink, RowExtras, RowGeometry, SettingWrite, Shortcut,
+        Sideways, Slot, Submenus,
     },
-    shared::support::rect,
+    shared::{
+        adopt::{SameSource, adopt},
+        support::{invalidation, rect},
+        surface::{measure_in_window, place_anchor},
+    },
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -50,6 +55,14 @@ impl LeafAction {
     }
 }
 
+/// What a row of a menu is.
+pub(crate) enum MenuEntry {
+    Action(LeafAction),
+    Submenu(Vec<MenuItem>),
+    /// A divider between groups of rows.
+    Separator,
+}
+
 /// One stable row of a menu: an action, a nested submenu, an on/off or
 /// one-of-several setting, or a separator.
 ///
@@ -87,32 +100,38 @@ pub struct MenuItem {
     pub(crate) key: String,
     /// The row's text and its leading icon slot.
     pub(crate) caption: Caption,
-    pub(crate) enabled: bool,
-    pub(crate) live: Option<crate::Permission>,
-    pub(crate) action: LeafAction,
-    pub(crate) submenu: Option<Vec<MenuItem>>,
-    pub(crate) separator: bool,
+    /// Whether the row can be chosen. Refused for good by a separator and a
+    /// submenu without a row to choose.
+    pub(crate) permission: crate::Permission,
+    pub(crate) entry: MenuEntry,
     shortcut: Option<Shortcut>,
     mark: Option<Mark>,
 }
 description_debug!(MenuItem, key = |item| item.key.as_str());
 impl MenuItem {
+    fn with_entry(key: impl Into<String>, label: impl Into<TextSource>, entry: MenuEntry) -> Self {
+        Self {
+            key: key.into(),
+            caption: Caption::new(label),
+            permission: crate::Permission::allowed(),
+            entry,
+            shortcut: None,
+            mark: None,
+        }
+    }
+    fn marked(mut self, style: MarkStyle, shown: ReadSignal<bool>) -> Self {
+        self.mark = Some(Mark {
+            style,
+            read: Box::new(move |cx| cx.read(&shown)),
+        });
+        self
+    }
     fn with_action(
         key: impl Into<String>,
         label: impl Into<TextSource>,
         action: LeafAction,
     ) -> Self {
-        Self {
-            key: key.into(),
-            caption: Caption::new(label),
-            enabled: true,
-            live: None,
-            action,
-            submenu: None,
-            separator: false,
-            shortcut: None,
-            mark: None,
-        }
+        Self::with_entry(key, label, MenuEntry::Action(action))
     }
     /// Creates an enabled action with an application key independent of its label.
     ///
@@ -138,10 +157,8 @@ impl MenuItem {
     /// opens a branch; Left or Escape closes one level; choosing a leaf closes
     /// the entire chain before invoking its action.
     pub fn submenu(key: impl Into<String>, label: impl Into<TextSource>, items: Vec<Self>) -> Self {
-        let mut item = Self::with_action(key, label, LeafAction::Run(Box::new(|_| Ok(()))));
-        item.enabled = items.iter().any(MenuItem::may_enable);
-        item.submenu = Some(items);
-        item
+        let choosable = items.iter().any(MenuItem::may_enable);
+        Self::with_entry(key, label, MenuEntry::Submenu(items)).enabled(choosable)
     }
     /// Creates a separator: a thin divider between groups of rows.
     ///
@@ -151,10 +168,7 @@ impl MenuItem {
     /// list assembled from optional groups needs no bookkeeping. Inspection
     /// reports no row for a separator.
     pub fn separator() -> Self {
-        let mut item = Self::with_action("", "", LeafAction::Run(Box::new(|_| Ok(()))));
-        item.enabled = false;
-        item.separator = true;
-        item
+        Self::with_entry("", "", MenuEntry::Separator).disabled()
     }
     /// Creates an on/off setting that shows a check mark while `value` is true.
     ///
@@ -170,7 +184,7 @@ impl MenuItem {
     ) -> Self {
         let value: Signal<bool> = value.into();
         let read = value.read_only();
-        let mut item = Self::with_action(
+        let item = Self::with_action(
             key,
             label,
             LeafAction::Setting {
@@ -182,11 +196,7 @@ impl MenuItem {
                 on_change: None,
             },
         );
-        item.mark = Some(Mark {
-            style: MarkStyle::Check,
-            read: Box::new(move |cx| cx.read(&read)),
-        });
-        item
+        item.checked_signal(read)
     }
     /// Creates one of several exclusive settings that shows a dot while
     /// `selection` equals `value`.
@@ -352,7 +362,7 @@ impl MenuItem {
         mut self,
         handler: impl FnMut(&mut EventContext, bool) -> Result<(), RuntimeError> + 'static,
     ) -> Self {
-        if let LeafAction::Setting { on_change, .. } = &mut self.action {
+        if let MenuEntry::Action(LeafAction::Setting { on_change, .. }) = &mut self.entry {
             *on_change = Some(Box::new(handler));
         }
         self
@@ -362,9 +372,7 @@ impl MenuItem {
     /// a [`Self::command`] row, which otherwise presents the command's name.
     /// It has no effect on a separator.
     pub fn label(mut self, label: impl Into<TextSource>) -> Self {
-        if !self.separator {
-            self.caption.set_source(label.into());
-        }
+        self.caption.set_source(label.into());
         self
     }
     /// Replaces the leading icon slot, independently of the label. A
@@ -387,13 +395,8 @@ impl MenuItem {
     /// state lives elsewhere, such as a command that toggles a host setting.
     /// Choosing the row still runs its own action; [`Self::toggle`] is the
     /// shorthand when the action only flips a signal.
-    pub fn checked_signal(mut self, checked: impl Into<ReadSignal<bool>>) -> Self {
-        let checked: ReadSignal<bool> = checked.into();
-        self.mark = Some(Mark {
-            style: MarkStyle::Check,
-            read: Box::new(move |cx| cx.read(&checked)),
-        });
-        self
+    pub fn checked_signal(self, checked: impl Into<ReadSignal<bool>>) -> Self {
+        self.marked(MarkStyle::Check, checked.into())
     }
     /// Shows the radio dot while `selected` is true, for one of several exclusive
     /// actions whose selection lives elsewhere, such as a setting the application
@@ -427,31 +430,21 @@ impl MenuItem {
     /// ui.mount_tree(Element::new("root", Column::new([Element::new("speed", speed)])))?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn selected_signal(mut self, selected: impl Into<ReadSignal<bool>>) -> Self {
-        let selected: ReadSignal<bool> = selected.into();
-        self.mark = Some(Mark {
-            style: MarkStyle::Radio,
-            read: Box::new(move |cx| cx.read(&selected)),
-        });
-        self
+    pub fn selected_signal(self, selected: impl Into<ReadSignal<bool>>) -> Self {
+        self.marked(MarkStyle::Radio, selected.into())
     }
     /// Keeps the action visible but excludes it from navigation and activation.
     /// Calling this after [`Self::enabled`] preserves that fixed denial
     /// regardless of subsequent binding values.
-    pub fn disabled(mut self) -> Self {
-        self.enabled = false;
-        self
+    pub fn disabled(self) -> Self {
+        self.enabled(false)
     }
     /// Restricts availability. Repeated calls combine with AND, including the
     /// command's permission and fixed denial from [`Self::disabled`]. Bound
     /// changes update navigation and cancel armed activation without polling.
     /// A permission cannot enable an empty or all-disabled submenu.
     pub fn enabled(mut self, enabled: impl Into<crate::Permission>) -> Self {
-        if !self.separator {
-            let permission = self.live.take().unwrap_or_default().and(enabled);
-            self.enabled &= permission.fixed() != Some(false);
-            self.live = Some(permission);
-        }
+        self.permission = self.permission.and(enabled);
         self
     }
     pub(crate) fn presented_content(&self) -> RichText {
@@ -462,11 +455,7 @@ impl MenuItem {
     /// is not known before the list evaluates; fixed denial and empty/all-disabled
     /// submenu structure still exclude it.
     pub(crate) fn may_enable(&self) -> bool {
-        self.enabled
-            && self
-                .live
-                .as_ref()
-                .is_none_or(|permission| permission.fixed() != Some(false))
+        self.permission.fixed() != Some(false)
     }
 }
 
@@ -479,7 +468,7 @@ pub(crate) struct MenuChain {
     pub(crate) close: ChainClose,
     /// Command context captured when the chain opened; empty until then.
     pub(crate) capture: Rc<RefCell<Option<CommandContext>>>,
-    /// Opens the neighboring top-level menu of a bar, -1 for previous and 1 for next.
+    /// Opens the next top-level menu of a bar for true, the previous for false.
     pub(crate) sideways: Option<Sideways>,
     /// Whether a resting pointer opens submenus; the owner's builder sets it.
     pub(crate) opening: Rc<Cell<SubmenuOpening>>,
@@ -850,7 +839,7 @@ impl Component for Menu {
             external_open,
             chain,
         } = next;
-        let replaced = external_open && !self.open.read_only().same_source(&open.read_only());
+        let replaced = external_open && !self.open.is_same(&open);
         let invalidation = if replaced {
             self.open = open;
             // An explicitly replaced binding starts a different engagement.
@@ -909,7 +898,11 @@ fn menu_details(mut details: ComponentDetails) -> ComponentDetails {
 /// Rejects empty or duplicate keys among the rows of every level; separators
 /// have no key and are skipped.
 pub(crate) fn validate_menu(items: &[MenuItem]) -> Result<(), ChoiceError> {
-    let rows = || items.iter().filter(|item| !item.separator);
+    let rows = || {
+        items
+            .iter()
+            .filter(|item| !matches!(item.entry, MenuEntry::Separator))
+    };
     let choices: Vec<_> = rows()
         .map(|i| Choice::new(i.key.clone(), i.caption.text()))
         .collect();
@@ -918,7 +911,7 @@ pub(crate) fn validate_menu(items: &[MenuItem]) -> Result<(), ChoiceError> {
         if item.key.trim().is_empty() {
             return Err(ChoiceError::EmptyValue);
         }
-        if let Some(children) = &item.submenu {
+        if let MenuEntry::Submenu(children) = &item.entry {
             validate_menu(children)?;
         }
     }
@@ -928,12 +921,11 @@ pub(crate) fn validate_menu(items: &[MenuItem]) -> Result<(), ChoiceError> {
 /// opens one, of which at most one is shown.
 struct MenuBranch {
     children: Vec<Element>,
-    /// Which submenu this level shows, shared with its list's callbacks and
-    /// with the levels nested below it.
-    level: Slot<Rc<LevelState>>,
+    /// Shared with this level's list and its callbacks, and with the levels
+    /// nested below it.
+    submenus: Submenus,
     shown: Option<String>,
     keys: Vec<String>,
-    branches: Vec<String>,
     geometry: Rc<RowGeometry>,
 }
 impl MenuBranch {
@@ -943,16 +935,25 @@ impl MenuBranch {
         like: &Signal<S>,
         items: Vec<MenuItem>,
         chain: MenuChain,
-        parent: Option<Slot<Rc<LevelState>>>,
+        parent: Option<Submenus>,
     ) -> Result<Self, ChoiceError> {
-        let level = Slot::new(LevelState::new(like));
+        let submenus = Submenus::new(
+            LevelState::new(like),
+            items
+                .iter()
+                .filter(|item| matches!(item.entry, MenuEntry::Submenu(_)))
+                .map(|item| Branch {
+                    key: item.key.clone(),
+                    permission: item.permission.clone(),
+                }),
+        );
         // Separators become bands before rows; leading, trailing and repeated
         // separators collapse.
         let mut rows = Vec::new();
         let mut separators = Vec::new();
         let mut pending = false;
         for item in items {
-            if item.separator {
+            if matches!(item.entry, MenuEntry::Separator) {
                 pending = !rows.is_empty();
                 continue;
             }
@@ -965,33 +966,30 @@ impl MenuBranch {
         let mut options = Vec::new();
         let mut extras = Vec::new();
         let mut leaves = Vec::new();
-        let mut branches = Vec::new();
         let keys: Vec<String> = rows.iter().map(|i| i.key.clone()).collect();
         let mut enablement = Vec::new();
         let mut labels = Vec::new();
         let has_icons = rows.iter().any(|item| item.caption.leading.is_some());
         for mut item in rows {
-            let content = if item.submenu.is_some() {
-                item.presented_content().trailing_icon(Icon::ChevronRight)
-            } else {
-                item.presented_content()
-            };
+            let submenu = matches!(item.entry, MenuEntry::Submenu(_));
+            let mut content = item.presented_content();
+            if submenu {
+                content = content.trailing_icon(Icon::ChevronRight);
+            }
             let choice = Choice::from_rich(item.key.clone(), content);
-            if item.enabled
-                && let Some(live) = item.live.clone()
-            {
-                enablement.push((options.len(), live));
+            if item.permission.fixed().is_none() {
+                enablement.push((options.len(), item.permission.clone()));
             }
             if item.caption.source().is_bound() {
                 labels.push(crate::overlays::option_list::LiveLabel {
                     index: options.len(),
                     text: item.caption.source().clone(),
                     leading: item.caption.leading.clone(),
-                    submenu: item.submenu.is_some(),
+                    submenu,
                     read: None,
                 });
             }
-            options.push(if item.enabled {
+            options.push(if item.may_enable() {
                 choice
             } else {
                 choice.disabled()
@@ -1003,15 +1001,16 @@ impl MenuBranch {
                 mark: item.mark.take(),
                 checked: false,
             });
-            if let Some(nested) = item.submenu.take() {
-                branches.push(item.key.clone());
-                children.push(
+            match item.entry {
+                MenuEntry::Separator => {}
+                MenuEntry::Action(action) => leaves.push((item.key, item.permission, action)),
+                MenuEntry::Submenu(nested) => children.push(
                     Element::new(
                         format!("submenu/{}", item.key),
                         crate::shared::surface::transient_panel(
                             Element::new(
                                 "branch",
-                                Self::new(like, nested, chain.clone(), Some(level.clone()))?,
+                                Self::new(like, nested, chain.clone(), Some(submenus.clone()))?,
                             )
                             .structural(),
                         )
@@ -1019,17 +1018,12 @@ impl MenuBranch {
                     )
                     .structural()
                     .expose_part(format!("submenu/{}", item.key)),
-                );
-            } else {
-                leaves.push(item);
+                ),
             }
         }
-        let choose_level = level.clone();
-        let right_level = level.clone();
-        let choose_branches = branches.clone();
-        let right_branches = branches.clone();
-        let hover_level = level.clone();
-        let hover_branches = branches.clone();
+        let chosen = submenus.clone();
+        let right = submenus.clone();
+        let hovered = submenus.clone();
         let MenuChain {
             close,
             capture,
@@ -1043,35 +1037,35 @@ impl MenuBranch {
             options.into(),
             None,
             Box::new(move |key: &String, cx| {
-                if choose_branches.contains(key) {
-                    choose_level.get().set_open(Some(key.clone()))?;
-                } else if let Some(item) = leaves
+                if chosen.open(key)? {
+                    return Ok(());
+                }
+                // A bound action runs only while its binding allows it, so a
+                // stale list cannot run a grayed-out action.
+                if let Some((_, _, action)) = leaves
                     .iter_mut()
-                    .find(|i| &i.key == key && i.enabled)
-                    // A bound action is activated only while its binding allows it,
-                    // so a stale list cannot run a grayed-out action.
-                    .filter(|i| i.live.as_ref().is_none_or(|l| l.get() == Ok(true)))
+                    .find(|(leaf, permission, _)| leaf == key && permission.get() == Ok(true))
                 {
                     close(cx)?;
-                    item.action.run(&capture, cx)?;
+                    action.run(&capture, cx)?;
                 }
                 Ok(())
             }),
             separators,
         );
         list.on_right = Some(Box::new(move |key, _| {
-            if right_branches.contains(key) {
-                right_level.get().set_open(Some(key.clone()))?;
-            } else if let Some(sideways) = &sideways {
-                sideways(1)?;
+            if !right.open(key)?
+                && let Some(sideways) = &sideways
+            {
+                sideways(true)?;
             }
             Ok(())
         }));
         list.on_left = Some(Box::new(move |cx| {
             if let Some(parent) = &parent {
-                parent.get().set_open(None)?;
+                parent.level().set_open(None)?;
             } else if let Some(sideways) = &sideways_left {
-                sideways(-1)?;
+                sideways(false)?;
             } else {
                 close_left(cx)?;
             }
@@ -1080,21 +1074,14 @@ impl MenuBranch {
         list.hover = Some(HoverOpen {
             opening,
             keys: key_presses,
-            rest: Box::new(move |key, _| {
-                let state = hover_level.get();
-                let wanted = hover_branches.contains(key).then(|| key.clone());
-                if state.current() != wanted {
-                    state.set_open(wanted)?;
-                }
-                Ok(())
-            }),
+            rest: Box::new(move |key, _| hovered.rest_on(key)),
         });
         list.enablement = enablement;
         list.labels = labels;
         list.menu = Some(MenuRows {
             keys: keys.clone(),
-            branches: branches.clone(),
-            level: level.clone(),
+            submenus: submenus.clone(),
+            marked: extras.iter().any(|extra| extra.mark.is_some()),
             extras,
             shortcut_text: RefCell::new(Vec::new()),
         });
@@ -1107,10 +1094,9 @@ impl MenuBranch {
         );
         Ok(Self {
             children,
-            level,
+            submenus,
             shown: None,
             keys,
-            branches,
             geometry,
         })
     }
@@ -1125,25 +1111,18 @@ impl Component for MenuBranch {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let Self {
             children: _,
-            level,
+            submenus,
             shown: _,
             keys,
-            branches,
             geometry: _,
         } = next;
-        let state = self.level.get();
-        state.retain(&branches);
-        level.set(state);
-        let changed = self.keys != keys || self.branches != branches;
-        self.keys = keys;
-        self.branches = branches;
-        // The shown submenu is read again in the update this schedules.
-        changed.then_some(Invalidation::Layout)
+        let changed = self.submenus.adopt(submenus) | adopt(&mut self.keys, keys);
+        // The shown submenu and its row's permission are read again in the
+        // update this schedules.
+        invalidation(changed, true)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let state = self.level.get();
-        let open = cx.read(&state.open)?;
-        self.shown = state.shown(open);
+        self.shown = self.submenus.read(cx)?;
         Ok(())
     }
     fn child_visible(&self, key: &str) -> bool {
@@ -1161,7 +1140,7 @@ impl Component for MenuBranch {
         _: &mut EventContext,
         _: SurfaceDismissal,
     ) -> Result<(), RuntimeError> {
-        self.level.get().set_open(None)?;
+        self.submenus.level().set_open(None)?;
         self.shown = None;
         Ok(())
     }
@@ -1179,8 +1158,7 @@ impl Component for MenuBranch {
                 .as_ref()
                 .and_then(|key| self.keys.iter().position(|k| k == key))
                 .unwrap_or(0);
-            let v = cx.measurement().viewport();
-            let s = cx.measure(1, Constraints::new(Some(v.width()), Some(v.height()))?)?;
+            let s = measure_in_window(cx.measurement(), 1)?;
             cx.place(
                 1,
                 rect(
@@ -1284,25 +1262,13 @@ impl Component for MenuBranch {
 #[must_use]
 pub struct ContextMenu {
     popover: Popover,
-    open: Signal<bool>,
-    /// The open state the rows of this description reach.
+    /// The signal the rows close, always the mounted menu's.
     surface: Slot<Signal<bool>>,
     chain: MenuChain,
     position: Option<Point>,
-    enabled: bool,
-    /// Whether any row can run, for controllers. Plain shared state, not a
-    /// signal: reconciliation updates it, and only an opener's event-time read
-    /// consults it, so nothing subscribes to it.
-    runnable: Rc<std::cell::Cell<bool>>,
-    /// The last request a controller made; the menu applies each once.
-    request: Signal<Option<OpenRequest>>,
     seen_request: u64,
-    /// Whether the menu is shown, for controllers: true until a mount reports
-    /// hiding, false once removed, published from the lifecycle hooks as
-    /// library-owned state.
-    visible_signal: Signal<bool>,
-    /// The mounted menu's signals, which the controllers of this description
-    /// reach; a reconciled description points its slot at the mounted one.
+    link: OpenerLink,
+    /// The mounted menu's link, for the controllers of every description.
     opener: Slot<OpenerLink>,
 }
 description_debug!(ContextMenu);
@@ -1320,12 +1286,17 @@ impl PartialEq for OpenRequest {
         self.serial == other.serial
     }
 }
-/// The mounted menu's state a controller writes.
+/// How a gesture or a controller opens the mounted menu.
 #[derive(Clone)]
 struct OpenerLink {
     open: Signal<bool>,
+    /// The last request to open; the menu applies each once.
     request: Signal<Option<OpenRequest>>,
-    runnable: Rc<std::cell::Cell<bool>>,
+    /// Whether any row can run. Plain shared state, not a signal:
+    /// reconciliation updates it, and it is only read to open.
+    runnable: Rc<Cell<bool>>,
+    /// Whether the menu is shown: true until a mount reports hiding, false
+    /// once removed, published from the lifecycle hooks as library-owned state.
     visible: Signal<bool>,
 }
 
@@ -1406,21 +1377,23 @@ impl ContextMenuController {
         position: Option<Point>,
         context: &CommandContext,
     ) -> Result<bool, RuntimeError> {
-        let link = self.link.get();
-        if !link.runnable.get() || !link.visible.get()? {
+        self.link.get().open(position, context.clone())
+    }
+}
+impl OpenerLink {
+    /// Asks the menu to open at `position` for `context`, and returns whether
+    /// it can.
+    fn open(&self, position: Option<Point>, context: CommandContext) -> Result<bool, RuntimeError> {
+        if !self.runnable.get() || !self.visible.get()? {
             return Ok(false);
         }
-        let serial = link
-            .request
-            .get()?
-            .map_or(0, |request| request.serial)
-            .wrapping_add(1);
-        link.request.set(Some(OpenRequest {
-            serial,
+        let last = self.request.get()?.map_or(0, |request| request.serial);
+        self.request.set(Some(OpenRequest {
+            serial: last.wrapping_add(1),
             position,
-            context: context.clone(),
+            context,
         }))?;
-        link.open.set(true)?;
+        self.open.set(true)?;
         Ok(true)
     }
 }
@@ -1458,29 +1431,22 @@ impl ContextMenu {
         let branch = MenuBranch::new(&open, items, chain.clone(), None)?;
         let mut popover = Popover::empty(open.clone());
         popover.set_list_content(content, Element::new("actions", branch).structural());
-        let runnable = Rc::new(std::cell::Cell::new(enabled));
-        let request = ui.signal(None);
-        // Openers refuse while the mounted menu is hidden or once it is
-        // removed; the lifecycle hooks publish both.
-        let visible_signal = ui.signal(true);
-        let opener = Slot::new(OpenerLink {
-            open: open.clone(),
-            request: request.clone(),
-            runnable: runnable.clone(),
-            visible: visible_signal.clone(),
-        });
+        let link = OpenerLink {
+            open,
+            request: ui.signal(None),
+            runnable: Rc::new(Cell::new(enabled)),
+            // Openers refuse while the mounted menu is hidden or once it is
+            // removed; the lifecycle hooks publish both.
+            visible: ui.signal(true),
+        };
         Ok(Self {
             popover,
-            open,
             surface,
             chain,
             position: None,
-            enabled,
-            runnable,
-            request,
             seen_request: 0,
-            visible_signal,
-            opener,
+            opener: Slot::new(link.clone()),
+            link,
         })
     }
     /// Chooses whether the pointer resting on a row opens its submenu, at
@@ -1492,15 +1458,16 @@ impl ContextMenu {
         self
     }
     fn open_at(
-        &mut self,
-        cx: &mut EventContext,
+        &self,
+        cx: &EventContext,
         position: Option<Point>,
-    ) -> Result<(), RuntimeError> {
-        self.position = position;
-        self.chain.capture(cx);
-        self.open.set(true)?;
-        cx.invalidate(Invalidation::Layout);
-        Ok(())
+    ) -> Result<InputOutcome, RuntimeError> {
+        let context = cx.command_context(CommandSource::Menu);
+        Ok(if self.link.open(position, context)? {
+            InputOutcome::Handled
+        } else {
+            InputOutcome::Ignored
+        })
     }
 }
 impl Component for ContextMenu {
@@ -1512,28 +1479,14 @@ impl Component for ContextMenu {
     /// context and takes whether any row can run. The content and every level
     /// are reconciled children; the open position is kept.
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let Self {
-            popover: _,
-            open: _,
-            surface,
-            chain,
-            position: _,
-            enabled,
-            runnable: _,
-            request: _,
-            seen_request: _,
-            visible_signal: _,
-            opener,
-        } = next;
-        self.chain.adopt(chain, &surface, &self.open);
-        self.surface = surface;
+        self.chain.adopt(next.chain, &next.surface, &self.link.open);
+        self.surface = next.surface;
         // Whether any row can run only gates opening; the wrapper draws
         // nothing of its own, so a change needs no invalidation. Openers read
         // the shared value when they run, so nothing is published.
-        self.enabled = enabled;
-        self.runnable.set(enabled);
+        self.link.runnable.set(next.link.runnable.get());
         // Openers taken from the new description reach this mounted menu.
-        opener.set(self.opener.get());
+        next.opener.set(self.link.clone());
         None
     }
     fn inspect(&self) -> ComponentDetails {
@@ -1543,17 +1496,16 @@ impl Component for ContextMenu {
         self.popover.take_children()
     }
     fn visibility_changed(&mut self, visible: bool) {
-        self.visible_signal.publish_lifecycle(visible);
+        self.link.visible.publish_lifecycle(visible);
     }
     fn unmounted(&mut self) {
-        self.visible_signal.publish_lifecycle(false);
+        self.link.visible.publish_lifecycle(false);
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.popover.update(cx)?;
-        // An opener's request places the menu and gives the rows their
-        // context, as a gesture does in its event; the open state itself is
-        // the signal the popover already read.
-        if let Some(request) = cx.read(&self.request)?
+        // A request places the menu and gives the rows their context; the open
+        // state itself is the signal the popover already read.
+        if let Some(request) = cx.read(&self.link.request)?
             && request.serial != self.seen_request
         {
             self.seen_request = request.serial;
@@ -1583,10 +1535,9 @@ impl Component for ContextMenu {
         self.popover.measure_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
-        cx.place(0, Rect::from_size(s))?;
-        if cx.len() == 2 {
+        if place_anchor(cx, s)? {
             let v = cx.measurement().viewport();
-            let p = cx.measure(1, Constraints::new(Some(v.width()), Some(v.height()))?)?;
+            let p = measure_in_window(cx.measurement(), 1)?;
             let (x, y) = self.position.map_or((0.0, s.height()), |p| (p.x(), p.y()));
             cx.place(
                 1,
@@ -1600,10 +1551,9 @@ impl Component for ContextMenu {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if self.enabled && e.kind() == PointerKind::Press(PointerButton::Secondary) {
+        if e.kind() == PointerKind::Press(PointerButton::Secondary) {
             let position = cx.to_local(e.position()).or(self.position);
-            self.open_at(cx, position)?;
-            return Ok(InputOutcome::Handled);
+            return self.open_at(cx, position);
         }
         Ok(InputOutcome::Ignored)
     }
@@ -1613,12 +1563,12 @@ impl Component for ContextMenu {
         e: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        if self.enabled && e.requests_context_menu(keys.modifiers()) {
-            if e.transition == KeyTransition::Pressed {
-                self.open_at(cx, None)?;
-            }
-            return Ok(InputOutcome::Handled);
+        if !e.requests_context_menu(keys.modifiers()) || !self.link.runnable.get() {
+            return Ok(InputOutcome::Ignored);
         }
-        Ok(InputOutcome::Ignored)
+        if e.transition == KeyTransition::Pressed {
+            return self.open_at(cx, None);
+        }
+        Ok(InputOutcome::Handled)
     }
 }

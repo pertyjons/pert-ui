@@ -3,8 +3,9 @@
 use crate::shared::{
     access::Access,
     adopt::{adopt, adopt_source},
+    axis::Axis,
     change_queue::ChangeQueue,
-    keys::wrapping_step,
+    keys::SetKey,
     labeled::{Title, check_labeled, with_leading_icon},
     press::Press,
     support::{centered, invalidation},
@@ -1063,18 +1064,14 @@ impl Accordion {
                 .record(ExpansionChange::new(expanded.cloned().collect(), origin));
         }
     }
-    fn step(&mut self, cx: &mut EventContext, code: KeyCode) -> bool {
+    fn step(&mut self, cx: &mut EventContext, key: SetKey) -> bool {
         let rows = &self.headers.rows;
         let active = self.headers.active.as_ref();
-        let Some(current) = active.and_then(|key| self.headers.position(key)) else {
+        let current = active.and_then(|key| self.headers.position(key));
+        let Some((current, next)) =
+            current.and_then(|current| Some((current, key.lead(current, rows.len(), |_| true)?)))
+        else {
             return false;
-        };
-        let next = match code {
-            KeyCode::ArrowUp => wrapping_step(current, rows.len(), false),
-            KeyCode::ArrowDown => wrapping_step(current, rows.len(), true),
-            KeyCode::Home => 0,
-            KeyCode::End => rows.len() - 1,
-            _ => return false,
         };
         if next != current {
             self.headers.active = Some(rows[next].key.clone());
@@ -1271,20 +1268,11 @@ impl Component for Accordion {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keyboard.control_key(event);
         if !self.headers.is_enabled() || !cx.focused() {
             return Ok(InputOutcome::Ignored);
         }
-        if matches!(
-            control,
-            KeyCode::ArrowUp | KeyCode::ArrowDown | KeyCode::Home | KeyCode::End
-        ) {
-            if !event.transition.is_down()
-                || keyboard.chord_modifiers(event) != Modifiers::default()
-            {
-                return Ok(InputOutcome::Ignored);
-            }
-            return Ok(if self.step(cx, control) {
+        if let Some(key) = SetKey::of(&[Axis::Vertical], keyboard, event) {
+            return Ok(if event.transition.is_down() && self.step(cx, key) {
                 InputOutcome::Handled
             } else {
                 InputOutcome::Ignored

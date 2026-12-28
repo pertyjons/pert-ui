@@ -43,8 +43,13 @@ Look there before writing a condition another control already has:
   bound.
 - `axis`, `shares`, `divider`: layout along one direction, space distributed by
   weight, and the lines that resize it.
-- `hover`: where the pointer rests, and repainting when that changes.
-- `keys`: what a key means to a value, a list, a host's edit.
+- `hover`: where the pointer rests, what counts as its own motion, and repainting
+  when what it rests on changes.
+- `keys`: what a key means to a value, a list, a host's edit. `SetKey`: where
+  the arrows, Home and End lead among a few items, some of them unavailable.
+- `owner`: a controller that one mounted component presents at a time.
+  `surface`: the anchor, panel, placement and delayed help of what opens over
+  other content.
 - `labeled`: children presented by their labels. `change_queue`,
   `geometry_report`: changes reported once layout has settled.
 - `chrome`: frames, shapes, a line of text in its area, and the color roles of

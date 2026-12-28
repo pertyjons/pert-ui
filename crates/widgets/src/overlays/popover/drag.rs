@@ -93,7 +93,7 @@ enum State {
 pub struct DragTooltip {
     text: Signal<String>,
     state: State,
-    shadow: Option<(Shadow, crate::shared::chrome::ShadowColor)>,
+    shadow: Option<PanelShadow>,
 }
 description_debug!(DragTooltip);
 
@@ -110,13 +110,13 @@ impl DragTooltip {
 
     /// Sets a literal outer shadow before mounting, replacing any earlier shadow.
     pub fn shadow(mut self, shadow: Shadow, color: Color) -> Self {
-        self.shadow = Some((shadow, crate::shared::chrome::ShadowColor::Literal(color)));
+        self.shadow = Some((shadow, ShadowColor::Literal(color)));
         self
     }
 
     /// Sets a themed outer shadow before mounting, replacing any earlier shadow.
     pub fn shadow_role(mut self, shadow: Shadow, role: ColorRole) -> Self {
-        self.shadow = Some((shadow, crate::shared::chrome::ShadowColor::Role(role)));
+        self.shadow = Some((shadow, ShadowColor::Role(role)));
         self
     }
 

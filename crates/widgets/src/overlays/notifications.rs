@@ -1,19 +1,23 @@
 //! In-layout feedback and bounded, scheduled nonmodal notifications.
-use crate::shared::adopt::adopt_source;
-use crate::shared::support::invalidation;
 use crate::*;
 use crate::{
-    ActivationState, ReceiptStatus,
+    ReceiptStatus,
     shared::{
-        chrome::{control_shape, focus_ring},
-        keys::key_result,
-        support::rect,
+        adopt::adopt_source,
+        axis::Axis,
+        chrome::{LineAlign, control_frame, control_shape, focus_ring, paint_line},
+        hover::{rested, resting_point, set_hovered},
+        keys::{activation_key, wrapping_step},
+        owner::{Owner, OwnerToken},
+        press::Press,
+        support::{invalidation, only_child_limits, rect},
+        surface::{POPUP_SHADOW, measure_anchor, measure_in_window, place_anchor},
     },
 };
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
-    rc::{Rc, Weak},
+    rc::Rc,
     time::Duration,
 };
 
@@ -31,7 +35,7 @@ use std::{
 pub struct Banner {
     /// The message, which names the banner; its label child draws it.
     message: Caption,
-    content: Container,
+    content: Option<Element>,
     visible: Option<ReadSignal<bool>>,
     shown: bool,
 }
@@ -45,9 +49,7 @@ impl Banner {
         children.extend(actions);
         Self {
             message: Caption::new(message),
-            content: Container::new(Element::new("content", Wrap::new(children)).structural())
-                .background_role(ColorRole::Surface)
-                .padding(MetricRole::GroupPadding),
+            content: Some(Element::new("content", Wrap::new(children)).structural()),
             visible: None,
             shown: true,
         }
@@ -61,12 +63,8 @@ impl Banner {
     }
 }
 impl Component for Banner {
-    fn presence(&self, _: &[Presence]) -> Presence {
-        if self.shown {
-            Presence::Shown
-        } else {
-            Presence::Hidden
-        }
+    fn presence(&self, children: &[Presence]) -> Presence {
+        Presence::combined(children)
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The message label and the actions are reconciled children.
@@ -74,22 +72,22 @@ impl Component for Banner {
         invalidation(layout, self.message.reconcile(next.message))
     }
     fn inspect(&self) -> ComponentDetails {
-        // A hidden banner has no extent, so the container's padding describes no
-        // box; reporting it would read as padding larger than the banner.
-        let mut details = if self.shown {
-            self.content.inspect()
-        } else {
-            ComponentDetails::default()
-        };
-        details.semantics = Some(
-            Semantics::new(SemanticRole::Alert)
-                .name(self.message.text())
-                .expanded(self.shown),
-        );
-        details
+        let semantics = Semantics::new(SemanticRole::Alert)
+            .name(self.message.text())
+            .expanded(self.shown);
+        ComponentDetails {
+            semantics: Some(semantics),
+            ..Default::default()
+        }
     }
     fn take_children(&mut self) -> Vec<Element> {
-        self.content.take_children()
+        let panel = self.content.take().map(|content| {
+            let panel = Container::new(content)
+                .background_role(ColorRole::Surface)
+                .padding(MetricRole::GroupPadding);
+            Element::new("panel", panel).structural()
+        });
+        panel.into_iter().collect()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.message.update_paint(cx)?;
@@ -99,34 +97,13 @@ impl Component for Banner {
             .map(|s| cx.read(s))
             .transpose()?
             .unwrap_or(true);
-        self.content.update(cx)
+        Ok(())
     }
     fn child_visible(&self, _: &str) -> bool {
         self.shown
     }
-    fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        if self.shown {
-            self.content.measure(cx, a)
-        } else {
-            Ok(Size::ZERO)
-        }
-    }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        if self.shown {
-            self.content.measure_limits(cx)
-        } else {
-            Ok(SizeLimits::default())
-        }
-    }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
-        self.content.arrange(cx, s)
-    }
-    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        if self.shown {
-            self.content.paint(p)
-        } else {
-            Ok(())
-        }
+        only_child_limits(cx)
     }
 }
 
@@ -282,7 +259,7 @@ struct Queue {
     entries: VecDeque<Entry>,
     next: u64,
     /// The mounted host's token; empty while no host is mounted.
-    owner: Weak<()>,
+    owner: Owner,
     closed: bool,
 }
 impl Drop for Queue {
@@ -313,7 +290,7 @@ impl std::fmt::Debug for ToastController {
         match self.queue.try_borrow() {
             Ok(queue) => out
                 .field("retained", &queue.entries.len())
-                .field("owned", &(queue.owner.strong_count() > 0))
+                .field("owned", &queue.owner.exists())
                 .field("closed", &queue.closed),
             Err(_) => out.field("borrowed", &true),
         };
@@ -337,7 +314,7 @@ impl ToastController {
             queue: Rc::new(RefCell::new(Queue {
                 entries: VecDeque::new(),
                 next: 0,
-                owner: Weak::new(),
+                owner: Owner::default(),
                 closed: false,
             })),
             revision: ui.signal(0),
@@ -595,7 +572,7 @@ impl Component for ToastHost {
                         .text(crate::StringRole::Notifications)
                         .into(),
                     queue: self.queue.clone(),
-                    token: Rc::new(()),
+                    token: OwnerToken::default(),
                     label: self
                         .dismiss
                         .take()
@@ -605,14 +582,11 @@ impl Component for ToastHost {
                     prepared: RefCell::new(Vec::new()),
                     last: None,
                     paused: false,
-                    hovered: false,
-                    focused: false,
                     selected: None,
                     offset: Cell::new(0.0),
                     height: Cell::new(0.0),
-                    input: ActivationState::default(),
-                    pressed: None,
-                    hovered_control: None,
+                    press: Press::default(),
+                    hovered: None,
                 },
             ),
         ]
@@ -621,19 +595,20 @@ impl Component for ToastHost {
         Ok(())
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
-        (key == "toasts").then_some(SurfaceKind::Notification)
+        (key == TOAST_STACK_KEY).then_some(SurfaceKind::Notification)
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        cx.measure(0, a)
+        measure_anchor(cx, a)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        crate::shared::support::only_child_limits(cx)
+        only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
-        cx.place(0, Rect::from_size(s))?;
-        let v = cx.measurement().viewport();
-        let t = cx.measure(1, Constraints::new(Some(v.width()), Some(v.height()))?)?;
-        cx.place(1, Rect::from_size(t))
+        if place_anchor(cx, s)? {
+            let stack = measure_in_window(cx.measurement(), 1)?;
+            cx.place(1, Rect::from_size(stack))?;
+        }
+        Ok(())
     }
 }
 /// The message content a visible toast shows from `source` with its optional
@@ -683,18 +658,20 @@ struct VisibleToast {
 }
 struct PreparedToast {
     text: TextLayout,
-    action: TextLayout,
-    dismiss: TextLayout,
     rect: Rect,
-    action_rect: Rect,
-    dismiss_rect: Rect,
+    buttons: Vec<(ToastButton, TextLayout, Rect)>,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ToastButton {
+    Action,
+    Dismiss,
 }
 struct ToastStack {
     /// The accessibility name, from the string table.
     name: String,
     queue: ToastController,
     /// Identifies this mount as the queue's owner.
-    token: Rc<()>,
+    token: OwnerToken,
     /// The application's dismiss label, or the string table's role.
     label: TextSource,
     /// The dismiss label shown, resolved in the update.
@@ -702,15 +679,15 @@ struct ToastStack {
     items: Vec<VisibleToast>,
     prepared: RefCell<Vec<PreparedToast>>,
     last: Option<Duration>,
+    /// Whether the time of the toasts stands still: the pointer is over the
+    /// stack, or it has focus.
     paused: bool,
-    hovered: bool,
-    focused: bool,
     selected: Option<u64>,
     offset: Cell<f32>,
     height: Cell<f32>,
-    input: ActivationState,
-    pressed: Option<(u64, bool)>,
-    hovered_control: Option<(u64, bool)>,
+    /// A press on a toast's button, or by key on the selected toast.
+    press: Press<(u64, ToastButton)>,
+    hovered: Option<(u64, ToastButton)>,
 }
 impl Drop for ToastStack {
     fn drop(&mut self) {
@@ -723,37 +700,30 @@ impl ToastStack {
     /// Takes the queue over unless another live mount owns it or an earlier
     /// host's removal closed it.
     fn claim(&self) -> Result<(), RuntimeError> {
-        let mut q = self
+        let q = self
             .queue
             .queue
-            .try_borrow_mut()
+            .try_borrow()
             .map_err(|_| RuntimeError::BorrowConflict)?;
-        match q.owner.upgrade() {
-            Some(owner) if Rc::ptr_eq(&owner, &self.token) => Ok(()),
+        if q.closed {
+            Err(RuntimeError::Unmounted)
+        } else if q.owner.claim(&self.token) {
+            Ok(())
+        } else {
             // The second host's stack is keyed like the first's.
-            Some(_) => Err(RuntimeError::DuplicateKey(TOAST_STACK_KEY.to_owned())),
-            None if q.closed => Err(RuntimeError::Unmounted),
-            None => {
-                q.owner = Rc::downgrade(&self.token);
-                Ok(())
-            }
+            Err(RuntimeError::DuplicateKey(TOAST_STACK_KEY.to_owned()))
         }
     }
-    /// Closes the queue and ends its toasts with `OwnerRemoved`, if this mount
-    /// owns it.
+    /// Gives the queue up, which closes it, if this mount owns it.
     fn release(&self) {
         let entries = {
             let Ok(mut q) = self.queue.queue.try_borrow_mut() else {
                 return;
             };
-            if !q
-                .owner
-                .upgrade()
-                .is_some_and(|owner| Rc::ptr_eq(&owner, &self.token))
-            {
+            if !q.owner.is(&self.token) {
                 return;
             }
-            q.owner = Weak::new();
+            q.owner.clear();
             q.closed = true;
             std::mem::take(&mut q.entries)
         };
@@ -761,7 +731,9 @@ impl ToastStack {
             entry.receipt.0.set(ToastStatus::OwnerRemoved);
         }
     }
-    fn account(&mut self, now: Duration) {
+    /// Counts the time of the visible toasts until `now`, from which it stands
+    /// still when `paused`.
+    fn pause(&mut self, now: Duration, paused: bool) {
         if !self.paused
             && let Some(last) = self.last
         {
@@ -780,11 +752,15 @@ impl ToastStack {
             }
         }
         self.last = Some(now);
+        self.paused = paused;
+    }
+    /// Whether the pointer rests over a toast, not in the space between them.
+    fn is_under_pointer(&self, cx: &EventContext) -> bool {
+        resting_point(cx).is_some_and(|point| self.hit_test(point))
     }
     fn activate(
         &mut self,
-        id: u64,
-        action: bool,
+        (id, button): (u64, ToastButton),
         cx: &mut EventContext,
     ) -> Result<(), RuntimeError> {
         let entry = {
@@ -802,7 +778,9 @@ impl ToastStack {
             return Ok(());
         };
         cx.invalidate(Invalidation::Layout);
-        if action && let Some((_, callback)) = &mut entry.toast.action {
+        if button == ToastButton::Action
+            && let Some((_, callback)) = &mut entry.toast.action
+        {
             let result = callback(cx);
             entry.receipt.0.set(if result.is_ok() {
                 ToastStatus::ActionSucceeded
@@ -815,23 +793,35 @@ impl ToastStack {
             Ok(())
         }
     }
-    fn hit(&self, cx: &EventContext, e: PointerEvent) -> Option<(u64, bool)> {
-        if !cx.pointer_inside() {
-            return None;
+    fn hit(&self, point: Point) -> Option<(u64, ToastButton)> {
+        let prepared = self.prepared.borrow();
+        self.items.iter().zip(&*prepared).find_map(|(item, toast)| {
+            let (button, ..) = toast
+                .buttons
+                .iter()
+                .find(|(_, _, area)| area.contains(point))?;
+            Some((item.id, *button))
+        })
+    }
+    fn selected_index(&self) -> Option<usize> {
+        let selected = self.selected?;
+        self.items.iter().position(|item| item.id == selected)
+    }
+    /// How far the toasts reach, scrolled to `self.offset`.
+    fn extent(&self, prepared: &[PreparedToast]) -> f32 {
+        let last = prepared.last().map(|toast| toast.rect);
+        last.map_or(0.0, |area| area.y() + area.height() + self.offset.get())
+    }
+    /// Scrolls to `offset`, or as near as the toasts reach, and returns
+    /// whether that is elsewhere.
+    fn scroll_to(&self, cx: &mut EventContext, offset: f32) -> bool {
+        let extent = self.extent(&self.prepared.borrow());
+        let offset = offset.clamp(0.0, (extent - self.height.get()).max(0.0));
+        let moved = self.offset.replace(offset) != offset;
+        if moved {
+            cx.invalidate(Invalidation::Layout);
         }
-        let point = cx.to_local(e.position())?;
-        self.items
-            .iter()
-            .zip(self.prepared.borrow().iter())
-            .find_map(|(item, p)| {
-                if p.dismiss_rect.contains(point) {
-                    Some((item.id, false))
-                } else if item.action.is_some() && p.action_rect.contains(point) {
-                    Some((item.id, true))
-                } else {
-                    None
-                }
-            })
+        moved
     }
     fn prepare(
         &self,
@@ -841,77 +831,58 @@ impl ToastStack {
         let pad = cx.metric(MetricRole::ControlPaddingX).min(width / 2.0);
         let gap = cx.metric(MetricRole::GroupPadding);
         let button_gap = cx.metric(MetricRole::ItemGap);
+        let inner = (width - 2.0 * pad).max(0.0);
+        let button_text =
+            |label: &str| cx.text(label, Some((inner - 2.0 * pad).max(1.0)), TextStyle::Body);
         let mut top = -self.offset.get();
         let mut prepared = Vec::new();
         for item in &self.items {
-            let text = cx.rich_text(
-                &item.content,
-                Some((width - 2.0 * pad).max(1.0)),
-                TextStyle::Body,
-            )?;
-            // Each control is as wide as its own label plus the themed padding on
+            let text = cx.rich_text(&item.content, Some(inner.max(1.0)), TextStyle::Body)?;
+            let mut buttons = Vec::with_capacity(2);
+            if let Some(action) = &item.action {
+                buttons.push((ToastButton::Action, button_text(action)?));
+            }
+            buttons.push((ToastButton::Dismiss, button_text(&self.dismiss)?));
+            // Each button is as wide as its own label plus the themed padding on
             // both sides and normally at least one ControlWidth. They share the
             // trailing edge when space permits; narrower toasts stack them.
-            let inner = (width - 2.0 * pad).max(0.0);
-            let dismiss = cx.text(
-                &self.dismiss,
-                Some((inner - 2.0 * pad).max(1.0)),
-                TextStyle::Body,
-            )?;
-            let button = |label: &TextLayout| {
-                (label.size().width() + 2.0 * pad).max(cx.metric(MetricRole::ControlWidth))
-            };
-            let dismiss_width = button(&dismiss).min(inner);
-            // The action keeps what Dismiss, the gap and the margins leave it.
-            let available = (inner - button_gap - dismiss_width).max(0.0);
-            let full_action = cx.text(
-                item.action.as_deref().unwrap_or(""),
-                Some((inner - 2.0 * pad).max(1.0)),
-                TextStyle::Body,
-            )?;
-            let stacked = item.action.is_some()
-                && button(&full_action) + button_gap + button(&dismiss) > inner;
-            let action = if stacked {
-                full_action
+            let mut widths = Vec::with_capacity(buttons.len());
+            let mut controls = cx.metric(MetricRole::ControlHeight);
+            for (_, label) in &buttons {
+                let natural = label.size().width() + 2.0 * pad;
+                widths.push(natural.max(cx.metric(MetricRole::ControlWidth)));
+                controls = controls.max(label.size().height() + pad);
+            }
+            let gaps = button_gap * (buttons.len() - 1) as f32;
+            let row = widths.iter().sum::<f32>() + gaps;
+            let stacked = buttons.len() > 1 && row > inner;
+            let mut x = if stacked {
+                pad
             } else {
-                cx.text(
-                    item.action.as_deref().unwrap_or(""),
-                    Some((available - 2.0 * pad).max(1.0)),
-                    TextStyle::Body,
-                )?
+                (width - pad - row).max(pad)
             };
-            let action_width = if item.action.is_some() {
-                button(&action).min(available)
-            } else {
-                0.0
-            };
-            let controls = cx
-                .metric(MetricRole::ControlHeight)
-                .max(action.size().height() + pad)
-                .max(dismiss.size().height() + pad);
-            let y = top + pad + text.size().height();
-            let height = pad
+            let mut y = top + pad + text.size().height();
+            let height = 2.0 * pad
                 + text.size().height()
-                + controls * if stacked { 2.0 } else { 1.0 }
-                + if stacked { button_gap } else { 0.0 }
-                + pad;
-            let dismiss_x = (width - pad - dismiss_width).max(pad);
-            let action_x = (dismiss_x - button_gap - action_width).max(pad);
+                + if stacked {
+                    controls * buttons.len() as f32 + gaps
+                } else {
+                    controls
+                };
+            let mut placed = Vec::with_capacity(buttons.len());
+            for ((button, label), natural) in buttons.into_iter().zip(widths) {
+                let wide = if stacked { inner } else { natural.min(inner) };
+                placed.push((button, label, rect(x, y, wide, controls)?));
+                if stacked {
+                    y += controls + button_gap;
+                } else {
+                    x += wide + button_gap;
+                }
+            }
             prepared.push(PreparedToast {
                 text,
-                action,
-                dismiss,
                 rect: rect(0.0, top, width, height)?,
-                action_rect: if stacked {
-                    rect(pad, y, inner, controls)?
-                } else {
-                    rect(action_x, y, action_width, controls)?
-                },
-                dismiss_rect: if stacked {
-                    rect(pad, y + controls + button_gap, inner, controls)?
-                } else {
-                    rect(dismiss_x, y, dismiss_width, controls)?
-                },
+                buttons: placed,
             });
             top += height + gap;
         }
@@ -920,31 +891,25 @@ impl ToastStack {
 }
 impl Component for ToastStack {
     fn reconcile(&mut self, mut next: Self) -> Option<Invalidation> {
-        let mut invalidation = None;
-        if !Rc::ptr_eq(&self.queue.queue, &next.queue.queue) {
+        let replaced = !Rc::ptr_eq(&self.queue.queue, &next.queue.queue);
+        if replaced {
             self.release();
             // `next` keeps the old queue, which its token never owned, so
             // dropping it releases nothing.
             std::mem::swap(&mut self.queue, &mut next.queue);
             // A refused claim is reported by the next update.
             let _ = self.claim();
-            // Local toast IDs restart in every queue, so a press or held key
-            // armed on the old queue's toast would match the new one's.
-            self.pressed = None;
-            self.input.reset();
+            // Toast IDs restart in every queue, so nothing kept may name an
+            // old one. The layout this requests refreshes hover from the
+            // pointer's current position.
+            self.press.end();
             self.items.clear();
             self.selected = None;
-            // The hovered control names an old toast ID too; the layout this
-            // requests refreshes hover from the pointer's current position.
-            self.hovered_control = None;
-            invalidation = Some(Invalidation::Layout);
+            self.hovered = None;
         }
-        if !self.label.same_as(&next.label) {
-            // The update resolves the shown label again.
-            self.label = std::mem::take(&mut next.label);
-            invalidation = Some(Invalidation::Layout);
-        }
-        invalidation
+        // The update resolves the shown label again.
+        let label = adopt_source(&mut self.label, std::mem::take(&mut next.label));
+        (replaced || label).then_some(Invalidation::Layout)
     }
     fn mounted(&mut self) {
         // A refused claim is reported by the first update.
@@ -1017,6 +982,7 @@ impl Component for ToastStack {
         !self.items.is_empty()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.press.release_ended(cx);
         cx.strings()?
             .text(crate::StringRole::Notifications)
             .clone_into(&mut self.name);
@@ -1035,24 +1001,19 @@ impl Component for ToastStack {
             return Err(error);
         }
         cx.read(&self.queue.revision)?;
-        self.account(cx.now());
-        // Register hover/focus dependencies in addition to event-time accounting.
-        self.hovered = cx.hovered();
-        self.focused = cx.focused();
-        let paused = self.hovered || self.focused;
+        let paused = cx.hovered() || cx.focused();
+        self.pause(cx.now(), paused);
         let mut q = self
             .queue
             .queue
             .try_borrow_mut()
             .map_err(|_| RuntimeError::BorrowConflict)?;
-        let mut removed = Vec::new();
-        for i in (0..q.entries.len()).rev() {
-            if q.entries[i].remaining.is_zero()
-                && let Some(e) = q.entries.remove(i)
-            {
-                e.receipt.0.set(ToastStatus::Expired);
-                removed.push(e);
-            }
+        let (expired, kept) = std::mem::take(&mut q.entries)
+            .into_iter()
+            .partition::<VecDeque<_>, _>(|entry| entry.remaining.is_zero());
+        q.entries = kept;
+        for entry in &expired {
+            entry.receipt.0.set(ToastStatus::Expired);
         }
         let mut items = Vec::new();
         let mut limit_error = None;
@@ -1088,7 +1049,7 @@ impl Component for ToastStack {
             });
         }
         drop(q);
-        drop(removed);
+        drop(expired);
         let structure = |items: &[VisibleToast]| -> Vec<(u64, bool)> {
             items
                 .iter()
@@ -1102,34 +1063,21 @@ impl Component for ToastStack {
                 cx.request_layout();
             }
         } else {
-            let neighbor = self
-                .selected
-                .and_then(|id| self.items.iter().position(|item| item.id == id))
-                .and_then(|index| {
-                    self.items[index + 1..]
-                        .iter()
-                        .chain(self.items[..index].iter().rev())
-                        .find(|old| items.iter().any(|item| item.id == old.id))
-                        .map(|item| item.id)
-                });
-            self.selected = self
-                .selected
-                .filter(|id| items.iter().any(|item| item.id == *id))
-                .or(neighbor)
-                .or_else(|| items.first().map(|item| item.id));
+            let remains = |id: u64| items.iter().any(|item| item.id == id);
+            let neighbor = self.selected_index().and_then(|index| {
+                self.items[index..]
+                    .iter()
+                    .chain(self.items[..index].iter().rev())
+                    .map(|item| item.id)
+                    .find(|id| remains(*id))
+            });
+            self.selected = neighbor.or_else(|| items.first().map(|item| item.id));
             self.items = items;
-            self.pressed = None;
-            self.input.reset();
-            cx.cancel_input();
+            self.press.end();
             cx.request_layout();
         }
-        self.input.set_focused(cx.focused());
-        self.paused = paused;
-        self.last = Some(cx.now());
-        if let Some(error) = limit_error {
-            return Err(error);
-        }
-        Ok(())
+        self.press.settle(cx, true);
+        limit_error.map_or(Ok(()), Err)
     }
 
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
@@ -1137,34 +1085,18 @@ impl Component for ToastStack {
             return Ok(Size::ZERO);
         }
         let width = (cx.metric(MetricRole::ControlWidth) * 5.0).min(cx.viewport().width());
-        let p = self.prepare(cx, width)?;
-        let height = p
-            .last()
-            .map(|p| {
-                let [_, y, _, h] = p.rect.values();
-                y + h + self.offset.get()
-            })
-            .unwrap_or(0.0);
+        let height = self.extent(&self.prepare(cx, width)?);
         Ok(Size::new(width, height.min(cx.viewport().height()))?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         self.height.set(s.height());
-        let p = self.prepare(cx.measurement(), s.width())?;
-        let total = p
-            .last()
-            .map(|p| {
-                let [_, y, _, h] = p.rect.values();
-                y + h + self.offset.get()
-            })
-            .unwrap_or(0.0);
-        let previous_offset = self.offset.get();
-        let offset = previous_offset.clamp(0.0, (total - s.height()).max(0.0));
-        self.offset.set(offset);
-        *self.prepared.borrow_mut() = if offset == previous_offset {
-            p
-        } else {
-            self.prepare(cx.measurement(), s.width())?
-        };
+        let mut prepared = self.prepare(cx.measurement(), s.width())?;
+        let end = (self.extent(&prepared) - s.height()).max(0.0);
+        if self.offset.get() > end {
+            self.offset.set(end);
+            prepared = self.prepare(cx.measurement(), s.width())?;
+        }
+        self.prepared.replace(prepared);
         Ok(())
     }
     fn hit_test(&self, point: Point) -> bool {
@@ -1178,55 +1110,25 @@ impl Component for ToastStack {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        self.account(cx.now());
-        let previous_hover = (self.hovered, self.hovered_control, self.paused);
-        self.hovered = e.kind() != PointerKind::Leave
-            && cx.pointer_inside()
-            && cx
-                .to_local(e.position())
-                .is_some_and(|point| self.hit_test(point));
-        self.hovered_control = if self.hovered && !e.is_outside() {
-            self.hit(cx, e)
-        } else {
-            None
-        };
-        self.paused = self.hovered || self.focused;
-        if previous_hover != (self.hovered, self.hovered_control, self.paused) {
-            cx.invalidate(Invalidation::Paint);
+        if let Some(rested) = rested(cx, e) {
+            let hovered = rested.and_then(|point| self.hit(point));
+            set_hovered(cx, &mut self.hovered, hovered);
         }
+        let under = resting_point(cx).and_then(|point| self.hit(point));
+        let (activated, outcome) = self.press.pointer_on(cx, e, true, under)?;
+        self.pause(cx.now(), self.is_under_pointer(cx) || cx.focused());
         if let PointerKind::Scroll(delta) = e.kind() {
-            let total = self
-                .prepared
-                .borrow()
-                .last()
-                .map(|toast| toast.rect.y() + toast.rect.height() + self.offset.get())
-                .unwrap_or(0.0);
-            let next =
-                (self.offset.get() + delta.y()).clamp(0.0, (total - self.height.get()).max(0.0));
-            if next == self.offset.get() {
-                return Ok(InputOutcome::Ignored);
-            }
-            self.offset.set(next);
-            cx.invalidate(Invalidation::Layout);
-            return Ok(InputOutcome::Handled);
+            let scrolled = self.scroll_to(cx, self.offset.get() + delta.y());
+            return Ok(if scrolled {
+                InputOutcome::Handled
+            } else {
+                InputOutcome::Ignored
+            });
         }
-        if matches!(e.kind(),PointerKind::Press(b)|PointerKind::Release(b) if b != PointerButton::Primary)
-        {
-            return Ok(InputOutcome::Ignored);
+        if let Some(button) = activated {
+            self.activate(button, cx)?;
         }
-        let activate = self.input.pointer(cx, e)?;
-        if e.kind() == PointerKind::Press(PointerButton::Primary) {
-            self.pressed = self.hit(cx, e);
-        }
-        if e.kind() == PointerKind::Release(PointerButton::Primary)
-            && let Some((id, action)) = self
-                .pressed
-                .take()
-                .filter(|hit| activate && self.hit(cx, e).as_ref() == Some(hit))
-        {
-            self.activate(id, action, cx)?;
-        }
-        Ok(InputOutcome::Handled)
+        Ok(outcome)
     }
     fn keyboard_event(
         &mut self,
@@ -1234,114 +1136,87 @@ impl Component for ToastStack {
         e: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keys.control_key(e);
         if self.items.is_empty() {
             return Ok(InputOutcome::Ignored);
         }
+        let control = keys.control_key(e);
+        if activation_key(control) {
+            let selected = self.selected.map(|id| (id, ToastButton::Action));
+            let (activated, outcome) = self.press.keyboard_on(cx, e, keys, true, selected);
+            if let Some(button) = activated {
+                self.activate(button, cx)?;
+            }
+            return Ok(outcome);
+        }
+        let step = Axis::Vertical.arrow(control);
         // Modified keys are left to command bindings.
-        if matches!(
-            control,
-            KeyCode::ArrowUp | KeyCode::ArrowDown | KeyCode::Delete
-        ) && keys.chord_modifiers(e) == Modifiers::default()
+        if step.is_none() && control != KeyCode::Delete
+            || keys.chord_modifiers(e) != Modifiers::default()
         {
-            // Holding an arrow keeps stepping; Delete dismisses once per press.
-            if e.transition == KeyTransition::Pressed
-                || (e.transition == KeyTransition::Repeated && control != KeyCode::Delete)
-            {
-                self.input.reset();
-                self.pressed = None;
-                cx.release_pointer();
-                let current = self
-                    .selected
-                    .and_then(|id| self.items.iter().position(|item| item.id == id))
-                    .unwrap_or(0);
-                let index = match control {
-                    KeyCode::ArrowUp => (current + self.items.len() - 1) % self.items.len(),
-                    KeyCode::ArrowDown => (current + 1) % self.items.len(),
-                    _ => {
-                        self.activate(self.items[current].id, false, cx)?;
-                        current
-                    }
-                };
-                self.selected = Some(self.items[index].id);
-                if let Some(p) = self.prepared.borrow().get(index) {
-                    let [_, y, _, h] = p.rect.values();
-                    if y < 0.0 {
-                        self.offset.set((self.offset.get() + y).max(0.0));
-                    }
-                    if y + h > self.height.get() {
-                        self.offset
-                            .set((self.offset.get() + y + h - self.height.get()).max(0.0));
-                    }
-                }
-                cx.invalidate(Invalidation::Layout);
-            }
-            return Ok(InputOutcome::Handled);
+            return Ok(InputOutcome::Ignored);
         }
-        if matches!(control, KeyCode::Enter | KeyCode::Space | KeyCode::Escape) {
-            let result = key_result(control, self.input.pressed(), cx.modifiers());
-            if control == KeyCode::Escape && result == InputOutcome::Handled {
-                self.pressed = None;
+        // Holding an arrow keeps stepping; Delete dismisses once per press.
+        let acts = match step {
+            Some(_) => e.transition.is_down(),
+            None => e.transition == KeyTransition::Pressed,
+        };
+        if acts {
+            self.press.cancel(cx);
+            let current = self.selected_index().unwrap_or(0);
+            let index = match step {
+                Some(down) => wrapping_step(current, self.items.len(), down),
+                None => current,
+            };
+            let selected = self.items[index].id;
+            self.selected = Some(selected);
+            if step.is_none() {
+                self.activate((selected, ToastButton::Dismiss), cx)?;
             }
-            if self.input.keyboard(cx, e, control)
-                && let Some(id) = self.selected
-            {
-                self.activate(id, true, cx)?;
+            let area = self.prepared.borrow().get(index).map(|toast| toast.rect);
+            if let Some(area) = area {
+                // A toast taller than the stack shows its end, where its buttons
+                // are, and then its start.
+                let above = area.y().min(0.0);
+                let below = (area.y() + area.height() - self.height.get()).max(0.0);
+                let delta = if below > 0.0 { below } else { above };
+                self.scroll_to(cx, self.offset.get() + delta);
             }
-            return Ok(result);
+            cx.invalidate(Invalidation::Paint);
         }
-        Ok(InputOutcome::Ignored)
+        Ok(InputOutcome::Handled)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        self.account(cx.now());
-        self.hovered = hovered;
+        self.press.hover_changed(cx, hovered);
         if !hovered {
-            self.hovered_control = None;
+            set_hovered(cx, &mut self.hovered, None);
         }
-        self.paused = self.hovered || self.focused;
-        cx.invalidate(Invalidation::Paint);
+        self.pause(cx.now(), hovered || cx.focused());
     }
     fn focus_gained(&mut self, cx: &mut EventContext) {
-        self.account(cx.now());
-        self.focused = true;
-        self.paused = true;
-        self.input.set_focused(true);
-        cx.invalidate(Invalidation::Paint);
+        self.pause(cx.now(), true);
     }
     fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        self.account(cx.now());
-        self.focused = false;
-        self.paused = self.hovered;
-        self.input.reset();
-        self.pressed = None;
+        // The pointer may still rest over the stack, and then pauses it.
+        self.press.cancel(cx);
+        self.pause(cx.now(), self.is_under_pointer(cx));
         cx.invalidate(Invalidation::Paint);
         Ok(())
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
-        self.account(cx.now());
-        self.focused = false;
-        self.hovered = false;
-        self.paused = false;
-        self.input.reset();
-        self.pressed = None;
+        self.input_reset();
+        self.pause(cx.now(), false);
         cx.invalidate(Invalidation::Paint);
     }
     fn input_reset(&mut self) {
-        self.input.reset();
-        self.pressed = None;
-        self.hovered_control = None;
+        self.press.reset();
+        self.hovered = None;
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let prepared = self.prepared.borrow();
         let shape = control_shape(p)?;
         let shadow_color = p.color(ColorRole::Shadow);
         for t in prepared.iter().take(self.items.len()) {
-            p.shadow_shape(
-                t.rect,
-                shape,
-                crate::shared::surface::POPUP_SHADOW,
-                shadow_color,
-            );
+            p.shadow_shape(t.rect, shape, POPUP_SHADOW, shadow_color);
         }
         for (item, t) in self.items.iter().zip(prepared.iter()) {
             p.draw_shape(
@@ -1361,44 +1236,30 @@ impl Component for ToastStack {
                 crate::Point::new(pad, y + pad)?,
                 p.color(ColorRole::OnSurface),
             )?;
-            for (text, rect, visible, action) in [
-                (&t.action, t.action_rect, item.action.is_some(), true),
-                (&t.dismiss, t.dismiss_rect, true, false),
-            ] {
-                if visible && !rect.is_empty() {
-                    // The frame a Button has, so a themed button surface
-                    // reaches these buttons too.
-                    let pressed = self.input.pressed() && self.pressed == Some((item.id, action));
-                    crate::shared::chrome::control_frame(
-                        p,
-                        rect,
-                        if pressed {
-                            PaintRole::ButtonFramePressed
-                        } else if self.hovered_control == Some((item.id, action)) {
-                            PaintRole::ButtonFrameHover
-                        } else {
-                            PaintRole::ButtonFrame
-                        },
-                        false,
-                    )?;
-                    let [x, y, w, h] = rect.values();
-                    p.with_clip(rect, |p| {
-                        text.paint(
-                            p,
-                            crate::Point::new(
-                                x + (w - text.size().width()).max(0.0) / 2.0,
-                                y + (h - text.size().height()).max(0.0) / 2.0,
-                            )?,
-                            p.color(if pressed {
-                                ColorRole::OnButtonPressed
-                            } else {
-                                ColorRole::OnButton
-                            }),
-                        )
-                    })?;
+            for (button, text, area) in &t.buttons {
+                if area.is_empty() {
+                    continue;
                 }
+                let named = Some((item.id, *button));
+                let pressed = self.press.part().copied() == named;
+                let role = if pressed {
+                    PaintRole::ButtonFramePressed
+                } else if self.hovered == named {
+                    PaintRole::ButtonFrameHover
+                } else {
+                    PaintRole::ButtonFrame
+                };
+                // The frame a Button has, so a themed button surface reaches
+                // these buttons too.
+                control_frame(p, *area, role, false)?;
+                let color = p.color(if pressed {
+                    ColorRole::OnButtonPressed
+                } else {
+                    ColorRole::OnButton
+                });
+                paint_line(p, text, *area, LineAlign::Center, color)?;
             }
-            if self.input.focused() && self.selected == Some(item.id) {
+            if self.press.focused() && self.selected == Some(item.id) {
                 focus_ring(p, t.rect)?;
             }
         }

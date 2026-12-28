@@ -723,24 +723,24 @@ fn a_reveal_requested_while_a_submenu_is_open_places_it_from_the_new_offset() {
     let enabled = ui.signal(true);
     let row =
         |index: usize| MenuItem::new(format!("item-{index}"), format!("Item {index}"), |_| Ok(()));
-    // Only the submenu row and the rows from 21 on can be active.
-    let mut items: Vec<MenuItem> = (0..3).map(|index| row(index).disabled()).collect();
-    items.push(
-        MenuItem::submenu(
-            "more",
-            "More",
-            vec![MenuItem::new("inner", "Inner", |_| Ok(()))],
-        )
-        .enabled(enabled.read_only()),
-    );
-    items.extend((4..21).map(|index| row(index).disabled()));
-    items.extend((21..30).map(row));
+    // Only the first row, the submenu row and the row after it can be active.
+    let mut items = vec![row(0)];
+    items.extend((1..14).map(|index| row(index).disabled()));
+    items.push(MenuItem::submenu(
+        "more",
+        "More",
+        vec![MenuItem::new("inner", "Inner", |_| Ok(()))],
+    ));
+    items.push(row(15).enabled(enabled.read_only()));
+    items.extend((16..30).map(|index| row(index).disabled()));
     let menus = MenuBar::new(&ui, vec![MenuItem::submenu("file", "File", items)])
         .unwrap()
+        .submenu_opening(SubmenuOpening::Click)
         .content(Element::new("control", Button::new("Control", |_| Ok(()))));
     ui.mount_tree(Element::new("bar", menus)).unwrap();
     ui.flush(ui.now()).unwrap();
     press(&mut ui, KeyCode::F10);
+    press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::ArrowRight);
     let lists = |ui: &Runtime| -> Vec<[f32; 4]> {
@@ -751,18 +751,24 @@ fn a_reveal_requested_while_a_submenu_is_open_places_it_from_the_new_offset() {
             .filter_map(|item| item.details.box_model.border_box)
             .collect()
     };
+    let [x, y, w, h] = lists(&ui)[0];
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    let wheel = Point::new(0.0, 100.0).unwrap();
+    support::pointer(&mut ui, x, y, PointerKind::Scroll(wheel));
     let before = lists(&ui);
     assert_eq!(before.len(), 2, "the menu and its open submenu");
 
-    // The open row becomes unavailable: the list makes row 21 active and
-    // scrolls down to it in the same pass that places the submenu, whose row
-    // moves up out of view.
+    // The row the pointer highlights becomes unavailable: the list makes the
+    // first row active and scrolls up to it in the same pass that places the
+    // submenu, whose row moves down.
+    let [_, submenu, _, height] = before[1];
+    support::pointer(&mut ui, x, submenu + 1.5 * height, PointerKind::Move);
     enabled.set(false).unwrap();
     ui.flush(ui.now()).unwrap();
     let after = lists(&ui);
     assert_eq!(after.len(), 2, "the submenu stays open");
     assert!(
-        after[1][1] < before[1][1],
+        after[1][1] > before[1][1],
         "placed from the new offset: {:?} then {:?}",
         before[1],
         after[1]

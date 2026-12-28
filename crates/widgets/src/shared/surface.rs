@@ -29,6 +29,11 @@ pub(crate) fn owned_content(key: &'static str, content: Element) -> Element {
 pub(crate) fn transient_panel(content: Element) -> Container {
     Container::transient_panel(content)
 }
+/// Content of any size inside a panel, which scrolls it both ways.
+pub(crate) fn scrolling(key: &'static str, content: Element, padding: MetricRole) -> Element {
+    let content = Element::new(key, Container::new(content).padding(padding)).structural();
+    Element::new("scroll", ScrollArea::new(content).axes(ScrollAxes::Both)).structural()
+}
 
 /// As [`transient_panel`] without a shadow, for surfaces whose outer wrapper
 /// draws the shadow itself (such as `QuickPick`, whose shadow adapts to modal
@@ -47,6 +52,13 @@ pub(crate) fn help_panel(content: Element) -> Container {
 }
 /// The text style of help surfaces.
 pub(crate) const HELP_TEXT: crate::TextStyle = crate::TextStyle::Micro;
+/// The text of delayed help.
+pub(crate) fn help_label(text: impl Into<TextSource>) -> Label {
+    Label::new(text)
+        .clearing_refused()
+        .style(HELP_TEXT)
+        .color_role(ColorRole::OnTooltip)
+}
 /// Measures a help child for its owner: wrapped at `TooltipMaxWidth` or the
 /// window width, whichever is narrower.
 pub(crate) fn measure_help(cx: &ArrangeContext<'_>, child: usize) -> Result<Size, RuntimeError> {
@@ -64,6 +76,7 @@ pub(crate) fn measure_help(cx: &ArrangeContext<'_>, child: usize) -> Result<Size
         help.height().min(viewport.height()),
     )?)
 }
+/// What a component around an anchor measures: its anchor.
 pub(crate) fn measure_anchor(
     cx: &MeasureContext<'_>,
     available: Constraints,
@@ -73,6 +86,26 @@ pub(crate) fn measure_anchor(
     } else {
         cx.measure(0, available)
     }
+}
+/// Gives the anchor all of `size`, and returns whether its surface is shown,
+/// which the caller then places as child 1.
+pub(crate) fn place_anchor(cx: &mut ArrangeContext<'_>, size: Size) -> Result<bool, RuntimeError> {
+    if cx.len() > 2 {
+        return Err(LayoutError::InvalidChild.into());
+    }
+    if !cx.is_empty() {
+        cx.place(0, Rect::from_size(size))?;
+    }
+    Ok(cx.len() == 2)
+}
+/// The size a surface takes, which can be as large as the window.
+pub(crate) fn measure_in_window(
+    cx: &MeasureContext<'_>,
+    child: usize,
+) -> Result<Size, RuntimeError> {
+    let window = cx.viewport();
+    let available = Constraints::new(Some(window.width()), Some(window.height()))?;
+    cx.measure(child, available)
 }
 pub(crate) fn arrange_surface(cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
     arrange_popup(cx, size, PopupWidth::AtLeastAnchor)
@@ -92,21 +125,14 @@ fn arrange_popup(
     size: Size,
     width_policy: PopupWidth,
 ) -> Result<(), RuntimeError> {
-    if cx.len() > 2 {
-        return Err(LayoutError::InvalidChild.into());
-    }
-    if !cx.is_empty() {
-        cx.place(0, Rect::from_size(size))?;
-    }
-    if cx.len() == 2 {
+    if place_anchor(cx, size)? {
         let viewport = cx.measurement().viewport();
-        let available = Constraints::new(Some(viewport.width()), Some(viewport.height()))?;
-        let popup = cx.measure(1, available)?;
+        let popup = measure_in_window(cx.measurement(), 1)?;
         let width = popup.width().max(size.width()).min(viewport.width());
         // The panel subtracts its own padding before measuring the list. Its
         // help wraps at the allocated width even when the anchor widens it.
         let height = if width_policy == PopupWidth::SelectionList && width < viewport.width() {
-            cx.measure(1, Constraints::new(Some(width), available.height())?)?
+            cx.measure(1, Constraints::new(Some(width), Some(viewport.height()))?)?
                 .height()
         } else {
             popup.height()
@@ -233,8 +259,20 @@ pub(crate) fn arrange_help(cx: &mut ArrangeContext<'_>, size: Size) -> Result<()
     if cx.len() != 1 {
         return Err(LayoutError::InvalidChild.into());
     }
-    let help = measure_help(cx, 0)?;
-    cx.place(0, rect(0.0, size.height(), help.width(), help.height())?)
+    place_help(cx, 0, size)
+}
+
+/// Gives the help child at `index` its size below an owner of `size`.
+pub(crate) fn place_help(
+    cx: &mut ArrangeContext<'_>,
+    index: usize,
+    size: Size,
+) -> Result<(), RuntimeError> {
+    let help = measure_help(cx, index)?;
+    cx.place(
+        index,
+        rect(0.0, size.height(), help.width(), help.height())?,
+    )
 }
 
 /// Help text read from state shared with its owner, for controls whose

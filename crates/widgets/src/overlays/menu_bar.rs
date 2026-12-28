@@ -1,13 +1,20 @@
 //! An application menu bar: a row of titles that open menus, with desktop
 //! menu-bar pointer and keyboard behavior.
-use crate::shared::adopt::{adopt, adopt_source};
-use crate::shared::support::invalidation;
 use crate::*;
 use crate::{
-    overlays::menu::{LeafAction, MenuChain, MenuItem, menu_panel, validate_menu},
+    overlays::{
+        menu::{LeafAction, MenuChain, MenuEntry, MenuItem, menu_panel, validate_menu},
+        option_list::{LevelState, Slot},
+    },
     shared::{
+        access::Access,
+        axis::Axis,
         chrome::{control_shape, focus_ring},
-        support::{centered, rect},
+        hover::Motion,
+        keys::{SetKey, activation_key},
+        press::Press,
+        support::{centered, invalidation, rect},
+        surface::measure_in_window,
     },
 };
 use std::cell::{Cell, RefCell};
@@ -34,13 +41,8 @@ struct TitleState {
 /// builds its own core, which reconciliation folds into the mounted one; see
 /// [`BarState`].
 struct BarCore {
-    /// Key of the title whose menu is open. Keyed rather than positional so an
-    /// open menu survives titles being added, removed or reordered.
-    open: Signal<Option<String>>,
-    /// An open key whose title a description removed. Writes are not permitted
-    /// during reconciliation, so the key stays in `open` but counts as closed
-    /// until the next write, and a title re-added under it does not reopen.
-    closed: RefCell<Option<String>>,
+    /// Which title's menu is open.
+    menus: LevelState,
     /// Whether the titles take keyboard focus: from F10 until focus leaves them.
     keyboard: Cell<bool>,
     /// Set by F10 until focus reaches a title, so the pending focus move is not
@@ -57,19 +59,18 @@ struct BarCore {
 impl BarCore {
     /// Records the command context when the bar goes from idle to engaged, before
     /// anything in it takes focus. An engaged bar keeps its first capture.
-    fn engage(&self, cx: &EventContext) -> Result<(), RuntimeError> {
-        if !self.keyboard.get() && self.open_index()?.is_none() {
+    fn engage(&self, cx: &EventContext) {
+        if !self.engaged() {
             let context = cx.command_context(CommandSource::Menu);
             for capture in self.adopted.borrow().iter().filter_map(Weak::upgrade) {
                 *capture.borrow_mut() = Some(context.clone());
             }
             *self.capture.borrow_mut() = Some(context);
         }
-        Ok(())
     }
     /// Whether the bar has a menu open or keyboard-focusable titles.
-    fn engaged(&self) -> Result<bool, RuntimeError> {
-        Ok(self.keyboard.get() || self.open_index()?.is_some())
+    fn engaged(&self) -> bool {
+        self.keyboard.get() || self.open_index().is_some()
     }
     /// Ends menu mode: closes any menu and returns focus to where it was when the
     /// bar was engaged. Without such a place the titles keep focus.
@@ -86,29 +87,12 @@ impl BarCore {
             self.arming.set(false);
             cx.request_focus_for(&previous)?;
         }
-        self.set_open(None)
-    }
-    /// Whether `open`, a value of the open-state signal, shows the menu of the
-    /// title keyed `key`.
-    fn shows(&self, open: Option<&str>, key: &str) -> bool {
-        open == Some(key) && self.closed.borrow().as_deref() != Some(key)
+        self.menus.set_open(None)
     }
     /// Position of the title whose menu is open, if that title is present.
-    fn open_index(&self) -> Result<Option<usize>, RuntimeError> {
-        let open = self.open.get()?;
-        Ok(open
-            .filter(|key| self.shows(Some(key), key))
-            .and_then(|key| self.titles.borrow().iter().position(|t| t.key == key)))
-    }
-    /// Opens the menu of the title keyed `key`, or closes the open one.
-    fn set_open(&self, key: Option<String>) -> Result<(), RuntimeError> {
-        let stale = self.closed.borrow_mut().take();
-        if stale.is_some() && stale == key {
-            // The signal still holds this key; clear it first so the title is
-            // notified that its menu opens.
-            self.open.set(None)?;
-        }
-        self.open.set(key)
+    fn open_index(&self) -> Option<usize> {
+        let open = self.menus.current()?;
+        self.titles.borrow().iter().position(|t| t.key == open)
     }
     /// The key of the title at `index`.
     fn key(&self, index: usize) -> Option<String> {
@@ -147,98 +131,68 @@ impl BarCore {
         adopted.push(Rc::downgrade(&next.capture));
         drop(adopted);
         // An open menu whose title is gone, or no longer opens a menu, stays
-        // closed until the next write, including when a later description
-        // brings the title or its menu back.
-        let open = self.open.get().ok().flatten();
-        let closed = open.filter(|key| {
-            self.closed.borrow().as_deref() == Some(key)
-                || !titles.iter().any(|t| &t.key == key && t.menu)
-        });
-        *self.closed.borrow_mut() = closed;
+        // closed, including when a later description brings it back.
+        self.menus
+            .retain(|open| titles.iter().any(|title| title.menu && title.key == open));
         *self.titles.borrow_mut() = titles;
         changed
     }
-    /// The next enabled title from `from` in direction `step`, wrapping; with
-    /// `menus` only titles that open a menu count.
-    fn next(&self, from: usize, step: isize, menus: bool) -> Option<usize> {
+    /// The available title `key` leads to from the one at `from`; with `menus`
+    /// only titles that open a menu count.
+    fn lead(&self, key: SetKey, from: usize, menus: bool) -> Option<usize> {
         let titles = self.titles.borrow();
-        let count = titles.len() as isize;
-        (1..=count)
-            .map(|k| (from as isize + step * k).rem_euclid(count) as usize)
-            .find(|index| {
-                titles[*index].visible
-                    && titles[*index].available
-                    && (!menus || titles[*index].menu)
-            })
+        key.lead(from, titles.len(), |index| {
+            let title = &titles[index];
+            title.visible && title.available && (title.menu || !menus)
+        })
     }
 }
 
 /// The handle titles and menu chains hold to their bar's [`BarCore`].
 ///
-/// A description's titles and menus are built around the core of that
-/// description, and those that mount keep it. Reconciliation points the
-/// handle of a new description at the mounted bar's core, so one core serves
-/// every title and menu of the bar, whichever description built them.
-struct BarState {
-    core: RefCell<Rc<BarCore>>,
-}
-impl BarState {
-    /// The core this handle currently refers to.
-    fn core(&self) -> Rc<BarCore> {
-        self.core.borrow().clone()
-    }
-}
+/// Reconciliation points the handle of a new description at the mounted bar's
+/// core, so one core serves every title and menu of the bar, whichever
+/// description built them.
+type BarState = Slot<Rc<BarCore>>;
 
 /// One title of a bar: the anchor and owner of its menu, or a direct action.
 struct MenuTitle {
     /// The item key, which the element key `title/{key}` carries.
     key: String,
-    state: Rc<BarState>,
+    state: BarState,
     /// The title's text and leading icon, following a bound label.
     caption: Caption,
-    enabled: bool,
-    live: Option<crate::Permission>,
-    available: bool,
+    access: Access,
     popup: Option<Element>,
     action: Option<LeafAction>,
     shown: bool,
-    hovered: bool,
-    pressed: bool,
-    held: Option<KeyCode>,
-    /// A press or held key ended by a change of title kind, whose input
-    /// context the next update cancels.
-    retargeted: bool,
-    focused: bool,
-    /// The window position of the last move, refreshed or not, press or leave
-    /// this title received, whatever its state. Each title keeps its own: the
-    /// runtime delivers the leave of the title the pointer departs, carrying
-    /// the new position, before the move into the next one. Never cleared, so
-    /// a host move repeating it after a menu opened beneath a stationary
-    /// pointer, or after focus or visibility changed, is no motion.
-    last_pointer: Option<crate::Point>,
+    press: Press,
+    /// Each title keeps its own: the runtime delivers the leave of the title
+    /// the pointer departs, carrying the new position, before the move into
+    /// the next one.
+    motion: Motion,
     text: RefCell<Option<TextLayout>>,
 }
 impl MenuTitle {
+    fn is_available(&self) -> bool {
+        self.access.mode().is_available()
+    }
     /// Opens this title's menu, or runs its action, which ends menu mode as a
     /// command chosen from a menu does.
     fn activate(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if !self.available {
-            return Ok(());
-        }
-        let core = self.state.core();
-        core.engage(cx)?;
+        let core = self.state.get();
+        core.engage(cx);
         match &mut self.action {
             Some(action) => {
                 core.leave(cx)?;
                 action.run(&core.capture, cx)
             }
-            None => core.set_open(Some(self.key.clone())),
+            None => core.menus.set_open(Some(self.key.clone())),
         }
     }
     /// Whether the bar's open menu is this title's.
-    fn is_open(&self) -> Result<bool, RuntimeError> {
-        let core = self.state.core();
-        Ok(core.shows(core.open.get()?.as_deref(), &self.key))
+    fn is_open(&self) -> bool {
+        self.state.get().menus.current().as_ref() == Some(&self.key)
     }
 }
 impl Component for MenuTitle {
@@ -250,75 +204,41 @@ impl Component for MenuTitle {
     /// a change between a direct action and a menu ends an armed press or held
     /// key, which belonged to the previous kind.
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let Self {
-            key: _,
-            state: _,
-            caption,
-            enabled,
-            live,
-            available: _,
-            popup: _,
-            action,
-            shown: _,
-            hovered: _,
-            pressed: _,
-            held: _,
-            retargeted: _,
-            focused: _,
-            last_pointer: _,
-            text: _,
-        } = next;
-        if (!enabled || self.action.is_some() != action.is_some())
-            && (self.pressed || self.held.is_some())
-        {
-            self.pressed = false;
-            self.held = None;
-            self.retargeted = true;
-        }
         // The key is the element key, and both handles refer to the bar's core.
-        let layout = self.caption.reconcile(caption);
-        let paint = adopt(&mut self.enabled, enabled)
-            | adopt_source(&mut self.live, live)
-            | (self.action.is_some() != action.is_some());
-        self.action = action;
+        let kind = self.action.is_some() != next.action.is_some();
+        let layout = self.caption.reconcile(next.caption);
+        let access = self.access.reconcile(next.access);
+        if kind || !self.is_available() {
+            self.press.end();
+        }
+        self.action = next.action;
         if layout {
             self.text.take();
         }
-        invalidation(layout, paint)
+        invalidation(layout, access || kind)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if std::mem::take(&mut self.retargeted) {
-            cx.cancel_input();
-        }
+        self.press.release_ended(cx);
         if self.caption.update(cx)? {
             self.text.take();
         }
-        let core = self.state.core();
-        let open = cx.read(&core.open)?;
-        let live = match &self.live {
-            Some(enabled) => enabled.read(cx)?,
-            None => true,
-        };
-        let was_available = self.available;
-        self.available = self.enabled && live;
-        if was_available && !self.available {
-            // Revocation ends this title's interaction: an armed press or
-            // held key cannot complete later, and its open menu stays closed
-            // when the title becomes available again.
-            if open.as_deref() == Some(self.key.as_str()) {
-                core.closed.replace(Some(self.key.clone()));
-            }
-            self.pressed = false;
-            self.held = None;
-            cx.cancel_input();
+        let core = self.state.get();
+        let available = self.access.read(cx)?.is_available();
+        let open = core.menus.read(cx)?.as_ref() == Some(&self.key);
+        if open && !available {
+            // It stays closed when the title becomes available again.
+            core.menus.retain(|_| false);
         }
-        self.shown = core.shows(open.as_deref(), &self.key);
-        core.set_available(&self.key, self.available);
-        self.focused = cx.focused();
+        self.shown = open && available;
+        core.set_available(&self.key, available);
+        self.press.settle(cx, available);
         Ok(())
     }
+    fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
+        self.press.hover_changed(cx, hovered);
+    }
     fn focusable(&self) -> bool {
-        self.available && self.state.core().keyboard.get()
+        self.is_available() && self.state.get().keyboard.get()
     }
     fn tab_stop(&self) -> bool {
         // Arrow keys move between titles; Tab leaves the title row for the
@@ -326,7 +246,7 @@ impl Component for MenuTitle {
         false
     }
     fn child_visible(&self, _: &str) -> bool {
-        self.shown && self.available
+        self.shown
     }
     fn child_surface(&self, _: &str) -> Option<SurfaceKind> {
         Some(SurfaceKind::Popover)
@@ -338,8 +258,8 @@ impl Component for MenuTitle {
     ) -> Result<(), RuntimeError> {
         // Switching titles replaces this menu with another; only a dismissal of
         // the menu that is still open closes the bar's menu.
-        if self.is_open()? {
-            self.state.core().set_open(None)?;
+        if self.is_open() {
+            self.state.get().menus.set_open(None)?;
         }
         self.shown = false;
         Ok(())
@@ -362,11 +282,7 @@ impl Component for MenuTitle {
         if cx.len() == 1 {
             // The runtime places a popover below or above its owner; this only
             // supplies the size.
-            let viewport = cx.measurement().viewport();
-            let menu = cx.measure(
-                0,
-                Constraints::new(Some(viewport.width()), Some(viewport.height()))?,
-            )?;
+            let menu = measure_in_window(cx.measurement(), 0)?;
             cx.place(0, rect(0.0, size.height(), menu.width(), menu.height())?)?;
         }
         Ok(())
@@ -376,51 +292,39 @@ impl Component for MenuTitle {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        let previous = match e.kind() {
-            PointerKind::Move | PointerKind::Press(_) | PointerKind::Leave => {
-                self.last_pointer.replace(e.position())
+        let moved = self.motion.moved(e);
+        let available = self.is_available();
+        if self.action.is_some() {
+            let (activated, outcome) = self.press.pointer(cx, e, available)?;
+            if activated {
+                self.activate(cx)?;
             }
-            _ => self.last_pointer,
-        };
-        let inside = e.kind() != PointerKind::Leave && cx.pointer_inside();
-        if inside != self.hovered {
-            self.hovered = inside;
-            cx.invalidate(Invalidation::Paint);
+            return Ok(outcome);
         }
-        // Only the host reporting motion to a new position points at a title:
-        // neither the runtime's refreshed move under a pointer resting where a
-        // keyboard-opened menu appeared nor a repeated report of it.
-        let moved = !e.is_refresh() && previous != Some(e.position());
+        // A menu opens at the press, and the pointer goes on to its rows.
         match e.kind() {
-            // While any menu of the bar is open, pointing at another title opens
-            // its menu instead.
-            PointerKind::Move if moved && inside && self.available && self.action.is_none() => {
-                let core = self.state.core();
-                if core.open_index()?.is_some() && !self.is_open()? {
-                    core.set_open(Some(self.key.clone()))?;
-                }
-            }
-            PointerKind::Press(PointerButton::Primary) if self.available => {
-                if self.action.is_some() {
-                    self.pressed = true;
-                    cx.capture_pointer()?;
-                    cx.invalidate(Invalidation::Paint);
-                } else if !self.shown {
+            PointerKind::Press(PointerButton::Primary) if available => {
+                if !self.shown {
                     self.activate(cx)?;
                 }
+                return Ok(InputOutcome::Handled);
             }
-            PointerKind::Release(PointerButton::Primary) if self.pressed => {
-                self.pressed = false;
-                cx.release_pointer();
-                cx.invalidate(Invalidation::Paint);
-                if inside {
-                    self.activate(cx)?;
-                }
-            }
-            PointerKind::Move | PointerKind::Leave => {}
-            _ => return Ok(InputOutcome::Ignored),
+            PointerKind::Press(_) | PointerKind::Release(_) => return Ok(InputOutcome::Ignored),
+            _ => {}
         }
-        Ok(InputOutcome::Handled)
+        let (_, outcome) = self.press.pointer(cx, e, available)?;
+        // While any menu of the bar is open, pointing at another title opens
+        // its menu instead.
+        let core = self.state.get();
+        if moved
+            && available
+            && self.press.hovered()
+            && core.open_index().is_some()
+            && !self.is_open()
+        {
+            core.menus.set_open(Some(self.key.clone()))?;
+        }
+        Ok(outcome)
     }
     fn keyboard_event(
         &mut self,
@@ -429,34 +333,21 @@ impl Component for MenuTitle {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(e);
-        if matches!(control, KeyCode::Enter | KeyCode::Space) {
-            let result = crate::shared::keys::key_result(
-                control,
-                self.pressed || self.held.is_some(),
-                cx.modifiers(),
-            );
-            if self.held.is_some() {
-                if e.transition == KeyTransition::Released && self.held == Some(e.code) {
-                    self.held = None;
-                }
-                return Ok(result);
+        if activation_key(control) {
+            // A title acts at the press of the key, and keeps the rest of it.
+            let armed = self.press.key_armed();
+            let (_, outcome) = self.press.keyboard(cx, e, keys, self.is_available());
+            if !armed && self.press.key_armed() {
+                self.activate(cx)?;
             }
-            if self.pressed || result == InputOutcome::Ignored {
-                return Ok(result);
-            }
-            if e.transition == KeyTransition::Pressed {
-                self.held = Some(e.code);
-            }
+            return Ok(outcome);
         }
-        let opens = match control {
-            KeyCode::Enter | KeyCode::Space => true,
-            // Modified arrows are left to command bindings.
-            KeyCode::ArrowDown | KeyCode::ArrowUp => {
-                self.action.is_none() && keys.chord_modifiers(e) == Modifiers::default()
-            }
-            _ => false,
-        };
-        if !opens {
+        // Modified arrows are left to command bindings.
+        if !self.is_available()
+            || Axis::Vertical.arrow(control).is_none()
+            || self.action.is_some()
+            || keys.chord_modifiers(e) != Modifiers::default()
+        {
             return Ok(InputOutcome::Ignored);
         }
         if e.transition == KeyTransition::Pressed {
@@ -465,16 +356,14 @@ impl Component for MenuTitle {
         Ok(InputOutcome::Handled)
     }
     fn input_reset(&mut self) {
-        self.pressed = false;
-        self.held = None;
-        self.hovered = false;
+        self.press.reset();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
         let bounds = Rect::from_size(size);
         let fill = if self.shown {
             Some(ColorRole::Primary)
-        } else if (self.hovered || self.pressed) && self.available {
+        } else if (self.press.hovered() || self.press.pressed()) && self.is_available() {
             Some(ColorRole::SurfaceHover)
         } else {
             None
@@ -489,7 +378,7 @@ impl Component for MenuTitle {
                     p.metric(MetricRole::ControlPaddingX),
                     centered(size.height(), text.size().height()),
                 )?,
-                p.color(if !self.available {
+                p.color(if !self.is_available() {
                     ColorRole::Muted
                 } else if self.shown {
                     ColorRole::OnPrimary
@@ -498,14 +387,14 @@ impl Component for MenuTitle {
                 }),
             )?;
         }
-        if self.focused {
+        if self.press.focused() {
             focus_ring(p, bounds)?;
         }
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
-        d.validation.interactive = self.available;
+        d.validation.interactive = self.is_available();
         d.properties
             .insert("open".into(), InspectValue::Bool(self.shown));
         let semantics = if self.action.is_some() {
@@ -522,7 +411,7 @@ impl Component for MenuTitle {
         d.semantics = Some(
             semantics
                 .name(self.caption.text())
-                .disabled(!self.available),
+                .disabled(!self.is_available()),
         );
         d
     }
@@ -675,28 +564,30 @@ pub struct MenuBar {
     /// The titles, in display order; the slots and content follow them as
     /// children in [`Component::take_children`].
     children: Vec<Element>,
-    leading_element: Option<Element>,
-    trailing_element: Option<Element>,
-    content_element: Option<Element>,
-    leading: bool,
-    trailing: bool,
-    state: Rc<BarState>,
+    leading: Option<Element>,
+    trailing: Option<Element>,
+    content: Option<Element>,
+    state: BarState,
     /// Title identities by position, from the latest update.
     titles: Vec<Option<WidgetId>>,
     /// Position of the title that holds focus or whose menu does.
     focused: Option<usize>,
-    content: bool,
     row: Cell<f32>,
     /// Whether a resting pointer opens submenus, shared with every menu's rows.
     opening: Rc<Cell<crate::SubmenuOpening>>,
 }
 description_debug!(MenuBar);
+/// A part of the title row, in the order they stand.
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+enum RowPart {
+    Leading,
+    Title,
+    Trailing,
+}
 /// Phase-local indices of the bar's currently visible generated children.
 #[derive(Default)]
 struct BarLayout {
-    titles: Vec<usize>,
-    leading: Option<usize>,
-    trailing: Option<usize>,
+    row: Vec<(RowPart, usize)>,
     content: Option<usize>,
 }
 impl MenuBar {
@@ -716,10 +607,12 @@ impl MenuBar {
     /// level.
     pub fn new(ui: &impl crate::StateOwner, menus: Vec<MenuItem>) -> Result<Self, ChoiceError> {
         validate_menu(&menus)?;
-        let menus: Vec<_> = menus.into_iter().filter(|item| !item.separator).collect();
+        let menus: Vec<_> = menus
+            .into_iter()
+            .filter(|item| !matches!(item.entry, MenuEntry::Separator))
+            .collect();
         let core = Rc::new(BarCore {
-            open: ui.signal(None),
-            closed: RefCell::new(None),
+            menus: LevelState::holding(ui.signal(None)),
             keyboard: Cell::new(false),
             arming: Cell::new(false),
             titles: RefCell::new(
@@ -727,7 +620,7 @@ impl MenuBar {
                     .iter()
                     .map(|item| TitleState {
                         key: item.key.clone(),
-                        menu: item.submenu.is_some(),
+                        menu: matches!(item.entry, MenuEntry::Submenu(_)),
                         available: false,
                         visible: false,
                     })
@@ -736,19 +629,21 @@ impl MenuBar {
             capture: Rc::default(),
             adopted: RefCell::new(Vec::new()),
         });
-        let state = Rc::new(BarState {
-            core: RefCell::new(core.clone()),
-        });
+        let state = Slot::new(core.clone());
         let opening = Rc::default();
         let mut children = Vec::new();
-        for mut item in menus {
-            let popup = item
-                .submenu
-                .take()
-                .map(|items| menu_panel(&core.open, items, chain(&state, &core, &opening)))
-                .transpose()?
-                .map(|panel| Element::new("menu", panel).structural());
-            let action = popup.is_none().then_some(item.action);
+        for item in menus {
+            let (popup, action) = match item.entry {
+                MenuEntry::Submenu(items) => {
+                    let chain = chain(&state, &core, &opening);
+                    let panel = menu_panel(core.menus.signal(), items, chain)?;
+                    (Some(Element::new("menu", panel).structural()), None)
+                }
+                MenuEntry::Action(action) => (None, Some(action)),
+                MenuEntry::Separator => continue,
+            };
+            let mut access = Access::default();
+            access.enable(item.permission);
             let title_part = format!("title/{}", item.key);
             children.push(
                 Element::new(
@@ -757,18 +652,12 @@ impl MenuBar {
                         key: item.key,
                         state: state.clone(),
                         caption: item.caption,
-                        enabled: item.enabled,
-                        live: item.live,
-                        available: false,
+                        access,
                         popup,
                         action,
                         shown: false,
-                        hovered: false,
-                        pressed: false,
-                        held: None,
-                        retargeted: false,
-                        focused: false,
-                        last_pointer: None,
+                        press: Press::default(),
+                        motion: Motion::default(),
                         text: RefCell::new(None),
                     },
                 )
@@ -778,15 +667,12 @@ impl MenuBar {
         }
         Ok(Self {
             children,
-            leading_element: None,
-            trailing_element: None,
-            content_element: None,
-            leading: false,
-            trailing: false,
+            leading: None,
+            trailing: None,
+            content: None,
             state,
             titles: Vec::new(),
             focused: None,
-            content: false,
             row: Cell::new(0.0),
             opening,
         })
@@ -806,8 +692,7 @@ impl MenuBar {
     /// and makes the bar its ancestor so F10 reaches the bar from focused content.
     /// Calling it again replaces the content.
     pub fn content(mut self, content: Element) -> Self {
-        self.content_element = Some(Element::new("content", Container::new(content)).structural());
-        self.content = true;
+        self.content = Some(Element::new("content", Container::new(content)).structural());
         self
     }
     /// Places `content` on the title row before the first title, for example an
@@ -837,8 +722,7 @@ impl MenuBar {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn leading(mut self, content: Element) -> Self {
-        self.leading_element = Some(Element::new("leading", Container::new(content)).structural());
-        self.leading = true;
+        self.leading = Some(Element::new("leading", Container::new(content)).structural());
         self
     }
     /// Places `content` on the title row at its right edge, for example
@@ -848,9 +732,7 @@ impl MenuBar {
     /// are ordinary Tab stops after the leading slot's. Calling it again
     /// replaces the content.
     pub fn trailing(mut self, content: Element) -> Self {
-        self.trailing_element =
-            Some(Element::new("trailing", Container::new(content)).structural());
-        self.trailing = true;
+        self.trailing = Some(Element::new("trailing", Container::new(content)).structural());
         self
     }
     /// Resolve stable generated keys to this callback's visible child indices.
@@ -858,30 +740,28 @@ impl MenuBar {
         let mut slots = BarLayout::default();
         for index in 0..cx.len() {
             match cx.key(index)? {
-                "leading" if self.leading => slots.leading = Some(index),
-                "trailing" if self.trailing => slots.trailing = Some(index),
-                "content" if self.content => slots.content = Some(index),
-                key if key.starts_with("title/") => slots.titles.push(index),
-                _ => {}
+                "leading" => slots.row.push((RowPart::Leading, index)),
+                "trailing" => slots.row.push((RowPart::Trailing, index)),
+                "content" => slots.content = Some(index),
+                _ => slots.row.push((RowPart::Title, index)),
             }
         }
+        slots.row.sort_unstable();
         Ok(slots)
+    }
+    fn title(&self, index: usize) -> Option<&WidgetId> {
+        self.titles.get(index)?.as_ref()
     }
     /// Starts keyboard menu mode on the first enabled title.
     fn activate(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        let core = self.state.core();
-        let first = core
-            .titles
-            .borrow()
-            .iter()
-            .position(|t| t.visible && t.available);
-        let Some(title) = first
-            .and_then(|index| self.titles.get(index))
-            .and_then(Option::as_ref)
+        let core = self.state.get();
+        let Some(title) = core
+            .lead(SetKey::End { last: false }, 0, false)
+            .and_then(|index| self.title(index))
         else {
             return Ok(());
         };
-        core.engage(cx)?;
+        core.engage(cx);
         core.keyboard.set(true);
         core.arming.set(true);
         cx.request_focus_for(title)
@@ -891,24 +771,20 @@ impl MenuBar {
 /// the edge of a menu opens the neighboring one. The closures go through the
 /// handle, so they reach the mounted bar's core after reconciliation; the
 /// capture cell is the description's own, which [`BarCore::adopt`] registers.
-fn chain(
-    state: &Rc<BarState>,
-    core: &BarCore,
-    opening: &Rc<Cell<crate::SubmenuOpening>>,
-) -> MenuChain {
+fn chain(state: &BarState, core: &BarCore, opening: &Rc<Cell<crate::SubmenuOpening>>) -> MenuChain {
     let leave = state.clone();
     let side = state.clone();
     MenuChain {
-        close: Rc::new(move |cx| leave.core().leave(cx)),
+        close: Rc::new(move |cx| leave.get().leave(cx)),
         capture: core.capture.clone(),
         opening: opening.clone(),
         keys: Rc::default(),
-        sideways: Some(Rc::new(move |step| {
-            let core = side.core();
-            if let Some(open) = core.open_index()?
-                && let Some(next) = core.next(open, step, true)
+        sideways: Some(Rc::new(move |forward| {
+            let core = side.get();
+            if let Some(open) = core.open_index()
+                && let Some(next) = core.lead(SetKey::Step { forward }, open, true)
             {
-                core.set_open(core.key(next))?;
+                core.menus.set_open(core.key(next))?;
             }
             Ok(())
         })),
@@ -924,7 +800,7 @@ impl Component for MenuBar {
         // hiding a focused menu is a cancellation path that tells nothing.
         // Either way menu mode ends, so the next F10 opens the bar again.
         if !within {
-            let core = self.state.core();
+            let core = self.state.get();
             core.keyboard.set(false);
             core.arming.set(false);
         }
@@ -932,40 +808,21 @@ impl Component for MenuBar {
     }
     fn take_children(&mut self) -> Vec<Element> {
         let mut children = std::mem::take(&mut self.children);
-        children.extend(self.leading_element.take());
-        children.extend(self.trailing_element.take());
-        children.extend(self.content_element.take());
+        children.extend(self.leading.take());
+        children.extend(self.trailing.take());
+        children.extend(self.content.take());
         children
     }
     /// Takes the new titles, slots and content. The titles are reconciled children;
     /// this folds the new description's shared state into the mounted one, so
     /// titles and menus from either description drive one bar.
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let Self {
-            children: _,
-            leading_element: _,
-            trailing_element: _,
-            content_element: _,
-            leading,
-            trailing,
-            state,
-            titles: _,
-            focused: _,
-            content,
-            row: _,
-            // The reconciled rows carry the new description's setting.
-            opening: _,
-        } = next;
-        let core = self.state.core();
-        let changed = core.adopt(&state.core());
-        *state.core.borrow_mut() = core;
-        let content_changed =
-            self.content != content || self.leading != leading || self.trailing != trailing;
-        self.content = content;
-        self.leading = leading;
-        self.trailing = trailing;
-        // Title identities and the focused position refresh in the next update.
-        (changed || content_changed).then_some(Invalidation::Layout)
+        let core = self.state.get();
+        let changed = core.adopt(&next.state.get());
+        next.state.set(core);
+        // The reconciled rows carry the new description's hover setting. Title
+        // identities and the focused position refresh in the next update.
+        changed.then_some(Invalidation::Layout)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         // Reading subscribes to focus moving. Focus inside the bar but outside
@@ -973,7 +830,7 @@ impl Component for MenuBar {
         // nowhere does not: hiding a focused menu leaves it there briefly until
         // the runtime restores it to the menu's opener.
         let within = cx.focus_within();
-        let core = self.state.core();
+        let core = self.state.get();
         let mut titles = core.titles.borrow_mut();
         self.focused = None;
         self.titles = titles
@@ -1003,14 +860,12 @@ impl Component for MenuBar {
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
         let BarLayout {
-            titles,
-            leading,
-            trailing,
+            row: parts,
             content,
         } = self.slots(cx)?;
         let mut width = 0.0;
         let mut row = cx.metric(MetricRole::ControlHeight);
-        for index in titles.into_iter().chain(leading).chain(trailing) {
+        for (_, index) in parts {
             let child = cx.measure(index, Constraints::new(None, None)?)?;
             width += child.width();
             row = row.max(child.height());
@@ -1026,45 +881,32 @@ impl Component for MenuBar {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let BarLayout {
-            titles,
-            leading,
-            trailing,
+            row: parts,
             content,
         } = self.slots(cx.measurement())?;
         let mut row = cx.measurement().metric(MetricRole::ControlHeight);
-        let mut widths = Vec::with_capacity(titles.len());
-        for index in titles {
-            let title = cx.measure(index, Constraints::new(None, None)?)?;
-            widths.push((index, title.width()));
-            row = row.max(title.height());
-        }
-        let slot_size = |index: Option<usize>| -> Result<Option<(usize, Size)>, RuntimeError> {
-            index
-                .map(|index| Ok((index, cx.measure(index, Constraints::new(None, None)?)?)))
-                .transpose()
-        };
-        let leading = slot_size(leading)?;
-        let trailing = slot_size(trailing)?;
-        for (_, measured) in leading.iter().chain(trailing.iter()) {
+        let mut sizes = Vec::with_capacity(parts.len());
+        for (part, index) in parts {
+            let measured = cx.measure(index, Constraints::new(None, None)?)?;
             row = row.max(measured.height());
+            sizes.push((part, index, measured));
         }
-        // Titles keep their full height in a shorter bar and are clipped, so a
-        // bar given no space yet has no empty hit areas.
         let mut x = 0.0;
-        if let Some((index, measured)) = leading {
-            let y = (row - measured.height()) / 2.0;
-            cx.place(index, rect(x, y, measured.width(), measured.height())?)?;
-            x += measured.width();
-        }
-        for (index, width) in widths {
-            cx.place(index, rect(x, 0.0, width, row)?)?;
+        for (part, index, measured) in sizes {
+            let width = measured.width();
+            // Titles keep their full height in a shorter bar and are clipped,
+            // so a bar given no space yet has no empty hit areas.
+            let height = if part == RowPart::Title {
+                row
+            } else {
+                measured.height()
+            };
+            if part == RowPart::Trailing {
+                // Right-aligned, but never over a title: a narrow bar clips it.
+                x = (size.width() - width).max(x);
+            }
+            cx.place(index, rect(x, centered(row, height), width, height)?)?;
             x += width;
-        }
-        if let Some((index, measured)) = trailing {
-            // Right-aligned, but never over a title: a narrow bar clips it.
-            let left = (size.width() - measured.width()).max(x);
-            let y = (row - measured.height()) / 2.0;
-            cx.place(index, rect(left, y, measured.width(), measured.height())?)?;
         }
         let row = row.min(size.height());
         if let Some(content) = content {
@@ -1089,11 +931,10 @@ impl Component for MenuBar {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(e);
-        let pressed = e.transition.is_down();
-        let core = self.state.core();
+        let core = self.state.get();
         if control == KeyCode::F10 && keys.chord_modifiers(e) == Modifiers::default() {
             if e.transition == KeyTransition::Pressed {
-                if core.engaged()? {
+                if core.engaged() {
                     core.leave(cx)?;
                 } else {
                     self.activate(cx)?;
@@ -1105,28 +946,18 @@ impl Component for MenuBar {
         let Some(current) = self.focused else {
             return Ok(InputOutcome::Ignored);
         };
-        let count = core.titles.borrow().len();
-        // Modified navigation chords are left to command bindings.
-        if control != KeyCode::Escape && keys.chord_modifiers(e) != Modifiers::default() {
-            return Ok(InputOutcome::Ignored);
-        }
-        let target = match control {
-            KeyCode::ArrowLeft => core.next(current, -1, false),
-            KeyCode::ArrowRight => core.next(current, 1, false),
-            KeyCode::Home => core.next(count.saturating_sub(1), 1, false),
-            KeyCode::End => core.next(0, -1, false),
-            KeyCode::Escape => {
-                if e.transition == KeyTransition::Pressed {
-                    core.leave(cx)?;
-                }
-                return Ok(InputOutcome::Handled);
+        if control == KeyCode::Escape {
+            if e.transition == KeyTransition::Pressed {
+                core.leave(cx)?;
             }
-            _ => return Ok(InputOutcome::Ignored),
+            return Ok(InputOutcome::Handled);
+        }
+        let Some(key) = SetKey::of(&[Axis::Horizontal], keys, e) else {
+            return Ok(InputOutcome::Ignored);
         };
-        if pressed
-            && let Some(title) = target
-                .and_then(|index| self.titles.get(index))
-                .and_then(Option::as_ref)
+        let target = core.lead(key, current, false);
+        if e.transition.is_down()
+            && let Some(title) = target.and_then(|index| self.title(index))
         {
             cx.request_focus_for(title)?;
         }
@@ -1150,7 +981,7 @@ impl Component for MenuBar {
         let mut d = ComponentDetails::default();
         d.properties.insert(
             "keyboard".into(),
-            InspectValue::Bool(self.state.core().keyboard.get()),
+            InspectValue::Bool(self.state.get().keyboard.get()),
         );
         // The titles are components and describe themselves.
         d.semantics = Some(Semantics::new(SemanticRole::MenuBar));
