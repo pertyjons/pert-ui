@@ -1093,7 +1093,7 @@ impl Runtime {
                     && !self.tooltip_node(id)
                     && self.entries.get(&id).is_some_and(|e| {
                         e.node.visible.get()
-                            && Rc::ptr_eq(&e.node.window(), &self.window.shared)
+                            && e.node.in_window(&self.window.shared)
                             && e.component.focusable()
                             && e.node.clip.get().is_some_and(|clip| !clip.is_empty())
                     })
@@ -1413,7 +1413,7 @@ impl Runtime {
                 && entry.node.hover_within.replace(false)
             {
                 changed.push((id, false));
-                if entry.node.hover_reader.get() {
+                if entry.node.reads.update.hover.get() {
                     entry.node.invalidate(Invalidation::Paint);
                 }
             }
@@ -1422,7 +1422,7 @@ impl Runtime {
             let node = &self.entries[&id].node;
             if !node.hover_within.replace(true) {
                 changed.push((id, true));
-                if node.hover_reader.get() {
+                if node.reads.update.hover.get() {
                     node.invalidate(Invalidation::Paint);
                 }
             }

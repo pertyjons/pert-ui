@@ -507,20 +507,20 @@ impl From<FontId> for FontFamilyId {
     }
 }
 
-/// Default font family selection, separate from the size chosen by [`crate::TextStyle`].
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum FontRole {
-    /// Body and caption text; supplied by the runtime's [`FontSource`]
-    /// (operating-system discovery by default under `App::new`, or fixed fonts).
-    Body,
-    /// Heading text; inherits Body unless explicitly overridden.
-    Heading,
-    /// Monospace text and captions; supplied by the runtime's [`FontSource`]
-    /// (operating-system discovery by default under `App::new`, or fixed fonts).
-    Monospace,
-}
-crate::tables::variant_list! {
-    pub(crate) const FONT_ROLES: FontRole = [Body, Heading, Monospace];
+crate::tables::roles! {
+    /// Default font family selection, separate from the size chosen by [`crate::TextStyle`].
+    #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+    pub enum FontRole {
+        /// Body and caption text; supplied by the runtime's [`FontSource`]
+        /// (operating-system discovery by default under `App::new`, or fixed fonts).
+        Body,
+        /// Heading text; inherits Body unless explicitly overridden.
+        Heading,
+        /// Monospace text and captions; supplied by the runtime's [`FontSource`]
+        /// (operating-system discovery by default under `App::new`, or fixed fonts).
+        Monospace,
+    }
+    pub(crate) const FONT_ROLES;
 }
 impl FontRole {
     /// This role's bit in a font dependency mask. Font roles take the low bits

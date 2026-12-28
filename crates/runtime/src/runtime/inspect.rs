@@ -102,7 +102,7 @@ impl Runtime {
     fn structural_serials(&self) -> std::collections::BTreeSet<u64> {
         self.entries
             .iter()
-            .filter(|(_, entry)| entry.addressing == crate::layout::Addressing::Structural)
+            .filter(|(_, entry)| entry.addressing.is_structural())
             .map(|(serial, _)| *serial)
             .collect()
     }
@@ -151,7 +151,7 @@ impl Runtime {
             return Some(label);
         }
         let mut current = entry;
-        while current.addressing == crate::layout::Addressing::Structural {
+        while current.addressing.is_structural() {
             current = self.entries.get(&current.node.logical_parent_serial()?)?;
             if current.component.inspect().semantics.is_some() {
                 return None;
@@ -400,7 +400,7 @@ impl Runtime {
                     let parent_structural = self
                         .entries
                         .get(&parent)
-                        .is_some_and(|p| p.addressing == crate::layout::Addressing::Structural);
+                        .is_some_and(|p| p.addressing.is_structural());
                     // A naming parent may take its own name from above.
                     let names = || {
                         !follow_presentation
@@ -410,10 +410,7 @@ impl Runtime {
                                 .and_then(|parent| parent.component.inspect().semantics)
                                 .is_some_and(|semantics| semantics.names_children)
                     };
-                    if entry.addressing != crate::layout::Addressing::Structural
-                        && !parent_structural
-                        && !names()
-                    {
+                    if !entry.addressing.is_structural() && !parent_structural && !names() {
                         break;
                     }
                     current = self.entries.get(&parent);
@@ -433,7 +430,7 @@ impl Runtime {
             .filter(|serial| {
                 self.entries
                     .get(serial)
-                    .is_some_and(|entry| entry.addressing == crate::layout::Addressing::Structural)
+                    .is_some_and(|entry| entry.addressing.is_structural())
             })
             .collect();
         let surface_roots = self.surface_root_serials(with_parents.iter().copied());

@@ -5,7 +5,6 @@ use super::super::{
 use super::*;
 use crate::{Color, Length, TextMovement, TextSelection};
 use std::{
-    cell::Cell,
     collections::{BTreeMap, HashMap},
     sync::Arc,
 };
@@ -42,7 +41,7 @@ fn rich(
     service
         .prepare_rich(
             content,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0))
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default())
                 .width(width)
                 .scale(scale)
                 .inline(16.0, 6.0),
@@ -364,7 +363,8 @@ fn shaped_text(service: &mut TextService, content: &RichText) -> String {
     service
         .resolve(
             content,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)).inline(16.0, 6.0),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default())
+                .inline(16.0, 6.0),
         )
         .unwrap()
         .text
@@ -1371,10 +1371,14 @@ fn empty_rasters_place_nothing_in_bounds_ink_or_mask_parts() {
                         service
                             .prepare_rich(
                                 content,
-                                TextRequest::new(TextStyle::Monospace, style_size, &Cell::new(0))
-                                    .width(width)
-                                    .scale(scale)
-                                    .inline(16.0, 6.0),
+                                TextRequest::new(
+                                    TextStyle::Monospace,
+                                    style_size,
+                                    &crate::runtime::Roles::default(),
+                                )
+                                .width(width)
+                                .scale(scale)
+                                .inline(16.0, 6.0),
                             )
                             .unwrap()
                     };
@@ -1533,7 +1537,7 @@ fn bundled_icons_have_no_empty_raster_so_their_ink_is_unchanged() {
                 let layout = service
                     .prepare_rich(
                         &RichText::new().icon(*icon),
-                        TextRequest::new(TextStyle::Body, size, &Cell::new(0))
+                        TextRequest::new(TextStyle::Body, size, &crate::runtime::Roles::default())
                             .scale(scale)
                             .inline(size, 0.0),
                     )
@@ -2140,7 +2144,7 @@ fn other_unsupported_characters_keep_their_fallback_ink() {
 #[test]
 fn cached_measured_and_ellipsized_tabs_stay_hidden() {
     let (mut fixed, mut reference) = services();
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     let request = TextRequest::new(TextStyle::Body, 14.0, &reads);
     // The plain cache answers before resolution: no marker in its key.
     let first = fixed.prepare_plain("A\tB", request).unwrap();

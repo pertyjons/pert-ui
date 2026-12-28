@@ -2,296 +2,240 @@
 
 use crate::{
     Color, OpaqueColor,
-    theme::{base, metrics::ThemeMode, seed},
+    theme::{
+        base,
+        metrics::{PerMode, ThemeMode},
+        seed::{self, Class},
+    },
 };
 
-/// Semantic color token resolved by [`crate::Painter::color`].
-///
-/// Accent roles (`Primary`, `Error`, ...) are strong fills for active or
-/// selected state and status indication. Their `*Container` counterparts are
-/// subdued static fills for noninteractive content; neutral `SurfaceContainer`
-/// likewise separates static panels from `Button`. Every `On*` role is paired
-/// with its fill: the built-in palettes keep each pair at a WCAG contrast ratio
-/// of at least 4.5:1. Color semantics belong in fills and icons; labels on
-/// enabled neutral buttons should keep `OnButton`.
-///
-/// Some roles follow another role by default, as their documentation states and
-/// [`ColorRole::follows`] reports: until a follower is overridden itself, it
-/// takes its source's current color, including an override of the source.
-/// Every other role has its own built-in value per mode. Following copies a
-/// color and never computes one: changing an accent does not generate shades and
-/// does not change roles with their own value, such as `OnPrimary` or
-/// `PrimaryContainer`; customize those when needed.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-#[non_exhaustive]
-pub enum ColorRole {
-    /// Main accent and active action fill.
-    Primary,
-    /// Text and icons on Primary.
-    OnPrimary,
-    /// Supporting accent.
-    Secondary,
-    /// Text and icons on Secondary.
-    OnSecondary,
-    /// Error indication. Built-in controls also paint error messages in this
-    /// role directly on neutral backgrounds, so the built-in palettes keep it
-    /// at 4.5:1 against Background, Surface and SurfaceContainer.
-    Error,
-    /// Text and icons on Error.
-    OnError,
-    /// Warning indication. Built-in controls also paint warning messages in
-    /// this role directly on neutral backgrounds, so the built-in palettes
-    /// keep it at 4.5:1 against Background, Surface and SurfaceContainer.
-    Warning,
-    /// Text and icons on Warning.
-    OnWarning,
-    /// Neutral informational accent.
-    Info,
-    /// Text and icons on Info.
-    OnInfo,
-    /// Successful outcome indication.
-    Success,
-    /// Text and icons on Success.
-    OnSuccess,
-    /// Window background. Text on it uses `OnSurface`.
-    Background,
-    /// Group and panel background.
-    Surface,
-    /// Ordinary text on the window background, neutral panels and labels. The
-    /// foregrounds of buttons, tabs, selections and the subdued `*Container`
-    /// fills follow it by default, so changing it changes ordinary text
-    /// everywhere.
-    OnSurface,
-    /// Hovered neutral surface or divider. Built-in palettes keep it visibly
-    /// apart from `Surface`, `Background` and `SurfaceContainer`, since a
-    /// hover is painted over each of them.
-    SurfaceHover,
-    /// Supporting and disabled text. Built-in palettes provide normal-text
-    /// contrast against Background, Surface, SurfaceHover and SurfaceContainer.
-    /// Custom palettes choose their own contrast; this role is also used by
-    /// text-field placeholders.
-    Muted,
-    /// Neutral separator or border.
-    Outline,
-    /// Keyboard focus indicator, independent of the `Primary` accent.
+crate::tables::roles! {
+    /// Semantic color token resolved by [`crate::Painter::color`].
     ///
-    /// Built-in controls draw a single inward outline with this color and
-    /// [`MetricRole::FocusWidth`](crate::MetricRole::FocusWidth). Custom components use
-    /// [`Painter::focus_ring`](crate::Painter::focus_ring). Thin dividers also
-    /// use this color during dragging. Built-in palettes distinguish the
-    /// outline from the pressed fill, even when both use the same accent hue.
-    FocusRing,
-    /// Optional inner stroke color for custom artwork drawn with
-    /// [`Painter::focus_contrast`](crate::Painter::focus_contrast). Built-in
-    /// focus outlines do not read this role.
-    FocusRingContrast,
-    /// Resting enabled action-control fill. Disabled framed `Button`s
-    /// and dropdowns use `Surface` with an `Outline` border instead.
-    Button,
-    /// Hovered action control fill.
-    ButtonHover,
-    /// Text on resting or hovered enabled buttons. Follows `OnSurface` by default.
-    /// Disabled `Button` content uses `Muted`.
-    OnButton,
-    /// Fill of an action control while it is pressed: buttons, inline toggles,
-    /// stepper buttons, a chip's remove button and an activatable swatch's
-    /// outline. Follows `Primary` by default, so a pressed control takes the
-    /// accent; an inline toggle that is on already has it and shows a step away
-    /// from it while the two are equal. Override it when the accent is too close to `Button` for a press
-    /// to show.
-    ButtonPressed,
-    /// Text and icons on `ButtonPressed`. Follows `OnPrimary` by default,
-    /// keeping the pressed pair readable wherever `Primary` and `OnPrimary` are.
-    OnButtonPressed,
-    /// Fill of the segments of a segmented choice that are not chosen.
-    Tab,
-    /// Fill of the chosen segment of a segmented choice, of a read-only inline
-    /// toggle that is on and of an expanded tool window's stripe button. A tab strip
-    /// uses neither fill: its selected title is outlined in `Divider` with a
-    /// `Primary` accent.
-    TabSelected,
-    /// Text of tab titles, segments and stripe buttons. Follows `OnSurface`
-    /// by default.
-    OnTab,
-    /// Fill behind the selected rows of a list, a tree, a table or a file
-    /// browser. Selection
-    /// stays while the pointer and the keyboard move elsewhere, so it is
-    /// quieter than `Primary`, which marks the row a menu or a choice popup
-    /// would act on, and separate from `TabSelected`, which marks the chosen
-    /// segment or expanded tool window. A list, tree, table or file browser uses
-    /// it while keyboard focus is elsewhere.
-    Selection,
-    /// Fill behind the selected rows of a list, a tree, a table or a file
-    /// browser while it has keyboard focus, and behind the highlighted row
-    /// of a quick pick, which the keyboard acts on. While focused, the
-    /// active selected row also gets an `OnSelection` band. A table with an
-    /// active column outlines that cell instead, focused or not. Built-in
-    /// palettes give it more of the accent than `Selection` at the same
-    /// relative luminance, so content that is readable on one is as readable
-    /// on the other. The role does not follow `Selection`: a
-    /// custom palette that overrides `Selection` alone keeps the built-in
-    /// or seeded accent here, so it normally overrides both.
-    SelectionFocused,
-    /// Text and icons on `Selection` and `SelectionFocused`. Follows
-    /// `OnSurface` by default, so a selected row keeps the color of the rows
-    /// around it. Also the band around the active row or cell of a selection.
-    OnSelection,
-    /// Resting border of panels and floating surfaces, visible without
-    /// selection or focus. Follows `Divider` by default; override it to frame
-    /// floating surfaces more strongly than separators.
-    PanelBorder,
-    /// Fixed panel and noninteractive content separators.
-    Divider,
-    /// Fill of tooltip help, the base of `PaintRole::TooltipBackground`.
-    /// Follows `Surface` by default.
-    Tooltip,
-    /// Text on tooltip help. Follows `OnSurface` by default.
-    OnTooltip,
-    /// Outline of tooltip help. Follows `Divider` by default, as
-    /// `PanelBorder` does, so help is framed like the other floating panels
-    /// until either role is overridden.
-    TooltipBorder,
-    /// Resting resize grip, distinct from a fixed separator.
-    ResizeHandle,
-    /// Hovered resize grip and track.
-    ResizeHandleHover,
-    /// Static neutral fill for noninteractive content such as table cells, tiles
-    /// and region panels. Visually distinct from `Button`, so it does not read as
-    /// an action.
-    SurfaceContainer,
-    /// Text and icons on SurfaceContainer. Follows `OnSurface` by default.
-    OnSurfaceContainer,
-    /// Static, subdued Primary-tinted fill for highlighted noninteractive content.
-    PrimaryContainer,
-    /// Text and icons on PrimaryContainer. Follows `OnSurface` by default.
-    OnPrimaryContainer,
-    /// Static, subdued Secondary-tinted fill.
-    SecondaryContainer,
-    /// Text and icons on SecondaryContainer. Follows `OnSurface` by default.
-    OnSecondaryContainer,
-    /// Static, subdued fill for error banners and callouts.
-    ErrorContainer,
-    /// Text and icons on ErrorContainer. Follows `OnSurface` by default.
-    OnErrorContainer,
-    /// Static, subdued fill for warning banners and callouts.
-    WarningContainer,
-    /// Text and icons on WarningContainer. Follows `OnSurface` by default.
-    OnWarningContainer,
-    /// Static, subdued fill for informational banners and callouts.
-    InfoContainer,
-    /// Text and icons on InfoContainer. Follows `OnSurface` by default.
-    OnInfoContainer,
-    /// Static, subdued fill for success banners and callouts.
-    SuccessContainer,
-    /// Text and icons on SuccessContainer. Follows `OnSurface` by default.
-    OnSuccessContainer,
-    /// Fill behind selected text in editors and labels.
+    /// Accent roles (`Primary`, `Error`, ...) are strong fills for active or
+    /// selected state and status indication. Their `*Container` counterparts are
+    /// subdued static fills for noninteractive content; neutral `SurfaceContainer`
+    /// likewise separates static panels from `Button`. Every `On*` role is paired
+    /// with its fill: the built-in palettes keep each pair at a WCAG contrast ratio
+    /// of at least 4.5:1. Color semantics belong in fills and icons; labels on
+    /// enabled neutral buttons should keep `OnButton`.
     ///
-    /// Selected text keeps the surrounding foreground weight instead of inverting
-    /// to an accent fill, so a selection inside a paragraph stays as readable as
-    /// the text around it. Distinct from `Primary`, which marks an active control.
-    TextSelection,
-    /// Text and icons on TextSelection. Follows `OnSurface` by default, so
-    /// selected text keeps the color of the text around it.
-    OnTextSelection,
-    /// Resting scrollbar thumb. Translucent in the built-in palettes, so the bar
-    /// stays in view without covering the content beneath it.
-    ScrollbarThumb,
-    /// Scrollbar thumb while the pointer is over its bar or dragging it. More
-    /// opaque than `ScrollbarThumb` in the built-in palettes, which is how the
-    /// bar shows that it can be dragged.
-    ScrollbarThumbHover,
-    /// Link text on the surrounding `Surface` or `Background`. Distinct from
-    /// `OnSurface` so a link reads as navigation, and kept at a WCAG contrast
-    /// ratio of at least 4.5:1 on both in the built-in palettes.
-    Link,
-    /// Matched text inside ordinary text, such as what a search or filter
-    /// found, from [`RichText::highlighted`](crate::RichText::highlighted).
-    /// Differs from `OnSurface` in hue, and is kept at a WCAG contrast ratio of
-    /// at least 4.5:1 on `Surface`, `SurfaceHover` and `Background` in the
-    /// built-in palettes.
-    Highlight,
-    /// Veil a modal surface draws over the content it blocks: a modal
-    /// `Dialog` and a modal quick pick fill the region
-    /// they are laid out over with it, beneath their own panel, which is
-    /// the window for an application-modal surface. Translucent black in both
-    /// built-in modes and unchanged by seed colors; an override's alpha is
-    /// kept, so a transparent color removes the dimming without changing what
-    /// the surface blocks.
-    Scrim,
-    /// Outer drop-shadow color used by built-in elevated surfaces (popovers,
-    /// menus, selects, dialogs, toasts, decorated floating windows and floating
-    /// tool-window frames). Translucent black in both built-in modes (stronger
-    /// in dark mode, softer in light mode) and unchanged by seed colors; an
-    /// override's alpha is kept, so a transparent color disables built-in
-    /// surface shadows cleanly.
-    Shadow,
+    /// Some roles follow another role by default, as their documentation states and
+    /// [`ColorRole::follows`] reports: until a follower is overridden itself, it
+    /// takes its source's current color, including an override of the source.
+    /// Every other role has its own built-in value per mode. Following copies a
+    /// color and never computes one: changing an accent does not generate shades and
+    /// does not change roles with their own value, such as `OnPrimary` or
+    /// `PrimaryContainer`; customize those when needed.
+    #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+    #[non_exhaustive]
+    pub enum ColorRole {
+        /// Main accent and active action fill.
+        Primary = accent(Color::ACCENT, c(0.025, 0.16, 0.55)),
+        /// Text and icons on Primary.
+        OnPrimary = fixed(Color::BACKGROUND, c(1.0, 1.0, 1.0)),
+        /// Supporting accent.
+        Secondary = secondary(c(0.45, 0.20, 0.75), c(0.30, 0.055, 0.46)),
+        /// Text and icons on Secondary.
+        OnSecondary = fixed(Color::BACKGROUND, c(1.0, 1.0, 1.0)),
+        /// Error indication. Built-in controls also paint error messages in this
+        /// role directly on neutral backgrounds, so the built-in palettes keep it
+        /// at 4.5:1 against Background, Surface and SurfaceContainer.
+        Error = fixed(c(0.95, 0.30, 0.26), c(0.55, 0.025, 0.035)),
+        /// Text and icons on Error.
+        OnError = fixed(Color::BACKGROUND, c(1.0, 1.0, 1.0)),
+        /// Warning indication. Built-in controls also paint warning messages in
+        /// this role directly on neutral backgrounds, so the built-in palettes
+        /// keep it at 4.5:1 against Background, Surface and SurfaceContainer.
+        Warning = fixed(c(0.95, 0.48, 0.06), c(0.34, 0.09, 0.0)),
+        /// Text and icons on Warning.
+        OnWarning = fixed(Color::BACKGROUND, c(1.0, 1.0, 1.0)),
+        /// Neutral informational accent.
+        Info = fixed(c(0.08, 0.48, 0.65), c(0.02, 0.20, 0.34)),
+        /// Text and icons on Info.
+        OnInfo = fixed(Color::BACKGROUND, c(1.0, 1.0, 1.0)),
+        /// Successful outcome indication.
+        Success = fixed(c(0.08, 0.55, 0.22), c(0.02, 0.22, 0.065)),
+        /// Text and icons on Success.
+        OnSuccess = fixed(Color::BACKGROUND, c(1.0, 1.0, 1.0)),
+        /// Window background. Text on it uses `OnSurface`.
+        Background = neutral(Color::BACKGROUND, c(0.92, 0.94, 0.97)),
+        /// Group and panel background.
+        Surface = neutral(Color::SURFACE, c(1.0, 1.0, 1.0)),
+        /// Ordinary text on the window background, neutral panels and labels. The
+        /// foregrounds of buttons, tabs, selections and the subdued `*Container`
+        /// fills follow it by default, so changing it changes ordinary text
+        /// everywhere.
+        OnSurface = neutral(Color::TEXT, c(0.015, 0.02, 0.03)),
+        /// Hovered neutral surface or divider. Built-in palettes keep it visibly
+        /// apart from `Surface`, `Background` and `SurfaceContainer`, since a
+        /// hover is painted over each of them.
+        SurfaceHover = neutral(Color::SURFACE_HOVER, c(0.71, 0.76, 0.84)),
+        /// Supporting and disabled text. Built-in palettes provide normal-text
+        /// contrast against Background, Surface, SurfaceHover and SurfaceContainer.
+        /// Custom palettes choose their own contrast; this role is also used by
+        /// text-field placeholders.
+        Muted = neutral(c(0.57, 0.61, 0.68), c(0.10, 0.13, 0.17)),
+        /// Neutral separator or border.
+        Outline = neutral(Color::MUTED, c(0.24, 0.28, 0.34)),
+        /// Keyboard focus indicator, independent of the `Primary` accent.
+        ///
+        /// Built-in controls draw a single inward outline with this color and
+        /// [`MetricRole::FocusWidth`](crate::MetricRole::FocusWidth). Custom components use
+        /// [`Painter::focus_ring`](crate::Painter::focus_ring). Thin dividers also
+        /// use this color during dragging. Built-in palettes distinguish the
+        /// outline from the pressed fill, even when both use the same accent hue.
+        FocusRing = accent(c(0.20, 0.54, 1.0), c(0.01, 0.075, 0.36)),
+        /// Optional inner stroke color for custom artwork drawn with
+        /// [`Painter::focus_contrast`](crate::Painter::focus_contrast). Built-in
+        /// focus outlines do not read this role.
+        FocusRingContrast = fixed(Color::BACKGROUND, c(1.0, 1.0, 1.0)),
+        /// Resting enabled action-control fill. Disabled framed `Button`s
+        /// and dropdowns use `Surface` with an `Outline` border instead.
+        Button = neutral(Color::BUTTON, c(0.46, 0.58, 0.77)),
+        /// Hovered action control fill.
+        ButtonHover = neutral(Color::BUTTON_HOVER, c(0.36, 0.48, 0.68)),
+        /// Text on resting or hovered enabled buttons. Follows `OnSurface` by default.
+        /// Disabled `Button` content uses `Muted`.
+        OnButton = follows(ColorRole::OnSurface),
+        /// Fill of an action control while it is pressed: buttons, inline toggles,
+        /// stepper buttons, a chip's remove button and an activatable swatch's
+        /// outline. Follows `Primary` by default, so a pressed control takes the
+        /// accent; an inline toggle that is on already has it and shows a step away
+        /// from it while the two are equal. Override it when the accent is too close to `Button` for a press
+        /// to show.
+        ButtonPressed = follows(ColorRole::Primary),
+        /// Text and icons on `ButtonPressed`. Follows `OnPrimary` by default,
+        /// keeping the pressed pair readable wherever `Primary` and `OnPrimary` are.
+        OnButtonPressed = follows(ColorRole::OnPrimary),
+        /// Fill of the segments of a segmented choice that are not chosen.
+        Tab = neutral(Color::TAB, c(0.84, 0.87, 0.92)),
+        /// Fill of the chosen segment of a segmented choice, of a read-only inline
+        /// toggle that is on and of an expanded tool window's stripe button. A tab strip
+        /// uses neither fill: its selected title is outlined in `Divider` with a
+        /// `Primary` accent.
+        TabSelected = accent(Color::TAB_SELECTED, c(0.64, 0.77, 0.95)),
+        /// Text of tab titles, segments and stripe buttons. Follows `OnSurface`
+        /// by default.
+        OnTab = follows(ColorRole::OnSurface),
+        /// Fill behind the selected rows of a list, a tree, a table or a file
+        /// browser. Selection
+        /// stays while the pointer and the keyboard move elsewhere, so it is
+        /// quieter than `Primary`, which marks the row a menu or a choice popup
+        /// would act on, and separate from `TabSelected`, which marks the chosen
+        /// segment or expanded tool window. A list, tree, table or file browser uses
+        /// it while keyboard focus is elsewhere.
+        Selection = accent(c(0.045, 0.095, 0.17), c(0.64, 0.77, 0.95)),
+        /// Fill behind the selected rows of a list, a tree, a table or a file
+        /// browser while it has keyboard focus, and behind the highlighted row
+        /// of a quick pick, which the keyboard acts on. While focused, the
+        /// active selected row also gets an `OnSelection` band. A table with an
+        /// active column outlines that cell instead, focused or not. Built-in
+        /// palettes give it more of the accent than `Selection` at the same
+        /// relative luminance, so content that is readable on one is as readable
+        /// on the other. The role does not follow `Selection`: a
+        /// custom palette that overrides `Selection` alone keeps the built-in
+        /// or seeded accent here, so it normally overrides both.
+        SelectionFocused = accent(c(0.024, 0.096, 0.255), c(0.55, 0.79, 1.0)),
+        /// Text and icons on `Selection` and `SelectionFocused`. Follows
+        /// `OnSurface` by default, so a selected row keeps the color of the rows
+        /// around it. Also the band around the active row or cell of a selection.
+        OnSelection = follows(ColorRole::OnSurface),
+        /// Resting border of panels and floating surfaces, visible without
+        /// selection or focus. Follows `Divider` by default; override it to frame
+        /// floating surfaces more strongly than separators.
+        PanelBorder = follows(ColorRole::Divider),
+        /// Fixed panel and noninteractive content separators.
+        Divider = neutral(c(0.20, 0.24, 0.30), c(0.30, 0.35, 0.43)),
+        /// Fill of tooltip help, the base of `PaintRole::TooltipBackground`.
+        /// Follows `Surface` by default.
+        Tooltip = follows(ColorRole::Surface),
+        /// Text on tooltip help. Follows `OnSurface` by default.
+        OnTooltip = follows(ColorRole::OnSurface),
+        /// Outline of tooltip help. Follows `Divider` by default, as
+        /// `PanelBorder` does, so help is framed like the other floating panels
+        /// until either role is overridden.
+        TooltipBorder = follows(ColorRole::Divider),
+        /// Resting resize grip, distinct from a fixed separator.
+        ResizeHandle = neutral(c(0.40, 0.46, 0.55), c(0.16, 0.21, 0.28)),
+        /// Hovered resize grip and track.
+        ResizeHandleHover = neutral(c(0.60, 0.68, 0.78), c(0.055, 0.11, 0.20)),
+        /// Static neutral fill for noninteractive content such as table cells, tiles
+        /// and region panels. Visually distinct from `Button`, so it does not read as
+        /// an action.
+        SurfaceContainer = neutral(c(0.028, 0.034, 0.047), c(0.78, 0.82, 0.88)),
+        /// Text and icons on SurfaceContainer. Follows `OnSurface` by default.
+        OnSurfaceContainer = follows(ColorRole::OnSurface),
+        /// Static, subdued Primary-tinted fill for highlighted noninteractive content.
+        PrimaryContainer = accent(c(0.03, 0.07, 0.16), c(0.70, 0.80, 1.0)),
+        /// Text and icons on PrimaryContainer. Follows `OnSurface` by default.
+        OnPrimaryContainer = follows(ColorRole::OnSurface),
+        /// Static, subdued Secondary-tinted fill.
+        SecondaryContainer = secondary(c(0.08, 0.035, 0.13), c(0.85, 0.72, 0.95)),
+        /// Text and icons on SecondaryContainer. Follows `OnSurface` by default.
+        OnSecondaryContainer = follows(ColorRole::OnSurface),
+        /// Static, subdued fill for error banners and callouts.
+        ErrorContainer = fixed(c(0.14, 0.02, 0.025), c(1.0, 0.72, 0.70)),
+        /// Text and icons on ErrorContainer. Follows `OnSurface` by default.
+        OnErrorContainer = follows(ColorRole::OnSurface),
+        /// Static, subdued fill for warning banners and callouts.
+        WarningContainer = fixed(c(0.13, 0.07, 0.01), c(1.0, 0.85, 0.55)),
+        /// Text and icons on WarningContainer. Follows `OnSurface` by default.
+        OnWarningContainer = follows(ColorRole::OnSurface),
+        /// Static, subdued fill for informational banners and callouts.
+        InfoContainer = fixed(c(0.02, 0.08, 0.11), c(0.70, 0.90, 1.0)),
+        /// Text and icons on InfoContainer. Follows `OnSurface` by default.
+        OnInfoContainer = follows(ColorRole::OnSurface),
+        /// Static, subdued fill for success banners and callouts.
+        SuccessContainer = fixed(c(0.02, 0.09, 0.04), c(0.72, 0.95, 0.75)),
+        /// Text and icons on SuccessContainer. Follows `OnSurface` by default.
+        OnSuccessContainer = follows(ColorRole::OnSurface),
+        /// Fill behind selected text in editors and labels.
+        ///
+        /// Selected text keeps the surrounding foreground weight instead of inverting
+        /// to an accent fill, so a selection inside a paragraph stays as readable as
+        /// the text around it. Distinct from `Primary`, which marks an active control.
+        TextSelection = accent(c(0.03, 0.10, 0.34), c(0.55, 0.72, 0.98)),
+        /// Text and icons on TextSelection. Follows `OnSurface` by default, so
+        /// selected text keeps the color of the text around it.
+        OnTextSelection = follows(ColorRole::OnSurface),
+        /// Resting scrollbar thumb. Translucent in the built-in palettes, so the bar
+        /// stays in view without covering the content beneath it.
+        ScrollbarThumb = neutral(ca(0.60, 0.68, 0.78, 0.35), ca(0.05, 0.08, 0.13, 0.45)),
+        /// Scrollbar thumb while the pointer is over its bar or dragging it. More
+        /// opaque than `ScrollbarThumb` in the built-in palettes, which is how the
+        /// bar shows that it can be dragged.
+        ScrollbarThumbHover = neutral(ca(0.60, 0.68, 0.78, 0.8), ca(0.05, 0.08, 0.13, 0.80)),
+        /// Link text on the surrounding `Surface` or `Background`. Distinct from
+        /// `OnSurface` so a link reads as navigation, and kept at a WCAG contrast
+        /// ratio of at least 4.5:1 on both in the built-in palettes.
+        Link = accent(c(0.30, 0.55, 1.0), c(0.02, 0.12, 0.55)),
+        /// Matched text inside ordinary text, such as what a search or filter
+        /// found, from [`RichText::highlighted`](crate::RichText::highlighted).
+        /// Differs from `OnSurface` in hue, and is kept at a WCAG contrast ratio of
+        /// at least 4.5:1 on `Surface`, `SurfaceHover` and `Background` in the
+        /// built-in palettes.
+        Highlight = fixed(c(0.95, 0.55, 0.08), c(0.25, 0.08, 0.0)),
+        /// Veil a modal surface draws over the content it blocks: a modal
+        /// `Dialog` and a modal quick pick fill the region
+        /// they are laid out over with it, beneath their own panel, which is
+        /// the window for an application-modal surface. Translucent black in both
+        /// built-in modes and unchanged by seed colors; an override's alpha is
+        /// kept, so a transparent color removes the dimming without changing what
+        /// the surface blocks.
+        Scrim = fixed(ca(0.0, 0.0, 0.0, 0.35), ca(0.0, 0.0, 0.0, 0.35)),
+        /// Outer drop-shadow color used by built-in elevated surfaces (popovers,
+        /// menus, selects, dialogs, toasts, decorated floating windows and floating
+        /// tool-window frames). Translucent black in both built-in modes (stronger
+        /// in dark mode, softer in light mode) and unchanged by seed colors; an
+        /// override's alpha is kept, so a transparent color disables built-in
+        /// surface shadows cleanly.
+        Shadow = fixed(ca(0.0, 0.0, 0.0, 0.55), ca(0.0, 0.0, 0.0, 0.25)),
+    }
+    pub(crate) const COLOR_ROLES;
+    pub(crate) const COLOR_SOURCES: [Source];
 }
 
-crate::tables::variant_list! {
-    pub(crate) const COLOR_ROLES: ColorRole = [
-        Primary,
-        OnPrimary,
-        Secondary,
-        OnSecondary,
-        Error,
-        OnError,
-        Warning,
-        OnWarning,
-        Info,
-        OnInfo,
-        Success,
-        OnSuccess,
-        Background,
-        Surface,
-        OnSurface,
-        SurfaceHover,
-        Muted,
-        Outline,
-        FocusRing,
-        FocusRingContrast,
-        Button,
-        ButtonHover,
-        OnButton,
-        ButtonPressed,
-        OnButtonPressed,
-        Tab,
-        TabSelected,
-        OnTab,
-        Selection,
-        SelectionFocused,
-        OnSelection,
-        PanelBorder,
-        Divider,
-        Tooltip,
-        OnTooltip,
-        TooltipBorder,
-        ResizeHandle,
-        ResizeHandleHover,
-        SurfaceContainer,
-        OnSurfaceContainer,
-        PrimaryContainer,
-        OnPrimaryContainer,
-        SecondaryContainer,
-        OnSecondaryContainer,
-        ErrorContainer,
-        OnErrorContainer,
-        WarningContainer,
-        OnWarningContainer,
-        InfoContainer,
-        OnInfoContainer,
-        SuccessContainer,
-        OnSuccessContainer,
-        TextSelection,
-        OnTextSelection,
-        ScrollbarThumb,
-        ScrollbarThumbHover,
-        Link,
-        Highlight,
-        Scrim,
-        Shadow,
-    ];
-}
 pub(crate) const COLOR_ROLE_COUNT: usize = COLOR_ROLES.len();
 // Color dependencies are `u64` masks with one bit per role; past 64 roles the
 // shift would panic in debug builds and alias another role in release builds.
@@ -334,117 +278,45 @@ impl ColorRole {
 /// current color it takes.
 #[derive(Clone, Copy)]
 pub(crate) enum Source {
-    Own { dark: Color, light: Color },
+    Own {
+        class: Class,
+        colors: PerMode<Color>,
+    },
     Follows(ColorRole),
 }
-const fn own(dark: Color, light: Color) -> Source {
-    Source::Own { dark, light }
+const fn own(class: Class, dark: Color, light: Color) -> Source {
+    Source::Own {
+        class,
+        colors: PerMode { dark, light },
+    }
+}
+const fn accent(dark: Color, light: Color) -> Source {
+    own(Class::Accent, dark, light)
+}
+const fn secondary(dark: Color, light: Color) -> Source {
+    own(Class::Secondary, dark, light)
+}
+const fn neutral(dark: Color, light: Color) -> Source {
+    own(Class::Neutral, dark, light)
+}
+const fn fixed(dark: Color, light: Color) -> Source {
+    own(Class::Fixed, dark, light)
 }
 const fn follows(source: ColorRole) -> Source {
     Source::Follows(source)
 }
 
-/// Built-in defaults by role. Rows may appear in any order; [`COLOR_SOURCES`]
-/// places each at its role's index, and its const evaluation rejects missing or
-/// duplicated roles and a follower whose source follows another role.
-#[rustfmt::skip]
-const COLOR_DEFAULTS: [(ColorRole, Source); COLOR_ROLE_COUNT] = [
-//   role                              dark                    light
-    (ColorRole::Primary,              own(Color::ACCENT,          c(0.025, 0.16, 0.55))),
-    (ColorRole::OnPrimary,            own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
-    (ColorRole::Secondary,            own(c(0.45, 0.20, 0.75),    c(0.30, 0.055, 0.46))),
-    (ColorRole::OnSecondary,          own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
-    (ColorRole::Error,                own(c(0.95, 0.30, 0.26),    c(0.55, 0.025, 0.035))),
-    (ColorRole::OnError,              own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
-    (ColorRole::Warning,              own(c(0.95, 0.48, 0.06),    c(0.34, 0.09, 0.0))),
-    (ColorRole::OnWarning,            own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
-    (ColorRole::Info,                 own(c(0.08, 0.48, 0.65),    c(0.02, 0.20, 0.34))),
-    (ColorRole::OnInfo,               own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
-    (ColorRole::Success,              own(c(0.08, 0.55, 0.22),    c(0.02, 0.22, 0.065))),
-    (ColorRole::OnSuccess,            own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
-    (ColorRole::Background,           own(Color::BACKGROUND,      c(0.92, 0.94, 0.97))),
-    (ColorRole::Surface,              own(Color::SURFACE,         c(1.0, 1.0, 1.0))),
-    (ColorRole::OnSurface,            own(Color::TEXT,            c(0.015, 0.02, 0.03))),
-    (ColorRole::SurfaceHover,         own(Color::SURFACE_HOVER,   c(0.71, 0.76, 0.84))),
-    (ColorRole::Muted,                own(c(0.57, 0.61, 0.68),    c(0.10, 0.13, 0.17))),
-    (ColorRole::Outline,              own(Color::MUTED,           c(0.24, 0.28, 0.34))),
-    (ColorRole::FocusRing,            own(c(0.20, 0.54, 1.0),     c(0.01, 0.075, 0.36))),
-    (ColorRole::FocusRingContrast,    own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
-    (ColorRole::Button,               own(Color::BUTTON,          c(0.46, 0.58, 0.77))),
-    (ColorRole::ButtonHover,          own(Color::BUTTON_HOVER,    c(0.36, 0.48, 0.68))),
-    (ColorRole::OnButton,             follows(ColorRole::OnSurface)),
-    (ColorRole::ButtonPressed,        follows(ColorRole::Primary)),
-    (ColorRole::OnButtonPressed,      follows(ColorRole::OnPrimary)),
-    (ColorRole::Tab,                  own(Color::TAB,             c(0.84, 0.87, 0.92))),
-    (ColorRole::TabSelected,          own(Color::TAB_SELECTED,    c(0.64, 0.77, 0.95))),
-    (ColorRole::OnTab,                follows(ColorRole::OnSurface)),
-    (ColorRole::Selection,            own(c(0.045, 0.095, 0.17),  c(0.64, 0.77, 0.95))),
-    (ColorRole::SelectionFocused,     own(c(0.024, 0.096, 0.255), c(0.55, 0.79, 1.0))),
-    (ColorRole::OnSelection,          follows(ColorRole::OnSurface)),
-    (ColorRole::PanelBorder,          follows(ColorRole::Divider)),
-    (ColorRole::Divider,              own(c(0.20, 0.24, 0.30),    c(0.30, 0.35, 0.43))),
-    (ColorRole::Tooltip,              follows(ColorRole::Surface)),
-    (ColorRole::OnTooltip,            follows(ColorRole::OnSurface)),
-    (ColorRole::TooltipBorder,        follows(ColorRole::Divider)),
-    (ColorRole::ResizeHandle,         own(c(0.40, 0.46, 0.55),    c(0.16, 0.21, 0.28))),
-    (ColorRole::ResizeHandleHover,    own(c(0.60, 0.68, 0.78),    c(0.055, 0.11, 0.20))),
-    (ColorRole::SurfaceContainer,     own(c(0.028, 0.034, 0.047), c(0.78, 0.82, 0.88))),
-    (ColorRole::OnSurfaceContainer,   follows(ColorRole::OnSurface)),
-    (ColorRole::PrimaryContainer,     own(c(0.03, 0.07, 0.16),    c(0.70, 0.80, 1.0))),
-    (ColorRole::OnPrimaryContainer,   follows(ColorRole::OnSurface)),
-    (ColorRole::SecondaryContainer,   own(c(0.08, 0.035, 0.13),   c(0.85, 0.72, 0.95))),
-    (ColorRole::OnSecondaryContainer, follows(ColorRole::OnSurface)),
-    (ColorRole::ErrorContainer,       own(c(0.14, 0.02, 0.025),   c(1.0, 0.72, 0.70))),
-    (ColorRole::OnErrorContainer,     follows(ColorRole::OnSurface)),
-    (ColorRole::WarningContainer,     own(c(0.13, 0.07, 0.01),    c(1.0, 0.85, 0.55))),
-    (ColorRole::OnWarningContainer,   follows(ColorRole::OnSurface)),
-    (ColorRole::InfoContainer,        own(c(0.02, 0.08, 0.11),    c(0.70, 0.90, 1.0))),
-    (ColorRole::OnInfoContainer,      follows(ColorRole::OnSurface)),
-    (ColorRole::SuccessContainer,     own(c(0.02, 0.09, 0.04),    c(0.72, 0.95, 0.75))),
-    (ColorRole::OnSuccessContainer,   follows(ColorRole::OnSurface)),
-    (ColorRole::TextSelection,        own(c(0.03, 0.10, 0.34),    c(0.55, 0.72, 0.98))),
-    (ColorRole::OnTextSelection,      follows(ColorRole::OnSurface)),
-    (ColorRole::ScrollbarThumb,       own(ca(0.60, 0.68, 0.78, 0.35), ca(0.05, 0.08, 0.13, 0.45))),
-    (ColorRole::ScrollbarThumbHover,  own(ca(0.60, 0.68, 0.78, 0.8),  ca(0.05, 0.08, 0.13, 0.80))),
-    (ColorRole::Link,                 own(c(0.30, 0.55, 1.0),     c(0.02, 0.12, 0.55))),
-    (ColorRole::Highlight,            own(c(0.95, 0.55, 0.08),    c(0.25, 0.08, 0.0))),
-    (ColorRole::Scrim,                own(ca(0.0, 0.0, 0.0, 0.35), ca(0.0, 0.0, 0.0, 0.35))),
-    (ColorRole::Shadow,               own(ca(0.0, 0.0, 0.0, 0.55), ca(0.0, 0.0, 0.0, 0.25))),
-];
-
-/// [`COLOR_DEFAULTS`] indexed by role.
-pub(crate) const COLOR_SOURCES: [Source; COLOR_ROLE_COUNT] = {
-    let mut sources = [None; COLOR_ROLE_COUNT];
+const _: () = {
     let mut index = 0;
-    while index < COLOR_DEFAULTS.len() {
-        let (role, source) = COLOR_DEFAULTS[index];
-        assert!(
-            sources[role as usize].is_none(),
-            "color role has two defaults"
-        );
-        sources[role as usize] = Some(source);
-        index += 1;
-    }
-    let mut resolved = [Source::Follows(ColorRole::Primary); COLOR_ROLE_COUNT];
-    index = 0;
     while index < COLOR_ROLE_COUNT {
-        resolved[index] = match sources[index] {
-            Some(source) => source,
-            None => panic!("color role has no default"),
-        };
-        index += 1;
-    }
-    index = 0;
-    while index < COLOR_ROLE_COUNT {
-        if let Source::Follows(source) = resolved[index] {
+        if let Source::Follows(source) = COLOR_SOURCES[index] {
             assert!(
-                matches!(resolved[source as usize], Source::Own { .. }),
+                matches!(COLOR_SOURCES[source as usize], Source::Own { .. }),
                 "a followed color role must have its own default"
             );
         }
         index += 1;
     }
-    resolved
 };
 
 /// Complete, owned color palette with validated linear RGBA values.
@@ -616,12 +488,11 @@ impl Palette {
         secondary: Option<OpaqueColor>,
     ) -> Self {
         Self {
-            mode,
             generated: Some(Generated {
                 origin: Origin::Seeds { primary, secondary },
                 colors: seed::generate(mode, primary, secondary),
             }),
-            overrides: [None; COLOR_ROLE_COUNT],
+            ..Self::built_in(mode)
         }
     }
     /// The least contrast ratio of text against background that
@@ -687,7 +558,6 @@ impl Palette {
     ) -> Result<Self, PaletteError> {
         let colors = base::generate(background, text, accent).ok_or(PaletteError::LowContrast)?;
         Ok(Self {
-            mode: base::mode(background, text),
             generated: Some(Generated {
                 origin: Origin::Base {
                     background,
@@ -696,7 +566,7 @@ impl Palette {
                 },
                 colors,
             }),
-            overrides: [None; COLOR_ROLE_COUNT],
+            ..Self::built_in(base::mode(background, text))
         })
     }
     /// The mode this palette was made for, whose defaults it starts from. A
@@ -712,12 +582,9 @@ impl Palette {
             return color;
         }
         match COLOR_SOURCES[role as usize] {
-            Source::Own { dark, light } => match &self.generated {
+            Source::Own { colors, .. } => match &self.generated {
                 Some(generated) => generated.colors[role as usize],
-                None => match self.mode {
-                    ThemeMode::Dark => dark,
-                    ThemeMode::Light => light,
-                },
+                None => *colors.get(self.mode),
             },
             // A source has its own default, so this recursion is one level deep.
             Source::Follows(source) => self.color(source),
@@ -741,9 +608,9 @@ impl Palette {
 
 // Only literal validated defaults enter this private const constructor.
 const fn c(red: f32, green: f32, blue: f32) -> Color {
-    crate::painting::painter::const_linear_rgb(red, green, blue)
+    crate::painting::const_linear_rgb(red, green, blue)
 }
 /// A translucent palette color, with straight alpha.
 const fn ca(red: f32, green: f32, blue: f32, alpha: f32) -> Color {
-    crate::painting::painter::const_linear_rgba(red, green, blue, alpha)
+    crate::painting::const_linear_rgba(red, green, blue, alpha)
 }

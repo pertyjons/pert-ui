@@ -147,7 +147,7 @@ impl TextService {
             return Err(TextError::Geometry.into());
         }
         let role = request.format.style().font_role();
-        request.reads.set(request.reads.get() | role.mask());
+        request.reads.add(role.mask());
         let font = self
             .registry
             .default_family_index(&mut self.fonts, role)?

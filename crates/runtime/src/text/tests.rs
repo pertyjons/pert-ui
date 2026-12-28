@@ -11,7 +11,7 @@ use super::{
     style::TextStyle,
 };
 use crate::MaskImage;
-use std::{cell::Cell, sync::Arc};
+use std::sync::Arc;
 fn image(layout: &TextLayout) -> &MaskImage {
     &layout.parts.first().unwrap().image
 }
@@ -181,7 +181,7 @@ fn width_changes_reuse_identical_rasters_but_reflow_matches_fresh_preparation() 
 #[test]
 fn sizes_above_the_raster_limit_lower_the_scale_instead_of_failing() {
     let mut service = TextService::new().unwrap();
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     // A plain 200-pixel label at scale 2 rasterizes at 256 pixels.
     let plain = service
         .prepare_plain(
@@ -302,7 +302,7 @@ fn measured_text_renders_its_coverage_only_when_painted() {
 #[test]
 fn measured_placements_equal_rendered_placements() {
     let mut service = TextService::new().unwrap();
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     let texts = [
         "Hamburgefonts 0123456789 — Il1 O0 ,.;:!?'\"()[]{}",
         "abc אבג 123 ﻼ",

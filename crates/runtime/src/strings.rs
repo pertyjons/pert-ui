@@ -4,23 +4,6 @@ use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-/// Declares the roles with their English defaults, so that no role lacks one.
-macro_rules! string_roles {
-    (
-        $(#[$meta:meta])*
-        $vis:vis enum $name:ident {
-            $($(#[$role_meta:meta])* $role:ident = $text:literal,)+
-        }
-    ) => {
-        $(#[$meta])*
-        $vis enum $name {
-            $($(#[$role_meta])* $role,)+
-        }
-        pub(crate) const STRING_ROLES: [$name; [$($text),+].len()] = [$($name::$role),+];
-        const ENGLISH: [&str; STRING_ROLES.len()] = [$($text),+];
-    };
-}
-
 /// Declares the messages, each for the role of its name, whose text has one
 /// placeholder per field.
 macro_rules! messages {
@@ -72,7 +55,7 @@ macro_rules! messages {
     };
 }
 
-string_roles! {
+crate::tables::roles! {
     /// One string the library itself shows or reports as a name: a context-menu
     /// item, a placeholder, an accessibility name, a status or a message.
     ///
@@ -387,6 +370,8 @@ string_roles! {
         /// The title of the file browser's modified column.
         FileBrowserModifiedColumn = "Modified",
     }
+    pub(crate) const STRING_ROLES;
+    const ENGLISH: [&'static str];
 }
 
 impl StringRole {

@@ -7,7 +7,6 @@ use super::{
 };
 use crate::signal::{ReadSignal, Subscription};
 use std::{
-    cell::Cell,
     rc::{Rc, Weak},
     time::Duration,
 };
@@ -274,13 +273,13 @@ impl UpdateContext {
     /// Whether the frontmost pointer target is this component or a descendant.
     /// Reading subscribes this component to ancestry transitions without polling.
     pub fn hovered(&self) -> bool {
-        self.node.hover_reader.set(true);
+        self.node.reads.update.hover.set(true);
         self.node.hover_within.get()
     }
     /// Whether this component or a logical descendant owns keyboard focus.
     /// Reading subscribes to focus-path changes; hidden views defer updates.
     pub fn focus_within(&self) -> bool {
-        self.node.focus_update_reader.set(true);
+        self.node.reads.update.focus.set(true);
         let mut focused = self
             .node
             .window()
@@ -332,7 +331,7 @@ impl UpdateContext {
     /// the size changes.
     #[must_use]
     pub fn viewport(&self) -> crate::Viewport {
-        self.node.viewport_update.set(true);
+        self.node.reads.update.viewport.set(true);
         self.node.window().viewport.get()
     }
 
@@ -503,20 +502,9 @@ impl EventContext {
         width: Option<f32>,
         format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, RuntimeError> {
-        let format = format.into();
-        let size = self
-            .node
-            .shared
-            .theme
-            .borrow()
-            .active_metrics()
-            .metric(format.metric());
-        self.node.shared.text.prepare(
-            text,
-            crate::text::TextRequest::new(format, size, &Cell::new(0))
-                .width(width)
-                .scale(self.node.raster_scale()),
-        )
+        self.unread_request(format, width, |request| {
+            self.node.shared.text.prepare(text, request)
+        })
     }
 
     /// Shapes a paragraph for input handling, without scheduling layout.
@@ -531,23 +519,24 @@ impl EventContext {
         format: impl Into<crate::TextFormat>,
         direction: crate::ParagraphDirection,
     ) -> Result<crate::ParagraphLayout, RuntimeError> {
-        let format = format.into();
-        let size = self
-            .node
-            .shared
-            .theme
-            .borrow()
-            .active_metrics()
-            .metric(format.metric());
-        self.node.shared.text.with_service(|s| {
-            s.paragraph(
-                text,
-                crate::text::TextRequest::new(format, size, &Cell::new(0))
-                    .width(width)
-                    .scale(self.node.raster_scale()),
-                direction,
-            )
+        self.unread_request(format, width, |request| {
+            let service = &self.node.shared.text;
+            service.with_service(|service| service.paragraph(text, request, direction))
         })
+    }
+    /// Text of the theme's size for `format`, which subscribes to nothing.
+    fn unread_request<R>(
+        &self,
+        format: impl Into<crate::TextFormat>,
+        width: Option<f32>,
+        prepare: impl FnOnce(crate::text::TextRequest<'_>) -> R,
+    ) -> R {
+        let format = format.into();
+        let size = self.node.shared.theme.borrow().metrics();
+        let size = size.metric(format.metric());
+        let reads = super::Roles::default();
+        let request = crate::text::TextRequest::new(format, size, &reads);
+        prepare(request.width(width).scale(self.node.raster_scale()))
     }
     /// Whether `signal` belongs to the same runtime as this event context.
     #[must_use]

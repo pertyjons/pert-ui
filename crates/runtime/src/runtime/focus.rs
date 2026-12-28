@@ -162,8 +162,7 @@ impl Runtime {
             .copied()
             .filter(|serial| {
                 self.entries.get(serial).is_some_and(|entry| {
-                    entry.node.visible.get()
-                        && Rc::ptr_eq(&entry.node.window(), &self.window.shared)
+                    entry.node.visible.get() && entry.node.in_window(&self.window.shared)
                 })
             })
             .collect()
@@ -540,7 +539,7 @@ impl Runtime {
             for node in fallback.iter().filter_map(Weak::upgrade) {
                 if node.mounted.get()
                     && node.visible.get()
-                    && Rc::ptr_eq(&node.window(), &self.window.shared)
+                    && node.in_window(&self.window.shared)
                     && self.modal_allows(node.serial)
                     && self
                         .entries

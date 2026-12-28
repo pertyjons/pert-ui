@@ -5,12 +5,12 @@ use super::{
     capture::PendingCapture,
     commands, drag,
     error::{FailureSite, RuntimeError},
-    fonts, native_windows,
+    native_windows,
     node::Node,
     notify, reveal, settings, tasks, theme,
     weak_list::WeakList,
 };
-use crate::live_data::series::Drainable;
+use crate::{live_data::series::Drainable, signal::Setting};
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -48,9 +48,10 @@ pub(crate) struct Shared {
     pub(super) presentation_requests: RefCell<Vec<native_windows::PresentationRequest>>,
     pub(super) windows: WeakList<native_windows::WindowShared>,
     pub(super) modifiers: Cell<crate::Modifiers>,
-    pub(super) zoom: Cell<settings::UiZoom>,
+    pub(super) zoom: Setting<settings::UiZoom>,
     pub(super) theme: RefCell<theme::State>,
-    pub(super) font_subscribers: RefCell<fonts::FontSubscribers>,
+    /// The mounted components, by serial.
+    pub(super) nodes: RefCell<BTreeMap<u64, Weak<Node>>>,
     pub(super) requested_removals: RefCell<BTreeMap<u64, Weak<Node>>>,
     pub(super) requested_moves: RefCell<Vec<RequestedMove>>,
     pub(super) requested_children: RefCell<Vec<(Weak<Node>, Vec<crate::Element>)>>,
@@ -65,15 +66,13 @@ pub(crate) struct Shared {
     /// Prevents terminal callbacks from admitting another drag during teardown.
     pub(super) shutting_down: Cell<bool>,
     pub(super) history: RefCell<crate::tooling::diagnostics::History>,
-    pub(super) overlay: Cell<crate::DebugOverlay>,
-    pub(super) motion: Cell<settings::MotionPreference>,
-    pub(super) text_rendering: Cell<settings::TextRenderingMode>,
+    pub(super) overlay: Setting<crate::DebugOverlay>,
+    pub(super) motion: Setting<settings::MotionPreference>,
+    pub(super) text_rendering: Setting<settings::TextRenderingMode>,
     /// Observable views of the presentation settings, created on request.
     pub(super) settings_signals: settings::SettingsSignals,
-    /// Components whose last update read the motion preference.
-    pub(super) motion_subscribers: RefCell<Vec<Weak<Node>>>,
     /// The installed table of library strings.
-    pub(crate) strings: RefCell<crate::UiStrings>,
+    pub(crate) strings: Setting<crate::UiStrings>,
     pub(crate) profiler: crate::tooling::profiling::Profiler,
     pub(super) phase: Cell<Phase>,
     pub(super) closed: Cell<bool>,
@@ -143,10 +142,10 @@ impl Shared {
             presentation_requests: RefCell::new(Vec::new()),
             windows: WeakList::default(),
             modifiers: Cell::new(crate::Modifiers::default()),
-            zoom: Cell::new(settings::UiZoom::default()),
+            zoom: Setting::default(),
             settings_signals: settings::SettingsSignals::default(),
             theme: RefCell::new(theme::State::default()),
-            font_subscribers: RefCell::new(fonts::FontSubscribers::default()),
+            nodes: RefCell::new(BTreeMap::new()),
             requested_removals: RefCell::new(BTreeMap::new()),
             requested_moves: RefCell::new(Vec::new()),
             requested_children: RefCell::new(Vec::new()),
@@ -155,11 +154,10 @@ impl Shared {
             drag_source: Cell::new(None),
             drag_lost: Cell::new(false),
             shutting_down: Cell::new(false),
-            overlay: Cell::new(crate::DebugOverlay::Off),
-            motion: Cell::new(settings::MotionPreference::default()),
-            text_rendering: Cell::new(settings::TextRenderingMode::default()),
-            motion_subscribers: RefCell::new(Vec::new()),
-            strings: RefCell::new(crate::UiStrings::english()),
+            overlay: Setting::default(),
+            motion: Setting::default(),
+            text_rendering: Setting::default(),
+            strings: Setting::default(),
             history: RefCell::new(crate::tooling::diagnostics::History::default()),
             profiler: crate::tooling::profiling::Profiler::default(),
             phase: Cell::new(Phase::Idle),
@@ -224,6 +222,14 @@ impl Shared {
     /// Whether `window` is an open presentation root of this runtime.
     pub(super) fn has_window(&self, window: &native_windows::NativeWindowId) -> bool {
         window.0.mounted.get() && std::ptr::eq(window.0.runtime.as_ptr(), self)
+    }
+    /// Selects the development drawing over every window. Returns whether it changed.
+    pub(super) fn set_overlay(&self, overlay: crate::DebugOverlay) -> bool {
+        let changed = self.overlay.set(overlay);
+        if changed {
+            self.damage_scenes();
+        }
+        changed
     }
     /// Marks every live window's composed scene stale, for a change that alters
     /// pixels without touching any component.

@@ -17,7 +17,7 @@ use super::{
 };
 use super::{fit, prepared, rich};
 use crate::{Color, MaskImage, RuntimeError};
-use std::{cell::Cell, sync::Arc};
+use std::sync::Arc;
 fn rich(
     service: &mut TextService,
     content: &RichText,
@@ -27,7 +27,7 @@ fn rich(
     service
         .prepare_rich(
             content,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0))
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default())
                 .width(width)
                 .scale(scale)
                 .inline(16.0, 6.0),
@@ -54,14 +54,14 @@ fn plain_cache_hits_skip_resolution_and_recollect_current_font_roles() {
         let content = RichText::from(caption);
         let first = rich(&mut service, &content, None, 1.0);
         let resolutions = service.resolutions.get();
-        let reads = Cell::new(0);
+        let reads = crate::runtime::Roles::default();
         let second = service
             .prepare_rich(
                 &content,
                 TextRequest::new(TextStyle::Heading, 14.0, &reads).inline(16.0, 6.0),
             )
             .unwrap();
-        assert_eq!(reads.get(), FontRole::Heading.mask());
+        assert_eq!(reads.mask(), FontRole::Heading.mask());
         assert_eq!(service.resolutions.get(), resolutions);
         assert!(Arc::ptr_eq(&first.parts, &second.parts));
         let plain = service
@@ -119,7 +119,7 @@ fn named_span_style_replaces_both_slots_and_keeps_tint() {
     let metrics = crate::ThemeMetrics::default();
     let (icon, gap, sizes) = content.metrics(|role| metrics.metric(role));
     assert_eq!(sizes, [(crate::MetricRole::MicroSize, 10.0)]);
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     let runs = service
         .resolve(
             &content,
@@ -149,7 +149,7 @@ fn named_span_style_replaces_both_slots_and_keeps_tint() {
     );
     assert_eq!((runs.spans[1].font, runs.spans[1].size), (mono, 19.0));
     assert_eq!(
-        reads.get(),
+        reads.mask(),
         FontRole::Heading.mask() | FontRole::Monospace.mask()
     );
 }
@@ -161,7 +161,7 @@ fn empty_styled_spans_keep_paragraph_defaults_and_validate_fonts() {
         .span(TextSpan::new("").size(crate::Length::new(28.0).unwrap()))
         .icon(Icon::Add);
     let actual = rich(&mut service, &content, None, 1.0);
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     let expected = service
         .prepare_rich(
             &RichText::new().icon(Icon::Add),
@@ -498,7 +498,7 @@ fn fit(
     scale: f64,
     overflow: TextOverflow,
 ) -> FittedText {
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     service
         .fit_plain(
             text,
@@ -728,7 +728,7 @@ fn fit_at(
     width: f32,
     scale: f64,
 ) -> Result<FittedText, RuntimeError> {
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     service.fit_plain(
         text,
         TextRequest::new(TextStyle::Body, size, &reads).scale(scale),
@@ -771,7 +771,7 @@ fn a_truncated_text_measures_the_whole_string_once() {
 
 #[test]
 fn cold_and_warm_fits_agree_around_the_advance_width() {
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     let request = TextRequest::new(TextStyle::Body, 14.0, &reads);
     let mut texts = vec!["Wide Words", "fff", "ƒjord"];
     // A text whose glyphs overhang their advance fits by advance and not
@@ -826,7 +826,7 @@ fn cold_and_warm_fits_agree_around_the_advance_width() {
 
 #[test]
 fn only_a_plain_unwrapped_entry_under_the_same_key_answers_the_width() {
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     let text = "Cached text";
     // Wrapped and rich preparations of the same text do not answer it.
     let mut service = TextService::new().unwrap();
@@ -874,7 +874,7 @@ fn a_cache_hit_records_the_font_read_and_another_font_misses() {
     let mut service = TextService::new().unwrap();
     let text = "Read tracking";
     let _ = fit_at(&mut service, text, 14.0, 400.0, 1.0).unwrap();
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     let before = service.shapings.get();
     let hit = service
         .fit_plain(
@@ -886,7 +886,7 @@ fn a_cache_hit_records_the_font_read_and_another_font_misses() {
         .unwrap();
     assert!(!hit.is_truncated());
     assert_eq!(service.shapings.get(), before, "a hit");
-    assert_ne!(reads.get() & FontRole::Body.mask(), 0);
+    assert_ne!(reads.mask() & FontRole::Body.mask(), 0);
     // The body role now resolves to the monospace font.
     let monospace = service
         .registry
@@ -909,7 +909,7 @@ fn evicting_the_layout_or_the_cut_keeps_the_result() {
     let searches = service.fit_searches.get();
     // Preparing other texts evicts the prepared candidate from the
     // bounded layout cache; the cut is still remembered.
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     for index in 0..prepared::TEXT_ENTRIES + 2 {
         service
             .prepare_plain(
@@ -944,7 +944,7 @@ fn evicting_the_layout_or_the_cut_keeps_the_result() {
 fn a_text_beyond_the_raster_limit_truncates_unless_the_cut_is_too() {
     let mut service = TextService::new().unwrap();
     let text = "W".repeat(1000);
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     let request = TextRequest::new(TextStyle::Body, 14.0, &reads);
     let mut budget = fallback::FallbackBudget::new();
     assert!(service.plain_width(&text, request, &mut budget).unwrap() > MAX_SIDE as f32);
@@ -979,7 +979,7 @@ fn ellipsis_handles_line_breaks_tiny_widths_and_invalid_widths() {
     assert_eq!(tiny.shown(), Some("\u{2026}"));
     let wrapped = fit(&mut service, "Two words", 30.0, 1.0, TextOverflow::Wrap);
     assert!(!wrapped.is_truncated());
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     for width in [f32::NAN, -1.0, f32::INFINITY] {
         assert!(
             service
@@ -1220,20 +1220,24 @@ fn empty_font_source_decouples_icons_and_explicit_fonts_from_text_roles() {
     }
     // Plain text (non-empty and empty), fitting and paragraphs require the role.
     for text in ["Hello", ""] {
-        let reads = Cell::new(0);
+        let reads = crate::runtime::Roles::default();
         assert_eq!(
             service
                 .prepare_plain(text, TextRequest::new(TextStyle::Body, 14.0, &reads))
                 .unwrap_err(),
             RuntimeError::Text(TextError::NoFont)
         );
-        assert_eq!(reads.get(), FontRole::Body.mask());
+        assert_eq!(reads.mask(), FontRole::Body.mask());
     }
     assert_eq!(
         service
             .fit_plain(
                 "Hello",
-                TextRequest::new(TextStyle::Monospace, 14.0, &Cell::new(0)),
+                TextRequest::new(
+                    TextStyle::Monospace,
+                    14.0,
+                    &crate::runtime::Roles::default()
+                ),
                 40.0,
                 TextOverflow::Ellipsis,
             )
@@ -1244,14 +1248,14 @@ fn empty_font_source_decouples_icons_and_explicit_fonts_from_text_roles() {
         service
             .paragraph(
                 "Paragraph",
-                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+                TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
                 ParagraphDirection::Auto,
             )
             .unwrap_err(),
         RuntimeError::Text(TextError::NoFont)
     );
     // Empty RichText still checks role availability.
-    let reads = Cell::new(0);
+    let reads = crate::runtime::Roles::default();
     assert_eq!(
         service
             .prepare_rich(
@@ -1261,10 +1265,10 @@ fn empty_font_source_decouples_icons_and_explicit_fonts_from_text_roles() {
             .unwrap_err(),
         RuntimeError::Text(TextError::NoFont)
     );
-    assert_eq!(reads.get(), FontRole::Heading.mask());
+    assert_eq!(reads.mask(), FontRole::Heading.mask());
 
     // Icon-only RichText works without any text font and does not read a text role.
-    let icon_reads = Cell::new(0);
+    let icon_reads = crate::runtime::Roles::default();
     let icon_layout = service
         .prepare_rich(
             &RichText::new().icon(Icon::Add),
@@ -1272,8 +1276,8 @@ fn empty_font_source_decouples_icons_and_explicit_fonts_from_text_roles() {
         )
         .unwrap();
     assert!(icon_layout.size().width() > 0.0 && icon_layout.size().height() > 0.0);
-    assert_eq!(icon_reads.get() & FontRole::Body.mask(), 0);
-    assert_eq!(icon_reads.get(), Icon::Add.mask());
+    assert_eq!(icon_reads.mask() & FontRole::Body.mask(), 0);
+    assert_eq!(icon_reads.mask(), Icon::Add.mask());
 
     // Explicit-font text spans also work without any default text roles.
     let explicit = service
@@ -1283,7 +1287,7 @@ fn empty_font_source_decouples_icons_and_explicit_fonts_from_text_roles() {
             FontData::from_static(pert_ui_noto::SANS),
         )
         .unwrap();
-    let explicit_reads = Cell::new(0);
+    let explicit_reads = crate::runtime::Roles::default();
     let explicit_layout = service
         .prepare_rich(
             &RichText::new().span(TextSpan::new("Explicit").font(explicit)),
@@ -1291,7 +1295,7 @@ fn empty_font_source_decouples_icons_and_explicit_fonts_from_text_roles() {
         )
         .unwrap();
     assert!(explicit_layout.size().width() > 0.0);
-    assert_eq!(explicit_reads.get(), 0);
+    assert_eq!(explicit_reads.mask(), 0);
 }
 
 /// Minimal valid TrueType outline font with explicit `OS/2` weight, width
@@ -2016,7 +2020,10 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     ] {
         let format = TextFormat::new(TextStyle::Body).with_weight(weight);
         let layout = service
-            .prepare_plain("Hello World", TextRequest::new(format, 14.0, &Cell::new(0)))
+            .prepare_plain(
+                "Hello World",
+                TextRequest::new(format, 14.0, &crate::runtime::Roles::default()),
+            )
             .unwrap();
         sums.push(ink_sum(&mut service, &layout));
         layouts.push(layout);
@@ -2036,7 +2043,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let normal_again = service
         .prepare_plain(
             "Hello World",
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
     let bold_again = service
@@ -2045,7 +2052,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
             TextRequest::new(
                 TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD),
                 14.0,
-                &Cell::new(0),
+                &crate::runtime::Roles::default(),
             ),
         )
         .unwrap();
@@ -2077,11 +2084,14 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let normal_full = service
         .prepare_plain(
             sample,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
     let bold_full = service
-        .prepare_plain(sample, TextRequest::new(bold_format, 14.0, &Cell::new(0)))
+        .prepare_plain(
+            sample,
+            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap();
     assert!(
         bold_full.size().width() > normal_full.size().width(),
@@ -2092,7 +2102,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let fit_bold = service
         .fit_plain(
             sample,
-            TextRequest::new(bold_format, 14.0, &Cell::new(0)),
+            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default()),
             tight,
             TextOverflow::Ellipsis,
         )
@@ -2104,7 +2114,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let fit_normal = service
         .fit_plain(
             sample,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
             tight,
             TextOverflow::Ellipsis,
         )
@@ -2119,7 +2129,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let narrow_bold_1 = service
         .fit_plain(
             sample,
-            TextRequest::new(bold_format, 14.0, &Cell::new(0)),
+            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default()),
             narrow,
             TextOverflow::Ellipsis,
         )
@@ -2128,7 +2138,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let narrow_bold_2 = service
         .fit_plain(
             sample,
-            TextRequest::new(bold_format, 14.0, &Cell::new(0)),
+            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default()),
             narrow,
             TextOverflow::Ellipsis,
         )
@@ -2139,7 +2149,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let narrow_normal_1 = service
         .fit_plain(
             sample,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
             narrow,
             TextOverflow::Ellipsis,
         )
@@ -2148,7 +2158,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let narrow_normal_2 = service
         .fit_plain(
             sample,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
             narrow,
             TextOverflow::Ellipsis,
         )
@@ -2162,14 +2172,14 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let para_normal = service
         .paragraph(
             sample,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
             ParagraphDirection::Auto,
         )
         .unwrap();
     let para_bold = service
         .paragraph(
             sample,
-            TextRequest::new(bold_format, 14.0, &Cell::new(0)),
+            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default()),
             ParagraphDirection::Auto,
         )
         .unwrap();
@@ -2189,7 +2199,8 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let resolved_icon = service
         .resolve(
             &icon_only,
-            TextRequest::new(bold_format, 14.0, &Cell::new(0)).inline(16.0, 4.0),
+            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default())
+                .inline(16.0, 4.0),
         )
         .unwrap();
     assert_eq!(resolved_icon.default_weight, FontWeight::NORMAL);
@@ -2197,13 +2208,15 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     let icon_normal = service
         .prepare_rich(
             &icon_only,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)).inline(16.0, 4.0),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default())
+                .inline(16.0, 4.0),
         )
         .unwrap();
     let icon_bold = service
         .prepare_rich(
             &icon_only,
-            TextRequest::new(bold_format, 14.0, &Cell::new(0)).inline(16.0, 4.0),
+            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default())
+                .inline(16.0, 4.0),
         )
         .unwrap();
     assert_eq!(icon_normal.size(), icon_bold.size());
@@ -2241,13 +2254,13 @@ fn static_multi_face_bold_and_single_face_no_faux_bold() {
     let normal_layout = service
         .prepare_rich(
             &span_normal,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
     let bold_layout = service
         .prepare_rich(
             &span_bold,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
     assert!(
@@ -2273,13 +2286,13 @@ fn static_multi_face_bold_and_single_face_no_faux_bold() {
                     .font(single.clone())
                     .weight(FontWeight::NORMAL),
             ),
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
     let single_bold = service
         .prepare_rich(
             &RichText::new().span(TextSpan::new("aaaa").font(single).weight(FontWeight::BOLD)),
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
     assert_eq!(single_normal.advance_width(), single_bold.advance_width());
@@ -2318,7 +2331,7 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
                         .weight(weight)
                         .font_style(style),
                 ),
-                TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+                TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
             )
             .unwrap()
     };
@@ -2346,18 +2359,27 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
     let bold_italic_fmt = italic_fmt.with_weight(FontWeight::BOLD);
 
     let upright = service
-        .prepare_plain("Hello", TextRequest::new(upright_fmt, 14.0, &Cell::new(0)))
+        .prepare_plain(
+            "Hello",
+            TextRequest::new(upright_fmt, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap();
     let italic = service
-        .prepare_plain("Hello", TextRequest::new(italic_fmt, 14.0, &Cell::new(0)))
+        .prepare_plain(
+            "Hello",
+            TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap();
     let oblique = service
-        .prepare_plain("Hello", TextRequest::new(oblique_fmt, 14.0, &Cell::new(0)))
+        .prepare_plain(
+            "Hello",
+            TextRequest::new(oblique_fmt, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap();
     let bold_italic = service
         .prepare_plain(
             "Hello",
-            TextRequest::new(bold_italic_fmt, 14.0, &Cell::new(0)),
+            TextRequest::new(bold_italic_fmt, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
     assert_eq!(upright.signature.runs[0].skew, 0);
@@ -2380,10 +2402,16 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
     // Warm plain cache distinguishes Normal vs Italic without reshaping.
     let shapings = service.shapings.get();
     let u2 = service
-        .prepare_plain("Hello", TextRequest::new(upright_fmt, 14.0, &Cell::new(0)))
+        .prepare_plain(
+            "Hello",
+            TextRequest::new(upright_fmt, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap();
     let i2 = service
-        .prepare_plain("Hello", TextRequest::new(italic_fmt, 14.0, &Cell::new(0)))
+        .prepare_plain(
+            "Hello",
+            TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap();
     assert_eq!(service.shapings.get(), shapings);
     assert_eq!(u2.signature.runs[0].skew, 0);
@@ -2392,12 +2420,18 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
     // FitKey isolates Italic vs Normal (fit Italic first so `self.fits` is populated).
     let sample = "HHHHHHHHHH";
     let normal_w = service
-        .prepare_plain(sample, TextRequest::new(upright_fmt, 14.0, &Cell::new(0)))
+        .prepare_plain(
+            sample,
+            TextRequest::new(upright_fmt, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap()
         .size()
         .width();
     let italic_w = service
-        .prepare_plain(sample, TextRequest::new(italic_fmt, 14.0, &Cell::new(0)))
+        .prepare_plain(
+            sample,
+            TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap()
         .size()
         .width();
@@ -2405,7 +2439,7 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
     let fit_i = service
         .fit_plain(
             sample,
-            TextRequest::new(italic_fmt, 14.0, &Cell::new(0)),
+            TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()),
             normal_w,
             TextOverflow::Ellipsis,
         )
@@ -2414,7 +2448,7 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
     let fit_u = service
         .fit_plain(
             sample,
-            TextRequest::new(upright_fmt, 14.0, &Cell::new(0)),
+            TextRequest::new(upright_fmt, 14.0, &crate::runtime::Roles::default()),
             normal_w,
             TextOverflow::Ellipsis,
         )
@@ -2434,7 +2468,7 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
     let icon_italic = service
         .prepare_rich(
             &icon_only,
-            TextRequest::new(italic_fmt, 14.0, &Cell::new(0)).inline(16.0, 4.0),
+            TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()).inline(16.0, 4.0),
         )
         .unwrap();
     assert_eq!(icon_italic.signature.runs[0].skew, 0);
@@ -2479,7 +2513,10 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
         .with_underline(true)
         .with_strikethrough(true);
     let layout = service
-        .prepare_plain("Hello", TextRequest::new(both, 14.0, &Cell::new(0)))
+        .prepare_plain(
+            "Hello",
+            TextRequest::new(both, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap();
     assert_eq!(layout.decorations.len(), 2);
     let baseline = layout.first_baseline().unwrap() - layout.origin[1];
@@ -2511,7 +2548,10 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
         .span(TextSpan::new("two ").underline(false))
         .span(TextSpan::new("three").underline_color_role(crate::ColorRole::Error));
     let rich_layout = service
-        .prepare_rich(&rich, TextRequest::new(inherited_u, 14.0, &Cell::new(0)))
+        .prepare_rich(
+            &rich,
+            TextRequest::new(inherited_u, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap();
     assert_eq!(rich_layout.decorations.len(), 2);
     assert_eq!(
@@ -2534,7 +2574,8 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
     let icon_layout = service
         .prepare_rich(
             &with_icon,
-            TextRequest::new(inherited_u, 14.0, &Cell::new(0)).inline(16.0, 6.0),
+            TextRequest::new(inherited_u, 14.0, &crate::runtime::Roles::default())
+                .inline(16.0, 6.0),
         )
         .unwrap();
     assert_eq!(
@@ -2552,7 +2593,8 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
     let wrapped = service
         .prepare_plain(
             "hello        world",
-            TextRequest::new(inherited_u, 14.0, &Cell::new(0)).width(Some(50.0)),
+            TextRequest::new(inherited_u, 14.0, &crate::runtime::Roles::default())
+                .width(Some(50.0)),
         )
         .unwrap();
     assert_eq!(wrapped.decorations.len(), 2);
@@ -2571,7 +2613,7 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
             TextRequest::new(
                 TextFormat::new(TextStyle::Body).with_underline_color(TextColor::Literal(red)),
                 14.0,
-                &Cell::new(0),
+                &crate::runtime::Roles::default(),
             ),
         )
         .unwrap();
@@ -2581,7 +2623,7 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
             TextRequest::new(
                 TextFormat::new(TextStyle::Body).with_underline_color(TextColor::Literal(blue)),
                 14.0,
-                &Cell::new(0),
+                &crate::runtime::Roles::default(),
             ),
         )
         .unwrap();
@@ -2592,14 +2634,14 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
     let para_plain = service
         .paragraph(
             "Paragraph",
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
             ParagraphDirection::Auto,
         )
         .unwrap();
     let para_dec = service
         .paragraph(
             "Paragraph",
-            TextRequest::new(both, 14.0, &Cell::new(0)),
+            TextRequest::new(both, 14.0, &crate::runtime::Roles::default()),
             ParagraphDirection::Auto,
         )
         .unwrap();
@@ -2611,7 +2653,8 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
     let rtl_wrapped = service
         .prepare_plain(
             "אבגדה        וזחטי",
-            TextRequest::new(inherited_u, 14.0, &Cell::new(0)).width(Some(50.0)),
+            TextRequest::new(inherited_u, 14.0, &crate::runtime::Roles::default())
+                .width(Some(50.0)),
         )
         .unwrap();
     assert_eq!(rtl_wrapped.decorations.len(), 2);
@@ -2634,10 +2677,16 @@ fn phase_line_cache_isolates_decoration_extended_canvas_origin() {
         let plain_fmt = TextFormat::new(TextStyle::Body);
         let dec_fmt = plain_fmt.with_strikethrough(true);
         let plain = service
-            .prepare_plain("aa", TextRequest::new(plain_fmt, 14.0, &Cell::new(0)))
+            .prepare_plain(
+                "aa",
+                TextRequest::new(plain_fmt, 14.0, &crate::runtime::Roles::default()),
+            )
             .unwrap();
         let dec = service
-            .prepare_plain("aa", TextRequest::new(dec_fmt, 14.0, &Cell::new(0)))
+            .prepare_plain(
+                "aa",
+                TextRequest::new(dec_fmt, 14.0, &crate::runtime::Roles::default()),
+            )
             .unwrap();
         assert_eq!(plain.signature, dec.signature);
         assert!(
@@ -2686,13 +2735,13 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
         let plain = service
             .prepare_plain(
                 "a",
-                TextRequest::new(plain_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                TextRequest::new(plain_fmt, 33.6, &crate::runtime::Roles::default()).scale(1.25),
             )
             .unwrap();
         let dec = service
             .prepare_plain(
                 "a",
-                TextRequest::new(dec_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                TextRequest::new(dec_fmt, 33.6, &crate::runtime::Roles::default()).scale(1.25),
             )
             .unwrap();
         assert_eq!(plain.canvas[2], 21);
@@ -2708,7 +2757,8 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
                 service
                     .fit_plain(
                         "a",
-                        TextRequest::new(dec_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                        TextRequest::new(dec_fmt, 33.6, &crate::runtime::Roles::default())
+                            .scale(1.25),
                         exact_width,
                         TextOverflow::Ellipsis,
                     )
@@ -2716,7 +2766,8 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
                 service
                     .fit_plain(
                         "a",
-                        TextRequest::new(plain_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                        TextRequest::new(plain_fmt, 33.6, &crate::runtime::Roles::default())
+                            .scale(1.25),
                         exact_width,
                         TextOverflow::Ellipsis,
                     )
@@ -2727,7 +2778,8 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
                 service
                     .fit_plain(
                         "a",
-                        TextRequest::new(plain_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                        TextRequest::new(plain_fmt, 33.6, &crate::runtime::Roles::default())
+                            .scale(1.25),
                         exact_width,
                         TextOverflow::Ellipsis,
                     )
@@ -2735,7 +2787,8 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
                 service
                     .fit_plain(
                         "a",
-                        TextRequest::new(dec_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                        TextRequest::new(dec_fmt, 33.6, &crate::runtime::Roles::default())
+                            .scale(1.25),
                         exact_width,
                         TextOverflow::Ellipsis,
                     )
@@ -2755,7 +2808,8 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
                 service
                     .fit_plain(
                         "aaaa",
-                        TextRequest::new(dec_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                        TextRequest::new(dec_fmt, 33.6, &crate::runtime::Roles::default())
+                            .scale(1.25),
                         narrow,
                         TextOverflow::Ellipsis,
                     )
@@ -2763,7 +2817,8 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
                 service
                     .fit_plain(
                         "aaaa",
-                        TextRequest::new(plain_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                        TextRequest::new(plain_fmt, 33.6, &crate::runtime::Roles::default())
+                            .scale(1.25),
                         narrow,
                         TextOverflow::Ellipsis,
                     )
@@ -2774,7 +2829,8 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
                 service
                     .fit_plain(
                         "aaaa",
-                        TextRequest::new(plain_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                        TextRequest::new(plain_fmt, 33.6, &crate::runtime::Roles::default())
+                            .scale(1.25),
                         narrow,
                         TextOverflow::Ellipsis,
                     )
@@ -2782,7 +2838,8 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
                 service
                     .fit_plain(
                         "aaaa",
-                        TextRequest::new(dec_fmt, 33.6, &Cell::new(0)).scale(1.25),
+                        TextRequest::new(dec_fmt, 33.6, &crate::runtime::Roles::default())
+                            .scale(1.25),
                         narrow,
                         TextOverflow::Ellipsis,
                     )
@@ -2816,7 +2873,10 @@ fn zero_valued_font_decoration_metrics_fall_back_off_baseline() {
         .with_underline(true)
         .with_strikethrough(true);
     let layout = service
-        .prepare_plain("Hello", TextRequest::new(fmt, 14.0, &Cell::new(0)))
+        .prepare_plain(
+            "Hello",
+            TextRequest::new(fmt, 14.0, &crate::runtime::Roles::default()),
+        )
         .unwrap();
     assert_eq!(layout.decorations.len(), 2);
     let baseline = layout.first_baseline().unwrap() - layout.origin[1];
@@ -2848,7 +2908,7 @@ fn decoration_merging_never_bridges_narrow_gaps_or_undecorated_spans() {
     let gapped_layout = service
         .prepare_rich(
             &gapped,
-            TextRequest::new(fmt, 14.0, &Cell::new(0)).inline(16.0, 0.25),
+            TextRequest::new(fmt, 14.0, &crate::runtime::Roles::default()).inline(16.0, 0.25),
         )
         .unwrap();
     assert_eq!(
@@ -2868,7 +2928,7 @@ fn decoration_merging_never_bridges_narrow_gaps_or_undecorated_spans() {
     let split_layout = narrow_service
         .prepare_rich(
             &split,
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
     assert_eq!(

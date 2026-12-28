@@ -432,8 +432,7 @@ impl Runtime {
                     return name;
                 }
             } else {
-                let structural =
-                    |entry: &Entry| entry.addressing == crate::layout::Addressing::Structural;
+                let structural = |entry: &Entry| entry.addressing.is_structural();
                 parts &= structural(child);
                 wrappers &= structural(parent);
                 if !parts && !wrappers {

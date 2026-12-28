@@ -231,11 +231,12 @@ impl Runtime {
         let mut parent = self.entries.get(&serial)?.node.logical_parent_serial();
         while let Some(id) = parent {
             let entry = self.entries.get(&id)?;
-            if entry.collision_slot {
-                return Some((id, below));
-            }
-            if matches!(entry.addressing, Addressing::Own | Addressing::Slot(_)) {
-                below += 1;
+            match entry.addressing {
+                Addressing::Structural {
+                    collision_slot: true,
+                } => return Some((id, below)),
+                Addressing::Own | Addressing::Slot(_) => below += 1,
+                Addressing::Part(_) | Addressing::Structural { .. } => {}
             }
             parent = entry.node.logical_parent_serial();
         }
@@ -304,7 +305,7 @@ impl Runtime {
         let mut segments = vec![match &entry.addressing {
             Addressing::Own => entry.key.clone(),
             Addressing::Slot(name) | Addressing::Part(name) => name.clone(),
-            Addressing::Structural => return None,
+            Addressing::Structural { .. } => return None,
         }];
         let mut current = entry.node.logical_parent_serial();
         while let Some(serial) = current {
@@ -318,7 +319,7 @@ impl Runtime {
             match &entry.addressing {
                 Addressing::Own => segments.push(entry.key.clone()),
                 Addressing::Slot(name) => segments.push(name.clone()),
-                Addressing::Part(_) | Addressing::Structural => {}
+                Addressing::Part(_) | Addressing::Structural { .. } => {}
             }
             current = entry.node.logical_parent_serial();
         }

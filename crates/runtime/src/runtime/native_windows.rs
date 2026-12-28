@@ -627,8 +627,7 @@ impl Runtime {
                 .rev()
                 .filter_map(surfaces::ActiveSurface::focus_after)
                 .find(|opener| {
-                    !moved.contains(&opener.0.serial)
-                        && Rc::ptr_eq(&opener.0.window(), &window.shared)
+                    !moved.contains(&opener.0.serial) && opener.0.in_window(&window.shared)
                 })
         {
             *window.shared.requested_focus.borrow_mut() = Some(Rc::downgrade(&opener.0));
@@ -878,9 +877,8 @@ impl Runtime {
             self.refresh_visibility(view.0.serial, self.window.shared.visible.get());
         }
         if visible
-            && let Some(focus) = focus.filter(|f| {
-                f.0.mounted.get() && f.0.visible.get() && Rc::ptr_eq(&f.0.window(), &destination.0)
-            })
+            && let Some(focus) = focus
+                .filter(|f| f.0.mounted.get() && f.0.visible.get() && f.0.in_window(&destination.0))
         {
             *self.window.shared.requested_focus.borrow_mut() = Some(Rc::downgrade(&focus.0));
             self.window.shared.requested_within.set(false);
@@ -1699,9 +1697,7 @@ impl Runtime {
                     .as_ref()
                     .and_then(Weak::upgrade)
                     .filter(|node| {
-                        node.mounted.get()
-                            && node.visible.get()
-                            && Rc::ptr_eq(&node.window(), &window.shared)
+                        node.mounted.get() && node.visible.get() && node.in_window(&window.shared)
                     })
                     .map(|node| node.serial),
                 next_deadline: window.deadline(self.now()),

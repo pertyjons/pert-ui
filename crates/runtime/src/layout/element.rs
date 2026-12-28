@@ -131,7 +131,6 @@ mod each_sealed {
 pub struct Element {
     pub(crate) key: String,
     pub(crate) addressing: Addressing,
-    pub(crate) collision_slot: bool,
     pub(crate) exposed_part: Option<String>,
     pub(crate) label: Option<String>,
     pub(crate) rich_label: Option<crate::RichText>,
@@ -222,7 +221,6 @@ impl Element {
         Self {
             key: key.into(),
             addressing: Addressing::Own,
-            collision_slot: false,
             exposed_part: None,
             label: None,
             rich_label: None,
@@ -318,9 +316,7 @@ impl Element {
     /// when it is read.
     #[must_use]
     pub fn label_source(&self) -> Option<&crate::TextSource> {
-        self.label_source
-            .as_ref()
-            .filter(|source| source.is_bound())
+        self.label_source.as_ref()
     }
     /// Composes `icon` before a bound label when it is read, for a container
     /// descriptor's leading icon slot.
@@ -784,8 +780,9 @@ impl Element {
     /// their own keys, so a structural wrapper is invisible rather than opaque.
     /// The marking is fixed at mount; reconciliation does not change it.
     pub fn structural(mut self) -> Self {
-        self.addressing = Addressing::Structural;
-        self.collision_slot = false;
+        self.addressing = Addressing::Structural {
+            collision_slot: false,
+        };
         self
     }
     /// Marks a legacy wrapper as [structural](Self::structural), reserving
@@ -830,8 +827,9 @@ impl Element {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn workspace_collision_slot(mut self) -> Self {
-        self.addressing = Addressing::Structural;
-        self.collision_slot = true;
+        self.addressing = Addressing::Structural {
+            collision_slot: true,
+        };
         self
     }
     /// Exposes this element as a named part of its enclosing composite.
@@ -890,7 +888,6 @@ impl Element {
     /// `center`, and are part of the document format.
     pub fn slot(mut self, name: impl Into<String>) -> Self {
         self.addressing = Addressing::Slot(name.into());
-        self.collision_slot = false;
         self
     }
     /// Names an internal element whose own state is worth persisting, for
@@ -904,7 +901,6 @@ impl Element {
     /// wrap it.
     pub fn part(mut self, name: impl Into<String>) -> Self {
         self.addressing = Addressing::Part(name.into());
-        self.collision_slot = false;
         self
     }
 }
@@ -917,9 +913,18 @@ pub(crate) enum Addressing {
     #[default]
     Own,
     /// Contributes nothing and never participates.
-    Structural,
+    Structural {
+        /// Whether the wrapper's key tells apart two components that would
+        /// otherwise have one workspace path.
+        collision_slot: bool,
+    },
     /// Contributes `name` for itself and its descendants.
     Slot(String),
     /// Contributes `name` for itself only.
     Part(String),
+}
+impl Addressing {
+    pub(crate) const fn is_structural(&self) -> bool {
+        matches!(self, Self::Structural { .. })
+    }
 }

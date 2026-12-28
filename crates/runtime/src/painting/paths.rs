@@ -201,9 +201,7 @@ impl Painter {
         self.stroke_path(&Path::ellipse(rect)?, style, paint)
     }
     fn record_vector(&mut self, path: &Path, style: crate::VectorStyle, paint: crate::Paint) {
-        let _timing = self
-            .profiler
-            .span(crate::ProfileOperation::Geometry, None, "");
+        let _timing = self.time(crate::ProfileOperation::Geometry);
         let vector = crate::VectorGeometry::new(path.clone(), style);
         let id = self.list.intern_vector(&vector);
         let paint = self.intern_paint(paint);

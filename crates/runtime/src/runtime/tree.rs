@@ -1002,7 +1002,7 @@ impl Runtime {
         if serial == target || self.owns(serial, target) {
             return Err(LayoutError::InvalidChild.into());
         }
-        if !Rc::ptr_eq(&child.0.window(), &parent.0.window())
+        if !child.0.in_window(&parent.0.window())
             || self.surface_kind(serial).is_some()
             || self.contains_detached(serial)
         {
@@ -1459,22 +1459,11 @@ impl Runtime {
                     .map_or_else(|| self.window.shared.clone(), |n| n.window()),
             ),
             detached: Cell::new(false),
-            font_layout: std::array::from_fn(|_| Cell::new(0)),
-            font_paint: Cell::new(0),
-            metric_layout: std::array::from_fn(|_| Cell::new(0)),
-            metric_paint: Cell::new(0),
-            focus_reader: Cell::new(false),
-            motion_reader: Cell::new(false),
-            motion_listed: Cell::new(false),
-            viewport_layout: Cell::new(false),
-            viewport_update: Cell::new(false),
-            viewport_paint: Cell::new(false),
-            focus_update_reader: Cell::new(false),
+            reads: super::reads::Reads::default(),
             self_managed: Cell::new(false),
             initial_children_owned: element.component.retain_initial_children(),
             children_current: Cell::new(true),
             hover_within: Cell::new(false),
-            hover_reader: Cell::new(false),
             input_cancelled: Cell::new(false),
             serial,
             shared: self.shared.clone(),
@@ -1515,7 +1504,6 @@ impl Runtime {
         let mut entry = Entry {
             key: element.key,
             addressing: element.addressing,
-            collision_slot: element.collision_slot,
             exposed_part: element.exposed_part,
             label: element.label,
             rich_label: element.rich_label,
@@ -1550,6 +1538,10 @@ impl Runtime {
         self.serial = serial;
         entry.component.mounted();
         self.entries.insert(serial, entry);
+        self.shared
+            .nodes
+            .borrow_mut()
+            .insert(serial, Rc::downgrade(&node));
         self.structure_generation = self.structure_generation.wrapping_add(1);
         self.keys.insert(scoped_key, serial);
         let scale = clamp_view_scale(self.inherited_scale(serial));
@@ -1959,21 +1951,11 @@ impl Runtime {
         }
         self.remove_held_registration(serial);
         self.remove_scoped_commands(serial);
-        self.shared.theme.borrow_mut().subscribers.remove(&serial);
-        self.shared
-            .theme
-            .borrow_mut()
-            .metric_subscribers
-            .remove(&serial);
+        self.shared.nodes.borrow_mut().remove(&serial);
         self.window.shared.scene_dirty.set(true);
         self.note_drag_layout_change();
         entry.node.mounted.set(false);
         entry.node.stop_deadline();
-        self.shared
-            .font_subscribers
-            .borrow_mut()
-            .0
-            .remove(&entry.node.serial);
         entry.node.lose_context();
         self.window.shared.pending.borrow_mut().remove(&serial);
         if let Some(home) = entry.home
@@ -2095,14 +2077,12 @@ impl Runtime {
                 .profiler
                 .span(crate::ProfileOperation::Measure, Some(serial), &entry.key);
         let children = self.visible_children(serial);
-        entry.node.metric_layout[0].set(0);
-        entry.node.font_layout[0].set(0);
+        entry.node.reads.limits.clear();
         let limits = entry
             .component
             .measure_limits(&MeasureContext {
                 node: &entry.node,
-                reads: &entry.node.metric_layout[0],
-                font_reads: &entry.node.font_layout[0],
+                reads: &entry.node.reads.limits,
                 runtime: self,
                 children: &children,
             })
@@ -2155,8 +2135,7 @@ impl Runtime {
             .measure(
                 &MeasureContext {
                     node: &entry.node,
-                    reads: &entry.node.metric_layout[1],
-                    font_reads: &entry.node.font_layout[1],
+                    reads: &entry.node.reads.measure,
                     runtime: self,
                     children: &children,
                 },
@@ -2295,13 +2274,11 @@ impl Runtime {
         let placements = match retained {
             Some(placements) => placements,
             None => {
-                entry.node.metric_layout[2].set(0);
-                entry.node.font_layout[2].set(0);
+                entry.node.reads.arrange.clear();
                 let mut context = ArrangeContext {
                     measure: MeasureContext {
                         node: &entry.node,
-                        reads: &entry.node.metric_layout[2],
-                        font_reads: &entry.node.font_layout[2],
+                        reads: &entry.node.reads.arrange,
                         runtime: self,
                         children: &children,
                     },
@@ -2493,9 +2470,9 @@ impl Runtime {
         });
         // Runtime placement reads the gap for the owner, so a changed gap
         // arranges the owner and places help again.
-        node.metric_layout[2]
-            .set(node.metric_layout[2].get() | crate::MetricRole::TooltipGap.mask());
-        let gap = self.metric(node, crate::MetricRole::TooltipGap);
+        let gap = crate::MetricRole::TooltipGap;
+        node.reads.arrange.metrics.add(gap.mask());
+        let gap = self.metric(gap);
         let (surface, taken) = surfaces::place_help(
             anchor,
             Size::new(w, h)?,
@@ -2676,7 +2653,7 @@ impl Runtime {
             let Some(entry) = self.entries.get(&serial) else {
                 continue;
             };
-            if !Rc::ptr_eq(&entry.node.window(), &window) {
+            if !entry.node.in_window(&window) {
                 continue;
             }
             let height = entry.node.measured_height();
@@ -2698,7 +2675,7 @@ fn address_segment(entry: &Entry) -> (Option<&str>, bool) {
         Addressing::Own => (Some(entry.key.as_str()), true),
         Addressing::Slot(name) => (Some(name.as_str()), true),
         Addressing::Part(name) => (Some(name.as_str()), false),
-        Addressing::Structural => (None, false),
+        Addressing::Structural { .. } => (None, false),
     }
 }
 

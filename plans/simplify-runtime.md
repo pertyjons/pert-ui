@@ -22,7 +22,7 @@ Rules for each step:
 | Step | Files | State |
 |---|---|---|
 | 1. State and live data | `signal`, `serde_float`, `strings`, `permission`, `transition`, `error`, `live_data/`, `parameter_binding/`, `runtime/shared` | done |
-| 2. Look and layout | `theme/`, `layout/`, `painting/`, `runtime/theme`, `runtime/settings`, `runtime/fonts` | |
+| 2. Look and layout | `theme/`, `layout/`, `painting/`, `runtime/theme`, `runtime/settings`, `runtime/fonts` | in progress |
 | 3. Text | `text/`, `text` | |
 | 4. Input | `input/`, `runtime/input`, `pointer`, `drag`, `held`, `focus`, `commands` | |
 | 5. The mounted tree | `runtime/tree`, `component`, `context`, `node`, `flush`, `notify`, `tasks`, `reveal`, `compose`, `application`, `content_search` | |
@@ -62,3 +62,27 @@ Rules for each step:
   failure in both of its views, a sink that panicked stays registered, a serialized
   float is no newtype to formats that mark them, and `ReceiptStatus::binding` and
   `same` need no `Clone + PartialEq`.
+
+**2. Look and layout.**
+
+- Each table of roles named a role several times: in the enum, in a list, and in the
+  tables of defaults and masks. `roles!` takes the name, documentation and value in
+  one place.
+- Four registries knew which components read fonts, metrics, colors and motion, each
+  with its own way to add, remove and notify. A mounted component is now in one
+  list, and its `Reads` say what each callback read. `invalidate_readers` judges all
+  of them before it invalidates any.
+- The theme had one path for each of its setters: `ThemeManager::change` compares the
+  look before and after, whatever changed.
+- Dark and light were two fields and a match in four places: `PerMode`.
+- A presentation setting was a value, a signal and the same three methods written out:
+  `Setting`.
+- Six preparations of text built the same request: `request` in each context.
+- Three drawing scopes restored the clip and the layer in their own way: `within`.
+- A change of scale and a change of extent invalidated in separate loops.
+- A structural element carried a flag that only it could use: `Addressing::Structural`
+  holds it.
+- Split: `painting/painter` into the painter, its errors, scopes, fills, images and
+  text.
+- Accepted differences: a color that follows another may differ in its last bits, and
+  a control frame that is not disabled no longer depends on the border width.

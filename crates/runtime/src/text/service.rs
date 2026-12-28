@@ -21,11 +21,9 @@ use super::{
 #[cfg(test)]
 use super::{fonts::FontData, style::TextStyle};
 use crate::RuntimeError;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    sync::Arc,
-};
+#[cfg(test)]
+use std::cell::Cell;
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 #[derive(Clone, PartialEq)]
 pub(super) struct ResolvedSpan {
@@ -173,11 +171,15 @@ pub(crate) struct TextRequest<'a> {
     /// Logical width of each inline gap.
     pub(crate) gap: f32,
     /// Receives the bits of the font and icon roles the text reads.
-    pub(crate) reads: &'a Cell<u64>,
+    pub(crate) reads: &'a crate::runtime::Roles,
 }
 impl<'a> TextRequest<'a> {
     /// Unwrapped text at scale 1 without inline icons or gaps.
-    pub(crate) fn new(format: impl Into<TextFormat>, font_size: f32, reads: &'a Cell<u64>) -> Self {
+    pub(crate) fn new(
+        format: impl Into<TextFormat>,
+        font_size: f32,
+        reads: &'a crate::runtime::Roles,
+    ) -> Self {
         Self {
             width: None,
             scale: 1.0,
@@ -336,7 +338,7 @@ impl TextService {
     ) -> Result<TextLayout, RuntimeError> {
         self.prepare_plain(
             text,
-            TextRequest::new(style, style.pixels(), &Cell::new(0))
+            TextRequest::new(style, style.pixels(), &crate::runtime::Roles::default())
                 .width(width)
                 .scale(scale),
         )
@@ -353,9 +355,13 @@ impl TextService {
     }
     /// Marks the component reading `reads` for preparation when its unfinished
     /// font search goes on.
-    pub(super) fn note_search(&mut self, budget: &fallback::FallbackBudget, reads: &Cell<u64>) {
+    pub(super) fn note_search(
+        &mut self,
+        budget: &fallback::FallbackBudget,
+        reads: &crate::runtime::Roles,
+    ) {
         if budget.unfinished {
-            reads.set(reads.get() | fallback::UNFINISHED_SEARCH);
+            reads.add(fallback::UNFINISHED_SEARCH);
             self.search.unfinished = true;
         }
     }
@@ -374,7 +380,7 @@ impl TextService {
         } = request;
         let scale = effective_scale(request.scale, [font_size]);
         let role = format.style().font_role();
-        reads.set(reads.get() | role.mask());
+        reads.add(role.mask());
         let font = self
             .registry
             .default_family_index(&mut self.fonts, role)?
@@ -496,7 +502,7 @@ impl TextService {
                                 } else {
                                     role
                                 };
-                                reads.set(reads.get() | r.mask());
+                                reads.add(r.mask());
                                 self.registry
                                     .default_family_index(&mut self.fonts, r)?
                                     .ok_or(TextError::NoFont)?
@@ -528,7 +534,7 @@ impl TextService {
                     }
                     rich::Inline::Icon(source, color) => {
                         let (font, ch, mask) = self.registry.icon(source)?;
-                        reads.set(reads.get() | mask);
+                        reads.add(mask);
                         if first_icon_font.is_none() {
                             first_icon_font = Some(font);
                         }
@@ -613,7 +619,7 @@ impl TextService {
                 resolved.default_underline = None;
                 resolved.default_strikethrough = None;
             } else {
-                reads.set(reads.get() | role.mask());
+                reads.add(role.mask());
                 resolved.default_font = self
                     .registry
                     .default_family_index(&mut self.fonts, role)?
@@ -699,7 +705,7 @@ impl TextService {
             None => fit::clusters(text),
         };
         let role = request.format.style().font_role();
-        request.reads.set(request.reads.get() | role.mask());
+        request.reads.add(role.mask());
         let font = self
             .registry
             .default_family_index(&mut self.fonts, role)?
@@ -834,7 +840,7 @@ impl TextService {
         } = request;
         let scale = effective_scale(request.scale, [font_size]);
         let role = format.style().font_role();
-        reads.set(reads.get() | role.mask());
+        reads.add(role.mask());
         let font = self
             .registry
             .default_family_index(&mut self.fonts, role)?
@@ -852,7 +858,7 @@ impl TextService {
                 format.font_style(),
                 generation,
             ) {
-            reads.set(reads.get() | role.mask());
+            reads.add(role.mask());
             if entry.layout.shaped.width() / scale as f32 > width {
                 return Ok(None);
             }

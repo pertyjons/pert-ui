@@ -269,7 +269,7 @@ impl Runtime {
                     && r.modifiers == self.keyboard.modifiers()
                     && r.id.0.0.visible.get()
                     && r.id.0.0.mounted.get()
-                    && Rc::ptr_eq(&r.id.0.0.window(), &self.window.shared)
+                    && r.id.0.0.in_window(&self.window.shared)
                     && self.modal_allows(r.id.0.0.serial)
             })
             .map(|(serial, _)| *serial);

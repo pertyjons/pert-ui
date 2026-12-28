@@ -43,8 +43,13 @@ fn a_failed_paint_keeps_the_recorded_subscription() {
     ui.flush(std::time::Duration::ZERO).unwrap();
     ui.paint().unwrap();
     let read = |ui: &crate::Runtime| -> Vec<(u64, u64)> {
-        let theme = ui.shared.theme.borrow();
-        theme.subscribers.values().map(|s| (s.1, s.2)).collect()
+        let nodes = ui.shared.nodes.borrow();
+        let reads = |node: &std::rc::Weak<super::super::Node>| {
+            let node = node.upgrade().unwrap();
+            let reads = node.reads.paint.borrow();
+            (reads.colors.mask(), reads.paints.mask())
+        };
+        nodes.values().map(reads).collect()
     };
     let masks = |color: ColorRole, paint: PaintRole| vec![(color.mask(), paint.mask())];
     let painted = masks(ColorRole::Surface, PaintRole::FloatingTitle);

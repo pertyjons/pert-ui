@@ -95,7 +95,7 @@ pub use layout::{
     Orientation, Presence, RowItem, SizeLimits,
 };
 pub use live_data::requests::{RequestTicket, RequestTracker, TicketStatus};
-pub use painting::painter::{DrawError, ExternalTextureOptions, Painter};
+pub use painting::{error::DrawError, images::ExternalTextureOptions, painter::Painter};
 pub use theme::paint::{
     PaintGroup, PaintRole, ThemeCoord, ThemePaint, ThemePaintError, ThemePaintGeometry, ThemePoint,
     ThemeSource, ThemeSourceKind,

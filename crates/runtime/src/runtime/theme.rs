@@ -1,53 +1,44 @@
 //! UI-local color palettes, density measurements and retained dependencies.
 
-use super::{Node, Runtime, RuntimeError, Shared};
+use super::{Runtime, RuntimeError, Shared, settings::SettingsSignals};
 use crate::{
     Color, Invalidation, PaintGroup, PaintRole, ReadSignal, Theme, ThemePaint, ThemeSource,
+    signal::Observed,
     theme::{
-        metrics::{
-            DENSITY_MASK, Density, METRIC_ROLES, MetricRole, Spacing, ThemeMetrics, ThemeMode,
-        },
+        metrics::{DENSITY_MASK, Density, MetricRole, PerMode, Spacing, ThemeMetrics, ThemeMode},
         paint::Resolved,
-        palette::{COLOR_ROLES, ColorRole, Palette},
+        palette::{ColorRole, Palette},
         value::{Overrides, PaintTarget},
     },
 };
-use std::{
-    collections::BTreeMap,
-    rc::{Rc, Weak},
-};
-
-type PaintTable = Rc<Vec<(ThemePaint, Resolved)>>;
+use std::rc::Rc;
 
 /// One mode's recipes, resolved against its palette.
-struct ModePaints {
-    entries: PaintTable,
-}
-impl ModePaints {
+#[derive(Clone)]
+pub(crate) struct Paints(Rc<Vec<(ThemePaint, Resolved)>>);
+impl Paints {
     fn new(palette: &Palette) -> Self {
-        let entries = PaintRole::ALL
-            .iter()
-            .map(|role| {
-                (
-                    ThemePaint::solid(ThemeSource::BASE),
-                    Resolved::Solid(palette.color(role.base())),
-                )
-            })
-            .collect();
-        Self {
-            entries: Rc::new(entries),
-        }
+        let flat = |role: &PaintRole| {
+            (
+                ThemePaint::solid(ThemeSource::BASE),
+                Resolved::Solid(palette.color(role.base())),
+            )
+        };
+        Self(Rc::new(PaintRole::ALL.iter().map(flat).collect()))
     }
     fn refresh(&mut self, overrides: &Overrides, before: &Palette, after: &Palette) {
         for &role in PaintRole::ALL {
             let next = overrides.recipe(role);
-            let (previous, prepared) = &self.entries[role as usize];
+            let (previous, prepared) = &self.0[role as usize];
             if previous == &next && !next.colors_changed(role, before, after) {
                 continue;
             }
             let resolved = next.resolve_with(role, after, Some(prepared));
-            Rc::make_mut(&mut self.entries)[role as usize] = (next, resolved);
+            Rc::make_mut(&mut self.0)[role as usize] = (next, resolved);
         }
+    }
+    pub(crate) fn resolved(&self, role: PaintRole) -> &Resolved {
+        &self.0[role as usize].1
     }
 }
 
@@ -69,127 +60,100 @@ impl From<MetricRole> for Spacing {
 }
 
 pub(super) struct State {
-    pub(super) density: Density,
-    pub(super) metric_subscribers: BTreeMap<u64, Weak<Node>>,
+    density: Density,
     mode: ThemeMode,
     theme: Theme,
-    pub(super) subscribers: BTreeMap<u64, (Weak<Node>, u64, u64)>,
-    dark_paints: ModePaints,
-    light_paints: ModePaints,
+    paints: PerMode<Paints>,
 }
 impl Default for State {
     fn default() -> Self {
         Self {
             density: Density::Standard,
-            metric_subscribers: BTreeMap::new(),
             mode: ThemeMode::Dark,
             theme: Theme::default(),
-            subscribers: BTreeMap::new(),
-            dark_paints: ModePaints::new(&Palette::dark()),
-            light_paints: ModePaints::new(&Palette::light()),
+            paints: PerMode {
+                dark: Paints::new(&Palette::dark()),
+                light: Paints::new(&Palette::light()),
+            },
         }
     }
 }
 impl State {
-    pub(crate) fn active_metrics(&self) -> ThemeMetrics {
+    pub(super) fn density(&self) -> Density {
+        self.density
+    }
+    pub(super) fn metrics(&self) -> ThemeMetrics {
         self.theme.metrics(self.density)
     }
-    pub(super) fn track_metrics(&mut self, node: &Rc<Node>) {
-        self.metric_subscribers
-            .insert(node.serial, Rc::downgrade(node));
+    pub(super) fn palette(&self) -> Palette {
+        self.theme.palette(self.mode)
     }
-    fn notify_metrics(&mut self, before: ThemeMetrics, density_changed: bool) {
-        let after = self.active_metrics();
-        let changed = METRIC_ROLES
-            .iter()
-            .filter(|role| before.metric(**role) != after.metric(**role))
-            .fold(
-                if density_changed { DENSITY_MASK } else { 0 },
-                |mask, role| mask | role.mask(),
-            );
-        if changed == 0 {
-            return;
-        }
-        // Every subscriber's reads are judged before any is invalidated: a
-        // layout invalidation clears the measurement reads of the node and its
-        // ancestors, which would otherwise hide an ancestor's own reads.
-        let mut invalidated = Vec::new();
-        self.metric_subscribers.retain(|_, weak| {
-            let Some(node) = weak.upgrade() else {
-                return false;
-            };
-            if node
-                .metric_layout
-                .iter()
-                .any(|reads| reads.get() & changed != 0)
-            {
-                invalidated.push((node, Invalidation::Layout));
-            } else if node.metric_paint.get() & changed != 0 {
-                invalidated.push((node, Invalidation::Paint));
-            }
-            true
-        });
-        for (node, kind) in invalidated {
-            if kind == Invalidation::Layout && node.visible.get() {
-                node.window().theme_geometry_change.set(true);
-            }
-            node.invalidate(kind);
+    /// What the selected mode and density show.
+    pub(super) fn look(&self) -> Look {
+        Look {
+            density: self.density,
+            metrics: self.metrics(),
+            palette: self.palette(),
+            paints: self.paints.get(self.mode).clone(),
         }
     }
+}
 
-    pub(super) fn active(&self) -> Palette {
-        self.palette(self.mode)
-    }
-    fn palette(&self, mode: ThemeMode) -> Palette {
-        self.theme.palette(mode)
-    }
-    pub(super) fn subscribe(&mut self, node: &Rc<Node>, roles: u64, paints: u64) {
-        if roles == 0 && paints == 0 {
-            self.subscribers.remove(&node.serial);
-        } else {
-            self.subscribers
-                .insert(node.serial, (Rc::downgrade(node), roles, paints));
-        }
-    }
-    fn mode_paints(&self, mode: ThemeMode) -> &ModePaints {
-        match mode {
-            ThemeMode::Dark => &self.dark_paints,
-            ThemeMode::Light => &self.light_paints,
-        }
-    }
-    pub(super) fn paints(&self) -> PaintTable {
-        self.mode_paints(self.mode).entries.clone()
-    }
-    fn mode_paints_mut(&mut self, mode: ThemeMode) -> &mut ModePaints {
-        match mode {
-            ThemeMode::Dark => &mut self.dark_paints,
-            ThemeMode::Light => &mut self.light_paints,
-        }
-    }
-    fn notify(&mut self, before: Palette, previous: PaintTable) {
-        let after = self.active();
-        let changed = COLOR_ROLES
-            .iter()
-            .filter(|role| before.color(**role) != after.color(**role))
-            .fold(0, |mask, role| mask | role.mask());
-        let active = self.paints();
-        let paint_changed = PaintRole::ALL
-            .iter()
-            .filter(|role| previous[**role as usize] != active[**role as usize])
-            .fold(0, |mask, role| mask | role.mask());
-        if changed == 0 && paint_changed == 0 {
-            return;
-        }
-        self.subscribers.retain(|_, (weak, roles, paints)| {
-            if let Some(node) = weak.upgrade() {
-                if changed & *roles != 0 || paint_changed & *paints != 0 {
-                    node.invalidate(Invalidation::Paint);
+/// The part of the theme that components draw and measure with.
+#[derive(Clone)]
+pub(crate) struct Look {
+    pub(crate) density: Density,
+    pub(crate) metrics: ThemeMetrics,
+    pub(crate) palette: Palette,
+    pub(crate) paints: Paints,
+}
+
+/// The bits of those `roles` that `changed` names.
+fn mask<R: Copy>(roles: &[R], changed: impl Fn(R) -> bool, bit: fn(R) -> u64) -> u64 {
+    let changed = roles.iter().filter(|role| changed(**role));
+    changed.fold(0, |mask, role| mask | bit(*role))
+}
+impl Shared {
+    /// Refreshes the components that read something the change from `before` to
+    /// `after` gave a new value.
+    fn look_changed(&self, before: &Look, after: &Look) {
+        if before.palette.color(ColorRole::Background) != after.palette.color(ColorRole::Background)
+        {
+            for window in self.windows.live() {
+                if window.scene_background.get().is_none() {
+                    window.scene_dirty.set(true);
                 }
-                true
-            } else {
-                false
             }
-        });
+        }
+        let colors = mask(
+            ColorRole::ALL,
+            |role| before.palette.color(role) != after.palette.color(role),
+            ColorRole::mask,
+        );
+        let paints = mask(
+            PaintRole::ALL,
+            |role| before.paints.0[role as usize] != after.paints.0[role as usize],
+            PaintRole::mask,
+        );
+        if colors | paints != 0 {
+            self.invalidate_readers(|node| {
+                let reads = node.reads.paint.borrow();
+                let stale = reads.colors.has(colors) || reads.paints.has(paints);
+                stale.then_some(Invalidation::Paint)
+            });
+        }
+        let metrics = mask(
+            MetricRole::ALL,
+            |role| before.metrics.metric(role) != after.metrics.metric(role),
+            MetricRole::mask,
+        );
+        let density = before.density != after.density;
+        let metrics = metrics | if density { DENSITY_MASK } else { 0 };
+        if metrics != 0 {
+            self.invalidate_moved(|reads| {
+                reads.affected(|layout| &layout.metrics, |paint| &paint.metrics, metrics)
+            });
+        }
     }
 }
 
@@ -203,7 +167,8 @@ impl State {
 /// unmount releases their theme dependencies. Color-only edits retain geometry and text.
 /// Metric edits refresh their layout or paint readers; measurement dependencies are
 /// recollected independently for limits, measure and arrange callbacks.
-/// Mutations compare fixed-size token arrays and visit subscribers on the UI thread.
+/// Mutations compare fixed-size token arrays and visit the mounted components on
+/// the UI thread.
 /// Each mode retains its own paint overrides across palette edits. Install a
 /// [`PaintGroup`] recipe once, then use [`Self::set_paint`] for individual
 /// state exceptions. Editing an inactive mode reaches only observers of
@@ -231,14 +196,46 @@ impl std::fmt::Debug for ThemeManager {
     }
 }
 impl ThemeManager {
+    fn read<R>(&self, read: impl FnOnce(&State) -> R) -> Result<R, RuntimeError> {
+        self.shared.readable()?;
+        Ok(read(&self.shared.theme.borrow()))
+    }
+    fn observe<T: PartialEq>(
+        &self,
+        observed: impl FnOnce(&SettingsSignals) -> &Observed<T>,
+        read: impl FnOnce(&State) -> T,
+    ) -> Result<ReadSignal<T>, RuntimeError> {
+        observed(&self.shared.settings_signals)
+            .read(&self.shared, || read(&self.shared.theme.borrow()))
+    }
+    /// Makes one change, which tells whether there was one, and refreshes what
+    /// it reached. The one way the theme, its mode and its density change.
+    fn change(&self, change: impl FnOnce(&mut State) -> bool) -> Result<bool, RuntimeError> {
+        self.shared.writable()?;
+        let mut state = self.shared.theme.borrow_mut();
+        let before = state.look();
+        if !change(&mut state) {
+            return Ok(false);
+        }
+        let after = state.look();
+        drop(state);
+        self.shared.look_changed(&before, &after);
+        let state = self.shared.theme.borrow();
+        let signals = &self.shared.settings_signals;
+        signals.palette.publish(|| after.palette);
+        signals.metrics.publish(|| after.metrics);
+        signals.density.publish(|| state.density);
+        signals.theme_mode.publish(|| state.mode);
+        signals.theme.publish(|| state.theme.clone());
+        Ok(true)
+    }
     /// Copies the installed theme without subscribing: both palettes, the surface
     /// recipes and every density's measurements.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown.
     pub fn theme(&self) -> Result<Theme, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self.shared.theme.borrow().theme.clone())
+        self.read(|state| state.theme.clone())
     }
     /// Replaces the whole theme in one step, keeping the selected mode and
     /// density. Returns whether anything stored changed; [`Theme::default`]
@@ -257,36 +254,20 @@ impl ThemeManager {
     /// `WriteDuringDelivery` when called from inside that phase; the installed theme
     /// is left unchanged.
     pub fn set_theme(&self, theme: Theme) -> Result<bool, RuntimeError> {
-        self.shared.writable()?;
-        let mut state = self.shared.theme.borrow_mut();
-        if state.theme == theme {
-            return Ok(false);
-        }
-        let (palette, metrics, paints) = (state.active(), state.active_metrics(), state.paints());
-        let mut recolored = false;
-        let before = std::mem::replace(&mut state.theme, theme.clone());
-        for mode in [ThemeMode::Dark, ThemeMode::Light] {
-            let (from, to) = (before.palette(mode), theme.palette(mode));
-            if from != to || before.overrides(mode) != theme.overrides(mode) {
-                state
-                    .mode_paints_mut(mode)
-                    .refresh(theme.overrides(mode), &from, &to);
-                recolored |= mode == state.mode;
+        self.change(|state| {
+            if state.theme == theme {
+                return false;
             }
-        }
-        if recolored {
-            self.notify(&mut state, palette, paints);
-        }
-        if state.active_metrics() != metrics {
-            state.notify_metrics(metrics, false);
-        }
-        let (palette, metrics) = (state.active(), state.active_metrics());
-        drop(state);
-        let signals = &self.shared.settings_signals;
-        signals.palette.publish(palette);
-        signals.metrics.publish(metrics);
-        signals.theme.publish(theme);
-        Ok(true)
+            for mode in [ThemeMode::Dark, ThemeMode::Light] {
+                state.paints.get_mut(mode).refresh(
+                    theme.overrides(mode),
+                    &state.theme.palette(mode),
+                    &theme.palette(mode),
+                );
+            }
+            state.theme = theme;
+            true
+        })
     }
     /// Installs what `change` makes of the installed theme, in one step as
     /// [`Self::set_theme`]. Returns whether anything stored changed.
@@ -330,28 +311,21 @@ impl ThemeManager {
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown.
     pub fn theme_binding(&self) -> Result<ReadSignal<Theme>, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self
-            .shared
-            .settings_signals
-            .theme
-            .read(&self.shared, || self.shared.theme.borrow().theme.clone()))
+        self.observe(|signals| &signals.theme, |state| state.theme.clone())
     }
     /// Current density, independent of dark/light.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown.
     pub fn density(&self) -> Result<Density, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self.shared.theme.borrow().density)
+        self.read(|state| state.density)
     }
     /// Copies one density's metrics without subscribing.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown.
     pub fn metrics(&self, density: Density) -> Result<ThemeMetrics, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self.shared.theme.borrow().theme.metrics(density))
+        self.read(|state| state.theme.metrics(density))
     }
     /// Selects a density, retaining each preset's overrides and the color mode.
     /// Changed layout readers remeasure; paint-only readers repaint. Hidden readers
@@ -363,19 +337,7 @@ impl ThemeManager {
     /// `WriteDuringDelivery` when called from inside that phase; the configuration is left
     /// unchanged.
     pub fn set_density(&self, density: Density) -> Result<bool, RuntimeError> {
-        self.shared.writable()?;
-        let mut state = self.shared.theme.borrow_mut();
-        if state.density == density {
-            return Ok(false);
-        }
-        let before = state.active_metrics();
-        state.density = density;
-        state.notify_metrics(before, true);
-        let metrics = state.active_metrics();
-        drop(state);
-        self.shared.settings_signals.density.publish(density);
-        self.shared.settings_signals.metrics.publish(metrics);
-        Ok(true)
+        self.change(|state| std::mem::replace(&mut state.density, density) != density)
     }
     /// Observes the selected density: a read-only signal that every change
     /// through [`Self::set_density`], including one made by
@@ -391,13 +353,7 @@ impl ThemeManager {
     /// # Errors
     /// Returns `Closed` after shutdown.
     pub fn density_binding(&self) -> Result<ReadSignal<Density>, RuntimeError> {
-        self.shared.readable()?;
-        let density = self.shared.theme.borrow().density;
-        Ok(self
-            .shared
-            .settings_signals
-            .density
-            .read(&self.shared, || density))
+        self.observe(|signals| &signals.density, |state| state.density)
     }
     /// Observes the complete metrics of the active density, including edits and
     /// density switches. Editors can derive numeric readouts from this signal.
@@ -407,12 +363,7 @@ impl ThemeManager {
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown.
     pub fn metrics_binding(&self) -> Result<ReadSignal<ThemeMetrics>, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self
-            .shared
-            .settings_signals
-            .metrics
-            .read(&self.shared, || self.shared.theme.borrow().active_metrics()))
+        self.observe(|signals| &signals.metrics, |state| state.metrics())
     }
     /// Replaces one density's validated metrics. Editing a density that is not
     /// selected reaches only observers of [`Self::theme_binding`].
@@ -437,16 +388,14 @@ impl ThemeManager {
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown.
     pub fn mode(&self) -> Result<ThemeMode, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self.shared.theme.borrow().mode)
+        self.read(|state| state.mode)
     }
     /// Copies a mode's palette without subscribing.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown.
     pub fn palette(&self, mode: ThemeMode) -> Result<Palette, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self.shared.theme.borrow().palette(mode))
+        self.read(|state| state.theme.palette(mode))
     }
     /// Switches mode, preserving both palettes and their overrides.
     /// Returns whether the mode changed, even if the palettes have equal colors.
@@ -457,20 +406,7 @@ impl ThemeManager {
     /// `WriteDuringDelivery` when called from inside that phase; failure leaves state
     /// intact.
     pub fn set_mode(&self, mode: ThemeMode) -> Result<bool, RuntimeError> {
-        self.shared.writable()?;
-        let mut state = self.shared.theme.borrow_mut();
-        if state.mode == mode {
-            return Ok(false);
-        }
-        let before = state.active();
-        let paints = state.paints();
-        state.mode = mode;
-        self.notify(&mut state, before, paints);
-        let palette = state.active();
-        drop(state);
-        self.shared.settings_signals.palette.publish(palette);
-        self.shared.settings_signals.theme_mode.publish(mode);
-        Ok(true)
+        self.change(|state| std::mem::replace(&mut state.mode, mode) != mode)
     }
     /// Observes the selected color mode as a read-only signal that every
     /// change through [`Self::set_mode`], including one made by
@@ -480,13 +416,7 @@ impl ThemeManager {
     /// # Errors
     /// Returns `Closed` after shutdown.
     pub fn mode_binding(&self) -> Result<ReadSignal<ThemeMode>, RuntimeError> {
-        self.shared.readable()?;
-        let mode = self.shared.theme.borrow().mode;
-        Ok(self
-            .shared
-            .settings_signals
-            .theme_mode
-            .read(&self.shared, || mode))
+        self.observe(|signals| &signals.theme_mode, |state| state.mode)
     }
     /// Observes the active palette after mode switches, seed changes and individual
     /// color overrides. Editors can derive color readouts or swatches from this
@@ -495,12 +425,7 @@ impl ThemeManager {
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after shutdown.
     pub fn palette_binding(&self) -> Result<ReadSignal<Palette>, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self
-            .shared
-            .settings_signals
-            .palette
-            .read(&self.shared, || self.shared.theme.borrow().active()))
+        self.observe(|signals| &signals.palette, |state| state.palette())
     }
     /// Replaces one mode's complete palette. Returns whether its stored value changed.
     /// To reset overrides, supply [`Palette::dark`] or [`Palette::light`].
@@ -539,14 +464,7 @@ impl ThemeManager {
         mode: ThemeMode,
         group: PaintGroup,
     ) -> Result<Option<ThemePaint>, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self
-            .shared
-            .theme
-            .borrow()
-            .theme
-            .group_paint_override(mode, group)
-            .cloned())
+        self.read(|state| state.theme.group_paint_override(mode, group).cloned())
     }
     /// Replaces the group recipe in one mode. Returns whether the stored override changed.
     ///
@@ -580,14 +498,7 @@ impl ThemeManager {
         mode: ThemeMode,
         role: PaintRole,
     ) -> Result<Option<ThemePaint>, RuntimeError> {
-        self.shared.readable()?;
-        Ok(self
-            .shared
-            .theme
-            .borrow()
-            .theme
-            .paint_override(mode, role)
-            .cloned())
+        self.read(|state| state.theme.paint_override(mode, role).cloned())
     }
     /// Replaces the role recipe in one mode. Returns whether the stored override changed.
     ///
@@ -619,18 +530,7 @@ impl ThemeManager {
     /// Installs the current theme with one change made by the library itself.
     fn edit(&self, change: impl FnOnce(Theme) -> Theme) -> Result<bool, RuntimeError> {
         self.shared.writable()?;
-        let theme = self.shared.theme.borrow().theme.clone();
-        self.set_theme(change(theme))
-    }
-    fn notify(&self, state: &mut State, before: Palette, paints: PaintTable) {
-        if before.color(ColorRole::Background) != state.active().color(ColorRole::Background) {
-            for window in self.shared.windows.live() {
-                if window.scene_background.get().is_none() {
-                    window.scene_dirty.set(true);
-                }
-            }
-        }
-        state.notify(before, paints);
+        self.set_theme(change(self.theme()?))
     }
 }
 impl Runtime {

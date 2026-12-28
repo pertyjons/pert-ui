@@ -278,7 +278,8 @@ fn lazy_discovery_stays_dormant_for_icons_overrides_and_cloned_sources() {
     let icon_layout = service
         .prepare_rich(
             &RichText::new().icon(Icon::Add),
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)).inline(16.0, 4.0),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default())
+                .inline(16.0, 4.0),
         )
         .unwrap();
     assert!(icon_layout.size().width() > 0.0);
@@ -292,7 +293,7 @@ fn lazy_discovery_stays_dormant_for_icons_overrides_and_cloned_sources() {
     let _ = service
         .prepare_rich(
             &RichText::new().span(TextSpan::new("Hello 123").font(explicit)),
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
     assert_eq!(log.factory_calls.load(Ordering::SeqCst), 0);
@@ -433,7 +434,7 @@ fn notdef_cluster_fallback_works_in_text_layout_and_paragraph_layout() {
     let para = service
         .paragraph(
             "A ★ B",
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
             ParagraphDirection::Auto,
         )
         .unwrap();
@@ -569,7 +570,7 @@ fn covered_blank_glyph_repairs_via_range_override_and_bitmap_color_is_rejected()
     let para = svc2
         .paragraph(
             "A★B",
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
             ParagraphDirection::Auto,
         )
         .unwrap();
@@ -577,7 +578,7 @@ fn covered_blank_glyph_repairs_via_range_override_and_bitmap_color_is_rejected()
     let para_only_star = svc2
         .paragraph(
             "★",
-            TextRequest::new(TextStyle::Body, 14.0, &Cell::new(0)),
+            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
             ParagraphDirection::Auto,
         )
         .unwrap();
@@ -811,24 +812,36 @@ fn multi_weight_fallback_family_preserves_regular_and_bold_in_both_orders() {
         let bold_fmt = TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD);
         let (reg_w, bold_w) = if bold_first {
             let bw = svc
-                .prepare_plain("★", TextRequest::new(bold_fmt, 14.0, &Cell::new(0)))
+                .prepare_plain(
+                    "★",
+                    TextRequest::new(bold_fmt, 14.0, &crate::runtime::Roles::default()),
+                )
                 .unwrap()
                 .size()
                 .width();
             let rw = svc
-                .prepare_plain("★", TextRequest::new(reg_fmt, 14.0, &Cell::new(0)))
+                .prepare_plain(
+                    "★",
+                    TextRequest::new(reg_fmt, 14.0, &crate::runtime::Roles::default()),
+                )
                 .unwrap()
                 .size()
                 .width();
             (rw, bw)
         } else {
             let rw = svc
-                .prepare_plain("★", TextRequest::new(reg_fmt, 14.0, &Cell::new(0)))
+                .prepare_plain(
+                    "★",
+                    TextRequest::new(reg_fmt, 14.0, &crate::runtime::Roles::default()),
+                )
                 .unwrap()
                 .size()
                 .width();
             let bw = svc
-                .prepare_plain("★", TextRequest::new(bold_fmt, 14.0, &Cell::new(0)))
+                .prepare_plain(
+                    "★",
+                    TextRequest::new(bold_fmt, 14.0, &crate::runtime::Roles::default()),
+                )
                 .unwrap()
                 .size()
                 .width();

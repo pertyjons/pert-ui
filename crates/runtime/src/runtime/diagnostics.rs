@@ -113,10 +113,7 @@ impl Runtime {
     /// is accepted in every build, but only builds with `debug_assertions` have
     /// validation data to draw.
     pub fn set_debug_overlay(&self, overlay: crate::DebugOverlay) {
-        if self.shared.overlay.replace(overlay) != overlay {
-            self.shared.damage_scenes();
-            self.shared.settings_signals.debug_overlay.publish(overlay);
-        }
+        self.shared.set_overlay(overlay);
     }
 
     /// The current development overlay setting.

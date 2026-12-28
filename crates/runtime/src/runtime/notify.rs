@@ -408,7 +408,7 @@ impl Runtime {
             if !node.mounted.get() {
                 return Ok(false);
             }
-            if Rc::ptr_eq(&window, &node.window()) && !self.notification_presentation_pending() {
+            if node.in_window(&window) && !self.notification_presentation_pending() {
                 return Ok(window.visible.get());
             }
         }

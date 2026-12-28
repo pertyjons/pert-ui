@@ -8,12 +8,14 @@
 //! read on every fill it is drawn on. The smallest accepted contrast between
 //! text and background leaves room for all of it, so nothing else can fail.
 
-use super::seed::{Class, Lch, Transform, built_in, class, luminance, solve};
+use super::seed::{
+    Class, Lch, Transform, built_in, class, every_role, luminance, or_built_in, solve,
+};
 use crate::{
     Color, OpaqueColor,
     theme::{
         metrics::ThemeMode,
-        palette::{COLOR_ROLE_COUNT, COLOR_ROLES, COLOR_SOURCES, ColorRole, Source},
+        palette::{COLOR_ROLE_COUNT, ColorRole},
     },
 };
 
@@ -129,13 +131,15 @@ impl Solver {
         };
         self.nearer(level, self.away(text, 1.0 / least))
     }
-    /// The built-in distance from `Surface`, moved out to `least` against the
-    /// furthest of `fills`.
-    fn ink(&self, role: ColorRole, least: f64, fills: &[ColorRole]) -> f64 {
-        let own = self.away(self.surface, self.step(role));
-        fills.iter().fold(own, |ink, fill| {
-            self.further(ink, self.away(self.fill(*fill), least))
+    /// `level`, moved out to `least` against the furthest of `fills`.
+    fn clear(&self, level: f64, least: f64, fills: &[ColorRole]) -> f64 {
+        fills.iter().fold(level, |level, fill| {
+            self.further(level, self.away(self.fill(*fill), least))
         })
+    }
+    /// The built-in distance from `Surface`, moved [clear](Self::clear) of `fills`.
+    fn ink(&self, role: ColorRole, least: f64, fills: &[ColorRole]) -> f64 {
+        self.clear(self.away(self.surface, self.step(role)), least, fills)
     }
     /// The accent's level, or the nearest one that stands out on `Surface`.
     fn primary(&self) -> f64 {
@@ -146,21 +150,19 @@ impl Solver {
     }
     fn focus_ring(&self) -> f64 {
         use ColorRole::*;
-        let ring = self.ink(FocusRing, SUPPORT, &[Background, Surface, SurfaceContainer]);
         // `FocusRingContrast` lies beside the ring.
-        let ring = self.further(ring, self.away(self.ring_contrast(), BANDS));
+        let least = self.clear(
+            self.away(self.ring_contrast(), BANDS),
+            SUPPORT,
+            &[Background, Surface, SurfaceContainer],
+        );
+        let ring = self.further(self.away(self.surface, self.step(FocusRing)), least);
         let primary = self.primary();
         if contrast(ring, primary) >= APART {
             return ring;
         }
         // Past the accent, or between it and the least a ring needs, whichever
         // sets the two further apart: at least 1.5 for any accepted base.
-        let least = [Background, Surface, SurfaceContainer]
-            .into_iter()
-            .map(|fill| self.away(self.fill(fill), SUPPORT))
-            .fold(self.away(self.ring_contrast(), BANDS), |a, b| {
-                self.further(a, b)
-            });
         let past = self.away(primary, APART).clamp(BLACK, WHITE);
         let before = self.further(self.away(primary, 1.0 / APART), least);
         if contrast(past, primary) >= contrast(before, primary) {
@@ -187,10 +189,7 @@ impl Solver {
             Primary => self.primary(),
             FocusRing => self.focus_ring(),
             FocusRingContrast => self.ring_contrast(),
-            Muted => self.further(
-                self.ink(role, TEXT, &ROWS),
-                self.away(self.fill(SecondaryContainer), TEXT),
-            ),
+            Muted => self.clear(self.ink(role, TEXT, &ROWS), TEXT, &[SecondaryContainer]),
             Highlight | Error | Warning | Info | Success => self.ink(role, TEXT, &ROWS),
             // Between the surfaces it must read on and the text it stands in.
             Link => {
@@ -210,9 +209,9 @@ impl Solver {
     }
     fn color(&self, role: ColorRole) -> Option<Color> {
         use ColorRole::*;
-        let at = |source: Lch, most: f64| {
+        let at = |source: Lch| {
             let target = (self.target(role) - BLACK).clamp(0.0, 1.0);
-            let [red, green, blue] = solve(target, source.chroma.min(most), source.hue)?;
+            let [red, green, blue] = solve(target, source.chroma, source.hue)?;
             Color::from_linear(red as f32, green as f32, blue as f32, 1.0).ok()
         };
         let own = built_in(role, self.mode);
@@ -220,7 +219,7 @@ impl Solver {
             Background => Some(self.background),
             OnSurface => Some(self.text),
             Primary if self.keep_accent => Some(self.accent),
-            Primary => at(Lch::of(self.accent), f64::INFINITY),
+            Primary => at(Lch::of(self.accent)),
             // The bar lies over any content, so it takes the text's color.
             ScrollbarThumb | ScrollbarThumbHover => self.text.with_alpha(own.alpha()).ok(),
             Scrim | Shadow => Some(own),
@@ -230,17 +229,13 @@ impl Solver {
             OnWarning => self.on(Warning),
             OnInfo => self.on(Info),
             OnSuccess => self.on(Success),
+            FocusRingContrast => at(self.neutral),
+            // Inks and lines are only slightly tinted.
+            Muted | Outline | Divider => at(self.neutral.capped(0.03)),
             _ => match class(role) {
-                Class::Accent | Class::Secondary => {
-                    at(self.transform.apply(Lch::of(own)), f64::INFINITY)
-                }
-                // Inks and lines are only slightly tinted.
-                Class::Neutral if matches!(role, Muted | Outline | Divider) => {
-                    at(self.neutral, 0.03)
-                }
-                Class::Neutral => at(self.neutral, f64::INFINITY),
-                Class::Fixed if role == FocusRingContrast => at(self.neutral, f64::INFINITY),
-                Class::Fixed | Class::Follower => at(Lch::of(own), f64::INFINITY),
+                Class::Accent | Class::Secondary => at(self.transform.apply(Lch::of(own))),
+                Class::Neutral => at(self.neutral),
+                Class::Fixed => at(Lch::of(own)),
             },
         }
     }
@@ -279,9 +274,7 @@ pub(crate) fn generate(
     let colors = try_generate(mode, background, text, accent);
     // A gray is accepted at any luminance, so no role lacks a color; the tests
     // hold this for bases down to the limit.
-    Some(std::array::from_fn(|index| {
-        colors[index].unwrap_or_else(|| built_in(COLOR_ROLES[index], mode))
-    }))
+    Some(or_built_in(mode, colors))
 }
 
 fn try_generate(
@@ -322,12 +315,7 @@ fn try_generate(
             .and_then(|surface| OpaqueColor::try_from(surface).ok())
             .zip(OpaqueColor::try_from(accent).ok())
             .is_some_and(|(surface, accent)| accent.contrast_ratio(surface) >= 3.0);
-    std::array::from_fn(|index| {
-        solver.color(match COLOR_SOURCES[index] {
-            Source::Own { .. } => COLOR_ROLES[index],
-            Source::Follows(source) => source,
-        })
-    })
+    every_role(|role| solver.color(role))
 }
 
 #[cfg(test)]

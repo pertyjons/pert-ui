@@ -1,16 +1,19 @@
 //! What a component measures and arranges with.
 
 use super::constraints::{Constraints, LayoutError, SizeLimits};
-use crate::{Rect, Runtime, RuntimeError, Size};
+use crate::{
+    Rect, Runtime, RuntimeError, Size, TextFormat,
+    runtime::{LayoutReads, Node},
+    text::TextRequest,
+};
 
 /// Measures a custom container's visible children without exposing runtime internals.
 ///
 /// Calls are UI-local, read-only and cached by child identity/constraints. Binding
 /// reads belong in `Component::update`. Hidden children are absent from this list.
 pub struct MeasureContext<'a> {
-    pub(crate) node: &'a std::rc::Rc<crate::runtime::Node>,
-    pub(crate) reads: &'a std::cell::Cell<u64>,
-    pub(crate) font_reads: &'a std::cell::Cell<u64>,
+    pub(crate) node: &'a std::rc::Rc<Node>,
+    pub(crate) reads: &'a LayoutReads,
     pub(crate) runtime: &'a Runtime,
     pub(crate) children: &'a [u64],
 }
@@ -24,6 +27,15 @@ impl std::fmt::Debug for MeasureContext<'_> {
     }
 }
 impl MeasureContext<'_> {
+    fn child(&self, index: usize) -> Result<u64, LayoutError> {
+        let child = self.children.get(index);
+        child.copied().ok_or(LayoutError::InvalidChild)
+    }
+    /// Text of the theme's size for `format`, which subscribes to what it reads.
+    fn request(&self, format: impl Into<TextFormat>) -> TextRequest<'_> {
+        let format = format.into();
+        TextRequest::new(format, self.metric(format.metric()), &self.reads.fonts)
+    }
     /// Current logical window bounds for anchored surface sizing.
     ///
     /// Reading it makes this component's retained measurement and arrangement
@@ -33,7 +45,7 @@ impl MeasureContext<'_> {
     /// constraints unchanged.
     #[must_use]
     pub fn viewport(&self) -> crate::Viewport {
-        self.node.viewport_layout.set(true);
+        self.node.reads.layout_viewport.set(true);
         self.runtime.viewport()
     }
 
@@ -59,9 +71,8 @@ impl MeasureContext<'_> {
     /// this layout callback even when the presets have identical metrics.
     #[must_use]
     pub fn density(&self) -> crate::Density {
-        self.reads
-            .set(self.reads.get() | crate::theme::metrics::DENSITY_MASK);
-        self.runtime.layout_density(self.node)
+        self.reads.metrics.add(crate::theme::metrics::DENSITY_MASK);
+        self.runtime.density()
     }
 
     /// Resolves a theme measurement and subscribes this component's current layout
@@ -70,8 +81,8 @@ impl MeasureContext<'_> {
     /// size reads made by `text`. Custom widgets use the same path as built-ins.
     #[must_use]
     pub fn metric(&self, role: crate::MetricRole) -> f32 {
-        self.reads.set(self.reads.get() | role.mask());
-        self.runtime.metric(self.node, role)
+        self.reads.metrics.add(role.mask());
+        self.runtime.metric(role)
     }
 
     /// Returns the font family `style` currently resolves to and subscribes
@@ -136,8 +147,7 @@ impl MeasureContext<'_> {
     /// role, and `BorrowConflict` when called while text is being prepared.
     pub fn font(&self, style: crate::TextStyle) -> Result<crate::FontFamilyId, RuntimeError> {
         let role = style.font_role();
-        self.runtime.track_fonts(self.node);
-        self.font_reads.set(self.font_reads.get() | role.mask());
+        self.reads.fonts.add(role.mask());
         self.runtime.default_font_family_id(role)
     }
 
@@ -174,14 +184,8 @@ impl MeasureContext<'_> {
         width: Option<f32>,
         format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, RuntimeError> {
-        let format = format.into();
-        self.runtime.track_fonts(self.node);
-        self.runtime.prepare_text(
-            self.node,
-            text,
-            crate::text::TextRequest::new(format, self.metric(format.metric()), self.font_reads)
-                .width(width),
-        )
+        let request = self.request(format).width(width);
+        self.runtime.prepare_text(self.node, text, request)
     }
     /// Shapes one LF-free paragraph, tracking font and metric dependencies.
     /// Give a wrapping width in logical pixels or `None` for one line.
@@ -205,15 +209,9 @@ impl MeasureContext<'_> {
         format: impl Into<crate::TextFormat>,
         direction: crate::ParagraphDirection,
     ) -> Result<crate::ParagraphLayout, RuntimeError> {
-        let format = format.into();
-        self.runtime.track_fonts(self.node);
-        self.runtime.prepare_paragraph(
-            self.node,
-            text,
-            crate::text::TextRequest::new(format, self.metric(format.metric()), self.font_reads)
-                .width(width),
-            direction,
-        )
+        let request = self.request(format).width(width);
+        self.runtime
+            .prepare_paragraph(self.node, text, request, direction)
     }
     /// Prepares plain text to fit `width` logical pixels as `overflow` asks:
     /// wrapped at the width, or kept on one line with an ellipsis replacing the
@@ -283,15 +281,8 @@ impl MeasureContext<'_> {
         format: impl Into<crate::TextFormat>,
         overflow: crate::TextOverflow,
     ) -> Result<crate::FittedText, RuntimeError> {
-        let format = format.into();
-        self.runtime.track_fonts(self.node);
-        self.runtime.prepare_fitted_text(
-            self.node,
-            text,
-            crate::text::TextRequest::new(format, self.metric(format.metric()), self.font_reads),
-            width,
-            overflow,
-        )
+        self.runtime
+            .prepare_fitted_text(self.node, text, self.request(format), width, overflow)
     }
     /// Prepares one rich Unicode paragraph with shared baseline and wrapping.
     /// Tracks font/icon roles and theme sizes for this layout callback. Exact fonts
@@ -316,18 +307,10 @@ impl MeasureContext<'_> {
         width: Option<f32>,
         format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, RuntimeError> {
-        let format = format.into();
-        self.runtime.track_fonts(self.node);
-        let size = self.metric(format.metric());
         let (icon_size, gap, sizes) = text.metrics(|role| self.metric(role));
-        self.runtime.prepare_rich_text(
-            self.node,
-            text,
-            crate::text::TextRequest::new(format, size, self.font_reads)
-                .width(width)
-                .inline(icon_size, gap)
-                .span_sizes(&sizes),
-        )
+        let request = self.request(format).width(width);
+        let request = request.inline(icon_size, gap).span_sizes(&sizes);
+        self.runtime.prepare_rich_text(self.node, text, request)
     }
     /// Stable sibling key at a visible child index; hidden children are absent.
     ///
@@ -335,8 +318,7 @@ impl MeasureContext<'_> {
     /// Returns [`RuntimeError::Layout`] with [`LayoutError::InvalidChild`] for an index
     /// outside the visible children.
     pub fn key(&self, index: usize) -> Result<&str, RuntimeError> {
-        let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
-        Ok(self.runtime.child_key(serial))
+        Ok(self.runtime.child_key(self.child(index)?))
     }
     /// Reads the child's preferred parent-local origin for free positioning.
     /// Flow containers may ignore this preference.
@@ -345,8 +327,7 @@ impl MeasureContext<'_> {
     /// Returns [`RuntimeError::Layout`] with [`LayoutError::InvalidChild`] for an index
     /// outside the visible children.
     pub fn position(&self, index: usize) -> Result<crate::Point, RuntimeError> {
-        let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
-        Ok(self.runtime.child_position(serial))
+        Ok(self.runtime.child_position(self.child(index)?))
     }
     /// Reads whether a visible child opts into the row's resolved content height.
     ///
@@ -358,8 +339,7 @@ impl MeasureContext<'_> {
     /// Returns [`RuntimeError::Layout`] with [`LayoutError::InvalidChild`] for an
     /// index outside the visible children.
     pub fn fills_row_height(&self, index: usize) -> Result<bool, RuntimeError> {
-        let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
-        Ok(self.runtime.child_fills_row_height(serial))
+        Ok(self.runtime.child_fills_row_height(self.child(index)?))
     }
     /// Whether a visible child has anything to show: its
     /// [`Component::presence`](crate::Component::presence), asked with that of
@@ -388,8 +368,7 @@ impl MeasureContext<'_> {
     /// Returns [`RuntimeError::Layout`] with [`LayoutError::InvalidChild`] for an
     /// index outside the visible children.
     pub fn presence(&self, index: usize) -> Result<crate::Presence, RuntimeError> {
-        let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
-        Ok(self.runtime.child_presence(serial))
+        Ok(self.runtime.child_presence(self.child(index)?))
     }
     /// A child's growth weight from [`Element::with_grow`](crate::Element::with_grow): its share of spare
     /// main-axis space in a container that distributes it, `0` for none. A
@@ -399,8 +378,7 @@ impl MeasureContext<'_> {
     /// Returns [`RuntimeError::Layout`] with [`LayoutError::InvalidChild`] for an
     /// index outside the visible children.
     pub fn grow(&self, index: usize) -> Result<u16, RuntimeError> {
-        let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
-        Ok(self.runtime.child_grow(serial))
+        Ok(self.runtime.child_grow(self.child(index)?))
     }
     /// A child's column span from [`Element::with_column_span`](crate::Element::with_column_span), one by
     /// default. A custom container that places children in shared columns
@@ -411,8 +389,7 @@ impl MeasureContext<'_> {
     /// Returns [`RuntimeError::Layout`] with [`LayoutError::InvalidChild`] for an
     /// index outside the visible children.
     pub fn column_span(&self, index: usize) -> Result<std::num::NonZeroU16, RuntimeError> {
-        let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
-        Ok(self.runtime.child_column_span(serial))
+        Ok(self.runtime.child_column_span(self.child(index)?))
     }
     /// Reads a child's hard size limits.
     ///
@@ -421,8 +398,7 @@ impl MeasureContext<'_> {
     /// outside the visible children, and forwards the errors of the child's
     /// [`Component::measure_limits`](crate::Component::measure_limits).
     pub fn limits(&self, index: usize) -> Result<SizeLimits, RuntimeError> {
-        let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
-        self.runtime.child_limits(serial)
+        self.runtime.child_limits(self.child(index)?)
     }
     /// Number of visible children, in presentation order.
     #[must_use]
@@ -443,8 +419,7 @@ impl MeasureContext<'_> {
     /// outside the visible children, and forwards the errors of the child's
     /// [`Component::measure_limits`](crate::Component::measure_limits) and [`Component::measure`](crate::Component::measure).
     pub fn measure(&self, index: usize, available: Constraints) -> Result<Size, RuntimeError> {
-        let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
-        self.runtime.measure_node(serial, available)
+        self.runtime.measure_node(self.child(index)?, available)
     }
 }
 
@@ -577,9 +552,7 @@ impl ArrangeContext<'_> {
     /// forwards the errors of this component's [`Component::measure_limits`](crate::Component::measure_limits)
     /// and of [`MeasureContext::measure`].
     pub fn refresh_forwarded(&self, index: usize) -> Result<(), RuntimeError> {
-        if index >= self.len() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        self.measure.child(index)?;
         #[cfg(debug_assertions)]
         if let Some(constraints) = self
             .measure
@@ -680,9 +653,7 @@ impl ArrangeContext<'_> {
         clip: Rect,
         axis: crate::Orientation,
     ) -> Result<(), RuntimeError> {
-        if index >= self.len() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        self.measure.child(index)?;
         let (constraints, extent) = match axis {
             crate::Orientation::Vertical => {
                 (Constraints::new(Some(slot.width()), None)?, slot.height())

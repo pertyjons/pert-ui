@@ -253,7 +253,7 @@ impl Runtime {
                     request
                         .source
                         .upgrade()
-                        .is_none_or(|node| Rc::ptr_eq(&node.window(), &self.window.shared))
+                        .is_none_or(|node| node.in_window(&self.window.shared))
                 })
     }
 
@@ -326,7 +326,7 @@ impl Runtime {
         };
         // The preview mounts into the source's window, so adoption waits for it.
         if let Some(node) = request.source.upgrade()
-            && !Rc::ptr_eq(&node.window(), &self.window.shared)
+            && !node.in_window(&self.window.shared)
         {
             *self.shared.drag_request.borrow_mut() = Some(request);
             return Ok(());

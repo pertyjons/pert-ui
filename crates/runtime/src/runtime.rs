@@ -24,6 +24,7 @@ pub(crate) mod notify;
 mod overlay;
 pub(crate) mod pointer;
 pub(crate) mod presentation;
+mod reads;
 pub(crate) mod reveal;
 pub(crate) mod settings;
 mod shared;
@@ -50,8 +51,10 @@ use flush::FlushState;
 use node::Entry;
 pub(crate) use node::{ContextLoss, Node};
 pub use node::{WeakWidgetId, WidgetId};
+pub(crate) use reads::{LayoutReads, PaintReads, Roles};
 use shared::Phase;
 pub(crate) use shared::Shared;
+pub(crate) use theme::Look;
 pub(crate) use weak_list::WeakList;
 
 /// Fallback interval when a window has no supplied display rate, shared by
@@ -277,15 +280,11 @@ impl Runtime {
     pub fn now(&self) -> Duration {
         self.shared.now.get()
     }
-    pub(crate) fn layout_density(&self, node: &Rc<Node>) -> crate::Density {
-        let mut theme = self.shared.theme.borrow_mut();
-        theme.track_metrics(node);
-        theme.density
+    pub(crate) fn density(&self) -> crate::Density {
+        self.shared.theme.borrow().density()
     }
-    pub(crate) fn metric(&self, node: &Rc<Node>, role: crate::MetricRole) -> f32 {
-        let mut theme = self.shared.theme.borrow_mut();
-        theme.track_metrics(node);
-        theme.active_metrics().metric(role)
+    pub(crate) fn metric(&self, role: crate::MetricRole) -> f32 {
+        self.shared.theme.borrow().metrics().metric(role)
     }
     /// Prepares plain text at `node`'s raster scale, replacing the request's.
     pub(crate) fn prepare_text(
@@ -862,7 +861,7 @@ impl Runtime {
         self.window.shared.stack_hover_pending.set(false);
         self.shared.source_wake_carry.set(false);
         self.shared.closed.set(true);
-        self.shared.font_subscribers.borrow_mut().0.clear();
+        self.shared.nodes.borrow_mut().clear();
         self.text.clear();
         let clipboard = self.shared.clipboard.borrow_mut().take();
         drop(clipboard);

@@ -262,7 +262,7 @@ impl Runtime {
             && !self.keyboard.modifiers().alt
             && !self.keyboard.modifiers().super_key
             && self.entries.values().any(|entry| {
-                Rc::ptr_eq(&entry.node.window(), &self.window.shared)
+                entry.node.in_window(&self.window.shared)
                     && entry.node.visible.get()
                     && entry.component.focusable()
             })

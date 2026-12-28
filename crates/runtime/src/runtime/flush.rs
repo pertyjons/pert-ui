@@ -569,10 +569,7 @@ impl Runtime {
         let Some(entry) = self.entries.get_mut(&serial) else {
             return Ok(false);
         };
-        entry.node.hover_reader.set(false);
-        entry.node.focus_update_reader.set(false);
-        entry.node.motion_reader.set(false);
-        entry.node.viewport_update.set(false);
+        entry.node.reads.update.clear();
         let guard = EvaluationGuard::new(entry.node.clone(), kind);
         let result = {
             let _timing = self.shared.profiler.span(

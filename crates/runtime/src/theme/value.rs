@@ -3,7 +3,7 @@
 use crate::{
     Color, ColorRole, Density, GeometryError, Length, MetricRole, PaintGroup, PaintRole, Palette,
     ThemeMetrics, ThemeMode, ThemePaint, ThemeSource,
-    theme::metrics::{BUILT_IN_METRICS, DENSITIES, PerDensity},
+    theme::metrics::{BUILT_IN_METRICS, DENSITIES, PerDensity, PerMode},
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -87,19 +87,21 @@ impl Overrides {
 #[derive(Clone, Debug, PartialEq)]
 #[must_use]
 pub struct Theme {
-    dark: Palette,
-    light: Palette,
-    dark_paints: Overrides,
-    light_paints: Overrides,
+    palettes: PerMode<Palette>,
+    paints: PerMode<Overrides>,
     metrics: PerDensity<ThemeMetrics>,
 }
 impl Default for Theme {
     fn default() -> Self {
         Self {
-            dark: Palette::dark(),
-            light: Palette::light(),
-            dark_paints: Overrides::default(),
-            light_paints: Overrides::default(),
+            palettes: PerMode {
+                dark: Palette::dark(),
+                light: Palette::light(),
+            },
+            paints: PerMode {
+                dark: Overrides::default(),
+                light: Overrides::default(),
+            },
             metrics: BUILT_IN_METRICS,
         }
     }
@@ -107,18 +109,12 @@ impl Default for Theme {
 impl Theme {
     /// Copies one mode's palette.
     pub const fn palette(&self, mode: ThemeMode) -> Palette {
-        match mode {
-            ThemeMode::Dark => self.dark,
-            ThemeMode::Light => self.light,
-        }
+        *self.palettes.get(mode)
     }
     /// Replaces one mode's palette. The mode's surface recipes stay and take
     /// their colors from the new palette.
     pub const fn with_palette(mut self, mode: ThemeMode, palette: Palette) -> Self {
-        match mode {
-            ThemeMode::Dark => self.dark = palette,
-            ThemeMode::Light => self.light = palette,
-        }
+        *self.palettes.get_mut(mode) = palette;
         self
     }
     /// Overrides one color in one mode, as [`Palette::with_color`] does.
@@ -204,7 +200,7 @@ impl Theme {
     /// Removes every group and role recipe of one mode, so all its surfaces are
     /// flat. The palette stays.
     pub fn with_default_paints(mut self, mode: ThemeMode) -> Self {
-        *self.overrides_mut(mode) = Overrides::default();
+        *self.paints.get_mut(mode) = Overrides::default();
         self
     }
     pub(crate) fn with_override(
@@ -213,19 +209,10 @@ impl Theme {
         target: PaintTarget,
         paint: Option<ThemePaint>,
     ) -> Self {
-        self.overrides_mut(mode).set(target, paint);
+        self.paints.get_mut(mode).set(target, paint);
         self
     }
     pub(crate) const fn overrides(&self, mode: ThemeMode) -> &Overrides {
-        match mode {
-            ThemeMode::Dark => &self.dark_paints,
-            ThemeMode::Light => &self.light_paints,
-        }
-    }
-    const fn overrides_mut(&mut self, mode: ThemeMode) -> &mut Overrides {
-        match mode {
-            ThemeMode::Dark => &mut self.dark_paints,
-            ThemeMode::Light => &mut self.light_paints,
-        }
+        self.paints.get(mode)
     }
 }

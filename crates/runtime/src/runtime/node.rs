@@ -4,7 +4,9 @@ use super::{
     component::{Component, Invalidation},
     context::EventContext,
     error::RuntimeError,
-    measurements, native_windows, settings,
+    measurements, native_windows,
+    reads::Reads,
+    settings,
     shared::Shared,
     weak_list::WeakList,
 };
@@ -132,23 +134,7 @@ pub(crate) struct Node {
     pub(super) detached: Cell<bool>,
     /// Whether the view may move into its own native window, read when asked.
     pub(super) detachable: RefCell<crate::Permission>,
-    pub(crate) font_layout: [Cell<u64>; 3],
-    pub(crate) font_paint: Cell<u64>,
-    pub(crate) metric_layout: [Cell<u64>; 3],
-    pub(crate) metric_paint: Cell<u64>,
-    pub(super) focus_reader: Cell<bool>,
-    /// Whether the component's last update read the motion preference.
-    pub(super) motion_reader: Cell<bool>,
-    /// Whether this node is already in the motion-preference subscriber list.
-    pub(super) motion_listed: Cell<bool>,
-    /// Whether a retained measurement or arrangement read the window extent,
-    /// through `MeasureContext::viewport`; cleared with those results.
-    pub(crate) viewport_layout: Cell<bool>,
-    /// Whether the component's last update read the window extent.
-    pub(super) viewport_update: Cell<bool>,
-    /// Whether the component's retained drawing read the window extent.
-    pub(super) viewport_paint: Cell<bool>,
-    pub(super) focus_update_reader: Cell<bool>,
+    pub(crate) reads: Reads,
     /// Whether the component has requested its own children through
     /// `UpdateContext::request_children`, after which it owns them and a new
     /// description of it leaves them in place.
@@ -158,7 +144,6 @@ pub(crate) struct Node {
     /// False until this component's latest requested children are applied.
     pub(super) children_current: Cell<bool>,
     pub(super) hover_within: Cell<bool>,
-    pub(super) hover_reader: Cell<bool>,
     pub(super) input_cancelled: Cell<bool>,
     pub(super) serial: u64,
     pub(crate) shared: Rc<Shared>,
@@ -328,6 +313,9 @@ impl Node {
     pub(super) fn window(&self) -> Rc<native_windows::WindowShared> {
         self.window.borrow().clone()
     }
+    pub(super) fn in_window(&self, window: &Rc<native_windows::WindowShared>) -> bool {
+        Rc::ptr_eq(&self.window.borrow(), window)
+    }
     /// Lifetime owner, which presentation movement does not change.
     pub(crate) fn logical_parent(&self) -> Option<Rc<Node>> {
         self.parent.borrow().as_ref().and_then(Weak::upgrade)
@@ -339,7 +327,7 @@ impl Node {
     pub(super) fn invalidate_focus_path(self: &Rc<Self>) {
         let mut current = Some(self.clone());
         while let Some(node) = current {
-            if node.focus_reader.get() || node.focus_update_reader.get() {
+            if node.reads.update.focus.get() || node.reads.paint.borrow().focus.get() {
                 node.invalidate(Invalidation::Paint);
             }
             current = node.presentation_parent();
@@ -375,14 +363,10 @@ impl Node {
     pub(super) fn invalidate_layout(&self) {
         self.layout_dirty.set(true);
         self.measured.set(measurements::Measurements::default());
-        // Every measurement's dependencies stay until here, also those of an
-        // evicted entry an ancestor's retained result may have been computed
-        // from.
-        self.metric_layout[1].set(0);
-        self.font_layout[1].set(0);
+        self.reads.measure.clear();
         // Limits, measurements and arrangement all run again before they are
         // retained, and record a new read of the window extent if they make one.
-        self.viewport_layout.set(false);
+        self.reads.layout_viewport.set(false);
         self.limits.set(None);
         self.presence.set(None);
         if self.visible.get() {
@@ -465,7 +449,6 @@ pub(super) type PreviousLabel = (u64, Option<String>, Option<crate::RichText>);
 pub(super) struct Entry {
     pub(super) key: String,
     pub(super) addressing: crate::layout::Addressing,
-    pub(super) collision_slot: bool,
     pub(super) exposed_part: Option<String>,
     pub(super) label: Option<String>,
     pub(super) rich_label: Option<crate::RichText>,

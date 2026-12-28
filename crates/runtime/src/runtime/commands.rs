@@ -948,9 +948,7 @@ impl Runtime {
             .and_then(Weak::upgrade)
             .map(WidgetId)
             .filter(|id| {
-                id.0.mounted.get()
-                    && id.0.visible.get()
-                    && Rc::ptr_eq(&id.0.window(), &self.window.shared)
+                id.0.mounted.get() && id.0.visible.get() && id.0.in_window(&self.window.shared)
             });
         CommandContext {
             window: self.current_window(),
@@ -1300,7 +1298,7 @@ impl Runtime {
             {
                 policy.allows_target = false;
             }
-            if !entry.node.visible.get() || !Rc::ptr_eq(&entry.node.window(), &context.window.0) {
+            if !entry.node.visible.get() || !entry.node.in_window(&context.window.0) {
                 continue;
             }
             policy.local_modal = true;
@@ -1678,7 +1676,7 @@ impl Runtime {
             ordinary = self.window.unfocused_keys.iter().copied().find(|serial| {
                 self.entries.get(serial).is_some_and(|entry| {
                     entry.node.visible.get()
-                        && Rc::ptr_eq(&entry.node.window(), &self.window.shared)
+                        && entry.node.in_window(&self.window.shared)
                         && entry.component.receives_unfocused_keys()
                         && self.modal_navigation_allows(*serial)
                 })
@@ -1885,9 +1883,7 @@ impl EventContext {
             .borrow()
             .as_ref()
             .and_then(Weak::upgrade)
-            .filter(|node| {
-                node.mounted.get() && node.visible.get() && Rc::ptr_eq(&node.window(), &window)
-            })
+            .filter(|node| node.mounted.get() && node.visible.get() && node.in_window(&window))
             .map(WidgetId);
         let focused = window
             .focus_node

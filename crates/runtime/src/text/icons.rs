@@ -1,184 +1,128 @@
 //! Semantic icons with an overridable exact-font glyph mapping.
 use super::fonts::IconGlyph;
 
-/// A library icon role. Defaults use bundled Material Icons Outlined.
-/// Override roles through [`crate::IconManager`]; controls and custom components
-/// resolve the same mapping. Roles express appearance, not application actions.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-#[non_exhaustive]
-pub enum Icon {
-    /// Close or dismiss.
-    Close,
-    /// Settings.
-    Settings,
-    /// Expand downward.
-    ChevronDown,
-    /// Collapse upward.
-    ChevronUp,
-    /// Navigate left.
-    ChevronLeft,
-    /// Navigate right or open a submenu.
-    ChevronRight,
-    /// Check mark.
-    Check,
-    /// Save.
-    Save,
-    /// Add.
-    Add,
-    /// Remove.
-    Remove,
-    /// More actions horizontally.
-    MoreHorizontal,
-    /// More actions vertically.
-    MoreVertical,
-    /// Download.
-    Download,
-    /// Link.
-    Link,
-    /// Information.
-    Info,
-    /// Warning.
-    Warning,
-    /// Error.
-    Error,
-    /// Power.
-    Power,
-    /// Search.
-    Search,
-    /// Match letter case in search (Material text fields).
-    MatchCase,
-    /// Match whole words in search (Material ABC).
-    WholeWord,
-    /// Refresh.
-    Refresh,
-    /// Delete.
-    Delete,
-    /// Checked checkbox.
-    CheckboxChecked,
-    /// Unchecked checkbox.
-    CheckboxUnchecked,
-    /// Selected radio option.
-    RadioChecked,
-    /// Unselected radio option.
-    RadioUnchecked,
-    /// Jump to the first item.
-    First,
-    /// Step to the preceding item.
-    Previous,
-    /// Step to the following item.
-    Next,
-    /// Jump to the last item.
-    Last,
-    /// Start or resume.
-    PlayArrow,
-    /// Pause, keeping the position to resume from.
-    Pause,
-    /// Stop.
-    Stop,
-    /// A filled circle, for example an armed or recording state.
-    Record,
-    /// Repeat or loop.
-    Repeat,
-    /// Undo.
-    Undo,
-    /// Redo.
-    Redo,
-    /// Edit.
-    Edit,
-    /// Adjust settings or levels.
-    Tune,
-    /// A timer or clock.
-    Timer,
-    /// A microphone.
-    Microphone,
-    /// Audible volume.
-    VolumeOn,
-    /// Muted volume.
-    VolumeOff,
-    /// Open the same content in a separate window.
-    OpenInNew,
-    /// A folder or directory.
-    Folder,
-    /// A file or document.
-    File,
-    /// Shown content, such as a revealed password.
-    Visibility,
-    /// Hidden content, such as a concealed password.
-    VisibilityOff,
-    /// Go back to the previous place, as a browser's back arrow.
-    Back,
-    /// Go forward to the next place, as a browser's forward arrow.
-    Forward,
-    /// A list of places visited before.
-    History,
-    /// Copy to the clipboard: two overlapping sheets.
-    Copy,
-    /// Cut to the clipboard: scissors.
-    Cut,
-    /// Paste from the clipboard: a clipboard.
-    Paste,
-    /// A duplicate of an item: a sheet with a plus on another sheet.
-    Duplicate,
-}
-crate::tables::variant_list! {
-    const ICONS: Icon = [
-        Close,
-        Settings,
-        ChevronDown,
-        ChevronUp,
-        ChevronLeft,
-        ChevronRight,
-        Check,
-        Save,
-        Add,
-        Remove,
-        MoreHorizontal,
-        MoreVertical,
-        Download,
-        Link,
-        Info,
-        Warning,
-        Error,
-        Power,
-        Search,
-        MatchCase,
-        WholeWord,
-        Refresh,
-        Delete,
-        CheckboxChecked,
-        CheckboxUnchecked,
-        RadioChecked,
-        RadioUnchecked,
-        First,
-        Previous,
-        Next,
-        Last,
-        PlayArrow,
-        Pause,
-        Stop,
-        Record,
-        Repeat,
-        Undo,
-        Redo,
-        Edit,
-        Tune,
-        Timer,
-        Microphone,
-        VolumeOn,
-        VolumeOff,
-        OpenInNew,
-        Folder,
-        File,
-        Visibility,
-        VisibilityOff,
-        Back,
-        Forward,
-        History,
-        Copy,
-        Cut,
-        Paste,
-        Duplicate,
-    ];
+crate::tables::roles! {
+    /// A library icon role. Defaults use bundled Material Icons Outlined.
+    /// Override roles through [`crate::IconManager`]; controls and custom components
+    /// resolve the same mapping. Roles express appearance, not application actions.
+    #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+    #[non_exhaustive]
+    pub enum Icon {
+        /// Close or dismiss.
+        Close = '\u{e5cd}',
+        /// Settings.
+        Settings = '\u{e8b8}',
+        /// Expand downward.
+        ChevronDown = '\u{e5cf}',
+        /// Collapse upward.
+        ChevronUp = '\u{e5ce}',
+        /// Navigate left.
+        ChevronLeft = '\u{e5cb}',
+        /// Navigate right or open a submenu.
+        ChevronRight = '\u{e5cc}',
+        /// Check mark.
+        Check = '\u{e5ca}',
+        /// Save.
+        Save = '\u{e161}',
+        /// Add.
+        Add = '\u{e145}',
+        /// Remove.
+        Remove = '\u{e15b}',
+        /// More actions horizontally.
+        MoreHorizontal = '\u{eae1}',
+        /// More actions vertically.
+        MoreVertical = '\u{e5d4}',
+        /// Download.
+        Download = '\u{f090}',
+        /// Link.
+        Link = '\u{e157}',
+        /// Information.
+        Info = '\u{e88e}',
+        /// Warning.
+        Warning = '\u{e002}',
+        /// Error.
+        Error = '\u{e000}',
+        /// Power.
+        Power = '\u{e8ac}',
+        /// Search.
+        Search = '\u{e8b6}',
+        /// Match letter case in search (Material text fields).
+        MatchCase = '\u{e262}',
+        /// Match whole words in search (Material ABC).
+        WholeWord = '\u{eb94}',
+        /// Refresh.
+        Refresh = '\u{e5d5}',
+        /// Delete.
+        Delete = '\u{e872}',
+        /// Checked checkbox.
+        CheckboxChecked = '\u{e834}',
+        /// Unchecked checkbox.
+        CheckboxUnchecked = '\u{e835}',
+        /// Selected radio option.
+        RadioChecked = '\u{e837}',
+        /// Unselected radio option.
+        RadioUnchecked = '\u{e836}',
+        /// Jump to the first item.
+        First = '\u{e5dc}',
+        /// Step to the preceding item.
+        Previous = '\u{e045}',
+        /// Step to the following item.
+        Next = '\u{e044}',
+        /// Jump to the last item.
+        Last = '\u{e5dd}',
+        /// Start or resume.
+        PlayArrow = '\u{e037}',
+        /// Pause, keeping the position to resume from.
+        Pause = '\u{e034}',
+        /// Stop.
+        Stop = '\u{e047}',
+        /// A filled circle, for example an armed or recording state.
+        Record = '\u{e061}',
+        /// Repeat or loop.
+        Repeat = '\u{e040}',
+        /// Undo.
+        Undo = '\u{e166}',
+        /// Redo.
+        Redo = '\u{e15a}',
+        /// Edit.
+        Edit = '\u{e3c9}',
+        /// Adjust settings or levels.
+        Tune = '\u{e429}',
+        /// A timer or clock.
+        Timer = '\u{e425}',
+        /// A microphone.
+        Microphone = '\u{e029}',
+        /// Audible volume.
+        VolumeOn = '\u{e050}',
+        /// Muted volume.
+        VolumeOff = '\u{e04f}',
+        /// Open the same content in a separate window.
+        OpenInNew = '\u{e89e}',
+        /// A folder or directory.
+        Folder = '\u{e2c7}',
+        /// A file or document.
+        File = '\u{e24d}',
+        /// Shown content, such as a revealed password.
+        Visibility = '\u{e8f4}',
+        /// Hidden content, such as a concealed password.
+        VisibilityOff = '\u{e8f5}',
+        /// Go back to the previous place, as a browser's back arrow.
+        Back = '\u{e5c4}',
+        /// Go forward to the next place, as a browser's forward arrow.
+        Forward = '\u{e5c8}',
+        /// A list of places visited before.
+        History = '\u{e889}',
+        /// Copy to the clipboard: two overlapping sheets.
+        Copy = '\u{f08a}',
+        /// Cut to the clipboard: scissors.
+        Cut = '\u{f08b}',
+        /// Paste from the clipboard: a clipboard.
+        Paste = '\u{f098}',
+        /// A duplicate of an item: a sheet with a plus on another sheet.
+        Duplicate = '\u{e3bb}',
+    }
+    const ICONS;
+    const ICON_CHARACTERS: [char];
 }
 // Font roles and icons share one `u64` dependency mask; past 64 bits a shift
 // would panic in debug builds and alias another role in release builds.
@@ -196,64 +140,7 @@ impl Icon {
         1 << (super::fonts::FONT_ROLES.len() + self as usize)
     }
     pub(crate) fn character(self) -> char {
-        match self {
-            Self::Close => '\u{e5cd}',
-            Self::Settings => '\u{e8b8}',
-            Self::ChevronDown => '\u{e5cf}',
-            Self::ChevronUp => '\u{e5ce}',
-            Self::ChevronLeft => '\u{e5cb}',
-            Self::ChevronRight => '\u{e5cc}',
-            Self::Check => '\u{e5ca}',
-            Self::Save => '\u{e161}',
-            Self::Add => '\u{e145}',
-            Self::Remove => '\u{e15b}',
-            Self::MoreHorizontal => '\u{eae1}',
-            Self::MoreVertical => '\u{e5d4}',
-            Self::Download => '\u{f090}',
-            Self::Link => '\u{e157}',
-            Self::Info => '\u{e88e}',
-            Self::Warning => '\u{e002}',
-            Self::Error => '\u{e000}',
-            Self::Power => '\u{e8ac}',
-            Self::Search => '\u{e8b6}',
-            Self::MatchCase => '\u{e262}',
-            Self::WholeWord => '\u{eb94}',
-            Self::Refresh => '\u{e5d5}',
-            Self::Delete => '\u{e872}',
-            Self::CheckboxChecked => '\u{e834}',
-            Self::CheckboxUnchecked => '\u{e835}',
-            Self::RadioChecked => '\u{e837}',
-            Self::RadioUnchecked => '\u{e836}',
-            Self::First => '\u{e5dc}',
-            Self::Previous => '\u{e045}',
-            Self::Next => '\u{e044}',
-            Self::Last => '\u{e5dd}',
-            Self::PlayArrow => '\u{e037}',
-            Self::Pause => '\u{e034}',
-            Self::Stop => '\u{e047}',
-            Self::Record => '\u{e061}',
-            Self::Repeat => '\u{e040}',
-            Self::Undo => '\u{e166}',
-            Self::Redo => '\u{e15a}',
-            Self::Edit => '\u{e3c9}',
-            Self::Tune => '\u{e429}',
-            Self::Timer => '\u{e425}',
-            Self::Microphone => '\u{e029}',
-            Self::VolumeOn => '\u{e050}',
-            Self::VolumeOff => '\u{e04f}',
-            Self::OpenInNew => '\u{e89e}',
-            Self::Folder => '\u{e2c7}',
-            Self::File => '\u{e24d}',
-            Self::Visibility => '\u{e8f4}',
-            Self::VisibilityOff => '\u{e8f5}',
-            Self::Back => '\u{e5c4}',
-            Self::Forward => '\u{e5c8}',
-            Self::History => '\u{e889}',
-            Self::Copy => '\u{f08a}',
-            Self::Cut => '\u{f08b}',
-            Self::Paste => '\u{f098}',
-            Self::Duplicate => '\u{e3bb}',
-        }
+        ICON_CHARACTERS[self as usize]
     }
 }
 

@@ -155,12 +155,11 @@ impl SizeLimits {
         }
     }
     pub(crate) fn available(self, constraints: Constraints) -> Constraints {
-        fn axis(value: Option<f32>, minimum: f32, maximum: Option<f32>) -> Option<f32> {
-            match (value, maximum) {
-                (Some(value), maximum) => Some(value.max(minimum).min(maximum.unwrap_or(f32::MAX))),
-                (None, maximum) => maximum,
-            }
-        }
+        // An axis without a limit gets the maximum, if there is one.
+        let axis = |value: Option<f32>, minimum, maximum: Option<f32>| {
+            let within = value.map(|value| clamp(value, minimum, maximum));
+            within.or(maximum)
+        };
         let width = axis(constraints.width, self.minimum.width(), self.maximum.width);
         Constraints {
             width,
@@ -184,11 +183,7 @@ impl SizeLimits {
         }
         Ok(Self {
             minimum,
-            maximum: Constraints {
-                width: maximum.width,
-                height: maximum.height,
-                stretched_width: false,
-            },
+            maximum: maximum.with_stretched_width(false),
         })
     }
     /// Smallest permitted logical outer size.
@@ -219,16 +214,14 @@ impl SizeLimits {
     /// ```
     #[must_use]
     pub fn constrain(self, size: Size) -> Size {
-        let width = size
-            .width()
-            .max(self.minimum.width())
-            .min(self.maximum.width.unwrap_or(f32::MAX));
-        let height = size
-            .height()
-            .max(self.minimum.height())
-            .min(self.maximum.height.unwrap_or(f32::MAX));
+        let (minimum, maximum) = (self.minimum, self.maximum);
+        let width = clamp(size.width(), minimum.width(), maximum.width);
+        let height = clamp(size.height(), minimum.height(), maximum.height);
         Size::new(width, height).unwrap_or(Size::ZERO)
     }
+}
+fn clamp(value: f32, minimum: f32, maximum: Option<f32>) -> f32 {
+    value.max(minimum).min(maximum.unwrap_or(f32::MAX))
 }
 impl Constraints {
     /// Creates available space, each extent in logical pixels; `None` means
