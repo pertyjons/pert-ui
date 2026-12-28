@@ -6,6 +6,27 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.3.224 (2026-12-28): Fixes to controls, lists and palettes
+
+No public item is added, removed or renamed.
+
+- A caption or list row too wide to prepare as one text, such as thousands of
+  letters in a `Button`, is shortened to the offered width. It failed the flush
+  with `TextLimit::RasterSide`.
+- An estimated `VirtualList` settles in one flush however far its estimate is
+  above the real heights. Without overscan it could fail with `UpdateLimit`.
+- A control that becomes enabled under a resting pointer shows its hover at once.
+- A component that is hidden under the pointer gets
+  `Component::hover_changed(false)` before `cancel_input`.
+- In a theme with `BorderWidth` 0, slider tracks, the rings of radio buttons and
+  checkboxes, and the marks of `Gauge` and `LevelMeter` stay one pixel thick.
+- The built-in palettes have new values for `Error`, `TextSelection` and, in the
+  dark one, `SurfaceHover`, `Selection` and `SelectionFocused`: error text is
+  readable on hovered and selected rows, and selected text shows in a hovered
+  field. `Color::SURFACE_HOVER` has the new dark value.
+- A framed `Select` draws the group of its value in the value's own color, no
+  longer in `Muted`, and shortens a long one with an ellipsis.
+
 ## 0.3.223 (2026-12-28): A simpler runtime
 
 Inside `pert-ui-runtime`, shared rules replace special cases and long source
