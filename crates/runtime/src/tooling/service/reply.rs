@@ -61,9 +61,9 @@ impl<T> Slot<T> {
         let mut guard = self.lock();
         if matches!(*guard, SlotState::Waiting) {
             *guard = state;
+            drop(guard);
+            self.ready.notify_all();
         }
-        drop(guard);
-        self.ready.notify_all();
     }
     /// Takes an arrived reply, leaving the slot `Taken`; reports the other
     /// terminal states, and `Waiting` as `Timeout`.
@@ -202,6 +202,7 @@ impl<T> Pending<T> {
     /// can wait.
     #[cfg(not(target_arch = "wasm32"))]
     fn settle(&self, timeout: Option<Duration>) -> Result<InspectionReply<T>, WaitError> {
+        let started = std::time::Instant::now();
         let waiting = |state: &mut SlotState<T>| matches!(state, SlotState::Waiting);
         let (guard, ready) = (self.slot.lock(), &self.slot.ready);
         let mut guard = match timeout {
@@ -209,8 +210,10 @@ impl<T> Pending<T> {
                 .wait_while(guard, waiting)
                 .unwrap_or_else(PoisonError::into_inner),
             Some(timeout) => {
+                // Taking the lock can have used some of it.
+                let left = timeout.saturating_sub(started.elapsed());
                 ready
-                    .wait_timeout_while(guard, timeout, waiting)
+                    .wait_timeout_while(guard, left, waiting)
                     .unwrap_or_else(PoisonError::into_inner)
                     .0
             }

@@ -209,9 +209,9 @@ impl Runtime {
     /// runs `Component::inspect` on every candidate it searches (all mounted
     /// components unless `within` narrows it), whatever detail or limit the
     /// query has, since role and name are only known that way. Description:
-    /// `Component::inspect` runs for the returned components, and the parent
-    /// that names one, only at [`Detail::Semantics`](crate::Detail::Semantics)
-    /// and above. Nothing is scheduled and no index is kept.
+    /// `Component::inspect` runs for the returned components, and for those
+    /// around them that can name them or cover them with tooltip help, only at
+    /// [`Detail::Semantics`](crate::Detail::Semantics) and above. Nothing is scheduled and no index is kept.
     #[must_use]
     pub fn query(&self, query: &crate::InspectionQuery) -> crate::QueryResult {
         self.query_with(query, BTreeMap::new)

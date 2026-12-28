@@ -61,6 +61,8 @@ impl Report {
 pub(super) struct Wrappers<'a> {
     ui: &'a Runtime,
     reports: RefCell<BTreeMap<u64, Report>>,
+    /// Which components asked about so far are promoted surfaces.
+    surfaces: RefCell<BTreeMap<u64, bool>>,
 }
 impl<'a> Wrappers<'a> {
     pub(super) fn new(ui: &'a Runtime, described: &[ComponentInspection]) -> Self {
@@ -74,6 +76,7 @@ impl<'a> Wrappers<'a> {
         Self {
             ui,
             reports: RefCell::new(reports),
+            surfaces: RefCell::default(),
         }
     }
     fn report(&self, entry: &Entry) -> Report {
@@ -88,6 +91,14 @@ impl<'a> Wrappers<'a> {
         let report = Report::new(semantics.as_ref());
         self.reports.borrow_mut().insert(serial, report.clone());
         report
+    }
+    fn is_surface(&self, serial: u64) -> bool {
+        let known = self.surfaces.borrow().get(&serial).copied();
+        known.unwrap_or_else(|| {
+            let surface = self.ui.surface_kind(serial).is_some();
+            self.surfaces.borrow_mut().insert(serial, surface);
+            surface
+        })
     }
 
     /// Completes what `component` says of itself with what those around it say.
@@ -153,7 +164,7 @@ impl<'a> Wrappers<'a> {
         let mut path = self.ui.presented_in(serial);
         let mut child = path.next()?;
         for parent in path {
-            if self.ui.surface_kind(child.node.serial).is_some() {
+            if self.is_surface(child.node.serial) {
                 return None;
             }
             let report = self.report(parent);

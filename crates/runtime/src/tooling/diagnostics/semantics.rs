@@ -676,7 +676,11 @@ impl Semantics {
     /// actions once and its enabled flag decides whether they apply.
     #[must_use]
     pub fn enabled_actions(self, actions: impl IntoIterator<Item = SemanticAction>) -> Self {
-        self.actions(actions)
+        if self.disabled {
+            self
+        } else {
+            self.actions(actions)
+        }
     }
     /// Marks the value as readable but not changeable.
     #[must_use]

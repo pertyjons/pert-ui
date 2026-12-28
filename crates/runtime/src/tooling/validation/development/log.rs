@@ -5,7 +5,7 @@ use std::io::Write;
 /// Runs `write` with the sink issue lines go to: standard error.
 ///
 /// Direct writes, not `eprint!`, so a failing standard error is recorded in
-/// [`ValidationReport::logging_error`] and retried instead of panicking.
+/// [`ValidationReport::logging_error`](crate::ValidationReport::logging_error) and retried instead of panicking.
 #[cfg(not(test))]
 pub(super) fn with_log<R>(write: impl FnOnce(&mut dyn Write) -> R) -> R {
     write(&mut std::io::stderr().lock())

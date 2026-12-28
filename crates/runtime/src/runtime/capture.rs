@@ -258,8 +258,11 @@ impl Runtime {
             return false;
         };
         let capture = self.shared.captures.borrow_mut().remove(position);
+        if capture.handle.is_cancelled() {
+            // Its service closed, so nobody waits for the image.
+            return true;
+        }
         let result = frame.and_then(|frame| self.finish_capture(&capture, frame));
-        // Answers nobody when the service of the request has closed.
         capture.handle.answer(result, capture.flush_error.as_ref());
         true
     }
