@@ -739,7 +739,7 @@ impl SceneRenderer {
             &self.encoded.records,
             &encoded.records,
             record_budget,
-            |device, buffer| self.pipelines.shapes.bind(device, buffer),
+            |device, buffer| self.pipelines.shapes.records.bind(device, buffer),
         );
         upload_storage_binding(
             device,
@@ -749,7 +749,7 @@ impl SceneRenderer {
             &self.encoded.shadow_records,
             &encoded.shadow_records,
             record_budget,
-            |device, buffer| self.pipelines.shadows.bind(device, buffer),
+            |device, buffer| self.pipelines.shadows.records.bind(device, buffer),
         );
         upload_storage_binding(
             device,

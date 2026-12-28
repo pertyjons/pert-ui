@@ -230,7 +230,7 @@ pub(super) fn check_records(bytes: usize, max: u64) -> Result<(), LimitError> {
 #[derive(Clone)]
 pub(crate) struct Pipeline {
     pub(super) pipeline: wgpu::RenderPipeline,
-    layout: wgpu::BindGroupLayout,
+    pub(super) records: super::pipelines::Records,
     pub(super) gradient_pipeline: wgpu::RenderPipeline,
     pub(crate) gradient_layout: wgpu::BindGroupLayout,
 }
@@ -271,59 +271,12 @@ pub(crate) const SHADER_SOURCE: &str = concat!(
 
 impl Pipeline {
     pub(super) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+        let label = "pert-ui shapes";
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("pert-ui shapes"),
+            label: Some(label),
             source: wgpu::ShaderSource::Wgsl(SHADER_SOURCE.into()),
         });
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("pert-ui shape records"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: true },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }],
-        });
-        let make_pipeline = |layouts: &[Option<&wgpu::BindGroupLayout>], fragment: &str| {
-            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("pert-ui shapes"),
-                bind_group_layouts: layouts,
-                immediate_size: 0,
-            });
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("pert-ui shapes"),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vertex"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fragment),
-                    compilation_options: Default::default(),
-                    // The fragment's color is premultiplied by its coverage.
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
+        let records = super::pipelines::Records::new(device, "pert-ui shape records");
         let gradient_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("gradient paints"),
             entries: &[
@@ -359,29 +312,15 @@ impl Pipeline {
                 },
             ],
         });
-        let pipeline = make_pipeline(&[Some(&layout)], "fragment");
-        let gradient_pipeline = make_pipeline(
-            &[Some(&layout), Some(&gradient_layout)],
-            "gradient_fragment",
-        );
+        let pipeline = records.pipeline(device, format, label, &shader, None);
+        let gradient_pipeline =
+            records.pipeline(device, format, label, &shader, Some(&gradient_layout));
         Self {
             pipeline,
-            layout,
+            records,
             gradient_layout,
             gradient_pipeline,
         }
-    }
-
-    /// Binds `buffer`, which holds the frame's records.
-    pub(super) fn bind(&self, device: &wgpu::Device, buffer: &wgpu::Buffer) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("pert-ui shape records"),
-            layout: &self.layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: buffer.as_entire_binding(),
-            }],
-        })
     }
 }
 

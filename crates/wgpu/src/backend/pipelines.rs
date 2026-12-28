@@ -8,6 +8,94 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+// Shape and shadow instances use the same record binding and draw a
+// premultiplied quad. Only gradient shapes need a second bind group.
+#[derive(Clone)]
+pub(super) struct Records {
+    label: &'static str,
+    layout: wgpu::BindGroupLayout,
+}
+
+impl Records {
+    pub(super) fn new(device: &wgpu::Device, label: &'static str) -> Self {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some(label),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        Self { label, layout }
+    }
+
+    pub(super) fn pipeline(
+        &self,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        label: &str,
+        shader: &wgpu::ShaderModule,
+        gradient: Option<&wgpu::BindGroupLayout>,
+    ) -> wgpu::RenderPipeline {
+        let groups = [Some(&self.layout), gradient];
+        let (fragment, layouts) = if gradient.is_some() {
+            ("gradient_fragment", &groups[..])
+        } else {
+            ("fragment", &groups[..1])
+        };
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some(label),
+            bind_group_layouts: layouts,
+            immediate_size: 0,
+        });
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some("vertex"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some(fragment),
+                compilation_options: Default::default(),
+                // The fragment's color is premultiplied by its coverage.
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        })
+    }
+
+    pub(super) fn bind(&self, device: &wgpu::Device, buffer: &wgpu::Buffer) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(self.label),
+            layout: &self.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }],
+        })
+    }
+}
+
 // Tracks the active pipeline and dynamic gradient offset within one render
 // pass so consecutive batches skip redundant state calls.
 #[derive(Clone, Copy, Eq, PartialEq)]

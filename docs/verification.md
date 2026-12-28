@@ -204,6 +204,11 @@ component is covered once a gallery page shows it.
 
 ## Native evidence
 
+On 2026-12-29, `native_cpu_gpu_parity` passed on Fedora 45 Workstation,
+kernel 7.3.11-300.fc45.x86_64, GNOME Wayland, Intel UHD Graphics 770
+(ADL-S GT1), Vulkan, Mesa 26.3.2. The largest channel difference on the
+shape and stroke edge fixtures was one.
+
 The target matrix is Fedora 44 with GNOME or KDE, Ubuntu 26.04 LTS with GNOME
 or KDE, Windows 11 25H2 with DirectX 12, and macOS Tahoe 26 with Metal. Linux
 uses Wayland and Vulkan. Only Fedora 44 GNOME/Wayland/Vulkan has native
