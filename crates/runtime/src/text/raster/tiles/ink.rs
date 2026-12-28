@@ -105,12 +105,18 @@ impl InkCache {
                 }
                 let run = glyph_run.run();
                 let font = FontInstance::of(run);
+                // A repeated glyph does not ask the cache again.
+                let mut last: Option<(u16, Shape)> = None;
                 for (i, glyph) in glyph_run.positioned_glyphs().enumerate() {
                     let id = u16::try_from(glyph.id).map_err(|_| TextError::Font)?;
-                    let shape = self
-                        .outlines
-                        .get(rasterizer, &font, id)
-                        .ok_or(TextError::Font)?;
+                    let shape = match &last {
+                        Some((glyph, shape)) if *glyph == id => shape.clone(),
+                        _ => self
+                            .outlines
+                            .get(rasterizer, &font, id)
+                            .ok_or(TextError::Font)?,
+                    };
+                    last = Some((id, shape.clone()));
                     let order = if run.is_rtl() { usize::MAX - i } else { i };
                     let order = (run.text_range().start, order);
                     items.push((order, shape, glyph, run.font_size()));
@@ -229,7 +235,7 @@ impl InkCache {
 }
 
 impl Ink {
-    /// Adds a glyph and indexes it once. Painting visits just the cells that
+    /// Adds a glyph and indexes it once. Painting draws just the cells that
     /// intersect the viewport, including overhang from another line. Clipped
     /// edge tiles mean that a tiny viewport never allocates a full cell.
     fn add(&mut self, glyph: Glyph) {

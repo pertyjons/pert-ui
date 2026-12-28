@@ -387,3 +387,29 @@ fn a_hit_refreshes_the_entry_before_eviction() {
         "the least recently used entry is evicted"
     );
 }
+#[test]
+fn invalid_geometry_asks_no_font_source() {
+    let mut service = TextService::with_test_source(&crate::FontSource::none()).unwrap();
+    let reads = crate::runtime::Roles::default();
+    let request = TextRequest::new(TextStyle::Body, 14.0, &reads);
+    let geometry = crate::TextError::Geometry;
+    assert_eq!(
+        service
+            .prepare_plain("x", request.width(Some(-1.0)))
+            .unwrap_err(),
+        geometry.clone().into()
+    );
+    assert_eq!(
+        service
+            .fit_plain("x", request, -1.0, crate::TextOverflow::Ellipsis)
+            .unwrap_err(),
+        geometry.clone().into()
+    );
+    let direction = crate::ParagraphDirection::Auto;
+    assert_eq!(
+        service
+            .paragraph("x", request.width(Some(-1.0)), direction)
+            .unwrap_err(),
+        geometry.into()
+    );
+}

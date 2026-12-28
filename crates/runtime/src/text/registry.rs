@@ -646,30 +646,21 @@ impl Registry {
                 (glyph.font.family, glyph.character)
             })
     }
-    /// Replaces the glyphs of all roles and returns the roles that changed.
-    fn replace_icons(&mut self, icons: HashMap<Icon, IconGlyph>) -> u64 {
-        let before = std::mem::replace(&mut self.icons, icons);
-        before
-            .keys()
-            .chain(self.icons.keys())
-            .filter(|&&role| {
-                self.standard_icon(&before, role) != self.standard_icon(&self.icons, role)
-            })
-            .fold(0, |mask, role| mask | role.mask())
-    }
     pub(crate) fn set_icon(
         &mut self,
         role: Icon,
         glyph: Option<IconGlyph>,
     ) -> Result<u64, FontError> {
-        let mut icons = self.icons.clone();
-        if let Some(glyph) = glyph {
+        if let Some(glyph) = &glyph {
             self.validate_face(&glyph.font)?;
-            icons.insert(role, glyph);
-        } else {
-            icons.remove(&role);
         }
-        Ok(self.replace_icons(icons))
+        let before = self.standard_icon(&self.icons, role);
+        match glyph {
+            Some(glyph) => self.icons.insert(role, glyph),
+            None => self.icons.remove(&role),
+        };
+        let changed = self.standard_icon(&self.icons, role) != before;
+        Ok(if changed { role.mask() } else { 0 })
     }
     pub(crate) fn set_icons(&mut self, icons: Vec<(Icon, IconGlyph)>) -> Result<u64, FontError> {
         let mut next = HashMap::new();
@@ -679,6 +670,13 @@ impl Registry {
                 return Err(FontError::DuplicateIcon);
             }
         }
-        Ok(self.replace_icons(next))
+        let before = std::mem::replace(&mut self.icons, next);
+        Ok(before
+            .keys()
+            .chain(self.icons.keys())
+            .filter(|&&role| {
+                self.standard_icon(&before, role) != self.standard_icon(&self.icons, role)
+            })
+            .fold(0, |mask, role| mask | role.mask()))
     }
 }

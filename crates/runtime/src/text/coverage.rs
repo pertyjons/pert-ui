@@ -208,81 +208,83 @@ impl TextService {
             .iter()
             .filter_map(|run| run.alignment.map(|alignment| (run.brush, alignment)))
             .collect();
-        for glyph_run in layout.lines().flat_map(|line| glyph_runs(&line)) {
-            // A literal tab has no coverage: skip it before building a scaler.
-            let TextBrush::Color(brush) = glyph_run.style().brush else {
-                continue;
-            };
-            let alignment = alignments.get(&brush).copied();
-            let font = FontInstance::of(glyph_run.run());
-            let mut rasterizer = self.rasterizer.run(&font).ok_or(TextError::Font)?;
-            for glyph in glyph_run.positioned_glyphs() {
-                let id = u16::try_from(glyph.id).map_err(|_| TextError::Font)?;
-                let unphased = Pen {
-                    x: glyph.x,
-                    y: glyph.y,
-                };
-                let mut pen = unphased;
-                let image = match pass {
-                    RasterPass::Bounds => rasterizer.placement(id, pen.offset()).map(Arc::new),
-                    RasterPass::Coverage => rasterizer.render(id, pen.offset()).map(Arc::new),
-                    RasterPass::Phase(phase) => {
-                        pen = unphased.at_phase(phase);
-                        let key = PhaseGlyphKey {
-                            font: font.key.clone(),
-                            glyph: id,
-                            phase: pen.quarters(),
-                        };
-                        self.phase_glyphs.get(&key).cloned().or_else(|| {
-                            let image = Arc::new(rasterizer.render(id, pen.offset())?);
-                            self.phase_glyphs
-                                .insert(key, image.clone(), image.data.len());
-                            Some(image)
-                        })
-                    }
-                };
-                let Some(image) = image else {
+        for line in layout.lines() {
+            for glyph_run in glyph_runs(&line) {
+                // A literal tab has no coverage: skip it before building a scaler.
+                let TextBrush::Color(brush) = glyph_run.style().brush else {
                     continue;
-                }; // No image at all has no ink either.
-                account(&mut raster_pixels, image.pixels())?;
-                // A zero-area raster, such as a space's, has no coverage and
-                // places nothing: it neither aligns nor extends the bounds.
-                // Its cache entry above stays, so the phase path does not
-                // render it again on the next line miss.
-                if image.pixels() == 0 {
-                    continue;
-                }
-                let [x, y] = pen.cell();
-                let mut glyph = PlacedGlyph {
-                    x: x + i64::from(image.placement.left),
-                    y: y - i64::from(image.placement.top),
-                    image,
-                    brush,
                 };
-                if let Some(alignment) = alignment {
-                    // A phase can change the raster bounds by one pixel.
-                    // Align against the unphased icon, then compensate for
-                    // the new top bearing so it stays with neighboring text.
-                    let reference = match pass {
-                        RasterPass::Phase([_, row]) if row != 0 => {
-                            rasterizer.render(id, unphased.offset())
-                        }
-                        _ => None,
+                let alignment = alignments.get(&brush).copied();
+                let font = FontInstance::of(glyph_run.run());
+                let mut rasterizer = self.rasterizer.run(&font).ok_or(TextError::Font)?;
+                for glyph in glyph_run.positioned_glyphs() {
+                    let id = u16::try_from(glyph.id).map_err(|_| TextError::Font)?;
+                    let unphased = Pen {
+                        x: glyph.x,
+                        y: glyph.y,
                     };
-                    if let Some(reference) = &reference {
-                        account(&mut raster_pixels, reference.pixels())?;
+                    let mut pen = unphased;
+                    let image = match pass {
+                        RasterPass::Bounds => rasterizer.placement(id, pen.offset()).map(Arc::new),
+                        RasterPass::Coverage => rasterizer.render(id, pen.offset()).map(Arc::new),
+                        RasterPass::Phase(phase) => {
+                            pen = unphased.at_phase(phase);
+                            let key = PhaseGlyphKey {
+                                font: font.key.clone(),
+                                glyph: id,
+                                phase: pen.quarters(),
+                            };
+                            self.phase_glyphs.get(&key).cloned().or_else(|| {
+                                let image = Arc::new(rasterizer.render(id, pen.offset())?);
+                                self.phase_glyphs
+                                    .insert(key, image.clone(), image.data.len());
+                                Some(image)
+                            })
+                        }
+                    };
+                    let Some(image) = image else {
+                        continue;
+                    }; // No image at all has no ink either.
+                    account(&mut raster_pixels, image.pixels())?;
+                    // A zero-area raster, such as a space's, has no coverage and
+                    // places nothing: it neither aligns nor extends the bounds.
+                    // Its cache entry above stays, so the phase path does not
+                    // render it again on the next line miss.
+                    if image.pixels() == 0 {
+                        continue;
                     }
-                    let drawn = glyph.image.placement;
-                    // An outline absent at zero phase keeps the ordinary
-                    // bounds-based alignment of the available raster.
-                    let reference = reference.map_or(drawn, |reference| reference.placement);
-                    if let Some(top) = centered_top(alignment, reference.height) {
-                        glyph.y = top + i64::from(reference.top) - i64::from(drawn.top);
+                    let [x, y] = pen.cell();
+                    let mut glyph = PlacedGlyph {
+                        x: x + i64::from(image.placement.left),
+                        y: y - i64::from(image.placement.top),
+                        image,
+                        brush,
+                    };
+                    if let Some(alignment) = alignment {
+                        // A phase can change the raster bounds by one pixel.
+                        // Align against the unphased icon, then compensate for
+                        // the new top bearing so it stays with neighboring text.
+                        let reference = match pass {
+                            RasterPass::Phase([_, row]) if row != 0 => {
+                                rasterizer.render(id, unphased.offset())
+                            }
+                            _ => None,
+                        };
+                        if let Some(reference) = &reference {
+                            account(&mut raster_pixels, reference.pixels())?;
+                        }
+                        let drawn = glyph.image.placement;
+                        // An outline absent at zero phase keeps the ordinary
+                        // bounds-based alignment of the available raster.
+                        let reference = reference.map_or(drawn, |reference| reference.placement);
+                        if let Some(top) = centered_top(alignment, reference.height) {
+                            glyph.y = top + i64::from(reference.top) - i64::from(drawn.top);
+                        }
                     }
+                    bounds = union(bounds, glyph.bounds());
+                    raster_size(bounds)?;
+                    glyphs.push(glyph);
                 }
-                bounds = union(bounds, glyph.bounds());
-                raster_size(bounds)?;
-                glyphs.push(glyph);
             }
         }
         Ok((glyphs, bounds))
@@ -340,13 +342,11 @@ impl TextService {
 /// The glyph runs of a line in visual order, without its inline boxes.
 pub(super) fn glyph_runs<'a>(
     line: &parley::Line<'a, TextBrush>,
-) -> Vec<parley::GlyphRun<'a, TextBrush>> {
-    line.items()
-        .filter_map(|item| match item {
-            parley::PositionedLayoutItem::GlyphRun(run) => Some(run),
-            parley::PositionedLayoutItem::InlineBox(_) => None,
-        })
-        .collect()
+) -> impl Iterator<Item = parley::GlyphRun<'a, TextBrush>> {
+    line.items().filter_map(|item| match item {
+        parley::PositionedLayoutItem::GlyphRun(run) => Some(run),
+        parley::PositionedLayoutItem::InlineBox(_) => None,
+    })
 }
 
 /// One rendered glyph with its top-left corner at a physical canvas pixel.
@@ -391,7 +391,7 @@ pub(super) fn raster_signature(
     for line in layout.lines() {
         let line_top = line_bottom;
         line_bottom += line.metrics().line_height;
-        let runs = glyph_runs(&line);
+        let runs: Vec<_> = glyph_runs(&line).collect();
         for (index, glyph_run) in runs.iter().enumerate() {
             let TextBrush::Color(brush) = glyph_run.style().brush else {
                 continue;

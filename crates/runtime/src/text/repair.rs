@@ -57,18 +57,6 @@ struct ClusterDefect {
 /// coordinates so variable instances stay isolated.
 pub(super) type BlankGlyphKey = ((u64, u32), u16, Arc<[i16]>);
 
-/// The families that text in family `font` is shaped with: its own, then every
-/// fallback family. An icon has only its own.
-fn with_fallbacks(registry: &Registry, font: usize, icon: bool) -> Vec<usize> {
-    let fallbacks = if icon {
-        Vec::new()
-    } else {
-        registry.fallback_family_indices()
-    };
-    let others = fallbacks.into_iter().filter(|family| *family != font);
-    std::iter::once(font).chain(others).collect()
-}
-
 /// The families of a text's spans and of the ranges in them that were repaired.
 pub(super) struct Families {
     pub(super) spans: Vec<Vec<usize>>,
@@ -76,10 +64,17 @@ pub(super) struct Families {
 }
 impl Families {
     fn new(registry: &Registry, resolved: &Resolved, overrides: &[(Range<usize>, usize)]) -> Self {
-        let spans: Vec<_> = resolved
+        let fallbacks = registry.fallback_family_indices();
+        let spans: Vec<Vec<_>> = resolved
             .spans
             .iter()
-            .map(|span| with_fallbacks(registry, span.face.font, span.icon))
+            .map(|span| {
+                // An icon has only its own family.
+                let others = if span.icon { &[][..] } else { &fallbacks };
+                let font = span.face.font;
+                let others = others.iter().copied().filter(|family| *family != font);
+                std::iter::once(font).chain(others).collect()
+            })
             .collect();
         let repaired = overrides
             .iter()
@@ -383,45 +378,44 @@ impl TextService {
         resolved: &Resolved,
     ) -> Vec<ClusterDefect> {
         let mut defects = Vec::new();
-        for run in layout
-            .lines()
-            .flat_map(|line| line.runs().collect::<Vec<_>>())
-        {
-            let font = FontInstance::of(&run);
-            let clusters: Vec<_> = run.clusters().collect();
-            for (i, cluster) in clusters.iter().enumerate() {
-                if cluster.is_ligature_continuation()
-                    || !matches!(cluster.style().brush, TextBrush::Color(_))
-                {
-                    continue;
-                }
-                // A ligature's later characters belong to its first cluster.
-                let own = cluster.text_range();
-                let end = clusters[i + 1..]
-                    .iter()
-                    .take_while(|next| next.is_ligature_continuation())
-                    .map(|next| next.text_range().end)
-                    .fold(own.end, usize::max);
-                let range = own.start..end;
-                if !resolved
-                    .text
-                    .get(range.clone())
-                    .is_some_and(cluster_needs_ink)
-                {
-                    continue;
-                }
-                let Some(span_index) = resolved.span_at(range.start) else {
-                    continue;
-                };
-                if resolved.spans[span_index].icon {
-                    continue;
-                }
-                if let Some(kind) = self.defect_kind(cluster, &font) {
-                    defects.push(ClusterDefect {
-                        range,
-                        span_index,
-                        kind,
-                    });
+        for line in layout.lines() {
+            for run in line.runs() {
+                let font = FontInstance::of(&run);
+                let clusters: Vec<_> = run.clusters().collect();
+                for (i, cluster) in clusters.iter().enumerate() {
+                    if cluster.is_ligature_continuation()
+                        || !matches!(cluster.style().brush, TextBrush::Color(_))
+                    {
+                        continue;
+                    }
+                    // A ligature's later characters belong to its first cluster.
+                    let own = cluster.text_range();
+                    let end = clusters[i + 1..]
+                        .iter()
+                        .take_while(|next| next.is_ligature_continuation())
+                        .map(|next| next.text_range().end)
+                        .fold(own.end, usize::max);
+                    let range = own.start..end;
+                    if !resolved
+                        .text
+                        .get(range.clone())
+                        .is_some_and(cluster_needs_ink)
+                    {
+                        continue;
+                    }
+                    let Some(span_index) = resolved.span_at(range.start) else {
+                        continue;
+                    };
+                    if resolved.spans[span_index].icon {
+                        continue;
+                    }
+                    if let Some(kind) = self.defect_kind(cluster, &font) {
+                        defects.push(ClusterDefect {
+                            range,
+                            span_index,
+                            kind,
+                        });
+                    }
                 }
             }
         }

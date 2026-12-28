@@ -334,6 +334,8 @@ impl TextService {
         text: &'t str,
         request: TextRequest<'_>,
     ) -> Result<PlainKey<&'t str>, RuntimeError> {
+        // Invalid geometry asks no font source.
+        request.checked_scale([])?;
         let face = self.default_typeface(request)?;
         Ok(PlainKey {
             text,
