@@ -86,8 +86,9 @@ impl Axes {
 /// is not shown to the data. A plot smaller than its gutters draws nothing.
 ///
 /// # Inspection
-/// Name the plot with [`Element::with_label`](pert_ui::Element::with_label),
-/// which is not drawn; without it inspection reports no name.
+/// Name the plot with [`Element::with_label`](pert_ui::Element::with_label).
+/// The plot does not draw the name, but a container such as `Tabs` can use it.
+/// Without a label inspection reports no name.
 ///
 /// The property `series` lists every series in drawing order, hidden ones too.
 /// Each entry has these keys:
