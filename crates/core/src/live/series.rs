@@ -177,19 +177,22 @@ impl<T: LiveItem> SeriesEndpoint<T> {
             return self.exhaust();
         };
         self.last_sequence = Some(sequence);
+        let outcome = self.try_write(value, timestamp, sequence);
+        // Publish the sequence even for losses, after any slot and counter updates.
+        self.shared
+            .last_assigned
+            .store(sequence.get(), Ordering::Release);
+        outcome
+    }
+
+    fn try_write(&mut self, value: T, timestamp: Timestamp, sequence: Sequence) -> PublishOutcome {
         if !value.is_valid() {
             self.shared.rejected.fetch_add(1, Ordering::Relaxed);
-            self.shared
-                .last_assigned
-                .store(sequence.get(), Ordering::Release);
             return PublishOutcome::Invalid;
         }
         let read = self.shared.read.load(Ordering::Acquire);
         if self.written.wrapping_sub(read) >= self.capacity {
             self.shared.dropped.fetch_add(1, Ordering::Relaxed);
-            self.shared
-                .last_assigned
-                .store(sequence.get(), Ordering::Release);
             return PublishOutcome::Overflowed;
         }
         // The ring never holds more than `capacity` items, so the index fits.
@@ -201,9 +204,6 @@ impl<T: LiveItem> SeriesEndpoint<T> {
             .store(self.incarnation.get(), Ordering::Relaxed);
         self.written += 1;
         self.shared.written.store(self.written, Ordering::Release);
-        self.shared
-            .last_assigned
-            .store(sequence.get(), Ordering::Release);
         PublishOutcome::Accepted
     }
 
