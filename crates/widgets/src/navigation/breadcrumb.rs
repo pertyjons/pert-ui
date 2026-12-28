@@ -1,21 +1,23 @@
 //! A horizontal path of keyed segments whose middle collapses into a menu.
-use crate::shared::caption::offered_width;
 use crate::*;
 use crate::{
     controls::link::{LinkPaint, link_semantics, paint_link},
     shared::{
         adopt::adopt,
+        caption::{Caption, adorned_content, offered_width},
+        handler_slot::HandlerSlot,
         press::Press,
+        shares::{Share, distribute},
         support::{centered, leaf},
     },
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-type ActivateFn = Box<dyn FnMut(&mut EventContext, &str) -> Result<(), RuntimeError>>;
+type ActivateFn = dyn FnMut(&mut EventContext, &str) -> Result<(), RuntimeError>;
 /// The owner's activation callback, shared by the segments and the menu rows
 /// so a new description replaces it without describing the children again.
-type SharedActivate = Rc<RefCell<ActivateFn>>;
+type SharedActivate = Rc<HandlerSlot<ActivateFn>>;
 
 /// The key of the overflow menu among a breadcrumb's children.
 const OVERFLOW: &str = "overflow";
@@ -81,22 +83,25 @@ impl BreadcrumbSegment {
     /// slot composed before it. A bound label is read by the mounted
     /// breadcrumb, so for it this holds only the icon slot.
     pub fn content(&self) -> RichText {
-        self.presented(&self.initial())
+        let text = self.label.fixed().cloned().unwrap_or_default();
+        adorned_content(&text, self.leading.as_ref(), None).into_owned()
     }
-    /// The label's text before any read: fixed content, or nothing for a
-    /// binding.
-    fn initial(&self) -> RichText {
-        self.label.fixed().cloned().unwrap_or_default()
-    }
-    /// `text` with this segment's leading icon slot composed before it.
-    fn presented(&self, text: &RichText) -> RichText {
-        crate::shared::caption::adorned_content(text, self.leading.as_ref(), None).into_owned()
+    fn caption(&self) -> Caption {
+        let mut caption = Caption::new(self.label.clone());
+        caption.leading.clone_from(&self.leading);
+        caption
     }
     /// The segment's key.
     #[must_use]
     pub fn key(&self) -> &str {
         &self.key
     }
+}
+
+/// A segment as the mounted breadcrumb keeps it.
+struct Segment {
+    key: String,
+    caption: Caption,
 }
 
 /// A horizontal path of keyed segments, such as a folder path or a location in
@@ -153,16 +158,13 @@ impl BreadcrumbSegment {
 /// ```
 #[must_use]
 pub struct Breadcrumb {
-    segments: Vec<BreadcrumbSegment>,
-    /// Each segment's label text as last read, without its icon slot.
-    texts: Vec<RichText>,
+    segments: Vec<Segment>,
     activate: SharedActivate,
+    name: Caption,
     /// Whether the children must be described again on the next update.
     stale: bool,
-    /// Whether that description needs a new, closed overflow menu. A change
-    /// of label text alone keeps the menu's open state.
-    new_menu: bool,
-    /// The overflow menu's open state in the current description.
+    /// The overflow menu's open state, none when the next description starts
+    /// with a new, closed menu. A changed label alone keeps the menu.
     open: Option<Signal<bool>>,
     /// Collapsed middle segments the children currently show.
     applied: usize,
@@ -170,8 +172,6 @@ pub struct Breadcrumb {
     desired: Cell<usize>,
     separators: RefCell<Vec<f32>>,
     chevron: RefCell<Option<TextLayout>>,
-    /// The string table the overflow menu and name were last taken from.
-    strings: crate::UiStrings,
 }
 description_debug!(Breadcrumb);
 impl Breadcrumb {
@@ -216,18 +216,28 @@ impl Breadcrumb {
             }
         }
         Ok(Self {
-            texts: segments.iter().map(BreadcrumbSegment::initial).collect(),
-            segments,
-            activate: Rc::new(RefCell::new(Box::new(on_activate))),
+            segments: segments
+                .into_iter()
+                .map(|segment| Segment {
+                    caption: segment.caption(),
+                    key: segment.key,
+                })
+                .collect(),
+            activate: Rc::new(HandlerSlot::new(Box::new(on_activate))),
+            name: Caption::new(StringRole::BreadcrumbName),
             stale: true,
-            new_menu: true,
             open: None,
             applied: 0,
             desired: Cell::new(0),
             separators: RefCell::new(Vec::new()),
             chevron: RefCell::new(None),
-            strings: crate::UiStrings::english(),
         })
+    }
+    /// Has the next update describe the children with a closed overflow menu,
+    /// so its rows are never shown for a path that has since changed.
+    fn renew(&mut self) {
+        self.stale = true;
+        self.open = None;
     }
     /// The most segments that can collapse: all but the first and the last.
     fn collapsible(&self) -> usize {
@@ -244,13 +254,11 @@ impl Breadcrumb {
                 segment.key.clone(),
                 Crumb {
                     key: segment.key.clone(),
-                    text: self.texts[index].plain_text(),
-                    content: segment.presented(&self.texts[index]),
-                    current: index == last,
+                    caption: segment.caption.as_read(),
+                    link: index != last,
                     activate: self.activate.clone(),
                     press: Press::default(),
                     prepared: RefCell::new(None),
-                    shortened: RefCell::new(None),
                 },
             ));
             if index == 0 {
@@ -269,69 +277,77 @@ impl Breadcrumb {
                 let (activate, key) = (self.activate.clone(), segment.key.clone());
                 // The row follows a bound label itself, so a new label never
                 // needs a new menu.
-                let row = MenuItem::new(segment.key.clone(), segment.label.clone(), move |cx| {
-                    (activate.borrow_mut())(cx, &key)
+                let label = segment.caption.source().clone();
+                let row = MenuItem::new(segment.key.clone(), label, move |cx| {
+                    activate.call(|activate| activate(cx, &key))
                 });
-                match &segment.leading {
+                match &segment.caption.leading {
                     Some(icon) => row.leading_icon(icon.clone()),
                     None => row,
                 }
             })
             .collect();
-        let name = self.strings.text(crate::StringRole::BreadcrumbOverflow);
-        Menu::icon_with_state(open, Icon::MoreHorizontal, name, rows)
-            .map_err(|_| LayoutError::InvalidChild.into())
+        Menu::icon_with_state(
+            open,
+            Icon::MoreHorizontal,
+            StringRole::BreadcrumbOverflow,
+            rows,
+        )
+        .map_err(|_| LayoutError::InvalidChild.into())
     }
-    /// Segment widths in path order and the overflow button width, from the
-    /// labels alone, so hidden segments count as well.
-    fn widths(&self, cx: &MeasureContext<'_>) -> Result<(Vec<f32>, f32), RuntimeError> {
-        let widths = self
-            .segments
-            .iter()
-            .zip(&self.texts)
-            .map(|(segment, text)| Ok(crumb_size(cx, &segment.presented(text))?.width()))
-            .collect::<Result<Vec<_>, RuntimeError>>()?;
-        let icon = cx.rich_text(
-            &RichText::new().icon(Icon::MoreHorizontal),
-            None,
-            TextStyle::Body,
-        )?;
-        let more = (icon.size().width() + 2.0 * cx.metric(MetricRole::ControlPaddingX))
-            .max(cx.metric(MetricRole::ControlHeight));
-        Ok((widths, more))
-    }
-    /// The row is as tall as its tallest segment, never less than the
-    /// control height.
-    fn row_height(&self, cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
-        if self.segments.is_empty() {
-            return Ok(0.0);
+    /// The row's parts, measured from the labels alone, so hidden segments
+    /// count as well.
+    fn parts(&self, cx: &MeasureContext<'_>) -> Result<RowParts, RuntimeError> {
+        let height = cx.metric(MetricRole::ControlHeight);
+        let mut parts = RowParts {
+            widths: Vec::with_capacity(self.segments.len()),
+            // An empty row shows nothing, not even its height.
+            height: if self.segments.is_empty() {
+                0.0
+            } else {
+                height
+            },
+            more: 0.0,
+            chevron: icon(cx, Icon::ChevronRight)?,
+        };
+        for segment in &self.segments {
+            let size = crumb_size(cx, &segment.caption.display())?;
+            parts.widths.push(size.width());
+            parts.height = parts.height.max(size.height());
         }
-        let mut height = cx.metric(MetricRole::ControlHeight);
-        for (segment, text) in self.segments.iter().zip(&self.texts) {
-            height = height.max(crumb_size(cx, &segment.presented(text))?.height());
-        }
-        Ok(height)
-    }
-    fn separator_width(cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
-        Ok(cx
-            .rich_text(
-                &RichText::new().icon(Icon::ChevronRight),
-                None,
-                TextStyle::Body,
-            )?
-            .size()
-            .width())
-    }
-    /// The width of the row with `collapsed` middle segments behind the button.
-    fn row_width(widths: &[f32], more: f32, separator: f32, collapsed: usize) -> f32 {
-        if widths.is_empty() {
-            return 0.0;
-        }
-        let shown: f32 = widths[0] + widths[1 + collapsed..].iter().sum::<f32>();
-        let items = widths.len() - collapsed + usize::from(collapsed > 0);
-        shown + if collapsed > 0 { more } else { 0.0 } + (items - 1) as f32 * separator
+        let more = icon(cx, Icon::MoreHorizontal)?.size().width();
+        parts.more = (more + 2.0 * cx.metric(MetricRole::ControlPaddingX)).max(height);
+        Ok(parts)
     }
 }
+
+/// What a breadcrumb's row consists of.
+struct RowParts {
+    /// The segments' widths in path order.
+    widths: Vec<f32>,
+    /// As tall as the tallest segment, never less than the control height.
+    height: f32,
+    /// The overflow button's width.
+    more: f32,
+    chevron: TextLayout,
+}
+impl RowParts {
+    /// The width of the row with `collapsed` middle segments behind the button.
+    fn width(&self, collapsed: usize) -> f32 {
+        let button = usize::from(collapsed > 0);
+        let items = self.widths.len() - collapsed + button;
+        let shown = self.widths.iter().take(1);
+        let shown = shown.chain(self.widths.iter().skip(1 + collapsed));
+        shown.sum::<f32>()
+            + button as f32 * self.more
+            + items.saturating_sub(1) as f32 * self.chevron.size().width()
+    }
+}
+
+fn icon(cx: &MeasureContext<'_>, icon: Icon) -> Result<TextLayout, RuntimeError> {
+    cx.rich_text(&RichText::new().icon(icon), None, TextStyle::Body)
+}
+
 impl Component for Breadcrumb {
     fn presence(&self, _: &[Presence]) -> Presence {
         if self.segments.is_empty() {
@@ -341,78 +357,51 @@ impl Component for Breadcrumb {
         }
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        *self.activate.borrow_mut() = next.activate.replace(Box::new(|_, _| Ok(())));
-        if self.segments != next.segments {
-            // A segment described with the same key and label source keeps
-            // the text it read.
-            self.texts = next
-                .segments
-                .iter()
-                .map(|segment| {
-                    self.segments
-                        .iter()
-                        .position(|old| old.key == segment.key && old.label.same_as(&segment.label))
-                        .map_or_else(|| segment.initial(), |index| self.texts[index].clone())
-                })
-                .collect();
-            self.segments = next.segments;
-            self.applied = self.applied.min(self.collapsible());
-            self.stale = true;
-            self.new_menu = true;
-            Some(Invalidation::Layout)
-        } else {
-            None
+        self.activate.adopt(&next.activate);
+        // The path is the same while its keys, icons and label sources are; a
+        // segment described with the same source keeps the text it read.
+        let mut old = std::mem::take(&mut self.segments);
+        let keys = old.iter().map(|segment| &segment.key);
+        let mut changed = !keys.eq(next.segments.iter().map(|segment| &segment.key));
+        self.segments = next.segments;
+        for segment in &mut self.segments {
+            if let Some(place) = old.iter().position(|old| old.key == segment.key) {
+                let next = std::mem::replace(&mut segment.caption, old.swap_remove(place).caption);
+                changed |= segment.caption.reconcile(next);
+            }
         }
+        if changed {
+            self.applied = self.applied.min(self.collapsible());
+            self.renew();
+        }
+        changed.then_some(Invalidation::Layout)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.name.update_paint(cx)?;
         // Bound labels first, so the description below uses their text. A
         // blank read keeps the segment's last text and fails this update
         // once everything else is current.
-        let mut blank = false;
-        for (segment, text) in self.segments.iter().zip(self.texts.iter_mut()) {
-            if !segment.label.is_bound() {
-                continue;
+        let mut read = Ok(());
+        for segment in &mut self.segments {
+            match segment
+                .caption
+                .update_nonblank(cx, || LayoutError::BlankLabel.into())
+            {
+                Ok(changed) => self.stale |= changed,
+                Err(error @ RuntimeError::Layout(LayoutError::BlankLabel)) => read = Err(error),
+                Err(error) => return Err(error),
             }
-            let read = segment.label.read(cx)?;
-            if read.plain_text().trim().is_empty() {
-                blank = true;
-            } else if *text != read {
-                *text = read;
-                self.stale = true;
-            }
-        }
-        let strings = cx.strings()?;
-        if strings != self.strings {
-            self.strings = strings;
-            self.stale = true;
-            self.new_menu = true;
         }
         let desired = self.desired.get().min(self.collapsible());
-        if desired != self.applied {
-            self.applied = desired;
-            self.stale = true;
-            self.new_menu = true;
+        if adopt(&mut self.applied, desired) {
+            self.renew();
         }
-        if self.stale {
-            self.stale = false;
-            // A new path or collapse starts with a closed overflow menu, so
-            // its rows are never shown for a path that has since changed; a
-            // changed label alone keeps it as it is.
-            let open = match (&self.open, std::mem::take(&mut self.new_menu)) {
-                (Some(open), false) => open.clone(),
-                _ => {
-                    let open = cx.signal(false);
-                    self.open = Some(open.clone());
-                    open
-                }
-            };
+        if std::mem::take(&mut self.stale) {
+            let open = self.open.get_or_insert_with(|| cx.signal(false)).clone();
             cx.request_children(self.describe(open)?);
             cx.request_layout();
         }
-        if blank {
-            return Err(LayoutError::BlankLabel.into());
-        }
-        Ok(())
+        read
     }
     fn child_visible(&self, key: &str) -> bool {
         if key == OVERFLOW {
@@ -427,16 +416,18 @@ impl Component for Breadcrumb {
         true
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        let (widths, more) = self.widths(cx)?;
-        let separator = Self::separator_width(cx)?;
+        let mut parts = self.parts(cx)?;
+        let whole = parts.width(0);
         // Segments keep a readable part of their names; `arrange` shortens
         // longer ones.
         let least = cx.metric(MetricRole::ControlWidth);
-        let short: Vec<f32> = widths.iter().map(|width| width.min(least)).collect();
-        let narrowest = Self::row_width(&short, more, separator, self.collapsible());
+        for width in &mut parts.widths {
+            *width = width.min(least);
+        }
+        let narrowest = parts.width(self.collapsible());
         Ok(SizeLimits::at_least(Size::new(
-            narrowest.min(Self::row_width(&widths, more, separator, 0)),
-            self.row_height(cx)?,
+            narrowest.min(whole),
+            parts.height,
         )?))
     }
     fn measure(
@@ -444,29 +435,23 @@ impl Component for Breadcrumb {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let (widths, more) = self.widths(cx)?;
-        let full = Self::row_width(&widths, more, Self::separator_width(cx)?, 0);
-        let width = offered_width(full, available);
-        Ok(Size::new(width, self.row_height(cx)?)?)
+        let parts = self.parts(cx)?;
+        Ok(Size::new(
+            offered_width(parts.width(0), available),
+            parts.height,
+        )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let m = cx.measurement();
-        let (widths, more) = self.widths(m)?;
-        let separator = Self::separator_width(m)?;
-        let desired = (0..=self.collapsible())
-            .find(|collapsed| {
-                Self::row_width(&widths, more, separator, *collapsed) <= size.width() + 0.5
-            })
+        let parts = self.parts(cx.measurement())?;
+        let separator = parts.chevron.size().width();
+        let desired = (0..self.collapsible())
+            .find(|collapsed| parts.width(*collapsed) <= size.width() + SLACK)
             .unwrap_or(self.collapsible());
         self.desired.set(desired);
         if desired != self.applied {
             cx.request_update();
         }
-        *self.chevron.borrow_mut() = Some(m.rich_text(
-            &RichText::new().icon(Icon::ChevronRight),
-            None,
-            TextStyle::Body,
-        )?);
+        self.chevron.replace(Some(parts.chevron));
         let mut children = Vec::with_capacity(cx.len());
         for index in 0..cx.len() {
             children.push(cx.measure(index, Constraints::new(None, Some(size.height()))?)?);
@@ -474,15 +459,14 @@ impl Component for Breadcrumb {
         // The widest segments give way first, so a long folder name is
         // shortened before the short names around it.
         let room = size.width() - separator * children.len().saturating_sub(1) as f32;
-        let limit = widest_that_fits(children.iter().map(|child| child.width()), room);
+        let widths = shared_widths(&children, room);
         let mut separators = Vec::new();
         let mut x = 0.0;
-        for (index, child) in children.into_iter().enumerate() {
+        for (index, (child, width)) in children.into_iter().zip(widths).enumerate() {
             if index > 0 {
                 separators.push(x);
                 x += separator;
             }
-            let width = child.width().min(limit);
             let height = child.height().min(size.height());
             cx.place(
                 index,
@@ -490,7 +474,7 @@ impl Component for Breadcrumb {
             )?;
             x += width;
         }
-        *self.separators.borrow_mut() = separators;
+        self.separators.replace(separators);
         Ok(())
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
@@ -513,31 +497,27 @@ impl Component for Breadcrumb {
             "collapsed".into(),
             InspectValue::Number(self.applied as f64),
         );
-        details.semantics = Some(
-            Semantics::new(SemanticRole::Group)
-                .name(self.strings.text(crate::StringRole::BreadcrumbName)),
-        );
+        details.semantics = Some(Semantics::new(SemanticRole::Group).name(self.name.text()));
         details
     }
 }
 
-/// The width that items of `widths` are limited to so that together they take
-/// at most `room`: infinite when they fit as they are.
-fn widest_that_fits(widths: impl Iterator<Item = f32>, room: f32) -> f32 {
-    let mut widths: Vec<f32> = widths.collect();
-    if widths.iter().sum::<f32>() <= room + 0.5 {
-        return f32::INFINITY;
-    }
-    widths.sort_by(f32::total_cmp);
-    let mut room = room.max(0.0);
-    for (index, width) in widths.iter().enumerate() {
-        let share = room / (widths.len() - index) as f32;
-        if *width > share {
-            return share;
-        }
-        room -= width;
-    }
-    f32::INFINITY
+/// Rounding a row's parts can leave it this much wider than its allocation
+/// without anything giving way.
+const SLACK: f32 = 0.5;
+
+/// The widths of `items` when together they get at most `room`: their own
+/// while they fit, and otherwise the widest are limited to the same width.
+fn shared_widths(items: &[Size], room: f32) -> Vec<f32> {
+    let whole: f32 = items.iter().map(|item| item.width()).sum();
+    let room = if whole <= room + SLACK { whole } else { room };
+    let shares = items.iter().enumerate().map(|(index, item)| Share {
+        index,
+        weight: 1.0,
+        room: f64::from(item.width()),
+    });
+    let (widths, _) = distribute(f64::from(room), items.len(), shares.collect());
+    widths.into_iter().map(|width| width as f32).collect()
 }
 
 /// The size of one segment with `content`, shared by the segment's own
@@ -556,57 +536,51 @@ fn crumb_size(cx: &MeasureContext<'_>, content: &RichText) -> Result<Size, Runti
 /// location as plain text.
 struct Crumb {
     key: String,
-    text: String,
-    content: RichText,
-    current: bool,
+    caption: Caption,
+    /// Whether it leads somewhere; the current location does not.
+    link: bool,
     activate: SharedActivate,
     press: Press,
     prepared: RefCell<Option<TextLayout>>,
-    /// What the last arrangement shows of a name it shortened.
-    shortened: RefCell<Option<String>>,
 }
 impl Component for Crumb {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The current location has no focus outline to keep clear of, so its
         // name gets more of the same width.
-        let layout =
-            adopt(&mut self.content, next.content) | adopt(&mut self.current, next.current);
+        let layout = self.caption.reconcile(next.caption) | adopt(&mut self.link, next.link);
         self.key = next.key;
-        self.text = next.text;
         self.activate = next.activate;
-        if self.current {
+        if !self.link {
             self.press.end();
         }
         layout.then_some(Invalidation::Layout)
     }
     fn focusable(&self) -> bool {
-        !self.current
+        self.link
     }
     fn cursor(&self, _: Point) -> Option<CursorIcon> {
-        (!self.current).then_some(CursorIcon::Pointer)
+        self.link.then_some(CursorIcon::Pointer)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         self.press.hover_changed(cx, hovered);
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.press.settle(cx, !self.current);
+        self.press.settle(cx, self.link);
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        crumb_size(cx, &self.content)
+        crumb_size(cx, &self.caption.display())
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         leaf(cx)?;
         let m = cx.measurement();
-        let width = if self.current {
-            size.width()
-        } else {
+        let width = if self.link {
             crate::controls::link::link_text_width(m, size)
+        } else {
+            size.width()
         };
-        let (text, shown) =
-            crate::shared::caption::fit_line(m, &self.content, None, None, width, TextStyle::Body)?;
-        self.prepared.replace(Some(text));
-        self.shortened.replace(shown);
+        self.prepared
+            .replace(Some(self.caption.fit(m, width, TextStyle::Body)?));
         Ok(())
     }
     fn pointer_input(
@@ -614,9 +588,9 @@ impl Component for Crumb {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        let (activated, outcome) = self.press.pointer(cx, event, !self.current)?;
+        let (activated, outcome) = self.press.pointer(cx, event, self.link)?;
         if activated {
-            (self.activate.borrow_mut())(cx, &self.key)?;
+            self.activate.call(|activate| activate(cx, &self.key))?;
         }
         Ok(outcome)
     }
@@ -626,9 +600,9 @@ impl Component for Crumb {
         event: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let (activated, outcome) = self.press.keyboard(cx, event, keys, !self.current);
+        let (activated, outcome) = self.press.keyboard(cx, event, keys, self.link);
         if activated {
-            (self.activate.borrow_mut())(cx, &self.key)?;
+            self.activate.call(|activate| activate(cx, &self.key))?;
         }
         Ok(outcome)
     }
@@ -640,31 +614,32 @@ impl Component for Crumb {
         let Some(text) = self.prepared.borrow().clone() else {
             return Ok(());
         };
-        let state = if self.current {
-            LinkPaint::Plain
-        } else {
+        let state = if self.link {
             LinkPaint::Enabled {
                 pressed: self.press.pressed(),
                 focused: self.press.focused(),
                 underline: self.press.hovered(),
             }
+        } else {
+            LinkPaint::Plain
         };
         paint_link(painter, size, &text, state)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
+        details.properties.insert(
+            "text".into(),
+            InspectValue::Text(self.caption.text().to_owned()),
+        );
+        self.caption.report_fit(&mut details);
         details
             .properties
-            .insert("text".into(), InspectValue::Text(self.text.clone()));
-        crate::shared::caption::report_fit(self.shortened.borrow().as_deref(), &mut details);
-        details
-            .properties
-            .insert("current".into(), InspectValue::Bool(self.current));
-        details.validation.interactive = !self.current;
-        details.semantics = Some(if self.current {
-            Semantics::new(SemanticRole::Label).name(self.text.as_str())
+            .insert("current".into(), InspectValue::Bool(!self.link));
+        details.validation.interactive = self.link;
+        details.semantics = Some(if self.link {
+            link_semantics(self.caption.text(), true)
         } else {
-            link_semantics(&self.text, true)
+            Semantics::new(SemanticRole::Label).name(self.caption.text())
         });
         details
     }

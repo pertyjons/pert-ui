@@ -257,9 +257,10 @@ impl Element {
     /// [`ChildInfo::label`](crate::ChildInfo::label) and
     /// [`ChildInfo::rich_label`](crate::ChildInfo::rich_label) without
     /// polling, and the label names the component as below. Until that first
-    /// read the label is absent; a mounted child described again with the
-    /// same binding keeps the text already read. A binding from another
-    /// runtime fails the parent's update with
+    /// read an application binding gives no label, while a library text
+    /// ([`UiSettings::library_text`](crate::UiSettings::library_text)) gives
+    /// the installed table's; a mounted child described again with the same
+    /// binding keeps the text already read. A binding from another runtime fails the parent's update with
     /// [`RuntimeError::ForeignRuntime`](crate::RuntimeError::ForeignRuntime).
     ///
     /// The label also names the component in inspection when the component
@@ -302,18 +303,13 @@ impl Element {
     /// ```
     pub fn with_label(mut self, label: impl Into<crate::TextSource>) -> Self {
         let source: crate::TextSource = label.into();
-        match source.fixed() {
-            Some(content) => {
-                self.label = Some(content.plain_text());
-                self.rich_label = content.as_plain().is_none().then(|| content.clone());
-                self.label_source = None;
-            }
-            None => {
-                self.label = None;
-                self.rich_label = None;
-                self.label_source = Some(source);
-            }
-        }
+        // A binding has no text until it is read, but a library text knows
+        // the installed table's, which hidden content is searched by.
+        let content = Some(source.initial_content())
+            .filter(|content| !source.is_bound() || !content.plain_text().is_empty());
+        self.label = content.as_ref().map(crate::RichText::plain_text);
+        self.rich_label = content.filter(|content| content.as_plain().is_none());
+        self.label_source = source.is_bound().then_some(source);
         self
     }
     /// The bound label given to [`Self::with_label`], or `None` for fixed or
@@ -764,7 +760,8 @@ impl Element {
         &self.key
     }
     /// Optional description label, independent of the component's own text;
-    /// `None` for a bound label, which the runtime reads after mounting.
+    /// `None` for an application's binding, which the runtime reads after
+    /// mounting. A library text gives the text it shows until then.
     pub fn label(&self) -> Option<&str> {
         self.label.as_deref()
     }

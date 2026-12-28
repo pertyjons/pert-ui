@@ -4,7 +4,8 @@ use super::{columns::EnterAdvance, columns_state::Shared, controller::TableContr
 use crate::{
     ArrangeContext, Component, EditorCompletion, EditorOutcome, EditorSession, EditorStart,
     EditorTrigger, Element, EventContext, ListItems, Notifier, RuntimeError, Signal, Size,
-    UpdateContext, WidgetId, shared::change_queue::ChangeQueue,
+    UpdateContext, WidgetId,
+    shared::{change_queue::ChangeQueue, handler_slot::HandlerSlot},
 };
 use std::{
     cell::{Cell, RefCell, RefMut},
@@ -12,8 +13,7 @@ use std::{
 };
 
 pub(super) type CellEditorFn = Box<dyn FnMut(&mut CellEdit<'_>) -> Result<Element, RuntimeError>>;
-pub(super) type EditEndFn =
-    Box<dyn FnMut(&mut EventContext, &CellEditEnd) -> Result<(), RuntimeError>>;
+pub(super) type EditEndFn = dyn FnMut(&mut EventContext, &CellEditEnd) -> Result<(), RuntimeError>;
 
 /// The key of the host component in an edited cell.
 pub(super) const HOST_KEY: &str = "cell editor";
@@ -76,10 +76,8 @@ pub enum CellEditEndReason {
 /// one per notification request of the reporter child.
 #[derive(Default)]
 pub(super) struct EditEnds {
-    /// The application's callback, taken out while it runs.
-    callback: RefCell<Option<EditEndFn>>,
-    /// Whether a callback is installed; ends recorded without one are dropped.
-    installed: Cell<bool>,
+    /// The application's callback; ends recorded without one are dropped.
+    callback: HandlerSlot<EditEndFn>,
     /// Connected by the reporter child's update.
     queue: RefCell<ChangeQueue<CellEditEnd>>,
 }
@@ -87,12 +85,11 @@ impl EditEnds {
     /// Installs a description's callback: a new one replaces the current
     /// one, which keeps the payloads not yet delivered; none removes it and
     /// discards them.
-    pub(super) fn describe(&self, callback: Option<EditEndFn>) {
-        self.installed.set(callback.is_some());
+    pub(super) fn describe(&self, callback: Option<Box<EditEndFn>>) {
         if callback.is_none() {
             self.queue.borrow_mut().forget();
         }
-        self.callback.replace(callback);
+        self.callback.set(callback);
     }
     /// Forgets everything on unmount.
     pub(super) fn clear(&self) {
@@ -101,7 +98,7 @@ impl EditEnds {
     }
     /// Records an ended edit, from any phase.
     fn record(&self, row: &str, column: &str, reason: CellEditEndReason) {
-        if self.installed.get() {
+        if self.callback.is_installed() {
             self.queue.borrow_mut().record(CellEditEnd {
                 row: row.to_owned(),
                 column: column.to_owned(),
@@ -114,16 +111,7 @@ impl EditEnds {
         let Some(end) = self.queue.borrow_mut().take() else {
             return Ok(());
         };
-        let Some(mut callback) = self.callback.take() else {
-            return Ok(());
-        };
-        let result = callback(cx, &end);
-        // The callback may have removed or replaced itself.
-        let mut slot = self.callback.borrow_mut();
-        if slot.is_none() && self.installed.get() {
-            *slot = Some(callback);
-        }
-        result
+        self.callback.call(|callback| callback(cx, &end))
     }
 }
 

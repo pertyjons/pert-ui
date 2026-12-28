@@ -466,6 +466,27 @@ pub enum EntryColumn {
     /// The entry's [modification time](DirectoryEntry::modified).
     Modified,
 }
+impl EntryColumn {
+    /// The columns in the order a row shows them.
+    pub(super) const ORDER: [Self; 3] = [Self::Name, Self::Size, Self::Modified];
+    /// The word a sort column is stored as, which also names its text in a
+    /// row and its title. Every column has one, so a column added later cannot
+    /// be stored without a word of its own.
+    pub(super) const fn word(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Size => "size",
+            Self::Modified => "modified",
+        }
+    }
+    const fn title(self) -> crate::StringRole {
+        match self {
+            Self::Name => crate::StringRole::FileBrowserNameColumn,
+            Self::Size => crate::StringRole::FileBrowserSizeColumn,
+            Self::Modified => crate::StringRole::FileBrowserModifiedColumn,
+        }
+    }
+}
 
 /// How a [`FileBrowser`]'s entry list is ordered: by which column, and which
 /// way. The default is by name, ascending.
@@ -703,8 +724,32 @@ pub(crate) fn path_starts_with(path: &Path, base: &Path) -> bool {
     }
 }
 
+/// The one of `roots` that `path` lies under, the innermost when several hold
+/// it.
+fn root_of<'a>(path: &Path, roots: &'a [PathBuf]) -> Option<&'a Path> {
+    roots
+        .iter()
+        .filter(|root| path_starts_with(path, root))
+        .max_by_key(|root| root.components().count())
+        .map(PathBuf::as_path)
+}
+
+/// `path` and the folders above it, up to `root` or without one to the
+/// filesystem root.
+fn folders_up<'a>(path: &'a Path, root: Option<&'a Path>) -> impl Iterator<Item = &'a Path> {
+    path.ancestors().take_while(move |folder| {
+        !folder.as_os_str().is_empty() && root.is_none_or(|root| path_starts_with(folder, root))
+    })
+}
+
+/// The folder above `path`, when it names one.
+pub(crate) fn parent_folder(path: &Path) -> Option<&Path> {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+}
+
 /// Shows a path's last component, or the whole path when it has none.
-fn display_name(path: &Path) -> String {
+pub(crate) fn display_name(path: &Path) -> String {
     path.file_name()
         .unwrap_or(path.as_os_str())
         .to_string_lossy()

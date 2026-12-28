@@ -1,29 +1,41 @@
 //! The browser's state: navigation, listings, requests and keys.
-use super::view::{EntryRow, FolderRow, PlaceholderText, placeholder};
+use super::view::{EntryRow, FolderRow, failure, notice};
 use super::{
     CurrentListing, DirectoryEntry, DirectoryRequest, DirectoryResponse, EntryColumn, EntryList,
-    EntrySort, FileBrowserError, ListingDelivery, ListingError,
+    EntrySort, FileBrowserError, ListingDelivery, ListingError, folders_up, parent_folder, root_of,
 };
 use crate::{
     EventContext, ListItems, ListSelection, ListSource, ReadSignal, RequestTracker, RuntimeError,
-    SelectionMode, Signal, TicketStatus, TreeController, TreeItems, TreeSource,
+    SelectionMode, Signal, SortDirection, StringRole, TextSource, TicketStatus, TreeController,
+    TreeItems, TreeSource, UiSettings, shared::handler_slot::HandlerSlot,
 };
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 type RequestFn = Box<dyn FnMut(DirectoryRequest)>;
-type OpenFn = Box<dyn FnMut(&mut EventContext, &DirectoryEntry) -> Result<(), RuntimeError>>;
-type PredicateFn = Rc<dyn Fn(&DirectoryEntry) -> bool>;
-/// The installed entry predicate, shared with the entry derivation.
-type SharedPredicate = Rc<RefCell<Option<PredicateFn>>>;
+type OpenFn = dyn FnMut(&mut EventContext, &DirectoryEntry) -> Result<(), RuntimeError>;
+/// Code of the application's that the entry derivation calls, cloned out for
+/// the call so none runs while the cell is borrowed.
+type Installed<F> = RefCell<Option<Rc<F>>>;
 
-/// How the modified column shows a time, installed with
-/// [`FileBrowserController::set_time_format`].
-type TimeFormat = Rc<dyn Fn(std::time::SystemTime) -> String>;
-/// The installed time format, shared with the entry derivation.
-type SharedFormat = Rc<RefCell<Option<TimeFormat>>>;
+/// What the rows of both lists are made from, whatever the listings hold.
+struct RowParts {
+    /// Placeholder rows take their texts from here, following the installed
+    /// string table, so another table relabels them without a new source.
+    settings: UiSettings,
+    roots: Rc<[PathBuf]>,
+    paths: RefCell<Paths>,
+    /// Expanded folders shown without a listing; the browser requests them.
+    wanted: RefCell<BTreeSet<PathBuf>>,
+    hooks: Rc<Hooks>,
+    /// Which entries the list shows.
+    predicate: Installed<dyn Fn(&DirectoryEntry) -> bool>,
+    /// How the modified column shows a time.
+    format: Installed<dyn Fn(std::time::SystemTime) -> String>,
+}
 
 /// The entry list's rows and the entries they show, from one evaluation.
 #[derive(Clone, PartialEq)]
@@ -51,17 +63,21 @@ impl Paths {
                 id
             }
         };
-        format!("p{id}")
+        Self::row_key(id)
     }
     fn known_key(&self, path: &Path) -> Option<String> {
-        self.ids.get(path).map(|id| format!("p{id}"))
+        self.ids.get(path).copied().map(Self::row_key)
     }
     pub(super) fn path(&self, key: &str) -> Option<&PathBuf> {
-        self.paths
-            .get(key.strip_prefix('p')?.parse::<usize>().ok()?)
+        let id = key.strip_prefix('p')?.parse().ok()?;
+        // Only the key given out names the path, not another spelling of its
+        // number.
+        self.paths.get(id).filter(|_| key == Self::row_key(id))
+    }
+    fn row_key(id: usize) -> String {
+        format!("p{id}")
     }
 }
-type SharedPaths = Rc<RefCell<Paths>>;
 
 /// What the browser knows about one directory.
 #[derive(Clone, Debug)]
@@ -84,8 +100,7 @@ impl Listing {
         // Directories first, then by name ignoring case, then by the exact
         // name, so the order is total and does not depend on the host's.
         entries.sort_by(|a, b| {
-            b.opens_as_directory()
-                .cmp(&a.opens_as_directory())
+            folders_first(a, b)
                 .then_with(|| {
                     let (x, y) = (a.name.to_string_lossy(), b.name.to_string_lossy());
                     x.to_lowercase().cmp(&y.to_lowercase())
@@ -108,6 +123,17 @@ impl Listing {
     }
 }
 
+/// Two listings are the same when they share their entries or failed alike.
+impl PartialEq for Listing {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Loaded { entries: a, .. }, Self::Loaded { entries: b, .. }) => Rc::ptr_eq(a, b),
+            (Self::Failed(a), Self::Failed(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
 /// Every listing the browser holds, replaced as a whole when one arrives, so
 /// signals compare it by allocation.
 #[derive(Clone, Debug, Default)]
@@ -118,71 +144,47 @@ impl PartialEq for Listings {
     }
 }
 
-/// Retains the current entry source across responses for unrelated folders.
-struct EntryCache {
+/// What the entry list shows. Listings of other folders leave it equal, and
+/// the list then keeps its source.
+#[derive(PartialEq)]
+struct EntryQuery {
     directory: PathBuf,
     listing: Option<Listing>,
-    query: String,
+    filter: String,
     /// The revision of the predicate and time format the rows were built
     /// under.
     revision: u64,
     sort: EntrySort,
-    view: EntryView,
-}
-impl EntryCache {
-    fn matches(
-        &self,
-        directory: &Path,
-        listing: Option<&Listing>,
-        query: &str,
-        revision: u64,
-        sort: EntrySort,
-    ) -> bool {
-        self.directory == directory
-            && self.query == query
-            && self.revision == revision
-            && self.sort == sort
-            && match (&self.listing, listing) {
-                (None, None) => true,
-                (Some(Listing::Failed(a)), Some(Listing::Failed(b))) => a == b,
-                (
-                    Some(Listing::Loaded { entries: a, .. }),
-                    Some(Listing::Loaded { entries: b, .. }),
-                ) => Rc::ptr_eq(a, b),
-                _ => false,
-            }
-    }
 }
 
 /// The folder tree over the listings at one moment.
 struct Folders {
-    texts: Rc<Texts>,
-    roots: Rc<[PathBuf]>,
+    parts: Rc<RowParts>,
     listings: Listings,
-    paths: SharedPaths,
-    /// Expanded folders shown without a listing; the browser requests them.
-    wanted: Rc<RefCell<BTreeSet<PathBuf>>>,
-    activate: Rc<Hooks>,
 }
 const LOADING: &str = "loading:";
 const FAILED: &str = "error:";
 impl TreeItems for Folders {
     fn roots(&self) -> Vec<String> {
-        let mut paths = self.paths.borrow_mut();
-        self.roots.iter().map(|root| paths.key(root)).collect()
+        let mut paths = self.parts.paths.borrow_mut();
+        self.parts
+            .roots
+            .iter()
+            .map(|root| paths.key(root))
+            .collect()
     }
     fn children(&self, key: &str) -> Vec<String> {
-        let Some(path) = self.paths.borrow().path(key).cloned() else {
+        let Some(path) = self.parts.paths.borrow().path(key).cloned() else {
             return Vec::new();
         };
         match self.listings.0.get(&path) {
             Some(Listing::Loaded { folders, .. }) => {
-                let mut paths = self.paths.borrow_mut();
+                let mut paths = self.parts.paths.borrow_mut();
                 folders.iter().map(|folder| paths.key(folder)).collect()
             }
             Some(Listing::Failed(_)) => vec![format!("{FAILED}{key}")],
             None => {
-                self.wanted.borrow_mut().insert(path);
+                self.parts.wanted.borrow_mut().insert(path);
                 vec![format!("{LOADING}{key}")]
             }
         }
@@ -190,7 +192,7 @@ impl TreeItems for Folders {
     fn can_expand(&self, key: &str) -> bool {
         // Only folders are nodes, so every path key can expand until its
         // listing shows it has no subfolders; no listing is needed to answer.
-        let paths = self.paths.borrow();
+        let paths = self.parts.paths.borrow();
         let Some(path) = paths.path(key) else {
             return false;
         };
@@ -198,49 +200,35 @@ impl TreeItems for Folders {
     }
     fn text(&self, key: &str) -> Option<String> {
         // Placeholder rows are not folders and match nothing.
-        let paths = self.paths.borrow();
+        let paths = self.parts.paths.borrow();
         Some(super::display_name(paths.path(key)?))
     }
     fn known_children(&self, key: &str) -> Option<Vec<String>> {
         // Only what a listing already delivered; an unlisted folder is not
         // asked for, so filtering starts no request.
-        let path = self.paths.borrow().path(key).cloned()?;
+        let path = self.parts.paths.borrow().path(key).cloned()?;
         match self.listings.0.get(&path)? {
             Listing::Loaded { folders, .. } => {
-                let mut paths = self.paths.borrow_mut();
+                let mut paths = self.parts.paths.borrow_mut();
                 Some(folders.iter().map(|folder| paths.key(folder)).collect())
             }
             Listing::Failed(_) => Some(Vec::new()),
         }
     }
     fn build(&self, key: &str) -> Option<crate::RowItem> {
+        let path = |key: &str| self.parts.paths.borrow().path(key).cloned();
         if let Some(folder) = key.strip_prefix(LOADING) {
-            self.paths.borrow().path(folder)?;
-            return Some(
-                placeholder(
-                    key,
-                    PlaceholderText::Bound(self.texts.loading.clone()),
-                    None,
-                )
-                .into(),
-            );
+            path(folder)?;
+            let text = self.parts.text(StringRole::FileBrowserLoading);
+            return Some(notice(key, text).into());
         }
         if let Some(folder) = key.strip_prefix(FAILED) {
-            let path = self.paths.borrow().path(folder)?.clone();
-            let Some(Listing::Failed(error)) = self.listings.0.get(&path) else {
-                return None;
+            return match self.listings.0.get(&path(folder)?)? {
+                Listing::Failed(error) => Some(failure(key, error).into()),
+                Listing::Loaded { .. } => None,
             };
-            return Some(
-                placeholder(
-                    key,
-                    PlaceholderText::Fixed(error.message().to_owned()),
-                    Some(error),
-                )
-                .into(),
-            );
         }
-        let path = self.paths.borrow().path(key)?.clone();
-        Some(FolderRow::new(super::display_name(&path), path, self.activate.clone()).into())
+        Some(FolderRow::new(path(key)?, self.parts.hooks.clone()).into())
     }
 }
 
@@ -252,27 +240,34 @@ enum EntryLine {
         /// The size and modified texts the row shows.
         details: [String; 2],
     },
-    Placeholder {
+    /// Stands in for the entries of a folder that shows none.
+    Notice {
         key: &'static str,
-        text: PlaceholderText,
-        error: Option<ListingError>,
+        text: TextSource,
     },
+    Failure(ListingError),
+}
+impl EntryLine {
+    fn key(&self) -> &str {
+        match self {
+            Self::Entry { key, .. } => key,
+            Self::Notice { key, .. } => key,
+            Self::Failure(_) => "error",
+        }
+    }
 }
 /// The entry list over one directory's listing and filter.
 struct Entries {
     lines: Vec<EntryLine>,
     index: HashMap<String, usize>,
-    activate: Rc<Hooks>,
+    hooks: Rc<Hooks>,
 }
 impl ListItems for Entries {
     fn len(&self) -> usize {
         self.lines.len()
     }
     fn key(&self, index: usize) -> Option<String> {
-        Some(match self.lines.get(index)? {
-            EntryLine::Entry { key, .. } => key.clone(),
-            EntryLine::Placeholder { key, .. } => (*key).to_owned(),
-        })
+        self.lines.get(index).map(|line| line.key().to_owned())
     }
     fn build(&self, index: usize) -> Option<crate::RowItem> {
         Some(match self.lines.get(index)? {
@@ -280,10 +275,9 @@ impl ListItems for Entries {
                 key,
                 entry,
                 details,
-            } => EntryRow::new(key.clone(), entry, details.clone(), self.activate.clone()).into(),
-            EntryLine::Placeholder { key, text, error } => {
-                placeholder(key, text.clone(), error.as_ref()).into()
-            }
+            } => EntryRow::new(key.clone(), entry, details.clone(), self.hooks.clone()).into(),
+            EntryLine::Notice { key, text } => notice(key, text.clone()).into(),
+            line @ EntryLine::Failure(error) => failure(line.key(), error).into(),
         })
     }
     fn text(&self, index: usize) -> Option<String> {
@@ -291,164 +285,147 @@ impl ListItems for Entries {
             EntryLine::Entry { entry, .. } => Some(entry.name.to_string_lossy().into_owned()),
             // Bound placeholder messages are supplied by mounted presentation;
             // searching unmounted rows needs no signal reads or translation work.
-            EntryLine::Placeholder { .. } => None,
+            EntryLine::Notice { .. } | EntryLine::Failure(_) => None,
         }
     }
     fn index_of(&self, key: &str) -> Option<usize> {
         self.index.get(key).copied()
     }
 }
+/// Directories before everything else.
+fn folders_first(a: &DirectoryEntry, b: &DirectoryEntry) -> Ordering {
+    b.opens_as_directory().cmp(&a.opens_as_directory())
+}
 /// Orders `entries`, which are in name order with directories first, by
 /// `sort`: directories stay first, unknown values come last and equal values
 /// keep name order.
 fn sort_entries(entries: &mut [DirectoryEntry], sort: EntrySort) {
-    use crate::SortDirection::{Ascending, Descending};
-    use std::cmp::Ordering;
     // A known value before an unknown one, whichever the direction.
-    fn known<T: Ord>(a: Option<T>, b: Option<T>, direction: crate::SortDirection) -> Ordering {
+    fn known<T: Ord>(a: Option<T>, b: Option<T>, direction: SortDirection) -> Ordering {
         match (a, b) {
             (Some(a), Some(b)) => direction.apply(a.cmp(&b)),
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (None, None) => Ordering::Equal,
+            (a, b) => b.is_some().cmp(&a.is_some()),
         }
     }
-    match (sort.column, sort.direction) {
-        (EntryColumn::Name, Ascending) => {}
-        // Each group reversed in place, so directories stay first.
-        (EntryColumn::Name, Descending) => {
+    // Stable, so equal values keep the name order they arrive in.
+    let mut sort_by = |values: fn(&DirectoryEntry, &DirectoryEntry, SortDirection) -> Ordering| {
+        entries.sort_by(|a, b| folders_first(a, b).then_with(|| values(a, b, sort.direction)));
+    };
+    match sort.column {
+        EntryColumn::Size => sort_by(|a, b, direction| known(a.size, b.size, direction)),
+        EntryColumn::Modified => {
+            sort_by(|a, b, direction| known(a.modified, b.modified, direction));
+        }
+        EntryColumn::Name if sort.direction == SortDirection::Descending => {
+            // Each group reversed in place, so directories stay first.
             let folders = entries.partition_point(DirectoryEntry::opens_as_directory);
             let (folders, others) = entries.split_at_mut(folders);
             folders.reverse();
             others.reverse();
         }
-        // Stable, so equal values keep the name order they arrive in.
-        (EntryColumn::Size, direction) => entries.sort_by(|a, b| {
-            b.opens_as_directory()
-                .cmp(&a.opens_as_directory())
-                .then_with(|| known(a.size, b.size, direction))
-        }),
-        (EntryColumn::Modified, direction) => entries.sort_by(|a, b| {
-            b.opens_as_directory()
-                .cmp(&a.opens_as_directory())
-                .then_with(|| known(a.modified, b.modified, direction))
-        }),
+        EntryColumn::Name => {}
     }
 }
 
-/// The size and modified texts of `entry`'s row; an unreadable entry's row
-/// shows its failure instead.
-fn details(entry: &DirectoryEntry, format: Option<&TimeFormat>) -> [String; 2] {
-    if entry.error().is_some() {
-        return [String::new(), String::new()];
+impl RowParts {
+    fn text(&self, role: StringRole) -> TextSource {
+        self.settings.library_text(None, role)
     }
-    let size = entry.size.map(super::format_size).unwrap_or_default();
-    let modified = entry
-        .modified
-        .map(|time| match format {
+    fn folders(self: &Rc<Self>, listings: Listings) -> TreeSource {
+        TreeSource::new(Folders {
+            parts: self.clone(),
+            listings,
+        })
+    }
+    /// The size and modified texts of `entry`'s row; an unreadable entry's row
+    /// shows its failure instead.
+    fn details(&self, entry: &DirectoryEntry) -> [String; 2] {
+        if entry.error().is_some() {
+            return Default::default();
+        }
+        let format = self.format.borrow().clone();
+        let modified = entry.modified.map(|time| match format {
             Some(format) => format(time),
             None => super::format_time_utc(time),
-        })
-        .unwrap_or_default();
-    [size, modified]
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one derivation over the controller's parts"
-)]
-fn entries(
-    directory: &Path,
-    listings: &Listings,
-    query: &str,
-    predicate: Option<&PredicateFn>,
-    sort: EntrySort,
-    format: Option<&TimeFormat>,
-    paths: &SharedPaths,
-    activate: &Rc<Hooks>,
-    texts: &Texts,
-) -> EntryView {
-    let placeholder =
-        |key, text: PlaceholderText, error: Option<&ListingError>| EntryLine::Placeholder {
-            key,
-            text,
-            error: error.cloned(),
+        });
+        [
+            entry.size.map(super::format_size).unwrap_or_default(),
+            modified.unwrap_or_default(),
+        ]
+    }
+    /// The entries of `listing` that pass the filter and the predicate, in the
+    /// order of the sort.
+    fn passing(&self, listing: &Rc<[DirectoryEntry]>, query: &EntryQuery) -> EntryList {
+        let needle = query.filter.trim().to_lowercase();
+        let predicate = self.predicate.borrow().clone();
+        let named = |entry: &DirectoryEntry| {
+            needle.is_empty()
+                || entry
+                    .name
+                    .to_string_lossy()
+                    .to_lowercase()
+                    .contains(&needle)
         };
-    let bound = |text: &ReadSignal<String>| PlaceholderText::Bound(text.clone());
-    let mut shown = EntryList::default();
-    let lines = match listings.0.get(directory) {
-        None => vec![placeholder("loading", bound(&texts.loading), None)],
-        Some(Listing::Failed(error)) => vec![placeholder(
-            "error",
-            PlaceholderText::Fixed(error.message().to_owned()),
-            Some(error),
-        )],
-        Some(Listing::Loaded { entries, .. }) => {
-            let needle = query.trim().to_lowercase();
-            // The predicate is the application's code, so it runs before the
-            // path table is borrowed.
-            let mut passing: Vec<DirectoryEntry> = entries
-                .iter()
-                .filter(|entry| {
-                    predicate.is_none_or(|passes| passes(entry))
-                        && (needle.is_empty()
-                            || entry
-                                .name
-                                .to_string_lossy()
-                                .to_lowercase()
-                                .contains(&needle))
-                })
-                .cloned()
-                .collect();
-            sort_entries(&mut passing, sort);
-            // The listing's own allocation when the list shows it unchanged.
-            shown = if passing.len() == entries.len() && sort == EntrySort::default() {
-                EntryList(entries.clone())
-            } else {
-                EntryList(passing.iter().cloned().collect())
-            };
-            // The format is the application's code, so it runs before the
-            // path table is borrowed.
-            let lines: Vec<_> = passing
-                .into_iter()
-                .map(|entry| (details(&entry, format), entry))
-                .collect();
-            let mut paths = paths.borrow_mut();
-            let lines: Vec<_> = lines
-                .into_iter()
-                .map(|(details, entry)| EntryLine::Entry {
-                    key: paths.key(&entry.path),
-                    entry,
-                    details,
-                })
-                .collect();
-            if lines.is_empty() && entries.is_empty() {
-                vec![placeholder("empty", bound(&texts.empty), None)]
-            } else if lines.is_empty() {
-                vec![placeholder("empty", bound(&texts.no_matches), None)]
-            } else {
-                lines
-            }
+        let mut passing: Vec<DirectoryEntry> = listing
+            .iter()
+            .filter(|entry| predicate.as_ref().is_none_or(|passes| passes(entry)) && named(entry))
+            .cloned()
+            .collect();
+        // The listing's own allocation when the list shows it unchanged.
+        if passing.len() == listing.len() && query.sort == EntrySort::default() {
+            return EntryList(listing.clone());
         }
-    };
-    let index = lines
-        .iter()
-        .enumerate()
-        .map(|(index, line)| {
-            let key = match line {
-                EntryLine::Entry { key, .. } => key.clone(),
-                EntryLine::Placeholder { key, .. } => (*key).to_owned(),
-            };
-            (key, index)
-        })
-        .collect();
-    EntryView {
-        source: ListSource::new(Entries {
-            lines,
-            index,
-            activate: activate.clone(),
-        }),
-        shown,
+        sort_entries(&mut passing, query.sort);
+        EntryList(passing.into())
+    }
+    /// The entry list's rows for `query`.
+    fn view(&self, query: &EntryQuery) -> EntryView {
+        let mut shown = EntryList::default();
+        let instead = |key, role| EntryLine::Notice {
+            key,
+            text: self.text(role),
+        };
+        let mut lines = match &query.listing {
+            None => vec![instead("loading", StringRole::FileBrowserLoading)],
+            Some(Listing::Failed(error)) => vec![EntryLine::Failure(error.clone())],
+            Some(Listing::Loaded { entries, .. }) => {
+                shown = self.passing(entries, query);
+                shown
+                    .iter()
+                    .map(|entry| EntryLine::Entry {
+                        // The format is the application's code, so the path
+                        // table is borrowed only for the key.
+                        details: self.details(entry),
+                        key: self.paths.borrow_mut().key(&entry.path),
+                        entry: entry.clone(),
+                    })
+                    .collect()
+            }
+        };
+        if lines.is_empty() {
+            let nothing = matches!(&query.listing, Some(Listing::Loaded { entries, .. }) if entries.is_empty());
+            lines.push(instead(
+                "empty",
+                if nothing {
+                    StringRole::FileBrowserEmptyFolder
+                } else {
+                    StringRole::FileBrowserNoMatches
+                },
+            ));
+        }
+        let index = lines
+            .iter()
+            .enumerate()
+            .map(|(index, line)| (line.key().to_owned(), index))
+            .collect();
+        EntryView {
+            source: ListSource::new(Entries {
+                lines,
+                index,
+                hooks: self.hooks.clone(),
+            }),
+            shown,
+        }
     }
 }
 
@@ -459,51 +436,33 @@ pub(super) struct Hooks {
     controller: RefCell<std::rc::Weak<Inner>>,
 }
 impl Hooks {
-    fn controller(&self) -> Option<FileBrowserController> {
-        self.controller
-            .borrow()
-            .upgrade()
-            .map(FileBrowserController)
+    fn with(
+        &self,
+        run: impl FnOnce(FileBrowserController) -> Result<(), RuntimeError>,
+    ) -> Result<(), RuntimeError> {
+        let controller = self.controller.borrow().upgrade();
+        controller.map_or(Ok(()), |inner| run(FileBrowserController(inner)))
     }
     /// A folder row was chosen: show that folder.
     pub(super) fn open_folder(&self, path: &Path) -> Result<(), RuntimeError> {
-        match self.controller() {
-            Some(controller) => controller.navigate(path),
-            None => Ok(()),
-        }
+        self.with(|controller| controller.navigate(path))
     }
     /// A folder or breadcrumb segment was chosen by key: show that folder.
     pub(super) fn open_key(&self, key: &str) -> Result<(), RuntimeError> {
-        match self.controller() {
-            Some(controller) => match controller.path_of(key) {
-                Some(path) => controller.navigate(path),
-                None => Ok(()),
-            },
+        self.with(|controller| match controller.path_of(key) {
+            Some(path) => controller.navigate(path),
             None => Ok(()),
-        }
+        })
     }
     /// An entry was activated: open a directory, or hand anything else to the
     /// application.
     pub(super) fn activate(&self, cx: &mut EventContext, key: &str) -> Result<(), RuntimeError> {
-        match self.controller() {
-            Some(controller) => controller.activate(cx, key),
-            None => Ok(()),
-        }
+        self.with(|controller| controller.activate(cx, key))
     }
 }
 
-/// The placeholder rows' texts, following the installed string table.
-pub(super) struct Texts {
-    loading: ReadSignal<String>,
-    empty: ReadSignal<String>,
-    no_matches: ReadSignal<String>,
-}
-
 pub(super) struct Inner {
-    settings: crate::UiSettings,
-    texts: Rc<Texts>,
-    roots: Rc<[PathBuf]>,
-    paths: SharedPaths,
+    parts: Rc<RowParts>,
     current: Signal<PathBuf>,
     listings: Signal<Listings>,
     filter: Signal<String>,
@@ -513,20 +472,16 @@ pub(super) struct Inner {
     entries: ReadSignal<ListSource>,
     shown: ReadSignal<EntryList>,
     listing: ReadSignal<CurrentListing>,
-    predicate: SharedPredicate,
-    format: SharedFormat,
     /// Advances when a predicate or a time format is installed or cleared.
     revision: Signal<u64>,
     sort: Signal<EntrySort>,
-    hooks: Rc<Hooks>,
-    wanted: Rc<RefCell<BTreeSet<PathBuf>>>,
     /// The latest request for each directory still wanted, its generation and
     /// this controller's identity in its requests.
     requests: RequestTracker<PathBuf>,
     /// Requests made and not yet handed to the host.
     queue: RefCell<Vec<DirectoryRequest>>,
     request: RefCell<RequestFn>,
-    open: RefCell<Option<OpenFn>>,
+    open: HandlerSlot<OpenFn>,
 }
 
 /// Application-owned state of a [`FileBrowser`](super::FileBrowser): the folder
@@ -610,9 +565,9 @@ pub(super) struct Inner {
 #[must_use]
 pub struct FileBrowserController(Rc<Inner>);
 impl FileBrowserController {
-    /// The current installed table for initial parts, without subscriptions.
-    pub(super) fn initial_strings(&self) -> Result<crate::UiStrings, RuntimeError> {
-        self.0.settings.strings()
+    /// A text of the library's, following the installed string table.
+    pub(in crate::files) fn text(&self, role: StringRole) -> TextSource {
+        self.0.parts.text(role)
     }
 
     /// Creates a controller whose folder tree starts at `roots`, in order,
@@ -677,82 +632,45 @@ impl FileBrowserController {
                 return Err(FileBrowserError::DuplicateRoot(root.clone()));
             }
         }
-        let roots: Rc<[PathBuf]> = roots.into();
-        let paths = SharedPaths::default();
-        let wanted = Rc::new(RefCell::new(BTreeSet::new()));
-        let hooks = Rc::new(Hooks::default());
+        let parts = Rc::new(RowParts {
+            settings: ui.ui_settings(),
+            roots: roots.into(),
+            paths: RefCell::default(),
+            wanted: RefCell::default(),
+            hooks: Rc::default(),
+            predicate: RefCell::new(None),
+            format: RefCell::new(None),
+        });
         let listings = ui.signal(Listings::default());
         let current = ui.signal(first.clone());
         let filter = ui.signal(String::new());
-        // Placeholder rows bind their text to the string table, so installing
-        // another table relabels them without rebuilding a source.
-        let text = |role: crate::StringRole| {
-            let settings = listings.ui_settings();
-            settings.string_binding(role).unwrap_or_else(|| {
-                ui.signal(settings.current_strings().text(role).to_owned())
-                    .read_only()
-            })
-        };
-        let texts = Rc::new(Texts {
-            loading: text(crate::StringRole::FileBrowserLoading),
-            empty: text(crate::StringRole::FileBrowserEmptyFolder),
-            no_matches: text(crate::StringRole::FileBrowserNoMatches),
-        });
         let folder_filter = ui.signal(String::new());
-        let folders = |listings: Listings| {
-            TreeSource::new(Folders {
-                texts: texts.clone(),
-                roots: roots.clone(),
-                listings,
-                paths: paths.clone(),
-                wanted: wanted.clone(),
-                activate: hooks.clone(),
-            })
-        };
         let tree = TreeController::new(
             ui,
             ListSelection::new(ui, SelectionMode::Single),
-            folders(Listings::default()),
+            parts.folders(Listings::default()),
         )?;
-        let (row_paths, row_hooks, row_texts) = (paths.clone(), hooks.clone(), texts.clone());
-        let entry_cache: RefCell<Option<EntryCache>> = RefCell::new(None);
-        let predicate = SharedPredicate::default();
-        let format = SharedFormat::default();
         let revision = ui.signal(0_u64);
         let sort = ui.signal(EntrySort::default());
-        let (row_predicate, row_format) = (predicate.clone(), format.clone());
+        let last: RefCell<Option<(EntryQuery, EntryView)>> = RefCell::new(None);
+        let rows = parts.clone();
         let view = ReadSignal::combine(
             (&current, &listings, &filter, &revision, &sort),
-            move |(path, listings, query, revision, sort)| {
-                let listing = listings.0.get(path);
-                if let Some(previous) = entry_cache.borrow().as_ref()
-                    && previous.matches(path, listing, query, *revision, *sort)
-                {
-                    return previous.view.clone();
-                }
-                // Cloned out, so the application's code runs without the
-                // cells borrowed.
-                let passes = row_predicate.borrow().clone();
-                let format = row_format.borrow().clone();
-                let view = entries(
-                    path,
-                    listings,
-                    query,
-                    passes.as_ref(),
-                    *sort,
-                    format.as_ref(),
-                    &row_paths,
-                    &row_hooks,
-                    &row_texts,
-                );
-                *entry_cache.borrow_mut() = Some(EntryCache {
-                    directory: path.clone(),
-                    listing: listing.cloned(),
-                    query: query.clone(),
+            move |(directory, listings, filter, revision, sort)| {
+                let query = EntryQuery {
+                    directory: directory.clone(),
+                    listing: listings.0.get(directory).cloned(),
+                    filter: filter.clone(),
                     revision: *revision,
                     sort: *sort,
-                    view: view.clone(),
-                });
+                };
+                if let Some((held, view)) = last.borrow().as_ref()
+                    && *held == query
+                {
+                    return view.clone();
+                }
+                let view = rows.view(&query);
+                last.replace(Some((query, view.clone())));
                 view
             },
         )?;
@@ -769,10 +687,7 @@ impl FileBrowserController {
                 }
             })?;
         let controller = Self(Rc::new(Inner {
-            settings: ui.ui_settings(),
-            texts,
-            roots,
-            paths,
+            parts,
             current,
             listings,
             filter,
@@ -782,18 +697,14 @@ impl FileBrowserController {
             entries,
             shown,
             listing,
-            predicate,
-            format,
             revision,
             sort,
-            hooks,
-            wanted,
             requests: RequestTracker::new(),
             queue: RefCell::new(Vec::new()),
             request: RefCell::new(Box::new(request)),
-            open: RefCell::new(None),
+            open: HandlerSlot::default(),
         }));
-        *controller.0.hooks.controller.borrow_mut() = Rc::downgrade(&controller.0);
+        *controller.0.parts.hooks.controller.borrow_mut() = Rc::downgrade(&controller.0);
         controller.select_in_tree(&first)?;
         Ok(controller)
     }
@@ -812,7 +723,7 @@ impl FileBrowserController {
         &self,
         open: impl FnMut(&mut EventContext, &DirectoryEntry) -> Result<(), RuntimeError> + 'static,
     ) {
-        *self.0.open.borrow_mut() = Some(Box::new(open));
+        self.0.open.set(Some(Box::new(open)));
     }
 
     /// The folder the entry list shows.
@@ -884,7 +795,7 @@ impl FileBrowserController {
         &self,
         predicate: impl Fn(&DirectoryEntry) -> bool + 'static,
     ) -> Result<(), RuntimeError> {
-        self.replace_predicate(Some(Rc::new(predicate)))
+        self.install(&self.0.parts.predicate, Some(Rc::new(predicate)))
     }
     /// Removes the entry predicate, so the entry list shows every entry the
     /// filter text matches.
@@ -892,18 +803,20 @@ impl FileBrowserController {
     /// # Errors
     /// Same as [`Self::set_entry_predicate`].
     pub fn clear_entry_predicate(&self) -> Result<(), RuntimeError> {
-        self.replace_predicate(None)
+        self.install(&self.0.parts.predicate, None)
     }
-    fn replace_predicate(&self, predicate: Option<PredicateFn>) -> Result<(), RuntimeError> {
-        self.advance()?;
-        *self.0.predicate.borrow_mut() = predicate;
-        Ok(())
-    }
-    /// Makes the entry list build its rows again. The revision is written
-    /// before anything it covers changes: when it is refused, nothing did.
-    fn advance(&self) -> Result<(), RuntimeError> {
+    /// Replaces a part the entry list's rows are built with, so they are built
+    /// again. The revision is written before anything it covers changes: when
+    /// it is refused, nothing did.
+    fn install<F: ?Sized>(
+        &self,
+        slot: &Installed<F>,
+        part: Option<Rc<F>>,
+    ) -> Result<(), RuntimeError> {
         let revision = self.0.revision.get()?.wrapping_add(1);
-        self.0.revision.set(revision)
+        self.0.revision.set(revision)?;
+        slot.replace(part);
+        Ok(())
     }
 
     /// How the entry list is ordered; see [`EntrySort`]. By name, ascending,
@@ -936,18 +849,14 @@ impl FileBrowserController {
         &self,
         format: impl Fn(std::time::SystemTime) -> String + 'static,
     ) -> Result<(), RuntimeError> {
-        self.advance()?;
-        *self.0.format.borrow_mut() = Some(Rc::new(format));
-        Ok(())
+        self.install(&self.0.parts.format, Some(Rc::new(format)))
     }
     /// Removes the time format, so the modified column shows UTC again.
     ///
     /// # Errors
     /// Same as [`Self::set_time_format`].
     pub fn clear_time_format(&self) -> Result<(), RuntimeError> {
-        self.advance()?;
-        *self.0.format.borrow_mut() = None;
-        Ok(())
+        self.install(&self.0.parts.format, None)
     }
     /// The entry list's selection, by row key; see [`Self::path_of`].
     pub fn selection(&self) -> ListSelection {
@@ -978,7 +887,7 @@ impl FileBrowserController {
     /// `None` for a placeholder row or a key the browser never gave out.
     #[must_use]
     pub fn path_of(&self, key: &str) -> Option<PathBuf> {
-        self.0.paths.borrow().path(key).cloned()
+        self.0.parts.paths.borrow().path(key).cloned()
     }
 
     /// Makes the entry at `path` the active and only selected one, and
@@ -1021,20 +930,29 @@ impl FileBrowserController {
     /// `Exhausted` if request generations run out; the folder shown, the filter
     /// and the selection are then left unchanged.
     pub fn navigate(&self, directory: impl AsRef<Path>) -> Result<(), RuntimeError> {
+        let _ = self.show(directory.as_ref())?;
+        self.dispatch()
+    }
+    /// Shows `directory` as [`Self::navigate`] does, and returns the ticket of
+    /// its request, which [`Self::dispatch`] then hands to the host.
+    pub(in crate::files) fn show(
+        &self,
+        directory: &Path,
+    ) -> Result<crate::RequestTicket<PathBuf>, RuntimeError> {
         self.0.current.check_writable()?;
-        let directory = directory.as_ref().to_owned();
+        let directory = directory.to_owned();
         // The ticket comes first: when generations have run out, nothing
         // changes, so the browser never shows a folder loading that no
         // request will ever answer.
         let leaving = self.0.current.get()? != directory;
-        self.request(directory.clone())?;
+        let ticket = self.request(directory.clone())?;
         if leaving {
             self.0.selection.clear()?;
             self.0.filter.set(String::new())?;
             self.0.current.set(directory.clone())?;
             self.select_in_tree(&directory)?;
         }
-        self.dispatch()
+        Ok(ticket)
     }
 
     /// Shows the parent of the current folder, when it has one. Returns whether
@@ -1044,10 +962,7 @@ impl FileBrowserController {
     /// Same as [`Self::navigate`].
     pub fn navigate_up(&self) -> Result<bool, RuntimeError> {
         let current = self.0.current.get()?;
-        match current
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-        {
+        match parent_folder(&current) {
             Some(parent) => self.navigate(parent).map(|()| true),
             None => Ok(false),
         }
@@ -1059,7 +974,7 @@ impl FileBrowserController {
     /// # Errors
     /// Same as [`Self::navigate`].
     pub fn refresh(&self) -> Result<(), RuntimeError> {
-        self.request(self.0.current.get()?)?;
+        let _ = self.request(self.0.current.get()?)?;
         self.dispatch()
     }
 
@@ -1100,8 +1015,8 @@ impl FileBrowserController {
             self.prune_selection(&present)?;
         }
         self.0.requests.complete(&ticket);
-        self.0.wanted.borrow_mut().remove(&directory);
-        self.0.tree.set_source(self.folders(listings))?;
+        self.0.parts.wanted.borrow_mut().remove(&directory);
+        self.0.tree.set_source(self.0.parts.folders(listings))?;
         self.dispatch()?;
         Ok(ListingDelivery::Applied)
     }
@@ -1117,7 +1032,7 @@ impl FileBrowserController {
         if self.0.current.get()? != directory {
             return Ok(None);
         }
-        let mut paths = self.0.paths.borrow_mut();
+        let mut paths = self.0.parts.paths.borrow_mut();
         Ok(Some(match listing {
             Listing::Loaded { entries, .. } => {
                 entries.iter().map(|entry| paths.key(&entry.path)).collect()
@@ -1133,14 +1048,9 @@ impl FileBrowserController {
         let selection = &self.0.selection;
         if selection.mode() == SelectionMode::Multiple {
             let selected = selection.selected().get()?;
-            if selected.iter().any(|key| !present.contains(key)) {
-                selection.select(
-                    selected
-                        .iter()
-                        .filter(|key| present.contains(*key))
-                        .cloned()
-                        .collect::<Vec<_>>(),
-                )?;
+            let kept: Vec<String> = selected.intersection(present).cloned().collect();
+            if kept.len() < selected.len() {
+                selection.select(kept)?;
             }
         }
         if selection
@@ -1160,45 +1070,23 @@ impl FileBrowserController {
         self.0.entries.clone()
     }
     pub(super) fn hooks(&self) -> Rc<Hooks> {
-        self.0.hooks.clone()
+        self.0.parts.hooks.clone()
     }
     pub(super) fn roots(&self) -> &[PathBuf] {
-        &self.0.roots
+        &self.0.parts.roots
     }
     pub(super) fn key_of(&self, path: &Path) -> String {
-        self.0.paths.borrow_mut().key(path)
-    }
-
-    /// The folder tree over `listings`.
-    fn folders(&self, listings: Listings) -> TreeSource {
-        TreeSource::new(Folders {
-            texts: self.0.texts.clone(),
-            roots: self.0.roots.clone(),
-            listings,
-            paths: self.0.paths.clone(),
-            wanted: self.0.wanted.clone(),
-            activate: self.0.hooks.clone(),
-        })
+        self.0.parts.paths.borrow_mut().key(path)
     }
 
     /// Expands the folders above `directory` inside its root and makes it the
     /// tree's active node; a directory outside every root leaves the tree as it
     /// is.
     fn select_in_tree(&self, directory: &Path) -> Result<(), RuntimeError> {
-        let Some(root) = self
-            .0
-            .roots
-            .iter()
-            .filter(|root| super::path_starts_with(directory, root))
-            .max_by_key(|root| root.components().count())
-        else {
+        let Some(root) = root_of(directory, self.roots()) else {
             return Ok(());
         };
-        let above: Vec<&Path> = directory
-            .ancestors()
-            .skip(1)
-            .take_while(|ancestor| super::path_starts_with(ancestor, root))
-            .collect();
+        let above: Vec<&Path> = folders_up(directory, Some(root)).skip(1).collect();
         for ancestor in above.into_iter().rev() {
             let key = self.key_of(ancestor);
             self.0.tree.set_expanded(&key, true)?;
@@ -1212,37 +1100,25 @@ impl FileBrowserController {
         let Some(path) = self.path_of(key) else {
             return Ok(());
         };
-        let current = self.0.current.get()?;
-        let entry = match self.0.listings.get()?.0.get(&current) {
-            Some(Listing::Loaded { entries, .. }) => {
-                entries.iter().find(|entry| entry.path == path).cloned()
-            }
-            _ => None,
+        let CurrentListing::Loaded(entries) = self.0.listing.get()? else {
+            return Ok(());
         };
-        let Some(entry) = entry else {
+        let Some(entry) = entries.iter().find(|entry| entry.path == path) else {
             return Ok(());
         };
         if entry.opens_as_directory() {
             return self.navigate(&path);
         }
-        // Taken out while it runs, so it may replace itself or call back in.
-        let open = self.0.open.borrow_mut().take();
-        let Some(mut open) = open else {
-            return Ok(());
-        };
-        let result = open(cx, &entry);
-        let mut slot = self.0.open.borrow_mut();
-        if slot.is_none() {
-            *slot = Some(open);
-        }
-        result
+        self.0.open.call(|open| open(cx, entry))
     }
 
     /// Makes a request for `directory` the latest one.
-    fn request(&self, directory: PathBuf) -> Result<(), RuntimeError> {
+    fn request(&self, directory: PathBuf) -> Result<crate::RequestTicket<PathBuf>, RuntimeError> {
         let ticket = self.0.requests.issue(directory)?;
-        self.0.queue.borrow_mut().push(DirectoryRequest { ticket });
-        Ok(())
+        self.0.queue.borrow_mut().push(DirectoryRequest {
+            ticket: ticket.clone(),
+        });
+        Ok(ticket)
     }
 
     /// Requests the expanded folders the tree showed without a listing, forgets
@@ -1255,11 +1131,10 @@ impl FileBrowserController {
     /// run out, the requests already made are still handed to the host and
     /// `Exhausted` is returned, so a folder never waits silently for a request
     /// that was never made.
-    pub(super) fn dispatch(&self) -> Result<(), RuntimeError> {
+    pub(in crate::files) fn dispatch(&self) -> Result<(), RuntimeError> {
         let expanded = self.0.tree.expanded().get()?;
         let current = self.0.current.get()?;
         let listings = self.0.listings.get()?;
-        let roots = self.0.roots.clone();
         // A folder's listing is wanted while it is the current folder, or
         // while the tree shows it expanded: it and every folder above it, up
         // to its root, are expanded. A folder left expanded under a collapsed
@@ -1268,24 +1143,17 @@ impl FileBrowserController {
             if super::paths_equivalent(&current, path) {
                 return true;
             }
-            let Some(root) = roots
-                .iter()
-                .filter(|root| super::path_starts_with(path, root))
-                .max_by_key(|root| root.components().count())
-            else {
+            let Some(root) = root_of(path, self.roots()) else {
                 return false;
             };
-            path.ancestors()
-                .take_while(|ancestor| super::path_starts_with(ancestor, root))
-                .all(|ancestor| {
-                    paths
-                        .known_key(ancestor)
-                        .is_some_and(|key| expanded.contains(&key))
-                })
+            folders_up(path, Some(root)).all(|folder| {
+                let key = paths.known_key(folder);
+                key.is_some_and(|key| expanded.contains(&key))
+            })
         };
         let missing: Vec<PathBuf> = {
-            let paths = self.0.paths.borrow();
-            let mut wanted = self.0.wanted.borrow_mut();
+            let paths = self.0.parts.paths.borrow();
+            let mut wanted = self.0.parts.wanted.borrow_mut();
             wanted.retain(|path| wanted_here(path, &paths));
             wanted
                 .iter()
@@ -1293,17 +1161,13 @@ impl FileBrowserController {
                 .cloned()
                 .collect()
         };
-        let mut exhausted = None;
-        for directory in missing {
-            // Generations run out only after 2^64 requests; the failure is
-            // returned once the requests already made are handed out.
-            if let Err(error) = self.request(directory) {
-                exhausted = Some(error);
-                break;
-            }
-        }
+        // Generations run out only after 2^64 requests; the failure is
+        // returned once the requests already made are handed out.
+        let requested = missing
+            .into_iter()
+            .try_for_each(|directory| self.request(directory).map(drop));
         {
-            let paths = self.0.paths.borrow();
+            let paths = self.0.parts.paths.borrow();
             self.0.requests.retain(|path| wanted_here(path, &paths));
         }
         // A request made while the callback runs waits in the queue for the
@@ -1317,14 +1181,14 @@ impl FileBrowserController {
                 request(item);
             }
         }
-        exhausted.map_or(Ok(()), Err)
+        requested
     }
 }
 
 impl std::fmt::Debug for FileBrowserController {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FileBrowserController")
-            .field("roots", &self.0.roots)
+            .field("roots", &self.0.parts.roots)
             .finish_non_exhaustive()
     }
 }

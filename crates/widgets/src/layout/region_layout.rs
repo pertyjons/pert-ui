@@ -1,12 +1,11 @@
 //! Nested content region layouts without native-window or modal ownership.
 use super::split::Side;
-use crate::shared::{adopt::adopt, axis::Axis};
+use crate::shared::{adopt::adopt, axis::Axis, handler_slot::HandlerSlot};
 use crate::*;
-use std::{cell::RefCell, rc::Rc};
+use std::rc::Rc;
 
-type RegionHandler = Box<
-    dyn FnMut(&mut EventContext, RegionEdge, SplitSizing, ChangeOrigin) -> Result<(), RuntimeError>,
->;
+type RegionHandler =
+    dyn FnMut(&mut EventContext, RegionEdge, SplitSizing, ChangeOrigin) -> Result<(), RuntimeError>;
 
 /// Optional top/bottom/left/right/center regions with automatic overflow access.
 ///
@@ -59,7 +58,7 @@ pub struct RegionLayout {
     all: Permission,
     /// The application's report of committed divider preferences, shared
     /// with the dividers this description generates.
-    on_resize: Rc<RefCell<Option<RegionHandler>>>,
+    on_resize: Rc<HandlerSlot<RegionHandler>>,
 }
 description_debug!(RegionLayout);
 
@@ -332,7 +331,7 @@ impl RegionLayout {
         ) -> Result<(), RuntimeError>
         + 'static,
     ) -> Self {
-        *self.on_resize.borrow_mut() = Some(Box::new(on_resize));
+        self.on_resize.set(Some(Box::new(on_resize)));
         self
     }
 }
@@ -466,17 +465,10 @@ impl Component for RegionLayout {
             // A divider forwards only while the layout has a callback, so a
             // description without one removes the divider's too, which drops
             // the changes it recorded.
-            let split = if self.on_resize.borrow().is_some() {
+            let split = if self.on_resize.is_installed() {
                 let slot = self.on_resize.clone();
                 split.on_resize(move |cx, sizing, origin| {
-                    // Taken out for the call, so no borrow spans application code.
-                    let handler = slot.borrow_mut().take();
-                    let Some(mut handler) = handler else {
-                        return Ok(());
-                    };
-                    let result = handler(cx, controller, sizing, origin);
-                    slot.borrow_mut().get_or_insert(handler);
-                    result
+                    slot.call(|handler| handler(cx, controller, sizing, origin))
                 })
             } else {
                 split

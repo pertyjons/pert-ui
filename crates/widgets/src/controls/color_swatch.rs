@@ -206,6 +206,7 @@ impl Component for ColorSwatch {
         paint.then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.press.release_ended(cx);
         self.access.read(cx)?;
         self.press.settle(cx, self.interactive());
         self.color = self.source.read_paint(cx)?;

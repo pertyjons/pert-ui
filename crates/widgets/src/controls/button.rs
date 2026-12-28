@@ -354,6 +354,7 @@ impl Component for Button {
         )?))
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.press.release_ended(cx);
         self.access.read(cx)?;
         self.press.settle(cx, self.is_enabled());
         // An icon button's binding names it and keeps its icon.

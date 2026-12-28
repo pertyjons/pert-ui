@@ -342,7 +342,7 @@ impl FileDialogMemory {
         let mut out = format!("{MAGIC} {}\n", Self::SCHEMA_VERSION);
         if let Some(sort) = data.sort {
             out.push_str("sort ");
-            out.push_str(column_word(sort.column));
+            out.push_str(sort.column.word());
             out.push(' ');
             out.push_str(match sort.direction {
                 SortDirection::Ascending => "ascending",
@@ -436,12 +436,11 @@ impl FileDialogMemory {
                 "sort" if stage == 0 && version >= 2 => {
                     stage = 1;
                     separated(&scanner)?;
-                    let column = match scan(scanner.word())? {
-                        "name" => EntryColumn::Name,
-                        "size" => EntryColumn::Size,
-                        "modified" => EntryColumn::Modified,
-                        other => return Err(malformed(&format!("unknown sort column `{other}`"))),
-                    };
+                    let word = scan(scanner.word())?;
+                    let column = EntryColumn::ORDER
+                        .into_iter()
+                        .find(|column| column.word() == word)
+                        .ok_or_else(|| malformed(&format!("unknown sort column `{word}`")))?;
                     separated(&scanner)?;
                     let direction = match scan(scanner.word())? {
                         "ascending" => SortDirection::Ascending,
@@ -509,16 +508,6 @@ impl FileDialogMemory {
             }
         }
         Ok(Self(Rc::new(RefCell::new(data))))
-    }
-}
-
-/// The word a sort column is stored as. Every column has one, so a column
-/// added later cannot be stored without a word of its own.
-const fn column_word(column: EntryColumn) -> &'static str {
-    match column {
-        EntryColumn::Name => "name",
-        EntryColumn::Size => "size",
-        EntryColumn::Modified => "modified",
     }
 }
 

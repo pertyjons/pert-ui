@@ -50,6 +50,7 @@ Look there before writing a condition another control already has:
 - `owner`: a controller that one mounted component presents at a time.
   `surface`: the anchor, panel, placement and delayed help of what opens over
   other content.
+- `handler_slot`: an application callback that may be replaced while it runs.
 - `labeled`: children presented by their labels. `change_queue`,
   `geometry_report`: changes reported once layout has settled.
 - `chrome`: frames, shapes, a line of text in its area, and the color roles of

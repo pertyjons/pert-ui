@@ -380,7 +380,7 @@ pub struct Table {
     /// The editor callback until the mounted table installs it.
     cell_editor: Option<CellEditorFn>,
     /// The edit-end callback until the mounted table installs it.
-    on_edit_end: Option<EditEndFn>,
+    on_edit_end: Option<Box<EditEndFn>>,
     frozen_columns: usize,
     cell_ranges: bool,
     /// Whether cell content is a Tab stop, installed by the mounted table.

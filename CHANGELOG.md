@@ -57,6 +57,15 @@ on crates.io.
 - An open submenu closes when its row is no longer available, and stays closed
   when the row becomes available again.
 - A menu row described again without its shortcut no longer shows it.
+- An element labelled with `UiSettings::library_text` has that text before its
+  first update, so content search finds it in a part that is not shown yet.
+- A folder with an unreadable entry can be listed again in a `FileBrowser` whose
+  string table is not the default one, which failed with
+  `LayoutError::InvalidChild`.
+- `FileBrowserController::path_of` takes only the row keys the browser gave out,
+  not other spellings of their numbers.
+- The open overflow menu of a `Breadcrumb` stays open when the string table
+  changes.
 - Added `KeyTransition::is_down`, true for a press and a repeat.
 
 ## 0.3.221 (2026-12-28): Shortened captions, hidden content and dialog fixes

@@ -32,6 +32,12 @@ impl Caption {
     pub(crate) fn source(&self) -> &TextSource {
         &self.source
     }
+    /// The caption as it was last read, for a child that reads nothing itself.
+    pub(crate) fn as_read(&self) -> Self {
+        let mut read = Self::new(self.content.clone());
+        read.replace_icons(self);
+        read
+    }
     /// The caption's plain text, for names and inspection.
     pub(crate) fn text(&self) -> &str {
         &self.text

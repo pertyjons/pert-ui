@@ -5,6 +5,7 @@ use crate::shared::caption::offered_width;
 use crate::shared::{
     access::Mode,
     chrome::{LineAlign, chevron_areas, focus_ring, paint_line, text_role},
+    handler_slot::HandlerSlot,
     keys::activation_key,
     press::Press,
     support::{centered, invalidation, leaf, rect},
@@ -36,7 +37,7 @@ pub enum MultiSelectCommit {
 }
 
 type Filter<T> = Rc<dyn Fn(&str, &Choice<T>) -> bool>;
-type ChangeHandler<T> = Box<dyn FnMut(&mut EventContext, &[T]) -> Result<(), RuntimeError>>;
+type ChangeHandler<T> = dyn FnMut(&mut EventContext, &[T]) -> Result<(), RuntimeError>;
 
 /// What one description of the chooser says: the binding, the options and the
 /// presentation. The retained chooser adopts each new description.
@@ -177,7 +178,7 @@ struct Shared<T> {
     /// The application's report of user writes to the bound value. Only the
     /// owner's reconcile replaces it, because every part adopts the same
     /// incoming description.
-    on_change: RefCell<Option<ChangeHandler<T>>>,
+    on_change: HandlerSlot<ChangeHandler<T>>,
 }
 
 /// The state the popup's rows show, retained by the panel's update: the
@@ -342,17 +343,9 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
         }
         Ok(())
     }
-    /// Calls the application's handler with the newly written value. The
-    /// handler is taken out for the call, so no borrow spans application code,
-    /// and put back unless the call installed another.
+    /// Calls the application's handler with the newly written value.
     fn report(&self, cx: &mut EventContext, values: &[T]) -> Result<(), RuntimeError> {
-        let handler = self.on_change.borrow_mut().take();
-        if let Some(mut handler) = handler {
-            let result = handler(cx, values);
-            self.on_change.borrow_mut().get_or_insert(handler);
-            result?;
-        }
-        Ok(())
+        self.on_change.call(|handler| handler(cx, values))
     }
     /// Adds `value` to the chosen values, or removes it, from an event,
     /// without reporting the write; see `Toggled`.
@@ -667,6 +660,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
         invalidation(layout, paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.press.release_ended(cx);
         let version = cx.read_paint(&self.shared.permission_version)?;
         let writing = self.shared.desc.borrow().writing();
         self.allowed = writing.read_paint(cx)?;
@@ -1156,6 +1150,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         self.mode.is_available()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.press.release_ended(cx);
         let (value, options, enabled, editable, placeholder) = {
             let desc = self.shared.desc.borrow();
             (
@@ -1661,7 +1656,7 @@ impl<T: Clone + Eq + Hash + 'static> MultiSelect<T> {
                 }),
                 list: ListController::new(ui),
                 keys: Rc::new(RefCell::new(OptionKeys::new())),
-                on_change: RefCell::new(None),
+                on_change: HandlerSlot::default(),
             }),
             seen: 0,
             shown: false,
@@ -1745,7 +1740,7 @@ impl<T: Clone + Eq + Hash + 'static> MultiSelect<T> {
         self,
         handler: impl FnMut(&mut EventContext, &[T]) -> Result<(), RuntimeError> + 'static,
     ) -> Self {
-        *self.shared.on_change.borrow_mut() = Some(Box::new(handler));
+        self.shared.on_change.set(Some(Box::new(handler)));
         self
     }
     /// Replaces the text the trigger shows while no chosen value is shown.
@@ -1871,8 +1866,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
         if !Rc::ptr_eq(&self.shared, &next.shared) {
             // Replaced unconditionally, including removal; an open popup,
             // its draft and armed input are unaffected.
-            let handler = next.shared.on_change.borrow_mut().take();
-            *self.shared.on_change.borrow_mut() = handler;
+            self.shared.on_change.adopt(&next.shared.on_change);
         }
         self.shared.adopt(&next.shared);
         (self.seen != self.shared.generation.get()).then(|| {

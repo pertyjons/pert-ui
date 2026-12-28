@@ -24,14 +24,20 @@ fn a_copied_names_origin_does_not_return_with_its_file() {
         .unwrap();
     answer(vec![entry.clone()]);
     dialog.name_from(&entry).unwrap();
-    assert!(dialog.0.origin.borrow().is_some());
+    assert!(dialog.0.session.borrow().origin.is_some());
 
     dialog.0.browser.refresh().unwrap();
     answer(Vec::new());
-    assert!(dialog.0.origin.borrow().is_none(), "the file is gone");
+    assert!(
+        dialog.0.session.borrow().origin.is_none(),
+        "the file is gone"
+    );
     dialog.0.browser.refresh().unwrap();
     answer(vec![entry]);
-    assert!(dialog.0.origin.borrow().is_none(), "and stays untied");
+    assert!(
+        dialog.0.session.borrow().origin.is_none(),
+        "and stays untied"
+    );
 }
 
 /// Activating the shown folder in the browser's tree requests it again

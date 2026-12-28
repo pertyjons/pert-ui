@@ -380,3 +380,40 @@ fn an_outer_warning_leaves_the_error_of_a_field_inside_it() -> TestResult {
     assert!(semantics.invalid && !semantics.warning);
     Ok(())
 }
+
+/// A library text knows what the installed table says before it is read, so an
+/// element labelled with it can be found while it is hidden.
+#[test]
+fn a_hidden_elements_library_label_is_found_in_the_installed_language() {
+    let mut ui = crate::support::noto_runtime();
+    let settings = ui.ui_settings();
+    let strings = UiStrings::english()
+        .with_text(StringRole::FileBrowserFolders, "Mappar")
+        .unwrap();
+    settings.set_strings(strings).unwrap();
+    let label = settings.library_text(None, StringRole::FileBrowserFolders);
+    let shown = ui.signal(false);
+    let field = SearchField::new(ui.signal(String::new()));
+    let folders = Element::new("folders", field).with_label(label);
+    ui.mount_tree(Element::new(
+        "view",
+        View::new(folders).visible_signal(shown),
+    ))
+    .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let query = ContentQuery::new("Mappar").unwrap();
+    let found = ui.content_search(query).step(&ui).unwrap();
+    assert_eq!(found.hits.len(), 1);
+}
+
+/// An application's binding is not known before the runtime reads it: neither
+/// the text nor the styled content of the label is there.
+#[test]
+fn an_unread_label_binding_gives_no_label() {
+    let ui = crate::support::noto_runtime();
+    let field = || Element::new("field", SearchField::new(ui.signal(String::new())));
+    let bound = field().with_label(ui.signal(RichText::new().text("Find")));
+    assert_eq!((bound.label(), bound.rich_label()), (None, None));
+    let library = ui.ui_settings().library_text(None, StringRole::WindowClose);
+    assert_eq!(field().with_label(library).label(), Some("Close window"));
+}

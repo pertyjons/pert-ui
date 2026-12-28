@@ -1,16 +1,21 @@
 //! The mounted file dialog: its owner and the content it shows.
 use super::{
     FileDialogController, FileDialogError, FileDialogMode, FileDialogOutcome, FileDialogStatus,
-    FilePlace,
+    FilePlace, Step,
 };
-use crate::shared::owner::OwnerToken;
+use crate::files::browser::display_name;
+use crate::shared::{
+    adopt::adopt,
+    owner::OwnerToken,
+    support::{invalidation, only_child_limits, rect},
+};
 use crate::{
     ArrangeContext, Button, Column, Component, Constraints, Dialog, Dynamic, Element, EventContext,
     FileBrowser, Label, MeasureContext, MetricRole, Notifier, RuntimeError, ScrollArea, ScrollAxes,
-    Select, Size, SizeLimits, TextField, UpdateContext, shared::support::rect,
+    Select, Size, SizeLimits, StringRole, TextField, UpdateContext,
 };
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// What the content saw change since its last update.
@@ -236,152 +241,63 @@ impl FileDialog {
     fn content(&mut self) -> Element {
         let controller = &self.controller;
         let inner = &controller.0;
-        let mut parts = Vec::new();
+        let texts = &inner.texts;
+        // A part of the picker named by its key, and an action on the
+        // controller for it.
+        fn part(key: &str, component: impl Component) -> Element {
+            Element::new(key, component).structural().expose_part(key)
+        }
+        let does = |action: fn(&FileDialogController) -> Result<(), RuntimeError>| {
+            let controller = controller.clone();
+            move || action(&controller)
+        };
+        let accept = does(|controller| controller.accept().map(|_| ()));
+        let (submit, create) = (accept.clone(), accept.clone());
+        let begin = does(FileDialogController::begin_folder);
+        let cancel = does(FileDialogController::back_or_cancel);
         // The row height was validated when it was set; a failure here would
         // be the default's, and leaves the dialog without a browser.
-        if let Ok(browser) = FileBrowser::new(&inner.browser, self.row_height) {
-            parts.push(Element::new("browser", browser));
-        }
-        let go = controller.clone();
-        let numbers: Rc<RefCell<(Slots<FilePlace>, Slots<PathBuf>)>> = Rc::default();
-        parts.push(Element::new(
-            "shortcuts",
-            Dynamic::new(inner.texts.shortcuts.clone(), move |_, shortcuts| {
-                let mut numbers = numbers.borrow_mut();
-                let mut items = Vec::new();
-                let mut section =
-                    |name: &str, heading: &str, folders: Vec<(usize, String, PathBuf)>| {
-                        if folders.is_empty() {
-                            return;
-                        }
-                        items.push(
-                            Element::new(format!("{name}-heading"), Label::new(heading))
-                                .structural(),
-                        );
-                        for (number, label, folder) in folders {
-                            let go = go.clone();
-                            items.push(Element::new(
-                                format!("{name}-{number}"),
-                                Button::new(label, move |_| go.go_to(&folder)),
-                            ));
-                        }
-                    };
-                section(
-                    "place",
-                    &shortcuts.places_heading,
-                    numbers
-                        .0
-                        .assign(&shortcuts.places)
-                        .into_iter()
-                        .map(|(number, place)| {
-                            (number, place.label().to_owned(), place.folder().to_owned())
-                        })
-                        .collect(),
-                );
-                // A recent folder is shown by its name, or by its whole path
-                // when another shares the name.
-                let named = |folder: &PathBuf| super::display_name(folder);
-                section(
-                    "recent",
-                    &shortcuts.recent_heading,
-                    numbers
-                        .1
-                        .assign(&shortcuts.recent)
-                        .into_iter()
-                        .map(|(number, folder)| {
-                            let name = named(&folder);
-                            let shared = shortcuts
-                                .recent
-                                .iter()
-                                .any(|other| *other != folder && named(other) == name);
-                            let label = if shared {
-                                folder.to_string_lossy().into_owned()
-                            } else {
-                                name
-                            };
-                            (number, label, folder)
-                        })
-                        .collect(),
-                );
-                Element::new(
-                    "scroll",
-                    ScrollArea::new(Element::new("items", Column::new(items)).structural())
-                        .axes(ScrollAxes::Vertical),
-                )
-                .structural()
-            }),
-        ));
-        let submit = controller.clone();
-        parts.push(
-            Element::new(
+        let browser = FileBrowser::new(&inner.browser, self.row_height).ok();
+        let text = |role| inner.browser.text(role);
+        let mut parts: Vec<Element> = browser
+            .map(|browser| Element::new("browser", browser))
+            .into_iter()
+            .collect();
+        parts.extend([
+            Element::new("shortcuts", shortcuts(controller)),
+            part(
                 "name",
-                TextField::new(inner.name.clone())
-                    .on_submit(move |_, _| submit.accept().map(|_| ())),
+                TextField::new(inner.name.clone()).on_submit(move |_, _| submit()),
             )
-            .with_label(inner.texts.name_label.clone())
-            .structural()
-            .expose_part("name"),
-        );
-        let create = controller.clone();
-        parts.push(
-            Element::new(
+            .with_label(text(StringRole::FileDialogName)),
+            part(
                 "folder-name",
-                TextField::new(inner.folder_name.clone())
-                    .on_submit(move |_, _| create.accept().map(|_| ())),
+                TextField::new(inner.folder_name.clone()).on_submit(move |_, _| create()),
             )
-            .with_label(inner.texts.folder_label.clone())
-            .structural()
-            .expose_part("folder-name"),
-        );
-        let begin = controller.clone();
-        parts.push(
-            Element::new(
+            .with_label(text(StringRole::FileDialogFolderName)),
+            part(
                 "new-folder",
-                Button::new(inner.texts.new_folder.clone(), move |_| {
-                    begin.begin_folder()
-                }),
-            )
-            .structural()
-            .expose_part("new-folder"),
-        );
-        if let Some(selector) = self.selector.take() {
-            parts.push(
-                Element::new("type", selector)
-                    .with_label(inner.texts.type_label.clone())
-                    .expose_part("filter"),
-            );
-        }
-        parts.push(
-            Element::new("question", Label::new(inner.texts.question.clone()))
-                .structural()
-                .expose_part("question"),
-        );
-        parts.push(
-            Element::new("refusal", Label::new(inner.texts.message.clone()))
-                .structural()
-                .expose_part("refusal"),
-        );
-        let cancel = controller.clone();
-        parts.push(
-            Element::new(
+                Button::new(text(StringRole::FileDialogNewFolder), move |_| begin()),
+            ),
+        ]);
+        parts.extend(self.selector.take().map(|selector| {
+            Element::new("type", selector)
+                .with_label(text(StringRole::FileDialogType))
+                .expose_part("filter")
+        }));
+        parts.extend([
+            part("question", Label::new(texts.question.clone())),
+            part("refusal", Label::new(texts.message.clone())),
+            part(
                 "cancel",
-                Button::new(inner.texts.cancel.clone(), move |_| cancel.back_or_cancel()),
-            )
-            .structural()
-            .expose_part("cancel"),
-        );
-        let accept = controller.clone();
-        parts.push(
-            Element::new(
+                Button::new(texts.cancel.clone(), move |_| cancel()),
+            ),
+            part(
                 "accept",
-                Button::new(inner.texts.accept.clone(), move |_| {
-                    accept.accept().map(|_| ())
-                })
-                .enabled(inner.can_confirm.clone()),
-            )
-            .structural()
-            .expose_part("accept"),
-        );
+                Button::new(texts.accept.clone(), move |_| accept())
+                    .enabled(inner.can_confirm.clone()),
+            ),
+        ]);
         let picker = Element::new(
             "picker",
             Picker {
@@ -466,24 +382,65 @@ impl Component for FileDialog {
         }
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        crate::shared::support::only_child_limits(cx)
+        only_child_limits(cx)
     }
-    fn measure(
-        &self,
-        cx: &MeasureContext<'_>,
-        available: Constraints,
-    ) -> Result<Size, RuntimeError> {
-        if cx.is_empty() {
-            return Ok(Size::ZERO);
-        }
-        cx.measure(0, available)
-    }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if cx.is_empty() {
-            return Ok(());
-        }
-        cx.place(0, rect(0.0, 0.0, size.width(), size.height())?)
-    }
+}
+
+/// The column of places and recent folders, whose buttons open them.
+fn shortcuts(controller: &FileDialogController) -> Dynamic<Rc<super::Shortcuts>> {
+    let shown = controller.0.texts.shortcuts.clone();
+    let go = controller.clone();
+    let numbers: RefCell<(Slots<FilePlace>, Slots<PathBuf>)> = RefCell::default();
+    Dynamic::new(shown, move |_, shortcuts| {
+        let (places, recent) = &mut *numbers.borrow_mut();
+        let mut items = Vec::new();
+        let mut section = |name: &str, heading: &str, folders: Vec<(usize, &str, &Path)>| {
+            if !folders.is_empty() {
+                let heading = Label::new(heading);
+                items.push(Element::new(format!("{name}-heading"), heading).structural());
+            }
+            items.extend(folders.into_iter().map(|(number, label, folder)| {
+                let (go, folder) = (go.clone(), folder.to_owned());
+                let button = Button::new(label, move |_| go.go_to(&folder));
+                Element::new(format!("{name}-{number}"), button)
+            }));
+        };
+        let places = places.assign(&shortcuts.places);
+        section(
+            "place",
+            &shortcuts.places_heading,
+            places
+                .iter()
+                .map(|(number, place)| (*number, place.label(), place.folder()))
+                .collect(),
+        );
+        // A recent folder is shown by its name, or by its whole path when
+        // another shares the name.
+        let label = |folder: &PathBuf| {
+            let name = display_name(folder);
+            let shares = |other: &PathBuf| other != folder && display_name(other) == name;
+            if shortcuts.recent.iter().any(shares) {
+                folder.to_string_lossy().into_owned()
+            } else {
+                name
+            }
+        };
+        let recent: Vec<(usize, String, PathBuf)> = recent
+            .assign(&shortcuts.recent)
+            .into_iter()
+            .map(|(number, folder)| (number, label(&folder), folder))
+            .collect();
+        section(
+            "recent",
+            &shortcuts.recent_heading,
+            recent
+                .iter()
+                .map(|(number, label, folder)| (*number, label.as_str(), folder.as_path()))
+                .collect(),
+        );
+        let items = Element::new("items", Column::new(items)).structural();
+        Element::new("scroll", ScrollArea::new(items).axes(ScrollAxes::Vertical)).structural()
+    })
 }
 
 /// Numbers for listed items that stay with an item while it is listed, so a
@@ -546,23 +503,7 @@ impl Component for Pass {
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        crate::shared::support::only_child_limits(cx)
-    }
-    fn measure(
-        &self,
-        cx: &MeasureContext<'_>,
-        available: Constraints,
-    ) -> Result<Size, RuntimeError> {
-        if cx.is_empty() {
-            return Ok(Size::ZERO);
-        }
-        cx.measure(0, available)
-    }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if cx.is_empty() {
-            return Ok(());
-        }
-        cx.place(0, rect(0.0, 0.0, size.width(), size.height())?)
+        only_child_limits(cx)
     }
 }
 
@@ -613,9 +554,7 @@ impl Picker {
 }
 impl Component for Picker {
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
-        let changed = self.size != next.size;
-        self.size = next.size;
-        changed.then_some(crate::Invalidation::Layout)
+        invalidation(adopt(&mut self.size, next.size), false)
     }
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.parts)
@@ -624,7 +563,7 @@ impl Component for Picker {
         let inner = &self.controller.0;
         let selection = inner.browser.selection();
         let session = cx.read(&inner.config.read_only())?;
-        let question = cx.read(&inner.question.read_only())?.is_some();
+        let step = cx.read(&inner.step.read_only())?;
         let seen = Seen {
             current: cx.read(&inner.browser.current())?,
             active: cx.read(&selection.active())?,
@@ -635,28 +574,28 @@ impl Component for Picker {
             folder_name: cx.read(&inner.folder_name.read_only())?,
             session: session.clone(),
         };
-        let creating = cx.read(&inner.creating.read_only())?.is_some();
         // The revision is read for its subscription: the capability and the
         // permission themselves are replaced through the controller.
         let _ = cx.read(&inner.capability.read_only())?;
-        let may_create = inner.can_operate.get() && inner.new_folder.borrow().read_paint(cx)?;
+        let may_create =
+            inner.operations.is_installed() && inner.new_folder.borrow().read_paint(cx)?;
         let listed = matches!(
             cx.read(&inner.browser.listing())?,
             crate::CurrentListing::Loaded(_)
         );
-        if creating && !may_create && !self.pending.revoked {
-            self.pending.revoked = true;
-            self.notifier.get_or_insert_with(|| cx.notifier()).request();
-        }
+        let (choosing, naming) = (step == Step::Choosing, step.is_folder());
+        let question = matches!(step, Step::Asked(_));
+        let mut notify = naming && !may_create && !self.pending.revoked;
+        self.pending.revoked |= notify;
+        let request = &session.0;
         let shows = Shows {
-            shortcuts: !cx.read(&inner.texts.shortcuts)?.is_empty() && !question,
-            new_folder: may_create && listed && !creating && !question,
-            folder_name: creating && !question,
-            name: session.0.mode == FileDialogMode::SaveFile && !question && !creating,
-            filter: !session.0.filters.is_empty()
-                && session.0.mode != FileDialogMode::ChooseFolder
-                && !question
-                && !creating,
+            shortcuts: !question && !cx.read(&inner.texts.shortcuts)?.is_empty(),
+            new_folder: choosing && may_create && listed,
+            folder_name: naming,
+            name: choosing && request.mode == FileDialogMode::SaveFile,
+            filter: choosing
+                && !request.filters.is_empty()
+                && request.mode != FileDialogMode::ChooseFolder,
             question,
         };
         if shows != self.shows {
@@ -669,22 +608,19 @@ impl Component for Picker {
                     .find(|child| child.key() == key)
                     .map(|child| child.id().clone())
             };
-            let focus = if shows.folder_name && !self.shows.folder_name {
-                child("folder-name").map(|field| (field, false))
-            } else if !shows.folder_name && self.shows.folder_name && !shows.question {
-                if shows.new_folder {
-                    child("new-folder").map(|button| (button, false))
-                } else {
-                    child("browser").map(|browser| (browser, true))
-                }
-            } else {
-                None
+            let was_naming = std::mem::replace(&mut self.shows, shows).folder_name;
+            let target = match (was_naming, naming) {
+                (false, true) => Some(("folder-name", false)),
+                (true, false) if shows.new_folder => Some(("new-folder", false)),
+                (true, false) if !question => Some(("browser", true)),
+                _ => None,
             };
-            if focus.is_some() {
-                self.focus = focus;
-                self.notifier.get_or_insert_with(|| cx.notifier()).request();
+            if let Some((key, within)) = target
+                && let Some(part) = child(key)
+            {
+                self.focus = Some((part, within));
+                notify = true;
             }
-            self.shows = shows;
             cx.request_layout();
         }
         if let Some(previous) = &self.seen
@@ -700,9 +636,12 @@ impl Component for Picker {
             self.pending.other |= previous.selected != seen.selected
                 || previous.text_filter != seen.text_filter
                 || previous.folder_name != seen.folder_name;
-            self.notifier.get_or_insert_with(|| cx.notifier()).request();
+            notify = true;
         }
         self.seen = Some(seen);
+        if notify {
+            self.notifier.get_or_insert_with(|| cx.notifier()).request();
+        }
         Ok(())
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {

@@ -8,7 +8,7 @@ use crate::*;
 use crate::{
     controls::choice::{Options, validate},
     overlays::option_list::OptionList,
-    shared::{bound::Bound, control_binding::ValueBinding},
+    shared::{bound::Bound, control_binding::ValueBinding, handler_slot::HandlerSlot},
 };
 use anchor::{SelectAnchor, SelectTarget};
 pub use inline::InlineSelect;
@@ -148,7 +148,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
         let open = ui.signal(false);
         let close = open.clone();
         let target = Rc::new(SelectTarget {
-            on_change: RefCell::new(None),
+            on_change: HandlerSlot::default(),
             session: RefCell::new(None),
             opened: RefCell::new(None),
             parameter: Cell::new(false),
@@ -180,15 +180,10 @@ impl<T: Clone + Eq + 'static> Select<T> {
                         },
                     );
                 }
-                if changed {
-                    let handler = chooser.on_change.borrow_mut().take();
-                    if let Some(mut handler) = handler {
-                        let result = handler(cx, value);
-                        chooser.on_change.borrow_mut().get_or_insert(handler);
-                        result?;
-                    }
+                if !changed {
+                    return Ok(());
                 }
-                Ok(())
+                chooser.on_change.call(|handler| handler(cx, value))
             }),
         );
         let anchor = SelectAnchor {
@@ -241,7 +236,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
         handler: impl FnMut(&mut EventContext, &T) -> Result<(), RuntimeError> + 'static,
     ) -> Self {
         if let Some(anchor) = &self.anchor {
-            *anchor.target.on_change.borrow_mut() = Some(Box::new(handler));
+            anchor.target.on_change.set(Some(Box::new(handler)));
         }
         self
     }

@@ -6,6 +6,7 @@ use super::{
 use crate::shared::caption::offered_width;
 use crate::shared::{
     adopt::adopt,
+    handler_slot::HandlerSlot,
     keys::layout_event,
     owner::{Owner, OwnerToken},
 };
@@ -52,8 +53,7 @@ pub enum DraftAlign {
     Center,
 }
 
-type EditCallback<P> =
-    Box<dyn FnMut(&mut EventContext, &str, Option<P>) -> Result<(), RuntimeError>>;
+type EditCallback<P> = dyn FnMut(&mut EventContext, &str, Option<P>) -> Result<(), RuntimeError>;
 
 /// Editing state, borrowed by the editor while it handles input and by the
 /// controller's session methods.
@@ -106,7 +106,7 @@ struct Published<P> {
 struct Shared<P> {
     core: RefCell<Core<P>>,
     published: RefCell<Published<P>>,
-    on_edit: RefCell<Option<EditCallback<P>>>,
+    on_edit: HandlerSlot<EditCallback<P>>,
     /// `end` was called while `core` was borrowed; applied when it is released.
     end_requested: Cell<bool>,
     /// Counts the sessions begun, so a deferred change applies only to the
@@ -241,7 +241,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
                     text: String::new(),
                     payload: None,
                 }),
-                on_edit: RefCell::new(None),
+                on_edit: HandlerSlot::default(),
                 end_requested: Cell::new(false),
                 session: Cell::new(0),
                 lock_requested: Cell::new(None),
@@ -573,7 +573,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
         &self,
         callback: impl FnMut(&mut EventContext, &str, Option<P>) -> Result<(), RuntimeError> + 'static,
     ) {
-        *self.shared.on_edit.borrow_mut() = Some(Box::new(callback));
+        self.shared.on_edit.set(Some(Box::new(callback)));
     }
 }
 
@@ -883,15 +883,10 @@ impl<P: Copy + PartialEq + 'static> DraftEditor<P> {
         core.invalidate(Invalidation::Paint, Some(Invalidation::Paint));
         let (text, payload) = (core.editor.text.clone(), core.editor.payload);
         drop(core);
-        let Some(mut callback) = self.shared.on_edit.borrow_mut().take() else {
-            return Ok(result);
-        };
-        let outcome = callback(cx, &text, payload);
-        let mut slot = self.shared.on_edit.borrow_mut();
-        if slot.is_none() {
-            *slot = Some(callback);
-        }
-        outcome.map(|()| result)
+        self.shared
+            .on_edit
+            .call(|callback| callback(cx, &text, payload))?;
+        Ok(result)
     }
 }
 

@@ -12,6 +12,7 @@ use crate::{
         caption::{fit_line, report_fit},
         chrome::{LineAlign, chevron_areas, control_shape, focus_ring, paint_line, text_role},
         control_binding::ValueBinding,
+        handler_slot::HandlerSlot,
         keys::activation_key,
         support::{invalidation, leaf},
     },
@@ -23,9 +24,9 @@ use std::{
 
 /// What a Select list commits to, shared by the anchor that opens the list and
 /// the list's choice callback, so reconciling the anchor retargets both.
-type SelectHandler<T> = Box<dyn FnMut(&mut EventContext, &T) -> Result<(), RuntimeError>>;
+type SelectHandler<T> = dyn FnMut(&mut EventContext, &T) -> Result<(), RuntimeError>;
 pub(super) struct SelectTarget<T> {
-    pub(crate) on_change: RefCell<Option<SelectHandler<T>>>,
+    pub(crate) on_change: HandlerSlot<SelectHandler<T>>,
     /// The host's edit this dropdown reports into ([`Select::session`]).
     pub(crate) session: RefCell<Option<EditorAttachment>>,
     /// The edit attached when the list opened: its choice completes that edit,
@@ -169,7 +170,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             painted: _,
             parameter_name: _,
         } = next;
-        *self.target.on_change.borrow_mut() = target.on_change.borrow_mut().take();
+        self.target.on_change.adopt(&target.on_change);
         *self.target.session.borrow_mut() = target.session.borrow_mut().take();
         // The wrapper type fixes the presentation; it never changes here.
         debug_assert_eq!(inline, self.inline);

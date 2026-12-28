@@ -6,7 +6,7 @@ use crate::{
     controls::color_swatch::paint_checkerboard,
     shared::{
         access::Access,
-        change_slot::ChangeSlot,
+        handler_slot::{ColorHandler, HandlerSlot},
         name::OptionalName,
         support::{leaf, rect},
     },
@@ -175,7 +175,7 @@ struct Model {
     /// as the picker's update last read it.
     strings: RefCell<crate::UiStrings>,
     /// `ColorPicker::on_change`, following redescription.
-    changed: ChangeSlot,
+    changed: Rc<HandlerSlot<ColorHandler>>,
 }
 impl Model {
     fn is_enabled(&self) -> bool {
@@ -247,7 +247,7 @@ impl Model {
         color: Option<Color>,
     ) -> Result<(), RuntimeError> {
         match color {
-            Some(color) => self.changed.call(cx, color),
+            Some(color) => self.changed.call(|handler| handler(cx, color)),
             None => Ok(()),
         }
     }
@@ -509,7 +509,7 @@ impl ColorPicker {
         self,
         handler: impl FnMut(&mut crate::EventContext, Color) -> Result<(), RuntimeError> + 'static,
     ) -> Self {
-        *self.model.changed.handler.borrow_mut() = Some(Box::new(handler));
+        self.model.changed.set(Some(Box::new(handler)));
         self
     }
     /// Puts the picker in a [`Popover`] opened from a [`ColorSwatch`] of the
@@ -819,7 +819,7 @@ impl Component for ColorPicker {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The retained picker keeps its binding and options; the handler and
         // the permission follow the description.
-        self.model.changed.replace_from(&next.model.changed);
+        self.model.changed.adopt(&next.model.changed);
         let next = next.model.access.take();
         let changed = self.model.access.borrow_mut().reconcile(next);
         // The parts and fields are described again with a new permission.

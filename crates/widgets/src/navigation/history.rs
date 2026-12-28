@@ -14,6 +14,13 @@ use crate::{IconSource, ReadSignal, RuntimeError, Signal};
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct HistoryEntryId(u64);
 
+/// A step through a history.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Step {
+    Back,
+    Forward,
+}
+
 impl HistoryEntryId {
     /// The identity's number, unique within its history; for logs, keys and
     /// inspection. Numbers increase with every recorded visit.
@@ -92,38 +99,43 @@ impl<T> HistorySnapshot<T> {
     /// The current entry, or `None` before the first visit.
     #[must_use]
     pub fn current(&self) -> Option<&HistoryEntry<T>> {
-        self.position.and_then(|index| self.entries.get(index))
+        self.at(self.position)
     }
     /// Whether [`NavigationHistory::back`] has an entry to move to.
     #[must_use]
     pub fn can_go_back(&self) -> bool {
-        self.position.is_some_and(|index| index > 0)
+        self.previous().is_some()
     }
     /// Whether [`NavigationHistory::forward`] has an entry to move to.
     #[must_use]
     pub fn can_go_forward(&self) -> bool {
-        self.position
-            .is_some_and(|index| index + 1 < self.entries.len())
+        self.next().is_some()
     }
     /// The entry [`NavigationHistory::back`] would move to, for a tooltip.
     #[must_use]
     pub fn previous(&self) -> Option<&HistoryEntry<T>> {
-        self.position
-            .and_then(|index| index.checked_sub(1))
-            .and_then(|index| self.entries.get(index))
+        self.at(self.index_after(Step::Back))
     }
     /// The entry [`NavigationHistory::forward`] would move to, for a tooltip.
     #[must_use]
     pub fn next(&self) -> Option<&HistoryEntry<T>> {
-        self.position.and_then(|index| self.entries.get(index + 1))
+        self.at(self.index_after(Step::Forward))
     }
     /// The entry with `id`, if the history still keeps it.
     #[must_use]
     pub fn get(&self, id: HistoryEntryId) -> Option<&HistoryEntry<T>> {
         self.entries.iter().find(|entry| entry.id == id)
     }
-    fn index_of(&self, id: HistoryEntryId) -> Option<usize> {
-        self.entries.iter().position(|entry| entry.id == id)
+    fn at(&self, index: Option<usize>) -> Option<&HistoryEntry<T>> {
+        self.entries.get(index?)
+    }
+    /// Where `step` leads from the current entry; outside the entries when
+    /// there is nowhere to go.
+    fn index_after(&self, step: Step) -> Option<usize> {
+        match step {
+            Step::Back => self.position?.checked_sub(1),
+            Step::Forward => self.position?.checked_add(1),
+        }
     }
 }
 
@@ -409,11 +421,7 @@ impl<T: Clone + Eq + 'static> NavigationHistory<T> {
     /// # Errors
     /// The signal write errors of [`Self::visit`]; the history is unchanged.
     pub fn back(&self) -> Result<Option<HistoryEntry<T>>, RuntimeError> {
-        let state = self.state.get()?;
-        match state.position.and_then(|index| index.checked_sub(1)) {
-            Some(index) => self.move_to(&state, index).map(Some),
-            None => Ok(None),
-        }
+        self.step(Step::Back)
     }
 
     /// Makes the next entry current and returns it for the application to
@@ -422,12 +430,7 @@ impl<T: Clone + Eq + 'static> NavigationHistory<T> {
     /// # Errors
     /// The signal write errors of [`Self::visit`]; the history is unchanged.
     pub fn forward(&self) -> Result<Option<HistoryEntry<T>>, RuntimeError> {
-        let state = self.state.get()?;
-        if !state.can_go_forward() {
-            return Ok(None);
-        }
-        let index = state.position.map_or(0, |index| index + 1);
-        self.move_to(&state, index).map(Some)
+        self.step(Step::Forward)
     }
 
     /// Makes the entry `id` current, as choosing it from a history list does,
@@ -442,11 +445,7 @@ impl<T: Clone + Eq + 'static> NavigationHistory<T> {
     /// # Errors
     /// The signal write errors of [`Self::visit`]; the history is unchanged.
     pub fn go_to(&self, id: HistoryEntryId) -> Result<Option<HistoryEntry<T>>, RuntimeError> {
-        let state = self.state.get()?;
-        match state.index_of(id) {
-            Some(index) => self.move_to(&state, index).map(Some),
-            None => Ok(None),
-        }
+        self.move_to(|state| state.entries.iter().position(|entry| entry.id == id))
     }
 
     /// Removes every entry. Identities already handed out are not reused.
@@ -457,16 +456,22 @@ impl<T: Clone + Eq + 'static> NavigationHistory<T> {
         self.state.set(Rc::new(HistorySnapshot::empty()))
     }
 
+    pub(super) fn step(&self, step: Step) -> Result<Option<HistoryEntry<T>>, RuntimeError> {
+        self.move_to(|state| state.index_after(step))
+    }
+
+    /// Moves to the entry `target` finds in the state, if there is one.
     fn move_to(
         &self,
-        state: &HistorySnapshot<T>,
-        index: usize,
-    ) -> Result<HistoryEntry<T>, RuntimeError> {
-        let entry = state.entries[index].clone();
-        if state.position != Some(index) {
+        target: impl FnOnce(&HistorySnapshot<T>) -> Option<usize>,
+    ) -> Result<Option<HistoryEntry<T>>, RuntimeError> {
+        let state = self.state.get()?;
+        let position = target(&state);
+        let entry = state.at(position).cloned();
+        if entry.is_some() && position != state.position {
             self.state.set(Rc::new(HistorySnapshot {
                 entries: state.entries.clone(),
-                position: Some(index),
+                position,
             }))?;
         }
         Ok(entry)

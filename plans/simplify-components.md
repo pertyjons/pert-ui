@@ -27,7 +27,7 @@ Rules for each step:
 | 5. Layout | Container, Row, Column, Wrap, Grid, SplitPane, RegionLayout, LoneRegion, Tabs, Toolbar, OverflowColumn, Collapsible, Accordion, ScrollArea, Group, Divider, View, ZoomView, Each, Dynamic, Show | done |
 | 6. Collections | VirtualList, Tree, TreeRow, Table (TableRow, TableCell, CellContent, EditHost, EditEndReporter), PropertyGrid, CollectionFilter, FilterField | done |
 | 7. Overlays | Menu, ContextMenu, MenuBranch, MenuBar, MenuTitle, Popover, Tooltip, Dialog, AlertDialog, DialogPanel, QuickPick (PickPanel, PickContent, PickRow), CommandPalette, Banner, ToastHost, ToastStack, OptionList, PartTooltip, DragTooltip | done |
-| 8. Navigation and files | Breadcrumb, Crumb, HistoryNavigator, HistoryButtons, FileBrowser (EntryColumns, EntryRow, FolderRow, PathBar), FileDialog, Pass, Picker | open |
+| 8. Navigation and files | Breadcrumb, Crumb, HistoryNavigator, HistoryButtons, FileBrowser (EntryColumns, EntryRow, FolderRow, PathBar), FileDialog, Pass, Picker | done |
 | 9. Windows | WindowLayer, WindowFrame, WindowTitle, ToolWindowLayout, Panel, HideButton, Stripe, EdgeDivider, Options, ContextOptions | open |
 | 10. Extras | Document, Plot, and what is left of the extras | open |
 
@@ -106,3 +106,15 @@ presents a controller is `Owner`, for dialogs, toasts, pickers and drafts. The
 keys that move within a few choices were listed in six components and are
 `SetKey`. A closed banner answered "not shown" in five methods and now hides its
 content.
+
+**8.** The file dialog's session was four values that excluded each other: a
+question, a folder being named, a request the host has, or none of them. It is
+one `Step`. Its search for a remembered folder and its showing of a created one
+each waited for the answer to the dialog's own request, now `Awaited`. The
+browser built the rows of its two lists from eight shared parts, passed one by
+one, and named its parts again for each string table; the parts are one value
+and the texts follow the table. An application callback that is taken out while
+it runs had been written in nine places, some of which put back one that had
+been removed meanwhile, and is `HandlerSlot`. The breadcrumb described each
+segment twice, and the history navigator's two buttons had each rule once per
+direction.

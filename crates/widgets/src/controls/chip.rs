@@ -246,6 +246,7 @@ impl Component for Chip {
         self.can_remove().then_some(CursorIcon::Default)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.press.release_ended(cx);
         let before = self.is_enabled();
         self.access.read(cx)?;
         if self.is_enabled() != before && self.remove.is_some() {

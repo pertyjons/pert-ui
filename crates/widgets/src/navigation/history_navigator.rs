@@ -2,16 +2,18 @@
 
 use std::{cell::RefCell, rc::Rc};
 
+use super::history::Step;
+use crate::shared::{access::Access, ended::Ended, handler_slot::HandlerSlot, support::centered};
 use crate::{
     Button, Component, ComponentDetails, Constraints, Element, EventContext, HistoryEntry,
     HistoryEntryId, Icon, InputOutcome, InspectValue, MeasureContext, MetricRole,
     NavigationHistory, PickChoice, PickItem, PointerButton, PointerEvent, PointerKind, Presence,
-    QuickPick, QuickPickController, Rect, RuntimeError, SemanticRole, Semantics, Size, Tooltip,
-    UpdateContext,
+    QuickPick, QuickPickController, ReadSignal, Rect, RuntimeError, SemanticRole, Semantics, Size,
+    StringRole, Tooltip, UiMessage, UiStrings, UpdateContext,
 };
 
 /// The application's restoration of a history entry.
-type RestoreFn<T> = Box<dyn FnMut(&mut EventContext, &HistoryEntry<T>) -> Result<(), RuntimeError>>;
+type RestoreFn<T> = dyn FnMut(&mut EventContext, &HistoryEntry<T>) -> Result<(), RuntimeError>;
 
 /// What the parts' callbacks act on.
 ///
@@ -20,13 +22,13 @@ type RestoreFn<T> = Box<dyn FnMut(&mut EventContext, &HistoryEntry<T>) -> Result
 struct Shared<T> {
     history: NavigationHistory<T>,
     picker: QuickPickController,
-    restore: RefCell<RestoreFn<T>>,
+    restore: HandlerSlot<RestoreFn<T>>,
     /// Entry identities of the opened list, by row position.
     opened: RefCell<Vec<HistoryEntryId>>,
 }
 impl<T: Clone + Eq + 'static> Shared<T> {
     fn restore(&self, cx: &mut EventContext, entry: &HistoryEntry<T>) -> Result<(), RuntimeError> {
-        (self.restore.borrow_mut())(cx, entry)
+        self.restore.call(|restore| restore(cx, entry))
     }
 }
 
@@ -70,9 +72,8 @@ impl<T: Clone + Eq + 'static> Shared<T> {
 /// The history and the list's picker are fixed when the control mounts: a
 /// description with another history keeps acting on the mounted one, so give
 /// a control with another history a different key. Every part's enablement,
-/// tooltip and action follows that mounted history. The control generates its
-/// parts during its first update and retains their identities when descriptions
-/// or installed strings change. A new description replaces the restore callback, the offered parts
+/// tooltip and action follows that mounted history. The parts keep their
+/// identities when descriptions or installed strings change. A new description replaces the restore callback, the offered parts
 /// and the name. Inspection reports a `Toolbar` with the control's name and
 /// `buttons` and `list` properties.
 ///
@@ -104,18 +105,14 @@ impl<T: Clone + Eq + 'static> Shared<T> {
 /// ```
 #[must_use]
 pub struct HistoryNavigator<T> {
-    /// Initial parts, delivered by the first update rather than the descriptor.
+    /// The parts, until they mount.
     children: Vec<Element>,
     shared: Rc<Shared<T>>,
-    buttons: crate::Permission,
-    list: crate::Permission,
+    buttons: Access,
+    list: Access,
     /// The application's name, by default the string table's
     /// [`StringRole::HistoryName`](crate::StringRole::HistoryName).
     name: crate::Caption,
-    shown_buttons: bool,
-    shown_list: bool,
-    /// The string table the parts were last described with.
-    strings: crate::UiStrings,
 }
 description_debug!(HistoryNavigator<T>);
 
@@ -137,25 +134,23 @@ impl<T: Clone + Eq + 'static> HistoryNavigator<T> {
         restore: impl FnMut(&mut EventContext, &HistoryEntry<T>) -> Result<(), RuntimeError> + 'static,
     ) -> Result<Self, RuntimeError> {
         let shared = Rc::new(Shared {
-            history: history.clone(),
+            history,
             picker: QuickPickController::new(ui),
-            restore: RefCell::new(Box::new(restore)),
+            restore: HandlerSlot::new(Box::new(restore)),
             opened: RefCell::new(Vec::new()),
         });
-        // Described with the English table; the first update describes the
-        // parts again when another table is installed, so construction does
-        // not need the runtime's settings and works from any `StateOwner`.
-        let strings = crate::UiStrings::english();
-        let children = parts(&history, &shared, &strings)?;
+        let strings = ui.ui_settings().strings_binding()?;
+        let children = vec![
+            step_button(&shared, Step::Back, &strings)?,
+            step_button(&shared, Step::Forward, &strings)?,
+            history_list(&shared)?,
+        ];
         Ok(Self {
             children,
             shared,
-            buttons: crate::Permission::allowed(),
-            list: crate::Permission::allowed(),
-            name: crate::Caption::new(crate::StringRole::HistoryName),
-            shown_buttons: true,
-            shown_list: true,
-            strings,
+            buttons: Access::default(),
+            list: Access::default(),
+            name: crate::Caption::new(StringRole::HistoryName),
         })
     }
     /// Restricts whether the back and forward buttons are offered; offered
@@ -165,13 +160,13 @@ impl<T: Clone + Eq + 'static> HistoryNavigator<T> {
     /// only while every constant and binding given allows them, so a fixed
     /// `false` is never undone by a later binding.
     pub fn buttons(mut self, offered: impl Into<crate::Permission>) -> Self {
-        self.buttons = self.buttons.and(offered);
+        self.buttons.enable(offered);
         self
     }
     /// Restricts whether the history list is offered; offered by default.
     /// Combines as [`Self::buttons`] does.
     pub fn list(mut self, offered: impl Into<crate::Permission>) -> Self {
-        self.list = self.list.and(offered);
+        self.list.enable(offered);
         self
     }
     /// Sets the name inspection and assistive technology report for the
@@ -191,64 +186,46 @@ impl<T: Clone + Eq + 'static> HistoryNavigator<T> {
     }
 }
 
-/// The back and forward buttons and the history list, named from `strings`.
-fn parts<T: Clone + Eq + 'static>(
-    history: &NavigationHistory<T>,
-    shared: &Rc<Shared<T>>,
-    strings: &crate::UiStrings,
-) -> Result<Vec<Element>, RuntimeError> {
-    Ok(vec![
-        step_button(history, shared, true, strings)?,
-        step_button(history, shared, false, strings)?,
-        history_list(history, shared, strings)?,
-    ])
-}
-
 /// The back or forward button with a tooltip naming its target.
 fn step_button<T: Clone + Eq + 'static>(
-    history: &NavigationHistory<T>,
     shared: &Rc<Shared<T>>,
-    back: bool,
-    strings: &crate::UiStrings,
+    step: Step,
+    strings: &ReadSignal<UiStrings>,
 ) -> Result<Element, RuntimeError> {
-    let (key, icon, role) = if back {
-        ("back", Icon::Back, crate::StringRole::HistoryBack)
-    } else {
-        ("forward", Icon::Forward, crate::StringRole::HistoryForward)
+    let history = &shared.history;
+    let (key, icon, name, offered) = match step {
+        Step::Back => (
+            "back",
+            Icon::Back,
+            StringRole::HistoryBack,
+            history.can_go_back(),
+        ),
+        Step::Forward => (
+            "forward",
+            Icon::Forward,
+            StringRole::HistoryForward,
+            history.can_go_forward(),
+        ),
     };
-    let name = strings.text(role).to_owned();
     let acting = shared.clone();
-    let button = Button::icon(icon, name.clone(), move |cx| {
-        let shared = &acting;
-        let entry = if back {
-            shared.history.back()?
-        } else {
-            shared.history.forward()?
-        };
-        match entry {
-            Some(entry) => shared.restore(cx, &entry),
-            None => Ok(()),
-        }
+    let button = Button::icon(icon, name, move |cx| match acting.history.step(step)? {
+        Some(entry) => acting.restore(cx, &entry),
+        None => Ok(()),
     })
     .frameless()
-    .enabled(if back {
-        history.can_go_back()
-    } else {
-        history.can_go_forward()
-    });
-    let table = strings.clone();
-    let tip = history.state().map(move |state| {
-        let target = if back { state.previous() } else { state.next() };
-        target.map_or_else(
-            || name.clone(),
-            |entry| {
-                let place = entry.label();
-                table.format(if back {
-                    crate::UiMessage::BackTo { place }
-                } else {
-                    crate::UiMessage::ForwardTo { place }
-                })
-            },
+    .enabled(offered);
+    let tip = ReadSignal::combine((&history.state(), strings), move |(state, strings)| {
+        let message = match step {
+            Step::Back => state.previous().map(|entry| UiMessage::BackTo {
+                place: entry.label(),
+            }),
+            Step::Forward => state.next().map(|entry| UiMessage::ForwardTo {
+                place: entry.label(),
+            }),
+        };
+        message.map_or_else(
+            || strings.text(name).to_owned(),
+            |message| strings.format(message),
         )
     })?;
     Ok(Element::new(
@@ -258,19 +235,10 @@ fn step_button<T: Clone + Eq + 'static>(
 }
 
 /// The history button and the picker it opens.
-fn history_list<T: Clone + Eq + 'static>(
-    history: &NavigationHistory<T>,
-    shared: &Rc<Shared<T>>,
-    strings: &crate::UiStrings,
-) -> Result<Element, RuntimeError> {
+fn history_list<T: Clone + Eq + 'static>(shared: &Rc<Shared<T>>) -> Result<Element, RuntimeError> {
     let opening = shared.clone();
-    let (kind, current_text) = (
-        strings.text(crate::StringRole::HistoryKind).to_owned(),
-        strings.text(crate::StringRole::HistoryCurrent).to_owned(),
-    );
-    let title = strings.text(crate::StringRole::HistoryList).to_owned();
-    let button = Button::icon(Icon::History, title.clone(), move |_| {
-        let opening = &opening;
+    let button = Button::icon(Icon::History, StringRole::HistoryList, move |cx| {
+        let strings = cx.strings();
         let state = opening.history.state().get()?;
         let current = state.current().map(HistoryEntry::id);
         // Rows are keyed by their position in the opened list, and `opened`
@@ -284,13 +252,13 @@ fn history_list<T: Clone + Eq + 'static>(
             .enumerate()
             .map(|(index, entry)| {
                 ids.push(entry.id());
-                let mut item =
-                    PickItem::new(format!("entry-{index}"), entry.label()).kind(kind.clone());
+                let mut item = PickItem::new(format!("entry-{index}"), entry.label())
+                    .kind(strings.text(StringRole::HistoryKind));
                 if let Some(icon) = entry.icon() {
                     item = item.icon(icon.clone());
                 }
                 if Some(entry.id()) == current {
-                    item.detail(current_text.clone())
+                    item.detail(strings.text(StringRole::HistoryCurrent))
                 } else {
                     item
                 }
@@ -300,17 +268,20 @@ fn history_list<T: Clone + Eq + 'static>(
         opening.picker.open(items)
     })
     .frameless()
-    .enabled(history.state().map(|state| !state.entries().is_empty())?);
+    .enabled(
+        shared
+            .history
+            .state()
+            .map(|state| !state.entries().is_empty())?,
+    );
     let choosing = shared.clone();
-    let gone = strings.text(crate::StringRole::HistoryEntryGone).to_owned();
     let pick = QuickPick::new(
         shared.picker.clone(),
         Element::new(
             "history-tip",
-            Tooltip::new(Element::new("history", button), title.clone()),
+            Tooltip::new(Element::new("history", button), StringRole::HistoryList),
         ),
         move |cx, item| {
-            let choosing = &choosing;
             let id = item
                 .key
                 .strip_prefix("entry-")
@@ -325,57 +296,40 @@ fn history_list<T: Clone + Eq + 'static>(
                     choosing.restore(cx, &entry)?;
                     Ok(PickChoice::Done)
                 }
-                None => Ok(PickChoice::Refused(gone.clone())),
+                None => Ok(PickChoice::Refused(
+                    cx.strings().text(StringRole::HistoryEntryGone).to_owned(),
+                )),
             }
         },
     )
     .nonmodal()
-    .name(title)
-    .list_name(crate::StringRole::HistoryListName)
-    .placeholder(crate::StringRole::HistorySearch);
+    .name(StringRole::HistoryList)
+    .list_name(StringRole::HistoryListName)
+    .placeholder(StringRole::HistorySearch);
     Ok(Element::new("list", pick))
 }
 
 impl<T: Clone + Eq + 'static> Component for HistoryNavigator<T> {
+    fn retain_initial_children(&self) -> bool {
+        true
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.children)
+    }
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
-        // The mounted parts share this callback slot, so replace only the
-        // callback and keep their history, picker and opened list in use.
-        let callback = std::mem::replace(
-            &mut *next.shared.restore.borrow_mut(),
-            Box::new(|_, _| Ok(())),
-        );
-        *self.shared.restore.borrow_mut() = callback;
-        let changed = !self.buttons.same_as(&next.buttons) || !self.list.same_as(&next.list);
-        let renamed = self.name.reconcile(next.name);
-        self.buttons = next.buttons;
-        self.list = next.list;
-        let changed = changed || renamed;
-        // Incoming parts are never mounted: the existing parts already follow
-        // the retained history and shared callback. Only changed offers/name
-        // need another update; string replacement is tracked independently.
+        // The mounted parts share this callback slot and keep the history and
+        // the picker they act on.
+        self.shared.restore.adopt(&next.shared.restore);
+        let changed = self.buttons.reconcile(next.buttons)
+            | self.list.reconcile(next.list)
+            | self.name.reconcile(next.name);
         changed.then_some(crate::Invalidation::Layout)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let strings = cx.strings()?;
-        if !self.children.is_empty() || strings != self.strings {
-            let shared = &self.shared;
-            let children = if strings == self.strings && !self.children.is_empty() {
-                std::mem::take(&mut self.children)
-            } else {
-                parts(&shared.history, shared, &strings)?
-            };
-            cx.request_children(children);
-            self.children.clear();
-            self.strings = strings;
-            cx.request_layout();
-        }
         // The name is not drawn; a change only repaints.
         self.name.update_paint(cx)?;
-        let buttons = self.buttons.read(cx)?;
-        let list = self.list.read(cx)?;
-        if buttons != self.shown_buttons || list != self.shown_list {
-            self.shown_buttons = buttons;
-            self.shown_list = list;
+        let before = (self.buttons.mode(), self.list.mode());
+        if (self.buttons.read(cx)?, self.list.read(cx)?) != before {
             cx.request_layout();
         }
         Ok(())
@@ -386,8 +340,8 @@ impl<T: Clone + Eq + 'static> Component for HistoryNavigator<T> {
     }
     fn child_visible(&self, key: &str) -> bool {
         match key {
-            "back-tip" | "forward-tip" => self.shown_buttons,
-            "list" => self.shown_list,
+            "back-tip" | "forward-tip" => self.buttons.mode().is_available(),
+            "list" => self.list.mode().is_available(),
             _ => true,
         }
     }
@@ -413,23 +367,20 @@ impl<T: Clone + Eq + 'static> Component for HistoryNavigator<T> {
         let mut x = 0.0;
         for index in 0..cx.len() {
             let measured = cx.measure(index, child)?;
-            let y = (size.height() - measured.height()) / 2.0;
-            cx.place(
-                index,
-                Rect::new(x, y.max(0.0), measured.width(), measured.height())?,
-            )?;
+            let y = centered(size.height(), measured.height());
+            cx.place(index, Rect::new(x, y, measured.width(), measured.height())?)?;
             x += measured.width() + gap;
         }
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
-        details
-            .properties
-            .insert("buttons".into(), InspectValue::Bool(self.shown_buttons));
-        details
-            .properties
-            .insert("list".into(), InspectValue::Bool(self.shown_list));
+        for (part, offered) in [("buttons", &self.buttons), ("list", &self.list)] {
+            details.properties.insert(
+                part.into(),
+                InspectValue::Bool(offered.mode().is_available()),
+            );
+        }
         details.semantics = Some(Semantics::new(SemanticRole::Toolbar).name(self.name.text()));
         details
     }
@@ -489,14 +440,12 @@ impl<T: Clone + Eq + 'static> Component for HistoryNavigator<T> {
 pub struct HistoryButtons<T> {
     children: Vec<Element>,
     history: NavigationHistory<T>,
-    restore: RestoreFn<T>,
-    enabled: crate::Permission,
-    active: bool,
+    restore: Box<RestoreFn<T>>,
+    access: Access,
     /// The side button whose press this control handled, until its release
     /// or a loss of input context.
-    armed: Option<PointerButton>,
-    /// Whether a new description replaced the history since the last update.
-    handoff: bool,
+    armed: Option<Step>,
+    ended: Ended,
 }
 description_debug!(HistoryButtons<T>);
 
@@ -514,23 +463,41 @@ impl<T: Clone + Eq + 'static> HistoryButtons<T> {
             children: vec![content],
             history,
             restore: Box::new(restore),
-            enabled: crate::Permission::allowed(),
-            active: true,
+            access: Access::default(),
             armed: None,
-            handoff: false,
+            ended: Ended::default(),
         }
     }
     /// Restricts the reaction to the side buttons; on by default. A constant
     /// or a bound signal is a [`Permission`](crate::Permission), and calls
     /// combine restrictively ([`Permission::and`](crate::Permission::and)).
     pub fn enabled(mut self, enabled: impl Into<crate::Permission>) -> Self {
-        self.enabled = self.enabled.and(enabled);
+        self.access.enable(enabled);
         self
     }
     /// Leaves the side buttons to the content and its ancestors: `enabled(false)`.
     /// A later permission cannot lift it.
     pub fn disabled(self) -> Self {
         self.enabled(false)
+    }
+    /// Forgets a held press, whose release then passes through.
+    fn end(&mut self) {
+        self.ended.note(self.armed.take().is_some());
+    }
+    /// Releases the pointer of an ended press, and of one that began since.
+    fn release_ended(&mut self, cx: &mut UpdateContext) {
+        if self.ended.release(cx) {
+            self.armed = None;
+        }
+    }
+}
+
+/// The step a side button asks for.
+fn side_step(button: PointerButton) -> Option<Step> {
+    match button {
+        PointerButton::Back => Some(Step::Back),
+        PointerButton::Forward => Some(Step::Forward),
+        _ => None,
     }
 }
 
@@ -540,21 +507,21 @@ impl<T: Clone + Eq + 'static> Component for HistoryButtons<T> {
     }
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
         self.restore = next.restore;
-        self.enabled = next.enabled;
-        if !self.history.same_as(&next.history) {
-            // The held press moved the old history; its release must not be
-            // consumed on behalf of the new one. The update cancels the input.
-            self.history = next.history;
-            self.handoff = true;
+        self.access.reconcile(next.access);
+        // A held press moved the old history; its release must not be
+        // consumed on behalf of a new one.
+        if !self.history.same_as(&next.history) || !self.access.mode().is_available() {
+            self.end();
         }
-        // Re-read the permission at the next update.
+        self.history = next.history;
+        // The update reads the permission and releases an ended press.
         Some(crate::Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.active = self.enabled.read(cx)?;
-        let handoff = std::mem::take(&mut self.handoff);
-        if (!self.active || handoff) && self.armed.take().is_some() {
-            cx.cancel_input();
+        self.release_ended(cx);
+        if !self.access.read(cx)?.is_available() {
+            self.end();
+            self.release_ended(cx);
         }
         Ok(())
     }
@@ -569,30 +536,28 @@ impl<T: Clone + Eq + 'static> Component for HistoryButtons<T> {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.active {
+        if !self.access.mode().is_available() {
             return Ok(InputOutcome::Ignored);
         }
         match event.kind() {
-            PointerKind::Press(button @ (PointerButton::Back | PointerButton::Forward)) => {
+            PointerKind::Press(button) => {
+                let Some(step) = side_step(button) else {
+                    return Ok(InputOutcome::Ignored);
+                };
                 if self.armed.is_some() {
                     return Ok(InputOutcome::Handled);
                 }
                 // The press is this control's: its release is consumed wherever
                 // the pointer ends up, through the capture where it is free.
-                self.armed = Some(button);
+                self.armed = Some(step);
                 let _ = cx.capture_pointer();
-                let entry = if button == PointerButton::Back {
-                    self.history.back()?
-                } else {
-                    self.history.forward()?
-                };
-                if let Some(entry) = entry {
+                if let Some(entry) = self.history.step(step)? {
                     (self.restore)(cx, &entry)?;
                 }
                 Ok(InputOutcome::Handled)
             }
-            PointerKind::Release(button @ (PointerButton::Back | PointerButton::Forward))
-                if self.armed == Some(button) =>
+            PointerKind::Release(button)
+                if self.armed.is_some() && self.armed == side_step(button) =>
             {
                 self.armed = None;
                 cx.release_pointer();
@@ -603,12 +568,14 @@ impl<T: Clone + Eq + 'static> Component for HistoryButtons<T> {
     }
     fn input_reset(&mut self) {
         self.armed = None;
+        self.ended.reset();
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
-        details
-            .properties
-            .insert("enabled".into(), InspectValue::Bool(self.active));
+        details.properties.insert(
+            "enabled".into(),
+            InspectValue::Bool(self.access.mode().is_available()),
+        );
         details
     }
 }

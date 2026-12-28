@@ -12,6 +12,17 @@ use crate::{
     Semantics, Size, SizeLimits, SplitAxis, SplitPane, SplitSizing, TextStyle, Tree, UpdateContext,
     VirtualList,
 };
+use crate::{
+    Modifiers, StringRole, TextSource,
+    shared::{
+        adopt::{adopt, adopt_source},
+        axis::Axis,
+        caption::Caption,
+        chrome::focus_ring,
+        press::Press,
+        support::{centered, only_child_limits},
+    },
+};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -91,8 +102,7 @@ use std::rc::Rc;
 /// and failure and placeholder messages end in "…"
 /// ([`TextOverflow::Ellipsis`](crate::TextOverflow::Ellipsis)). The label's
 /// semantic name keeps the full text.
-/// Later string-table changes redescribe them from the
-/// retained controller. Incoming browser descriptions supply no replacement
+/// The parts' texts follow the installed string table. Incoming browser descriptions supply no replacement
 /// child bindings; all parts continue to use the mounted controller.
 #[must_use]
 pub struct FileBrowser {
@@ -100,9 +110,8 @@ pub struct FileBrowser {
     row_height: crate::RowHeight,
     folder_filter: Option<crate::Permission>,
     sizing: SplitSizing,
+    name: Caption,
     current: String,
-    /// The string table the parts were last described with.
-    strings: crate::UiStrings,
     /// A re-description changed what the parts are described with.
     redescribed: bool,
     /// A construction failure is propagated by description admission.
@@ -132,8 +141,8 @@ impl FileBrowser {
             row_height,
             folder_filter: None,
             sizing: SplitSizing::EQUAL,
+            name: Caption::new(controller.text(StringRole::FileBrowserName)),
             current: String::new(),
-            strings: crate::UiStrings::english(),
             redescribed: false,
             parts_error: None,
         })
@@ -176,9 +185,8 @@ impl FileBrowser {
         self.folder_filter = Some(self.folder_filter.take().unwrap_or_default().and(offered));
         self
     }
-    /// The browser's layout, with the parts named from `strings`.
-    fn parts(&self, strings: &crate::UiStrings) -> Result<Element, crate::GeometryError> {
-        use crate::StringRole;
+    /// The browser's layout, whose texts follow the installed string table.
+    fn parts(&self) -> Result<Element, crate::GeometryError> {
         let (controller, row_height) = (&self.controller, self.row_height);
         let hooks = controller.hooks();
         let open = hooks.clone();
@@ -191,13 +199,13 @@ impl FileBrowser {
                     controller.folder_filter(),
                     controller.tree().clone(),
                     Element::new("tree", tree)
-                        .with_label(strings.text(StringRole::FileBrowserFolders)),
+                        .with_label(controller.text(StringRole::FileBrowserFolders)),
                 )
-                .name(strings.text(StringRole::FileBrowserFolderFilter))
+                .name(controller.text(StringRole::FileBrowserFolderFilter))
                 .offered(offered.clone()),
             ),
             None => Element::new("folders", tree)
-                .with_label(strings.text(StringRole::FileBrowserFolders)),
+                .with_label(controller.text(StringRole::FileBrowserFolders)),
         };
         let activate = hooks.clone();
         let list = VirtualList::new(controller.entries(), row_height)?
@@ -207,9 +215,9 @@ impl FileBrowser {
         let filter = Element::new(
             "filter",
             SearchField::new(controller.filter())
-                .placeholder(strings.text(StringRole::FileBrowserFilter)),
+                .placeholder(controller.text(StringRole::FileBrowserFilter)),
         )
-        .with_label(strings.text(StringRole::FileBrowserFilter));
+        .with_label(controller.text(StringRole::FileBrowserFilter));
         let mut files = Vec::new();
         if self.folder_filter.is_some() {
             files.push(filter);
@@ -218,11 +226,11 @@ impl FileBrowser {
         }
         files.push(
             Element::new("columns", EntryColumns::new(controller, row_height))
-                .with_label(strings.text(StringRole::FileBrowserEntries)),
+                .with_label(controller.text(StringRole::FileBrowserEntries)),
         );
         files.push(
             Element::new("entries", list)
-                .with_label(strings.text(StringRole::FileBrowserEntries))
+                .with_label(controller.text(StringRole::FileBrowserEntries))
                 .with_grow(1),
         );
         let files = Column::new(files).align(crate::Align::Stretch);
@@ -240,58 +248,37 @@ impl Component for FileBrowser {
         true
     }
     fn take_children(&mut self) -> Vec<Element> {
-        match self.controller.initial_strings() {
-            Ok(strings) => self.strings = strings,
-            Err(error) => {
-                self.parts_error = Some(error);
-                return Vec::new();
-            }
-        }
-        match self.controller.current().get() {
-            Ok(current) => self.current = current.to_string_lossy().into_owned(),
-            Err(error) => {
-                self.parts_error = Some(error);
-                return Vec::new();
-            }
-        }
-        match self.parts(&self.strings) {
+        let described = self.controller.current().get().and_then(|current| {
+            self.current = current.to_string_lossy().into_owned();
+            Ok(self.parts()?)
+        });
+        match described {
             Ok(parts) => vec![parts],
             Err(error) => {
-                self.parts_error = Some(error.into());
+                self.parts_error = Some(error);
                 Vec::new()
             }
         }
     }
     fn check_description(&self) -> Result<(), RuntimeError> {
-        match &self.parts_error {
-            Some(error) => Err(error.clone()),
-            None => Ok(()),
-        }
+        self.parts_error.clone().map_or(Ok(()), Err)
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The controller and row height stay, and so does whether the parts
         // hold the folder filter field. Where they do, its offer follows the
         // description, and a description without one denies it.
-        let mut changed = self.sizing != next.sizing;
-        self.sizing = next.sizing;
+        let mut changed = adopt(&mut self.sizing, next.sizing);
         if let Some(mine) = &mut self.folder_filter {
             let offered = next.folder_filter.unwrap_or_else(crate::Permission::denied);
-            if !mine.same_as(&offered) {
-                *mine = offered;
-                changed = true;
-            }
+            changed |= adopt_source(mine, offered);
         }
-        if !changed {
-            return None;
-        }
-        self.redescribed = true;
-        Some(Invalidation::Paint)
+        self.redescribed |= changed;
+        changed.then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let strings = cx.strings()?;
-        if strings != self.strings || self.redescribed {
-            cx.request_children(vec![self.parts(&strings)?]);
-            self.strings = strings;
+        self.name.update_paint(cx)?;
+        if self.redescribed {
+            cx.request_children(vec![self.parts()?]);
             self.redescribed = false;
         }
         // Expanding a folder in the tree records it as wanted while the tree
@@ -304,7 +291,7 @@ impl Component for FileBrowser {
         self.controller.dispatch()
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        crate::shared::support::only_child_limits(cx)
+        only_child_limits(cx)
     }
     fn keyboard_event(
         &mut self,
@@ -312,16 +299,11 @@ impl Component for FileBrowser {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keyboard.control_key(event);
-        let modifiers = keyboard.modifiers();
         // Arrow keys, Alt+arrows included, belong to the tree and the list, so
         // the parent folder is Backspace that no part of the browser used.
-        if control == KeyCode::Backspace
+        if keyboard.control_key(event) == KeyCode::Backspace
             && event.transition == KeyTransition::Pressed
-            && !modifiers.alt
-            && !modifiers.control
-            && !modifiers.shift
-            && !modifiers.super_key
+            && keyboard.chord_modifiers(event) == Modifiers::default()
         {
             self.controller.navigate_up()?;
             return Ok(InputOutcome::Handled);
@@ -332,7 +314,7 @@ impl Component for FileBrowser {
         ComponentDetails {
             semantics: Some(
                 Semantics::new(SemanticRole::Group)
-                    .name(self.strings.text(crate::StringRole::FileBrowserName))
+                    .name(self.name.text())
                     .value(SemanticValue::Text(self.current.clone())),
             ),
             ..ComponentDetails::default()
@@ -355,19 +337,8 @@ impl PathBar {
     /// The folders from the root holding `current`, or from the filesystem
     /// root, down to `current`.
     fn segments(&self, current: &Path) -> Vec<BreadcrumbSegment> {
-        let root = self
-            .controller
-            .roots()
-            .iter()
-            .filter(|root| super::path_starts_with(current, root))
-            .max_by_key(|root| root.components().count());
-        let mut folders: Vec<&Path> = current
-            .ancestors()
-            .take_while(|ancestor| {
-                !ancestor.as_os_str().is_empty()
-                    && root.is_none_or(|root| super::path_starts_with(ancestor, root))
-            })
-            .collect();
+        let root = super::root_of(current, self.controller.roots());
+        let mut folders: Vec<&Path> = super::folders_up(current, root).collect();
         folders.reverse();
         folders
             .into_iter()
@@ -393,7 +364,7 @@ impl Component for PathBar {
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        crate::shared::support::only_child_limits(cx)
+        only_child_limits(cx)
     }
 }
 
@@ -460,16 +431,12 @@ impl Columns {
     }
 }
 
-/// The columns in the order of a row's and the titles' children.
-const COLUMN_ORDER: [EntryColumn; 3] =
-    [EntryColumn::Name, EntryColumn::Size, EntryColumn::Modified];
-
 /// Places a row's or title's children: the name, then the size aligned to
 /// its column's end and the time, each centered vertically. A column that is
 /// left out is placed empty.
 fn arrange_columns(cx: &mut ArrangeContext<'_>, size: Size) -> Result<Columns, RuntimeError> {
     let columns = Columns::across(size.width(), cx.measurement());
-    for (index, column) in COLUMN_ORDER.into_iter().enumerate().take(cx.len()) {
+    for (index, column) in EntryColumn::ORDER.into_iter().enumerate().take(cx.len()) {
         let Some((x, width)) = columns.slot(column).filter(|(_, width)| *width > 0.0) else {
             cx.place(index, Rect::new(0.0, 0.0, 0.0, 0.0)?)?;
             continue;
@@ -482,7 +449,7 @@ fn arrange_columns(cx: &mut ArrangeContext<'_>, size: Size) -> Result<Columns, R
         } else {
             (x, width)
         };
-        let y = crate::shared::support::centered(size.height(), measured.height());
+        let y = centered(size.height(), measured.height());
         cx.place(
             index,
             Rect::new(x, y, width, measured.height().min(size.height()))?,
@@ -491,48 +458,22 @@ fn arrange_columns(cx: &mut ArrangeContext<'_>, size: Size) -> Result<Columns, R
     Ok(columns)
 }
 
-/// A row's text, vertically centered in the row.
-fn arrange_line(cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-    if cx.is_empty() {
-        return Ok(());
-    }
-    let measured = cx.measure(0, Constraints::new(Some(size.width()), None)?)?;
-    let y = crate::shared::support::centered(size.height(), measured.height());
-    cx.place(
-        0,
-        Rect::new(0.0, y, size.width(), measured.height().min(size.height()))?,
-    )
+/// A row saying why the list or a folder shows no entries, on one line in the
+/// list's fixed row height, however long the message is.
+fn notice_label(text: impl Into<TextSource>) -> Label {
+    Label::new(text)
+        .style(TextStyle::Caption)
+        .overflow(crate::TextOverflow::Ellipsis)
 }
-fn line_limits(cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-    crate::shared::support::only_child_limits(cx)
+/// A loading or empty row, which has no path.
+pub(super) fn notice(key: &str, text: TextSource) -> Element {
+    Element::new(key, notice_label(text).color_role(ColorRole::Muted))
 }
-
-/// A placeholder row's text: bound to the string table, or the host's
-/// listing error message.
-#[derive(Clone)]
-pub(super) enum PlaceholderText {
-    Bound(crate::ReadSignal<String>),
-    Fixed(String),
-}
-
-/// A loading, empty or error row, which has no path.
-pub(super) fn placeholder(
-    key: &str,
-    text: PlaceholderText,
-    error: Option<&ListingError>,
-) -> Element {
-    let label = match text {
-        PlaceholderText::Bound(text) => Label::new(text),
-        PlaceholderText::Fixed(text) => Label::new(text),
-    }
-    .style(TextStyle::Caption)
-    // One line in the list's fixed row height, however long a listing
-    // error or a translated message is.
-    .overflow(crate::TextOverflow::Ellipsis);
-    let label = match error {
-        Some(_) => label.leading_icon(Icon::Error).color_role(ColorRole::Error),
-        None => label.color_role(ColorRole::Muted),
-    };
+/// The row of a folder whose listing failed.
+pub(super) fn failure(key: &str, error: &ListingError) -> Element {
+    let label = notice_label(error.message().to_owned())
+        .leading_icon(Icon::Error)
+        .color_role(ColorRole::Error);
     Element::new(key, label)
 }
 
@@ -553,14 +494,15 @@ pub(super) struct FolderRow {
     children: Vec<Element>,
 }
 impl FolderRow {
-    pub(super) fn new(name: String, path: PathBuf, hooks: Rc<Hooks>) -> Self {
+    pub(super) fn new(path: PathBuf, hooks: Rc<Hooks>) -> Self {
+        let name = visible_name(&super::display_name(&path));
         Self {
             path,
             hooks,
             children: vec![Element::new(
                 "name",
                 // One line in the tree's fixed row height.
-                Label::new(visible_name(&name))
+                Label::new(name)
                     .leading_icon(Icon::Folder)
                     .overflow(crate::TextOverflow::MiddleEllipsis),
             )],
@@ -580,10 +522,13 @@ impl Component for FolderRow {
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        line_limits(cx)
+        only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        arrange_line(cx, size)
+        let measured = cx.measure(0, Constraints::new(Some(size.width()), None)?)?;
+        let y = centered(size.height(), measured.height());
+        let height = measured.height().min(size.height());
+        cx.place(0, Rect::new(0.0, y, size.width(), height)?)
     }
     fn pointer_input(
         &mut self,
@@ -611,21 +556,19 @@ impl Component for FolderRow {
 struct EntryColumns {
     controller: FileBrowserController,
     row_height: crate::RowHeight,
-    /// The sort and titles the children were last described with.
-    shown: Option<(EntrySort, [String; 3])>,
+    /// The titles' texts in the order of [`COLUMN_ORDER`], for inspection.
+    titles: [Caption; 3],
+    /// The sort the titles were last described with.
+    sort: Option<EntrySort>,
     /// Where the last arrangement put the columns, for presses and
     /// inspection; `None` before the first arrangement.
     columns: std::cell::Cell<Option<Columns>>,
     /// The height of the last arrangement.
     height: std::cell::Cell<f32>,
-    /// The press or activation key in progress.
-    input: crate::ActivationState,
-    /// The title a press began on; the release sorts only over it.
-    pressed: Option<EntryColumn>,
+    /// The press in progress, which sorts only over the title it began on.
+    press: Press<EntryColumn>,
     /// The title the keyboard acts on, moved with Left and Right.
     current: EntryColumn,
-    /// Whether the titles have the keyboard focus.
-    focused: bool,
 }
 impl EntryColumns {
     /// The titles are requested by the update, which reads the sort and the
@@ -634,20 +577,19 @@ impl EntryColumns {
         Self {
             controller: controller.clone(),
             row_height,
-            shown: None,
+            titles: EntryColumn::ORDER.map(|column| Caption::new(controller.text(column.title()))),
+            sort: None,
             columns: std::cell::Cell::new(None),
             height: std::cell::Cell::new(0.0),
-            input: crate::ActivationState::default(),
-            pressed: None,
+            press: Press::default(),
             current: EntryColumn::Name,
-            focused: false,
         }
     }
     /// The titles shown now, in order: the name always, and each detail
     /// column while it fits.
     fn shown_columns(&self) -> Vec<EntryColumn> {
         let columns = self.columns.get();
-        COLUMN_ORDER
+        EntryColumn::ORDER
             .into_iter()
             .filter(|column| {
                 *column == EntryColumn::Name
@@ -673,40 +615,29 @@ impl EntryColumns {
             EntrySort::new(column, crate::SortDirection::Ascending)
         })
     }
-    fn titles(strings: &crate::UiStrings) -> [String; 3] {
-        use crate::StringRole;
-        [
-            StringRole::FileBrowserNameColumn,
-            StringRole::FileBrowserSizeColumn,
-            StringRole::FileBrowserModifiedColumn,
-        ]
-        .map(|role| strings.text(role).to_owned())
-    }
-    fn labels(titles: &[String; 3], sort: Option<EntrySort>) -> Vec<Element> {
-        COLUMN_ORDER
+    /// The titles, the sorted one with an arrow.
+    fn labels(&self, sort: EntrySort) -> Vec<Element> {
+        EntryColumn::ORDER
             .into_iter()
-            .zip(titles)
-            .zip(["name", "size", "modified"])
-            .map(|((column, title), key)| {
-                let label = Label::new(title.clone())
+            .zip(&self.titles)
+            .map(|(column, title)| {
+                let label = Label::new(title.source().clone())
                     .style(TextStyle::Caption)
                     .color_role(ColorRole::Muted)
                     .overflow(crate::TextOverflow::Ellipsis);
-                let label = match sort.filter(|sort| sort.column == column) {
-                    Some(sort) => label.trailing_icon(match sort.direction {
-                        crate::SortDirection::Ascending => Icon::ChevronUp,
-                        crate::SortDirection::Descending => Icon::ChevronDown,
-                    }),
-                    None => label,
+                let label = match sort.direction {
+                    _ if sort.column != column => label,
+                    crate::SortDirection::Ascending => label.trailing_icon(Icon::ChevronUp),
+                    crate::SortDirection::Descending => label.trailing_icon(Icon::ChevronDown),
                 };
-                Element::new(key, label)
+                Element::new(column.word(), label)
             })
             .collect()
     }
     /// The column whose title is at `x`, in local pixels.
     fn column_at(&self, x: f32) -> Option<EntryColumn> {
         let columns = self.columns.get()?;
-        COLUMN_ORDER.into_iter().find(|column| {
+        EntryColumn::ORDER.into_iter().find(|column| {
             columns
                 .slot(*column)
                 .is_some_and(|(start, width)| x >= start && x < start + width)
@@ -732,13 +663,14 @@ impl Component for EntryColumns {
         true
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.focused = cx.focused();
+        self.press.settle(cx, true);
+        for title in &mut self.titles {
+            title.update(cx)?;
+        }
         let sort = cx.read(&self.controller.sort())?;
-        let titles = Self::titles(&cx.strings()?);
-        if self.shown.as_ref() != Some(&(sort, titles.clone())) {
-            cx.request_children(Self::labels(&titles, Some(sort)));
+        if adopt(&mut self.sort, Some(sort)) {
+            cx.request_children(self.labels(sort));
             cx.request_layout();
-            self.shown = Some((sort, titles));
         }
         Ok(())
     }
@@ -762,40 +694,28 @@ impl Component for EntryColumns {
         let column = cx
             .to_local(event.position())
             .and_then(|point| self.column_at(point.x()));
-        match event.kind() {
-            PointerKind::Press(PointerButton::Primary) => {
-                let Some(column) = column.filter(|_| !event.is_outside()) else {
-                    return Ok(InputOutcome::Ignored);
-                };
-                // A held Enter or Space owns the gesture: the pointer neither
-                // arms nor moves the title it will sort.
-                if !self.input.key_armed() {
-                    self.pressed = Some(column);
-                    self.current = column;
-                    let _ = self.input.pointer(cx, event)?;
-                }
-                Ok(InputOutcome::Handled)
-            }
-            PointerKind::Release(PointerButton::Primary) => {
-                let pressed = self.pressed.take();
-                if self.input.pointer(cx, event)?
-                    && let Some(pressed) = pressed
-                    && column == Some(pressed)
-                {
-                    self.sort_by(pressed)?;
-                }
-                // Only a release that ends a press on the titles is theirs.
-                Ok(if pressed.is_some() {
-                    InputOutcome::Handled
-                } else {
-                    InputOutcome::Ignored
-                })
-            }
-            _ => {
-                let _ = self.input.pointer(cx, event)?;
-                Ok(InputOutcome::Ignored)
-            }
+        // Only a press on a title is the titles' own, and the release that
+        // ends it. A held Enter or Space owns the gesture: the pointer neither
+        // arms nor moves the title it will sort.
+        let starts = event.kind() == PointerKind::Press(PointerButton::Primary)
+            && column.is_some()
+            && !event.is_outside();
+        if !starts && self.press.part().is_none() {
+            return Ok(InputOutcome::Ignored);
         }
+        let (chosen, _) = self.press.pointer_on(cx, event, true, column)?;
+        if let Some(pressed) = self.press.part() {
+            self.current = *pressed;
+        }
+        if let Some(column) = chosen {
+            self.sort_by(column)?;
+        }
+        let ends = event.kind() == PointerKind::Release(PointerButton::Primary);
+        Ok(if starts || ends {
+            InputOutcome::Handled
+        } else {
+            InputOutcome::Ignored
+        })
     }
     fn keyboard_event(
         &mut self,
@@ -803,75 +723,69 @@ impl Component for EntryColumns {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keyboard.control_key(event);
-        let modifiers = keyboard.modifiers();
-        let plain =
-            !modifiers.alt && !modifiers.control && !modifiers.shift && !modifiers.super_key;
-        if plain && matches!(control, KeyCode::ArrowLeft | KeyCode::ArrowRight) {
+        if let Some(forward) = Axis::Horizontal.arrow(keyboard.control_key(event))
+            && keyboard.chord_modifiers(event) == Modifiers::default()
+        {
             // The title an armed press or key will sort stays put.
-            if event.transition == KeyTransition::Pressed && !self.input.pressed() {
+            if event.transition == KeyTransition::Pressed && !self.press.pressed() {
                 let shown = self.shown_columns();
-                let at = shown
-                    .iter()
-                    .position(|column| *column == self.current())
-                    .unwrap_or(0);
-                let next = if control == KeyCode::ArrowLeft {
-                    at.saturating_sub(1)
-                } else {
-                    (at + 1).min(shown.len().saturating_sub(1))
-                };
-                if let Some(column) = shown.get(next) {
+                let current = self.current();
+                let at = shown.iter().position(|column| *column == current);
+                let next = at.map(|at| {
+                    if forward {
+                        at + 1
+                    } else {
+                        at.saturating_sub(1)
+                    }
+                });
+                if let Some(column) = next.and_then(|next| shown.get(next)) {
                     self.current = *column;
                 }
                 cx.invalidate(Invalidation::Paint);
             }
             return Ok(InputOutcome::Handled);
         }
-        let outcome = self.input.key_outcome(control, modifiers);
-        if self.input.keyboard(cx, event, control) {
+        // The keys sort by the title that is current when they are released,
+        // since a held one does not stop the columns from changing.
+        let (released, outcome) = self.press.keyboard(cx, event, keyboard, true);
+        if released {
             self.sort_by(self.current())?;
-        }
-        // Escape cancels a press, which then sorts nothing on release.
-        if !self.input.pressed() {
-            self.pressed = None;
         }
         Ok(outcome)
     }
     fn input_reset(&mut self) {
-        self.input.reset();
-        self.pressed = None;
+        self.press.reset();
     }
     fn paint(&self, painter: &mut crate::Painter) -> Result<(), crate::DrawError> {
-        if !self.focused {
-            return Ok(());
+        match self.title_rect(self.current()) {
+            Some(rect) if self.press.focused() => focus_ring(painter, rect),
+            _ => Ok(()),
         }
-        let Some(rect) = self.title_rect(self.current()) else {
-            return Ok(());
-        };
-        let shape = crate::Shape::rounded(crate::Length::new(
-            painter.metric(crate::MetricRole::CornerRadius),
-        )?);
-        painter.focus_ring(rect, shape)
     }
     fn inspect(&self) -> ComponentDetails {
-        let Some((sort, titles)) = &self.shown else {
+        let Some(sort) = self.sort else {
             return ComponentDetails::default();
         };
         // A title whose column is left out is still reported, so the sort
         // stays readable, but without bounds to press.
         ComponentDetails {
-            semantics: Some(Semantics::new(SemanticRole::Table).items(
-                COLUMN_ORDER.into_iter().zip(titles).map(|(column, title)| {
-                    let item =
-                        crate::SemanticItem::new(title.as_str()).selected(sort.column == column);
-                    match self.title_rect(column) {
-                        Some(rect) => item
-                            .action(crate::SemanticAction::Select)
-                            .local_bounds(rect),
-                        None => item,
-                    }
-                }),
-            )),
+            semantics: Some(
+                Semantics::new(SemanticRole::Table).items(
+                    EntryColumn::ORDER
+                        .into_iter()
+                        .zip(&self.titles)
+                        .map(|(column, title)| {
+                            let item = crate::SemanticItem::new(title.text())
+                                .selected(sort.column == column);
+                            match self.title_rect(column) {
+                                Some(rect) => item
+                                    .action(crate::SemanticAction::Select)
+                                    .local_bounds(rect),
+                                None => item,
+                            }
+                        }),
+                ),
+            ),
             ..ComponentDetails::default()
         }
     }
@@ -880,12 +794,13 @@ impl Component for EntryColumns {
 /// An entry of the current folder; a double click activates it.
 pub(super) struct EntryRow {
     key: String,
-    path: PathBuf,
-    kind: EntryKind,
     /// The listing entry the row shows, to notice when a refresh replaced it.
     entry: DirectoryEntry,
+    /// The entry's size and time as the row shows them.
+    details: [String; 2],
     hooks: Rc<Hooks>,
-    children: Vec<Element>,
+    /// Whether the labels show something else than the fields above.
+    stale: bool,
     /// The primary presses since the last double click.
     clicks: crate::ClickCounter,
     /// The failure text shown for an unreadable entry.
@@ -898,106 +813,93 @@ impl EntryRow {
         details: [String; 2],
         hooks: Rc<Hooks>,
     ) -> Self {
-        let name = visible_name(&entry.name().to_string_lossy());
-        let failed = entry.error().map(|error| {
-            crate::UiStrings::english().format(crate::UiMessage::EntryFailed {
-                name: &name,
-                reason: error.message(),
-            })
-        });
-        // A row has the list's fixed height, so its text stays on one line:
-        // a name keeps its start and its ending, which tells the file type.
-        let label = match (failed.clone(), entry.kind()) {
-            (Some(text), _) => failure_label(text),
-            (None, EntryKind::Directory) => Label::new(name).leading_icon(Icon::Folder),
-            (None, EntryKind::Symlink(target)) => Label::new(name)
-                .leading_icon(match target {
-                    LinkTarget::Directory => Icon::Folder,
-                    LinkTarget::Broken => Icon::Error,
-                    _ => Icon::File,
-                })
-                .trailing_icon(Icon::Link),
-            (None, _) => Label::new(name).leading_icon(Icon::File),
-        };
-        // A failure label already ends in an ellipsis.
-        let label = if failed.is_some() {
-            label
-        } else {
-            label.overflow(crate::TextOverflow::MiddleEllipsis)
-        };
         Self {
             key,
-            path: entry.path().to_owned(),
-            kind: entry.kind(),
             entry: entry.clone(),
+            details,
             hooks,
-            children: vec![
-                Element::new("name", label),
-                Element::new("size", detail_label(&details[0])),
-                Element::new("modified", detail_label(&details[1])),
-            ],
+            stale: true,
             clicks: crate::ClickCounter::new(),
-            failed,
+            failed: None,
         }
     }
 }
 
-/// A size or time in a row, muted and on one line.
-fn detail_label(text: &str) -> Label {
-    Label::new(text.to_owned())
-        .color_role(ColorRole::Muted)
-        .overflow(crate::TextOverflow::Ellipsis)
+/// What the row of an unreadable entry says instead of the name alone.
+fn failed(entry: &DirectoryEntry, strings: &crate::UiStrings) -> Option<String> {
+    let error = entry.error()?;
+    Some(strings.format(crate::UiMessage::EntryFailed {
+        name: &visible_name(&entry.name().to_string_lossy()),
+        reason: error.message(),
+    }))
 }
 
-/// The label of an entry that could not be read, on one line in the row's
-/// fixed height, as it is after a string-table replacement too.
-fn failure_label(text: String) -> Label {
-    Label::new(text)
-        .leading_icon(Icon::Error)
-        .color_role(ColorRole::Error)
-        .overflow(crate::TextOverflow::Ellipsis)
+/// An entry's name or failure, size and time. A row has the list's fixed
+/// height, so each text stays on one line; a name keeps its start and its
+/// ending, which tells the file type.
+fn entry_labels(
+    entry: &DirectoryEntry,
+    failed: Option<String>,
+    [size, modified]: [String; 2],
+) -> Vec<Element> {
+    let named = |icon| {
+        Label::new(visible_name(&entry.name().to_string_lossy()))
+            .leading_icon(icon)
+            .overflow(crate::TextOverflow::MiddleEllipsis)
+    };
+    let name = match (failed, entry.kind()) {
+        (Some(text), _) => Label::new(text)
+            .leading_icon(Icon::Error)
+            .color_role(ColorRole::Error)
+            .overflow(crate::TextOverflow::Ellipsis),
+        (None, EntryKind::Directory) => named(Icon::Folder),
+        (None, EntryKind::Symlink(target)) => named(match target {
+            LinkTarget::Directory => Icon::Folder,
+            LinkTarget::Broken => Icon::Error,
+            _ => Icon::File,
+        })
+        .trailing_icon(Icon::Link),
+        (None, _) => named(Icon::File),
+    };
+    let detail = |text| {
+        Label::new(text)
+            .color_role(ColorRole::Muted)
+            .overflow(crate::TextOverflow::Ellipsis)
+    };
+    vec![
+        Element::new(EntryColumn::Name.word(), name),
+        Element::new(EntryColumn::Size.word(), detail(size)),
+        Element::new(EntryColumn::Modified.word(), detail(modified)),
+    ]
 }
 impl Component for EntryRow {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        // The name label is a described child, so the runtime reconciles it
-        // with the new entry's text and icons. A press armed on the entry a
-        // refresh replaced must not complete a double click on the new one.
-        if self.entry != next.entry {
+        // A press armed on the entry a refresh replaced must not complete a
+        // double click on the new one.
+        let entry = adopt(&mut self.entry, next.entry);
+        if entry {
             self.clicks.reset();
         }
         self.key = next.key;
-        self.path = next.path;
-        self.kind = next.kind;
-        self.entry = next.entry;
         self.hooks = next.hooks;
-        self.failed = next.failed;
-        // The update writes the failure text in the installed table again.
-        Some(Invalidation::Paint)
-    }
-    fn take_children(&mut self) -> Vec<Element> {
-        std::mem::take(&mut self.children)
+        self.stale |= entry | adopt(&mut self.details, next.details);
+        self.stale.then_some(Invalidation::Layout)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if let Some(error) = self.entry.error() {
-            let name = visible_name(&self.entry.name().to_string_lossy());
-            let text = cx.strings()?.format(crate::UiMessage::EntryFailed {
-                name: &name,
-                reason: error.message(),
-            });
-            if self.failed.as_ref() != Some(&text) {
-                // An unreadable entry has no size or time to show.
-                cx.request_children(vec![
-                    Element::new("name", failure_label(text.clone())),
-                    Element::new("size", detail_label("")),
-                    Element::new("modified", detail_label("")),
-                ]);
-                self.failed = Some(text);
-            }
+        // Only the row of an unreadable entry has a text of the library's.
+        let failed = match self.entry.error() {
+            Some(_) => failed(&self.entry, &cx.strings()?),
+            None => None,
+        };
+        self.stale |= adopt(&mut self.failed, failed);
+        if std::mem::take(&mut self.stale) {
+            let (failed, details) = (self.failed.clone(), self.details.clone());
+            cx.request_children(entry_labels(&self.entry, failed, details));
         }
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        line_limits(cx)
+        only_child_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         arrange_columns(cx, size).map(|_| ())
@@ -1026,12 +928,12 @@ impl Component for EntryRow {
         let mut details = ComponentDetails::default();
         details.properties.insert(
             "path".into(),
-            InspectValue::Text(self.path.to_string_lossy().into_owned()),
+            InspectValue::Text(self.entry.path().to_string_lossy().into_owned()),
         );
         details.properties.insert(
             "kind".into(),
             InspectValue::Text(
-                match self.kind {
+                match self.entry.kind() {
                     EntryKind::Directory => "directory",
                     EntryKind::File => "file",
                     EntryKind::Symlink(_) => "symlink",

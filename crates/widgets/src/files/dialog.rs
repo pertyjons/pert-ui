@@ -6,6 +6,8 @@
 //! [`FileDialogOutcome`] until the application takes it. [`FileDialog`]
 //! presents it inside the owner's window. Like the browser, the dialog
 //! performs no filesystem I/O: the host answers its [`DirectoryRequest`]s.
+use crate::files::browser::{display_name, parent_folder, paths_equivalent};
+use crate::shared::handler_slot::HandlerSlot;
 use crate::{
     CurrentListing, DialogController, DialogOutcome, DialogStatus, DirectoryEntry,
     DirectoryRequest, DirectoryResponse, EntryKind, FileBrowserController, FileBrowserError,
@@ -18,9 +20,11 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+mod awaited;
 mod memory;
 mod operations;
 mod view;
+use awaited::Awaited;
 pub use memory::{FileDialogMemory, FileDialogMemoryError};
 pub use operations::{
     FileOperation, FileOperationError, FileOperationErrorKind, FileOperationRequest,
@@ -43,6 +47,16 @@ pub enum FileDialogMode {
     /// dialog shows, or an existing file after the user agreed to replace it;
     /// see [`FileDialogRequest::replace_existing`].
     SaveFile,
+}
+impl FileDialogMode {
+    /// The dialog's title, and what confirm says where it names no folder.
+    fn role(self) -> StringRole {
+        match self {
+            Self::OpenFile | Self::OpenFiles => StringRole::FileDialogOpen,
+            Self::ChooseFolder => StringRole::FileDialogChooseFolder,
+            Self::SaveFile => StringRole::FileDialogSave,
+        }
+    }
 }
 
 /// Why a file dialog value was refused or a session could not start.
@@ -107,12 +121,16 @@ impl From<FileBrowserError> for FileDialogError {
     }
 }
 
+/// Whether `text` can label a file type or a place: not blank and free of
+/// control characters.
+fn valid_label(text: &str) -> bool {
+    !text.trim().is_empty() && !text.chars().any(char::is_control)
+}
+
 /// Whether `text` can be a context key or a filter identity.
 fn valid_key(text: &str) -> bool {
     let count = text.chars().count();
-    (1..=FileDialogRequest::MAX_KEY_CHARS).contains(&count)
-        && !text.trim().is_empty()
-        && !text.chars().any(char::is_control)
+    count <= FileDialogRequest::MAX_KEY_CHARS && valid_label(text)
 }
 
 /// Whether `name` ends with a Windows-stripped dot/space or uses a reserved
@@ -195,10 +213,7 @@ impl FilePlace {
         folder: impl Into<PathBuf>,
     ) -> Result<Self, FileDialogError> {
         let (label, folder) = (label.into(), folder.into());
-        if label.trim().is_empty()
-            || label.chars().any(char::is_control)
-            || !crate::files::browser::path_is_valid_folder(&folder)
-        {
+        if !valid_label(&label) || !crate::files::browser::path_is_valid_folder(&folder) {
             return Err(FileDialogError::InvalidPlace);
         }
         Ok(Self { label, folder })
@@ -285,7 +300,7 @@ impl FileFilter {
         Self::build(id.into(), label.into(), Vec::new())
     }
     fn build(id: String, label: String, extensions: Vec<String>) -> Result<Self, FileDialogError> {
-        if !valid_key(&id) || label.trim().is_empty() || label.chars().any(char::is_control) {
+        if !valid_key(&id) || !valid_label(&label) {
             return Err(FileDialogError::InvalidFilter);
         }
         Ok(Self {
@@ -662,17 +677,27 @@ impl Refusal {
     }
 }
 
-/// Where the user is in creating a folder.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Creating {
-    /// The name is being typed.
+/// Where the user is in the session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Step {
+    /// Choosing in the browser.
+    Choosing,
+    /// Asked whether this existing file may be replaced.
+    Asked(PathBuf),
+    /// Typing a new folder's name.
     Naming,
-    /// The host has the request and has not answered.
-    Pending,
+    /// Waiting for the host to create the folder.
+    Creating,
+}
+impl Step {
+    /// Whether the user is creating a folder.
+    fn is_folder(&self) -> bool {
+        matches!(self, Self::Naming | Self::Creating)
+    }
 }
 
 /// The handler the host takes file operations with.
-type OperationHandler = Box<dyn FnMut(FileOperationRequest) -> Result<(), FileOperationError>>;
+type OperationHandler = dyn FnMut(FileOperationRequest) -> Result<(), FileOperationError>;
 
 /// What confirm does in the dialog's present state.
 #[derive(Clone, Debug, PartialEq)]
@@ -697,11 +722,25 @@ fn is_file(entry: &DirectoryEntry) -> bool {
         )
 }
 
+impl FileDialogRequest {
+    /// What saving under the name of a listed `entry` does.
+    fn replaces(&self, entry: &DirectoryEntry) -> Decision {
+        if is_folder(entry) {
+            Decision::Navigate(entry.path().to_owned())
+        } else if !is_file(entry) {
+            Decision::Refuse(Refusal::Unusable)
+        } else if self.replace_existing {
+            Decision::Ask(entry.path().to_owned())
+        } else {
+            Decision::Refuse(Refusal::NameTaken)
+        }
+    }
+}
+
 /// The state confirm is judged from.
 struct Facts<'a> {
-    mode: FileDialogMode,
-    question: Option<&'a PathBuf>,
-    listing: &'a CurrentListing,
+    request: &'a FileDialogRequest,
+    listing: &'a [DirectoryEntry],
     current: &'a Path,
     /// The shown entry on the active row.
     active: Option<&'a DirectoryEntry>,
@@ -711,18 +750,10 @@ struct Facts<'a> {
     /// The listed file the name field's text was copied from, while it stands.
     origin: Option<&'a DirectoryEntry>,
     filter: Option<&'a FileFilter>,
-    append_extension: bool,
-    replace_existing: bool,
 }
 impl Facts<'_> {
     fn decide(&self) -> Decision {
-        if let Some(candidate) = self.question {
-            return Decision::Accept(vec![candidate.clone()]);
-        }
-        let CurrentListing::Loaded(listing) = self.listing else {
-            return Decision::Unavailable;
-        };
-        match self.mode {
+        match self.request.mode {
             FileDialogMode::OpenFile => match self.active {
                 None => Decision::Unavailable,
                 Some(entry) if is_folder(entry) => Decision::Navigate(entry.path().to_owned()),
@@ -744,70 +775,60 @@ impl Facts<'_> {
                 Some(entry) if is_folder(entry) => Decision::Accept(vec![entry.path().to_owned()]),
                 _ => Decision::Accept(vec![self.current.to_owned()]),
             },
-            FileDialogMode::SaveFile => self.save(listing),
+            FileDialogMode::SaveFile => self.save(),
         }
     }
-    fn save(&self, listing: &[DirectoryEntry]) -> Decision {
+    /// The listed entries called `name`, on Windows and macOS without regard to
+    /// case when none is called exactly that.
+    fn named(&self, name: &str) -> Vec<&DirectoryEntry> {
+        let all = |matches: &dyn Fn(&OsStr) -> bool| -> Vec<&DirectoryEntry> {
+            let named = self.listing.iter().filter(|entry| matches(entry.name()));
+            named.collect()
+        };
+        let exact = all(&|listed| listed == OsStr::new(name));
+        if !exact.is_empty() || !cfg!(any(windows, target_os = "macos")) {
+            return exact;
+        }
+        // A name that is not valid Unicode equals no typed text, even folded:
+        // its lossy form would tie the text to another file.
+        let folded = name.to_lowercase();
+        all(&|listed| {
+            listed
+                .to_str()
+                .is_some_and(|text| text.to_lowercase() == folded)
+        })
+    }
+    fn save(&self) -> Decision {
         if self.name.is_empty() {
             return Decision::Unavailable;
         }
-        let existing = |entry: &DirectoryEntry| {
-            if is_folder(entry) {
-                Decision::Navigate(entry.path().to_owned())
-            } else if is_file(entry) && !self.replace_existing {
-                Decision::Refuse(Refusal::NameTaken)
-            } else if is_file(entry) {
-                Decision::Ask(entry.path().to_owned())
-            } else {
-                Decision::Refuse(Refusal::Unusable)
-            }
-        };
         if let Some(origin) = self.origin {
-            return existing(origin);
+            return self.request.replaces(origin);
         }
         if !valid_name(self.name) {
             return Decision::Refuse(Refusal::InvalidName);
         }
-        let named = |name: &str| {
-            let exact = OsStr::new(name);
-            let mut found = listing.iter().filter(move |entry| entry.name() == exact);
-            let first = found.next();
-            if first.is_some() {
-                return (first, found.next().is_some());
-            }
-            if cfg!(any(windows, target_os = "macos")) {
-                // A name that is not valid Unicode equals no typed text, even
-                // folded: its lossy form would tie the text to another file.
-                let folded = name.to_lowercase();
-                let mut folded_found = listing.iter().filter(move |entry| {
-                    entry
-                        .name()
-                        .to_str()
-                        .is_some_and(|listed| listed.to_lowercase() == folded)
-                });
-                return (folded_found.next(), folded_found.next().is_some());
-            }
-            (None, false)
-        };
-        if let (Some(entry), false) = named(self.name)
-            && is_folder(entry)
+        if let [folder] = self.named(self.name)[..]
+            && is_folder(folder)
         {
-            return Decision::Navigate(entry.path().to_owned());
+            return Decision::Navigate(folder.path().to_owned());
         }
         let extension = self
             .filter
             .and_then(|filter| filter.extensions().first())
-            .filter(|_| self.append_extension && Path::new(self.name).extension().is_none());
+            .filter(|_| {
+                self.request.append_extension && Path::new(self.name).extension().is_none()
+            });
         let resolved = match extension {
             Some(extension) => format!("{}.{extension}", self.name),
             None => self.name.to_owned(),
         };
-        match named(&resolved) {
+        match self.named(&resolved)[..] {
             // The completed name is judged as the typed one was.
-            (None, _) if !valid_name(&resolved) => Decision::Refuse(Refusal::InvalidName),
-            (None, _) => Decision::Accept(vec![self.current.join(resolved)]),
-            (Some(_), true) => Decision::Refuse(Refusal::AmbiguousName),
-            (Some(entry), false) => existing(entry),
+            [] if !valid_name(&resolved) => Decision::Refuse(Refusal::InvalidName),
+            [] => Decision::Accept(vec![self.current.join(resolved)]),
+            [entry] => self.request.replaces(entry),
+            _ => Decision::Refuse(Refusal::AmbiguousName),
         }
     }
 }
@@ -828,6 +849,31 @@ struct Origin {
     path: PathBuf,
 }
 
+/// What one session keeps between its opening and its outcome.
+#[derive(Default)]
+struct Session {
+    /// The memory the session started from and writes to when accepted.
+    memory: Option<FileDialogMemory>,
+    /// The entry list's sort when the session started, so an accept writes
+    /// the sort only when the session changed it.
+    sort: crate::EntrySort,
+    /// The listed file the name field's text was copied from.
+    origin: Option<Origin>,
+    /// The accepted selection.
+    selection: Option<FileDialogSelection>,
+    /// Why the session failed to start.
+    failure: Option<RuntimeError>,
+}
+
+/// The dialog's own requests for listings and what follows their answers.
+#[derive(Default)]
+struct Waits {
+    /// The opening's search for the remembered folder.
+    search: Awaited<Search>,
+    /// A created folder to make active when the listing shows it.
+    created: Awaited<PathBuf>,
+}
+
 struct Inner {
     /// Distinguishes this controller's mounted content from another's.
     id: u64,
@@ -839,41 +885,22 @@ struct Inner {
     filter: Signal<String>,
     name: Signal<String>,
     message: Signal<Option<Refusal>>,
-    question: Signal<Option<PathBuf>>,
-    origin: RefCell<Option<Origin>>,
+    step: Signal<Step>,
     memory: RefCell<Option<FileDialogMemory>>,
     places: Signal<Vec<FilePlace>>,
     /// The memory's recent folders as the session found them.
     recent: Signal<Vec<PathBuf>>,
-    /// `Some` while the user creates a folder.
-    creating: Signal<Option<Creating>>,
     folder_name: Signal<String>,
-    /// The host's capability to perform file operations, if it has one. It
-    /// is taken out while it runs.
-    operations: RefCell<Option<OperationHandler>>,
-    /// Whether the host has that capability.
-    can_operate: Cell<bool>,
+    /// The host's capability to perform file operations, if it has one.
+    operations: HandlerSlot<OperationHandler>,
     new_folder: RefCell<crate::Permission>,
     /// Counts changes of the capability and the permission, so the mounted
     /// content reads them again.
     capability: Signal<u64>,
     /// The one operation the dialog waits for.
     operation_requests: crate::RequestTracker<()>,
-    /// A created folder to make active when the listing its creation asked
-    /// for arrives; shared with the request sink, which notes that request.
-    reveal: Rc<RefCell<Option<Reveal>>>,
-    /// The memory the open session started from and writes to when accepted.
-    session_memory: RefCell<Option<FileDialogMemory>>,
-    /// The entry list's sort when the open session started, so an accept
-    /// writes the sort only when the session changed it.
-    session_sort: std::cell::Cell<crate::EntrySort>,
-    /// The opening's search for the remembered folder; shared with the
-    /// request sink, which notes the request the search waits for.
-    search: Rc<RefCell<Option<Search>>>,
-    /// The accepted selection, between acceptance and `take_outcome`.
-    selection: RefCell<Option<FileDialogSelection>>,
-    /// Why the session failed to start, between `open` and `take_outcome`.
-    failure: RefCell<Option<RuntimeError>>,
+    waits: Waits,
+    session: RefCell<Session>,
     status: ReadSignal<FileDialogStatus>,
     texts: Texts,
     can_confirm: ReadSignal<bool>,
@@ -888,39 +915,18 @@ struct Texts {
     cancel: ReadSignal<String>,
     message: ReadSignal<String>,
     question: ReadSignal<String>,
-    name_label: ReadSignal<String>,
-    folder_label: ReadSignal<String>,
-    new_folder: ReadSignal<String>,
-    type_label: ReadSignal<String>,
     choices: ReadSignal<Vec<crate::Choice<String>>>,
     shortcuts: ReadSignal<Rc<Shortcuts>>,
 }
 
-/// The opening's search for a remembered folder that may be gone: the folder
-/// being tried and the one listing request whose answer continues it.
-#[derive(Clone, Debug)]
-struct Search {
-    folder: PathBuf,
-    /// The generation of the request the search issued for `folder`; a
-    /// request the user's navigation issues later is not the search's.
-    generation: Option<u64>,
-    /// While the search's own navigation hands out its request.
-    capturing: bool,
-    /// Whether the first root is `folder` or was tried before it.
-    root_tried: bool,
-    /// Whether nothing follows `folder`: the first root after the ancestors.
-    last: bool,
-}
-
-/// A created folder waiting for the one listing that was requested to show
-/// it.
-#[derive(Clone, Debug)]
-struct Reveal {
-    created: PathBuf,
-    parent: PathBuf,
-    generation: Option<u64>,
-    /// While the refresh hands out its request.
-    capturing: bool,
+/// A step of the opening's search for a remembered folder that may be gone.
+#[derive(Clone, Copy, Debug)]
+enum Search {
+    /// The remembered folder or one above it; whether that is the first root
+    /// or it was tried before.
+    Folder { root_tried: bool },
+    /// The first root, after the folders above the remembered one.
+    FirstRoot,
 }
 
 /// What the list beside the browser shows.
@@ -937,14 +943,6 @@ impl Shortcuts {
     }
 }
 
-/// Shows a path's last component, or the whole path when it has none.
-fn display_name(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned()
-}
-
 /// The shown entry on the active row, and the selected shown entries in
 /// display order. Keys of hidden entries and placeholder rows name no shown
 /// entry and are left out.
@@ -954,9 +952,6 @@ fn chosen<'a>(
     active: Option<&str>,
     selected: &BTreeSet<String>,
 ) -> (Option<&'a DirectoryEntry>, Vec<&'a DirectoryEntry>) {
-    let active = active
-        .and_then(|key| browser.path_of(key))
-        .and_then(|path| shown.iter().find(|entry| entry.path() == path));
     let paths: BTreeSet<PathBuf> = selected
         .iter()
         .filter_map(|key| browser.path_of(key))
@@ -965,7 +960,17 @@ fn chosen<'a>(
         .iter()
         .filter(|entry| paths.contains(entry.path()))
         .collect();
-    (active, selected)
+    (active_entry(browser, shown, active), selected)
+}
+
+/// The shown entry on the active row alone.
+fn active_entry<'a>(
+    browser: &FileBrowserController,
+    shown: &'a [DirectoryEntry],
+    active: Option<&str>,
+) -> Option<&'a DirectoryEntry> {
+    let path = browser.path_of(active?)?;
+    shown.iter().find(|entry| entry.path() == path)
 }
 
 /// Application-owned state of a file dialog: its session, the browser it
@@ -1142,35 +1147,8 @@ impl FileDialogController {
         }
         let roots: Vec<PathBuf> = roots.into_iter().map(Into::into).collect();
         let first_root = roots.first().cloned().ok_or(FileDialogError::NoRoots)?;
-        let search: Rc<RefCell<Option<Search>>> = Rc::default();
-        let reveal: Rc<RefCell<Option<Reveal>>> = Rc::default();
-        let (noted, shown, mut request) = (search.clone(), reveal.clone(), request);
-        let browser = FileBrowserController::new_idle(
-            ui,
-            ListSelection::new(ui, SelectionMode::Single),
-            roots,
-            move |asked: DirectoryRequest| {
-                {
-                    let mut search = noted.borrow_mut();
-                    if let Some(search) = search.as_mut()
-                        && search.capturing
-                        && asked.directory() == search.folder
-                    {
-                        search.generation = Some(asked.generation());
-                    }
-                }
-                {
-                    let mut reveal = shown.borrow_mut();
-                    if let Some(reveal) = reveal.as_mut()
-                        && reveal.capturing
-                        && asked.directory() == reveal.parent
-                    {
-                        reveal.generation = Some(asked.generation());
-                    }
-                }
-                request(asked);
-            },
-        )?;
+        let selection = ListSelection::new(ui, SelectionMode::Single);
+        let browser = FileBrowserController::new_idle(ui, selection, roots, request)?;
         let dialog = DialogController::new(ui);
         let config = ui.signal(Config(Rc::new(FileDialogRequest::new(
             FileDialogMode::OpenFile,
@@ -1178,93 +1156,71 @@ impl FileDialogController {
         let filter = ui.signal(String::new());
         let name = ui.signal(String::new());
         let message = ui.signal(None::<Refusal>);
-        let question = ui.signal(None::<PathBuf>);
+        let step = ui.signal(Step::Choosing);
         let status = dialog.status().map(|status| match status {
             DialogStatus::Idle => FileDialogStatus::Idle,
             DialogStatus::Open => FileDialogStatus::Open,
             DialogStatus::Finished(_) => FileDialogStatus::Finished,
         })?;
-        let creating = ui.signal(None::<Creating>);
         let folder_name = ui.signal(String::new());
         let capability = ui.signal(0_u64);
         let strings = ui.ui_settings().strings_binding()?;
-        let text = |role: StringRole| strings.map(move |table| table.text(role).to_owned());
         let selection = browser.selection();
         let choosing = browser.clone();
         let accept = ReadSignal::combine(
             (
                 &config,
                 &strings,
-                &question,
+                &step,
                 &browser.shown_entries(),
                 &selection.active(),
                 &browser.current(),
-                &creating,
             ),
-            move |(config, strings, question, shown, active, current, creating)| {
-                if question.is_some() {
-                    return strings.text(StringRole::FileDialogReplace).to_owned();
-                }
-                if creating.is_some() {
-                    return strings.text(StringRole::FileDialogCreate).to_owned();
-                }
-                if let Some(label) = &config.0.accept_label {
-                    return label.clone();
-                }
-                match config.0.mode {
-                    FileDialogMode::OpenFile | FileDialogMode::OpenFiles => {
-                        strings.text(StringRole::FileDialogOpen).to_owned()
+            move |(config, strings, step, shown, active, current)| {
+                let request = &config.0;
+                match (step, &request.accept_label) {
+                    (Step::Asked(_), _) => {
+                        return strings.text(StringRole::FileDialogReplace).to_owned();
                     }
-                    FileDialogMode::SaveFile => strings.text(StringRole::FileDialogSave).to_owned(),
-                    FileDialogMode::ChooseFolder => {
-                        let (active, _) =
-                            chosen(&choosing, shown, active.as_deref(), &BTreeSet::new());
-                        let folder = active
-                            .filter(|entry| is_folder(entry))
-                            .map_or(current.as_path(), DirectoryEntry::path);
-                        strings.format(UiMessage::FileDialogChoose {
-                            name: &display_name(folder),
-                        })
+                    (Step::Naming | Step::Creating, _) => {
+                        return strings.text(StringRole::FileDialogCreate).to_owned();
                     }
+                    (Step::Choosing, Some(label)) => return label.clone(),
+                    (Step::Choosing, None) => {}
                 }
+                if request.mode != FileDialogMode::ChooseFolder {
+                    return strings.text(request.mode.role()).to_owned();
+                }
+                let active = active_entry(&choosing, shown, active.as_deref());
+                let folder = active
+                    .filter(|entry| is_folder(entry))
+                    .map_or(current.as_path(), DirectoryEntry::path);
+                strings.format(UiMessage::FileDialogChoose {
+                    name: &display_name(folder),
+                })
             },
         )?;
         let title = ReadSignal::combine((&config, &strings), |(config, strings)| {
-            config.0.title.clone().unwrap_or_else(|| {
-                strings
-                    .text(match config.0.mode {
-                        FileDialogMode::OpenFile | FileDialogMode::OpenFiles => {
-                            StringRole::FileDialogOpen
-                        }
-                        FileDialogMode::ChooseFolder => StringRole::FileDialogChooseFolder,
-                        FileDialogMode::SaveFile => StringRole::FileDialogSave,
-                    })
-                    .to_owned()
-            })
+            let given = config.0.title.clone();
+            given.unwrap_or_else(|| strings.text(config.0.mode.role()).to_owned())
         })?;
-        let cancel = ReadSignal::combine(
-            (&question, &creating, &strings),
-            |(question, creating, strings)| {
-                strings
-                    .text(if question.is_some() || creating.is_some() {
-                        StringRole::FileDialogBack
-                    } else {
-                        StringRole::DialogCancel
-                    })
-                    .to_owned()
-            },
-        )?;
+        let cancel = ReadSignal::combine((&step, &strings), |(step, strings)| {
+            let role = match step {
+                Step::Choosing => StringRole::DialogCancel,
+                Step::Asked(_) | Step::Naming | Step::Creating => StringRole::FileDialogBack,
+            };
+            strings.text(role).to_owned()
+        })?;
         let message_text = ReadSignal::combine((&message, &strings), |(message, strings)| {
             message
                 .as_ref()
                 .map_or_else(String::new, |refusal| refusal.text(strings))
         })?;
-        let question_text = ReadSignal::combine((&question, &strings), |(question, strings)| {
-            question.as_ref().map_or_else(String::new, |candidate| {
-                strings.format(UiMessage::FileDialogReplaceQuestion {
-                    name: &display_name(candidate),
-                })
-            })
+        let question_text = ReadSignal::combine((&step, &strings), |(step, strings)| match step {
+            Step::Asked(candidate) => strings.format(UiMessage::FileDialogReplaceQuestion {
+                name: &display_name(candidate),
+            }),
+            _ => String::new(),
         })?;
         let choices = config.map(|config: &Config| {
             config
@@ -1292,10 +1248,6 @@ impl FileDialogController {
             cancel,
             message: message_text,
             question: question_text,
-            name_label: text(StringRole::FileDialogName)?,
-            folder_label: text(StringRole::FileDialogFolderName)?,
-            new_folder: text(StringRole::FileDialogNewFolder)?,
-            type_label: text(StringRole::FileDialogType)?,
             choices,
         };
         let judging = browser.clone();
@@ -1314,57 +1266,40 @@ impl FileDialogController {
         let can_confirm = ReadSignal::combine(
             (
                 &status,
-                &question,
+                &step,
                 &config,
                 &browser.listing(),
                 &shown_paths,
                 &selection.active(),
                 &selection.selected(),
                 &name,
-                &creating,
                 &folder_name,
             ),
-            move |(
-                status,
-                question,
-                config,
-                listing,
-                shown,
-                active,
-                selected,
-                name,
-                creating,
-                folder_name,
-            )| {
+            move |(status, step, config, listing, shown, active, selected, name, folder_name)| {
                 let is_shown = |key: &String| {
                     judging
                         .path_of(key)
                         .is_some_and(|path| shown.contains(&path))
                 };
-                if *status != FileDialogStatus::Open {
-                    return false;
-                }
-                if question.is_some() {
-                    return true;
-                }
-                // Creating a folder: a name to send, and nothing sent yet.
-                match creating {
-                    Some(Creating::Naming) => {
-                        return !folder_name.is_empty()
-                            && matches!(listing, CurrentListing::Loaded(_));
+                let listed = matches!(listing, CurrentListing::Loaded(_));
+                *status == FileDialogStatus::Open
+                    && match step {
+                        Step::Asked(_) => true,
+                        // A name to send, and nothing sent yet.
+                        Step::Naming => listed && !folder_name.is_empty(),
+                        Step::Creating => false,
+                        Step::Choosing => {
+                            listed
+                                && match config.0.mode {
+                                    FileDialogMode::ChooseFolder => true,
+                                    FileDialogMode::SaveFile => !name.is_empty(),
+                                    FileDialogMode::OpenFile => {
+                                        active.as_ref().is_some_and(is_shown)
+                                    }
+                                    FileDialogMode::OpenFiles => selected.iter().any(is_shown),
+                                }
+                        }
                     }
-                    Some(Creating::Pending) => return false,
-                    None => {}
-                }
-                if !matches!(listing, CurrentListing::Loaded(_)) {
-                    return false;
-                }
-                match config.0.mode {
-                    FileDialogMode::ChooseFolder => true,
-                    FileDialogMode::SaveFile => !name.is_empty(),
-                    FileDialogMode::OpenFile => active.as_ref().is_some_and(is_shown),
-                    FileDialogMode::OpenFiles => selected.iter().any(is_shown),
-                }
             },
         )?;
         let controller = Self(Rc::new(Inner {
@@ -1376,24 +1311,17 @@ impl FileDialogController {
             filter,
             name,
             message,
-            question,
-            origin: RefCell::new(None),
-            creating,
+            step,
             folder_name,
-            operations: RefCell::new(None),
-            can_operate: Cell::new(false),
+            operations: HandlerSlot::default(),
             new_folder: RefCell::new(crate::Permission::from(true)),
             capability,
             operation_requests: crate::RequestTracker::new(),
-            reveal,
+            waits: Waits::default(),
             memory: RefCell::new(None),
             places,
             recent,
-            session_memory: RefCell::new(None),
-            session_sort: std::cell::Cell::new(crate::EntrySort::default()),
-            search,
-            selection: RefCell::new(None),
-            failure: RefCell::new(None),
+            session: RefCell::default(),
             status,
             texts,
             can_confirm,
@@ -1464,11 +1392,8 @@ impl FileDialogController {
         self,
         handler: impl FnMut(FileOperationRequest) -> Result<(), FileOperationError> + 'static,
     ) -> Result<Self, RuntimeError> {
-        self.0
-            .capability
-            .update(|revision| *revision = revision.wrapping_add(1))?;
-        self.0.can_operate.set(true);
-        *self.0.operations.borrow_mut() = Some(Box::new(handler));
+        self.capability_changes()?;
+        self.0.operations.set(Some(Box::new(handler)));
         Ok(self)
     }
 
@@ -1490,16 +1415,30 @@ impl FileDialogController {
         self,
         permission: impl Into<crate::Permission>,
     ) -> Result<Self, RuntimeError> {
-        self.0
-            .capability
-            .update(|revision| *revision = revision.wrapping_add(1))?;
+        self.capability_changes()?;
         let earlier = self.0.new_folder.replace(crate::Permission::from(true));
         *self.0.new_folder.borrow_mut() = earlier.and(permission);
         Ok(self)
     }
+    /// Has the mounted content read the capability and the permission again.
+    fn capability_changes(&self) -> Result<(), RuntimeError> {
+        self.0
+            .capability
+            .update(|revision| *revision = revision.wrapping_add(1))
+    }
     /// Whether the host can create folders and the application allows it.
     pub(crate) fn may_create(&self) -> Result<bool, RuntimeError> {
-        Ok(self.0.can_operate.get() && self.0.new_folder.borrow().get()?)
+        Ok(self.0.operations.is_installed() && self.0.new_folder.borrow().get()?)
+    }
+    fn is_open(&self) -> Result<bool, RuntimeError> {
+        Ok(self.0.status.get()? == FileDialogStatus::Open)
+    }
+    /// The folder's entries, once it is listed.
+    fn listed(&self) -> Result<Option<crate::EntryList>, RuntimeError> {
+        Ok(match self.0.browser.listing().get()? {
+            CurrentListing::Loaded(entries) => Some(entries),
+            CurrentListing::Loading | CurrentListing::Failed(_) => None,
+        })
     }
 
     /// Applies the host's answer to a [`FileOperationRequest`].
@@ -1527,8 +1466,8 @@ impl FileDialogController {
         let inner = &self.0;
         let ticket = &response.request.ticket;
         if inner.operation_requests.status(ticket) != crate::TicketStatus::Current
-            || inner.status.get()? != FileDialogStatus::Open
-            || inner.creating.get()? != Some(Creating::Pending)
+            || !self.is_open()?
+            || inner.step.get()? != Step::Creating
         {
             return Ok(OperationDelivery::Stale);
         }
@@ -1540,34 +1479,18 @@ impl FileDialogController {
         // The writes come first: a refused one leaves the ticket current.
         match &response.result {
             Err(error) => {
-                inner.creating.set(Some(Creating::Naming))?;
-                inner
-                    .message
-                    .set(Some(Refusal::CreateFailed(error.message().to_owned())))?;
+                self.creation_failed(error)?;
                 inner.operation_requests.complete(ticket);
             }
             Ok(()) => {
-                inner.creating.set(None)?;
+                inner.step.set(Step::Choosing)?;
                 inner.message.set(None)?;
                 inner.operation_requests.complete(ticket);
-                // The listing is the browser's own request, noted so that
-                // only its answer points at the new folder.
-                *inner.reveal.borrow_mut() = Some(Reveal {
-                    created: response.request.operation.target(),
-                    parent: current,
-                    generation: None,
-                    capturing: true,
-                });
-                let refreshed = inner.browser.refresh();
-                let mut reveal = inner.reveal.borrow_mut();
-                match reveal.as_mut() {
-                    Some(waiting) if refreshed.is_ok() && waiting.generation.is_some() => {
-                        waiting.capturing = false;
-                    }
-                    _ => *reveal = None,
-                }
-                drop(reveal);
-                refreshed?;
+                // Only the answer to this request points at the new folder.
+                let listing = inner.browser.show(&current)?;
+                let created = response.request.operation.target();
+                inner.waits.created.wait(listing, created);
+                inner.browser.dispatch()?;
             }
         }
         Ok(OperationDelivery::Applied)
@@ -1578,57 +1501,56 @@ impl FileDialogController {
     /// folder, since the user has chosen to work where the dialog is.
     pub(crate) fn begin_folder(&self) -> Result<(), RuntimeError> {
         let inner = &self.0;
-        if inner.status.get()? != FileDialogStatus::Open
-            || inner.question.get()?.is_some()
-            || inner.creating.get()?.is_some()
+        if !self.is_open()?
+            || inner.step.get()? != Step::Choosing
             || !self.may_create()?
-            || !matches!(inner.browser.listing().get()?, CurrentListing::Loaded(_))
+            || self.listed()?.is_none()
         {
             return Ok(());
         }
         inner.folder_name.set(String::new())?;
         inner.message.set(None)?;
-        inner.creating.set(Some(Creating::Naming))?;
-        *inner.search.borrow_mut() = None;
+        inner.step.set(Step::Naming)?;
+        inner.waits.search.forget();
         Ok(())
     }
     /// Leaves folder creation: a request the host still holds becomes stale.
     pub(crate) fn end_folder(&self) -> Result<(), RuntimeError> {
-        if self.0.creating.get()?.is_some() {
-            self.0.creating.set(None)?;
+        if self.0.step.get()?.is_folder() {
+            self.0.step.set(Step::Choosing)?;
             self.0.message.set(None)?;
         }
         self.0.operation_requests.cancel(&());
         Ok(())
     }
+    /// The host could not create the folder: back to its name, saying why.
+    fn creation_failed(&self, error: &FileOperationError) -> Result<(), RuntimeError> {
+        self.0.step.set(Step::Naming)?;
+        let reason = error.message().to_owned();
+        self.0.message.set(Some(Refusal::CreateFailed(reason)))
+    }
     /// Confirm while a folder is being named: validates the name and hands
-    /// the request to the host. A request already with the host is not sent
-    /// again.
-    fn create_folder(&self, creating: Creating) -> Result<bool, RuntimeError> {
+    /// the request to the host.
+    fn create_folder(&self) -> Result<(), RuntimeError> {
         let inner = &self.0;
-        if creating == Creating::Pending {
-            return Ok(false);
-        }
         if !self.may_create()? {
-            self.end_folder()?;
-            return Ok(false);
+            return self.end_folder();
         }
         let name = inner.folder_name.get()?;
-        if name.is_empty() || !matches!(inner.browser.listing().get()?, CurrentListing::Loaded(_)) {
-            return Ok(false);
+        if name.is_empty() || self.listed()?.is_none() {
+            return Ok(());
         }
         if !valid_name(&name) {
-            inner.message.set(Some(Refusal::InvalidName))?;
-            return Ok(false);
+            return inner.message.set(Some(Refusal::InvalidName));
         }
         let parent = inner.browser.current().get()?;
         // The writes come first: a refused one issues no ticket.
         inner.message.set(None)?;
-        inner.creating.set(Some(Creating::Pending))?;
+        inner.step.set(Step::Creating)?;
         let ticket = match inner.operation_requests.issue(()) {
             Ok(ticket) => ticket,
             Err(error) => {
-                inner.creating.set(Some(Creating::Naming))?;
+                inner.step.set(Step::Naming)?;
                 return Err(error);
             }
         };
@@ -1636,71 +1558,32 @@ impl FileDialogController {
             ticket: ticket.clone(),
             operation: FileOperation::CreateFolder { parent, name },
         };
-        // Taken out while it runs, so the handler may install its successor.
-        let handler = inner.operations.borrow_mut().take();
-        let handed = match handler {
-            Some(mut handler) => {
-                let handed = handler(request);
-                let mut slot = inner.operations.borrow_mut();
-                if slot.is_none() {
-                    *slot = Some(handler);
-                }
-                handed
-            }
-            None => Err(FileOperationError::new(
-                FileOperationErrorKind::Unavailable,
-                String::new(),
-            )),
-        };
+        let handed = inner.operations.try_call(|handler| handler(request));
+        let handed = handed.unwrap_or_else(|| {
+            let unavailable = FileOperationErrorKind::Unavailable;
+            Err(FileOperationError::new(unavailable, String::new()))
+        });
         // A refusal counts only while this request is still the awaited one.
         if let Err(error) = handed
             && inner.operation_requests.status(&ticket) == crate::TicketStatus::Current
         {
             inner.operation_requests.cancel(&());
-            inner.creating.set(Some(Creating::Naming))?;
-            inner
-                .message
-                .set(Some(Refusal::CreateFailed(error.message().to_owned())))?;
+            self.creation_failed(&error)?;
         }
-        Ok(false)
+        Ok(())
     }
     /// Makes a created folder active when the listing its creation asked for
-    /// was applied and shows it as a folder. Any other listing leaves the
-    /// wait alone; that listing ends it whatever it holds, so a failed or
-    /// changed folder is shown as it is and nothing is created again.
-    fn reveal_created(
-        &self,
-        directory: &Path,
-        generation: u64,
-        listed: bool,
-    ) -> Result<(), RuntimeError> {
-        let inner = &self.0;
-        let waiting = {
-            let mut reveal = inner.reveal.borrow_mut();
-            if !reveal.as_ref().is_some_and(|waiting| {
-                waiting.parent == directory && waiting.generation == Some(generation)
-            }) {
-                return Ok(());
-            }
-            reveal.take()
-        };
-        let Some(waiting) = waiting else {
-            return Ok(());
-        };
-        if !listed
-            || inner.status.get()? != FileDialogStatus::Open
-            || inner.browser.current().get()? != waiting.parent
-        {
-            return Ok(());
-        }
-        let is_folder_now = inner
-            .browser
-            .shown_entries()
-            .get()?
+    /// shows it as a folder. That listing ends the wait whatever it holds, so
+    /// a failed or changed folder is shown as it is and nothing is created
+    /// again.
+    fn reveal(&self, created: &Path) -> Result<(), RuntimeError> {
+        let browser = &self.0.browser;
+        let shown = browser.shown_entries().get()?;
+        if shown
             .iter()
-            .any(|entry| entry.path() == waiting.created && is_folder(entry));
-        if is_folder_now {
-            inner.browser.select_entry(&waiting.created)?;
+            .any(|entry| entry.path() == created && is_folder(entry))
+        {
+            browser.select_entry(created)?;
         }
         Ok(())
     }
@@ -1737,15 +1620,13 @@ impl FileDialogController {
             RuntimeError::DialogBusy => FileDialogError::Busy,
             error => FileDialogError::Runtime(error),
         })?;
-        *self.0.selection.borrow_mut() = None;
-        *self.0.failure.borrow_mut() = None;
-        *self.0.origin.borrow_mut() = None;
-        *self.0.search.borrow_mut() = None;
-        *self.0.reveal.borrow_mut() = None;
+        self.0.session.replace(Session::default());
+        self.0.waits.search.forget();
+        self.0.waits.created.forget();
         // An operation of the earlier session is no longer waited for.
         self.0.operation_requests.cancel(&());
         if let Err(error) = self.start(request) {
-            *self.0.failure.borrow_mut() = Some(error.clone());
+            self.0.session.borrow_mut().failure = Some(error.clone());
             // The reservation stands, so the session ends rather than vanishes.
             let _ = self.0.dialog.cancel();
             return Err(error.into());
@@ -1766,7 +1647,6 @@ impl FileDialogController {
         // The session keeps the memory it starts from: one given to the
         // controller later is the next session's.
         let memory = inner.memory.borrow().clone();
-        (*inner.session_memory.borrow_mut()).clone_from(&memory);
         // With a memory the session starts from its sort, the default when it
         // has none, never from one a session that was not accepted left;
         // without a memory the browser keeps the sort it has.
@@ -1776,7 +1656,12 @@ impl FileDialogController {
                 .sort()
                 .set(memory.last_sort().unwrap_or_default())?;
         }
-        inner.session_sort.set(inner.browser.sort().get()?);
+        let sort = inner.browser.sort().get()?;
+        {
+            let mut session = inner.session.borrow_mut();
+            session.memory.clone_from(&memory);
+            session.sort = sort;
+        }
         let context = request.context.as_deref();
         let remembered = memory
             .as_ref()
@@ -1805,8 +1690,7 @@ impl FileDialogController {
                 String::new()
             })?;
         inner.message.set(None)?;
-        inner.question.set(None)?;
-        inner.creating.set(None)?;
+        inner.step.set(Step::Choosing)?;
         // Only a remembered folder is searched for: it may be gone since.
         let remembered = match (&request.start, &memory) {
             (None, Some(memory)) => memory.last_folder(context),
@@ -1820,9 +1704,8 @@ impl FileDialogController {
         self.apply_predicate()?;
         match remembered {
             Some(folder) => {
-                let root_tried =
-                    crate::files::browser::paths_equivalent(&folder, &inner.first_root);
-                self.seek(folder, root_tried, false)
+                let root_tried = paths_equivalent(&folder, &inner.first_root);
+                self.seek(&folder, Search::Folder { root_tried })
             }
             None => inner.browser.navigate(start),
         }
@@ -1864,105 +1747,70 @@ impl FileDialogController {
     /// # Errors
     /// Same as [`FileBrowserController::deliver`].
     pub fn deliver(&self, response: DirectoryResponse) -> Result<ListingDelivery, RuntimeError> {
-        let asked = response.request();
-        let (directory, generation) = (asked.directory().to_owned(), asked.generation());
-        let listed = response.listing().is_ok();
+        let asked = response.request().ticket.clone();
         let missing = response.listing().is_err_and(|error| {
             matches!(
                 error.kind(),
                 ListingErrorKind::NotFound | ListingErrorKind::NotADirectory
             )
         });
-        let delivery = self.0.browser.deliver(response)?;
-        if delivery == ListingDelivery::Applied {
-            self.search_on(&directory, generation, missing)?;
-            self.reveal_created(&directory, generation, listed)?;
+        let inner = &self.0;
+        let delivery = inner.browser.deliver(response)?;
+        if delivery != ListingDelivery::Applied {
+            return Ok(delivery);
+        }
+        // What the dialog waited for is over with this answer, and goes on
+        // only where the dialog still shows the folder.
+        let searched = inner.waits.search.answered(&asked);
+        let created = inner.waits.created.answered(&asked);
+        let shown = self.is_open()? && inner.browser.current().get()? == *asked.key();
+        if let Some(step) = searched.filter(|_| shown && missing) {
+            self.search_on(asked.key(), step)?;
+        }
+        if let Some(created) = created.filter(|_| shown) {
+            self.reveal(&created)?;
         }
         // A copied name's tie to its file ends when a listing of the folder
         // no longer has the file; the file appearing again does not restore it.
-        let origin = self.0.origin.borrow().as_ref().map(|o| o.path.clone());
-        if delivery == ListingDelivery::Applied
-            && let Some(path) = origin
-            && let CurrentListing::Loaded(entries) = self.0.browser.listing().get()?
-            && !entries.iter().any(|entry| entry.path() == path)
-        {
-            *self.0.origin.borrow_mut() = None;
+        if let Some(entries) = self.listed()? {
+            let mut session = inner.session.borrow_mut();
+            session
+                .origin
+                .take_if(|origin| !entries.iter().any(|entry| entry.path() == origin.path));
         }
         Ok(delivery)
     }
 
-    /// Shows `folder` as a step of the opening's search and notes the
-    /// request that step waits for.
-    fn seek(&self, folder: PathBuf, root_tried: bool, last: bool) -> Result<(), RuntimeError> {
+    /// Shows `folder` as a step of the opening's search.
+    fn seek(&self, folder: &Path, step: Search) -> Result<(), RuntimeError> {
         let inner = &self.0;
-        *inner.search.borrow_mut() = Some(Search {
-            folder: folder.clone(),
-            generation: None,
-            capturing: true,
-            root_tried,
-            last,
-        });
-        let navigated = inner.browser.navigate(folder);
-        let mut search = inner.search.borrow_mut();
-        match search.as_mut() {
-            Some(step) if navigated.is_ok() && step.generation.is_some() => step.capturing = false,
-            // Refused, or no request was made: there is no answer to wait for.
-            _ => *search = None,
-        }
-        navigated
+        let listing = inner.browser.show(folder)?;
+        inner.waits.search.wait(listing, step);
+        inner.browser.dispatch()
     }
-    /// Continues the opening's search when the answer to its own request
-    /// was applied: a folder that is missing or no folder gives way to its
-    /// parent, ancestor by ancestor, and after the last one to the first
-    /// root unless that was tried on the way. Any other answer ends the
-    /// search, and no other response touches it.
-    fn search_on(
-        &self,
-        directory: &Path,
-        generation: u64,
-        missing: bool,
-    ) -> Result<(), RuntimeError> {
-        let inner = &self.0;
-        let step = {
-            let mut search = inner.search.borrow_mut();
-            if !search
-                .as_ref()
-                .is_some_and(|step| step.folder == directory && step.generation == Some(generation))
-            {
-                return Ok(());
-            }
-            search.take()
-        };
-        let Some(step) = step else {
+    /// Continues the opening's search past `folder`, which is gone, with the
+    /// folder above it, and after the last of those with the first root.
+    fn search_on(&self, folder: &Path, step: Search) -> Result<(), RuntimeError> {
+        let Search::Folder { root_tried } = step else {
             return Ok(());
         };
-        if !missing
-            || step.last
-            || inner.status.get()? != FileDialogStatus::Open
-            || inner.browser.current().get()? != step.folder
-        {
-            return Ok(());
-        }
-        let parent = step
-            .folder
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty());
-        match parent {
+        let first_root = &self.0.first_root;
+        match parent_folder(folder) {
             Some(parent) => {
-                let root_tried = step.root_tried || parent == inner.first_root;
-                self.seek(parent.to_owned(), root_tried, false)
+                let root_tried = root_tried || parent == first_root;
+                self.seek(parent, Search::Folder { root_tried })
             }
-            None if !step.root_tried => self.seek(inner.first_root.clone(), true, true),
+            None if !root_tried => self.seek(first_root, Search::FirstRoot),
             None => Ok(()),
         }
     }
     /// Opens `folder` from the list of places and recent folders.
     pub(crate) fn go_to(&self, folder: &Path) -> Result<(), RuntimeError> {
         let inner = &self.0;
-        if inner.status.get()? != FileDialogStatus::Open || inner.question.get()?.is_some() {
+        if !self.is_open()? || matches!(inner.step.get()?, Step::Asked(_)) {
             return Ok(());
         }
-        *inner.search.borrow_mut() = None;
+        inner.waits.search.forget();
         // Leaving the folder ends a folder creation in it.
         self.end_folder()?;
         inner.message.set(None)?;
@@ -1994,8 +1842,10 @@ impl FileDialogController {
         let Some(outcome) = self.0.dialog.take_outcome()? else {
             return Ok(None);
         };
-        let selection = self.0.selection.borrow_mut().take();
-        let failure = self.0.failure.borrow_mut().take();
+        let (selection, failure) = {
+            let mut session = self.0.session.borrow_mut();
+            (session.selection.take(), session.failure.take())
+        };
         Ok(Some(match (outcome, selection, failure) {
             (DialogOutcome::Accepted, Some(selection), _) => FileDialogOutcome::Accepted(selection),
             (_, _, Some(error)) => FileDialogOutcome::Failed(FileDialogFailure::Start(error)),
@@ -2031,20 +1881,25 @@ impl FileDialogController {
     /// discarded with the session still open.
     pub fn accept(&self) -> Result<bool, RuntimeError> {
         let inner = &self.0;
-        if inner.status.get()? != FileDialogStatus::Open {
+        if !self.is_open()? {
             return Ok(false);
         }
-        if let Some(creating) = inner.creating.get()? {
-            return self.create_folder(creating);
+        match inner.step.get()? {
+            Step::Choosing => {}
+            Step::Asked(candidate) => return self.finish(vec![candidate]),
+            Step::Naming => return self.create_folder().map(|()| false),
+            // The host has the request already.
+            Step::Creating => return Ok(false),
         }
+        let Some(listing) = self.listed()? else {
+            return Ok(false);
+        };
         let config = inner.config.get()?;
-        let listing = inner.browser.listing().get()?;
         let shown = inner.browser.shown_entries().get()?;
         let current = inner.browser.current().get()?;
         let selection = inner.browser.selection();
         let active_key = selection.active().get()?;
         let selected_keys = selection.selected().get()?;
-        let question = inner.question.get()?;
         let name = inner.name.get()?;
         let filter = self.selected_filter()?;
         let (active, selected) = chosen(
@@ -2056,21 +1911,14 @@ impl FileDialogController {
         // A name's origin stands while the field still shows the copied text
         // and the listing still has its path; the entry judged is the
         // listing's present one, which may have become something else.
-        let origin_path = inner
-            .origin
-            .borrow()
-            .as_ref()
-            .filter(|origin| origin.text == name)
-            .map(|origin| origin.path.clone());
-        let origin = match (&origin_path, &listing) {
-            (Some(path), CurrentListing::Loaded(entries)) => {
-                entries.iter().find(|entry| entry.path() == path)
+        let origin = match &inner.session.borrow().origin {
+            Some(origin) if origin.text == name => {
+                listing.iter().find(|entry| entry.path() == origin.path)
             }
             _ => None,
         };
         let decision = Facts {
-            mode: config.0.mode,
-            question: question.as_ref(),
+            request: &config.0,
             listing: &listing,
             current: &current,
             active,
@@ -2078,71 +1926,71 @@ impl FileDialogController {
             name: &name,
             origin,
             filter: filter.as_ref(),
-            append_extension: config.0.append_extension,
-            replace_existing: config.0.replace_existing,
         }
         .decide();
+        self.follow(&config.0, decision)
+    }
+    fn follow(
+        &self,
+        request: &FileDialogRequest,
+        decision: Decision,
+    ) -> Result<bool, RuntimeError> {
+        let inner = &self.0;
         match decision {
-            Decision::Unavailable => Ok(false),
-            Decision::Refuse(refusal) => {
-                inner.message.set(Some(refusal))?;
-                Ok(false)
-            }
+            Decision::Unavailable => {}
+            Decision::Refuse(refusal) => inner.message.set(Some(refusal))?,
             Decision::Navigate(folder) => {
-                if config.0.mode == FileDialogMode::SaveFile {
+                if request.mode == FileDialogMode::SaveFile {
                     inner.name.set(String::new())?;
                 }
                 inner.message.set(None)?;
                 inner.browser.navigate(folder)?;
-                Ok(false)
             }
             Decision::Ask(candidate) => {
                 inner.message.set(None)?;
-                inner.question.set(Some(candidate))?;
-                Ok(false)
+                inner.step.set(Step::Asked(candidate))?;
             }
-            Decision::Accept(paths) => self.finish(paths),
+            Decision::Accept(paths) => return self.finish(paths),
         }
+        Ok(false)
     }
     /// Ends the session as accepted with `paths`.
     fn finish(&self, paths: Vec<PathBuf>) -> Result<bool, RuntimeError> {
         let filter = self.selected_filter()?.map(|filter| filter.id);
         let current = self.0.browser.current().get()?;
         let context = self.0.config.get()?.0.context.clone();
-        let sort =
-            Some(self.0.browser.sort().get()?).filter(|sort| *sort != self.0.session_sort.get());
-        *self.0.selection.borrow_mut() = Some(FileDialogSelection {
+        let sort = self.0.browser.sort().get()?;
+        self.0.session.borrow_mut().selection = Some(FileDialogSelection {
             paths,
             filter: filter.clone(),
             remembered: false,
         });
-        match self.0.dialog.accept() {
-            Ok(true) => {
-                // The session is accepted; its memory is written before
-                // anything can take the outcome.
-                if let Some(memory) = &*self.0.session_memory.borrow() {
-                    let remembered =
-                        memory.record(context.as_deref(), &current, filter.as_deref(), sort);
-                    if let Some(selection) = &mut *self.0.selection.borrow_mut() {
-                        selection.remembered = remembered;
-                    }
-                }
-                Ok(true)
+        let accepted = self.0.dialog.accept();
+        let mut session = self.0.session.borrow_mut();
+        let Session {
+            memory,
+            selection,
+            sort: started,
+            ..
+        } = &mut *session;
+        match (&accepted, selection, memory) {
+            // The session is accepted; its memory is written before anything
+            // can take the outcome.
+            (Ok(true), Some(selection), Some(memory)) => {
+                let sort = Some(sort).filter(|sort| sort != started);
+                selection.remembered =
+                    memory.record(context.as_deref(), &current, filter.as_deref(), sort);
             }
-            ended => {
-                // The selection and the ended session are kept together.
-                *self.0.selection.borrow_mut() = None;
-                ended
-            }
+            (Ok(true), ..) => {}
+            // The selection and the ended session are kept together.
+            (_, selection, _) => *selection = None,
         }
+        accepted
     }
     /// The browser reported an activated entry that is not a folder.
     fn activated(&self, entry: &DirectoryEntry) -> Result<(), RuntimeError> {
         let inner = &self.0;
-        if inner.status.get()? != FileDialogStatus::Open
-            || inner.question.get()?.is_some()
-            || inner.creating.get()?.is_some()
-        {
+        if !self.is_open()? || inner.step.get()? != Step::Choosing {
             return Ok(());
         }
         let config = inner.config.get()?;
@@ -2157,11 +2005,7 @@ impl FileDialogController {
             // The activated entry itself is the candidate, whatever the name
             // field can show of its name.
             self.name_from(entry)?;
-            if !config.0.replace_existing {
-                return inner.message.set(Some(Refusal::NameTaken));
-            }
-            inner.message.set(None)?;
-            return inner.question.set(Some(entry.path().to_owned()));
+            return self.follow(&config.0, config.0.replaces(entry)).map(drop);
         }
         self.finish(vec![entry.path().to_owned()]).map(|_| ())
     }
@@ -2177,7 +2021,7 @@ impl FileDialogController {
             return Ok(());
         }
         self.0.name.set(text.clone())?;
-        *self.0.origin.borrow_mut() = Some(Origin {
+        self.0.session.borrow_mut().origin = Some(Origin {
             text,
             path: entry.path().to_owned(),
         });
@@ -2185,20 +2029,18 @@ impl FileDialogController {
     }
     /// The cancel button: back from the replace question, else cancel.
     fn back_or_cancel(&self) -> Result<(), RuntimeError> {
-        if self.0.question.get()?.is_some() {
-            return self.0.question.set(None);
+        match self.0.step.get()? {
+            Step::Asked(_) => self.0.step.set(Step::Choosing),
+            Step::Naming | Step::Creating => self.end_folder(),
+            Step::Choosing => self.cancel().map(|_| ()),
         }
-        if self.0.creating.get()?.is_some() {
-            return self.end_folder();
-        }
-        self.cancel().map(|_| ())
     }
     /// The user changed what confirm is judged from: the refusal shown no
     /// longer describes it, a newly selected type filters the list, and in
     /// a save dialog a file that became active names the target.
     fn observed(&self, change: view::Change) -> Result<(), RuntimeError> {
         let inner = &self.0;
-        if inner.status.get()? != FileDialogStatus::Open {
+        if !self.is_open()? {
             return Ok(());
         }
         if change.filter {
@@ -2207,15 +2049,8 @@ impl FileDialogController {
         // An edit ends a copied name's tie to its file, also when the text
         // later reads the same again; so does leaving the folder.
         let name = inner.name.get()?;
-        let edited = change.name
-            && inner
-                .origin
-                .borrow()
-                .as_ref()
-                .is_some_and(|origin| origin.text != name);
-        if edited || change.current {
-            *inner.origin.borrow_mut() = None;
-        }
+        let edited = |origin: &mut Origin| change.current || (change.name && origin.text != name);
+        inner.session.borrow_mut().origin.take_if(edited);
         // The application withdrew the permission to create folders, or the
         // user left the folder one was being created in.
         if change.revoked || change.current {
@@ -2224,10 +2059,7 @@ impl FileDialogController {
         // The user went elsewhere: the opening's search is over.
         if change.current {
             let current = inner.browser.current().get()?;
-            let mut search = inner.search.borrow_mut();
-            if search.as_ref().is_some_and(|step| step.folder != current) {
-                *search = None;
-            }
+            inner.waits.search.keep_only(&current);
         }
         if inner.message.get()?.is_some() {
             inner.message.set(None)?;
@@ -2235,7 +2067,7 @@ impl FileDialogController {
         if change.active && inner.config.get()?.0.mode == FileDialogMode::SaveFile {
             let shown = inner.browser.shown_entries().get()?;
             let active = inner.browser.selection().active().get()?;
-            let (active, _) = chosen(&inner.browser, &shown, active.as_deref(), &BTreeSet::new());
+            let active = active_entry(&inner.browser, &shown, active.as_deref());
             if let Some(entry) = active.filter(|entry| is_file(entry)) {
                 self.name_from(entry)?;
             }

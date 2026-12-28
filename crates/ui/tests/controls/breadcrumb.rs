@@ -406,3 +406,23 @@ fn a_segment_icon_is_a_replaceable_slot_independent_of_the_label() {
         RichText::from("Home")
     );
 }
+
+#[test]
+fn a_label_that_cannot_be_read_fails_before_the_path_changes() {
+    let mut ui = ui(900.0);
+    let other = crate::support::noto_runtime();
+    let foreign = other.signal(String::from("Elsewhere"));
+    let blank = ui.signal(String::from(" "));
+    let path = Breadcrumb::new(
+        [
+            BreadcrumbSegment::new("blank", &blank),
+            BreadcrumbSegment::new("foreign", &foreign),
+        ],
+        |_, _| Ok(()),
+    )
+    .unwrap();
+    ui.mount_tree(Element::new("path", path)).unwrap();
+    // The other runtime's binding is the failure to report, not the blank
+    // label, which only leaves a segment without its new text.
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
+}

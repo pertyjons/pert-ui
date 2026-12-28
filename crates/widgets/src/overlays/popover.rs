@@ -3,12 +3,14 @@
 use crate::shared::{
     adopt::{SameSource, adopt},
     chrome::{PanelShadow, ShadowColor},
+    handler_slot::{ColorHandler, HandlerSlot},
     surface::{
         HelpTimer, arrange_surface, help_label, help_panel, measure_anchor, measure_help,
         owned_content, place_anchor, place_help, scrolling, transient_panel,
     },
 };
 use crate::*;
+use std::rc::Rc;
 mod drag;
 pub use drag::DragTooltip;
 
@@ -73,7 +75,7 @@ pub struct Popover {
     retain_parts: bool,
     /// The change handler of a [`ColorPicker`](crate::ColorPicker) this
     /// owned surface retains: a new description's handler reaches it here.
-    picker_changed: Option<crate::shared::change_slot::ChangeSlot>,
+    picker_changed: Option<Rc<HandlerSlot<ColorHandler>>>,
     on_dismiss: Option<DismissHandler>,
 }
 description_debug!(Popover);
@@ -175,7 +177,7 @@ impl Popover {
         }
     }
     /// Carries a retained picker's change handler through redescription.
-    pub(crate) fn carrying(mut self, changed: crate::shared::change_slot::ChangeSlot) -> Self {
+    pub(crate) fn carrying(mut self, changed: Rc<HandlerSlot<ColorHandler>>) -> Self {
         self.picker_changed = Some(changed);
         self
     }
@@ -195,7 +197,7 @@ impl Component for Popover {
         // The retained picker keeps everything but its handler, which follows
         // the description like any callback.
         if let (Some(mine), Some(next)) = (&self.picker_changed, &next.picker_changed) {
-            mine.replace_from(next);
+            mine.adopt(next);
         }
         if self.retain_parts || self.open.is_same(&next.open) {
             return None;

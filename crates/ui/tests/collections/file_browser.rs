@@ -1195,7 +1195,60 @@ fn the_titles_sort_from_the_keyboard_and_on_release_over_the_pressed_title() -> 
     settle(&mut stage.ui);
     press(&mut stage.ui, KeyCode::Enter);
     assert_eq!(stage.controller.sort().get()?, EntrySort::default());
+    // A held Space leaves pointer events that start nothing to others.
+    stage.ui.key_input(KeyCode::Space, KeyAction::Press)?;
+    let release = PointerKind::Release(PointerButton::Primary);
+    let title = stage.ui.bounds(&columns)?.ok_or("laid out")?.center();
+    let outcome = stage.ui.pointer_input(PointerEvent::new(title, release))?;
+    assert_eq!(outcome, InputOutcome::Ignored);
+    stage.ui.key_input(KeyCode::Space, KeyAction::Release)?;
+    settle(&mut stage.ui);
+    assert_eq!(
+        stage.controller.sort().get()?,
+        EntrySort::new(EntryColumn::Name, SortDirection::Descending)
+    );
     Ok(())
+}
+
+#[test]
+fn an_unreadable_entry_in_another_language_can_be_listed_again() -> TestResult {
+    let mut stage = stage(SelectionMode::Single);
+    stage.ui.ui_settings().set_strings(
+        UiStrings::english().with_text(StringRole::EntryFailed, "Cannot read {name}: {reason}")?,
+    )?;
+    let failed = || {
+        DirectoryEntry::unreadable(
+            "/r/bad",
+            ListingError::new(ListingErrorKind::Other, "broken"),
+        )
+    };
+    stage.answer("/r", vec![failed(), dir("/r/a")]);
+    assert_eq!(
+        row_name(&stage, "entries", "/r/bad"),
+        "Cannot read bad: broken"
+    );
+    let row = stage.row("entries", "/r/bad");
+    for entry in [failed(), file("/r/bad").with_size(5)] {
+        stage.controller.refresh()?;
+        stage.answer("/r", vec![entry, file("/r/a")]);
+        assert_eq!(stage.row("entries", "/r/bad"), row);
+    }
+    assert_eq!(row_name(&stage, "entries", "/r/bad"), "bad");
+    assert_ne!(row_text(&mut stage, "/r/bad", "size"), "");
+    Ok(())
+}
+
+#[test]
+fn only_the_key_the_browser_gave_out_names_a_path() {
+    let mut stage = stage(SelectionMode::Single);
+    stage.answer("/r", vec![file("/r/a")]);
+    let row = stage.row("entries", "/r/a");
+    let key = stage.ui.key(&row).unwrap().to_owned();
+    assert_eq!(stage.controller.path_of(&key), Some("/r/a".into()));
+    let number = key.strip_prefix('p').unwrap();
+    for other in [format!("p0{number}"), format!("p+{number}")] {
+        assert_eq!(stage.controller.path_of(&other), None);
+    }
 }
 
 /// The text a row's `child` label shows.

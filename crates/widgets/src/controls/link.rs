@@ -188,6 +188,7 @@ impl Component for Link {
         self.is_enabled()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.press.release_ended(cx);
         self.access.read(cx)?;
         self.press.settle(cx, self.is_enabled());
         if self.caption.update_paint(cx)? {
