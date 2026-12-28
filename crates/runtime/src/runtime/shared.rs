@@ -211,6 +211,11 @@ impl Shared {
             .ok_or(crate::ClipboardError::Unavailable)?;
         Ok(call(clipboard.as_mut())?)
     }
+    /// Notes that no drag is active or requested.
+    pub(super) fn forget_drag(&self) {
+        self.drag_source.set(None);
+        self.drag_lost.set(false);
+    }
     /// Whether a component asked for a removal, move, child description or
     /// text command that the next flush of a shown window applies.
     pub(super) fn component_requests_pending(&self) -> bool {

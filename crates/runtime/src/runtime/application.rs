@@ -592,15 +592,10 @@ impl Runtime {
         if self.shared.failure.borrow().is_some() {
             return;
         }
-        let mut path = Vec::new();
-        let mut at = Some(serial);
-        while let Some(serial) = at {
-            let Some(entry) = self.entries.get(&serial) else {
-                break;
-            };
-            path.push(entry.key.clone());
-            at = entry.node.logical_parent_serial();
-        }
+        let mut path: Vec<_> = self
+            .owned_by(serial)
+            .map(|entry| entry.key.clone())
+            .collect();
         path.reverse();
         self.shared.failure.replace(Some(crate::FailureSite {
             path,

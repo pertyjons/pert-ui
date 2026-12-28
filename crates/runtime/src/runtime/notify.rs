@@ -302,6 +302,13 @@ impl Notifier {
 }
 
 impl Shared {
+    /// Notes that the current input reached a component, so its failure cancels
+    /// what that component began.
+    pub(super) fn input_dispatched(&self) {
+        if let Some(input) = self.notification_input.borrow().as_ref() {
+            input.dispatched.set(true);
+        }
+    }
     pub(super) fn notification_error_cancels_input(&self, terminal: bool) -> bool {
         self.notification_input
             .borrow()
@@ -335,7 +342,7 @@ impl Runtime {
     /// a failed unrelated request must not cancel the current gesture.
     pub(super) fn deliver_input_notifications(&mut self) -> Result<(), RuntimeError> {
         if self.shared.notifications_due() {
-            self.flush(self.shared.now.get())?;
+            self.flush_now()?;
         }
         Ok(())
     }
@@ -454,7 +461,7 @@ impl Runtime {
             let current_input = request.belongs_to_current_input(&self.shared);
             let result = entry
                 .component
-                .deliver_notifications(&mut EventContext { node: node.clone() });
+                .deliver_notifications(&mut EventContext::new(&node));
             if let Err(error) = result {
                 // Reporting precedence and input cleanup are independent:
                 // an earlier unrelated error cannot hide this input's failure.

@@ -666,12 +666,9 @@ impl Runtime {
             .entries
             .get_mut(&serial)
             .ok_or(RuntimeError::Unmounted)?;
-        entry.component.reveal_child(
-            &mut EventContext {
-                node: entry.node.clone(),
-            },
-            key,
-        )
+        entry
+            .component
+            .reveal_child(&mut EventContext::new(&entry.node), key)
     }
 
     /// Applies a container's changed child visibility and settles the result.
@@ -682,7 +679,7 @@ impl Runtime {
                 entry.node.invalidate(Invalidation::Layout);
             }
         }
-        self.flush(self.shared.now.get())?;
+        self.flush_now()?;
         Ok(())
     }
 
@@ -707,7 +704,7 @@ impl Runtime {
         focus: bool,
         origin: &NativeWindowId,
     ) -> Result<RevealOutcome, RuntimeError> {
-        self.flush(self.shared.now.get())?;
+        self.flush_now()?;
         if !target.0.mounted.get() {
             return Ok(RevealOutcome::Unmounted);
         }
@@ -722,10 +719,7 @@ impl Runtime {
                 return Ok(RevealOutcome::Unmounted);
             }
             // The presentation path, target first, ending at its root.
-            let mut path = vec![target.0.clone()];
-            while let Some(parent) = path[path.len() - 1].presentation_parent() {
-                path.push(parent);
-            }
+            let path: Vec<_> = target.0.presentation_path().collect();
             if let Some(hidden) = path.iter().rev().find(|node| !node.local_visible.get()) {
                 return Ok(RevealOutcome::Refused(RevealRefusal::Hidden {
                     component: WidgetId(hidden.clone()),
@@ -765,7 +759,7 @@ impl Runtime {
         if !target.0.visible.get() {
             // Apply pending visibility. Even with every container showing its
             // child, a host-hidden native window can keep the target hidden.
-            self.flush(self.shared.now.get())?;
+            self.flush_now()?;
             if !target.0.mounted.get() {
                 return Ok(RevealOutcome::Unmounted);
             }
@@ -804,10 +798,7 @@ impl Runtime {
     /// whose [`Component::child_visible`] hides the next component, else the
     /// target itself.
     fn hiding_refusal(&self, target: &WidgetId) -> RevealRefusal {
-        let mut path = vec![target.0.clone()];
-        while let Some(parent) = path[path.len() - 1].presentation_parent() {
-            path.push(parent);
-        }
+        let path: Vec<_> = target.0.presentation_path().collect();
         if let Some(hidden) = path.iter().rev().find(|node| !node.local_visible.get()) {
             return RevealRefusal::Hidden {
                 component: WidgetId(hidden.clone()),
@@ -870,6 +861,6 @@ impl Runtime {
         if self.shared.closed.get() {
             return Ok(());
         }
-        self.flush(self.shared.now.get()).map(|_| ())
+        self.flush_now()
     }
 }

@@ -1214,23 +1214,6 @@ impl Runtime {
         }
     }
 
-    /// Whether `ancestor` owns `serial` through lifetime parents, including itself.
-    fn owns(&self, ancestor: u64, mut serial: u64) -> bool {
-        loop {
-            if serial == ancestor {
-                return true;
-            }
-            let Some(parent) = self
-                .entries
-                .get(&serial)
-                .and_then(|entry| entry.node.logical_parent_serial())
-            else {
-                return false;
-            };
-            serial = parent;
-        }
-    }
-
     fn contains_detached(&self, serial: u64) -> bool {
         self.entries.get(&serial).is_some_and(|entry| {
             entry.node.detached.get()
@@ -1848,12 +1831,12 @@ impl Runtime {
                     self.window.focus_fallback = Self::focus_fallback_of(&node);
                     node.invalidate_focus_path();
                     self.window.focus = None;
-                    self.window.shared.forget_focus();
+                    self.window.shared.focused.clear();
                 }
                 node.input_cancelled.set(true);
-                entry.component.cancel_input(&mut EventContext {
-                    node: entry.node.clone(),
-                });
+                entry
+                    .component
+                    .cancel_input(&mut EventContext::new(&entry.node));
             }
             entry.component.visibility_changed(visible);
             // A shown or hidden component changes what a still pointer is over.
@@ -1981,7 +1964,7 @@ impl Runtime {
             self.window.focus_fallback = Self::focus_fallback_of(&entry.node);
             entry.node.invalidate_focus_path();
             self.window.focus = None;
-            self.window.shared.forget_focus();
+            self.window.shared.focused.clear();
         }
         #[cfg(debug_assertions)]
         {
@@ -1994,9 +1977,9 @@ impl Runtime {
         }
         entry.subscriptions.clear();
         entry.series.clear();
-        entry.component.cancel_input(&mut EventContext {
-            node: entry.node.clone(),
-        });
+        entry
+            .component
+            .cancel_input(&mut EventContext::new(&entry.node));
         entry.component.unmounted();
         self.shared
             .record(crate::EventKind::Unmount, Some(serial), None, || {

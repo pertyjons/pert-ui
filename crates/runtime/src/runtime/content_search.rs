@@ -404,13 +404,8 @@ impl Runtime {
     /// The addressable path of `serial`, or of its nearest addressable
     /// ancestor for internal structure, such as a table's body list.
     fn content_path(&self, serial: u64) -> Option<Vec<String>> {
-        let mut current = serial;
-        loop {
-            if let Some(path) = self.workspace_segments(current) {
-                return Some(path);
-            }
-            current = self.entries.get(&current)?.node.logical_parent_serial()?;
-        }
+        self.owned_by(serial)
+            .find_map(|entry| self.workspace_segments(entry.node.serial))
     }
 
     /// The name a `Field` above `entry` gives it, past internal structure: as
@@ -488,7 +483,7 @@ impl Runtime {
                     if receipt.status() != ListRevealStatus::Pending {
                         break;
                     }
-                    self.flush(self.shared.now.get())?;
+                    self.flush_now()?;
                 }
                 self.resume_content_jump(&crate::PendingJump { receipt })
             }

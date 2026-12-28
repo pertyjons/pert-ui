@@ -128,34 +128,31 @@ impl Runtime {
             return Ok(PressTarget::Drag(source));
         }
         if let Some(root) = self.cross_window_application_modal(&data.shared)
-            && let Some(entry) = self.entries.get(&root)
+            && let Some(surface) = self.id_of(root)
         {
             return Ok(PressTarget::Blocked {
-                surface: WidgetId(entry.node.clone()),
+                surface,
                 scope: ModalScope::Application,
             });
         }
         match self.classify_surface_press(&data.surfaces, point, false) {
             surfaces::SurfacePress::ModalBlocked { root, scope } => {
-                if let Some(entry) = self.entries.get(&root) {
-                    return Ok(PressTarget::Blocked {
-                        surface: WidgetId(entry.node.clone()),
-                        scope,
-                    });
+                if let Some(surface) = self.id_of(root) {
+                    return Ok(PressTarget::Blocked { surface, scope });
                 }
             }
             surfaces::SurfacePress::DismissAll { topmost, .. } => {
-                if let Some(entry) = self.entries.get(&topmost) {
-                    return Ok(PressTarget::Dismisses(WidgetId(entry.node.clone())));
+                if let Some(surface) = self.id_of(topmost) {
+                    return Ok(PressTarget::Dismisses(surface));
                 }
             }
             surfaces::SurfacePress::Pass | surfaces::SurfacePress::DismissSubmenu { .. } => {}
         }
         if let Some(serial) = data.shared.capture.get()
-            && let Some(entry) = self.entries.get(&serial)
+            && let Some(owner) = self.id_of(serial)
             && self.modal_allows_among(serial, &data.surfaces)
         {
-            return Ok(PressTarget::Captured(WidgetId(entry.node.clone())));
+            return Ok(PressTarget::Captured(owner));
         }
         if let Some(serial) = self.pointer_hit_in(data, point)
             && let Some(entry) = self.entries.get(&serial)
@@ -174,12 +171,9 @@ impl Runtime {
             return Ok(PressTarget::Component(WidgetId(entry.node.clone())));
         }
         if let Some((root, scope)) = self.blocking_modal_in(data, point)
-            && let Some(entry) = self.entries.get(&root)
+            && let Some(surface) = self.id_of(root)
         {
-            return Ok(PressTarget::Blocked {
-                surface: WidgetId(entry.node.clone()),
-                scope,
-            });
+            return Ok(PressTarget::Blocked { surface, scope });
         }
         Ok(PressTarget::Nothing)
     }
@@ -253,22 +247,16 @@ impl Runtime {
             return crate::CursorIcon::Default;
         };
         let _guard = self.shared.enter(Phase::Inspect);
-        let mut target = self
-            .window
-            .shared
-            .capture
-            .get()
-            .or_else(|| self.pointer_hit(point));
-        while let Some(serial) = target {
-            let entry = &self.entries[&serial];
-            if let Some(local) = entry.node.window_to_local(point)
-                && let Some(icon) = entry.component.cursor(local)
-            {
-                return icon;
-            }
-            target = entry.node.presentation_parent_serial();
-        }
-        crate::CursorIcon::Default
+        let captured = self.window.shared.capture.get();
+        captured
+            .or_else(|| self.pointer_hit(point))
+            .into_iter()
+            .flat_map(|serial| self.presented_in(serial))
+            .find_map(|entry| {
+                let local = entry.node.window_to_local(point)?;
+                entry.component.cursor(local)
+            })
+            .unwrap_or_default()
     }
 
     pub(super) fn refresh_hover(&mut self) -> Result<(), RuntimeError> {
@@ -283,219 +271,6 @@ impl Runtime {
         // after layout (split track, tab title, or a custom widget's hit regions).
         self.pointer_input(PointerEvent::new(point, PointerKind::Move).refreshed())?;
         Ok(())
-    }
-
-    /// Asks each scrolling ancestor, innermost first, to bring `id` into view,
-    /// settling layout after each one that moved. A settling flush can change
-    /// the tree, so the path is rebuilt from the live target after every
-    /// flush: the walk stops when the target is unmounted or hidden, or when
-    /// the ancestor it just asked is no longer on the target's path.
-    pub(super) fn reveal_focus(&mut self, id: &WidgetId) -> Result<(), RuntimeError> {
-        let mut child = id.0.serial;
-        let mut key = String::new();
-        let mut parent = id.0.presentation_parent_serial();
-        while let Some(serial) = parent {
-            if !id.0.mounted.get() || !id.0.visible.get() {
-                break;
-            }
-            let Some(bounds) = id.0.bounds.get() else {
-                break;
-            };
-            let surface = self.surface_kind(serial).is_some();
-            let Some(step) = self.entries.get(&child) else {
-                break;
-            };
-            key.clone_from(&step.key);
-            let Some(entry) = self.entries.get_mut(&serial) else {
-                break;
-            };
-            if entry.component.reveal_through(
-                &mut EventContext {
-                    node: entry.node.clone(),
-                },
-                &key,
-                bounds,
-            )? {
-                self.flush(self.shared.now.get())?;
-            }
-            if surface || !id.0.mounted.get() {
-                break;
-            }
-            // Continue above `serial` only while it is still on the path.
-            let mut next = id.0.presentation_parent_serial();
-            parent = None;
-            while let Some(ancestor) = next {
-                next = self
-                    .entries
-                    .get(&ancestor)
-                    .and_then(|entry| entry.node.presentation_parent_serial());
-                if ancestor == serial {
-                    child = serial;
-                    parent = next;
-                    break;
-                }
-            }
-        }
-        Ok(())
-    }
-    fn revealable(&self, serial: u64) -> bool {
-        let mut parent = self.entries[&serial].node.presentation_parent_serial();
-        while let Some(serial) = parent {
-            let entry = &self.entries[&serial];
-            if entry.component.can_reveal() {
-                return true;
-            }
-            parent = entry.node.presentation_parent_serial();
-        }
-        false
-    }
-    /// Moves focus in visible tree order in `direction`, wrapping at either end.
-    /// Hidden or fully clipped components and nonfocusable containers are skipped.
-    /// Uses current layout.
-    ///
-    /// # Errors
-    /// Returns [`RuntimeError::Closed`] after shutdown, and `WriteDuringUpdate`,
-    /// `WriteDuringLayout`, `WriteDuringPaint`, `WriteDuringInspection` or
-    /// `WriteDuringDelivery` when called from inside that phase; forwards the errors of the
-    /// [`Self::flush`] that runs first when layout is pending, of an ancestor's
-    /// [`Component::reveal`](crate::Component::reveal), and of [`Self::focus`].
-    pub fn focus_next(&mut self, direction: crate::FocusDirection) -> Result<(), RuntimeError> {
-        let reverse = direction == crate::FocusDirection::Backward;
-        self.shared.writable()?;
-        if self.window.shared.layout_pending.get() {
-            self.flush(self.shared.now.get())?;
-        }
-        let order = self.navigation_order();
-        let focused = self.window.focus.as_ref().map(|id| id.0.serial);
-        // The focused component keeps its place in the order even when it is
-        // not a tab stop itself, so traversal continues from where it is.
-        let mut current = None;
-        let mut ids = Vec::new();
-        for serial in order {
-            let entry = &self.entries[&serial];
-            let stop = !self.tooltip_node(serial)
-                && self.modal_navigation_allows(serial)
-                && entry.component.focusable()
-                && entry.component.tab_stop()
-                && (self.revealable(serial)
-                    || entry.node.clip.get().is_some_and(|clip| !clip.is_empty()));
-            // A scope's descendants are no stops, but the focused one keeps
-            // its place, so traversal from it continues after the scope.
-            let stop = stop && !self.outside_tab_scope(serial);
-            if Some(serial) == focused {
-                // Between the stops before it and the stops after it.
-                current = Some((ids.len(), stop));
-            }
-            if stop {
-                ids.push(serial);
-            }
-        }
-        if ids.is_empty() {
-            return Ok(());
-        }
-        let index = match (current, reverse) {
-            (None, true) => ids.len() - 1,
-            (None, false) => 0,
-            // `at` stops precede the focused component; when it is a stop
-            // itself it is `ids[at]`.
-            (Some((at, _)), true) => (at + ids.len() - 1) % ids.len(),
-            (Some((at, true)), false) => (at + 1) % ids.len(),
-            (Some((at, false)), false) => at % ids.len(),
-        };
-        for offset in 0..ids.len() {
-            let index = if reverse {
-                (index + ids.len() - offset) % ids.len()
-            } else {
-                (index + offset) % ids.len()
-            };
-            // A reveal's settling flush can unmount or hide later candidates,
-            // or this one; those are skipped.
-            let Some(entry) = self.entries.get(&ids[index]) else {
-                continue;
-            };
-            let id = WidgetId(entry.node.clone());
-            self.reveal_focus(&id)?;
-            // Settling the reveal can also change which scopes exclude it.
-            if !id.0.mounted.get() || !id.0.visible.get() || self.outside_tab_scope(id.0.serial) {
-                continue;
-            }
-            if id.0.clip.get().is_some_and(|clip| !clip.is_empty()) {
-                return self.focus(&id);
-            }
-        }
-        Ok(())
-    }
-
-    /// Whether an ancestor keeps this component out of Tab traversal through
-    /// [`Component::descendant_tab_stops`]. The walk follows presentation
-    /// parents up to the root and stops at a surface root, which starts a
-    /// traversal scope of its own; a detached window root has no
-    /// presentation parent, so it ends the walk too.
-    pub(super) fn outside_tab_scope(&self, mut serial: u64) -> bool {
-        loop {
-            if self.surface_kind(serial).is_some() {
-                return false;
-            }
-            let Some(parent) = self
-                .entries
-                .get(&serial)
-                .and_then(|entry| entry.node.presentation_parent_serial())
-            else {
-                return false;
-            };
-            match self.entries.get(&parent) {
-                Some(entry) if !entry.component.descendant_tab_stops() => return true,
-                Some(_) => serial = parent,
-                None => return false,
-            }
-        }
-    }
-
-    /// The traversal direction the held modifiers give Tab: Shift reverses it.
-    pub(super) fn tab_direction(&self) -> crate::FocusDirection {
-        crate::FocusDirection::from_shift(self.keyboard.modifiers().shift)
-    }
-
-    /// Offers an unmodified Tab or Shift+Tab that reached default traversal to
-    /// the focused component and the ancestors ordinary bubbling reaches,
-    /// innermost first ([`Component::tab_navigation`]). Returns whether one
-    /// claimed it, in which case traversal does not run.
-    pub(super) fn offer_tab(
-        &mut self,
-        event: crate::KeyEvent,
-        mut recipients: Option<&mut Vec<WidgetId>>,
-    ) -> Result<bool, RuntimeError> {
-        let direction = self.tab_direction();
-        let mut serial = match &self.window.focus {
-            Some(id) => id.0.serial,
-            None => return Ok(false),
-        };
-        loop {
-            if !self.modal_allows(serial) {
-                return Ok(false);
-            }
-            let Some(entry) = self.entries.get_mut(&serial) else {
-                return Ok(false);
-            };
-            entry.node.input_cancelled.set(false);
-            if let Some(recipients) = recipients.as_deref_mut() {
-                recipients.push(WidgetId(entry.node.clone()));
-            }
-            let outcome = entry.component.tab_navigation(
-                &mut EventContext {
-                    node: entry.node.clone(),
-                },
-                direction,
-                event.transition,
-            )?;
-            if outcome == InputOutcome::Handled {
-                return Ok(true);
-            }
-            match entry.node.presentation_parent_serial() {
-                Some(parent) => serial = parent,
-                None => return Ok(false),
-            }
-        }
     }
 
     /// Applies a pointer transition and dispatches through the frontmost clipped tree.
@@ -594,16 +369,10 @@ impl Runtime {
         &mut self,
         event: PointerEvent,
     ) -> Result<crate::PointerDispatch, RuntimeError> {
-        let operation = match event.kind() {
-            PointerKind::Move => crate::ProfileOperation::PointerMove,
-            PointerKind::Press(_) | PointerKind::Release(_) => {
-                crate::ProfileOperation::PointerButton
-            }
-            PointerKind::Leave => crate::ProfileOperation::PointerLeave,
-            PointerKind::Scroll(_) | PointerKind::Pinch(_) => crate::ProfileOperation::Scroll,
-        };
-        let _timing = self.shared.profiler.span(operation, None, "");
-
+        let _timing = self
+            .shared
+            .profiler
+            .span(event.kind().operation(), None, "");
         self.shared.writable()?;
         let notifications = super::notify::InputNotificationGuard::new(self.shared.clone());
         notifications.activate();
@@ -670,91 +439,78 @@ impl Runtime {
         }
         result
     }
-    fn pointer_transition(
-        &mut self,
-        event: PointerEvent,
-    ) -> Result<crate::PointerDispatch, RuntimeError> {
-        // Preserve capture ownership until pending zoom/density cancellation,
-        // including the last release of a nonfocusable captured component.
-        let geometry = if self.geometry_pending() {
-            self.flush(self.shared.now.get()).map(|_| ())
-        } else {
-            Ok(())
-        };
+    /// Notes what a transition does to the held buttons. Returns whether it
+    /// releases one that the UI claimed.
+    pub(super) fn note_buttons(&mut self, event: PointerEvent) -> bool {
+        let window = &mut self.window;
         let mut released_claimed = false;
         match event.kind() {
             PointerKind::Press(button) => {
-                self.window.buttons.insert(button);
+                window.buttons.insert(button);
             }
             PointerKind::Release(button) => {
-                self.window.buttons.remove(&button);
-                released_claimed = self.window.claimed_buttons.remove(&button);
+                window.buttons.remove(&button);
+                released_claimed = window.claimed_buttons.remove(&button);
             }
             _ => {}
         }
-        self.window
-            .shared
-            .held_buttons
-            .set(self.window.buttons.len());
-        let captured = self.window.shared.capture.get();
-        // Physical release bookkeeping also survives failed layout/hover callbacks.
+        window.shared.held_buttons.set(window.buttons.len());
+        released_claimed
+    }
+    /// The last release ends capture and every claim.
+    fn end_released_capture(&mut self) {
         if self.window.buttons.is_empty() {
             self.window.shared.capture.set(None);
             self.window.claimed_buttons.clear();
         }
+    }
+    fn pointer_transition(
+        &mut self,
+        event: PointerEvent,
+    ) -> Result<crate::PointerDispatch, RuntimeError> {
+        const CONSUMED: crate::PointerDispatch = crate::PointerDispatch {
+            outcome: InputOutcome::Handled,
+            claimed_by_ui: true,
+        };
+        // Preserve capture ownership until pending zoom/density cancellation,
+        // including the last release of a nonfocusable captured component.
+        let geometry = self.settle_geometry();
+        let released_claimed = self.note_buttons(event);
+        let captured = self.window.shared.capture.get();
+        // Physical release bookkeeping also survives failed layout/hover callbacks.
+        self.end_released_capture();
         if let PointerKind::Release(button) = event.kind()
             && self.window.dismissed_buttons.remove(&button)
         {
-            return geometry.map(|_| crate::PointerDispatch {
-                outcome: InputOutcome::Handled,
-                claimed_by_ui: true,
-            });
+            return geometry.map(|()| CONSUMED);
         }
         geometry?;
         self.prepare_input(false)?;
+        let position = event.inside();
         if self.surface_pointer(event)? {
             if let PointerKind::Press(button) = event.kind() {
                 self.window.claimed_buttons.insert(button);
             }
             // A press an interactive surface consumed still hides help.
-            let hit = (!event.is_outside())
-                .then(|| self.pointer_hit(event.position()))
-                .flatten();
+            let hit = position.and_then(|point| self.pointer_hit(point));
             let help_errors = self.help_press(event, hit);
             self.window.help_errors.extend(help_errors);
-            return Ok(crate::PointerDispatch {
-                outcome: InputOutcome::Handled,
-                claimed_by_ui: true,
-            });
+            return Ok(CONSUMED);
         }
         if self.window.shared.layout_pending.get() {
-            self.flush(self.shared.now.get())?;
+            self.flush_now()?;
         }
-        self.window
-            .shared
-            .pointer_position
-            .set(if event.is_outside() {
-                None
-            } else {
-                Some(event.position())
-            });
-        let hit = if event.is_outside() {
-            None
-        } else {
-            self.pointer_hit(event.position())
-        };
+        self.window.shared.pointer_position.set(position);
+        let hit = position.and_then(|point| self.pointer_hit(point));
         self.update_hover_path(hit);
         // After hover moved to the target and before focus does, so the
         // suppression sees the pointer over the pressed anchor. Failures wait
         // until the press has reached its target.
         let help_errors = self.help_press(event, hit);
         self.window.help_errors.extend(help_errors);
-        let old = self
-            .window
-            .pointer_target
-            .take()
+        let target = hit.and_then(|serial| self.id_of(serial));
+        let old = std::mem::replace(&mut self.window.pointer_target, target)
             .filter(|id| id.0.mounted.get() && id.0.visible.get());
-        self.window.pointer_target = hit.map(|serial| WidgetId(self.entries[&serial].node.clone()));
         if let Some(old) = old
             && Some(old.0.serial) != hit
         {
@@ -767,18 +523,15 @@ impl Runtime {
         // unmounted during flush cannot be retargeted (and a final release
         // still reaches a surviving capture owner).
         let captured = if self.window.buttons.is_empty() {
-            captured.filter(|serial| self.entries.contains_key(serial))
+            captured
         } else {
-            self.window
-                .shared
-                .capture
-                .get()
-                .filter(|serial| self.entries.contains_key(serial))
-        };
+            self.window.shared.capture.get()
+        }
+        .filter(|serial| self.entries.contains_key(serial));
         let target = captured.or(hit);
-        let modal_blocks_before = !event.is_outside() && self.modal_blocks_at(event.position());
-        let press_claimed = matches!(event.kind(), PointerKind::Press(_))
-            && (target.is_some() || modal_blocks_before);
+        let blocked = |ui: &Self| position.is_some_and(|point| ui.modal_blocks_at(point));
+        let press_claimed =
+            matches!(event.kind(), PointerKind::Press(_)) && (target.is_some() || blocked(self));
         if let PointerKind::Press(button) = event.kind()
             && press_claimed
         {
@@ -786,83 +539,56 @@ impl Runtime {
             // does not surrender later moves and the matching release to the host.
             self.window.claimed_buttons.insert(button);
         }
-        let result = if let Some(serial) = target {
-            if matches!(event.kind(), PointerKind::Press(_))
-                && self.window.shared.capture.get().is_none()
-            {
-                self.select_content_target(serial);
-                self.raise_ancestors(serial);
-                let mut focus = Some(serial);
-                let mut focus_error = None;
-                let queued = self.window.focus_errors.len();
-                let focused = self.window.focus.clone();
-                while let Some(current) = focus {
-                    let Some(entry) = self.entries.get(&current) else {
-                        break;
-                    };
-                    if entry.component.focusable() {
-                        let id = WidgetId(entry.node.clone());
-                        focus_error = self.focus_without_reveal(&id).err();
-                        break;
-                    }
-                    // A press on a pressed component that is not focusable but
-                    // holds focus inside it, such as the caption of a row whose
-                    // editor is typing, leaves focus where it is. Ancestors
-                    // passed on the way up do not: a press on other content
-                    // still moves focus as before.
-                    if current == serial
-                        && focused.as_ref().is_some_and(|focused| {
-                            Self::focus_ancestors(&focused.0).contains(&current)
-                        })
-                    {
-                        break;
-                    }
-                    // Focus already inside an admitted interactive surface,
-                    // its root included, stays there: the walk would otherwise
-                    // leave the surface for a focusable ancestor outside it,
-                    // which dismisses a popup, leaves a view dialog or is
-                    // refused by a window or application dialog. A root that
-                    // does not hold focus is passed, so an enclosing
-                    // menu's root can still stop a press on its submenu.
-                    if focused
-                        .as_ref()
-                        .is_some_and(|focused| self.descendant(focused.0.serial, current))
-                        && self.admitted_interactive_surface(current)
-                    {
-                        break;
-                    }
-                    focus = entry.node.presentation_parent_serial();
+        let result = match target {
+            Some(serial) => self.deliver_transition(serial, event),
+            None => Ok(InputOutcome::Ignored),
+        };
+        self.end_released_capture();
+        let outcome = result?;
+        let handled = outcome == InputOutcome::Handled;
+        let blocked = blocked(self);
+        let owned = !self.window.claimed_buttons.is_empty()
+            || captured.is_some()
+            || self.window.shared.capture.get().is_some();
+        let claimed_by_ui = match event.kind() {
+            PointerKind::Press(button) => {
+                let claimed = press_claimed || handled || blocked;
+                if claimed {
+                    self.window.claimed_buttons.insert(button);
                 }
-                // A focus-loss save can change this target's binding. Refresh
-                // retained content/geometry before using it for the press (e.g.
-                // caret placement). Defer its callback error until dispatch.
-                // Errors the transfer queued after its first wait with it, so
-                // the refresh below cannot take one and skip the press.
-                let transfer_errors: Vec<_> = self.window.focus_errors.drain(queued..).collect();
-                let prepared = self.flush(self.shared.now.get());
-                if let Some(error) = focus_error {
-                    self.window.focus_errors.push_back(error);
-                }
-                self.window.focus_errors.extend(transfer_errors);
-                prepared?;
+                claimed
             }
-            if let Some(input) = self.shared.notification_input.borrow().as_ref() {
-                input.dispatched.set(true);
+            PointerKind::Release(_) => released_claimed,
+            // Held buttons alone decide whose drag this is.
+            PointerKind::Move if !self.window.buttons.is_empty() => owned,
+            PointerKind::Move | PointerKind::Scroll(_) | PointerKind::Pinch(_) => {
+                handled || owned || hit.is_some() || blocked
             }
-            #[cfg(debug_assertions)]
-            let settled = event.is_refresh()
-                && self.window.shared.pending.borrow().is_empty()
-                && !self.window.shared.layout_pending.get()
-                && self.shared.computations.borrow().is_empty();
-            #[cfg(debug_assertions)]
+            PointerKind::Leave => handled || owned,
+        };
+        Ok(crate::PointerDispatch {
+            outcome,
+            claimed_by_ui,
+        })
+    }
+    /// Delivers a transition to its target, which a first press focuses.
+    fn deliver_transition(
+        &mut self,
+        serial: u64,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if matches!(event.kind(), PointerKind::Press(_))
+            && self.window.shared.capture.get().is_none()
+        {
+            self.focus_pressed(serial)?;
+        }
+        self.shared.input_dispatched();
+        #[cfg(debug_assertions)]
+        {
+            let settled = event.is_refresh() && !self.refresh_work_pending();
             self.flush_state.refresh_handler.set(None);
             let outcome = self.deliver_pointer_to(serial, event);
-            #[cfg(debug_assertions)]
-            if settled
-                && (!self.window.shared.pending.borrow().is_empty()
-                    || self.window.shared.layout_pending.get()
-                    || !self.shared.computations.borrow().is_empty())
-            {
+            if settled && self.refresh_work_pending() {
                 // Name the component that handled it, else the target.
                 let recipient = self.flush_state.refresh_handler.take().unwrap_or(serial);
                 *self
@@ -873,49 +599,66 @@ impl Runtime {
                     .or_default() += 1;
             }
             outcome
-        } else {
-            Ok(InputOutcome::Ignored)
-        };
-        if self.window.buttons.is_empty() {
-            self.window.shared.capture.set(None);
-            self.window.claimed_buttons.clear();
         }
-        let outcome = result?;
-        let modal_blocks = !event.is_outside() && self.modal_blocks_at(event.position());
-        let has_capture = captured.is_some() || self.window.shared.capture.get().is_some();
-        let claimed_by_ui = match event.kind() {
-            PointerKind::Press(button) => {
-                let claimed = press_claimed || outcome == InputOutcome::Handled || modal_blocks;
-                if claimed {
-                    self.window.claimed_buttons.insert(button);
-                }
-                claimed
+        #[cfg(not(debug_assertions))]
+        self.deliver_pointer_to(serial, event)
+    }
+    #[cfg(debug_assertions)]
+    fn refresh_work_pending(&self) -> bool {
+        !self.window.shared.pending.borrow().is_empty()
+            || self.window.shared.layout_pending.get()
+            || !self.shared.computations.borrow().is_empty()
+    }
+    /// Moves focus to what a press on `serial` focuses, and settles what that
+    /// changed before the press is delivered.
+    fn focus_pressed(&mut self, serial: u64) -> Result<(), RuntimeError> {
+        self.select_content_target(serial);
+        self.raise_ancestors(serial);
+        let queued = self.window.focus_errors.len();
+        let focus_error = self
+            .press_focus(serial)
+            .and_then(|id| self.focus_without_reveal(&id).err());
+        // A focus-loss save can change this target's binding. Refresh
+        // retained content/geometry before using it for the press (e.g.
+        // caret placement). Defer its callback error until dispatch.
+        // Errors the transfer queued after its first wait with it, so
+        // the refresh below cannot take one and skip the press.
+        let transfer_errors: Vec<_> = self.window.focus_errors.drain(queued..).collect();
+        let prepared = self.flush_now();
+        self.window.focus_errors.extend(focus_error);
+        self.window.focus_errors.extend(transfer_errors);
+        prepared
+    }
+    /// The nearest focusable component at or around a pressed one, or `None`
+    /// when the press leaves focus where it is.
+    fn press_focus(&self, serial: u64) -> Option<WidgetId> {
+        let focused = self.window.focus.as_ref().map(|id| id.0.serial);
+        for entry in self.presented_in(serial) {
+            let current = entry.node.serial;
+            if entry.component.focusable() {
+                return Some(WidgetId(entry.node.clone()));
             }
-            PointerKind::Release(_) => released_claimed,
-            PointerKind::Move => {
-                if self.window.buttons.is_empty() {
-                    outcome == InputOutcome::Handled || has_capture || hit.is_some() || modal_blocks
-                } else {
-                    !self.window.claimed_buttons.is_empty() || has_capture
-                }
+            let Some(focused) = focused.filter(|focused| self.descendant(*focused, current)) else {
+                continue;
+            };
+            // A press on a pressed component that is not focusable but
+            // holds focus inside it, such as the caption of a row whose
+            // editor is typing, leaves focus where it is. Ancestors
+            // passed on the way up do not: a press on other content
+            // still moves focus.
+            let caption = current == serial && focused != serial;
+            // Focus already inside an admitted interactive surface,
+            // its root included, stays there: the walk would otherwise
+            // leave the surface for a focusable ancestor outside it,
+            // which dismisses a popup, leaves a view dialog or is
+            // refused by a window or application dialog. A root that
+            // does not hold focus is passed, so an enclosing
+            // menu's root can still stop a press on its submenu.
+            if caption || self.admitted_interactive_surface(current) {
+                return None;
             }
-            PointerKind::Scroll(_) | PointerKind::Pinch(_) => {
-                outcome == InputOutcome::Handled
-                    || !self.window.claimed_buttons.is_empty()
-                    || has_capture
-                    || hit.is_some()
-                    || modal_blocks
-            }
-            PointerKind::Leave => {
-                outcome == InputOutcome::Handled
-                    || !self.window.claimed_buttons.is_empty()
-                    || has_capture
-            }
-        };
-        Ok(crate::PointerDispatch {
-            outcome,
-            claimed_by_ui,
-        })
+        }
+        None
     }
 
     pub(super) fn deliver_pointer_to(
@@ -933,46 +676,20 @@ impl Runtime {
             if !entry.node.visible.get() {
                 return Ok(InputOutcome::Ignored);
             }
-            let operation = match event.kind() {
-                PointerKind::Move => crate::ProfileOperation::PointerMove,
-                PointerKind::Press(_) | PointerKind::Release(_) => {
-                    crate::ProfileOperation::PointerButton
-                }
-                PointerKind::Leave => crate::ProfileOperation::PointerLeave,
-                PointerKind::Scroll(_) | PointerKind::Pinch(_) => crate::ProfileOperation::Scroll,
-            };
-            let _timing = self
-                .shared
-                .profiler
-                .span(operation, Some(serial), &entry.key);
+            let _timing =
+                self.shared
+                    .profiler
+                    .span(event.kind().operation(), Some(serial), &entry.key);
             // A new delivered event can acquire a new context after a successful
             // geometry reset. Leave only clears hover; attaching a gesture or
             // capture explicitly clears the cancellation marker even during Leave.
             if event.kind() != PointerKind::Leave {
                 entry.node.input_cancelled.set(false);
             }
-            // A scroll displacement is a distance, so each recipient receives it
-            // in its own local pixels: what is seen moves by what was scrolled.
-            let delivered = match event.kind() {
-                PointerKind::Scroll(delta) if entry.node.scale.get() != 1.0 => {
-                    let scale = entry.node.scale.get();
-                    let local =
-                        crate::Point::new(delta.x() / scale, delta.y() / scale).unwrap_or(delta);
-                    let scrolled = PointerEvent::new(event.position(), PointerKind::Scroll(local));
-                    if event.is_outside() {
-                        scrolled.outside()
-                    } else {
-                        scrolled
-                    }
-                }
-                _ => event,
-            };
-            let result = entry.component.pointer_input(
-                &mut EventContext {
-                    node: entry.node.clone(),
-                },
-                delivered,
-            );
+            let delivered = event.for_scale(entry.node.scale.get());
+            let result = entry
+                .component
+                .pointer_input(&mut EventContext::new(&entry.node), delivered);
             if result.is_err()
                 && !entry.node.input_cancelled.get()
                 && (self.window.shared.capture.get() == Some(serial)
@@ -992,70 +709,6 @@ impl Runtime {
             match entry.node.presentation_parent_serial() {
                 Some(parent) => serial = parent,
                 None => return Ok(result),
-            }
-        }
-    }
-    pub(super) fn dispatch_keyboard(
-        &mut self,
-        serial: u64,
-        event: crate::KeyEvent,
-    ) -> Result<InputOutcome, RuntimeError> {
-        self.dispatch_keyboard_tracked(serial, event, None)
-    }
-    pub(super) fn dispatch_keyboard_tracked(
-        &mut self,
-        mut serial: u64,
-        event: crate::KeyEvent,
-        mut recipients: Option<&mut Vec<WidgetId>>,
-    ) -> Result<InputOutcome, RuntimeError> {
-        // A key typed into a component holding secret input is not recorded,
-        // neither at that component nor while it bubbles.
-        let concealed = self
-            .entries
-            .get(&serial)
-            .is_some_and(|entry| entry.component.conceals_input());
-        loop {
-            if !self.modal_allows(serial) {
-                return Ok(InputOutcome::Ignored);
-            }
-            let Some(entry) = self.entries.get_mut(&serial) else {
-                return Ok(InputOutcome::Ignored);
-            };
-            let _timing = self.shared.profiler.span(
-                crate::ProfileOperation::KeyInput,
-                Some(serial),
-                &entry.key,
-            );
-            // A delivered key may begin new component-owned input after preparation
-            // cancelled its previous context, including unfocused recipients.
-            entry.node.input_cancelled.set(false);
-            if let Some(recipients) = recipients.as_deref_mut() {
-                recipients.push(WidgetId(entry.node.clone()));
-            }
-            let result = entry.component.keyboard_event(
-                &mut EventContext {
-                    node: entry.node.clone(),
-                },
-                event,
-                &self.keyboard,
-            );
-            if !concealed {
-                self.shared.record(
-                    crate::EventKind::KeyInput(event),
-                    Some(serial),
-                    None,
-                    || match &result {
-                        Ok(_) => crate::EventStatus::Succeeded,
-                        Err(error) => crate::EventStatus::Failed(error.to_string()),
-                    },
-                );
-            }
-            if result? == InputOutcome::Handled {
-                return Ok(InputOutcome::Handled);
-            }
-            match entry.node.presentation_parent_serial() {
-                Some(parent) => serial = parent,
-                None => return Ok(InputOutcome::Ignored),
             }
         }
     }

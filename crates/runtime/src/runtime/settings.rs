@@ -386,7 +386,7 @@ impl Runtime {
             .map(|(&serial, _)| serial)
             .collect();
         targets.extend(window.capture.get());
-        targets.extend(window.focused.get().filter(|_| held));
+        targets.extend(window.focused_serial().filter(|_| held));
         // Cancel actual owners once, even when zoom and density coalesce. Idle
         // focused or hovered components keep their local state and keyboard focus.
         for serial in targets {

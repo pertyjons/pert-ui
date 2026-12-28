@@ -86,6 +86,8 @@ pub enum DropOperation {
 }
 
 impl DropOperation {
+    const ALL: [Self; 3] = [Self::Move, Self::Copy, Self::Link];
+
     const fn bit(self) -> u8 {
         match self {
             Self::Move => 1,
@@ -119,13 +121,13 @@ impl DropOperations {
     /// Nothing; a session cannot start with it.
     pub const NONE: Self = Self(0);
     /// [`DropOperation::Move`] only.
-    pub const MOVE: Self = Self(1);
+    pub const MOVE: Self = Self(DropOperation::Move.bit());
     /// [`DropOperation::Copy`] only.
-    pub const COPY: Self = Self(2);
+    pub const COPY: Self = Self(DropOperation::Copy.bit());
     /// [`DropOperation::Link`] only.
-    pub const LINK: Self = Self(4);
+    pub const LINK: Self = Self(DropOperation::Link.bit());
     /// Every operation.
-    pub const ALL: Self = Self(7);
+    pub const ALL: Self = Self(Self::MOVE.0 | Self::COPY.0 | Self::LINK.0);
 
     /// Whether the set permits `operation`.
     #[must_use]
@@ -158,14 +160,9 @@ impl DropOperations {
         } else {
             DropOperation::Move
         };
-        [
-            wanted,
-            DropOperation::Move,
-            DropOperation::Copy,
-            DropOperation::Link,
-        ]
-        .into_iter()
-        .find(|operation| self.contains(*operation))
+        std::iter::once(wanted)
+            .chain(DropOperation::ALL)
+            .find(|operation| self.contains(*operation))
     }
 }
 
@@ -220,8 +217,7 @@ impl DragPreview {
     pub fn element(element: crate::Element) -> Self {
         Self {
             element: Some(element),
-            hot_spot: crate::Point::ZERO,
-            opacity: Self::DEFAULT_OPACITY,
+            ..Self::none()
         }
     }
     /// The point of the preview, from its top-left in logical pixels, that stays
@@ -418,14 +414,10 @@ mod serde_impls {
 
     impl Serialize for DropOperations {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-            let permitted: Vec<DropOperation> = [
-                DropOperation::Move,
-                DropOperation::Copy,
-                DropOperation::Link,
-            ]
-            .into_iter()
-            .filter(|operation| self.contains(*operation))
-            .collect();
+            let permitted: Vec<DropOperation> = DropOperation::ALL
+                .into_iter()
+                .filter(|operation| self.contains(*operation))
+                .collect();
             permitted.serialize(serializer)
         }
     }

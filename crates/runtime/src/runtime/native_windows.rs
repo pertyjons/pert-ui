@@ -8,7 +8,7 @@ pub(super) struct WindowShared {
     pub(super) presentation_rate: Cell<Option<crate::PresentationRate>>,
     pub(super) presentation_interval: Cell<Duration>,
     pub(super) serial: u64,
-    pub(super) command_target: RefCell<Option<Weak<Node>>>,
+    pub(super) command_target: NodeSlot,
     pub(super) mounted: Cell<bool>,
     pub(super) visible: Cell<bool>,
     pub(super) native_viewport: Cell<crate::Viewport>,
@@ -23,14 +23,11 @@ pub(super) struct WindowShared {
     pub(super) scene_background: Cell<Option<crate::Color>>,
     pub(super) stack_hover_pending: Cell<bool>,
     pub(super) capture: Cell<Option<u64>>,
-    pub(super) requested_focus: RefCell<Option<Weak<Node>>>,
-    /// Whether the pending focus request asks for the first focusable
-    /// component inside its target rather than the target itself.
-    pub(super) requested_within: Cell<bool>,
+    pub(super) requested_focus: RefCell<Option<FocusRequest>>,
     pub(super) held_buttons: Cell<usize>,
     pub(super) pointer_position: Cell<Option<crate::Point>>,
-    pub(super) focused: Cell<Option<u64>>,
-    pub(super) focus_node: RefCell<Option<Weak<Node>>>,
+    /// The focused component, as the handles that share this window see it.
+    pub(super) focused: NodeSlot,
     pub(super) viewport: Cell<crate::Viewport>,
     pub(super) layout_pending: Cell<bool>,
     pub(super) pending: RefCell<BTreeMap<u64, Weak<Node>>>,
@@ -114,7 +111,7 @@ impl WindowData {
                 presentation_interval: Cell::new(super::PRESENTATION_INTERVAL),
                 runtime,
                 serial,
-                command_target: RefCell::new(None),
+                command_target: NodeSlot::default(),
                 mounted: Cell::new(true),
                 visible: Cell::new(true),
                 native_viewport: Cell::new(crate::Viewport::default()),
@@ -126,11 +123,9 @@ impl WindowData {
                 stack_hover_pending: Cell::new(false),
                 capture: Cell::new(None),
                 requested_focus: RefCell::new(None),
-                requested_within: Cell::new(false),
                 held_buttons: Cell::new(0),
                 pointer_position: Cell::new(None),
-                focused: Cell::new(None),
-                focus_node: RefCell::new(None),
+                focused: NodeSlot::default(),
                 viewport: Cell::new(crate::Viewport::default()),
                 layout_pending: Cell::new(false),
                 pending: RefCell::new(BTreeMap::new()),
@@ -328,23 +323,6 @@ impl PreparedDetach {
     }
 }
 
-impl Node {
-    pub(super) fn presentation_parent(&self) -> Option<Rc<Node>> {
-        if self.detached.get() {
-            None
-        } else {
-            self.logical_parent()
-        }
-    }
-    pub(super) fn presentation_parent_serial(&self) -> Option<u64> {
-        if self.detached.get() {
-            None
-        } else {
-            self.logical_parent_serial()
-        }
-    }
-}
-
 impl Runtime {
     /// The main presentation root, retained until runtime destruction.
     pub fn primary_window(&self) -> NativeWindowId {
@@ -523,13 +501,10 @@ impl Runtime {
         if self
             .window
             .shared
-            .requested_focus
-            .borrow()
-            .as_ref()
-            .and_then(Weak::upgrade)
+            .requested_focus()
             .is_some_and(|node| inside(self, node.serial))
         {
-            self.window.shared.requested_focus.borrow_mut().take();
+            self.window.shared.requested_focus.take();
         }
         let captured = self
             .window
@@ -604,15 +579,12 @@ impl Runtime {
         let window = &mut self.window;
         // A cancelled component can ask for focus after the cleanup dropped
         // an earlier request.
+        if window
+            .shared
+            .requested_focus()
+            .is_some_and(|node| moved.contains(&node.serial))
         {
-            let mut requested = window.shared.requested_focus.borrow_mut();
-            if requested
-                .as_ref()
-                .and_then(Weak::upgrade)
-                .is_some_and(|node| moved.contains(&node.serial))
-            {
-                *requested = None;
-            }
+            window.shared.requested_focus.take();
         }
         let (left, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut window.surfaces)
             .into_iter()
@@ -621,7 +593,7 @@ impl Runtime {
         // An opener that stays in this window gets focus back, as when its surface
         // closes in place.
         if window.focus.is_none()
-            && window.shared.requested_focus.borrow().is_none()
+            && window.shared.requested_focus().is_none()
             && let Some(opener) = left
                 .iter()
                 .rev()
@@ -630,8 +602,7 @@ impl Runtime {
                     !moved.contains(&opener.0.serial) && opener.0.in_window(&window.shared)
                 })
         {
-            *window.shared.requested_focus.borrow_mut() = Some(Rc::downgrade(&opener.0));
-            window.shared.requested_within.set(false);
+            window.shared.request_focus(&opener.0, false);
         }
         window
             .deferred_surface_dismissals
@@ -661,24 +632,12 @@ impl Runtime {
             .span(crate::ProfileOperation::Focus, None, "");
         self.window.restore_focus = false;
         self.window.focus = None;
-        self.window.shared.forget_focus();
-        // Set before `focus_lost`, so the subtree-wide cancellation that follows
-        // does not cancel this component a second time.
-        focused.0.input_cancelled.set(true);
-        focused.0.invalidate_focus_path();
-        focused.0.stop_deadline();
-        focused.0.lose_context();
-        if let Some(entry) = self.entries.get_mut(&focused.0.serial)
-            && let Err(error) = entry.component.focus_lost(&mut EventContext {
-                node: entry.node.clone(),
-            })
-        {
+        self.window.shared.focused.clear();
+        // It ends before `focus_lost`, so the subtree-wide cancellation that
+        // follows does not cancel this component a second time.
+        if let Err(error) = self.leave_focus(&focused.0, true) {
             self.window.focus_errors.push_back(error);
         }
-        focused.0.invalidate(Invalidation::Paint);
-        #[cfg(debug_assertions)]
-        self.validator
-            .flags(focused.0.serial, focused.0.visible.get(), false);
         // Runs before the presentation moves; the source window keeps no
         // focus, so every ancestor told it had focus within loses it.
         let leaving = self.notified_focus_chain();
@@ -764,7 +723,7 @@ impl Runtime {
         }
         self.select_window(&prepared.destination)?;
         self.refresh_visibility(prepared.view.0.serial, true);
-        *self.window.shared.command_target.borrow_mut() = Some(Rc::downgrade(&prepared.view.0));
+        self.window.shared.command_target.set(&prepared.view.0);
         Ok(prepared.destination)
     }
     fn move_presentation(&mut self, view: &WidgetId, destination: &NativeWindowId) {
@@ -864,12 +823,9 @@ impl Runtime {
         self.retire_window(window);
         if let Some(parent) = view.0.logical_parent() {
             if let Some(entry) = self.entries.get_mut(&parent.serial) {
-                entry.component.child_redocked(
-                    &mut EventContext {
-                        node: parent.clone(),
-                    },
-                    &view,
-                );
+                entry
+                    .component
+                    .child_redocked(&mut EventContext::new(&parent), &view);
             }
             parent.invalidate(Invalidation::Layout);
             self.refresh_child_visibility(parent.serial);
@@ -880,8 +836,7 @@ impl Runtime {
             && let Some(focus) = focus
                 .filter(|f| f.0.mounted.get() && f.0.visible.get() && f.0.in_window(&destination.0))
         {
-            *self.window.shared.requested_focus.borrow_mut() = Some(Rc::downgrade(&focus.0));
-            self.window.shared.requested_within.set(false);
+            self.window.shared.request_focus(&focus.0, false);
         }
         Ok(())
     }
@@ -1524,10 +1479,24 @@ impl ChildInfo {
 }
 
 impl WindowShared {
-    /// Forgets the focused component, as the shared handles report it.
-    pub(super) fn forget_focus(&self) {
-        self.focused.set(None);
-        self.focus_node.borrow_mut().take();
+    pub(super) fn focused_serial(&self) -> Option<u64> {
+        Some(self.focused.get()?.serial)
+    }
+    /// Asks for focus after pending updates and layout, instead of any earlier
+    /// request.
+    pub(super) fn request_focus(&self, node: &Rc<Node>, within: bool) {
+        self.requested_focus
+            .replace(Some(FocusRequest::new(node, within)));
+    }
+    /// The component that a pending request asks focus for.
+    pub(super) fn requested_focus(&self) -> Option<Rc<Node>> {
+        self.requested_focus.borrow().as_ref()?.target()
+    }
+    /// The component that commands apply to, while it is shown here.
+    pub(super) fn current_command_target(self: &Rc<Self>) -> Option<Rc<Node>> {
+        self.command_target
+            .get()
+            .filter(|node| node.mounted.get() && node.visible.get() && node.in_window(self))
     }
     /// Whether this window's components wait for update, layout or the hover
     /// refresh that follows layout.
@@ -1689,16 +1658,10 @@ impl Runtime {
                 id: window.shared.serial,
                 viewport: window.shared.viewport.get(),
                 presentable: window.shared.visible.get(),
-                focused: window.shared.focused.get(),
+                focused: window.shared.focused_serial(),
                 command_target: window
                     .shared
-                    .command_target
-                    .borrow()
-                    .as_ref()
-                    .and_then(Weak::upgrade)
-                    .filter(|node| {
-                        node.mounted.get() && node.visible.get() && node.in_window(&window.shared)
-                    })
+                    .current_command_target()
                     .map(|node| node.serial),
                 next_deadline: window.deadline(self.now()),
             })

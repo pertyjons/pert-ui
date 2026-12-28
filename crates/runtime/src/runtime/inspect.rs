@@ -14,16 +14,11 @@ impl Runtime {
     /// The serials from `start` up through its lifetime owners, for a cheap
     /// "is focus or capture inside this child" test per child.
     pub(super) fn ownership_chain(&self, start: Option<u64>) -> Vec<u64> {
-        let mut chain = Vec::new();
-        let mut current = start;
-        while let Some(serial) = current {
-            chain.push(serial);
-            current = self
-                .entries
-                .get(&serial)
-                .and_then(|entry| entry.node.logical_parent_serial());
-        }
-        chain
+        start
+            .into_iter()
+            .flat_map(|serial| self.owned_by(serial))
+            .map(|entry| entry.node.serial)
+            .collect()
     }
 
     /// Captures owned, versioned runtime/component/parameter state on demand.
@@ -245,7 +240,7 @@ impl Runtime {
             path: self.workspace_segments(serial),
             parent: entry.node.logical_parent_serial(),
             visible: entry.node.visible.get(),
-            focused: entry.node.window().focused.get() == Some(serial),
+            focused: entry.node.window().focused_serial() == Some(serial),
             window: entry.node.window().serial,
             presentation_parent: entry.node.presentation_parent_serial(),
             view_scale: committed.unwrap_or_else(|| entry.node.scale.get()),
@@ -486,7 +481,7 @@ impl Runtime {
                 .map(|entry| entry.node.serial)
                 .collect(),
             crate::Selector::Focused => candidates()
-                .filter(|entry| entry.node.window().focused.get() == Some(entry.node.serial))
+                .filter(|entry| entry.node.window().focused_serial() == Some(entry.node.serial))
                 .map(|entry| entry.node.serial)
                 .collect(),
             crate::Selector::Window(window) => candidates()

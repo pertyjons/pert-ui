@@ -169,19 +169,20 @@ impl Runtime {
                     Some(key.1),
                     &entry.key,
                 );
-                entry.component.timer_elapsed(&mut EventContext { node })
+                entry.component.timer_elapsed(&mut EventContext::new(&node))
             };
-            self.shared.record(
-                crate::EventKind::Timer,
-                Some(key.1),
-                None,
-                || match &result {
-                    Ok(()) => crate::EventStatus::Succeeded,
-                    Err(error) => crate::EventStatus::Failed(error.to_string()),
-                },
-            );
+            self.shared
+                .record(crate::EventKind::Timer, Some(key.1), None, || {
+                    crate::EventStatus::of(&result)
+                });
             result?;
         }
+        Ok(())
+    }
+
+    /// Flushes at the time of the last flush.
+    pub(super) fn flush_now(&mut self) -> Result<(), RuntimeError> {
+        self.flush(self.shared.now.get())?;
         Ok(())
     }
 
@@ -400,7 +401,7 @@ impl Runtime {
     pub(super) fn notification_presentation_pending(&self) -> bool {
         self.geometry_pending()
             || self.window.unsettled()
-            || self.window.shared.requested_focus.borrow().is_some()
+            || self.window.shared.requested_focus().is_some()
             || !self.shared.computations.borrow().is_empty()
             || self.shared.component_requests_pending()
             || self.drag_needs_service_in_window()
@@ -454,7 +455,7 @@ impl Runtime {
             return Vec::new();
         };
         let window = entry.node.window();
-        let focus_chain = self.ownership_chain(window.focused.get());
+        let focus_chain = self.ownership_chain(window.focused_serial());
         let capture_chain = self.ownership_chain(window.capture.get());
         entry
             .children
@@ -598,15 +599,10 @@ impl Runtime {
         let Some(entry) = self.entries.get_mut(&serial) else {
             return Ok(false);
         };
-        self.shared.record(
-            crate::EventKind::Update,
-            Some(serial),
-            None,
-            || match &result {
-                Ok(()) => crate::EventStatus::Succeeded,
-                Err(error) => crate::EventStatus::Failed(error.to_string()),
-            },
-        );
+        self.shared
+            .record(crate::EventKind::Update, Some(serial), None, || {
+                crate::EventStatus::of(&result)
+            });
         entry.subscriptions = std::mem::take(&mut context.subscriptions);
         if result.is_ok() {
             entry.series = std::mem::take(&mut context.series);
@@ -690,7 +686,7 @@ impl Runtime {
             {
                 entry.node.invalidate_focus_path();
                 self.window.focus = None;
-                self.window.shared.forget_focus();
+                self.window.shared.focused.clear();
                 self.window.restore_focus = true;
                 self.window.focus_fallback = Self::focus_fallback_of(&entry.node);
             }
@@ -795,11 +791,11 @@ impl Runtime {
         if had_layout
             || self.window.surface_error.is_some()
             || (!self.window.surfaces.is_empty()
-                && self.window.surface_focus != self.window.shared.focused.get())
+                && self.window.surface_focus != self.window.shared.focused_serial())
             || self.window.surfaces.iter().any(|surface| surface.departed)
         {
             self.sync_surfaces()?;
-            self.window.surface_focus = self.window.shared.focused.get();
+            self.window.surface_focus = self.window.shared.focused_serial();
         }
         Ok(had_layout)
     }

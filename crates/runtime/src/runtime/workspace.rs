@@ -228,17 +228,14 @@ impl Runtime {
     /// Nearest fallback wrapper and the number of segments below it.
     fn collision_slot(&self, serial: u64) -> Option<(u64, usize)> {
         let mut below = 1;
-        let mut parent = self.entries.get(&serial)?.node.logical_parent_serial();
-        while let Some(id) = parent {
-            let entry = self.entries.get(&id)?;
+        for entry in self.owned_by(serial).skip(1) {
             match entry.addressing {
                 Addressing::Structural {
                     collision_slot: true,
-                } => return Some((id, below)),
+                } => return Some((entry.node.serial, below)),
                 Addressing::Own | Addressing::Slot(_) => below += 1,
                 Addressing::Part(_) | Addressing::Structural { .. } => {}
             }
-            parent = entry.node.logical_parent_serial();
         }
         None
     }
@@ -301,15 +298,14 @@ impl Runtime {
         if self.in_drag_preview(serial) {
             return None;
         }
-        let entry = self.entries.get(&serial)?;
+        let mut path = self.owned_by(serial);
+        let entry = path.next()?;
         let mut segments = vec![match &entry.addressing {
             Addressing::Own => entry.key.clone(),
             Addressing::Slot(name) | Addressing::Part(name) => name.clone(),
             Addressing::Structural { .. } => return None,
         }];
-        let mut current = entry.node.logical_parent_serial();
-        while let Some(serial) = current {
-            let entry = self.entries.get(&serial)?;
+        for entry in path {
             // Preview descendants mount before the drag session is registered.
             // Their transient ancestor is already known at that point.
             let component: &dyn std::any::Any = &*entry.component;
@@ -321,7 +317,6 @@ impl Runtime {
                 Addressing::Slot(name) => segments.push(name.clone()),
                 Addressing::Part(_) | Addressing::Structural { .. } => {}
             }
-            current = entry.node.logical_parent_serial();
         }
         segments.reverse();
         Some(segments)

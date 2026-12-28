@@ -466,6 +466,19 @@ impl Runtime {
             None => self.modal_allows(serial),
         }
     }
+    /// The admitted application dialog, then those that are shown.
+    pub(super) fn application_modal_roots(&self) -> impl Iterator<Item = u64> + '_ {
+        self.shared
+            .application_modal
+            .get()
+            .into_iter()
+            .chain(self.application_modals())
+    }
+    /// The application dialogs that block other content.
+    pub(super) fn active_application_modals(&self) -> impl Iterator<Item = u64> + '_ {
+        self.application_modal_roots()
+            .filter(|root| self.application_modal_active(*root))
+    }
     // Failed admission and a known root changing into an application dialog
     // block every window before synchronization, and an outer application dialog
     // still does once the one opened inside it has ended.
@@ -495,14 +508,7 @@ impl Runtime {
     }
     /// Widest active modal dialog restriction affecting the selected window.
     pub(crate) fn modal_scope(&self) -> crate::ModalScope {
-        if self
-            .shared
-            .application_modal
-            .get()
-            .into_iter()
-            .chain(self.application_modals())
-            .any(|root| self.application_modal_active(root))
-        {
+        if self.active_application_modals().next().is_some() {
             return crate::ModalScope::Application;
         }
         let mut scope = crate::ModalScope::None;
@@ -537,12 +543,8 @@ impl Runtime {
     }
     pub(super) fn modal_allows_among(&self, serial: u64, surfaces: &[ActiveSurface]) -> bool {
         if self
-            .shared
-            .application_modal
-            .get()
-            .into_iter()
-            .chain(self.application_modals())
-            .any(|root| self.application_modal_active(root) && !self.descendant(serial, root))
+            .active_application_modals()
+            .any(|root| !self.descendant(serial, root))
         {
             return false;
         }
@@ -584,21 +586,6 @@ impl Runtime {
                 && self.surface_kind(root) == Some(surface.kind)
         })
     }
-    pub(super) fn descendant(&self, mut serial: u64, ancestor: u64) -> bool {
-        loop {
-            if serial == ancestor {
-                return true;
-            }
-            let Some(parent) = self
-                .entries
-                .get(&serial)
-                .and_then(|e| e.node.presentation_parent_serial())
-            else {
-                return false;
-            };
-            serial = parent;
-        }
-    }
     pub(super) fn surface_kind(&self, serial: u64) -> Option<SurfaceKind> {
         let entry = self.entries.get(&serial)?;
         let parent = self
@@ -606,20 +593,9 @@ impl Runtime {
             .get(&entry.node.presentation_parent_serial()?)?;
         parent.component.child_surface(&entry.key)
     }
-    pub(super) fn tooltip_node(&self, mut serial: u64) -> bool {
-        loop {
-            if self.surface_kind(serial) == Some(SurfaceKind::Tooltip) {
-                return true;
-            }
-            let Some(parent) = self
-                .entries
-                .get(&serial)
-                .and_then(|e| e.node.presentation_parent_serial())
-            else {
-                return false;
-            };
-            serial = parent;
-        }
+    pub(super) fn tooltip_node(&self, serial: u64) -> bool {
+        self.presented_in(serial)
+            .any(|entry| self.surface_kind(entry.node.serial) == Some(SurfaceKind::Tooltip))
     }
     pub(super) fn dismiss_owner(
         &mut self,
@@ -634,12 +610,9 @@ impl Runtime {
             return Ok(());
         }
         if let Some(entry) = self.entries.get_mut(&owner) {
-            entry.component.dismiss_surface(
-                &mut EventContext {
-                    node: entry.node.clone(),
-                },
-                reason,
-            )?;
+            entry
+                .component
+                .dismiss_surface(&mut EventContext::new(&entry.node), reason)?;
             // A surviving owner lays out again without its surface. An owner
             // that is being removed has nothing left to arrange, and marking it
             // would leave the window reporting layout work after `unmount`.
@@ -712,7 +685,7 @@ impl Runtime {
         for owner in tooltips {
             self.dismiss_owner(owner, SurfaceDismissal::Escape)?;
         }
-        self.flush(self.shared.now.get())?;
+        self.flush_now()?;
         Ok(true)
     }
     /// Hides shown help in the window and cancels pending help on the pressed
@@ -735,18 +708,15 @@ impl Runtime {
             .filter(|s| s.kind == SurfaceKind::Tooltip && self.entries.contains_key(&s.owner))
             .map(|s| s.owner)
             .collect();
-        let mut serial = hit;
-        while let Some(current) = serial {
-            let entry = &self.entries[&current];
-            if !owners.contains(&current)
+        for entry in hit.into_iter().flat_map(|hit| self.presented_in(hit)) {
+            if !owners.contains(&entry.node.serial)
                 && entry
                     .children
                     .iter()
                     .any(|child| self.surface_kind(*child) == Some(SurfaceKind::Tooltip))
             {
-                owners.push(current);
+                owners.push(entry.node.serial);
             }
-            serial = entry.node.presentation_parent_serial();
         }
         owners
             .into_iter()
@@ -778,7 +748,7 @@ impl Runtime {
             .map(|s| s.owner)
         {
             self.dismiss_owner(owner, SurfaceDismissal::Escape)?;
-            self.flush(self.shared.now.get())?;
+            self.flush_now()?;
             return Ok(true);
         }
         Ok(false)
@@ -787,31 +757,18 @@ impl Runtime {
         &self,
         window: &native_windows::WindowShared,
     ) -> Option<u64> {
-        self.shared
-            .application_modal
-            .get()
-            .into_iter()
-            .chain(self.application_modals())
-            .find(|&root| {
-                self.application_modal_active(root)
-                    && self.entries.get(&root).is_some_and(|entry| {
-                        !std::ptr::eq(Rc::as_ptr(&entry.node.window()), window)
-                    })
-            })
+        self.active_application_modals().find(|root| {
+            self.entries
+                .get(root)
+                .is_some_and(|entry| !std::ptr::eq(Rc::as_ptr(&entry.node.window()), window))
+        })
     }
     pub(super) fn blocking_modal_in(
         &self,
         window: &native_windows::WindowData,
         point: crate::Point,
     ) -> Option<(u64, crate::ModalScope)> {
-        if let Some(root) = self
-            .shared
-            .application_modal
-            .get()
-            .into_iter()
-            .chain(self.application_modals())
-            .find(|&root| self.application_modal_active(root))
-        {
+        if let Some(root) = self.active_application_modals().next() {
             return Some((root, crate::ModalScope::Application));
         }
         let mut view_match = None;
@@ -922,14 +879,14 @@ impl Runtime {
                 for owner in owners {
                     self.dismiss_owner(owner, SurfaceDismissal::OutsidePress)?;
                 }
-                self.flush(self.shared.now.get())?;
+                self.flush_now()?;
                 Ok(true)
             }
             SurfacePress::DismissSubmenu { owners } => {
                 for owner in owners {
                     self.dismiss_owner(owner, SurfaceDismissal::OutsidePress)?;
                 }
-                self.flush(self.shared.now.get())?;
+                self.flush_now()?;
                 Ok(false)
             }
         }
@@ -1216,11 +1173,7 @@ impl Runtime {
             }
             if kind.modal()
                 && self
-                    .shared
-                    .application_modal
-                    .get()
-                    .into_iter()
-                    .chain(self.application_modals())
+                    .application_modal_roots()
                     .any(|active| !self.descendant(owner, active) && root != active)
             {
                 self.dismiss_owner(owner, SurfaceDismissal::ModalConflict)?;
@@ -1318,7 +1271,7 @@ impl Runtime {
                     if let Some(old) = self.window.focus.take() {
                         old.0.invalidate_focus_path();
                     }
-                    self.window.shared.forget_focus();
+                    self.window.shared.focused.clear();
                 } else if let Some(captured) = self.window.shared.capture.take()
                     && let Some(entry) = self.entries.get_mut(&captured)
                 {
@@ -1394,15 +1347,11 @@ impl Runtime {
     }
     pub(super) fn update_hover_path(&mut self, hit: Option<u64>) {
         let mut changed = Vec::new();
-        let mut path = Vec::new();
-        let mut current = hit;
-        while let Some(id) = current {
-            path.push(id);
-            current = self
-                .entries
-                .get(&id)
-                .and_then(|e| e.node.presentation_parent_serial());
-        }
+        let path: Vec<_> = hit
+            .into_iter()
+            .flat_map(|hit| self.presented_in(hit))
+            .map(|entry| entry.node.serial)
+            .collect();
         // Diff against the exact set of serials last marked hovered, so hiding,
         // unmounting or reparenting a hovered leaf still clears surviving
         // former ancestors.
@@ -1429,12 +1378,9 @@ impl Runtime {
         }
         for (serial, hovered) in changed {
             if let Some(entry) = self.entries.get_mut(&serial) {
-                entry.component.hover_changed(
-                    &mut EventContext {
-                        node: entry.node.clone(),
-                    },
-                    hovered,
-                );
+                entry
+                    .component
+                    .hover_changed(&mut EventContext::new(&entry.node), hovered);
             }
         }
     }

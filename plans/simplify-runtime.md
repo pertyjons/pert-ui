@@ -114,3 +114,28 @@ Rules for each step:
   a mask or a line may move in the last bits of its position, and a paragraph on an
   exact half pixel rounds as other text does. Text with lines under or through it also
   uses the plain cache.
+
+**4. Input.**
+
+- More than twenty places walked from a component to its root by hand, on screen or by
+  ownership: `runtime/ancestry` has both paths as iterators, and `descendant` and
+  `owns` ask them.
+- The focused component, the command target and the requested focus were each kept as a
+  serial number, a weak reference or both: `NodeSlot` and `FocusRequest`.
+- Losing focus was written out three times, each with a slightly different order:
+  `leave_focus`. What can take focus was judged four times: `takes_focus`.
+- A cancellation and a loss of focus forgot the held keys and buttons in two copies:
+  `forget_physical_input`.
+- Three of the loops that offer a key outwards were the same but for the callback:
+  `bubble`. The text phase of a key existed once for each of the two key routers:
+  `text_phase`. The routers themselves stay apart, because they differ in order.
+- A press, a release and a drag kept the held buttons in two copies: `note_buttons`.
+  The three rules for who owns a transition shared most of their conditions.
+- Held keys were one set and two maps, which every change had to keep in step: one map
+  of what was so at the press.
+- Each setter of a command checked the phase, the identity and the lookup:
+  `command_mut`. The two queries selected and restored the window: `inspect_commands`.
+- A drag told a participant that it left in four copies, and the source that it ended in
+  two: `leave_drag` and `end_drag_source`.
+- Split: `commands` into chords, registry, routing and queue, and `traversal` out of
+  `pointer`.

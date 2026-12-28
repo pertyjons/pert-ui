@@ -88,17 +88,8 @@ impl Runtime {
         self.shared.writable()?;
         self.check(owner)?;
         for (i, key) in keys.iter().enumerate() {
-            if matches!(
-                key,
-                KeyCode::ShiftLeft
-                    | KeyCode::ShiftRight
-                    | KeyCode::ControlLeft
-                    | KeyCode::ControlRight
-                    | KeyCode::AltLeft
-                    | KeyCode::AltRight
-                    | KeyCode::SuperLeft
-                    | KeyCode::SuperRight
-            ) || keys[..i].contains(key)
+            if key.is_modifier()
+                || keys[..i].contains(key)
                 || self
                     .held_registrations
                     .values()
@@ -144,15 +135,9 @@ impl Runtime {
         {
             return Err(RuntimeError::StaleCommand);
         }
-        let keys: Vec<_> = self
-            .held_owners
-            .iter()
-            .filter(|(_, owner)| owner.registration == id.1)
-            .map(|(key, _)| *key)
-            .collect();
-        for key in keys {
-            self.cancel_held_key(key, HeldCancellation::Unregistered);
-        }
+        self.cancel_held_where(HeldCancellation::Unregistered, |_, owner| {
+            owner.registration == id.1
+        });
         self.held_registrations.remove(&id.1);
         Ok(())
     }
@@ -165,25 +150,35 @@ impl Runtime {
         }
     }
     pub(super) fn cancel_held(&mut self, reason: HeldCancellation) {
-        let keys: Vec<_> = self.held_owners.keys().copied().collect();
-        for key in keys {
-            self.cancel_held_key(key, reason);
-        }
+        self.cancel_held_where(reason, |_, _| true);
     }
-    pub(super) fn cancel_held_subtree(&mut self, serial: u64, reason: HeldCancellation) {
+    /// Cancels the held keys whose owner `ends`, all judged before the first
+    /// callback.
+    fn cancel_held_where(
+        &mut self,
+        reason: HeldCancellation,
+        ends: impl Fn(&Self, &Owner) -> bool,
+    ) {
         let keys: Vec<_> = self
             .held_owners
             .iter()
-            .filter(|(_, owner)| {
-                self.held_registrations
-                    .get(&owner.registration)
-                    .is_some_and(|r| self.descendant(r.id.0.0.serial, serial))
-            })
+            .filter(|(_, owner)| ends(self, owner))
             .map(|(key, _)| *key)
             .collect();
         for key in keys {
             self.cancel_held_key(key, reason);
         }
+    }
+    pub(super) fn cancel_held_subtree(&mut self, serial: u64, reason: HeldCancellation) {
+        self.cancel_held_where(reason, |ui, owner| {
+            ui.held_view(owner)
+                .is_some_and(|view| ui.descendant(view.serial, serial))
+        });
+    }
+    /// The component whose registration owns a held key.
+    fn held_view(&self, owner: &Owner) -> Option<&Rc<Node>> {
+        let registration = self.held_registrations.get(&owner.registration)?;
+        Some(&registration.id.0.0)
     }
     pub(super) fn remove_held_registration(&mut self, serial: u64) {
         self.cancel_held_subtree(serial, HeldCancellation::Unavailable);
@@ -191,38 +186,22 @@ impl Runtime {
             .retain(|_, registration| registration.id.0.0.serial != serial);
     }
     pub(super) fn cancel_blocked_held(&mut self) {
-        let current = self.current_window();
         let owners: Vec<_> = self
             .held_owners
             .iter()
             .map(|(key, owner)| (*key, owner.clone()))
             .collect();
         for (key, owner) in owners {
-            let eligible = self
-                .held_registrations
-                .get(&owner.registration)
-                .map(|r| r.id.0.clone());
-            let Some(view) = eligible else {
-                self.cancel_held_key(key, HeldCancellation::Unavailable);
-                continue;
+            let reason = match self.held_view(&owner) {
+                Some(view) if view.mounted.get() && view.visible.get() => {
+                    if self.modal_allows_in_own_window(view.serial) {
+                        continue;
+                    }
+                    HeldCancellation::Modal
+                }
+                _ => HeldCancellation::Unavailable,
             };
-            if !view.0.mounted.get() || !view.0.visible.get() {
-                self.cancel_held_key(key, HeldCancellation::Unavailable);
-                continue;
-            }
-            if self
-                .select_window(&native_windows::NativeWindowId(view.0.window()))
-                .is_err()
-                || !self.modal_allows(view.0.serial)
-            {
-                self.cancel_held_key(key, HeldCancellation::Modal);
-            }
-        }
-        if self.contains_window(&current) {
-            // Identity came from this runtime and was not exposed to callbacks.
-            if let Err(error) = self.select_window(&current) {
-                self.window.focus_errors.push_back(error);
-            }
+            self.cancel_held_key(key, reason);
         }
     }
     pub(super) fn owned_key(
@@ -273,27 +252,24 @@ impl Runtime {
                     && self.modal_allows(r.id.0.0.serial)
             })
             .map(|(serial, _)| *serial);
-        if let Some(serial) = candidate {
-            // Reserve before callback so failure has one terminal cancellation.
-            self.held_owners.insert(
-                input.physical,
-                Owner {
-                    registration: serial,
-                    context: context.clone(),
-                },
-            );
-            let accepted = (self
-                .held_registrations
-                .get_mut(&serial)
-                .ok_or(RuntimeError::StaleCommand)?
-                .action)(
-                input.physical, KeyTransition::Pressed, &context
-            )? == InputOutcome::Handled;
-            if !accepted {
-                self.held_owners.remove(&input.physical);
-            }
-            return Ok(accepted);
+        let Some(serial) = candidate else {
+            return Ok(false);
+        };
+        // Reserve before callback so failure has one terminal cancellation.
+        let owner = Owner {
+            registration: serial,
+            context: context.clone(),
+        };
+        self.held_owners.insert(input.physical, owner);
+        let registration = self
+            .held_registrations
+            .get_mut(&serial)
+            .ok_or(RuntimeError::StaleCommand)?;
+        let outcome = (registration.action)(input.physical, KeyTransition::Pressed, &context)?;
+        let accepted = outcome == InputOutcome::Handled;
+        if !accepted {
+            self.held_owners.remove(&input.physical);
         }
-        Ok(false)
+        Ok(accepted)
     }
 }

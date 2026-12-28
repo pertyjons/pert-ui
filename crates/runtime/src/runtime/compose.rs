@@ -145,15 +145,12 @@ impl Runtime {
                 self.shared
                     .profiler
                     .span(crate::ProfileOperation::Paint, Some(serial), &entry.key);
-            let mut focused = self.window.focus.as_ref().map(|id| id.0.clone());
-            let mut focus_within = false;
-            while let Some(node) = focused {
-                if node.serial == serial {
-                    focus_within = true;
-                    break;
-                }
-                focused = node.presentation_parent();
-            }
+            let focus_within = self.window.focus.as_ref().is_some_and(|focus| {
+                focus
+                    .0
+                    .presentation_path()
+                    .any(|node| node.serial == serial)
+            });
             let mut painter = crate::Painter {
                 text: self.text.clone(),
                 text_drawn: Cell::new(false),

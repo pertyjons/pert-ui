@@ -6,10 +6,7 @@ use super::{
     node::{ContextLoss, Node, WidgetId},
 };
 use crate::signal::{ReadSignal, Subscription};
-use std::{
-    rc::{Rc, Weak},
-    time::Duration,
-};
+use std::{rc::Rc, time::Duration};
 
 /// Dependency collection and scheduling available while refreshing a component.
 ///
@@ -280,20 +277,11 @@ impl UpdateContext {
     /// Reading subscribes to focus-path changes; hidden views defer updates.
     pub fn focus_within(&self) -> bool {
         self.node.reads.update.focus.set(true);
-        let mut focused = self
-            .node
-            .window()
-            .focus_node
-            .borrow()
-            .as_ref()
-            .and_then(Weak::upgrade);
-        while let Some(node) = focused {
-            if node.serial == self.node.serial {
-                return true;
-            }
-            focused = node.presentation_parent();
-        }
-        false
+        self.node.window().focused.get().is_some_and(|focused| {
+            focused
+                .presentation_path()
+                .any(|node| node.serial == self.node.serial)
+        })
     }
 
     /// Current immediate children, including hidden ones, in logical order.
@@ -319,7 +307,7 @@ impl UpdateContext {
     /// Whether this component currently owns keyboard focus.
     #[must_use]
     pub fn focused(&self) -> bool {
-        self.node.window().focused.get() == Some(self.node.serial)
+        self.node.window().focused_serial() == Some(self.node.serial)
     }
     /// Current logical window extent and native scale (zero-sized until supplied).
     ///
@@ -469,6 +457,9 @@ impl std::fmt::Debug for EventContext {
 }
 
 impl EventContext {
+    pub(super) fn new(node: &Rc<Node>) -> Self {
+        Self { node: node.clone() }
+    }
     /// Creates a signal in this component's runtime, for state a component
     /// creates while it reacts to input, such as a menu it builds on demand.
     ///
@@ -838,9 +829,7 @@ impl EventContext {
     /// Multiple requests before a flush use the latest recipient; IDs are never retargeted.
     /// Explicit focus transfers and window focus loss cancel any older request.
     pub fn request_focus(&self) {
-        *self.node.window().requested_focus.borrow_mut() = Some(Rc::downgrade(&self.node));
-        self.node.window().requested_within.set(false);
-        self.node.invalidate(Invalidation::Paint);
+        self.node.request_focus(false);
     }
     /// Requests focus for another mount, under the rules of [`Self::request_focus`]:
     /// it moves after pending updates and layout complete, and is ignored if the
@@ -856,13 +845,7 @@ impl EventContext {
     /// # Errors
     /// Returns `ForeignRuntime` for an ID of another runtime.
     pub fn request_focus_for(&self, target: &WidgetId) -> Result<(), RuntimeError> {
-        if !Rc::ptr_eq(&self.node.shared, &target.0.shared) {
-            return Err(RuntimeError::ForeignRuntime);
-        }
-        *target.0.window().requested_focus.borrow_mut() = Some(Rc::downgrade(&target.0));
-        target.0.window().requested_within.set(false);
-        target.0.invalidate(Invalidation::Paint);
-        Ok(())
+        self.request_focus_of(target, false)
     }
     /// Requests focus for the first focusable component inside another mount,
     /// in Tab order, or for the mount itself when it is focusable, under the
@@ -879,8 +862,13 @@ impl EventContext {
     /// # Errors
     /// Returns `ForeignRuntime` for an ID of another runtime.
     pub fn request_focus_within(&self, target: &WidgetId) -> Result<(), RuntimeError> {
-        self.request_focus_for(target)?;
-        target.0.window().requested_within.set(true);
+        self.request_focus_of(target, true)
+    }
+    fn request_focus_of(&self, target: &WidgetId, within: bool) -> Result<(), RuntimeError> {
+        if !Rc::ptr_eq(&self.node.shared, &target.0.shared) {
+            return Err(RuntimeError::ForeignRuntime);
+        }
+        target.0.request_focus(within);
         Ok(())
     }
     /// Last successful allocation in window-logical coordinates, absent before
@@ -902,7 +890,7 @@ impl EventContext {
     /// Whether this recipient currently has keyboard focus.
     #[must_use]
     pub fn focused(&self) -> bool {
-        self.node.window().focused.get() == Some(self.node.serial)
+        self.node.window().focused_serial() == Some(self.node.serial)
     }
     /// Whether the current pointer is inside this component's effective clip.
     #[must_use]

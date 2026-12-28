@@ -391,6 +391,13 @@ pub enum EventStatus {
 }
 
 impl EventStatus {
+    /// Whether an operation succeeded, or how it failed.
+    pub(crate) fn of<T, E: std::fmt::Display>(result: &Result<T, E>) -> Self {
+        match result {
+            Ok(_) => Self::Succeeded,
+            Err(error) => Self::Failed(error.to_string()),
+        }
+    }
     /// The most Unicode characters of a [`Self::Failed`] message that event
     /// history retains; the rest is cut off when the event is recorded.
     pub const MAX_MESSAGE_CHARS: usize = 512;

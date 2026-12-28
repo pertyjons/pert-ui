@@ -5,7 +5,7 @@ use super::{
     component::Invalidation,
     context::EventContext,
     error::RuntimeError,
-    node::{Node, WidgetId},
+    node::{FocusRequest, Node, WidgetId},
 };
 use std::rc::{Rc, Weak};
 
@@ -59,7 +59,7 @@ impl Runtime {
     pub fn focus(&mut self, id: &WidgetId) -> Result<(), RuntimeError> {
         let previous = self.current_window();
         self.select_window(&self.window_of(id)?)?;
-        if let Err(error) = self.admit_focus(id) {
+        if let Err(error) = self.admit_input(id) {
             self.restore_window(&previous)?;
             return Err(error);
         }
@@ -116,26 +116,30 @@ impl Runtime {
     /// phase check, since it writes nothing.
     pub fn can_focus(&self, id: &WidgetId) -> Result<bool, RuntimeError> {
         match self.check(id) {
-            Ok(()) => {}
-            Err(RuntimeError::Unmounted) => return Ok(false),
-            Err(error) => return Err(error),
+            Ok(()) => Ok(self.takes_focus(&id.0)),
+            Err(RuntimeError::Unmounted) => Ok(false),
+            Err(error) => Err(error),
         }
-        Ok(id.0.visible.get()
+    }
+    /// Whether the mounted `node` is shown, focusable and let through by the
+    /// modal surfaces of its window.
+    fn takes_focus(&self, node: &Node) -> bool {
+        node.visible.get()
             && self
                 .entries
-                .get(&id.0.serial)
+                .get(&node.serial)
                 .is_some_and(|entry| entry.component.focusable())
-            && self.modal_allows_in_own_window(id.0.serial))
+            && self.modal_allows_in_own_window(node.serial)
     }
 
-    /// The refusals of a focus transfer, checked in the target's window before
+    /// The refusals of input to a component, checked in its own window before
     /// anything changes.
-    fn admit_focus(&self, id: &WidgetId) -> Result<(), RuntimeError> {
+    pub(super) fn admit_input(&self, id: &WidgetId) -> Result<(), RuntimeError> {
         self.check(id)?;
         if !id.0.visible.get() {
             return Err(RuntimeError::Hidden);
         }
-        if !self.modal_allows(id.0.serial) {
+        if !self.modal_allows_in_own_window(id.0.serial) {
             return Err(RuntimeError::ModalBlocked);
         }
         Ok(())
@@ -143,14 +147,10 @@ impl Runtime {
 
     // Pointer presses already hit visible content; preserve that hit position.
     /// Presentation ancestors of a focused node, innermost first, excluding it.
-    pub(super) fn focus_ancestors(node: &Rc<Node>) -> Vec<u64> {
-        let mut serials = Vec::new();
-        let mut current = node.presentation_parent();
-        while let Some(parent) = current {
-            serials.push(parent.serial);
-            current = parent.presentation_parent();
-        }
-        serials
+    pub(super) fn focus_ancestors(node: &Node) -> Vec<u64> {
+        node.presentation_ancestors()
+            .map(|node| node.serial)
+            .collect()
     }
 
     /// The ancestors last told that focus is within them and still mounted,
@@ -222,12 +222,9 @@ impl Runtime {
         let mut errors = Vec::new();
         for serial in serials {
             if let Some(entry) = self.entries.get_mut(&serial)
-                && let Err(error) = entry.component.focus_within_changed(
-                    &mut EventContext {
-                        node: entry.node.clone(),
-                    },
-                    within,
-                )
+                && let Err(error) = entry
+                    .component
+                    .focus_within_changed(&mut EventContext::new(&entry.node), within)
             {
                 errors.push(error);
             }
@@ -241,10 +238,10 @@ impl Runtime {
 
     fn focus_with_reveal(&mut self, id: &WidgetId, reveal: bool) -> Result<(), RuntimeError> {
         let _timing = self.profile_target(id, crate::ProfileOperation::Focus);
-        self.admit_focus(id)?;
+        self.admit_input(id)?;
         self.select_content_target(id.0.serial);
         self.raise_ancestors(id.0.serial);
-        self.window.shared.requested_focus.borrow_mut().take();
+        self.window.shared.requested_focus.take();
         let mut focus_result = Ok(());
         if self.window.focus.as_ref() != Some(id) {
             let old = self.window.focus.clone();
@@ -253,27 +250,11 @@ impl Runtime {
             }
             let (leaving, entering) = self.focus_within_transfer(old.as_ref(), id);
             if let Some(old) = self.window.focus.take() {
-                old.0.invalidate_focus_path();
                 // Focus moving into the old recipient's own subtree, as into a
                 // row's embedded editor, keeps its gestures, capture and
                 // timers: it still owns the interaction it started.
-                let into_subtree = Self::focus_ancestors(&id.0).contains(&old.0.serial);
-                if !into_subtree {
-                    old.0.stop_deadline();
-                    old.0.lose_context();
-                    // Focus loss has already ended this incarnation's input.
-                    // Later event failure cleanup must not repeat that lifecycle.
-                    old.0.input_cancelled.set(true);
-                }
-                if let Some(entry) = self.entries.get_mut(&old.0.serial) {
-                    focus_result = entry.component.focus_lost(&mut EventContext {
-                        node: entry.node.clone(),
-                    });
-                }
-                old.0.invalidate(Invalidation::Paint);
-                #[cfg(debug_assertions)]
-                self.validator
-                    .flags(old.0.serial, old.0.visible.get(), false);
+                let ends_input = !self.descendant(id.0.serial, old.0.serial);
+                focus_result = self.leave_focus(&old.0, ends_input);
             }
             let errors = self.notify_focus_within(leaving, false);
             self.keep_focus_errors(&mut focus_result, errors);
@@ -287,16 +268,15 @@ impl Runtime {
                 .entries
                 .get(&id.0.serial)
                 .is_some_and(|entry| entry.component.focusable());
-            self.window.shared.focused.set(Some(id.0.serial));
-            *self.window.shared.focus_node.borrow_mut() = Some(Rc::downgrade(&id.0));
+            self.window.shared.focused.set(&id.0);
             // Gaining focus starts a fresh input context even without a key.
             id.0.input_cancelled.set(false);
             let errors = self.notify_focus_within(entering, true);
             self.keep_focus_errors(&mut focus_result, errors);
             if let Some(entry) = self.entries.get_mut(&id.0.serial) {
-                entry.component.focus_gained(&mut EventContext {
-                    node: entry.node.clone(),
-                });
+                entry
+                    .component
+                    .focus_gained(&mut EventContext::new(&entry.node));
             }
             id.0.invalidate(Invalidation::Paint);
             #[cfg(debug_assertions)]
@@ -315,6 +295,30 @@ impl Runtime {
             return Err(error);
         }
         focus_result
+    }
+    /// Tells `node` that it lost focus, after its input has ended when it
+    /// `ends_input`. A later cleanup of a failed event does not repeat that end.
+    pub(super) fn leave_focus(
+        &mut self,
+        node: &Rc<Node>,
+        ends_input: bool,
+    ) -> Result<(), RuntimeError> {
+        node.invalidate_focus_path();
+        if ends_input {
+            node.input_cancelled.set(true);
+            node.stop_deadline();
+            node.lose_context();
+        }
+        let result = match self.entries.get_mut(&node.serial) {
+            Some(entry) => entry
+                .component
+                .focus_lost(&mut EventContext::new(&entry.node)),
+            None => Ok(()),
+        };
+        node.invalidate(Invalidation::Paint);
+        #[cfg(debug_assertions)]
+        self.validator.flags(node.serial, node.visible.get(), false);
+        result
     }
     // Documented on `crate::host::HostIntegration::forget_suspended_focus`.
     pub(crate) fn forget_suspended_focus(&mut self) {
@@ -343,26 +347,18 @@ impl Runtime {
                 .is_some_and(crate::SurfaceKind::modal)
         });
         self.window.surfaces = surfaces;
-        self.window.dismissed_buttons.clear();
-        self.window.claimed_buttons.clear();
         self.update_hover_path(None);
         let _timing = self
             .shared
             .profiler
             .span(crate::ProfileOperation::Focus, None, "");
-        self.window.shared.requested_focus.borrow_mut().take();
+        self.window.shared.requested_focus.take();
         self.shared.record(crate::EventKind::Focus, None, None, || {
             crate::EventStatus::Succeeded
         });
         self.window.restore_focus = false;
-        self.suppressed_keys
-            .extend(self.command_presses.keys().copied());
-        self.command_presses.clear();
-        self.keyboard.clear();
-        self.shared.modifiers.set(crate::Modifiers::default());
-        self.window.buttons.clear();
-        self.window.shared.held_buttons.set(0);
-        let focused = self.window.shared.focused.get();
+        self.forget_physical_input();
+        let focused = self.window.shared.focused_serial();
         self.window.shared.capture.set(None);
         // Ancestors told that focus is within them hear that it left before
         // their own input is cancelled, so their focus policy still sees the
@@ -375,22 +371,11 @@ impl Runtime {
         self.cancel_recipients(now);
         self.window.shared.pointer_position.set(None);
         self.window.pointer_target = None;
-        self.window.shared.forget_focus();
-        if let Some(id) = self.window.focus.take() {
-            id.0.input_cancelled.set(true);
-            id.0.invalidate_focus_path();
-            id.0.stop_deadline();
-            id.0.lose_context();
-            if let Some(entry) = self.entries.get_mut(&id.0.serial)
-                && let Err(error) = entry.component.focus_lost(&mut EventContext {
-                    node: entry.node.clone(),
-                })
-            {
-                self.window.focus_errors.push_back(error);
-            }
-            id.0.invalidate(Invalidation::Paint);
-            #[cfg(debug_assertions)]
-            self.validator.flags(id.0.serial, id.0.visible.get(), false);
+        self.window.shared.focused.clear();
+        if let Some(id) = self.window.focus.take()
+            && let Err(error) = self.leave_focus(&id.0, true)
+        {
+            self.window.focus_errors.push_back(error);
         }
         self.window.focus_within.clear();
         let errors = self.notify_focus_within(told, false);
@@ -417,7 +402,7 @@ impl Runtime {
         entry.cancel_input_once();
         entry.node.invalidate_focus_path();
         self.window.focus = None;
-        self.window.shared.forget_focus();
+        self.window.shared.focused.clear();
         self.window.restore_focus = true;
         self.window.focus_fallback = Self::focus_fallback_of(&id.0);
     }
@@ -425,30 +410,22 @@ impl Runtime {
     /// The target itself when it is focusable, otherwise the first focusable,
     /// visible, modally allowed component inside it in Tab order.
     fn first_focusable_within(&self, target: &Rc<Node>) -> Option<Rc<Node>> {
-        let focusable = |serial: u64| {
-            self.entries.get(&serial).is_some_and(|entry| {
-                entry.node.visible.get() && self.modal_allows(serial) && entry.component.focusable()
-            })
-        };
-        if focusable(target.serial) {
+        if self.takes_focus(target) {
             return Some(target.clone());
         }
         self.navigation_order()
             .into_iter()
-            .find(|serial| {
-                *serial != target.serial
-                    && self.descendant(*serial, target.serial)
-                    && focusable(*serial)
-            })
-            .map(|serial| self.entries[&serial].node.clone())
+            .filter(|serial| self.descendant(*serial, target.serial))
+            .map(|serial| &self.entries[&serial].node)
+            .find(|&node| self.takes_focus(node))
+            .cloned()
     }
 
     /// Moves focus to a requested focusable target, then restores focus
     /// after the focused component was lost.
     pub(super) fn apply_requested_focus(&mut self) -> Result<(), RuntimeError> {
-        let request = self.window.shared.requested_focus.borrow_mut().take();
-        let requested = request.as_ref().and_then(Weak::upgrade);
-        let within = self.window.shared.requested_within.replace(false);
+        let request = self.window.shared.requested_focus.take();
+        let requested = request.as_ref().and_then(FocusRequest::target);
         // The one difference from dropping a hidden target's request: a
         // mounted target hidden only until an update still pending in this
         // flush shows it (an ancestor's, as the label whose text command
@@ -471,27 +448,22 @@ impl Runtime {
                 .window
                 .focus
                 .as_ref()
-                .is_some_and(|focus| Self::presentation_ancestor(node, focus.0.serial));
+                .is_some_and(|focus| self.descendant(node.serial, focus.0.serial));
             if !hands_over {
                 self.drop_unfocusable_focus();
             }
             if !self.window.restore_focus {
-                *self.window.shared.requested_focus.borrow_mut() = request;
-                self.window.shared.requested_within.set(within);
+                self.window.shared.requested_focus.replace(request);
             }
             return self.restore_fallback_focus();
         }
-        let requested = match requested {
+        let within = request.is_some_and(|request| request.within);
+        let node = match requested {
             Some(node) if within && node.visible.get() => self.first_focusable_within(&node),
             other => other,
         };
-        if let Some(node) = requested
-            && node.visible.get()
-            && self.modal_allows(node.serial)
-            && self
-                .entries
-                .get(&node.serial)
-                .is_some_and(|entry| entry.component.focusable())
+        if let Some(node) = node
+            && self.takes_focus(&node)
         {
             self.focus(&WidgetId(node))?;
         }
@@ -501,30 +473,12 @@ impl Runtime {
         self.restore_fallback_focus()
     }
 
-    /// Whether the component `ancestor` is a presentation ancestor of `node`.
-    fn presentation_ancestor(node: &Rc<Node>, ancestor: u64) -> bool {
-        let mut current = node.presentation_parent();
-        while let Some(parent) = current {
-            if parent.serial == ancestor {
-                return true;
-            }
-            current = parent.presentation_parent();
-        }
-        false
-    }
-
     /// Whether a presentation ancestor of `node` has an update pending in
     /// its window.
-    fn ancestor_update_pending(&self, node: &Rc<Node>) -> bool {
+    fn ancestor_update_pending(&self, node: &Node) -> bool {
         let pending = self.window.shared.pending.borrow();
-        let mut current = node.presentation_parent();
-        while let Some(parent) = current {
-            if pending.contains_key(&parent.serial) {
-                return true;
-            }
-            current = parent.presentation_parent();
-        }
-        false
+        node.presentation_ancestors()
+            .any(|node| pending.contains_key(&node.serial))
     }
 
     /// Gives focus that a cancellation cleared back to the nearest ancestor
@@ -538,13 +492,8 @@ impl Runtime {
             let fallback = std::mem::take(&mut self.window.focus_fallback);
             for node in fallback.iter().filter_map(Weak::upgrade) {
                 if node.mounted.get()
-                    && node.visible.get()
                     && node.in_window(&self.window.shared)
-                    && self.modal_allows(node.serial)
-                    && self
-                        .entries
-                        .get(&node.serial)
-                        .is_some_and(|entry| entry.component.focusable())
+                    && self.takes_focus(&node)
                 {
                     return self.focus(&WidgetId(node));
                 }
@@ -556,13 +505,9 @@ impl Runtime {
 
     /// Where focus goes back to after a cancellation clears it from `node`:
     /// its presentation ancestors, innermost first.
-    pub(super) fn focus_fallback_of(node: &Rc<Node>) -> Vec<Weak<Node>> {
-        let mut fallback = Vec::new();
-        let mut current = node.presentation_parent();
-        while let Some(parent) = current {
-            fallback.push(Rc::downgrade(&parent));
-            current = parent.presentation_parent();
-        }
-        fallback
+    pub(super) fn focus_fallback_of(node: &Node) -> Vec<Weak<Node>> {
+        node.presentation_ancestors()
+            .map(|node| Rc::downgrade(&node))
+            .collect()
     }
 }

@@ -125,6 +125,43 @@ impl std::fmt::Debug for WidgetId {
     }
 }
 
+/// Holds a component that may unmount meanwhile.
+#[derive(Default)]
+pub(super) struct NodeSlot(RefCell<Weak<Node>>);
+
+impl NodeSlot {
+    pub(super) fn get(&self) -> Option<Rc<Node>> {
+        self.0.borrow().upgrade()
+    }
+    pub(super) fn set(&self, node: &Rc<Node>) {
+        self.0.replace(Rc::downgrade(node));
+    }
+    pub(super) fn clear(&self) {
+        self.0.take();
+    }
+}
+
+/// A focus transfer that waits for pending updates and layout.
+#[derive(Clone)]
+pub(super) struct FocusRequest {
+    node: Weak<Node>,
+    /// Whether it asks for the first focusable component inside its target
+    /// rather than the target itself.
+    pub(super) within: bool,
+}
+
+impl FocusRequest {
+    pub(super) fn new(node: &Rc<Node>, within: bool) -> Self {
+        Self {
+            node: Rc::downgrade(node),
+            within,
+        }
+    }
+    pub(super) fn target(&self) -> Option<Rc<Node>> {
+        self.node.upgrade()
+    }
+}
+
 pub(crate) trait ContextLoss {
     fn cancel(&self);
 }
@@ -325,12 +362,10 @@ impl Node {
     }
 
     pub(super) fn invalidate_focus_path(self: &Rc<Self>) {
-        let mut current = Some(self.clone());
-        while let Some(node) = current {
+        for node in self.presentation_path() {
             if node.reads.update.focus.get() || node.reads.paint.borrow().focus.get() {
                 node.invalidate(Invalidation::Paint);
             }
-            current = node.presentation_parent();
         }
     }
 
@@ -376,6 +411,11 @@ impl Node {
             }
         }
     }
+    /// Asks for focus once pending updates and layout are done.
+    pub(super) fn request_focus(self: &Rc<Self>, within: bool) {
+        self.window().request_focus(self, within);
+        self.invalidate(Invalidation::Paint);
+    }
     pub(super) fn stop_deadline(&self) {
         if let Some(deadline) = self.deadline.take() {
             self.window()
@@ -412,9 +452,7 @@ impl Node {
         if self.shared.drag_source.get() == Some(self.serial) {
             self.shared.drag_lost.set(true);
         }
-        if self.window().capture.get() == Some(self.serial) {
-            self.window().capture.set(None);
-        }
+        self.release_capture();
         for gesture in self.gestures.take() {
             gesture.cancel();
         }
@@ -428,9 +466,8 @@ impl Entry {
     pub(super) fn cancel_input(&mut self) {
         self.node.input_cancelled.set(true);
         self.node.lose_context();
-        self.component.cancel_input(&mut crate::EventContext {
-            node: self.node.clone(),
-        });
+        self.component
+            .cancel_input(&mut EventContext::new(&self.node));
     }
     /// Ends the input like [`Self::cancel_input`], without telling a component
     /// whose input was already cancelled again.

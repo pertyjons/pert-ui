@@ -1,5 +1,6 @@
 //! The retained runtime: component tree, input, scheduling and presentation.
 
+mod ancestry;
 pub(crate) mod application;
 mod capture;
 pub(crate) mod commands;
@@ -31,6 +32,7 @@ mod shared;
 pub(crate) mod surfaces;
 pub(crate) mod tasks;
 pub(crate) mod theme;
+mod traversal;
 mod tree;
 mod weak_list;
 mod workspace;
@@ -48,8 +50,8 @@ pub use context::{EventContext, UpdateContext};
 pub use error::{FailurePhase, FailureSite, RuntimeError};
 pub use flush::FlushReport;
 use flush::FlushState;
-use node::Entry;
 pub(crate) use node::{ContextLoss, Node};
+use node::{Entry, FocusRequest, NodeSlot};
 pub use node::{WeakWidgetId, WidgetId};
 pub(crate) use reads::{LayoutReads, PaintReads, Roles};
 use shared::Phase;
@@ -374,10 +376,7 @@ impl Runtime {
             crate::EventKind::Application,
             Some(id.0.serial),
             None,
-            || match &result {
-                Ok(_) => crate::EventStatus::Succeeded,
-                Err(error) => crate::EventStatus::Failed(error.to_string()),
-            },
+            || crate::EventStatus::of(&result),
         );
         Ok(result)
     }
@@ -699,7 +698,7 @@ impl Runtime {
                 })
         })?;
         id.0.input_cancelled.set(false);
-        let result = event(&mut EventContext { node: id.0.clone() });
+        let result = event(&mut EventContext::new(&id.0));
         self.shared
             .record(crate::EventKind::Dispatch, Some(id.0.serial), None, || {
                 crate::EventStatus::Dispatched

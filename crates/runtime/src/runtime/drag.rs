@@ -198,23 +198,9 @@ impl Runtime {
 
     /// Whether `serial` belongs to the mounted preview, which takes no part in
     /// hit testing, navigation or workspace addressing.
-    pub(super) fn in_drag_preview(&self, mut serial: u64) -> bool {
-        let Some(root) = self.drag_preview_root() else {
-            return false;
-        };
-        loop {
-            if serial == root {
-                return true;
-            }
-            let Some(parent) = self
-                .entries
-                .get(&serial)
-                .and_then(|entry| entry.node.logical_parent_serial())
-            else {
-                return false;
-            };
-            serial = parent;
-        }
+    pub(super) fn in_drag_preview(&self, serial: u64) -> bool {
+        self.drag_preview_root()
+            .is_some_and(|root| self.owns(root, serial))
     }
     pub(super) fn drag_preview_root(&self) -> Option<u64> {
         self.drag
@@ -311,10 +297,12 @@ impl Runtime {
         {
             return self.finish_drag(false).map(|_| ());
         }
-        if self.drag.as_mut().is_some_and(|session| {
-            session.window == self.window.shared.serial
-                && std::mem::take(&mut session.layout_changed)
-        }) {
+        if here
+            && self
+                .drag
+                .as_mut()
+                .is_some_and(|session| std::mem::take(&mut session.layout_changed))
+        {
             self.resolve_drag()?;
         }
         Ok(())
@@ -395,23 +383,29 @@ impl Runtime {
     /// Ends a request that `start_drag` accepted but that never became a
     /// session: the source, if it is still mounted, is told it was cancelled.
     fn abandon_drag_request(&mut self, source: Option<Rc<Node>>) -> Result<(), RuntimeError> {
-        self.shared.drag_source.set(None);
-        self.shared.drag_lost.set(false);
+        self.shared.forget_drag();
         let Some(source) = source.filter(|node| node.mounted.get()) else {
             return Ok(());
         };
-        if source.window().capture.get() == Some(source.serial) {
-            source.window().capture.set(None);
+        self.end_drag_source(&source, DragOutcome::Cancelled)
+    }
+
+    /// Tells the source how its drag ended, without the capture it had.
+    fn end_drag_source(
+        &mut self,
+        source: &Rc<Node>,
+        outcome: DragOutcome,
+    ) -> Result<(), RuntimeError> {
+        source.release_capture();
+        if !source.mounted.get() {
+            return Ok(());
         }
         let Some(entry) = self.entries.get_mut(&source.serial) else {
             return Ok(());
         };
-        entry.component.drag_finished(
-            &mut EventContext {
-                node: entry.node.clone(),
-            },
-            DragOutcome::Cancelled,
-        )
+        entry
+            .component
+            .drag_finished(&mut EventContext::new(&entry.node), outcome)
     }
 
     /// One pointer transition while a session owns this window's pointer.
@@ -419,28 +413,22 @@ impl Runtime {
         &mut self,
         event: PointerEvent,
     ) -> Result<crate::PointerDispatch, RuntimeError> {
-        let mut released_claimed = false;
+        let mut claimed_by_ui = self.note_buttons(event);
         match event.kind() {
             PointerKind::Press(button) => {
-                self.window.buttons.insert(button);
                 self.window.claimed_buttons.insert(button);
+                claimed_by_ui = true;
             }
+            // The release a dismissing press waited for ends here.
             PointerKind::Release(button) => {
-                self.window.buttons.remove(&button);
-                released_claimed = self.window.claimed_buttons.remove(&button);
-                // The release a dismissing press waited for ends here.
-                released_claimed |= self.window.dismissed_buttons.remove(&button);
+                claimed_by_ui |= self.window.dismissed_buttons.remove(&button);
             }
-            _ => {}
+            _ => claimed_by_ui = true,
         }
-        let claimed_by_ui = match event.kind() {
-            PointerKind::Release(_) => released_claimed,
-            _ => true,
+        let consumed = crate::PointerDispatch {
+            outcome: InputOutcome::Handled,
+            claimed_by_ui,
         };
-        self.window
-            .shared
-            .held_buttons
-            .set(self.window.buttons.len());
         let released = self.window.buttons.is_empty();
         // A pending zoom or density change cancels the capture owner, and with
         // it the session, before any position is interpreted.
@@ -449,10 +437,7 @@ impl Runtime {
             if released {
                 self.window.shared.capture.set(None);
             }
-            return prepared.map(|()| crate::PointerDispatch {
-                outcome: InputOutcome::Handled,
-                claimed_by_ui,
-            });
+            return prepared.map(|()| consumed);
         }
         if let Err(error) = prepared {
             if self.shared.notification_error_cancels_input(released) {
@@ -460,7 +445,7 @@ impl Runtime {
             }
             return Err(error);
         }
-        let position = (!event.is_outside()).then(|| event.position());
+        let position = event.inside();
         self.window.shared.pointer_position.set(position);
         if let Some(session) = &mut self.drag {
             session.position = position;
@@ -489,7 +474,7 @@ impl Runtime {
                 .finish_drag(true)
                 .map(|outcome| crate::PointerDispatch {
                     outcome,
-                    claimed_by_ui,
+                    ..consumed
                 });
         }
         if let PointerKind::Scroll(_) = event.kind()
@@ -499,7 +484,7 @@ impl Runtime {
             // can be travelled with the button held.
             let scrolled = self
                 .deliver_pointer_to(hit, event)
-                .and_then(|_| self.flush(self.shared.now.get()));
+                .and_then(|_| self.flush_now());
             if let Err(error) = scrolled {
                 if self.shared.notification_error_cancels_input(false) {
                     self.fail_drag(&error);
@@ -507,17 +492,11 @@ impl Runtime {
                 return Err(error);
             }
             if self.drag.is_none() {
-                return Ok(crate::PointerDispatch {
-                    outcome: InputOutcome::Handled,
-                    claimed_by_ui,
-                });
+                return Ok(consumed);
             }
         }
         self.resolve_drag()?;
-        Ok(crate::PointerDispatch {
-            outcome: InputOutcome::Handled,
-            claimed_by_ui,
-        })
+        Ok(consumed)
     }
 
     /// Ends the session because a participant failed; every other participant is
@@ -527,6 +506,27 @@ impl Runtime {
             session.failure.get_or_insert_with(|| error.to_string());
         }
         let _ = self.finish_drag(false);
+    }
+
+    /// Offers a key to a session in this window. Escape cancels it rather than
+    /// reaching a surface or the focused component, and returns true; a modifier
+    /// may change the offered operation.
+    pub(super) fn drag_key(
+        &mut self,
+        event: crate::KeyEvent,
+        modifiers_changed: bool,
+    ) -> Result<bool, RuntimeError> {
+        if !self.drag_in_window() {
+            return Ok(false);
+        }
+        if event.presses(crate::KeyCode::Escape) {
+            self.finish_drag(false)?;
+            return Ok(true);
+        }
+        if modifiers_changed {
+            self.refresh_drag_modifiers()?;
+        }
+        Ok(false)
     }
 
     /// Modifier changes can arrive without a pointer event or a host flush.
@@ -559,41 +559,30 @@ impl Runtime {
             session.resolved_at = position;
         }
         let mut claimed = None;
-        let mut candidate = hit;
-        while let Some(serial) = candidate {
-            if !self.modal_allows(serial) {
+        let mut candidate = hit.and_then(|serial| self.id_of(serial));
+        while let Some(WidgetId(node)) = candidate {
+            if !self.modal_allows(node.serial) {
                 break;
             }
-            let phase = if current == Some(serial) {
+            let phase = if current == Some(node.serial) {
                 DragPhase::Over
             } else {
                 DragPhase::Enter
             };
-            let response = self.deliver_drag(serial, phase, DragRole::Candidate)?;
+            let response = self.deliver_drag(node.serial, phase, DragRole::Candidate)?;
             // Accepting or forbidding claims the drag; rejecting passes it on,
             // which is also how the current target gives it up.
             if response != DropResponse::Rejected {
-                claimed = Some((serial, response));
+                claimed = Some((node, response));
                 break;
             }
-            candidate = self
-                .entries
-                .get(&serial)
-                .and_then(|entry| entry.node.presentation_parent_serial());
+            candidate = node.presentation_parent().map(WidgetId);
         }
-        let mut path = Vec::new();
-        let mut ancestor = claimed.and_then(|(serial, _)| {
-            self.entries
-                .get(&serial)
-                .and_then(|entry| entry.node.presentation_parent_serial())
-        });
-        while let Some(serial) = ancestor {
-            let Some(entry) = self.entries.get(&serial) else {
-                break;
-            };
-            path.push(entry.node.clone());
-            ancestor = entry.node.presentation_parent_serial();
-        }
+        let target = claimed.as_ref().map(|(node, _)| node.serial);
+        let path: Vec<_> = claimed
+            .iter()
+            .flat_map(|(node, _)| node.presentation_ancestors())
+            .collect();
         // The session records who now holds the drag before anyone is told to
         // let go, so a failure below cannot leave a component that was already
         // told `Leave` as the target, or a new target without its ending.
@@ -601,21 +590,13 @@ impl Runtime {
             .drag
             .as_mut()
             .map(|session| {
-                session.target = claimed.and_then(|(serial, response)| {
-                    self.entries
-                        .get(&serial)
-                        .map(|entry| (entry.node.clone(), response))
-                });
+                session.target = claimed;
                 std::mem::replace(&mut session.observers, path.clone())
             })
             .unwrap_or_default();
-        let target = claimed.map(|(serial, _)| serial);
         let mut failure = None;
-        if let Some(old) = current
-            && current != target
-            && let Err(error) = self.deliver_drag(old, DragPhase::Leave, DragRole::Candidate)
-        {
-            failure = Some(error);
+        if let Some(old) = current.filter(|_| current != target) {
+            self.leave_drag(old, DragRole::Candidate, &mut failure);
         }
         for old in previous {
             // An observer that has just become the target was told so by its
@@ -623,10 +604,8 @@ impl Runtime {
             if old.mounted.get()
                 && Some(old.serial) != target
                 && !path.iter().any(|node| Rc::ptr_eq(node, &old))
-                && let Err(error) =
-                    self.deliver_drag(old.serial, DragPhase::Leave, DragRole::Observer)
             {
-                failure.get_or_insert(error);
+                self.leave_drag(old.serial, DragRole::Observer, &mut failure);
             }
         }
         if let Some(error) = failure {
@@ -636,6 +615,13 @@ impl Runtime {
             self.deliver_drag(observer.serial, DragPhase::Over, DragRole::Observer)?;
         }
         Ok(())
+    }
+
+    /// Tells a participant that the drag left it, keeping the first failure.
+    fn leave_drag(&mut self, serial: u64, role: DragRole, failure: &mut Option<RuntimeError>) {
+        if let Err(error) = self.deliver_drag(serial, DragPhase::Leave, role) {
+            failure.get_or_insert(error);
+        }
     }
 
     fn deliver_drag(
@@ -669,12 +655,9 @@ impl Runtime {
             preferred,
             source: &source,
         };
-        let response = entry.component.drag_event(
-            &mut EventContext {
-                node: entry.node.clone(),
-            },
-            &event,
-        )?;
+        let response = entry
+            .component
+            .drag_event(&mut EventContext::new(&entry.node), &event)?;
         if let DropResponse::Accepted(operation) = response
             && role == DragRole::Candidate
             && !permitted.contains(operation)
@@ -712,11 +695,7 @@ impl Runtime {
                 }
             }
             Some((node, _)) => {
-                if let Err(error) =
-                    self.deliver_drag(node.serial, DragPhase::Leave, DragRole::Candidate)
-                {
-                    failure = Some(error);
-                }
+                self.leave_drag(node.serial, DragRole::Candidate, &mut failure);
                 DragOutcome::Cancelled
             }
             None if released => DragOutcome::Unclaimed,
@@ -728,17 +707,12 @@ impl Runtime {
             .map(|session| std::mem::take(&mut session.observers))
             .unwrap_or_default();
         for observer in observers.into_iter().filter(|node| node.mounted.get()) {
-            if let Err(error) =
-                self.deliver_drag(observer.serial, DragPhase::Leave, DragRole::Observer)
-            {
-                failure.get_or_insert(error);
-            }
+            self.leave_drag(observer.serial, DragRole::Observer, &mut failure);
         }
         let Some(session) = self.drag.take() else {
             return Ok(InputOutcome::Handled);
         };
-        self.shared.drag_source.set(None);
-        self.shared.drag_lost.set(false);
+        self.shared.forget_drag();
         if let Some(preview) = session.preview
             && preview.0.mounted.get()
             && let Err(error) = self.unmount(&preview)
@@ -747,30 +721,17 @@ impl Runtime {
         }
         let initiating = session.failure;
         let source = session.source;
-        if source.window().capture.get() == Some(source.serial) {
-            source.window().capture.set(None);
-        }
-        if source.mounted.get()
-            && let Some(entry) = self.entries.get_mut(&source.serial)
-            && let Err(error) = entry.component.drag_finished(
-                &mut EventContext {
-                    node: entry.node.clone(),
-                },
-                outcome,
-            )
-        {
+        if let Err(error) = self.end_drag_source(&source, outcome) {
             failure.get_or_insert(error);
         }
+        // The error that ended the session, when cleanup itself succeeded.
+        let failure_text = failure.as_ref().map(ToString::to_string).or(initiating);
         self.shared.record(
             crate::EventKind::DragEnd,
             Some(source.serial),
             None,
-            || match (&failure, outcome) {
-                (Some(error), _) => crate::EventStatus::Failed(error.to_string()),
-                // The error that ended the session, when cleanup itself succeeded.
-                (None, _) if initiating.is_some() => {
-                    crate::EventStatus::Failed(initiating.clone().unwrap_or_default())
-                }
+            || match (failure_text, outcome) {
+                (Some(error), _) => crate::EventStatus::Failed(error),
                 (None, DragOutcome::Dropped(_)) => crate::EventStatus::Succeeded,
                 (None, DragOutcome::Refused) => {
                     crate::EventStatus::Failed("drop refused by its target".into())
@@ -797,8 +758,7 @@ impl Runtime {
             self.window.focus_errors.push_back(error);
         }
         if self.drag.is_none() {
-            self.shared.drag_source.set(None);
-            self.shared.drag_lost.set(false);
+            self.shared.forget_drag();
             return;
         }
         if let Err(error) = self.finish_drag(false) {
