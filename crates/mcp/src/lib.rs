@@ -1,11 +1,11 @@
 //! Lets an AI client or another tool look at a running [`pert_ui`]
-//! application: find components by role or name, read their values, capture
-//! images and read the interface's own validation.
+//! application and operate it: find components by role or name, read their
+//! values, capture images, read the interface's own validation, click, drag and
+//! type.
 //!
 //! The application attaches a [`ToolHost`] to its runtime and decides with
-//! [`ToolGrants`] what tools may do. The tools read only; there is no tool yet
-//! that operates the interface. The crate is not published and its API can
-//! still change.
+//! [`ToolGrants`] what tools may do. Without a grant they only read. The crate
+//! is not published and its API can still change.
 //!
 //! # With an MCP client that starts the application
 //!
@@ -32,9 +32,19 @@
 //! - [`ToolSession::closed`] tells when to end the connection.
 //!
 //! The transport is responsible for who may connect. Anyone who opens a session
-//! can read what the interface shows, so a network transport should listen on
+//! can read what the interface shows, and operate it if input is granted, so a network transport should listen on
 //! the local machine only, require a secret from the client, and refuse
 //! requests whose `Origin` header names a web page.
+//!
+//! # Input
+//!
+//! `ui_input` sends the same events as a keyboard and a pointer. Each step names
+//! its component by the number that `ui_inspect` gave, and is refused, before
+//! anything is sent, when that component is gone, disabled, out of view, covered
+//! or blocked by a dialog. One call sends input at a time, and no key or button
+//! stays down between steps, so a call that times out or a client that leaves
+//! cannot leave the interface in the middle of a drag. A step that has not
+//! started when its call ends never runs. Steps that are done are not undone.
 //!
 //! # Privacy
 //!
@@ -46,6 +56,7 @@ mod call;
 mod error;
 mod headless;
 mod host;
+mod input;
 mod output;
 mod session;
 #[cfg(feature = "stdio")]
@@ -53,7 +64,7 @@ mod stdio;
 mod tools;
 
 pub use call::ToolCall;
-pub use error::ToolError;
+pub use error::{InputRefusal, ToolError};
 pub use headless::run_headless;
 pub use host::{HostKind, ToolClient, ToolGrants, ToolHost, ToolOptions};
 pub use output::{ToolDescription, ToolOutput};

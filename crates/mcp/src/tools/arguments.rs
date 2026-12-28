@@ -59,16 +59,34 @@ impl Arguments {
         })
     }
 
-    /// `x, y, width, height`.
-    pub(super) fn region(&mut self, name: &str) -> Result<Option<[f32; 4]>, ToolError> {
-        let expected = "[x, y, width, height] in logical pixels";
+    /// A list of exactly `N` finite numbers, which `expected` describes.
+    pub(super) fn numbers<const N: usize>(
+        &mut self,
+        name: &str,
+        expected: &str,
+    ) -> Result<Option<[f32; N]>, ToolError> {
         self.take(name, expected, |value| {
             let numbers = value.as_array()?.iter();
             let numbers: Vec<f32> = numbers
                 .map(|number| number.as_f64().map(|number| number as f32))
                 .collect::<Option<_>>()?;
-            numbers.try_into().ok()
+            let finite = numbers.iter().all(|number| number.is_finite());
+            numbers.try_into().ok().filter(|_| finite)
         })
+    }
+
+    pub(super) fn list(&mut self, name: &str) -> Result<Option<Vec<Value>>, ToolError> {
+        self.take(name, "a list", |value| value.as_array().cloned())
+    }
+
+    /// A string that `read` understands.
+    pub(super) fn parsed<T>(
+        &mut self,
+        name: &str,
+        expected: &str,
+        read: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<T>, ToolError> {
+        self.take(name, expected, |value| value.as_str().and_then(read))
     }
 
     /// Any value that `T` can be read from, such as a named role.

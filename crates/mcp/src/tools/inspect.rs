@@ -300,6 +300,16 @@ fn describe(record: &ComponentInspection, sections: &Sections) -> Value {
     fields.into()
 }
 
+/// The essentials about one component.
+pub(super) fn summary(record: &ComponentInspection) -> Value {
+    let sections = Sections {
+        geometry: false,
+        items: false,
+        properties: false,
+    };
+    describe(record, &sections)
+}
+
 /// The components that `filter` may match, when they were read, and whatever
 /// went wrong in that flush.
 fn read(

@@ -1,0 +1,402 @@
+//! `ui_input`: a sequence of clicks, drags, keys and text.
+
+use super::{Arguments, Deadline, arguments::exclusive, inspect, values};
+use crate::{
+    InputRefusal, ToolError, ToolOutput,
+    call::Slot,
+    host::HostShared,
+    input::{Action, Aim, Command, Destination, Done, Key, Place, Progress, Stop, modifiers},
+    session::SessionShared,
+};
+use pert_ui::{Modifiers, PointerButton, SendError, inspection::ComponentInspection};
+use serde_json::{Map, Value, json};
+use std::sync::{
+    Arc,
+    atomic::Ordering,
+    mpsc::{RecvTimeoutError, channel},
+};
+
+pub(super) const DESCRIPTION: &str = "\
+Operates the interface as a user would: a list of `steps`, each a click, hover, \
+drag, scroll, key, text or reveal. Every step checks its target first and is \
+refused, with nothing sent, when the target is gone, disabled, out of view or \
+covered. The steps before it stay done; `completed_steps` tells how many. \
+To fill in a text field: click it, press `Primary+A`, then send `text` and \
+`Enter`. Use `reveal` for a component that is out of view. The answer describes \
+the last step's target afterwards. `handled` is false when nothing reacted. When \
+`pending` is true the interface has more to do; inspect again. After the error \
+`outcome_unknown` or `input_failed`, inspect before you try again.";
+
+/// The most steps of one call.
+const STEPS: usize = 20;
+/// The most presses of a key in one step.
+const REPEATS: u64 = 50;
+/// The most bytes of text in one step.
+const TEXT: usize = 20_000;
+
+const KEY: &str = "a key such as Enter, Tab, Escape, Backspace, ArrowDown, PageUp, F2 or S, with \
+     modifiers as in Ctrl+Shift+S; Primary is Ctrl, or Cmd on macOS";
+const MODIFIERS: &str = "modifiers such as Ctrl or Ctrl+Shift";
+const PAIR: &str = "[x, y]";
+
+pub(super) fn schema() -> Value {
+    let id =
+        |description: &str| json!({ "type": "integer", "minimum": 0, "description": description });
+    let text = |description: String| json!({ "type": "string", "description": description });
+    let pair = |description: &str| {
+        json!({
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": description
+        })
+    };
+    let step = json!({
+        "type": "object",
+        "properties": {
+            "do": {
+                "type": "string",
+                "enum": ["click", "hover", "drag", "scroll", "key", "text", "reveal"]
+            },
+            "id": id("The component, by its id from `ui_inspect`. For a key: the component that \
+                      must have the focus, or nothing for a shortcut. Otherwise required."),
+            "at": pair("Where in the component, as fractions of its width and height: [0, 0] is \
+                        the top left. The middle of what is in view when missing. For click, \
+                        hover, scroll and the start of a drag."),
+            "item": id("For click, hover, scroll and drag: a row that the component draws itself, \
+                        by its index in `items`."),
+            "item_name": text("The row, by its name. Together with `item` both must fit.".into()),
+            "button": {
+                "type": "string",
+                "enum": ["primary", "secondary", "middle"],
+                "description": "For click; primary when missing."
+            },
+            "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": REPEATS,
+                "description": "Clicks in quick succession, at most 3: 2 is a double click. For \
+                                a key, how often to press it."
+            },
+            "modifiers": text(format!("For click, drag and scroll: {MODIFIERS}.")),
+            "by": pair("For drag and scroll: how far, in logical pixels. A positive scroll shows \
+                        later content."),
+            "to": pair("For drag: where to end, as fractions of the component, or of `to_id`."),
+            "to_id": id("For drag: another component to end on, in its middle without `to`."),
+            "key": text(format!("For key: {KEY}.")),
+            "window": id("For key without `id`: the window. The main window when missing."),
+            "text": text("For text: what to type where the caret is.".into())
+        },
+        "required": ["do"],
+        "additionalProperties": false
+    });
+    json!({
+        "type": "object",
+        "properties": {
+            "steps": { "type": "array", "items": step, "minItems": 1, "maxItems": STEPS }
+        },
+        "required": ["steps"],
+        "additionalProperties": false
+    })
+}
+
+fn invalid(message: impl Into<String>) -> ToolError {
+    ToolError::InvalidArguments(message.into())
+}
+
+fn required<T>(value: Option<T>, name: &str) -> Result<T, ToolError> {
+    value.ok_or_else(|| invalid(format!("`{name}` is missing")))
+}
+
+fn read_aim(step: &mut Arguments) -> Result<Aim, ToolError> {
+    let id = required(step.number("id")?, "id")?;
+    let at = step.numbers("at", PAIR)?;
+    let index = step.number("item")?;
+    let name = step.text("item_name")?;
+    let item = index.is_some() || name.is_some();
+    exclusive(&[("at", at.is_some()), ("item", item)])?;
+    let place = match at {
+        Some(at) => Place::At(at),
+        None if item => Place::Item {
+            // An index beyond the address space is beyond every list.
+            index: index.map(|index| usize::try_from(index).unwrap_or(usize::MAX)),
+            name,
+        },
+        None => Place::Middle,
+    };
+    Ok(Aim { id, place })
+}
+
+fn read_modifiers(step: &mut Arguments) -> Result<Modifiers, ToolError> {
+    let held = step.parsed("modifiers", MODIFIERS, modifiers)?;
+    Ok(held.unwrap_or_default())
+}
+
+fn read_count(step: &mut Arguments, most: u64) -> Result<u8, ToolError> {
+    match step.number("count")? {
+        None => Ok(1),
+        Some(count) if (1..=most).contains(&count) => Ok(u8::try_from(count).unwrap_or(u8::MAX)),
+        Some(_) => Err(invalid(format!("`count` must be from 1 to {most}"))),
+    }
+}
+
+fn read_step(step: Value) -> Result<Action, ToolError> {
+    let mut step = Arguments::new(step)?;
+    let kind = required(step.text("do")?, "do")?;
+    let action = match kind.as_str() {
+        "click" => Action::Click {
+            aim: read_aim(&mut step)?,
+            button: step
+                .parsed(
+                    "button",
+                    "primary, secondary or middle",
+                    |name| match name {
+                        "primary" => Some(PointerButton::Primary),
+                        "secondary" => Some(PointerButton::Secondary),
+                        "middle" => Some(PointerButton::Middle),
+                        _ => None,
+                    },
+                )?
+                .unwrap_or(PointerButton::Primary),
+            count: read_count(&mut step, 3)?,
+            modifiers: read_modifiers(&mut step)?,
+        },
+        "hover" => Action::Hover(read_aim(&mut step)?),
+        "scroll" => Action::Scroll {
+            aim: read_aim(&mut step)?,
+            by: required(step.numbers("by", PAIR)?, "by")?,
+            modifiers: read_modifiers(&mut step)?,
+        },
+        "drag" => {
+            let aim = read_aim(&mut step)?;
+            let by = step.numbers("by", PAIR)?;
+            let to = step.numbers("to", PAIR)?;
+            let to_id = step.number("to_id")?;
+            exclusive(&[("by", by.is_some()), ("to", to.is_some())])?;
+            exclusive(&[("by", by.is_some()), ("to_id", to_id.is_some())])?;
+            let to = match (by, to, to_id) {
+                (Some(by), ..) => Destination::By(by),
+                (None, None, None) => {
+                    return Err(invalid("a drag needs `by`, `to` or `to_id`"));
+                }
+                (None, to, id) => Destination::Place(Aim {
+                    id: id.unwrap_or(aim.id),
+                    place: to.map_or(Place::Middle, Place::At),
+                }),
+            };
+            let modifiers = read_modifiers(&mut step)?;
+            Action::Drag { aim, to, modifiers }
+        }
+        "key" => {
+            let focus = step.number("id")?;
+            let window = step.number("window")?;
+            exclusive(&[("id", focus.is_some()), ("window", window.is_some())])?;
+            Action::Key {
+                key: required(step.parsed("key", KEY, Key::read)?, "key")?,
+                count: read_count(&mut step, REPEATS)?,
+                focus,
+                window,
+            }
+        }
+        "text" => {
+            let text = required(step.text("text")?, "text")?;
+            if text.len() > TEXT {
+                return Err(invalid(format!("`text` must be at most {TEXT} bytes")));
+            }
+            Action::Text {
+                id: required(step.number("id")?, "id")?,
+                text,
+            }
+        }
+        "reveal" => Action::Reveal(required(step.number("id")?, "id")?),
+        _ => {
+            return Err(invalid(
+                "`do` must be click, hover, drag, scroll, key, text or reveal",
+            ));
+        }
+    };
+    step.finish()?;
+    Ok(action)
+}
+
+/// Every step is read before the first is sent.
+fn read_steps(mut arguments: Arguments) -> Result<Vec<Action>, ToolError> {
+    let steps = required(arguments.list("steps")?, "steps")?;
+    arguments.finish()?;
+    if steps.is_empty() || steps.len() > STEPS {
+        return Err(invalid(format!(
+            "`steps` must have from 1 to {STEPS} steps"
+        )));
+    }
+    let steps = steps.into_iter().enumerate().map(|(index, step)| {
+        read_step(step).map_err(|error| match error {
+            ToolError::InvalidArguments(message) => invalid(format!("step {index}: {message}")),
+            error => error,
+        })
+    });
+    steps.collect()
+}
+
+/// The right to send input, which one call has at a time.
+struct Lease<'a>(&'a HostShared);
+
+impl<'a> Lease<'a> {
+    fn take(host: &'a HostShared) -> Result<Self, ToolError> {
+        if host.input_in_use.swap(true, Ordering::AcqRel) {
+            return Err(ToolError::InputInUse);
+        }
+        Ok(Self(host))
+    }
+}
+
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        self.0.input_in_use.store(false, Ordering::Release);
+    }
+}
+
+/// Has the UI thread carry out one step.
+fn send(
+    host: &HostShared,
+    call: &Arc<Slot>,
+    action: &Action,
+    completed: usize,
+    deadline: Deadline,
+) -> Result<Done, ToolError> {
+    let refused = |refusal| ToolError::InputRefused { completed, refusal };
+    loop {
+        // A cancelled call has its outcome already.
+        if call.is_settled() {
+            return Err(ToolError::Cancelled);
+        }
+        let (reply, answer) = channel();
+        let progress = Progress::default();
+        let command = Command {
+            action: action.clone(),
+            call: call.clone(),
+            progress: progress.clone(),
+            reply,
+        };
+        host.input.send(command).map_err(|error| match error {
+            // Steps that expired still wait for the interface to drop them.
+            SendError::Full(_) => refused(InputRefusal::Expired),
+            SendError::Closed(_) => ToolError::Closed,
+        })?;
+        let outcome = match answer.recv_timeout(deadline.left()) {
+            Ok(outcome) => outcome,
+            Err(RecvTimeoutError::Timeout) if progress.expire() => {
+                return Err(refused(InputRefusal::Expired));
+            }
+            Err(RecvTimeoutError::Timeout) => return Err(ToolError::OutcomeUnknown { completed }),
+            // Dropped without starting. A cancelled call has its outcome already.
+            Err(RecvTimeoutError::Disconnected) if progress.expire() => {
+                return Err(ToolError::Closed);
+            }
+            // The application ended or panicked in the middle of the step.
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(ToolError::OutcomeUnknown { completed });
+            }
+        };
+        match outcome {
+            Ok(done) => return Ok(done),
+            Err(Stop::Refused(refusal)) => return Err(refused(refusal)),
+            Err(Stop::Failed { sent, error }) => {
+                return Err(ToolError::InputFailed {
+                    completed,
+                    sent,
+                    error,
+                });
+            }
+            Err(Stop::Later(wait)) if wait >= deadline.left() => {
+                return Err(refused(InputRefusal::Expired));
+            }
+            Err(Stop::Later(wait)) => std::thread::sleep(wait),
+        }
+    }
+}
+
+/// The least that tells which component is meant.
+fn brief(record: &ComponentInspection) -> Value {
+    let mut fields = Map::new();
+    fields.insert("id".into(), record.id.into());
+    let semantics = record.details.semantics.as_ref();
+    if let Some(semantics) = semantics {
+        fields.insert("role".into(), values::name(&semantics.role));
+    }
+    match semantics.and_then(|semantics| semantics.name.as_ref()) {
+        Some(name) => fields.insert("name".into(), values::text(name)),
+        None => fields.insert("key".into(), values::text(&record.key)),
+    };
+    fields.into()
+}
+
+/// What `ui_inspect` says about a component, except for where the focus is.
+fn state(record: Option<&ComponentInspection>) -> Value {
+    let mut state = record.map_or(Value::Null, inspect::summary);
+    if let Value::Object(fields) = &mut state {
+        fields.remove("focused");
+    }
+    state
+}
+
+fn report(action: &Action, done: &Done) -> Value {
+    let mut fields = Map::new();
+    let kind = match action {
+        Action::Click { .. } => "click",
+        Action::Hover(_) => "hover",
+        Action::Drag { .. } => "drag",
+        Action::Scroll { .. } => "scroll",
+        Action::Key { .. } => "key",
+        Action::Text { .. } => "text",
+        Action::Reveal(_) => "reveal",
+    };
+    fields.insert("do".into(), kind.into());
+    if let Some(recipient) = &done.recipient {
+        fields.insert("recipient".into(), brief(recipient));
+    }
+    if let Some(at) = done.at {
+        let at = [at.x(), at.y()].map(|side| values::number(f64::from(side.round())));
+        fields.insert("at".into(), at.to_vec().into());
+    }
+    if let Some(handled) = done.handled {
+        fields.insert("handled".into(), handled.into());
+    }
+    if action.target().is_some() {
+        let changed = state(done.before.as_ref()) != state(done.after.as_ref());
+        fields.insert("target_changed".into(), changed.into());
+    }
+    fields.into()
+}
+
+pub(super) fn run(
+    session: &SessionShared,
+    arguments: Arguments,
+    deadline: Deadline,
+    call: &Arc<Slot>,
+) -> Result<ToolOutput, ToolError> {
+    let steps = read_steps(arguments)?;
+    let _lease = Lease::take(&session.host)?;
+    let mut reports = Vec::new();
+    let mut last = Done::default();
+    for action in &steps {
+        last = send(&session.host, call, action, reports.len(), deadline)?;
+        reports.push(report(action, &last));
+    }
+    let mut answer = Map::new();
+    answer.insert("observation".into(), session.observe().into());
+    answer.insert("completed_steps".into(), reports.len().into());
+    answer.insert("steps".into(), reports.into());
+    if steps.last().and_then(Action::target).is_some() {
+        // `null` when the step removed it.
+        let target = last.after.as_ref().map_or(Value::Null, inspect::summary);
+        answer.insert("target".into(), target);
+    }
+    let focused = last.focused.as_ref().map_or(Value::Null, brief);
+    answer.insert("focused".into(), focused);
+    answer.insert("pending".into(), last.pending.into());
+    Ok(ToolOutput::new(answer.into()))
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,574 @@
+//! `ui_input` as a client meets it: what it does, what it refuses, and that
+//! nothing happens late or stays held.
+use pert_ui::{
+    ApplicationError, ClickCounter, Viewport, component::*, host::HostIntegration, parameter::*,
+    prelude::*,
+};
+use pert_ui_mcp::{
+    HostKind, InputRefusal, ToolCall, ToolClient, ToolError, ToolGrants, ToolHost, ToolOptions,
+    ToolSession, run_headless,
+};
+use serde_json::{Value, json};
+use std::time::Duration;
+
+type Checked<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+/// Shows the number of presses that the latest one was counted as.
+struct Clicks {
+    counter: ClickCounter,
+    latest: Signal<u32>,
+}
+impl Component for Clicks {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::from([80, 20]))
+    }
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        match self.counter.press_event(cx, event) {
+            Some(count) => self.latest.set(count).map(|()| InputOutcome::Handled),
+            None => Ok(InputOutcome::Ignored),
+        }
+    }
+    fn inspect(&self) -> ComponentDetails {
+        ComponentDetails {
+            semantics: Some(Semantics::new(SemanticRole::Button).name("Clicks")),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
+/// The interface under test and the application's side of it.
+struct Fixture {
+    ui: Runtime,
+    root: WidgetId,
+    level: Parameter<f32>,
+    saves: Signal<u32>,
+    clicks: Signal<u32>,
+    text: Signal<String>,
+    generation: Signal<u32>,
+    dialog: DialogController,
+    _host: ParameterHost<f32>,
+}
+
+impl Fixture {
+    fn new() -> Checked<Self> {
+        let mut ui = Runtime::with_fonts(FontSource::fixed(
+            FontData::from_static(pert_ui_noto::SANS),
+            FontData::from_static(pert_ui_noto::SANS_MONO),
+        )?);
+        ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+        let (level, host) = ui.parameter(
+            ParameterId::new(1, 1, "level")?,
+            ParameterSpec::new("Level", 0.0_f32, 1.0, 0.5)?,
+        )?;
+        let (saves, clicks, generation) = (ui.signal(0), ui.signal(0), ui.signal(0));
+        let text = ui.signal("old".to_owned());
+        let mode = ui.signal(0);
+        let count = saves.clone();
+        let save = Button::new("Save", move |_| count.update(|saves| *saves += 1));
+        let broken = Button::new("Broken", |_| {
+            Err(ApplicationError::from("the disk is full").into())
+        });
+        let slow = Button::new("Slow", |_| {
+            std::thread::sleep(Duration::from_millis(300));
+            Ok(())
+        });
+        let counter = ClickCounter::new();
+        let latest = clicks.clone();
+        let dialog = DialogController::new(&ui);
+        let page = Column::new([
+            Element::new("level", Slider::new(level.clone())),
+            Element::new("save", save),
+            Element::new("clicks", Clicks { counter, latest }),
+            Element::new("broken", broken),
+            Element::new("slow", slow),
+            Element::new("text", TextField::new(text.clone())).with_label("Title"),
+            Element::new("locked", Button::new("Locked", |_| Ok(())).enabled(false)),
+            Element::new(
+                "mode",
+                Select::new(
+                    &ui,
+                    mode,
+                    [Choice::new(0, "Slowly"), Choice::new(1, "Fast")],
+                )?,
+            ),
+            Element::new(
+                "replaced",
+                // Leaving a key out and describing it again mounts it anew.
+                Dynamic::new(generation.read_only(), |_, generation| {
+                    let key = if generation % 2 == 0 { "item" } else { "other" };
+                    Element::new(key, Button::new("Item", |_| Ok(())))
+                }),
+            ),
+            Element::new(
+                "space",
+                Container::new(Element::new("note", Label::new("Note")))
+                    .preferred_size(Size::new(100.0, 600.0)?),
+            ),
+            Element::new("below", Button::new("Below", |_| Ok(()))),
+        ]);
+        let page = Dialog::new(
+            dialog.clone(),
+            Element::new("scroll", ScrollArea::new(Element::new("page", page))),
+            Element::new("question", Label::new("Continue?")),
+        );
+        let root = ui.mount_tree(Element::new("main", page))?;
+        ui.flush(Duration::ZERO)?;
+        Ok(Self {
+            ui,
+            root,
+            level,
+            saves,
+            clicks,
+            text,
+            generation,
+            dialog,
+            _host: host,
+        })
+    }
+
+    fn attach(&self, timeout: Duration) -> Checked<ToolHost> {
+        let options = ToolOptions::new("Test", HostKind::Headless)
+            .grants(ToolGrants::new().images(true).input(true))
+            .call_timeout(timeout);
+        Ok(ToolHost::attach(&self.ui, &self.root, options)?)
+    }
+
+    /// Runs the interface while `tool` uses a session on another thread.
+    fn with_tool<T: Send + 'static>(
+        &mut self,
+        tool: impl FnOnce(&ToolSession) -> Checked<T> + Send + 'static,
+    ) -> Checked<T> {
+        let host = self.attach(Duration::from_secs(20))?;
+        let client = host.client();
+        let thread = std::thread::spawn(move || {
+            // Also when the tool panics, or the interface would run for ever.
+            let _close = CloseOnDrop(client.clone());
+            open(&client).and_then(|session| tool(&session))
+        });
+        let ran = run_headless(&mut self.ui);
+        let result = thread.join().map_err(|_| "the tool panicked")?;
+        // A tool that expected an application error has read it itself.
+        if let Err(error) = ran
+            && !error.to_string().contains("the disk is full")
+        {
+            return Err(error.into());
+        }
+        result
+    }
+
+    /// Answers `call` by flushing by hand.
+    fn answer(&mut self, mut call: ToolCall) -> Checked<Result<Value, ToolError>> {
+        loop {
+            self.ui.flush(self.ui.now())?;
+            if let Some(result) = call.try_result() {
+                return Ok(result.map(|output| output.structured));
+            }
+            std::thread::yield_now();
+        }
+    }
+
+    fn assert_neutral(&self) {
+        let state = self.ui.interaction_state();
+        assert!(!state.pointer_captured && !state.pointer_buttons_claimed && !state.dragging);
+        assert_eq!(self.ui.keyboard().pressed().count(), 0);
+        assert_eq!(self.ui.keyboard().modifiers(), Modifiers::default());
+    }
+}
+
+struct CloseOnDrop(ToolClient);
+impl Drop for CloseOnDrop {
+    fn drop(&mut self) {
+        // It may have closed already.
+        let _ = self.0.request_close();
+    }
+}
+
+fn open(client: &ToolClient) -> Checked<ToolSession> {
+    Ok(client.open_session(ToolGrants::new().images(true).input(true))?)
+}
+
+/// The one component with this role and name.
+fn find(session: &ToolSession, role: &str, name: Option<&str>) -> Checked<Value> {
+    let arguments = json!({ "role": role, "name": name, "items": true });
+    let mut found = session.call("ui_inspect", arguments).wait()?.structured;
+    assert_eq!(found["matched"], 1, "{role} {name:?}");
+    Ok(found["components"][0].take())
+}
+
+fn id(session: &ToolSession, role: &str, name: &str) -> Checked<Value> {
+    Ok(find(session, role, Some(name))?["id"].take())
+}
+
+fn input(session: &ToolSession, steps: Value) -> Result<Value, ToolError> {
+    let answer = session.call("ui_input", json!({ "steps": steps })).wait()?;
+    Ok(answer.structured)
+}
+
+fn refusal(result: Result<Value, ToolError>) -> Checked<(usize, InputRefusal)> {
+    match result {
+        Err(ToolError::InputRefused { completed, refusal }) => Ok((completed, refusal)),
+        other => Err(format!("not refused: {other:?}").into()),
+    }
+}
+
+#[test]
+fn a_slider_is_dragged_and_looks_different() -> Checked {
+    let mut f = Fixture::new()?;
+    f.with_tool(|session| {
+        let slider = id(session, "Slider", "Level")?;
+        let image = |session: &ToolSession| {
+            let capture = session.call("ui_capture", json!({ "id": slider })).wait();
+            capture.map(|capture| capture.images)
+        };
+        let before = image(session)?;
+        let drag = json!([{ "do": "drag", "id": slider, "to": [0.9, 0.5] }]);
+        let answer = input(session, drag)?;
+        assert_eq!(answer["completed_steps"], 1);
+        assert_eq!(answer["steps"][0]["handled"], true);
+        assert_eq!(answer["steps"][0]["target_changed"], true);
+        assert_eq!(answer["steps"][0]["recipient"]["name"], "Level");
+        let value = answer["target"]["value"]["number"].as_f64();
+        assert!(value.is_some_and(|value| value > 0.8), "{answer}");
+        assert_ne!(image(session)?, before);
+        Ok(())
+    })?;
+    assert!(f.level.snapshot().get()?.base > 0.8, "it is committed");
+    f.assert_neutral();
+    Ok(())
+}
+
+#[test]
+fn a_field_is_filled_in_like_a_user_does() -> Checked {
+    let mut f = Fixture::new()?;
+    f.with_tool(|session| {
+        let field = id(session, "TextInput", "Title")?;
+        let text = json!({ "do": "text", "id": field, "text": "new title" });
+        let unfocused = refusal(input(session, json!([text])))?;
+        let expected = InputRefusal::NotFocused {
+            id: field.as_u64().ok_or("no id")?,
+        };
+        assert_eq!(unfocused, (0, expected));
+        let steps = json!([
+            { "do": "click", "id": field },
+            { "do": "key", "key": "Primary+A", "id": field },
+            text,
+            { "do": "key", "key": "Enter", "id": field },
+        ]);
+        let answer = input(session, steps)?;
+        assert_eq!(answer["target"]["value"], "new title");
+        assert_eq!(answer["focused"]["id"], field);
+        Ok(())
+    })?;
+    assert_eq!(f.text.get()?, "new title");
+    f.assert_neutral();
+    Ok(())
+}
+
+/// The part of a `Select` that shows is its child, and its list is drawn in a
+/// surface that takes presses elsewhere.
+#[test]
+fn a_choice_is_made_in_a_composite_control() -> Checked {
+    let mut f = Fixture::new()?;
+    f.with_tool(|session| {
+        let part = find(session, "ComboBox", None)?;
+        let opened = input(session, json!([{ "do": "click", "id": part["parent"] }]))?;
+        assert_eq!(opened["steps"][0]["recipient"]["id"], part["id"]);
+        let save = id(session, "Button", "Save")?;
+        let (_, reason) = refusal(input(session, json!([{ "do": "click", "id": save }])))?;
+        assert_eq!(reason.code(), "would_dismiss");
+
+        let list = find(session, "ListBox", None)?;
+        let missing = json!([{ "do": "click", "id": list["id"], "item_name": "Never" }]);
+        assert_eq!(refusal(input(session, missing))?.1.code(), "no_such_item");
+        let moved = json!([{ "do": "click", "id": list["id"], "item": 0, "item_name": "Fast" }]);
+        assert_eq!(refusal(input(session, moved))?.1.code(), "no_such_item");
+        input(
+            session,
+            json!([{ "do": "click", "id": list["id"], "item_name": "Fast" }]),
+        )?;
+        let part = find(session, "ComboBox", None)?;
+        assert_eq!(part["value"]["label"], "Fast");
+        Ok(())
+    })
+}
+
+#[test]
+fn what_cannot_be_pressed_is_refused() -> Checked {
+    let mut f = Fixture::new()?;
+    f.with_tool(|session| {
+        let click = |id: &Value| input(session, json!([{ "do": "click", "id": id }]));
+        let locked = id(session, "Button", "Locked")?;
+        assert_eq!(refusal(click(&locked))?.1.code(), "disabled");
+        assert_eq!(refusal(click(&json!(999_999)))?.1.code(), "gone");
+        let below = id(session, "Button", "Below")?;
+        assert_eq!(refusal(click(&below))?.1.code(), "not_in_view");
+        let save = id(session, "Button", "Save")?;
+        let outside = json!([{ "do": "click", "id": save, "at": [1.5, 0.5] }]);
+        assert_eq!(refusal(input(session, outside))?.1.code(), "not_in_view");
+        let far = json!([{ "do": "drag", "id": save, "by": [5000, 0] }]);
+        assert_eq!(refusal(input(session, far))?.1.code(), "outside_window");
+
+        // The steps before a refused one are done.
+        let steps = json!([
+            { "do": "click", "id": save },
+            { "do": "click", "id": locked },
+            { "do": "click", "id": save },
+        ]);
+        assert_eq!(refusal(input(session, steps))?.0, 1);
+
+        let steps = json!([{ "do": "reveal", "id": below }, { "do": "click", "id": below }]);
+        let answer = input(session, steps)?;
+        assert_eq!(answer["completed_steps"], 2);
+        assert_eq!(answer["target"]["placement"], "in_view");
+        Ok(())
+    })?;
+    assert_eq!(f.saves.get()?, 1);
+    Ok(())
+}
+
+/// What is left of a control in view can be pressed, and the rest cannot.
+#[test]
+fn a_partly_scrolled_control_is_pressed_where_it_shows() -> Checked {
+    let mut f = Fixture::new()?;
+    f.with_tool(|session| {
+        let area = session.call("ui_inspect", json!({ "key": "scroll" }));
+        let area = area.wait()?.structured["components"][0]["id"].take();
+        let slider = id(session, "Slider", "Level")?;
+        let save = json!({ "role": "Button", "name": "Save", "geometry": true });
+        let save = session.call("ui_inspect", save).wait()?.structured;
+        let save = &save["components"][0];
+        let top = save["bounds"][1].as_f64().ok_or("no bounds")?;
+        let height = save["bounds"][3].as_f64().ok_or("no bounds")?;
+        // Until a quarter of the button is left.
+        let by = json!([0, top + height * 0.75]);
+        let steps = json!([
+            { "do": "scroll", "id": area, "by": by },
+            { "do": "click", "id": save["id"] },
+        ]);
+        let answer = input(session, steps)?;
+        assert_eq!(answer["target"]["placement"], "clipped");
+        // The wheel passes through what is at that place, here a button.
+        let back = json!([{ "do": "scroll", "id": area, "at": [0.05, 0.01], "by": [0, 1] }]);
+        assert_eq!(input(session, back)?["steps"][0]["handled"], true);
+        let hidden = json!([{ "do": "click", "id": save["id"], "at": [0.5, 0.2] }]);
+        assert_eq!(refusal(input(session, hidden))?.1.code(), "not_in_view");
+        let gone = json!([{ "do": "drag", "id": slider, "to": [0.9, 0.5] }]);
+        assert_eq!(refusal(input(session, gone))?.1.code(), "not_in_view");
+        Ok(())
+    })?;
+    assert_eq!(f.saves.get()?, 1);
+    assert_eq!(f.level.snapshot().get()?.base, 0.5);
+    Ok(())
+}
+
+/// Two calls are two clicks however fast they come, and a double click is one.
+#[test]
+fn clicks_are_joined_only_when_asked_to() -> Checked {
+    let mut f = Fixture::new()?;
+    let clicks = f.clicks.clone();
+    let seen = f.ui.signal(Vec::new());
+    let record = seen.clone();
+    let note = f.ui.mailbox(pert_ui::Capacity::new(4)?, move |_, ()| {
+        let latest = clicks.get()?;
+        record.update(|seen| seen.push(latest))
+    })?;
+    let note = note.sender();
+    f.with_tool(move |session| {
+        let target = id(session, "Button", "Clicks")?;
+        for count in [1, 1, 2, 1] {
+            let click = json!([{ "do": "click", "id": target, "count": count }]);
+            input(session, click)?;
+            note.send(()).map_err(|_| "refused")?;
+        }
+        Ok(())
+    })?;
+    f.ui.flush(f.ui.now())?;
+    assert_eq!(seen.get()?, [1, 1, 2, 1]);
+    Ok(())
+}
+
+#[test]
+fn a_dialog_and_a_replacement_are_told_from_the_target() -> Checked {
+    let mut f = Fixture::new()?;
+    let host = f.attach(Duration::from_secs(20))?;
+    let session = open(&host.client())?;
+    let numbers = |f: &mut Fixture, name: &str| {
+        let arguments = json!({ "role": "Button", "name": name });
+        let found = f.answer(session.call("ui_inspect", arguments))??;
+        Checked::Ok(found["components"][0]["id"].clone())
+    };
+    let click = |id: &Value| {
+        let steps = json!([{ "do": "click", "id": id }]);
+        session.call("ui_input", json!({ "steps": steps }))
+    };
+    let old = numbers(&mut f, "Item")?;
+    for generation in [1, 2] {
+        f.generation.set(generation)?;
+        f.ui.flush(f.ui.now())?;
+    }
+    assert_ne!(numbers(&mut f, "Item")?, old);
+    assert_eq!(refusal(f.answer(click(&old))?)?, (0, InputRefusal::Gone));
+
+    let save = numbers(&mut f, "Save")?;
+    f.dialog.open()?;
+    let blocked = refusal(f.answer(click(&save))?)?;
+    assert_eq!(blocked.1.code(), "blocked");
+    assert_eq!(f.saves.get()?, 0);
+    Ok(())
+}
+
+/// An application error reaches the tool and the host, and no button stays
+/// down.
+#[test]
+fn an_error_during_input_is_reported_and_lets_go() -> Checked {
+    let mut f = Fixture::new()?;
+    f.with_tool(|session| {
+        let broken = id(session, "Button", "Broken")?;
+        let save = id(session, "Button", "Save")?;
+        let steps = json!([
+            { "do": "click", "id": save },
+            { "do": "click", "id": broken, "modifiers": "Shift" },
+        ]);
+        match input(session, steps) {
+            Err(
+                error @ ToolError::InputFailed {
+                    completed: 1,
+                    sent: true,
+                    ..
+                },
+            ) => {
+                let json = error.to_mcp_json();
+                assert_eq!(json["structuredContent"]["error"]["completed_steps"], 1);
+            }
+            other => return Err(format!("{other:?}").into()),
+        }
+        // Input goes on.
+        input(session, json!([{ "do": "click", "id": save }]))?;
+        Ok(())
+    })?;
+    assert_eq!(f.saves.get()?, 2);
+    f.assert_neutral();
+    Ok(())
+}
+
+/// Whatever ends a call before the interface takes it, the click never comes.
+#[test]
+fn a_step_that_was_given_up_never_runs() -> Checked {
+    let mut f = Fixture::new()?;
+    let host = f.attach(Duration::from_millis(100))?;
+    let client = host.client();
+    let session = open(&client)?;
+    let save = f.answer(session.call("ui_inspect", json!({ "key": "save" })))??;
+    let save = save["components"][0]["id"].clone();
+    let steps = json!({ "steps": [{ "do": "click", "id": save }] });
+    let click = |session: &ToolSession| session.call("ui_input", steps.clone());
+
+    // The interface is busy, and what waits for it adds up to its queue.
+    for _ in 0..ToolHost::MAX_CALLS + 2 {
+        let expired = click(&session).wait().map(|output| output.structured);
+        assert_eq!(refusal(expired)?, (0, InputRefusal::Expired));
+    }
+    f.ui.flush(f.ui.now())?;
+    assert_eq!(f.saves.get()?, 0);
+
+    // The client cancels its call, or leaves.
+    let pause = Duration::from_millis(10);
+    let cancelled = click(&session);
+    std::thread::sleep(pause);
+    let refused = click(&session).wait();
+    assert_eq!(refused, Err(ToolError::InputInUse));
+    cancelled.cancel();
+    assert_eq!(cancelled.wait(), Err(ToolError::Cancelled));
+    f.ui.flush(f.ui.now())?;
+    std::thread::sleep(pause);
+    let lost = click(&session);
+    std::thread::sleep(pause);
+    drop(session);
+    f.ui.flush(f.ui.now())?;
+    assert_eq!(lost.wait(), Err(ToolError::Closed));
+    assert_eq!(f.saves.get()?, 0);
+
+    // The next one works.
+    let session = open(&client)?;
+    let clicked = loop {
+        match f.answer(click(&session))? {
+            // The thread of the lost call may still be on its way out.
+            Err(ToolError::InputInUse) => std::thread::yield_now(),
+            other => break other?,
+        }
+    };
+    assert_eq!(clicked["steps"][0]["handled"], true);
+    assert_eq!(f.saves.get()?, 1);
+    f.assert_neutral();
+    Ok(())
+}
+
+/// A step that was running when the time was up may have had its effect.
+#[test]
+fn a_step_that_takes_too_long_has_an_unknown_outcome() -> Checked {
+    let mut f = Fixture::new()?;
+    let host = f.attach(Duration::from_millis(100))?;
+    let session = open(&host.client())?;
+    let slow = f.answer(session.call("ui_inspect", json!({ "key": "slow" })))??;
+    let steps = json!([{ "do": "click", "id": slow["components"][0]["id"] }]);
+    let answer = f.answer(session.call("ui_input", json!({ "steps": steps })))?;
+    assert_eq!(answer, Err(ToolError::OutcomeUnknown { completed: 0 }));
+    f.assert_neutral();
+    Ok(())
+}
+
+#[test]
+fn input_needs_its_grant_and_a_free_keyboard() -> Checked {
+    let mut f = Fixture::new()?;
+    let host = f.attach(Duration::from_secs(20))?;
+    let reader = host.client().open_session(ToolGrants::new())?;
+    assert!(reader.tools().iter().all(|tool| tool.read_only));
+    let refused = reader.call("ui_input", json!({ "steps": [] })).wait();
+    assert_eq!(refused, Err(ToolError::UnknownTool));
+
+    let session = open(&host.client())?;
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    f.ui.native_modifiers(shift)?;
+    let steps = json!({ "steps": [{ "do": "key", "key": "A" }] });
+    let held = refusal(f.answer(session.call("ui_input", steps.clone()))?)?;
+    assert_eq!(held, (0, InputRefusal::InputHeld));
+    f.ui.native_modifiers(Modifiers::default())?;
+    let answer = f.answer(session.call("ui_input", steps))??;
+    assert_eq!(answer["steps"][0]["handled"], false);
+    Ok(())
+}
+
+/// A shortcut reaches its command without a target.
+#[test]
+fn a_shortcut_runs_its_command() -> Checked {
+    let mut f = Fixture::new()?;
+    let saves = f.saves.clone();
+    f.ui.register_command(
+        "Save",
+        CommandScope::Application,
+        vec![KeyChord::primary('s')],
+        move |_, _| saves.update(|saves| *saves += 10),
+    )?;
+    f.with_tool(|session| {
+        let answer = input(
+            session,
+            json!([{ "do": "key", "key": "Primary+S", "count": 2 }]),
+        )?;
+        assert_eq!(answer["steps"][0]["handled"], true);
+        assert!(answer.get("target").is_none());
+        Ok(())
+    })?;
+    assert_eq!(f.saves.get()?, 20);
+    f.assert_neutral();
+    Ok(())
+}

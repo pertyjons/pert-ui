@@ -4,15 +4,21 @@ mod arguments;
 mod capture;
 mod check;
 mod info;
+mod input;
 mod inspect;
 mod values;
 
-use crate::{ToolDescription, ToolError, ToolGrants, ToolOutput, session::SessionShared};
+use crate::{
+    ToolDescription, ToolError, ToolGrants, ToolOutput, call::Slot, session::SessionShared,
+};
 use arguments::Arguments;
 pub(crate) use inspect::Observation;
 use pert_ui::inspection::{InspectionReply, Pending};
 use serde_json::{Map, Value};
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// When a call gives up.
 #[derive(Clone, Copy, Debug)]
@@ -29,10 +35,13 @@ impl Deadline {
         }
     }
 
+    fn left(self) -> Duration {
+        self.timeout.saturating_sub(self.started.elapsed())
+    }
+
     /// Waits for a reply for as long as the call has left.
     fn reply<T>(self, pending: &Pending<T>) -> Result<InspectionReply<T>, ToolError> {
-        let left = self.timeout.saturating_sub(self.started.elapsed());
-        Ok(pending.wait_timeout(left)?)
+        Ok(pending.wait_timeout(self.left())?)
     }
 }
 
@@ -43,9 +52,16 @@ pub(crate) enum Tool {
     Inspect,
     Capture,
     Check,
+    Input,
 }
 
-const TOOLS: [Tool; 4] = [Tool::Info, Tool::Inspect, Tool::Capture, Tool::Check];
+const TOOLS: [Tool; 5] = [
+    Tool::Info,
+    Tool::Inspect,
+    Tool::Capture,
+    Tool::Check,
+    Tool::Input,
+];
 
 /// The tools that a session with `grants` may use.
 pub(crate) fn granted(grants: ToolGrants) -> impl Iterator<Item = Tool> {
@@ -61,6 +77,7 @@ impl Tool {
             Self::Inspect => "ui_inspect",
             Self::Capture => "ui_capture",
             Self::Check => "ui_check",
+            Self::Input => "ui_input",
         }
     }
 
@@ -68,6 +85,7 @@ impl Tool {
         match self {
             Self::Info | Self::Inspect | Self::Check => ToolGrants::new(),
             Self::Capture => ToolGrants::new().images(true),
+            Self::Input => ToolGrants::new().input(true),
         }
     }
 
@@ -77,21 +95,24 @@ impl Tool {
             Self::Inspect => (inspect::DESCRIPTION, inspect::schema()),
             Self::Capture => (capture::DESCRIPTION, capture::schema()),
             Self::Check => (check::DESCRIPTION, check::schema()),
+            Self::Input => (input::DESCRIPTION, input::schema()),
         };
         ToolDescription {
             name: self.name(),
             description,
             input_schema,
-            read_only: true,
+            read_only: self != Self::Input,
         }
     }
 
-    /// Runs the tool on a thread that may wait for the interface.
+    /// Runs the tool on a thread that may wait for the interface. `call` tells
+    /// when nobody waits for the answer.
     pub(crate) fn run(
         self,
         session: &SessionShared,
         arguments: Value,
         deadline: Deadline,
+        call: &Arc<Slot>,
     ) -> Result<ToolOutput, ToolError> {
         let arguments = Arguments::new(arguments)?;
         match self {
@@ -99,6 +120,7 @@ impl Tool {
             Self::Inspect => inspect::run(session, arguments, deadline),
             Self::Capture => capture::run(session, arguments, deadline),
             Self::Check => check::run(session, arguments, deadline),
+            Self::Input => input::run(session, arguments, deadline, call),
         }
     }
 }

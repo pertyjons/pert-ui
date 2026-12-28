@@ -1,14 +1,21 @@
 //! The application's side: what it offers and to whom.
 
-use crate::{ToolError, ToolSession, session::SessionShared};
+use crate::{
+    ToolError, ToolSession,
+    input::{Command, Operator},
+    session::SessionShared,
+};
 use pert_ui::{
-    Capacity, Mailbox, Runtime, RuntimeError, UiSender,
+    Capacity, Mailbox, Runtime, RuntimeError, UiSender, WidgetId,
     inspection::{InspectValue, InspectionClient, InspectionService},
 };
 use std::{
     collections::BTreeMap,
     fmt,
-    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, atomic::AtomicUsize},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError, Weak,
+        atomic::{AtomicBool, AtomicUsize},
+    },
     time::Duration,
 };
 
@@ -35,7 +42,8 @@ impl HostKind {
 ///
 /// Every session may read the interface: names, values, geometry and
 /// validation. Text that a control conceals is never part of that. Images are
-/// granted on their own, since an image shows whatever the window shows.
+/// granted on their own, since an image shows whatever the window shows. So is
+/// input, which can do whatever a user can.
 ///
 /// ```
 /// use pert_ui_mcp::ToolGrants;
@@ -47,18 +55,35 @@ impl HostKind {
 #[must_use]
 pub struct ToolGrants {
     images: bool,
+    input: bool,
 }
 
 impl ToolGrants {
     /// Reading the interface, without images.
     pub const fn new() -> Self {
-        Self { images: false }
+        Self {
+            images: false,
+            input: false,
+        }
     }
 
     /// Whether the session may capture images of the interface. Off by default.
     pub const fn images(mut self, allowed: bool) -> Self {
         self.images = allowed;
         self
+    }
+
+    /// Whether the session may click, drag and type. Off by default. The
+    /// application cannot tell this input from its user's.
+    pub const fn input(mut self, allowed: bool) -> Self {
+        self.input = allowed;
+        self
+    }
+
+    /// Whether input is granted.
+    #[must_use]
+    pub const fn allows_input(self) -> bool {
+        self.input
     }
 
     /// Whether images are granted.
@@ -70,7 +95,7 @@ impl ToolGrants {
     /// Whether everything in `other` is granted here too.
     #[must_use]
     pub const fn includes(self, other: Self) -> bool {
-        self.images || !other.images
+        (self.images || !other.images) && (self.input || !other.input)
     }
 }
 
@@ -132,6 +157,10 @@ pub(crate) struct HostShared {
     pub(crate) primary_window: u64,
     /// Calls whose thread has not finished.
     pub(crate) active: AtomicUsize,
+    /// Takes the steps of `ui_input` to the UI thread.
+    pub(crate) input: UiSender<Command>,
+    /// Whether a call is sending input.
+    pub(crate) input_in_use: AtomicBool,
     grants: ToolGrants,
     close: UiSender<CloseRequest>,
     sessions: Mutex<Sessions>,
@@ -177,8 +206,8 @@ struct CloseRequest;
 /// #     )?)
 /// # }
 /// let mut ui = Runtime::with_fonts(fonts()?);
-/// ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
-/// let host = ToolHost::attach(&ui, ToolOptions::new("Mixer", HostKind::Headless))?;
+/// let root = ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
+/// let host = ToolHost::attach(&ui, &root, ToolOptions::new("Mixer", HostKind::Headless))?;
 ///
 /// // A transport takes the client to its own thread and calls tools there.
 /// let client = host.client();
@@ -201,6 +230,7 @@ pub struct ToolHost {
     shared: Arc<HostShared>,
     service: InspectionService,
     _close: Mailbox<CloseRequest>,
+    _input: Mailbox<Command>,
 }
 
 impl ToolHost {
@@ -209,10 +239,19 @@ impl ToolHost {
 
     /// Offers `ui` to tools. Attach it once, after the interface is mounted.
     ///
+    /// `root` is what [`Runtime::mount_tree`] returned. Tools can look at and
+    /// operate everything in the runtime, but reveal only what is below `root`.
+    ///
     /// # Errors
-    /// The errors of [`Runtime::inspection_service`], such as `Closed` after
-    /// shutdown.
-    pub fn attach(ui: &Runtime, options: ToolOptions) -> Result<Self, RuntimeError> {
+    /// [`RuntimeError::ForeignRuntime`] or [`RuntimeError::Unmounted`] for a
+    /// `root` that is not mounted in `ui`, and the errors of
+    /// [`Runtime::inspection_service`], such as `Closed` after shutdown.
+    pub fn attach(
+        ui: &Runtime,
+        root: &WidgetId,
+        options: ToolOptions,
+    ) -> Result<Self, RuntimeError> {
+        ui.inspection_id(root)?;
         // One call has at most one request waiting. A call that gave up leaves
         // its request behind until the next flush, so there is room for more.
         let service = ui.inspection_service(Capacity::new(Self::MAX_CALLS * 4)?)?;
@@ -221,6 +260,12 @@ impl ToolHost {
             let _receipt = ui.request_close(&ui.primary_window())?;
             Ok(())
         })?;
+        // One call sends input at a time, one step at a time. The rest is for
+        // steps that were given up and wait to be dropped.
+        let mut operator = Operator::new(root.clone());
+        let input = ui.mailbox(Capacity::new(Self::MAX_CALLS)?, move |ui, command| {
+            operator.run(ui, command)
+        })?;
         let shared = Arc::new(HostShared {
             inspection: service.client(),
             name: options.name,
@@ -228,6 +273,8 @@ impl ToolHost {
             timeout: options.timeout,
             primary_window: ui.primary_window().id(),
             active: AtomicUsize::new(0),
+            input: input.sender(),
+            input_in_use: AtomicBool::new(false),
             grants: options.grants,
             close: close.sender(),
             sessions: Mutex::new(Sessions {
@@ -239,6 +286,7 @@ impl ToolHost {
             shared,
             service,
             _close: close,
+            _input: input,
         })
     }
 

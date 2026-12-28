@@ -229,7 +229,10 @@ imitated, and mobile browsers did not run.
 On 2026-12-28, a scripted MCP client started the release build of
 `pert-ui-gallery --mcp` on Fedora 45, Wayland, once with GPU and once with
 `--cpu` presentation. Requests woke the idle window, captures were returned, and
-the gallery closed when the client left. Injected input was not part of it.
+the gallery closed when the client left. The client also dragged a slider and
+hovered over a button with `ui_input`, and with GPU presentation filled in and
+cleared a search field. That input goes through the runtime and not through the
+window system.
 
 On 2026-12-21, the injected native drag check passed on Fedora 45 Workstation,
 GNOME/Wayland, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770,

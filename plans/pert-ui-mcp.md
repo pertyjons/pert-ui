@@ -2,8 +2,8 @@
 
 Status: Active
 
-Steps [0](#results-of-step-0) and [1A](#results-of-step-1a) are done on
-2026-12-28. Step 1B is next.
+Steps [0](#results-of-step-0), [1A](#results-of-step-1a) and
+[1B](#results-of-step-1b) are done on 2026-12-28. Step 2 is next.
 
 An AI client should be able to start a test application, find a control by
 name, drag it, read the resulting value and inspect the rendered pixels.
@@ -199,8 +199,7 @@ client would. Both pass in debug and release on Linux.
   over three seconds. Closing standard input ended it.
 
 Not done here: other platforms, a hidden or minimized window, and closing the
-window by hand while a client is connected. Step 1B needs an application root
-for its targets, which `ToolHost::attach` does not take yet.
+window by hand while a client is connected.
 
 ## 1B. Input with cancellation and observable results
 
@@ -239,6 +238,32 @@ appearance over stdio. Test partial clipping, a disabled control, a composite
 child, a covering dialog and same-key replacement. Stall the UI, fill the
 queue, expire a command, disconnect and resume. Verify no late click and no
 stuck input.
+
+### Results of step 1B
+
+`ui_input` takes up to 20 steps: click, hover, drag, scroll, key, text and
+reveal. `ToolGrants::input` grants it. [`tests/input.rs`](../crates/mcp/tests/input.rs)
+covers the exit check, and the gallery's test drags a slider over stdio.
+
+- **One step, one turn.** A step runs whole in one mailbox callback and holds no
+  key or button afterwards, also after an error. So nothing can be left held when
+  a call expires, is cancelled or loses its client.
+- **One call at a time.** Input from several sessions does not mix; the others
+  get `input_in_use`. A cancelled call keeps its turn until the interface has
+  dropped its step, at most until its deadline.
+- **Target.** The middle of what is in view is used without `at`. A press is
+  refused when a control inside the target would take it, unless `at` or a row
+  chooses that place. Hovering, scrolling and dropping pass through such controls.
+- **Clicks.** Two calls never add up to a double click: a press that a
+  `ClickCounter` could join to the previous one waits. `count` makes a double or
+  triple click. A component with a longer interval of its own can still join them.
+- **Errors.** Refusals stay with the tool. A runtime error goes to the tool and to
+  the host, as with a person's input.
+- **Root.** `ToolHost::attach` takes the mounted root, which reveal needs to turn
+  a number into a `WidgetId`.
+
+There is no revision precondition: no application supplies one yet. Pinch,
+input methods and gestures that stay held between calls are left out.
 
 ## 2. Native interaction and waits
 

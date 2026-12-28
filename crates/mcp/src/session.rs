@@ -189,7 +189,7 @@ impl ToolSession {
             .name("pert-ui-mcp-call".into())
             .spawn(move || {
                 let outcome: Result<ToolOutput, ToolError> =
-                    tool.run(&session, arguments, deadline);
+                    tool.run(&session, arguments, deadline, &unanswered.0);
                 // Before the caller hears of the outcome, so that it can start
                 // another call at once.
                 drop(active);

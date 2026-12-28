@@ -1,10 +1,10 @@
 # pert-ui-mcp
 
 An optional adapter that lets an AI client or another tool look at a running
-pert-ui application: find components by role or name, read their values, capture
-images and read the interface's own validation. It speaks the Model Context
-Protocol (MCP) on standard input and output. It cannot operate the interface
-yet, is not published, and its API can still change. The
+pert-ui application and operate it: find components by role or name, read their
+values, capture images, read the interface's own validation, click, drag and
+type. It speaks the Model Context Protocol (MCP) on standard input and output. It
+is not published, and its API can still change. The
 [plan](../../plans/pert-ui-mcp.md) describes what comes next.
 
 ## Try it with the gallery
@@ -24,12 +24,19 @@ Then tell the MCP client to start one of these commands:
 
 The gallery closes when its client leaves.
 
-| Tool | What it reports |
+| Tool | What it does |
 |---|---|
-| `ui_info` | The application, its windows, the state it exposes, and what the session may do. |
-| `ui_inspect` | Components that match a role, name, key, path, window or parent, with value and state, page by page. |
-| `ui_capture` | A PNG image of a component, a region or a window. Only when the application grants images. |
-| `ui_check` | What validation has found. A release build has none, and says so. |
+| `ui_info` | Reports the application, its windows, the state it exposes, and what the session may do. |
+| `ui_inspect` | Lists components that match a role, name, key, path, window or parent, with value and state, page by page. |
+| `ui_capture` | Returns a PNG image of a component, a region or a window. Only when the application grants images. |
+| `ui_check` | Reports what validation has found. A release build has none, and says so. |
+| `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text and reveals what is out of view, in up to 20 steps. Only when the application grants input. |
+
+Each step of `ui_input` names its component by the id that `ui_inspect` gave. It
+is refused, and nothing is sent, when the component is gone, disabled, out of
+view, covered or blocked by a dialog. The answer describes the component
+afterwards. Input can do whatever a user can, including deleting things, and the
+application cannot tell the two apart, so grant it only to clients you trust.
 
 ## In your application
 

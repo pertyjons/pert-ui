@@ -55,7 +55,7 @@ pub(super) fn run(
 ) -> Result<ToolOutput, ToolError> {
     let id = arguments.number("id")?;
     let path = arguments.path("path")?;
-    let region = arguments.region("region")?;
+    let region = arguments.numbers("region", "[x, y, width, height] in logical pixels")?;
     let window = arguments.number("window")?;
     let overlay = arguments.flag("overlay")?;
     arguments.finish()?;

@@ -9,11 +9,12 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, duplex,
 type Checked = Result<(), Box<dyn std::error::Error>>;
 
 fn host() -> Result<(Runtime, ToolHost), RuntimeError> {
-    let ui = Runtime::with_fonts(FontSource::fixed(
+    let mut ui = Runtime::with_fonts(FontSource::fixed(
         FontData::from_static(pert_ui_noto::SANS),
         FontData::from_static(pert_ui_noto::SANS_MONO),
     )?);
-    let host = ToolHost::attach(&ui, ToolOptions::new("Test", HostKind::Headless))?;
+    let root = ui.mount_tree(Element::new("title", Label::new("Test")))?;
+    let host = ToolHost::attach(&ui, &root, ToolOptions::new("Test", HostKind::Headless))?;
     Ok((ui, host))
 }
 

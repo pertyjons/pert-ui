@@ -33,6 +33,11 @@ impl Slot {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether nobody waits for an outcome any more.
+    pub(crate) fn is_settled(&self) -> bool {
+        self.lock().settled
+    }
+
     /// Settles a call that still waits, and wakes whoever waits for it.
     pub(crate) fn settle(&self, outcome: Outcome) {
         let mut state = self.lock();
@@ -91,7 +96,8 @@ impl ToolCall {
     }
 
     /// Settles a call that still waits with [`ToolError::Cancelled`]. A result
-    /// that has arrived is kept.
+    /// that has arrived is kept. Input that has not started never will, but a
+    /// step that the interface is carrying out is completed.
     pub fn cancel(&self) {
         self.slot.settle(Err(ToolError::Cancelled));
     }

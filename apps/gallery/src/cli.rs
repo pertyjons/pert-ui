@@ -413,7 +413,11 @@ fn native_gallery(
     software: bool,
     page: Option<String>,
     fonts: FontChoice,
-    attached: impl FnOnce(&mut pert_ui::Runtime) -> Result<(), pert_ui::ApplicationError> + 'static,
+    attached: impl FnOnce(
+        &mut pert_ui::Runtime,
+        &pert_ui::WidgetId,
+    ) -> Result<(), pert_ui::ApplicationError>
+    + 'static,
 ) -> Result<(), Box<dyn Error>> {
     let gallery = gallery::Gallery::new()?;
     let producer = gallery.producer();
@@ -443,7 +447,7 @@ fn native_gallery(
                 );
             }
         }
-        attached(ui)?;
+        attached(ui, &root)?;
         Ok(())
     })
     .fonts(font_source)
@@ -462,9 +466,11 @@ fn native_gallery(
 
 fn run(mode: Mode) -> Result<(), Box<dyn Error>> {
     match mode {
-        Mode::Gallery(fonts) => native_gallery(false, None, fonts, |_| Ok(())),
-        Mode::Page(key, software, fonts) => native_gallery(software, Some(key), fonts, |_| Ok(())),
-        Mode::SoftwareGallery(fonts) => native_gallery(true, None, fonts, |_| Ok(())),
+        Mode::Gallery(fonts) => native_gallery(false, None, fonts, |_, _| Ok(())),
+        Mode::Page(key, software, fonts) => {
+            native_gallery(software, Some(key), fonts, |_, _| Ok(()))
+        }
+        Mode::SoftwareGallery(fonts) => native_gallery(true, None, fonts, |_, _| Ok(())),
         #[cfg(feature = "mcp")]
         Mode::Mcp {
             page,

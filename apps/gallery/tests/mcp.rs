@@ -142,7 +142,15 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
         .iter()
         .map(|tool| tool["name"].clone())
         .collect();
-    assert_eq!(names, ["ui_info", "ui_inspect", "ui_capture", "ui_check"]);
+    let expected = [
+        "ui_info",
+        "ui_inspect",
+        "ui_capture",
+        "ui_check",
+        "ui_input",
+    ];
+    assert_eq!(names, expected);
+    assert_eq!(tools[4]["annotations"]["readOnlyHint"], false);
 
     let info = client.call("ui_info", json!({}))?["structuredContent"].take();
     assert_eq!(info["host"], "headless");
@@ -180,9 +188,50 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
     let gone = client.request("tools/call", gone)?["result"].take();
     assert_eq!(gone["isError"], true);
     assert_eq!(gone["structuredContent"]["error"]["code"], "capture_failed");
-    let unknown = json!({ "name": "ui_input", "arguments": {} });
+    let unknown = json!({ "name": "ui_wait", "arguments": {} });
     assert!(client.request("tools/call", unknown)?["error"].is_object());
 
+    assert!(client.leave()?.success());
+    Ok(())
+}
+
+/// Finds a slider, drags it, and sees the new value and the new look.
+#[test]
+fn a_client_drags_a_slider() -> Checked {
+    let mut client = Client::start(&["--page", "families"])?;
+    client.initialize()?;
+    let sliders = client.call("ui_inspect", json!({ "role": "Slider" }))?;
+    let slider = sliders["structuredContent"]["components"]
+        .as_array()
+        .and_then(|sliders| {
+            let ready =
+                |slider: &&Value| slider["placement"] == "in_view" && slider["disabled"] != true;
+            sliders.iter().find(ready)
+        })
+        .ok_or("no slider is in view")?;
+    let id = &slider["id"];
+    let before = client.call("ui_capture", json!({ "id": id }))?;
+    let mut values = Vec::new();
+    for to in [0.05, 0.95] {
+        let drag = json!({ "steps": [{ "do": "drag", "id": id, "to": [to, 0.5] }] });
+        let answer = client.call("ui_input", drag)?["structuredContent"].take();
+        assert_eq!(answer["steps"][0]["handled"], true, "{answer}");
+        let value = answer["target"]["value"]["number"].as_f64();
+        values.push(value.ok_or("no number")?);
+    }
+    assert!(values[0] < values[1], "{values:?}");
+    let again = client.call("ui_inspect", json!({ "id": id }))?;
+    let value = &again["structuredContent"]["components"][0]["value"]["number"];
+    assert_eq!(value.as_f64(), values.last().copied());
+    let after = client.call("ui_capture", json!({ "id": id }))?;
+    assert_ne!(after["content"][1]["data"], before["content"][1]["data"]);
+
+    let gone = json!({ "steps": [{ "do": "click", "id": 999_999 }] });
+    let gone = json!({ "name": "ui_input", "arguments": gone });
+    let gone = client.request("tools/call", gone)?["result"].take();
+    let error = &gone["structuredContent"]["error"];
+    assert_eq!(error["code"], "gone");
+    assert_eq!(error["completed_steps"], 0);
     assert!(client.leave()?.success());
     Ok(())
 }

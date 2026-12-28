@@ -53,7 +53,11 @@ pub(super) fn run(
     answer.insert("tools".into(), tools.into());
     answer.insert(
         "grants".into(),
-        json!({ "inspect": true, "images": session.grants.allows_images() }),
+        json!({
+            "inspect": true,
+            "images": session.grants.allows_images(),
+            "input": session.grants.allows_input(),
+        }),
     );
     answer.insert("windows".into(), windows.into());
     let state = reply.value.application.unwrap_or_default();
