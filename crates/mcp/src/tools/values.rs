@@ -8,8 +8,10 @@ use serde_json::{Map, Value, json};
 const TEXT: usize = 1000;
 /// The most entries of one list or object, and rows of one component.
 const ENTRIES: usize = 100;
-/// The most levels of nested properties.
-const LEVELS: usize = 4;
+/// The most levels of nested properties. A plot's coordinates are on the fifth.
+const LEVELS: usize = 8;
+/// The most values in all properties of one component: a plot of a dozen series.
+const VALUES: usize = 4000;
 
 /// A text, which ends in an ellipsis when it is cut.
 pub(super) fn text(text: &str) -> Value {
@@ -116,25 +118,31 @@ pub(super) fn items(record: &mut Map<String, Value>, items: &[SemanticItem]) {
     }
 }
 
-/// Values that a component or the application exposes under names.
+/// Values that a component or the application exposes under names. Whatever is
+/// beyond [`VALUES`] or [`LEVELS`] becomes an ellipsis.
 pub(super) fn properties<'a>(
     values: impl IntoIterator<Item = (&'a String, &'a InspectValue)>,
 ) -> Value {
-    object(values, LEVELS)
+    object(values, LEVELS, &mut { VALUES })
 }
 
 fn object<'a>(
     values: impl IntoIterator<Item = (&'a String, &'a InspectValue)>,
     levels: usize,
+    left: &mut usize,
 ) -> Value {
     let values = values.into_iter().take(ENTRIES);
     let fields: Map<_, _> = values
-        .map(|(name, value)| (name.clone(), property(value, levels)))
+        .map(|(name, value)| (name.clone(), property(value, levels, left)))
         .collect();
     fields.into()
 }
 
-fn property(value: &InspectValue, levels: usize) -> Value {
+fn property(value: &InspectValue, levels: usize, left: &mut usize) -> Value {
+    if *left == 0 {
+        return "…".into();
+    }
+    *left -= 1;
     match value {
         InspectValue::Bool(value) => (*value).into(),
         InspectValue::Number(value) => number(*value),
@@ -142,10 +150,10 @@ fn property(value: &InspectValue, levels: usize) -> Value {
         InspectValue::List(_) | InspectValue::Object(_) if levels == 0 => "…".into(),
         InspectValue::List(values) => {
             let values = values.iter().take(ENTRIES);
-            let values = values.map(|value| property(value, levels - 1));
+            let values = values.map(|value| property(value, levels - 1, left));
             values.collect::<Vec<_>>().into()
         }
-        InspectValue::Object(values) => object(values, levels - 1),
+        InspectValue::Object(values) => object(values, levels - 1, left),
     }
 }
 
