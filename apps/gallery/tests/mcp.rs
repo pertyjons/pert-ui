@@ -187,6 +187,26 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
     Ok(())
 }
 
+/// A plot reports the points it draws, with a gap as a gap.
+#[test]
+fn the_points_of_a_plot_can_be_read() -> Checked {
+    let mut client = Client::start(&["--page", "meters"])?;
+    client.initialize()?;
+    let mut samples = |name: &str| -> Checked<Value> {
+        let plot = client.call("ui_inspect", json!({ "name": name, "properties": true }))?;
+        let plot = &plot["structuredContent"]["components"][0]["properties"];
+        Ok(plot["series"][0]["samples"].clone())
+    };
+    let north = samples("North temperature")?;
+    assert_eq!(north[0].as_array().map(Vec::len), Some(17));
+    assert_eq!(north[0][12], json!([6.0, 7.0]));
+    let south = samples("South temperature")?;
+    let runs = [&south[0][6], &south[1][0]];
+    assert_eq!(runs, [&json!([3.0, 7.0]), &json!([5.0, 2.0])]);
+    assert!(client.leave()?.success());
+    Ok(())
+}
+
 /// Live data keeps the interface busy without starving a client, and ends with
 /// it.
 #[test]

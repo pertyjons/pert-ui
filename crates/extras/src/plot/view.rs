@@ -86,6 +86,9 @@ impl Axes {
 /// is not shown to the data. A plot smaller than its gutters draws nothing.
 ///
 /// # Inspection
+/// Name the plot with [`Element::with_label`](pert_ui::Element::with_label),
+/// which is not drawn; without it inspection reports no name.
+///
 /// The property `series` lists every series in drawing order, hidden ones too.
 /// Each entry has these keys:
 ///
@@ -114,7 +117,7 @@ impl Axes {
 ///     .label("Voltage").annotate(label)?;
 /// let chart = Plot::new(PlotAxis::linear(0., 4.)?, PlotAxis::linear(0., 10.)?, [line])?;
 /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
-/// let _root = ui.mount_tree(chart.key("voltage"))?;
+/// let _root = ui.mount_tree(chart.key("voltage").with_label("Voltage over time"))?;
 /// # Ok::<(),Box<dyn std::error::Error>>(())
 /// ```
 #[must_use]
@@ -575,11 +578,7 @@ impl Component for Plot {
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
         d.validation.interactive = self.enabled;
-        d.semantics = Some(
-            Semantics::new(SemanticRole::Group)
-                .name("Interactive plot")
-                .disabled(!self.enabled),
-        );
+        d.semantics = Some(Semantics::new(SemanticRole::Group).disabled(!self.enabled));
         for (name, axis) in [
             ("x", self.horizontal),
             ("y", self.vertical),

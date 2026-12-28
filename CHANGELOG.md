@@ -15,6 +15,8 @@ No public item of the published packages is added, removed or renamed.
   Applications can serve the same tools over a transport of their own.
 - The gallery has an `mcp` feature: `pert-ui-gallery --mcp` opens a window and
   `pert-ui-gallery-mcp` runs without one.
+- Inspection names a `Plot` by its element's label, as other controls. It was
+  always "Interactive plot"; a plot without a label now has no name.
 
 ## 0.3.224 (2026-12-28): Fixes to controls, lists and palettes
 

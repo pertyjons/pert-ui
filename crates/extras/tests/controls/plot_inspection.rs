@@ -46,6 +46,33 @@ fn first(entry: &Entry) -> f64 {
     }
 }
 
+/// The element's label names a plot, so that several can be told apart.
+#[test]
+fn a_plot_is_named_by_its_label_alone() -> Result {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(500., 600., 1.)?)?;
+    let plot = || -> Result<Plot> {
+        let series = [line(&PlotSeriesId::new(), 5.)?];
+        Ok(Plot::new(axis(), axis(), series)?)
+    };
+    ui.mount_tree(
+        Column::new([
+            plot()?.key("labeled").with_label("North temperature"),
+            plot()?.key("unlabeled"),
+        ])
+        .key("plots"),
+    )?;
+    let tree = ui.inspect();
+    let name = |key: &str| {
+        let plot = tree.components.iter().find(|c| c.key == key);
+        plot.and_then(|c| c.details.semantics.as_ref())
+            .map(|semantics| semantics.name.as_deref())
+    };
+    assert_eq!(name("labeled"), Some(Some("North temperature")));
+    assert_eq!(name("unlabeled"), Some(None));
+    Ok(())
+}
+
 #[test]
 fn a_waveform_is_reported_behind_many_reference_lines_and_outside_the_window() -> Result {
     let mut ui = crate::noto_runtime();
