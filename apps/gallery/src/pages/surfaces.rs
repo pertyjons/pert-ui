@@ -329,8 +329,10 @@ pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> 
     }
     let accept = dialog.clone();
     let cancel = dialog.clone();
-    let banner_close = banner.clone();
-    let banner_show = banner.clone();
+    let banner_action = |caption: &str, visible: bool| {
+        let target = banner.clone();
+        Button::new(caption, move |_| target.set(visible))
+    };
     let toast_queue = queue.clone();
     let action_queue = queue.clone();
     let toast_status = status.clone();
@@ -535,21 +537,13 @@ pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> 
             "notifications",
             "Persistent banner and timed notifications",
             [
-                Element::new(
-                    "banner",
-                    Banner::new(
-                        "This banner stays until dismissed.",
-                        [Element::new(
-                            "dismiss-banner",
-                            Button::new("Dismiss", move |_| banner_close.set(false)),
-                        )],
-                    )
-                    .visible_signal(banner.read_only()),
-                ),
-                Element::new(
-                    "show-banner",
-                    Button::new("Restore banner", move |_| banner_show.set(true)),
-                ),
+                Banner::new(
+                    "This banner stays until dismissed.",
+                    [banner_action("Dismiss", false).key("dismiss-banner")],
+                )
+                .visible_signal(banner.read_only())
+                .key("banner"),
+                banner_action("Restore banner", true).key("show-banner"),
                 Element::new(
                     "post-toast",
                     Button::new("Show notification", move |_| {
