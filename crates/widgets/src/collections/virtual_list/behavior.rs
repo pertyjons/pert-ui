@@ -578,6 +578,9 @@ impl Component for VirtualList {
             // Hidden rows stay mounted but are absent from the layout context.
             self.observe_layout(self.mounted.len());
         }
+        if self.axis().is_estimated() {
+            self.note_search();
+        }
         let wanted = self.wanted();
         if wanted != self.range {
             // Newly mounted lines before the target can shift its position
