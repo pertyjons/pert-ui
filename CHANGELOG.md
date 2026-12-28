@@ -6,6 +6,13 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## Unreleased
+
+- `Row`, `Column` and `Wrap` gain `child` and `extend_children` for appending
+  children in order before keying the container.
+- `ParameterSnapshot::preview_or_base` borrows the editor value independently
+  of any effective overlay.
+
 ## 0.3.224 (2026-12-28): Fixes to controls, lists and palettes
 
 No public item is added, removed or renamed.

@@ -711,7 +711,7 @@ impl<V: Number, P: Edited<V>> NumberSource<V> for ParameterSource<P> {
         let (snapshot, spec, mode) = control_binding::read_parameter(&self.parameter, cx)?;
         let (min, max, lattice) = P::domain(&spec);
         let reading = NumberReading {
-            value: snapshot.preview.unwrap_or(snapshot.base).shown(),
+            value: snapshot.preview_or_base().shown(),
             domain: Some((min, max)),
             lattice,
             editable: mode.is_editable(),
@@ -723,7 +723,7 @@ impl<V: Number, P: Edited<V>> NumberSource<V> for ParameterSource<P> {
     }
     fn current(&self) -> Result<V, RuntimeError> {
         let snapshot = self.parameter.snapshot().get()?;
-        Ok(snapshot.preview.unwrap_or(snapshot.base).shown())
+        Ok(snapshot.preview_or_base().shown())
     }
     fn is_parameter(&self) -> bool {
         true

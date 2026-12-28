@@ -459,7 +459,7 @@ pub(crate) fn gradients(
     );
     let button_palette = palette.clone();
     let button = Button::new("Change sky", move |_| {
-        button_palette.set(button_palette.get()?.next())
+        button_palette.update(|sky| *sky = sky.next())
     })
     .frameless();
     let controls = Element::new(

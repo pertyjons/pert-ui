@@ -527,18 +527,16 @@ let banner_visible = ui.signal(true);
 let hide_banner = banner_visible.clone();
 let queue = ToastController::new(&ui);
 let post = queue.clone();
-let root = ui.mount_tree(Element::new("notifications", ToastHost::new(
-    queue.clone(),
-    Element::new("content", Column::new([
-        Element::new("banner", Banner::new("Connection restored", [
-            Element::new("dismiss", Button::new("Dismiss", move |_| hide_banner.set(false))),
-        ]).visible_signal(banner_visible.read_only())),
-        Element::new("notify", Button::new("Notify", move |_| {
-            post.push(Toast::new("Saved").action("Show details", |_| Ok(())))?;
-            Ok(())
-        })),
-    ])),
-)))?;
+let banner = Banner::new("Connection restored", [
+    Button::new("Dismiss", move |_| hide_banner.set(false)).key("dismiss"),
+]).visible_signal(banner_visible.read_only());
+let notify = Button::new("Notify", move |_| {
+    post.push(Toast::new("Saved").action("Show details", |_| Ok(())))?;
+    Ok(())
+});
+let content = Column::new([banner.key("banner"), notify.key("notify")]);
+let root = ui.mount_tree(ToastHost::new(queue.clone(), content.key("content"))
+    .key("notifications"))?;
 let receipt = queue.push(Toast::new("Ready"))?;
 ui.flush(Duration::ZERO)?;
 assert_eq!(receipt.status(), ToastStatus::Visible);

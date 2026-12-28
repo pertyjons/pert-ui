@@ -199,9 +199,8 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
         .frameless()
         .key(format!("result-{index}"))
     });
-    let search = Column::new(
-        std::iter::once(label("search-summary", "2 files match “layout”")).chain(results),
-    );
+    let search =
+        Column::new([label("search-summary", "2 files match “layout”")]).extend_children(results);
 
     // Problems: its title counts what it lists for the selected file.
     let problems_title = selected

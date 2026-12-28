@@ -57,16 +57,16 @@ I/O. Use a fixed snapshot or a read signal for `Document::view` and a writable
 signal for `Document::edit`. Bind both to the same signal for a live preview.
 
 ```rust
-use pert_ui::{Element, Row, Runtime};
+use pert_ui::{IntoElement, Row, Runtime};
 use pert_ui_extras::document::{Document, TextDocument};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     let text = ui.signal(TextDocument::new("Draft\nSecond paragraph")?);
-    ui.mount_tree(Element::new("documents", Row::new([
-        Element::new("edit", Document::edit(text.clone())),
-        Element::new("preview", Document::view(text.read_only())),
-    ])))?;
+    ui.mount_tree(Row::new([
+        Document::edit(text.clone()).key("edit"),
+        Document::view(text.read_only()).key("preview"),
+    ]).key("documents"))?;
     Ok(())
 }
 ```

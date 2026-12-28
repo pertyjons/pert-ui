@@ -598,7 +598,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         if !self.editable() {
             return Ok(false);
         }
-        self.value = snapshot.preview.unwrap_or(snapshot.base);
+        self.value = *snapshot.preview_or_base();
         if let Some(spec) = &self.spec {
             self.normalized = spec.normalize(&self.value)?.get();
         }
@@ -613,7 +613,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
     fn wheel_changes(&self, forward: bool, fine: bool) -> Result<bool, RuntimeError> {
         let snapshot = self.parameter.snapshot().get()?;
         let spec = self.parameter.spec()?;
-        let value = snapshot.preview.unwrap_or(snapshot.base);
+        let value = *snapshot.preview_or_base();
         let (target, _) = T::step(
             &spec,
             value,
@@ -976,7 +976,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         {
             cx.request_layout();
         }
-        self.value = snapshot.preview.unwrap_or(snapshot.base);
+        self.value = *snapshot.preview_or_base();
         if let Some(spec) = &self.spec {
             self.normalized = spec.normalize(&self.value)?.get();
             self.effective_position =

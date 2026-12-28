@@ -109,18 +109,16 @@ impl AppHandle {
 
         let session = WebApp::new("My pert-ui App", |ui| {
             let count = ui.signal(0_u32);
-            let clicks = count.clone();
             let caption = count.map(|n| format!("Clicked {n} times"))?;
+            let click = Button::new("Click me", move |_| count.update(|n| *n += 1));
+            let content = Column::new([
+                Label::new(caption).key("caption"),
+                click.key("click"),
+            ]);
             ui.mount_tree(
-                Container::new(Column::new([
-                    Element::new("caption", Label::new(caption)),
-                    Element::new(
-                        "click",
-                        Button::new("Click me", move |_| clicks.update(|n| *n += 1)),
-                    ),
-                ]))
-                .padding(MetricRole::ContentMargin)
-                .key("root"),
+                Container::new(content.key("content"))
+                    .padding(MetricRole::ContentMargin)
+                    .key("root"),
             )?;
             Ok::<(), pert_ui::RuntimeError>(())
         })

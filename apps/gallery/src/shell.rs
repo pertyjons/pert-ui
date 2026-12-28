@@ -228,15 +228,14 @@ impl Sidebar {
         }
     }
     pub(crate) fn toggle(&self) -> Result<(), RuntimeError> {
-        let current = self.current();
-        current.set(!current.get()?)
+        self.current().toggle()
     }
     pub(crate) fn open(&self) -> Result<(), RuntimeError> {
-        self.current().set_changed(true).map(|_| ())
+        self.current().set(true)
     }
     /// A page was chosen: a narrow window goes back to showing it.
     pub(crate) fn chosen(&self) -> Result<(), RuntimeError> {
-        self.narrow.set_changed(false).map(|_| ())
+        self.narrow.set(false)
     }
 }
 
@@ -577,23 +576,21 @@ pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory) -> Element 
             .key("see-also");
         let links = links.iter().map(|&(title, target, part)| {
             let places = places.clone();
-            Element::new(
-                title,
-                Link::new(title, move |cx| {
-                    let places = places.clone();
-                    cx.defer(move |ui| places.follow(ui, target, part))
-                        .map(|_| ())
-                }),
-            )
+            Link::new(title, move |cx| {
+                let places = places.clone();
+                cx.defer(move |ui| places.follow(ui, target, part))
+                    .map(|_| ())
+            })
+            .key(title)
         });
-        Element::new(
-            "related-examples",
-            Wrap::new(std::iter::once(see_also).chain(links)),
-        )
+        Wrap::new([see_also])
+            .extend_children(links)
+            .key("related-examples")
     });
     let purpose = label("page-purpose", entry.purpose);
     rows.push(
-        Wrap::new(std::iter::once(purpose).chain(related))
+        Wrap::new([purpose])
+            .extend_children(related)
             .gap(MetricRole::SectionGap)
             .key("page-lead"),
     );

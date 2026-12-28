@@ -720,6 +720,8 @@ pub pert_ui_core::ParameterSnapshot::edit_source: core::option::Option<pert_ui_c
 pub pert_ui_core::ParameterSnapshot::effective: T
 pub pert_ui_core::ParameterSnapshot::preview: core::option::Option<T>
 pub pert_ui_core::ParameterSnapshot::revision: pert_ui_core::Revision
+impl<T> pert_ui_core::ParameterSnapshot<T>
+pub fn pert_ui_core::ParameterSnapshot<T>::preview_or_base(&self) -> &T
 impl<'de, T> serde_core::de::Deserialize<'de> for pert_ui_core::ParameterSnapshot<T> where T: pert_ui_core::ParameterValue + serde_core::de::Deserialize<'de>
 pub fn pert_ui_core::ParameterSnapshot<T>::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 impl<T: core::clone::Clone> core::clone::Clone for pert_ui_core::ParameterSnapshot<T>

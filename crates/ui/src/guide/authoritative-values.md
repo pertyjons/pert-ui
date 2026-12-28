@@ -68,6 +68,7 @@ let edit = runtime.try_event(&control, |cx| amount.begin_edit(cx, revision))??;
 edit.update(4.0)?;
 assert_eq!(amount.snapshot().get()?.base, 2.0);
 assert_eq!(amount.snapshot().get()?.preview, Some(4.0));
+assert_eq!(*amount.snapshot().get()?.preview_or_base(), 4.0);
 let committed = edit.commit(5.0)?;
 assert!(matches!(committed, EditOutcome::Committed { value: 5.0, .. }));
 drop(edit); // acknowledges the reserved terminal receipt
@@ -203,7 +204,9 @@ own value types without narrowing them.
 
 # Effective overlays and remote outcomes
 
-Parameter controls edit preview/base. A custom face receives
+Use [`ParameterSnapshot::preview_or_base`] for the value being edited.
+Check [`ParameterSnapshot::available`] before treating it as current.
+A custom face receives
 [`DragFaceState::effective_position`] for a distinct reading on the editable
 scale. Enable `show_effective(true)` on a knob or fader from `pert-ui-extras`
 to see this mark. The read-only effective

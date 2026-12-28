@@ -285,7 +285,7 @@ pub fn export_png_with_fonts(
         ViewScale::ONE,
         Point::new(margin - bounds.x(), margin - bounds.y())?,
     ))?;
-    ui.mount_tree(Element::new("export", Canvas::new(editor, Rc::default())))?;
+    ui.mount_tree(Canvas::new(editor, Rc::default()).key("export"))?;
     ui.flush(std::time::Duration::ZERO)?;
     ui.set_capture_support(true);
     let window = CaptureTarget::window(&ui.primary_window());
@@ -526,10 +526,11 @@ impl CommandStatusLine {
 impl Component for CommandStatusLine {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if cx.children().is_empty() {
-            cx.request_children(vec![Element::new(
-                "text",
-                Label::new(self.message.read_only()).overflow(TextOverflow::Ellipsis),
-            )]);
+            cx.request_children(vec![
+                Label::new(self.message.read_only())
+                    .overflow(TextOverflow::Ellipsis)
+                    .key("text"),
+            ]);
         }
         for receipt in cx.read(&self.receipts.read_only())? {
             if cx.read(&receipt.status_binding())? != CommandStatus::Pending {
@@ -911,27 +912,25 @@ fn mount(
     ];
 
     let toolbar = Row::new([
-        Element::new(
-            "tool",
-            SegmentedControl::new(
-                &editor.tool,
-                [
-                    Choice::new(Tool::Select, "Select"),
-                    Choice::new(Tool::Box, "Box"),
-                    Choice::new(Tool::Ellipse, "Ellipse"),
-                    Choice::new(Tool::Connect, "Connect"),
-                ],
-            )?,
-        ),
-        Element::new("undo", Button::command(ui, &c.undo, line.report())?),
-        Element::new("redo", Button::command(ui, &c.redo, line.report())?),
-        Element::new("delete", Button::command(ui, &c.delete, line.report())?),
-        Element::new("fit", Button::command(ui, &c.zoom_fit, line.report())?),
+        SegmentedControl::new(
+            &editor.tool,
+            [
+                Choice::new(Tool::Select, "Select"),
+                Choice::new(Tool::Box, "Box"),
+                Choice::new(Tool::Ellipse, "Ellipse"),
+                Choice::new(Tool::Connect, "Connect"),
+            ],
+        )?
+        .key("tool"),
+        Button::command(ui, &c.undo, line.report())?.key("undo"),
+        Button::command(ui, &c.redo, line.report())?.key("redo"),
+        Button::command(ui, &c.delete, line.report())?.key("delete"),
+        Button::command(ui, &c.zoom_fit, line.report())?.key("fit"),
     ]);
 
     let canvas = ContextMenu::new(
         ui,
-        Element::new("canvas", Canvas::new(editor.clone(), shared.clone())),
+        Canvas::new(editor.clone(), shared.clone()).key("canvas"),
         vec![
             MenuItem::command(ui, "duplicate", &c.duplicate, line.report())?,
             MenuItem::command(ui, "front", &c.front, line.report())?,
@@ -956,12 +955,12 @@ fn mount(
             syncing.sync()
         });
 
-    let tool_windows = ToolWindowLayout::new(Element::new("canvas-menu", canvas))
+    let tool_windows = ToolWindowLayout::new(canvas.key("canvas-menu"))
         .center_min_width(Length::from(320))
         .edge(ToolEdge::Left, EdgeMode::Stripe)
         .edge(ToolEdge::Right, EdgeMode::Stripe)
         .window(
-            ToolWindow::new("outline", "Outline", Element::new("outline-list", outline))
+            ToolWindow::new("outline", "Outline", outline.key("outline-list"))
                 .edge(ToolEdge::Left)
                 .extent(Length::from(200))
                 .expanded(true),
@@ -986,99 +985,85 @@ fn mount(
         format!("{name}{}", if *dirty { " •" } else { "" })
     })?;
     let status = Row::new([
-        Element::new("file", Label::new(title)),
-        Element::new("message", line).with_grow(1),
-        Element::new("zoom", Label::new(zoom)),
+        Label::new(title).key("file"),
+        line.key("message").with_grow(1),
+        Label::new(zoom).key("zoom"),
     ]);
     let body = Column::new([
-        Element::new("toolbar", toolbar),
-        Element::new("tools", tool_windows).with_grow(1),
-        Element::new("status", status),
+        toolbar.key("toolbar"),
+        tool_windows.key("tools").with_grow(1),
+        status.key("status"),
     ])
     .align(Align::Stretch);
-    let menus = MenuBar::new(ui, menus)?.content(Element::new("body", body));
+    let menus = MenuBar::new(ui, menus)?.content(body.key("body"));
 
     // Open: the file browser in a dialog.
     let (cancel, opening) = (files.clone(), files.clone());
     let open_content = Column::new([
-        Element::new("browser", FileBrowser::new(&files.browser, 24.0)?).with_grow(1),
-        Element::new(
-            "actions",
-            Row::new([
-                Element::new(
-                    "cancel",
-                    Button::new("Cancel", move |_| cancel.open_dialog.cancel().map(|_| ())),
-                ),
-                Element::new(
-                    "open",
-                    Button::new("Open", move |cx| {
-                        let Some(path) = opening.browser.selected_paths()?.into_iter().next()
-                        else {
-                            return opening.status("Choose a file to open");
-                        };
-                        opening.open_dialog.accept()?;
-                        let files = opening.clone();
-                        // Reports its own outcome in the status line.
-                        cx.defer(move |ui| files.open_path(ui, path))?;
-                        Ok(())
-                    }),
-                ),
-            ]),
-        ),
+        FileBrowser::new(&files.browser, 24.0)?
+            .key("browser")
+            .with_grow(1),
+        Row::new([
+            Button::new("Cancel", move |_| cancel.open_dialog.cancel().map(|_| ())).key("cancel"),
+            Button::new("Open", move |cx| {
+                let Some(path) = opening.browser.selected_paths()?.into_iter().next() else {
+                    return opening.status("Choose a file to open");
+                };
+                opening.open_dialog.accept()?;
+                let files = opening.clone();
+                // Reports its own outcome in the status line.
+                cx.defer(move |ui| files.open_path(ui, path))?;
+                Ok(())
+            })
+            .key("open"),
+        ])
+        .key("actions"),
     ]);
     let (cancel, saving) = (files.clone(), files.clone());
     let save_content = Column::new([
-        Element::new(
-            "name",
-            Field::new(TextField::new(&files.save_name).key("input")).label("File name"),
-        ),
-        Element::new(
-            "actions",
-            Row::new([
-                Element::new(
-                    "cancel",
-                    Button::new("Cancel", move |_| cancel.save_dialog.cancel().map(|_| ())),
-                ),
-                Element::new(
-                    "save",
-                    Button::new("Save", move |cx| {
-                        let name = saving.save_name.get()?;
-                        let name = name.trim();
-                        if name.is_empty() || name.contains(['/', '\\']) {
-                            return saving.status("Enter a file name without a folder");
-                        }
-                        let path = saving.dir.join(name);
-                        saving.save_dialog.accept()?;
-                        let files = saving.clone();
-                        cx.defer(move |ui| files.save_to(ui, path))?;
-                        Ok(())
-                    }),
-                ),
-            ]),
-        ),
+        Field::new(TextField::new(&files.save_name).key("input"))
+            .label("File name")
+            .key("name"),
+        Row::new([
+            Button::new("Cancel", move |_| cancel.save_dialog.cancel().map(|_| ())).key("cancel"),
+            Button::new("Save", move |cx| {
+                let name = saving.save_name.get()?;
+                let name = name.trim();
+                if name.is_empty() || name.contains(['/', '\\']) {
+                    return saving.status("Enter a file name without a folder");
+                }
+                let path = saving.dir.join(name);
+                saving.save_dialog.accept()?;
+                let files = saving.clone();
+                cx.defer(move |ui| files.save_to(ui, path))?;
+                Ok(())
+            })
+            .key("save"),
+        ])
+        .key("actions"),
     ]);
 
-    let content = ToastHost::new(files.toasts.clone(), Element::new("menus", menus));
-    let content = CommandPalette::new(palette.clone(), Element::new("toasts", content));
+    let content = ToastHost::new(files.toasts.clone(), menus.key("menus"));
+    let content = CommandPalette::new(palette.clone(), content.key("toasts"));
     let content = Dialog::new(
         files.open_dialog.clone(),
-        Element::new("palette", content),
-        Element::new("open-content", open_content),
+        content.key("palette"),
+        open_content.key("open-content"),
     );
     let content = Dialog::new(
         files.save_dialog.clone(),
-        Element::new("open", content),
-        Element::new("save-content", save_content),
+        content.key("open"),
+        save_content.key("save-content"),
     );
     let content = AlertDialog::new(
         files.discard_dialog.clone(),
-        Element::new("save", content),
+        content.key("save"),
         "Discard changes?",
         "The diagram or the inspector has unsaved changes.",
         "Discard",
     );
     Ok(ui.mount_tree(
-        Container::new(Element::new("dialogs", content))
+        Container::new(content.key("dialogs"))
             .padding(MetricRole::ContentMargin)
             .key("app"),
     )?)

@@ -122,12 +122,9 @@ fn player(ui: &Runtime, first: Effect, second: Effect) -> Result<Vec<Element>, R
         })
         .key(key)
     };
-    let mut effects = vec![select("first", 1, first), select("second", 2, second)];
-    if waves {
-        effects.push(select("wave", 3, Effect::Wave));
-    }
-    let controls = Wrap::new(
-        effects.into_iter().chain([
+    let controls = Wrap::new([select("first", 1, first), select("second", 2, second)])
+        .extend_children(waves.then(|| select("wave", 3, Effect::Wave)))
+        .extend_children([
             action(
                 "pause",
                 playback
@@ -159,9 +156,8 @@ fn player(ui: &Runtime, first: Effect, second: Effect) -> Result<Vec<Element>, R
                     .into(),
                 |s| s.enlarged = !s.enlarged,
             ),
-        ]),
-    )
-    .key("transport");
+        ])
+        .key("transport");
     let hint = ReadSignal::combine((&playback, &motion), |(s, m)| {
         let mode = if *m == MotionPreference::Reduced {
             "Still (reduced motion)"
@@ -190,7 +186,7 @@ fn player(ui: &Runtime, first: Effect, second: Effect) -> Result<Vec<Element>, R
     };
     let mut items = vec![
         controls,
-        Element::new("amiga-screen", preview).with_label("Animation preview"),
+        preview.key("amiga-screen").with_label("Animation preview"),
         label("instructions", hint),
     ];
     if first == Effect::Sine {

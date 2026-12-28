@@ -23,7 +23,7 @@ its source's capture, and a closed surface cancels the components it hides.
 Native repeats remain repeats after window focus loss.
 
 ```rust
-use pert_ui::{Button, Column, Element, FocusDirection, Label, Runtime, Viewport};
+use pert_ui::{Button, Column, FocusDirection, IntoElement, Label, Runtime, Viewport};
 use std::time::Duration;
 let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
     pert_ui::FontData::from_static(pert_ui_noto::SANS),
@@ -32,10 +32,10 @@ let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 let status = ui.signal("Ready".to_owned());
 let action = status.clone();
-ui.mount_tree(Element::new("content", Column::new([
-    Element::new("status", Label::new(status.read_only())),
-    Element::new("apply", Button::new("Apply", move |_| action.set("Applied".to_owned()))),
-])))?;
+ui.mount_tree(Column::new([
+    Label::new(status.read_only()).key("status"),
+    Button::new("Apply", move |_| action.set("Applied".to_owned())).key("apply"),
+]).key("content"))?;
 ui.flush(Duration::ZERO)?;
 ui.focus_next(FocusDirection::Forward)?;
 ui.flush(Duration::ZERO)?;

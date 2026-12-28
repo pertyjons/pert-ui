@@ -201,7 +201,7 @@ impl Editor {
         let button = |key: &str, icon: Icon, name, run: fn(&Self, Duration) -> Result| {
             let app = self.clone();
             let button = Button::icon(icon, name, move |cx| run(&app, cx.now()));
-            Element::new(key, button.frameless())
+            button.frameless().key(key)
         };
         let app = self.clone();
         // Lit while playing, and pressing it again pauses.
@@ -226,7 +226,7 @@ impl Editor {
             button("step-back", Icon::Previous, "Previous step", |app, now| {
                 app.step(now, false)
             }),
-            Element::new("play", play),
+            play.key("play"),
             button("pause", Icon::Pause, "Pause", |app, now| {
                 app.timeline.pause(now)
             }),
@@ -234,11 +234,8 @@ impl Editor {
                 app.step(now, true)
             }),
             button("last", Icon::Last, "Last step", Self::last),
-            Element::new("tempo", tempo),
-            Element::new(
-                "position",
-                PositionReadout::new((*self.timeline).clone(), timebase::clock),
-            ),
+            tempo.key("tempo"),
+            PositionReadout::new((*self.timeline).clone(), timebase::clock).key("position"),
         ])
         .align(Align::Center)
         .gap(Length::from(4)))
@@ -352,10 +349,10 @@ impl Editor {
         let button = |key: &str, icon: Icon, name, run: fn(&Timeline, Duration) -> Result| {
             let timeline = timeline.clone();
             let button = Button::icon(icon, name, move |cx| run(&timeline, cx.now()));
-            Element::new(key, button.frameless())
+            button.frameless().key(key)
         };
         let toggle = |key: &str, signal: &Signal<bool>, icon: Icon, name| {
-            Element::new(key, InlineToggle::new(signal.clone(), name).icon(icon))
+            InlineToggle::new(signal.clone(), name).icon(icon).key(key)
         };
         let (open, ghosts) = (self.clone(), self.clone());
         let title = Title::new(
@@ -368,9 +365,9 @@ impl Editor {
             .icon(Icon::Visibility)
             .on_change(move |_, _| ghosts.refresh());
         let row = Row::new([
-            Element::new("title", title).with_grow(1),
+            title.key("title").with_grow(1),
             toggle("follow", &self.follow, Icon::Link, "Follow playback"),
-            Element::new("ghosts", ghosts),
+            ghosts.key("ghosts"),
             toggle("velocity", &self.velocity, Icon::Tune, "Velocity"),
             button("zoom-out", Icon::Remove, "Zoom out", |of, now| {
                 of.zoom(now, 1.0 / 1.5, 0.0)
@@ -387,23 +384,19 @@ impl Editor {
         ])
         .align(Align::Center)
         .gap(Length::from(4));
-        Ok(Container::new(Element::new("row", row)).background_role(ColorRole::Surface))
+        Ok(Container::new(row.key("row")).background_role(ColorRole::Surface))
     }
 
     fn pattern_view(self: &Rc<Self>, _ui: &Runtime) -> Result<Column> {
         Ok(Column::new([
-            Element::new("pattern-bar", self.pattern_bar()?),
-            Element::new(
-                "pattern-ruler",
-                Ruler::new(self.pattern.clone(), &self.pitches, &self.selected_pitches)?,
-            ),
-            Element::new("pitches", self.grid(View::Pitches)?).with_grow(1),
-            Element::new(
-                "levels-view",
-                // The document's `View` is another one.
-                pert_ui::View::new(Element::new("levels", self.levels()?))
-                    .visible_signal(&self.velocity),
-            ),
+            self.pattern_bar()?.key("pattern-bar"),
+            Ruler::new(self.pattern.clone(), &self.pitches, &self.selected_pitches)?
+                .key("pattern-ruler"),
+            self.grid(View::Pitches)?.key("pitches").with_grow(1),
+            // The document's `View` is another one.
+            pert_ui::View::new(self.levels()?.key("levels"))
+                .visible_signal(&self.velocity)
+                .key("levels-view"),
         ])
         .align(Align::Stretch)
         .gap(0))
@@ -504,7 +497,7 @@ impl Editor {
                 MenuItem::submenu("playback", "Playback", playback),
             ],
         )?
-        .trailing(Element::new("transport", self.transport()?))
+        .trailing(self.transport()?.key("transport"))
         .content(content))
     }
 
@@ -526,13 +519,15 @@ impl Editor {
                 .overflow(TextOverflow::Ellipsis)
         };
         let row = Row::new([
-            Element::new("message", caption(self.message.read_only())).with_grow(1),
-            Element::new("selected", caption(selected)),
-            Element::new("snap", caption(snap)),
+            caption(self.message.read_only())
+                .key("message")
+                .with_grow(1),
+            caption(selected).key("selected"),
+            caption(snap).key("snap"),
         ])
         .align(Align::Center)
         .gap(MetricRole::SectionGap);
-        Ok(Container::new(Element::new("row", row))
+        Ok(Container::new(row.key("row"))
             .background_role(ColorRole::Surface)
             .padding(MetricRole::ControlPaddingY))
     }
@@ -541,22 +536,19 @@ impl Editor {
         let views = SplitPane::new(
             SplitAxis::TopBottom,
             self.lane_panel(ui)?,
-            Element::new("pattern", self.pattern_view(ui)?),
+            self.pattern_view(ui)?.key("pattern"),
         )
         .sizing(SplitSizing::ratio(0.4)?);
         let workspace = Column::new([
-            Element::new(
-                "ruler",
-                Ruler::new((*self.timeline).clone(), &self.lanes, &self.selected_lanes)?,
-            ),
-            Element::new("views", views).with_grow(1),
-            Element::new("divider", Divider::new().spacing(0)),
-            Element::new("status", self.status_line()?),
+            Ruler::new((*self.timeline).clone(), &self.lanes, &self.selected_lanes)?.key("ruler"),
+            views.key("views").with_grow(1),
+            Divider::new().spacing(0).key("divider"),
+            self.status_line()?.key("status"),
         ])
         .align(Align::Stretch)
         .gap(0);
-        let chrome = self.menu_bar(ui, Element::new("workspace", workspace))?;
-        let root = ui.mount_tree(Element::new("app", chrome))?;
+        let chrome = self.menu_bar(ui, workspace.key("workspace"))?;
+        let root = ui.mount_tree(chrome.key("app"))?;
         ui.flush(ui.now())?;
         if let Some(lanes) = ui.find_descendant(&root, "lanes")? {
             ui.focus(&lanes)?;

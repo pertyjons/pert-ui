@@ -1270,3 +1270,69 @@ fn a_share_that_rounds_away_leaves_a_child_unshrunk() -> TestResult {
 fn a_share_that_rounds_away_leaves_a_fill_child_unshrunk() -> TestResult {
     rounded_away(true)
 }
+
+#[test]
+fn appended_children_match_constructor_order_bounds_and_focus() -> TestResult {
+    let button = |key: &'static str| Button::new(key, |_| Ok(())).key(key);
+    let all = || ["first", "second", "third", "last"].map(button);
+    let middle = || ["second", "third"].into_iter().map(button);
+    for (fixed, appended) in [
+        (
+            Row::new(all()).key("row"),
+            Row::new([button("first")])
+                .extend_children(None)
+                .extend_children(middle())
+                .child(button("last"))
+                .key("row"),
+        ),
+        (
+            Column::new(all()).key("column"),
+            Column::default()
+                .child(button("first"))
+                .extend_children(middle())
+                .extend_children(Some(button("last")))
+                .key("column"),
+        ),
+        (
+            Wrap::new(all()).key("wrap"),
+            Wrap::new([button("first")])
+                .extend_children(middle())
+                .extend_children([])
+                .child(button("last"))
+                .key("wrap"),
+        ),
+    ] {
+        let (reference, parent) = layout(300., 240., fixed)?;
+        let (mut ui, root) = layout(300., 240., appended)?;
+        let children = ui.children(&root)?;
+        assert_eq!(children.len(), 4);
+        for (index, key) in ["first", "second", "third", "last"].into_iter().enumerate() {
+            assert_eq!(ui.find(&root, &[key])?.as_ref(), Some(&children[index]));
+            assert_eq!(
+                bounds(&ui, &root, &[key])?,
+                bounds(&reference, &parent, &[key])?
+            );
+            ui.focus_next(FocusDirection::Forward)?;
+            assert_eq!(ui.focused().as_ref(), Some(&children[index]));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn appended_children_validate_together_and_element_children_still_replaces() -> TestResult {
+    let row = || Row::new([fixed("a", 10., 10.)]).child(fixed("b", 20., 10.));
+    let original = row().key("row").children([fixed("only", 30., 10.)]);
+    let (mut ui, root) = layout(200., 100., Column::new([original]).key("root"))?;
+    let before = ui
+        .find(&root, &["row", "only"])?
+        .ok_or("missing replacement")?;
+    let invalid = row().extend_children([fixed("a", 40., 10.)]).key("row");
+    assert_eq!(
+        ui.reconcile_children(&root, vec![invalid]),
+        Err(RuntimeError::DuplicateKey("a".into()))
+    );
+    let parent = ui.find(&root, &["row"])?.ok_or("missing row")?;
+    assert_eq!(ui.children(&parent)?, vec![before]);
+    Ok(())
+}

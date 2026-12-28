@@ -99,6 +99,66 @@ drive the same API. A custom component that reads bindings itself, with its
 own retained data, painting and timers, is in the [custom widgets
 chapter](crate::guide::custom_widgets#a-component-that-follows-a-binding).
 
+# Reusing button actions
+
+Clone the signal handle once per button. The helper borrows `visible`
+while constructing the row. Each `move` closure owns its handle to the
+same value. Only pressing a button writes a signal.
+
+```rust
+use pert_ui::prelude::*;
+use pert_ui::testing::Driver;
+
+# let mut ui = Runtime::with_fonts(FontSource::fixed(
+#     FontData::from_static(pert_ui_noto::SANS),
+#     FontData::from_static(pert_ui_noto::SANS_MONO),
+# )?);
+# ui.set_viewport(pert_ui::Viewport::new(700.0, 100.0, 1.0)?)?;
+let visible = ui.signal(true);
+let attempts = ui.signal(0_u32);
+let show = |caption: &str, value: bool| {
+    let target = visible.clone();
+    Button::new(caption, move |_| target.set(value))
+};
+let toggle = visible.clone();
+let counter = attempts.clone();
+let hint = visible.clone();
+let actions = Row::new([
+    show("Hide hint", false).key("hide"),
+    show("Show hint", true).key("show"),
+    Button::new("Toggle hint", move |_| toggle.toggle()).key("toggle"),
+    Button::new("Try again", move |_| {
+        counter.update(|n| *n = n.saturating_add(1))?;
+        hint.set(false)
+    }).key("retry"),
+]);
+assert!(visible.get()?);
+assert_eq!(attempts.get()?, 0);
+
+let root = ui.mount_tree(actions.key("actions"))?;
+let mut driver = Driver::new(&mut ui);
+driver.settle()?;
+let retry = driver.find(&root, &["retry"])?;
+driver.click(&retry)?;
+assert!(!visible.get()?);
+let revision = visible.revision();
+driver.click(&retry)?;
+assert_eq!(visible.revision(), revision);
+assert_eq!(attempts.get()?, 2);
+let toggle = driver.find(&root, &["toggle"])?;
+driver.click(&toggle)?;
+assert!(visible.get()?);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Use [`Signal::set`] for a specific value. [`Signal::toggle`] and
+[`Signal::update`] read the current value at activation. Returning the
+write result passes any error to the runtime. In the last button, `?`
+stops the action if the count cannot be written. If hiding the hint fails,
+the new count stands. Keep values in one signal when they must change
+together. Replacing a button's callback under the same key releases the
+old callback's captures once it is no longer running.
+
 # Worker results and live data
 
 Occasional work that must not block the interface, such as reading or writing
