@@ -253,7 +253,7 @@ impl Headers {
             .then(|| cx.to_local(event.position()))
             .flatten()
             .and_then(|point| self.header_at(point));
-        if adopt(&mut self.hovered, over.clone()) {
+        if adopt(&mut self.hovered, over.clone()) && self.is_enabled() {
             cx.invalidate(Invalidation::Paint);
         }
         let pressed = self.press.pressed();

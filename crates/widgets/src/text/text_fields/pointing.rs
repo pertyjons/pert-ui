@@ -82,7 +82,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         let hovered = hovered && !self.embedded;
         if self.hovered != hovered {
             self.hovered = hovered;
-            cx.invalidate(Invalidation::Paint);
+            if self.enabled() {
+                cx.invalidate(Invalidation::Paint);
+            }
         }
         if !hovered {
             self.clear_button.pointer(cx, PointerKind::Leave, None);
@@ -314,26 +316,20 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
+        let inside = (!e.is_outside()).then(|| Self::local(cx, e));
+        let reveal = self.reveal_button.pointer(cx, e.kind(), inside);
+        let clear = self.clear_button.pointer(cx, e.kind(), inside);
         if !self.enabled() {
             return Ok(InputOutcome::Ignored);
         }
-        let inside = (!e.is_outside()).then(|| Self::local(cx, e));
-        let shown = self.reveal_shown();
-        if self
-            .reveal_button
-            .pointer(cx, e.kind(), inside.filter(|_| shown))
-        {
+        if reveal && self.reveal_shown() {
             // The button toggles without moving the caret or starting a
             // selection drag.
             self.presses.reset();
             self.set_revealed(cx, !self.revealed)?;
             return Ok(InputOutcome::Handled);
         }
-        let shown = self.clear_shown();
-        if self
-            .clear_button
-            .pointer(cx, e.kind(), inside.filter(|_| shown))
-        {
+        if clear && self.clear_shown() {
             self.clear_text(cx)?;
             return Ok(InputOutcome::Handled);
         }

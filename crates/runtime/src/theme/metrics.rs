@@ -112,7 +112,7 @@ crate::tables::roles! {
         /// Zero omits a stroke; inward strokes reaching half the smaller extent
         /// fill their shape. This metric does not change a button's layout.
         /// Lines that tell something, such as a slider's track, the ring of a
-        /// radio button and the marks of a meter, follow it but stay at least
+        /// radio button, the underline of a link and the marks of a meter, follow it but stay at least
         /// one logical pixel thick.
         BorderWidth = length(1.0, 1.0, 1.0),
         /// Keyboard focus stroke width.

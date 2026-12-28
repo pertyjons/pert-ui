@@ -766,11 +766,11 @@ impl Component for SplitPane {
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         let hovered = !event.is_outside()
-            && self.enabled()
             && cx
                 .to_local(event.position())
                 .is_some_and(|point| self.on_divider(point));
         if self.hovered != hovered {
+            // Kept also while disabled, for when the divider is enabled there.
             self.hovered = hovered;
             cx.invalidate(Invalidation::Paint);
         }
@@ -863,7 +863,6 @@ impl Component for SplitPane {
             Invalidation::Paint
         });
         self.focused = false;
-        self.hovered = false;
         cx.release_pointer();
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {

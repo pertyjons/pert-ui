@@ -592,6 +592,7 @@ fn a_framed_dropdown_names_the_group_in_the_color_of_its_value() -> TestResult {
         ui.flush(ui.now())?;
         let palette = ui.theme().palette(ui.theme().mode()?)?;
         let muted = RecordedPaint::Solid(palette.color(ColorRole::Muted));
+        let text = RecordedPaint::Solid(palette.color(ColorRole::OnButton));
         for at in [Point::new(300.0, 300.0)?, Point::new(20.0, 12.0)?] {
             crate::support::pointer_at(&mut ui, at, PointerKind::Move);
             ui.flush(ui.now())?;
@@ -603,7 +604,31 @@ fn a_framed_dropdown_names_the_group_in_the_color_of_its_value() -> TestResult {
             let texts: Vec<_> = texts.collect();
             assert!(!texts.is_empty());
             assert_eq!(texts.contains(&muted), inline, "{texts:?}");
+            let framed = texts.iter().all(|paint| *paint == text);
+            assert!(inline || framed, "{texts:?}");
         }
     }
+    Ok(())
+}
+
+#[test]
+fn a_framed_dropdown_ends_a_long_group_in_an_ellipsis() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(160.0, 100.0, 1.0)?)?;
+    let choices = ChoiceGroup::new("Low-frequency oscillator", [Choice::new(1, "Out")]);
+    let control = Select::new(&ui, ui.signal(1), choices)?.key("control");
+    ui.mount_tree(Column::new([control]).align(Align::Stretch).key("root"))?;
+    ui.flush(ui.now())?;
+    let components = ui.inspect().components.into_iter();
+    let shown: Vec<_> = components
+        .filter_map(|component| component.details.properties.get("shown").cloned())
+        .collect();
+    let [InspectValue::Text(shown)] = &*shown else {
+        panic!("{shown:?}");
+    };
+    assert!(
+        shown.starts_with("Low-") && shown.ends_with('\u{2026}'),
+        "{shown}"
+    );
     Ok(())
 }

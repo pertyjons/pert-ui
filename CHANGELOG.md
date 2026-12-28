@@ -10,22 +10,24 @@ on crates.io.
 
 No public item is added, removed or renamed.
 
-- A caption or list row too wide to prepare as one text, such as thousands of
-  letters in a `Button`, is shortened to the offered width. It failed the flush
-  with `TextLimit::RasterSide`.
-- An estimated `VirtualList` settles in one flush however far its estimate is
-  above the real heights. Without overscan it could fail with `UpdateLimit`.
-- A control that becomes enabled under a resting pointer shows its hover at once.
+- A caption, title or list row too large to prepare as one text, such as
+  thousands of letters in a `Button`, is shortened. It failed the flush with
+  `TextLimit::RasterSide`. Styled content that large shows its first line plain.
+- An estimated `VirtualList` settles in one flush also when its estimate is many
+  times the real heights. Without overscan it could fail with `UpdateLimit`.
+- A control that becomes enabled under a resting pointer shows its hover at once,
+  and so does one that a drag from elsewhere is released over.
 - A component that is hidden under the pointer gets
   `Component::hover_changed(false)` before `cancel_input`.
 - In a theme with `BorderWidth` 0, slider tracks, the rings of radio buttons and
-  checkboxes, and the marks of `Gauge` and `LevelMeter` stay one pixel thick.
+  checkboxes, the underline of a `Link`, the outline of a `ColorPicker`'s thumbs,
+  and the marks of `Gauge` and `LevelMeter` stay one pixel thick.
 - The built-in palettes have new values for `Error`, `TextSelection` and, in the
   dark one, `SurfaceHover`, `Selection` and `SelectionFocused`: error text is
   readable on hovered and selected rows, and selected text shows in a hovered
   field. `Color::SURFACE_HOVER` has the new dark value.
-- A framed `Select` draws the group of its value in the value's own color, no
-  longer in `Muted`, and shortens a long one with an ellipsis.
+- A framed `Select` draws the group of its value in its text color, no longer in
+  `Muted`, and shortens a long one with an ellipsis.
 
 ## 0.3.223 (2026-12-28): A simpler runtime
 

@@ -513,17 +513,17 @@ fn a_caption_beyond_the_raster_limit_is_shortened_without_failing_the_flush() ->
     let long = "W".repeat(2000);
     let inline = ["inline slider", "inline number", "inline readout"];
     for name in CONTROLS.into_iter().chain(inline) {
-        for wraps in [true, false] {
+        for parent in ["wrap", "column", "row"] {
             let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(120.0, 400.0, 1.0)?)?;
             let control = control(&mut ui, name, &long)?;
-            let host = if wraps {
-                Wrap::new([control]).key("host")
-            } else {
-                Column::new([control]).align(Align::Stretch).key("host")
+            let host = match parent {
+                "wrap" => Wrap::new([control]).key("host"),
+                "row" => Row::new([control.with_grow(1)]).key("host"),
+                _ => Column::new([control]).align(Align::Stretch).key("host"),
             };
             let host = ui.mount_tree(host)?;
-            let case = format!("{name}, wraps {wraps}");
+            let case = format!("{name} in a {parent}");
             Driver::new(&mut ui)
                 .settle()
                 .map_err(|error| format!("{case}: {error}"))?;
@@ -575,7 +575,49 @@ fn lists_with_a_text_beyond_the_raster_limit_open_with_it_shortened() -> TestRes
     let ui = runtime()?;
     let choices = [Choice::new(1_u8, "One"), Choice::new(2, &*long)];
     let select = InlineSelect::new(&ui, ui.signal(1), choices)?.key("control");
-    opened("inline select", select, ui)
+    opened("inline select", select, ui)?;
+    let ui = runtime()?;
+    let icon = Choice::new(2, &*long).trailing_icon(Icon::Undo);
+    let choices = [Choice::new(1_u8, "One"), icon];
+    let select = Select::new(&ui, ui.signal(1), choices)?.key("control");
+    opened("select with an icon", select, ui)
+}
+
+/// Content that keeps its layout otherwise, and titles that are never shortened.
+#[test]
+fn other_lines_beyond_the_raster_limit_do_not_fail_the_flush() -> TestResult {
+    let long = "W".repeat(2000);
+    let press = |_: &mut EventContext| Ok(());
+    let button = |text: RichText| Button::new(text, press).key("button");
+    let styled = TextSpan::new(&*long).color_role(ColorRole::Error);
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+    let item = MenuItem::submenu("a", &*long, vec![MenuItem::new("b", "B", press)]);
+    let bar = MenuBar::new(&ui, vec![item])?.key("bar");
+    let tab = Tab::new("tab", &*long, Label::new("Content").key("content"));
+    let suffix = TextField::new(ui.signal(String::new())).suffix(&*long);
+    let row = Label::new("Value").key("value");
+    // Its label wraps.
+    let properties = PropertyGrid::new([Property::new("row", "Wide ".repeat(400), row)]);
+    let cases = [
+        ("styled", button(RichText::new().span(styled))),
+        (
+            "two lines",
+            button(RichText::from(format!("\n{long}\nmore"))),
+        ),
+        ("tabs", Tabs::new([tab]).key("tabs")),
+        ("suffix", suffix.key("field")),
+        ("properties", properties.key("grid")),
+        ("menu bar", bar),
+    ];
+    for (name, element) in cases {
+        let root = ui.mount_tree(Row::new([element]).key("host"))?;
+        ui.flush(ui.now())
+            .map_err(|error| format!("{name}: {error}"))?;
+        ui.paint()?;
+        ui.unmount(&root)?;
+    }
+    Ok(())
 }
 
 #[test]

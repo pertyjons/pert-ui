@@ -216,6 +216,7 @@ impl Component for VirtualList {
             // no row keeps a rectangle placed for an earlier source.
             self.placed.get_mut().clear();
             self.placement.set(None);
+            self.search.take();
             self.replacement_pending.set(true);
         }
         let mut follows = false;
@@ -578,10 +579,11 @@ impl Component for VirtualList {
             // Hidden rows stay mounted but are absent from the layout context.
             self.observe_layout(self.mounted.len());
         }
-        if self.axis().is_estimated() {
-            self.note_search();
-        }
-        let wanted = self.wanted();
+        let wanted = if self.axis().is_estimated() {
+            self.note_search()
+        } else {
+            self.wanted()
+        };
         if wanted != self.range {
             // Newly mounted lines before the target can shift its position
             // again. The index is valid only for this source and navigation

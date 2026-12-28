@@ -64,8 +64,6 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         self.dragging = false;
         self.thumb.reset();
         self.ended.reset();
-        self.reveal_button.reset();
-        self.clear_button.reset();
         self.presses.reset();
         self.focused = false;
         self.blink_at = None;

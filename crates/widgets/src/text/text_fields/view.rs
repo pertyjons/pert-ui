@@ -331,7 +331,8 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             }
         }
         if suffix {
-            let text = cx.text(&self.suffix, None, self.style)?;
+            let text = RichText::from(self.suffix.as_str());
+            let text = crate::shared::caption::natural_line(cx, &text, self.style)?;
             let width = text.size().width().min(w / 2.0);
             self.suffix_rect
                 .set(Some(rect(x + w - width, y, width, h)?));

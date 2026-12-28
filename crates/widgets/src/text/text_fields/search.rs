@@ -620,7 +620,7 @@ impl Component for SearchField {
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         if !self.editor.enabled() {
-            return Ok(InputOutcome::Ignored);
+            return self.editor.pointer(cx, e);
         }
         if self.editor.presses_clear(cx, e) {
             // The empty query is written at once, whatever the debounce.

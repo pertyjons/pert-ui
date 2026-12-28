@@ -1696,6 +1696,23 @@ fn marks_stay_visible_in_a_theme_without_borders() -> Result {
         drawn_with_border(0., radio)?,
         drawn_with_border(0.5, radio)?
     );
+    // These are as thick as a border.
+    let link = |_: &mut Runtime| {
+        let link = Link::new("Go", |_| Ok(())).underline(LinkUnderline::Always);
+        Ok(link.key("link"))
+    };
+    assert_eq!(drawn_with_border(0., link)?, drawn_with_border(1., link)?);
+    let peak = |ui: &mut Runtime| {
+        let config = SeriesConfig::new(Capacity::new(8)?);
+        let (mut output, input) = series_bridge(config);
+        let _ = output.publish(0.8, Timestamp::new(1));
+        let source = ui.series_source(input, Delivery::Polled);
+        let scale = ParameterSpec::new("Level", 0.0, 1.0, 0.0)?;
+        let meter = LevelMeter::new(source, scale);
+        let held = std::time::Duration::from_secs(5);
+        Ok(meter.peak_hold(held).key("meter"))
+    };
+    assert_eq!(drawn_with_border(0., peak)?, drawn_with_border(1., peak)?);
     Ok(())
 }
 

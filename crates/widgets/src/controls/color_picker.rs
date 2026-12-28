@@ -1271,7 +1271,7 @@ impl Component for ColorPart {
             }
         }
         let ring = painter.metric(MetricRole::FocusWidth);
-        let edge = painter.metric(MetricRole::BorderWidth);
+        let edge = crate::shared::chrome::mark_thickness(painter, 1.0);
         let light = Color::WHITE;
         let dark = Color::from_linear(0.0, 0.0, 0.0, 1.0)?;
         match self.part {

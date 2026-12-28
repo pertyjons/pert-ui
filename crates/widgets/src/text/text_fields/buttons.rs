@@ -14,9 +14,11 @@ impl FrameButton {
     pub(super) fn contains(&self, point: Point) -> bool {
         self.area.get().is_some_and(|area| area.contains(point))
     }
-    /// Follows a pointer event at the local `point`, absent when the button is
-    /// not shown or the pointer is outside the field. Returns whether it
-    /// presses the button.
+    /// Follows a pointer event at the local `point`, absent when the pointer is
+    /// outside the field. Returns whether it is a press where the button is.
+    ///
+    /// A button that is not shown follows it too, so it has its hover when it
+    /// is shown under a pointer that rests.
     pub(super) fn pointer(
         &mut self,
         cx: &mut EventContext,

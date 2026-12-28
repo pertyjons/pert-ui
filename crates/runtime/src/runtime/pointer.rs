@@ -582,6 +582,10 @@ impl Runtime {
             None => Ok(InputOutcome::Ignored),
         };
         self.end_released_capture();
+        if captured.is_some() && captured != hit && self.window.shared.capture.get().is_none() {
+            // What the pointer now rests on has not heard of it.
+            self.window.shared.stack_hover_pending.set(true);
+        }
         let outcome = result?;
         let handled = outcome == InputOutcome::Handled;
         let blocked = blocked(self);

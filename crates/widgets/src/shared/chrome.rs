@@ -14,7 +14,8 @@ pub(crate) fn control_shape(metrics: &impl MetricSource) -> Result<Shape, DrawEr
 }
 
 /// How thick a line that tells something is drawn, `width` of the theme's
-/// border widths: a slider's track, or the ring of a choice. Such a line stays
+/// border widths: a slider's track, the ring of
+/// a choice or the underline of a link. Such a line stays
 /// visible in a theme without borders.
 pub(crate) fn mark_thickness(metrics: &impl MetricSource, width: f32) -> f32 {
     (metrics.metric(MetricRole::BorderWidth) * width).max(1.0)

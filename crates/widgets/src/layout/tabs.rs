@@ -3,6 +3,7 @@ use crate::collections::list_drag::OnReorder;
 use crate::shared::{
     adopt::{adopt, adopt_source},
     axis::Axis,
+    caption::natural_line,
     change_queue::ChangeQueue,
     chrome::control_shape,
     drag_scroll::DragScroll,
@@ -762,7 +763,7 @@ impl Tabs {
         let texts = self
             .tabs
             .iter()
-            .map(|tab| cx.rich_text(&tab.title.content, None, TextStyle::Body))
+            .map(|tab| natural_line(cx, &tab.title.content, TextStyle::Body))
             .collect::<Result<Vec<_>, _>>()?;
         let title = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed)
             .min_height(Length::new(cx.metric(MetricRole::TabHeight))?);
@@ -1350,7 +1351,6 @@ impl Component for Tabs {
         self.drag_scroll.reset();
         self.armed = None;
         self.detaching = false;
-        self.hover = None;
         self.focused = false;
     }
     fn drag_event(

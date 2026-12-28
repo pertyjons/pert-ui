@@ -332,6 +332,11 @@ impl Component for Chip {
         });
         Ok(())
     }
+    fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
+        if !hovered && std::mem::take(&mut self.hovered_remove) {
+            cx.invalidate(Invalidation::Paint);
+        }
+    }
     fn pointer_input(
         &mut self,
         cx: &mut EventContext,
@@ -392,7 +397,6 @@ impl Component for Chip {
     }
     fn input_reset(&mut self) {
         self.press.reset();
-        self.hovered_remove = false;
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();

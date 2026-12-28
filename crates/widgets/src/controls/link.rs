@@ -368,7 +368,7 @@ pub(crate) fn paint_link(
             underline: true, ..
         } = state
         {
-            let thickness = painter.metric(MetricRole::BorderWidth);
+            let thickness = crate::shared::chrome::mark_thickness(painter, 1.0);
             // One stroke width below the baseline, kept inside the allocation.
             let below = text
                 .first_baseline()

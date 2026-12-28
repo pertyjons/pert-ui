@@ -429,7 +429,11 @@ fn lay_out(
         named = !fitted.is_truncated();
         text = Some(fitted.into_layout());
     } else if shows_name {
-        text = Some(cx.text(&button.title, None, TextStyle::Caption)?);
+        text = Some(crate::shared::caption::natural_line(
+            cx,
+            &RichText::from(button.title.as_str()),
+            TextStyle::Caption,
+        )?);
     }
     let name = text.as_ref().map_or(Size::ZERO, TextLayout::size);
     let Metrics {

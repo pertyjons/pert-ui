@@ -1,13 +1,13 @@
 //! A control looks the same under a resting pointer however it became usable
 //! there: the pointer is followed while the control is disabled, and a control
 //! that lost its press or focus still knows that the pointer rests on it.
-use crate::support::{center, noto_runtime, pointer_at, widget};
+use crate::support::{noto_runtime, pointer_at, widget};
 use pert_ui::testing::Driver;
 use pert_ui::*;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-const CONTROLS: [&str; 22] = [
+const CONTROLS: [&str; 24] = [
     "button",
     "frameless button",
     "link",
@@ -30,25 +30,34 @@ const CONTROLS: [&str; 22] = [
     "text field",
     "search field",
     "number input",
+    "concealed field",
+    "split",
 ];
 
-fn control(ui: &mut Runtime, name: &str, usable: Permission) -> TestResult<Element> {
+/// A slider is usable while the returned host of its parameter lives.
+fn slider(
+    ui: &mut Runtime,
+    name: &str,
+    usable: Permission,
+) -> TestResult<(Element, ParameterHost<f32>)> {
+    let id = ParameterId::new(1, 1, "amount")?;
+    let spec = ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?;
+    let (parameter, host) = ui.parameter(id, spec)?;
+    let slider = if name == "slider" {
+        Slider::new(parameter).enabled(usable).key("control")
+    } else {
+        InlineSlider::new(parameter).enabled(usable).key("control")
+    };
+    Ok((slider, host))
+}
+
+fn control(ui: &Runtime, name: &str, usable: Permission) -> TestResult<Element> {
     let press = |_: &mut EventContext| Ok(());
     let choices = [Choice::new(1_u8, "One"), Choice::new(2, "Two")];
     let on = ui.signal(true);
     let off = ui.signal(false);
     let chosen = ui.signal(1_u8);
     let text = ui.signal(String::from("text"));
-    if name == "slider" || name == "inline slider" {
-        let id = ParameterId::new(1, 1, "amount")?;
-        let spec = ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?;
-        let (parameter, _host) = ui.parameter(id, spec)?;
-        return Ok(if name == "slider" {
-            Slider::new(parameter).enabled(usable).key("control")
-        } else {
-            InlineSlider::new(parameter).enabled(usable).key("control")
-        });
-    }
     Ok(match name {
         "button" => Button::new("Press", press).enabled(usable).key("control"),
         "frameless button" => Button::new("Press", press)
@@ -102,8 +111,33 @@ fn control(ui: &mut Runtime, name: &str, usable: Permission) -> TestResult<Eleme
             .stepper(true)
             .enabled(usable)
             .key("control"),
+        "concealed field" => TextField::new(text)
+            .concealed(true)
+            .revealable(true)
+            .enabled(usable)
+            .key("control"),
+        "split" => {
+            let half = |key| Label::new("Half").key(key);
+            SplitPane::new(SplitAxis::LeftRight, half("first"), half("second"))
+                .resizable(usable)
+                .key("control")
+        }
         _ => panic!("{name}"),
     })
+}
+
+/// Where the control shows its hover: at the button inside it, if it has one.
+fn spot(name: &str, bounds: Rect) -> Point {
+    let end = matches!(
+        name,
+        "removable chip" | "concealed field" | "inline choice" | "search field" | "number input"
+    );
+    let x = if end {
+        bounds.width() - 14.0
+    } else {
+        bounds.width() / 2.0
+    };
+    Point::new(bounds.x() + x, bounds.y() + bounds.height() / 2.0).unwrap()
 }
 
 /// Shows its only child while `shown` is true.
@@ -131,13 +165,21 @@ struct Case {
     allowed: Signal<bool>,
     shown: Signal<bool>,
     root: WidgetId,
+    name: String,
+    _host: Option<ParameterHost<f32>>,
 }
 impl Case {
     fn new(name: &str, allowed: bool) -> TestResult<Self> {
         let mut ui = noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
         let allowed = ui.signal(allowed);
-        let control = control(&mut ui, name, Permission::from(&allowed))?;
+        let usable = Permission::from(&allowed);
+        let (control, host) = if name.ends_with("slider") {
+            let (slider, host) = slider(&mut ui, name, usable)?;
+            (slider, Some(host))
+        } else {
+            (control(&ui, name, usable)?, None)
+        };
         let other = Button::new("Other", |_| Ok(())).key("other");
         let shown = ui.signal(true);
         let shutter = Shutter {
@@ -153,13 +195,24 @@ impl Case {
             allowed,
             shown,
             root,
+            name: name.to_owned(),
+            _host: host,
         })
     }
     fn id(&self, key: &str) -> WidgetId {
         widget(&self.ui, &self.root, key)
     }
+    /// Where `on` shows its hover.
+    fn spot(&self, on: &str) -> TestResult<Point> {
+        let name = if on == "control" { &*self.name } else { on };
+        let bounds = self.ui.bounds(&self.id(on))?.ok_or("no bounds")?;
+        Ok(spot(name, bounds))
+    }
     fn rest(&mut self, on: &str) -> TestResult {
-        let at = center(&self.ui, &self.id(on));
+        let at = self.spot(on)?;
+        self.rest_at(at)
+    }
+    fn rest_at(&mut self, at: Point) -> TestResult {
         pointer_at(&mut self.ui, at, PointerKind::Move);
         Driver::new(&mut self.ui).settle()?;
         Ok(())
@@ -184,11 +237,16 @@ impl Case {
 fn a_control_enabled_under_a_resting_pointer_shows_its_hover() -> TestResult {
     for name in CONTROLS {
         let mut hovered = Case::new(name, true)?;
-        hovered.rest("control")?;
+        let resting = hovered.picture()?;
+        let at = hovered.spot("control")?;
+        hovered.rest_at(at)?;
         let hovered = hovered.picture()?;
+        // A radio group marks no hover.
+        assert_eq!(hovered == resting, name == "radio", "{name}");
 
         let mut enabled = Case::new(name, false)?;
-        enabled.rest("control")?;
+        // A chip gives up its button while it is disabled.
+        enabled.rest_at(at)?;
         enabled.allow(true)?;
         assert_eq!(enabled.picture()?, hovered, "{name}");
     }
@@ -247,6 +305,29 @@ fn a_control_shown_again_after_the_pointer_left_shows_no_hover() -> TestResult {
         case.shown.set(true)?;
         Driver::new(&mut case.ui).settle()?;
         assert_eq!(case.picture()?, away, "{name}");
+    }
+    Ok(())
+}
+
+/// The pointer was captured while it moved onto the control.
+#[test]
+fn a_control_that_a_drag_is_released_over_shows_its_hover() -> TestResult {
+    let mut hovered = Case::new("button", true)?;
+    // The press leaves focus there.
+    hovered.focus("other")?;
+    hovered.rest("control")?;
+    let hovered = hovered.picture()?;
+    for allowed in [true, false] {
+        let mut case = Case::new("button", allowed)?;
+        case.rest("other")?;
+        let primary = PointerButton::Primary;
+        let from = crate::support::center(&case.ui, &case.id("other"));
+        let to = crate::support::center(&case.ui, &case.id("control"));
+        pointer_at(&mut case.ui, from, PointerKind::Press(primary));
+        pointer_at(&mut case.ui, to, PointerKind::Move);
+        pointer_at(&mut case.ui, to, PointerKind::Release(primary));
+        case.allow(true)?;
+        assert_eq!(case.picture()?, hovered, "allowed {allowed}");
     }
     Ok(())
 }

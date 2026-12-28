@@ -436,7 +436,7 @@ impl VirtualList {
     /// measurement, since a position may then hold another row. Measuring adds
     /// one measurement per mounted row to each arrangement, and changed heights
     /// may cost more update waves inside the same flush. Rows much shorter than
-    /// the estimate take several, in which up to about twice the rows in view
+    /// the estimate take several, in which up to about three times the rows in view
     /// are mounted for a moment, so an estimate near the real heights is
     /// cheapest.
     ///
@@ -1371,20 +1371,25 @@ impl VirtualList {
         (window.start, window.end)
     }
 
-    /// Notes whether the mounted range covers the lines in view.
+    /// Notes whether the mounted range covers the lines in view, and returns
+    /// the range to mount.
     ///
     /// Lines far shorter than their estimate bring only a few more into view
     /// each time some are measured. After a few misses the next ranges
     /// therefore grow by doubling, and shrink again once they cover the view.
-    fn note_search(&self) {
+    fn note_search(&self) -> (usize, usize) {
         let (start, end) = self.window(self.overscan);
-        let search = self.search.get();
-        self.search
-            .set(if self.range.0 <= start && end <= self.range.1 {
-                Search::default()
-            } else {
-                search.missed()
-            });
+        let search = if self.range.0 <= start && end <= self.range.1 {
+            Search::default()
+        } else {
+            self.search.get().missed()
+        };
+        self.search.set(search);
+        if search.extra == 0 {
+            (start, end)
+        } else {
+            self.wanted()
+        }
     }
 
     /// The items [`Self::report_items`] reports: one per row of the adopted

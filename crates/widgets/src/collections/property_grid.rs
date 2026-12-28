@@ -557,7 +557,7 @@ impl PropertyGrid {
             if measure_natural && let Some(row) = self.row_of(cx.key(index)?) {
                 let label = &row.title.content;
                 let layout = if self.label_overflow == TextOverflow::Wrap {
-                    cx.rich_text(label, None, TextStyle::Body)?
+                    crate::shared::caption::natural_line(cx, label, TextStyle::Body)?
                 } else {
                     self.fit_label(cx, label, natural_cap)?.0
                 };
@@ -863,12 +863,15 @@ impl Component for PropertyGrid {
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         let point = cx.to_local(event.position());
-        let geometry = self.geometry.get().filter(|_| self.can_resize());
+        // Kept also while the width is fixed, for when it no longer is.
         let over = !event.is_outside()
-            && geometry
+            && self
+                .geometry
+                .get()
                 .zip(point)
                 .is_some_and(|(geometry, point)| geometry.on_divider(point));
         self.hover(cx, over);
+        let geometry = self.geometry.get().filter(|_| self.can_resize());
         let Some(geometry) = geometry else {
             return Ok(InputOutcome::Ignored);
         };
@@ -943,7 +946,6 @@ impl Component for PropertyGrid {
     fn cancel_input(&mut self, cx: &mut EventContext) {
         self.input_reset();
         self.focused = false;
-        self.hovered = false;
         cx.release_pointer();
         cx.invalidate(Invalidation::Layout);
     }

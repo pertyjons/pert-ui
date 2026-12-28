@@ -647,7 +647,6 @@ impl Component for Table {
     fn input_reset(&mut self) {
         self.end_gesture();
         self.thumb.reset();
-        self.header_hover = None;
         self.drop_x = None;
         self.drag_scroll.reset();
     }

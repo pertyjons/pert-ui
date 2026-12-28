@@ -231,14 +231,67 @@ pub(crate) fn measure_line(
     format: impl Into<TextFormat>,
 ) -> Result<Size, RuntimeError> {
     let format = format.into();
-    let whole = cx.rich_text(&adorned_content(content, leading, trailing), None, format);
-    match (whole, offered) {
-        (Err(error), Some(offered)) if refused(&error) => {
-            let (text, _) = fit_line(cx, content, leading, trailing, offered, format)?;
-            Ok(Size::new(offered, text.size().height())?)
+    match cx.rich_text(&adorned_content(content, leading, trailing), None, format) {
+        Err(error) if refused(&error) => {
+            let width = preparable_width(cx.raster_scale(), offered);
+            let (text, _) = fit_refused(cx, error, content, [leading, trailing], width, format)?;
+            // As much as was offered, so the text is shortened there alike.
+            let width = offered.map_or(text.size().width(), |_| width);
+            Ok(Size::new(width, text.size().height())?)
         }
-        (whole, _) => Ok(whole?.size()),
+        whole => Ok(whole?.size()),
     }
+}
+
+/// A line that its control never shortens, such as a tab's title, unless it is
+/// too large to prepare whole.
+pub(crate) fn natural_line(
+    cx: &MeasureContext<'_>,
+    content: &RichText,
+    format: impl Into<TextFormat>,
+) -> Result<TextLayout, RuntimeError> {
+    let format = format.into();
+    match cx.rich_text(content, None, format) {
+        Err(error) if refused(&error) => {
+            let width = preparable_width(cx.raster_scale(), None);
+            Ok(fit_refused(cx, error, content, [None, None], width, format)?.0)
+        }
+        whole => whole,
+    }
+}
+
+/// The `offered` width, or the widest line that prepared text surely holds at
+/// `scale` where that is less.
+fn preparable_width(scale: f64, offered: Option<f32>) -> f32 {
+    // Ink may reach a little outside its line.
+    let widest = (f64::from(TextLimit::MAX_RASTER_SIDE) * 0.98 / scale) as f32;
+    offered.map_or(widest, |offered| offered.min(widest))
+}
+
+/// The first line with something in it of content that cannot be prepared
+/// whole, without its styles and inline icons.
+fn refused_line(content: &RichText) -> Option<String> {
+    let text = content.plain_text();
+    text.split(crate::shared::support::HARD_BREAKS)
+        .find(|line| !line.trim().is_empty())
+        .map(str::to_owned)
+}
+
+/// A line of content that was refused whole with `error`, shortened to `width`
+/// between its `[leading, trailing]` icon slots. Content without text keeps
+/// the error.
+fn fit_refused(
+    cx: &MeasureContext<'_>,
+    error: RuntimeError,
+    content: &RichText,
+    [leading, trailing]: [Option<&IconSource>; 2],
+    width: f32,
+    format: TextFormat,
+) -> Result<(TextLayout, Option<String>), RuntimeError> {
+    let leading = leading.or_else(|| Some(content.leading_icon_plain()?.0));
+    let line = refused_line(content).ok_or(error)?;
+    let overflow = TextOverflow::Ellipsis;
+    fit_adorned_plain(cx, &line, leading, trailing, width, format, overflow)
 }
 
 /// A control's caption with its icon slots, prepared on its own lines and
@@ -247,8 +300,8 @@ pub(crate) fn measure_line(
 /// Content that fits is prepared as it was measured, so a control at its
 /// preferred size shows the measured layout. Styled spans, inline icons other
 /// than one leading icon, and text of several lines keep their layout, for the
-/// control to clip at its edge ([`TextOverflow`]). A plain line beyond the limits
-/// of prepared text is shortened as any other.
+/// control to clip at its edge ([`TextOverflow`]). Content beyond the limits of
+/// prepared text cannot keep it: its first line of text is shortened instead.
 ///
 /// Returns the layout and `Some(shown)` when the text was shortened.
 pub(crate) fn fit_line(
@@ -264,11 +317,14 @@ pub(crate) fn fit_line(
     // An allocation computed from the measured width can be a rounding error
     // or less than half a physical pixel narrower than the text.
     let tolerance = (0.5 / cx.raster_scale()) as f32;
-    match &whole {
-        Ok(whole) if whole.size().width() > width + tolerance => {}
-        Err(error) if refused(error) => {}
-        _ => return Ok((whole?, None)),
-    }
+    let whole = match whole {
+        Ok(whole) if whole.size().width() > width + tolerance => whole,
+        Err(error) if refused(&error) => {
+            let width = preparable_width(cx.raster_scale(), Some(width));
+            return fit_refused(cx, error, content, [leading, trailing], width, format);
+        }
+        whole => return Ok((whole?, None)),
+    };
     // Content built with its own leading icon, such as an option's, is fitted
     // like a caption with an icon slot.
     let (leading, plain) = match content.leading_icon_plain() {
@@ -285,7 +341,7 @@ pub(crate) fn fit_line(
             format,
             TextOverflow::Ellipsis,
         ),
-        _ => Ok((whole?, None)),
+        _ => Ok((whole, None)),
     }
 }
 
@@ -305,16 +361,21 @@ pub(crate) fn fit_painted_line(
     let format = format.into();
     let whole = p.rich_text(content, None, format);
     let tolerance = (0.5 / p.pixel_scale()) as f32;
-    match &whole {
-        Ok(whole) if whole.size().width() > width + tolerance => {}
-        Err(DrawError::Runtime(error)) if refused(error) => {}
-        _ => return whole,
-    }
+    let fitted = |line: &str, width| {
+        let fitted = p.fitted_text(line, width, format, TextOverflow::Ellipsis)?;
+        Ok(fitted.into_layout())
+    };
+    let whole = match whole {
+        Ok(whole) if whole.size().width() > width + tolerance => whole,
+        Err(DrawError::Runtime(error)) if refused(&error) => {
+            let line = refused_line(content).ok_or(error)?;
+            return fitted(&line, preparable_width(p.pixel_scale(), Some(width)));
+        }
+        whole => return whole,
+    };
     match content.as_plain() {
-        Some(plain) if can_shorten(plain) => Ok(p
-            .fitted_text(plain, width, format, TextOverflow::Ellipsis)?
-            .into_layout()),
-        _ => whole,
+        Some(plain) if can_shorten(plain) => fitted(plain, width),
+        _ => Ok(whole),
     }
 }
 

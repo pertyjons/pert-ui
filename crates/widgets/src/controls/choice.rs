@@ -192,7 +192,7 @@ impl<T> Choice<T> {
 /// choices give way to ungrouped ones, so keep a group's choices together.
 /// Headings are neither highlighted nor chosen, and the keyboard passes over
 /// them. A closed dropdown shows a grouped choice as its group's label and
-/// its own label, such as "LFO 1 › Out", with the group muted. Inspection
+/// its own label, such as "LFO 1 › Out", with the group muted in an [`InlineSelect`]. Inspection
 /// reports each item's group
 /// ([`SemanticItem::group`](crate::SemanticItem::group)). Other choice
 /// controls keep the group on their choices and present them as before.
