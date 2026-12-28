@@ -10,7 +10,7 @@ They supplement [AGENTS.md](../AGENTS.md) and the
   package names, license, owner/repository metadata and asset attribution
   before release, and never copy a consumer's author, license or release
   version.
-- The gallery and example applications are `publish = false`; every runtime
+- The gallery, the example applications and `pert-ui-mcp` are `publish = false`; every runtime
   dependency of a published library must be registry-resolvable, with a version
   requirement beside each local path.
 - Follow the [package and consumer checks](verification.md#package-and-consumer-checks).

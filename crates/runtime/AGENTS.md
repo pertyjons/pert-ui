@@ -29,7 +29,8 @@ These rules supplement the repository root [AGENTS.md](../../AGENTS.md) for
 ## Inspection and diagnostics
 
 - Keep inspection and diagnostic contracts independent of rendering and of any
-  tooling transport; MCP and other protocols belong in the application.
+  tooling transport. MCP belongs in the optional `pert-ui-mcp` adapter, and
+  other protocols belong in the application.
 - Capture owned snapshots on the UI thread; remote tooling must not hold live
   UI handles, and hosts expose additional app state explicitly.
 - Unknown sizes/styles stay absent until measured. Event history is bounded and

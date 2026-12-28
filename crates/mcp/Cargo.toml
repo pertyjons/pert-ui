@@ -1,0 +1,22 @@
+[package]
+name = "pert-ui-mcp"
+description = "Optional Model Context Protocol adapter for pert-ui applications"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+# Unpublished until a consumer trial and review; see plans/pert-ui-mcp.md.
+publish = false
+
+[dev-dependencies]
+# `cpu` renders captures for a headless host, `serde` encodes inspection. It
+# becomes an ordinary dependency with the first public item.
+pert-ui = { workspace = true, features = ["cpu", "serde"] }
+pert-ui-noto.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

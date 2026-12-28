@@ -1,6 +1,9 @@
 # An optional MCP adapter for pert-ui applications
 
-Status: Draft
+Status: Active
+
+Step 0 is done on 2026-12-28, see [its results](#results-of-step-0). Step 1A is
+next.
 
 An AI client should be able to start a test application, find a control by
 name, drag it, read the resulting value and inspect the rendered pixels.
@@ -10,12 +13,10 @@ distinguish input delivery, an observed state change and a rendered frame.
 
 ## 0. Decide ownership and check the public API
 
-[Project instructions](../AGENTS.md), [runtime instructions](../crates/runtime/AGENTS.md)
-and the [diagnostics guide](../crates/ui/src/guide/diagnostics.md) currently
-place MCP in applications. Shipping an official adapter needs an explicit
-change to that decision. If accepted, update those documents, the
-[package boundaries](../docs/architecture.md) and their diagram together.
-This proposal leaves the current policy in force pending that decision.
+The maintainer decided on 2026-12-28 that MCP may live in an optional adapter
+package. [Project instructions](../AGENTS.md), [runtime instructions](../crates/runtime/AGENTS.md),
+the [diagnostics guide](../crates/ui/src/guide/diagnostics.md) and the
+[package boundaries](../docs/architecture.md) say so.
 
 - Add an initially unpublished workspace member at `crates/mcp`, outside
   `default-members`. It depends on the public `pert-ui` facade with default
@@ -26,6 +27,10 @@ This proposal leaves the current policy in force pending that decision.
   `rmcp`, `schemars` and Tokio behind the adapter boundary. Centralize
   dependencies in the workspace and check the pinned toolchain and lints.
   Keep SDK types out of public signatures.
+- Ship stdio as the only transport (maintainer decision, 2026-12-28).
+  Applications must be able to serve the same tools over HTTP or another
+  transport with their own implementation. See
+  [Application-owned transports](#application-owned-transports).
 - Recheck the public API on the implementation revision. Start with the
   [interactive layout probes](ui-tooling/README.md) and their
   [layout_checks example](../crates/ui/examples/layout_checks/main.rs).
@@ -37,6 +42,77 @@ This proposal leaves the current policy in force pending that decision.
   Try an application-provided root and scoped part lookup. Return an explicit
   unsupported result where resolution fails. Require a minimal reproduction
   before proposing a runtime change.
+
+### Application-owned transports
+
+The adapter has two layers. The tool layer is public and knows neither the MCP
+SDK nor a transport. The stdio server is a thin layer above it, behind its own
+feature, and uses only the public tool layer. An application with its own HTTP
+server therefore needs neither that feature nor its SDK and Tokio dependencies.
+
+The tool layer gives a transport what it needs. Names are decided in step 0.
+
+- List the granted tools with name, description and JSON input schema.
+- Open a session with its own grants, and close it when the client leaves.
+  Closing revokes queued work and cancels held input, as for stdio.
+- Call a tool by name with JSON arguments from any thread. The result is owned
+  and carries structured data, text, PNG images or a typed error. A call has a
+  deadline, can be cancelled and must not force an async server to block a
+  worker thread.
+- Allow several open sessions, since HTTP clients reconnect and overlap. Only
+  one session at a time may hold input. Others get a typed refusal.
+
+The application owns its listener, authentication, `Origin` checks, protocol
+framing and mapping of connections to sessions. Document those duties. The
+library opens no port.
+
+### Results of step 0
+
+[`tests/public_api.rs`](../crates/mcp/tests/public_api.rs) holds the checks,
+written with the facade only. No runtime change is needed for 1A or 1B.
+
+- **From an inspection id to a `WidgetId`.** Follow the parents of the record up
+  to the application's root, then `Runtime::children` and `inspection_id` down
+  the same way. It finds every component, also parts without a key path, such as
+  the visible part of a `Select`, and nothing for a replaced one. In the gallery
+  (7785 components, 98 operable ones without a path) all were found, in 17 µs on
+  average and 0.1 ms at most in one release run on Linux. The application must
+  hand over its root.
+- **Strict press.** `Runtime::press_target` gives the component a press would
+  reach. Compare it and its ancestors with the target. A disabled control is
+  still reported as reached, so read `Semantics::disabled` first.
+- **Windows.** `Runtime::native_windows` and `NativeWindowId::id` match
+  `ComponentInspection::window`. Selecting a window and cancelling held input
+  need `HostIntegration` from `pert_ui::host`.
+- **Commands.** A `Mailbox` handler can press, move, release, flush and read the
+  result in one delivery. An atomic queued, started or cancelled state keeps an
+  expired command from running.
+- **Ending a session.** A revoked flag is enough also when the queue is full: the
+  queued commands still wake the handler, which then cancels held input. A held
+  drag ends without a commit.
+- **Async callers.** A `Pending` capture can be waited for or polled, but does
+  not tell when it is ready. The adapter needs one thread of its own that waits
+  for captures and completes calls. This is acceptable for stdio. Make `Pending`
+  notify only if that thread turns out to be a problem.
+- **SDK.** `rmcp` 3.17.1 with `server` and `transport-io` builds on the pinned
+  toolchain. It adds 25 packages to `Cargo.lock`, all with permissive licenses,
+  and uses Tokio. Only the stdio feature needs them, except `serde_json`.
+
+Not checked: that a request wakes an idle native window, popups and detached
+windows, and other platforms.
+
+Proposed names for the public tool layer, to confirm when 1A uses them:
+
+- `ToolHost`: the UI-thread end, attached to a runtime and an application root.
+- `ToolClient`: the `Send` handle that opens sessions.
+- `ToolGrants`: what a session may do. Reading is the only default.
+- `ToolSession`: lists its `ToolDescription`s, starts calls and ends when dropped.
+- `ToolCall`: one call, to wait for, poll, be notified about or cancel.
+- `ToolOutput` and `ToolError`: the owned result.
+- `serve_stdio`, behind the `stdio` feature.
+
+Arguments, schemas and structured results are `serde_json::Value`, the one
+third-party type in the public signatures.
 
 ## 1A. Read-only gallery session
 
@@ -89,7 +165,10 @@ atomic image and state pair.
 **Exit check.** Launch the gallery as a subprocess, negotiate MCP, inspect a
 control, decode its image and check validation availability in debug and
 release. Test denied operations, bounded replies, failed flushes and shutdown.
-Run an early native smoke test before fixing the attachment API.
+Run an early native smoke test before fixing the attachment API. Run the same
+tool calls through a small test transport that uses only the public tool layer,
+built without the stdio feature. Cover an overlapping session and a disconnect
+during a call.
 
 ## 1B. Input with cancellation and observable results
 

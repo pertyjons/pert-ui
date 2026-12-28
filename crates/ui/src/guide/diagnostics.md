@@ -104,7 +104,7 @@ validation markers or component boxes into the scene in builds with debug
 assertions. Development validation checks geometry only for windows laid out
 with a viewport that has area, so content flushed before the first viewport,
 as an [`App`] initializer runs, or while a window is minimized to an empty
-extent reports no geometry issue; [`Runtime::validation_report`] has the rule. The library starts no server or network listener and ships no MCP
+extent reports no geometry issue; [`Runtime::validation_report`] has the rule. This crate starts no server or network listener and contains no MCP
 support; see the
 [inspection design note](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md)
 for building one in the application.

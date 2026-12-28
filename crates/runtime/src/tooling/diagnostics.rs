@@ -434,8 +434,8 @@ pub struct EventRecord {
 /// or the application's tooling thread. It contains no Rc, callbacks, backend handles or mutation
 /// capabilities. This is not a heap dump or persisted application document. A host
 /// explicitly contributes additional app state through `Runtime::inspect_with`.
-/// The library starts no server, network listener or transport; an application
-/// that offers MCP or another protocol implements it on top of this snapshot.
+/// The runtime starts no server, network listener or transport; an adapter or
+/// the application implements MCP or another protocol on top of this snapshot.
 ///
 /// With the `serde` feature it implements `Serialize` and `Deserialize`.
 #[derive(Clone, Debug, PartialEq)]

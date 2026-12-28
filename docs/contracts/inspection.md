@@ -3,8 +3,8 @@
 Part of the [state, composition and interaction contracts](../contracts.md).
 
 Inspection captures owned snapshots on the UI thread. A remote tool receives
-snapshots through an application-owned transport and never retains live UI
-handles. Typed semantics report roles, names, values and supported actions.
+snapshots through an adapter or an application-owned transport and never
+retains live UI handles. Typed semantics report roles, names, values and supported actions.
 A component without a name of its own is named by its element's label
 (`Element::with_label`) or by a wrapping `Field`; for a composite that reports
 no semantics itself, such as a `Select`, either reaches the internal part that

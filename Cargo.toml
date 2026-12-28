@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/noto", "crates/scene", "crates/runtime", "crates/system-fonts", "crates/widgets", "crates/cpu", "crates/wgpu", "crates/ui", "crates/extras", "apps/gallery", "apps/native-checks", "tests/diagnostics", "examples/text-editor", "examples/interval-editor", "examples/diagram-editor", "examples/tone-curve", "examples/live-mixer", "examples/log-explorer", "examples/inventory", "examples/plot-records"]
+members = ["crates/core", "crates/noto", "crates/scene", "crates/runtime", "crates/system-fonts", "crates/widgets", "crates/cpu", "crates/wgpu", "crates/ui", "crates/extras", "crates/mcp", "apps/gallery", "apps/native-checks", "tests/diagnostics", "examples/text-editor", "examples/interval-editor", "examples/diagram-editor", "examples/tone-curve", "examples/live-mixer", "examples/log-explorer", "examples/inventory", "examples/plot-records"]
 # Experimental WebAssembly host and web gallery stay outside default desktop
 # workspace members until verified (`pert-ui-wgpu`'s `wasm32` `webgpu` target
 # entries are tracked in root `Cargo.lock`).

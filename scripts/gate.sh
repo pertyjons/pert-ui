@@ -303,12 +303,14 @@ run_packaging() {
         --exclude pert-ui-gallery \
         --exclude pert-ui-native-checks \
         --exclude pert-ui-diagnostics \
+        --exclude pert-ui-mcp \
         --exclude 'pert-ui-example-*' \
         --list
     cargo package --locked --workspace \
         --exclude pert-ui-gallery \
         --exclude pert-ui-native-checks \
         --exclude pert-ui-diagnostics \
+        --exclude pert-ui-mcp \
         --exclude 'pert-ui-example-*'
 }
 

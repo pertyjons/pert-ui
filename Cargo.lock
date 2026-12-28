@@ -1955,6 +1955,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pert-ui-mcp"
+version = "0.3.224"
+dependencies = [
+ "pert-ui",
+ "pert-ui-noto",
+ "serde_json",
+]
+
+[[package]]
 name = "pert-ui-native-checks"
 version = "0.3.224"
 dependencies = [
