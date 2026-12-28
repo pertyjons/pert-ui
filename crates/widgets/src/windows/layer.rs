@@ -1384,10 +1384,7 @@ impl Component for WindowFrame {
             // to command bindings.
             && !chord_modifiers.control
             && !chord_modifiers.super_key
-            && matches!(
-                event.transition,
-                KeyTransition::Pressed | KeyTransition::Repeated
-            )
+            && event.transition.is_down()
         {
             let delta = match control {
                 KeyCode::ArrowLeft => (-8.0, 0.0),

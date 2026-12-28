@@ -685,10 +685,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         {
             return Ok(InputOutcome::Ignored);
         }
-        if matches!(
-            e.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        if e.transition.is_down() {
             let enabled: Vec<_> = self
                 .choices
                 .iter()

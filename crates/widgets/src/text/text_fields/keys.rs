@@ -76,20 +76,23 @@ pub(crate) fn text_key_outcome(outcome: InputOutcome) -> TextKeyOutcome {
     }
 }
 
-/// What an editor answers for a key its editing did not handle: a key that
-/// types text claims that text, whether or not the editor accepts it (read
-/// only, refused binding), so a command bound to the same key never runs while
-/// an editor is focused. Other keys bubble.
-pub(crate) fn unhandled_text_key(
+/// What an editor answers for a key after its editing gave `outcome`. A key it
+/// did not handle but that types text claims that text, whether or not the
+/// editor accepts it (read only, refused binding), so a command bound to the
+/// same key never runs while an editor is focused. Other keys bubble.
+pub(crate) fn edited_text_key(
+    outcome: InputOutcome,
     cx: &EventContext,
     input: CommandKeyInput,
     transition: KeyTransition,
 ) -> TextKeyOutcome {
     let modifiers = cx.modifiers();
-    if input.has_text
+    if outcome == InputOutcome::Handled {
+        TextKeyOutcome::Handled
+    } else if input.has_text
         && !modifiers.super_key
         && (!modifiers.control || modifiers.alt)
-        && matches!(transition, KeyTransition::Pressed | KeyTransition::Repeated)
+        && transition.is_down()
     {
         TextKeyOutcome::InsertText
     } else {

@@ -23,7 +23,7 @@ Rules for each step:
 | 1. Shared layer and plain controls | Button, Link, Chip, ColorSwatch, Checkbox, Toggle, Badged, Label, Image, ProgressBar, Spinner, LevelMeter, Trace, SharedText | done |
 | 2. Choices | RadioGroup, SegmentedControl, InlineChoice, InlineToggle, InlineReadout, Select, InlineSelect, SelectAnchor, OptionList, MultiSelect (Trigger, Panel, ChoiceRow), ColorPicker (ColorPart, ChannelFields) | done |
 | 3. Numbers | NumericControl (Slider and its inline form), RangeSlider, Knob, Fader, Gauge, number inputs and their inline forms | done |
-| 4. Text | TextInput, TextArea, SearchField, InlineText, DraftEditor, SelectableText, Field, Form | open |
+| 4. Text | TextInput, TextArea, SearchField, InlineText, DraftEditor, SelectableText, Field, Form | done |
 | 5. Layout | Container, Row, Column, Wrap, Grid, SplitPane, RegionLayout, LoneRegion, Tabs, Toolbar, OverflowColumn, Collapsible, Accordion, ScrollArea, Group, Divider, View, ZoomView, Each, Dynamic, Show | open |
 | 6. Collections | VirtualList, Tree, TreeRow, Table (TableRow, TableCell, CellContent, EditHost, EditEndReporter), PropertyGrid, CollectionFilter, FilterField | open |
 | 7. Overlays | Menu, ContextMenu, MenuBranch, MenuBar, MenuTitle, Popover, Tooltip, Dialog, AlertDialog, DialogPanel, QuickPick (PickPanel, PickContent, PickRow), CommandPalette, Banner, ToastHost, ToastStack | open |
@@ -59,3 +59,13 @@ The reviews found that a control bound to something it could not read kept the
 pointer of the edit it had ended: what an edit leaves behind is now released
 before anything is read. Text mode and a held step button each had two fields
 for one state, and arrows, pages, Home and End are read in one place.
+
+**4.** Each editor kept its own set of fields for reporting to its host: the
+modified state, a requested start, what a save completes and the queue of
+deliveries. They are one `Reports`. The editor takes its permissions from
+`Access` and handles Enter, Tab and Escape for a host's edit in one place, which
+`Select` also uses. `SearchField` drew its own icon, placeholder and clear
+button beside those the editor already had, and now uses them. The clipboard
+menu existed in three versions around one internal type; `TextClipboardMenu`
+serves them all. Selecting by repeated presses is shared by the editors and
+`SelectableText`.

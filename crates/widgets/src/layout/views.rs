@@ -959,10 +959,7 @@ impl Component for ScrollArea {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(event);
-        if !matches!(
-            event.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        if !event.transition.is_down() {
             return Ok(InputOutcome::Ignored);
         }
         if control == KeyCode::Escape && self.drag.take().is_some() {

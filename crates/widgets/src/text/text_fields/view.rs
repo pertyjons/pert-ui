@@ -3,11 +3,12 @@
 use super::{
     conceal::concealed_text,
     editor::{Editor, Horizontal, Prepared},
-    menu::place_menu,
+    selecting::inspected,
 };
 use crate::shared::caption::offered_width;
-use crate::shared::chrome::control_shape;
+use crate::shared::chrome::{LineAlign, paint_line};
 use crate::shared::{chrome::field_frame, scrollbar, support::rect};
+use crate::shared::{chrome::text_role, support::centered};
 use crate::*;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
@@ -59,59 +60,27 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     ) -> Result<InputOutcome, RuntimeError> {
         // An editor without a menu, such as an embedded one, never reads the
         // clipboard for it, so a failing clipboard cannot swallow the event.
-        if !self.enabled || self.menu.is_none() {
-            return Ok(InputOutcome::Ignored);
-        }
-        let clipboard = match cx.clipboard_text() {
-            Ok(text) => !text.is_empty(),
-            // An absent or empty clipboard disables pasting rather than failing;
-            // a real read failure still propagates.
-            Err(RuntimeError::Clipboard(ClipboardError::NoText | ClipboardError::Unavailable)) => {
-                false
-            }
-            Err(error) => return Err(error),
-        };
-        let decisions: Vec<_> = self
+        let Some(menu) = self
             .menu
             .as_ref()
-            .map(|menu| {
-                menu.available
-                    .iter()
-                    .map(|(command, signal)| {
-                        (signal.clone(), self.command_available(*command, clipboard))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let Some(menu) = &self.menu else {
+            .filter(|menu| self.enabled() && menu.is_built())
+        else {
             return Ok(InputOutcome::Ignored);
         };
-        for (signal, available) in decisions {
-            signal.set(available)?;
-        }
-        menu.position.set(position);
-        menu.open.set(true)?;
-        cx.invalidate(Invalidation::Layout);
+        menu.open(cx, position, |command| {
+            self.command_available(command, true)
+        })?;
         Ok(InputOutcome::Handled)
     }
 
-    pub(crate) fn menu_children(&mut self) -> Vec<Element> {
-        self.menu
-            .as_mut()
-            .and_then(|menu| menu.items.take())
-            .into_iter()
-            .collect()
-    }
-
     pub(crate) fn menu_shown(&self) -> bool {
-        self.menu.as_ref().is_some_and(|menu| menu.shown)
+        self.menu.as_ref().is_some_and(TextClipboardMenu::visible)
     }
 
-    pub(crate) fn close_menu(&mut self) -> Result<(), RuntimeError> {
-        if let Some(menu) = &self.menu {
-            menu.open.set(false)?;
-        }
-        Ok(())
+    pub(crate) fn close_menu(&self) -> Result<(), RuntimeError> {
+        self.menu
+            .as_ref()
+            .map_or(Ok(()), TextClipboardMenu::dismiss)
     }
 
     pub(crate) fn arrange_menu(
@@ -119,7 +88,10 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         cx: &mut ArrangeContext<'_>,
         size: Size,
     ) -> Result<(), RuntimeError> {
-        place_menu(cx, size, self.menu.as_ref())
+        match &self.menu {
+            Some(menu) => menu.arrange(cx, size),
+            None => Ok(()),
+        }
     }
 
     pub(crate) fn measure(
@@ -157,17 +129,30 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
     }
 
-    /// Vertical inset of the editing area in a field `height` tall: the
-    /// control padding, less what a single line `line` tall needs when it
-    /// does not fit between the padding, as at fractional scales where the
-    /// field keeps the control height (see [`ControlBox`](crate::ControlBox)).
-    pub(crate) fn inset_y(&self, padding: f32, height: f32, line: f32) -> f32 {
-        let inset = padding.min(height / 2.0);
-        if self.multi {
-            inset
-        } else {
-            inset.min(((height - line) / 2.0).max(0.0))
+    /// The area inside the padding of a field of `size`. A single line `line`
+    /// tall takes some of the padding when it does not fit between it, as at
+    /// fractional scales where the field keeps the control height (see
+    /// [`ControlBox`](crate::ControlBox)).
+    pub(crate) fn content(
+        &self,
+        metrics: &impl MetricSource,
+        size: Size,
+        line: f32,
+    ) -> Result<Rect, crate::GeometryError> {
+        let (width, height) = (size.width(), size.height());
+        let px = metrics.metric(MetricRole::ControlPaddingX).min(width / 2.0);
+        let mut py = metrics
+            .metric(MetricRole::ControlPaddingY)
+            .min(height / 2.0);
+        if !self.multi {
+            py = py.min(((height - line) / 2.0).max(0.0));
         }
+        Rect::new(
+            px,
+            py,
+            (width - 2.0 * px).max(0.0),
+            (height - 2.0 * py).max(0.0),
+        )
     }
 
     /// Approve external writes at the actual wrap width before replacing
@@ -207,21 +192,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     }
 
     fn inner(&self, cx: &MeasureContext<'_>, size: Size) -> Result<Rect, RuntimeError> {
-        let px = cx
-            .metric(MetricRole::ControlPaddingX)
-            .min(size.width() / 2.0);
-        let py = self.inset_y(
-            cx.metric(MetricRole::ControlPaddingY),
-            size.height(),
-            cx.text("Mg", None, self.style)?.size().height(),
-        );
-        let inner = Rect::new(
-            px,
-            py,
-            (size.width() - 2.0 * px).max(0.0),
-            (size.height() - 2.0 * py).max(0.0),
-        )?;
-        Ok(self.area.get().unwrap_or(inner))
+        let line = cx.text("Mg", None, self.style)?.size().height();
+        let content = self.content(cx, size, line)?;
+        Ok(self.area.get().unwrap_or(content))
     }
 
     pub(crate) fn arrange(&self, cx: &MeasureContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -310,12 +283,12 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         size: Size,
     ) -> Result<(), RuntimeError> {
         let single = !self.multi;
-        let reveal = self.concealed && self.revealable && single;
+        let reveal = self.reveal_shown() && single;
         let clear = self.clearable && single;
         let leading = self.leading.is_some() && single;
         let suffix = !self.suffix.is_empty() && single;
-        self.reveal_rect.set(None);
-        self.clear_rect.set(None);
+        self.reveal_button.area.set(None);
+        self.clear_button.area.set(None);
         self.counter_rect.set(None);
         self.leading_rect.set(None);
         self.suffix_rect.set(None);
@@ -323,31 +296,24 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             self.area.set(None);
             return Ok(());
         }
-        let px = cx
-            .metric(MetricRole::ControlPaddingX)
-            .min(size.width() / 2.0);
-        let py = self.inset_y(
-            cx.metric(MetricRole::ControlPaddingY),
-            size.height(),
-            cx.text("Mg", None, self.style)?.size().height(),
-        );
-        let gap = cx.metric(MetricRole::IconGap);
-        let (mut x, y) = (px, py);
-        let mut w = (size.width() - 2.0 * px).max(0.0);
-        let mut h = (size.height() - 2.0 * py).max(0.0);
+        let line = cx.text("Mg", None, self.style)?.size().height();
+        let [mut x, y, mut w, mut h] = self.content(cx, size, line)?.values();
+        let (gap, content_height) = (cx.metric(MetricRole::IconGap), h);
+        // An icon leaves a narrow field most of its width.
+        let icon = |w: f32, h: f32| cx.metric(MetricRole::IconSize).min(h).min(w / 3.0);
         // A square icon button at the end, its slot reserved even while it is
         // not shown so the text never reflows.
         let end_button = |w: &mut f32| -> Result<Rect, RuntimeError> {
-            let side = cx.metric(MetricRole::IconSize).min(h).min(*w / 2.0);
+            let side = icon(*w, content_height);
             let button = rect(x + *w - side, (size.height() - side) / 2.0, side, side)?;
             *w = (*w - side - gap).max(0.0);
             Ok(button)
         };
         if reveal {
-            self.reveal_rect.set(Some(end_button(&mut w)?));
+            self.reveal_button.area.set(Some(end_button(&mut w)?));
         }
         if clear {
-            self.clear_rect.set(Some(end_button(&mut w)?));
+            self.clear_button.area.set(Some(end_button(&mut w)?));
         }
         if self.counter {
             let reserved = self.counter_size(cx)?;
@@ -372,7 +338,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             w = (w - width - gap).max(0.0);
         }
         if leading {
-            let side = cx.metric(MetricRole::IconSize).min(h).min(w / 2.0);
+            let side = icon(w, h);
             self.leading_rect
                 .set(Some(rect(x, (size.height() - side) / 2.0, side, side)?));
             x += side + gap;
@@ -390,36 +356,16 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             p.icon(icon.clone(), area, muted)?;
         }
         if let Some(area) = self.suffix_rect.get() {
-            let [x, y, w, h] = area.values();
             let text = crate::shared::caption::fit_painted_line(
                 p,
                 &RichText::from(self.suffix.as_str()),
-                w,
+                area.width(),
                 self.style,
             )?;
-            p.with_clip(area, |p| {
-                text.paint(
-                    p,
-                    crate::Point::new(x, y + (h - text.size().height()).max(0.0) / 2.0)?,
-                    muted,
-                )
-            })?;
+            paint_line(p, &text, area, LineAlign::Left, muted)?;
         }
-        if self.clear_shown()
-            && let Some(button) = self.clear_rect.get()
-        {
-            if self.clear_hover {
-                p.fill_shape(button, control_shape(p)?, p.color(ColorRole::ButtonHover))?;
-            }
-            p.icon(
-                Icon::Close,
-                button,
-                p.color(if self.clear_hover {
-                    ColorRole::OnButton
-                } else {
-                    ColorRole::OnSurface
-                }),
-            )?;
+        if self.clear_shown() {
+            self.clear_button.paint(p, Icon::Close, true)?;
         }
         if self.modified_indicator && self.dirty() {
             // A dot in the top end corner, inside the frame's padding, sized
@@ -438,13 +384,17 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         Ok(())
     }
 
+    /// Whether the field has a button that shows its concealed text.
+    pub(crate) fn reveal_shown(&self) -> bool {
+        self.concealed && self.revealable
+    }
+
     /// Whether the clear button is offered now: a clearable, editable field
     /// with text and no composition in progress.
     pub(crate) fn clear_shown(&self) -> bool {
         self.clearable
             && !self.multi
-            && self.enabled
-            && !self.locked()
+            && self.accepts_edits()
             && !self.text.is_empty()
             && self.preedit.is_none()
     }
@@ -459,7 +409,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         extent: f32,
     ) -> Result<Option<scrollbar::ScrollbarGeometry>, crate::GeometryError> {
         let [_, _, iw, ih] = inner.values();
-        if !self.multi || !self.enabled || extent - ih <= 0.0 || ih <= 0.0 || iw <= 0.0 {
+        if !self.multi || !self.enabled() || extent - ih <= 0.0 || ih <= 0.0 || iw <= 0.0 {
             return Ok(None);
         }
         scrollbar::geometry(
@@ -484,21 +434,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
 
     pub(crate) fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
-        let px = p
-            .metric(MetricRole::ControlPaddingX)
-            .min(size.width() / 2.0);
-        let py = self.inset_y(
-            p.metric(MetricRole::ControlPaddingY),
-            size.height(),
-            p.text("Mg", None, self.style)?.size().height(),
-        );
-        let inner = Rect::new(
-            px,
-            py,
-            (size.width() - 2.0 * px).max(0.0),
-            (size.height() - 2.0 * py).max(0.0),
-        )?;
-        let inner = self.area.get().unwrap_or(inner);
+        let line = p.text("Mg", None, self.style)?.size().height();
+        let content = self.content(p, size, line)?;
+        let inner = self.area.get().unwrap_or(content);
         let [_, _, w, _] = inner.values();
         let (text, composition) = self.display();
         let wrap = self.multi.then_some(w.max(1.0));
@@ -514,7 +452,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 Rect::from_size(size),
                 self.focused,
                 self.rejected.is_some() || self.rejection.is_some(),
-                self.hovered && self.enabled,
+                self.hovered && self.enabled(),
             )?;
         }
         p.with_clip(inner, |p| -> Result<(), DrawError> {
@@ -542,11 +480,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             layout.paint(
                 p,
                 crate::Point::new(origin[0], origin[1])?,
-                p.color(if self.enabled {
-                    ColorRole::OnSurface
-                } else {
-                    ColorRole::Muted
-                }),
+                p.color(text_role(self.access.mode())),
             )?;
             for r in selection_rects {
                 p.with_clip(r.offset(origin[0], origin[1])?, |p| {
@@ -569,7 +503,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 }
             }
             if self.focused
-                && !self.locked()
+                && self.accepts_edits()
                 && self.blink
                 && self
                     .preedit
@@ -598,7 +532,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 clip.width().min(cw),
                 TextStyle::Caption,
             )?;
-            let role = if !self.enabled {
+            let role = if !self.enabled() {
                 ColorRole::Muted
             } else if self.counter_over() {
                 ColorRole::Error
@@ -610,34 +544,19 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                     p,
                     crate::Point::new(
                         x + cw - count.size().width(),
-                        y + (ch - count.size().height()).max(0.0) / 2.0,
+                        y + centered(ch, count.size().height()),
                     )?,
                     p.color(role),
                 )
             })?;
         }
-        if self.concealed
-            && self.revealable
-            && let Some(button) = self.reveal_rect.get()
-        {
-            if self.reveal_hover && self.enabled {
-                p.fill_shape(button, control_shape(p)?, p.color(ColorRole::ButtonHover))?;
-            }
-            p.icon(
-                if self.revealed {
-                    Icon::VisibilityOff
-                } else {
-                    Icon::Visibility
-                },
-                button,
-                p.color(if !self.enabled {
-                    ColorRole::Muted
-                } else if self.reveal_hover {
-                    ColorRole::OnButton
-                } else {
-                    ColorRole::OnSurface
-                }),
-            )?;
+        if self.reveal_shown() {
+            let icon = if self.revealed {
+                Icon::VisibilityOff
+            } else {
+                Icon::Visibility
+            };
+            self.reveal_button.paint(p, icon, self.enabled())?;
         }
         self.paint_adornments(p, size)?;
         *self.prepared.borrow_mut() = Some(Prepared {
@@ -690,8 +609,10 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
         d.properties
             .insert("multiline".into(), InspectValue::Bool(self.multi));
-        d.properties
-            .insert("read_only".into(), InspectValue::Bool(self.read_only));
+        d.properties.insert(
+            "read_only".into(),
+            InspectValue::Bool(self.access.mode().is_read_only()),
+        );
         if let Some(error) = self.rejected {
             d.properties.insert(
                 "binding_error".into(),
@@ -732,16 +653,10 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 .insert("leading_icon".into(), InspectValue::Bool(true));
         }
         d.properties
-            .insert("enabled".into(), InspectValue::Bool(self.enabled));
+            .insert("enabled".into(), InspectValue::Bool(self.enabled()));
         if !self.concealed {
-            d.properties.insert(
-                "selection".into(),
-                InspectValue::Text(format!(
-                    "{}..{}",
-                    self.selection.get().anchor_byte(),
-                    self.selection.get().focus_byte()
-                )),
-            );
+            d.properties
+                .insert("selection".into(), inspected(self.selection.get()));
         }
         d.properties.insert(
             "composing".into(),
@@ -759,7 +674,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             "typography".into(),
             InspectValue::Text(format!("{:?}", self.style)),
         );
-        d.validation.interactive = self.enabled;
+        d.validation.interactive = self.enabled();
         let mut semantics = Semantics::new(if self.multi {
             SemanticRole::MultilineTextInput
         } else {
@@ -774,10 +689,10 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 .protected(self.concealed)
                 .value(SemanticValue::Text(self.text.clone()))
                 .required(self.required)
-                .read_only(self.locked())
+                .read_only(self.enabled() && !self.accepts_edits())
                 .invalid(self.rejected.is_some() || self.rejection.is_some())
-                .disabled(!self.enabled)
-                .enabled_actions((!self.locked()).then_some(SemanticAction::SetValue)),
+                .disabled(!self.enabled())
+                .enabled_actions((self.accepts_edits()).then_some(SemanticAction::SetValue)),
         );
         d
     }

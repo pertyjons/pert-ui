@@ -562,12 +562,7 @@ impl Component for Spinner {
         self.busy = self.source.read_paint(cx)?;
         self.still = cx.motion() == crate::MotionPreference::Reduced;
         if self.busy && !self.still {
-            let (now, step) = (cx.now().as_nanos(), STEP.as_nanos());
-            self.step = ((now / step) % u128::from(DOTS)) as u32;
-            // Wake at the next step boundary rather than a full step from now, so
-            // a late update does not push every later step later.
-            let remaining = step - now % step;
-            cx.wake_after(Duration::from_nanos(remaining as u64))?;
+            self.step = advance(cx)?;
         }
         Ok(())
     }
@@ -595,6 +590,16 @@ impl Component for Spinner {
             Some(Semantics::new(SemanticRole::ProgressIndicator).description(state));
         details
     }
+}
+
+/// The step of a turning ring now, with a wake at the next one: at its
+/// boundary on the clock rather than a full step from now, so a late update
+/// does not push every later step later. The wake repaints the caller, and the
+/// runtime withdraws it while the caller is hidden.
+pub(crate) fn advance(cx: &mut UpdateContext) -> Result<u32, RuntimeError> {
+    let (now, step) = (cx.now().as_nanos(), STEP.as_nanos());
+    cx.wake_after(Duration::from_nanos((step - now % step) as u64))?;
+    Ok(((now / step) % u128::from(DOTS)) as u32)
 }
 
 /// Draws the busy spinner's ring of dots in `area` at `step`, or the still

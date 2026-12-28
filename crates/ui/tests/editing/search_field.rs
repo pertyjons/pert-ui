@@ -795,3 +795,25 @@ fn a_query_allowed_again_before_focus_leaves_is_written() {
     assert_eq!(property(&ui, "pending"), InspectValue::Bool(false));
     assert_eq!(text(&ui), "abc");
 }
+
+#[test]
+fn a_press_where_the_clear_button_was_clears_nothing_during_a_composition() {
+    let Setup {
+        mut ui,
+        field,
+        query,
+        ..
+    } = setup("eq", |field| field);
+    let bounds = ui.bounds(&field).unwrap().unwrap();
+    let at = Point::new(bounds.width() - 20.0, bounds.height() / 2.0).unwrap();
+    ui.text_preedit(&TextPreedit::new("ue", Some(2..2)).unwrap())
+        .unwrap();
+    frame(&mut ui);
+    support::click_at(&mut ui, at);
+    assert_eq!(query.get().unwrap(), "eq");
+    ui.text_preedit(&TextPreedit::new("", None).unwrap())
+        .unwrap();
+    frame(&mut ui);
+    support::click_at(&mut ui, at);
+    assert_eq!(query.get().unwrap(), "");
+}

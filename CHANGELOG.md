@@ -19,6 +19,21 @@ on crates.io.
   pointer and its timer. A step button that went away kept stepping.
 - A slider whose parameter's delivery failed since the last update takes no edit
   instead of beginning one that is refused.
+- Enter and F2 held with a modifier no longer open a resting `InlineText`; they
+  reach the application's commands, as they do in an inline number row.
+- The clear button of a `SearchField` hides while an input method composes, as
+  that of a `TextField` does.
+- A number input whose editing is revoked while a step button is held takes no
+  more steps, and a text field described again during a selection drag lets go of
+  the pointer.
+- A text field's counter makes room for a new limit at once.
+- A disabled text field or number input reports `read_only` false in inspection,
+  as other disabled controls do, and opening the clipboard menu of a field that
+  takes no paste does not read the clipboard. The menu itself is built in the
+  field's first update.
+- A narrow text field keeps more of its width for the text, and its clear and
+  reveal buttons drop their highlight when something opens over them.
+- Added `KeyTransition::is_down`, true for a press and a repeat.
 
 ## 0.3.221 (2026-12-28): Shortened captions, hidden content and dialog fixes
 

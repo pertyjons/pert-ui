@@ -1456,11 +1456,7 @@ impl Component for Tabs {
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keyboard.control_key(event);
-        if !matches!(
-            event.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) || self.order.is_empty()
-        {
+        if !event.transition.is_down() || self.order.is_empty() {
             return Ok(InputOutcome::Ignored);
         }
         if control == KeyCode::Escape && self.armed.is_some() {

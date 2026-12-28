@@ -1196,10 +1196,7 @@ impl Component for ColorPart {
             // A pointer gesture owns the part until it ends.
             return Ok(InputOutcome::Handled);
         }
-        if !matches!(
-            event.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        if !event.transition.is_down() {
             return Ok(
                 if crate::shared::keys::steps_with(keyboard.chord_modifiers(event))
                     && self.stepped(self.hsva, control, false).is_some()

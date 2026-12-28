@@ -4,16 +4,15 @@
 //! The library presents status and never decides it. An application checks its
 //! own rules and publishes the outcome; nothing here parses, validates or blocks
 //! input. This is unrelated to the development diagnostics in `validation`.
-use crate::shared::adopt::{SameSource, adopt, adopt_source};
+use crate::shared::adopt::{SameSource, adopt};
+use crate::shared::chrome::control_shape;
 use crate::shared::support::invalidation;
 use crate::{
     ArrangeContext, Caption, ColorRole, Component, ComponentDetails, Constraints, DrawError,
     Element, EventContext, InspectValue, Invalidation, LayoutError, Length, MeasureContext,
     MetricRole, Painter, Presence, ReadSignal, Rect, RichText, RuntimeError, SemanticRole,
-    Semantics, Shape, Signal, Size, SizeLimits, TextLayout, TextSource, TextStyle, UpdateContext,
-    WidgetId,
-    controls::progress::{DOTS as SPINNER_DOTS, STEP as SPINNER_STEP},
-    shared::value_source::ValueSource,
+    Semantics, Signal, Size, SizeLimits, TextLayout, TextSource, TextStyle, UpdateContext,
+    WidgetId, controls::progress::advance, shared::value_source::ValueSource,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -77,6 +76,10 @@ impl FieldStatus {
     #[must_use]
     pub const fn is_pending(&self) -> bool {
         matches!(self, Self::Pending(_))
+    }
+    /// The message, unless there is nothing to read.
+    fn shown_message(&self) -> Option<&str> {
+        self.message().filter(|message| !message.is_empty())
     }
     // The theme role that marks the control and colors the message; a
     // pending check marks nothing and shows its message in Muted.
@@ -598,7 +601,7 @@ pub struct Field {
     label: Caption,
     label_hidden: bool,
     help: Caption,
-    source: Option<ValueSource<FieldStatus>>,
+    source: ValueSource<FieldStatus>,
     target: Option<Rc<RefCell<Option<WidgetId>>>>,
     status: FieldStatus,
     required: bool,
@@ -617,7 +620,7 @@ impl Field {
             label: Caption::new(""),
             label_hidden: false,
             help: Caption::new(""),
-            source: None,
+            source: ValueSource::Fixed(FieldStatus::Normal),
             target: None,
             status: FieldStatus::Normal,
             required: false,
@@ -693,7 +696,7 @@ impl Field {
     /// ```
     pub fn status(mut self, status: FieldStatus) -> Self {
         self.status = status.clone();
-        self.source = Some(ValueSource::Fixed(status));
+        self.source = ValueSource::Fixed(status);
         self.target = None;
         self
     }
@@ -734,7 +737,7 @@ impl Field {
     pub fn status_signal(mut self, status: impl Into<ReadSignal<FieldStatus>>) -> Self {
         let status: ReadSignal<FieldStatus> = status.into();
         self.status = FieldStatus::Normal;
-        self.source = Some(ValueSource::Bound(status));
+        self.source = ValueSource::Bound(status);
         self.target = None;
         self
     }
@@ -743,7 +746,7 @@ impl Field {
     /// mounted. Replaces an earlier status or status binding.
     pub fn form(mut self, handle: &FieldHandle) -> Self {
         self.status = FieldStatus::Normal;
-        self.source = Some(ValueSource::Bound(handle.status()));
+        self.source = ValueSource::Bound(handle.status());
         self.target = Some(handle.control.clone());
         self
     }
@@ -752,10 +755,9 @@ impl Field {
     }
     // The line below the control: the status message outranks the help text.
     fn message(&self) -> &str {
-        match self.status.message() {
-            Some(message) if !message.is_empty() => message,
-            _ => self.help.text(),
-        }
+        self.status
+            .shown_message()
+            .unwrap_or_else(|| self.help.text())
     }
     /// How far a pending check's message is indented past its spinner.
     fn spinner_indent(&self, cx: &MeasureContext<'_>) -> f32 {
@@ -777,9 +779,9 @@ impl Field {
             }
         });
         // A status message is plain text; the help text keeps its styling.
-        let message = match self.status.message() {
-            Some(message) if !message.is_empty() => RichText::from(message),
-            _ => self.help.display().into_owned(),
+        let message = match self.status.shown_message() {
+            Some(message) => RichText::from(message),
+            None => self.help.display().into_owned(),
         };
         (label.and_then(shown), shown(message))
     }
@@ -826,14 +828,7 @@ impl Component for Field {
         // Sources are compared, not shown statuses: only an equal fixed
         // status or the same binding keeps everything. A fixed status shows
         // at once; a binding is read at update.
-        let resourced = adopt_source(&mut self.source, next.source);
-        if resourced || !same_target {
-            match &self.source {
-                None => self.status = FieldStatus::Normal,
-                Some(ValueSource::Fixed(status)) => self.status = status.clone(),
-                Some(ValueSource::Bound(_)) => {}
-            }
-        }
+        let resourced = self.source.adopt(next.source, &mut self.status);
         invalidation(layout | resourced | !same_target, false)
     }
     fn take_children(&mut self) -> Vec<Element> {
@@ -842,18 +837,10 @@ impl Component for Field {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.label.update(cx)?;
         self.help.update(cx)?;
-        if let Some(source) = &self.source {
-            self.status = source.read(cx)?;
-        }
+        self.status = self.source.read(cx)?;
         self.still = cx.motion() == crate::MotionPreference::Reduced;
         if self.status.is_pending() && !self.still {
-            // One deadline per step, aligned to the clock as the spinner's is;
-            // the runtime withdraws it while the field is hidden.
-            let (now, step) = (cx.now().as_nanos(), SPINNER_STEP.as_nanos());
-            // An elapsed wake repaints this field, as it does a spinner.
-            self.step = ((now / step) % u128::from(SPINNER_DOTS)) as u32;
-            let remaining = step - now % step;
-            cx.wake_after(std::time::Duration::from_nanos(remaining as u64))?;
+            self.step = advance(cx)?;
         }
         if let Some(target) = &self.target {
             *target.borrow_mut() = cx.children().first().map(|child| child.id().clone());
@@ -989,7 +976,7 @@ impl Component for Field {
             let role = self
                 .status
                 .role()
-                .filter(|_| self.status.message().is_some_and(|text| !text.is_empty()))
+                .filter(|_| self.status.shown_message().is_some())
                 .unwrap_or(ColorRole::Muted);
             let gap = painter.metric(MetricRole::ItemGap) / 2.0;
             let indent = prepared.spinner.map_or(0.0, |spinner| {
@@ -1016,9 +1003,8 @@ impl Component for Field {
         if let Some((role, control)) = outlined
             && !control.is_empty()
         {
-            let radius = Length::new(painter.metric(MetricRole::CornerRadius))?;
             let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
-            painter.stroke_shape(control, Shape::rounded(radius), width, painter.color(role))?;
+            painter.stroke_shape(control, control_shape(painter)?, width, painter.color(role))?;
         }
         Ok(())
     }
@@ -1053,13 +1039,7 @@ impl Component for Field {
                 .invalid(self.status.is_error())
                 // Only a warning's own message is a warning, not the help
                 // text an empty one leaves in its place.
-                .warning(
-                    self.status.is_warning()
-                        && self
-                            .status
-                            .message()
-                            .is_some_and(|message| !message.is_empty()),
-                )
+                .warning(self.status.is_warning() && self.status.shown_message().is_some())
                 .required(self.required)
                 .names_children(),
         );

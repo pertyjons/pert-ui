@@ -96,6 +96,16 @@ impl Access {
             Mode::Unavailable
         }
     }
+    /// The mode now, for an event that comes before the update of a change:
+    /// the permissions are read without subscribing. Only the update enables a
+    /// disabled control again, as it also gives it back what it dropped.
+    pub(crate) fn current(&self) -> Result<Mode, RuntimeError> {
+        Ok(if self.enabled && self.enablement.get()? {
+            self.binding.restricted(self.editability.get()?)
+        } else {
+            Mode::Unavailable
+        })
+    }
     /// Takes over the permissions of another description, and returns whether
     /// they differ. The caller ends input that the new mode no longer allows.
     pub(crate) fn reconcile(&mut self, next: Self) -> bool {
@@ -109,6 +119,10 @@ impl Access {
     /// Takes over what the binding allows before the next read.
     pub(crate) fn bind(&mut self, binding: Mode) {
         self.binding = binding;
+    }
+    /// Reads the permissions and keeps what the binding allows.
+    pub(crate) fn reread(&mut self, cx: &mut UpdateContext) -> Result<Mode, RuntimeError> {
+        self.read_with(cx, self.binding)
     }
     /// Reads the permissions of a control without a binding.
     pub(crate) fn read(&mut self, cx: &mut UpdateContext) -> Result<Mode, RuntimeError> {

@@ -1259,12 +1259,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                 }
                 return Ok(InputOutcome::Handled);
             }
-            if matches!(control, KeyCode::ArrowUp | KeyCode::ArrowDown)
-                && matches!(
-                    e.transition,
-                    KeyTransition::Pressed | KeyTransition::Repeated
-                )
-            {
+            if matches!(control, KeyCode::ArrowUp | KeyCode::ArrowDown) && e.transition.is_down() {
                 if !crate::shared::keys::steps_with(k.chord_modifiers(e)) {
                     return Ok(InputOutcome::Ignored);
                 }

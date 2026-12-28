@@ -1,10 +1,9 @@
 //! A single-line query editor with a search icon, a clear action and keys
 //! reported to its owner.
-use super::{editor::Editor, keys::unhandled_text_key};
-use crate::shared::chrome::control_shape;
-use crate::shared::support::rect;
+use super::{MENU_KEY, editor::Editor, keys::edited_text_key};
+use crate::shared::adopt::adopt_source;
 use crate::*;
-use std::{cell::Cell, time::Duration};
+use std::time::Duration;
 
 type KeyReport = Box<dyn FnMut(&mut EventContext, SearchKey) -> Result<(), RuntimeError>>;
 
@@ -62,10 +61,11 @@ pub enum SearchKey {
 ///   field, so they bubble to its ancestors' key callbacks instead. With
 ///   Shift, Ctrl, Alt or Cmd the arrows keep their editing meaning (selection,
 ///   start and end of the text).
-/// - **Clear button.** Shown while the field holds text and accepts edits; a
-///   primary press clears exactly as Escape does. It is part of the field's
-///   single Tab stop, not a focus target of its own. Its slot is always
-///   reserved, so showing it never changes the text's layout.
+/// - **Clear button.** Shown while the field holds text and accepts edits, and
+///   no input method composes; a primary press clears exactly as Escape does.
+///   It is part of the field's single Tab stop, not a focus target of its own.
+///   Its slot is always reserved, so showing it never changes the text's
+///   layout.
 ///
 /// The field sees Escape before surfaces do, on the native path
 /// ([`Runtime::command_key_input`]) and the headless [`Runtime::key_input`]
@@ -126,7 +126,6 @@ pub struct SearchField {
     /// nothing does not postpone the query.
     armed: String,
     report: Option<KeyReport>,
-    placeholder: Caption,
     /// A re-description dropped a pending edit; the next update cancels its
     /// deadline, which `reconcile` has no context to do.
     drop_deadline: bool,
@@ -137,9 +136,6 @@ pub struct SearchField {
     /// Asks for `deliver_notifications`, kept from the first update so that
     /// `reconcile` can request it.
     notifier: Option<crate::Notifier>,
-    icon: Cell<Option<Rect>>,
-    clear: Cell<Option<Rect>>,
-    clear_hover: bool,
 }
 description_debug!(SearchField);
 
@@ -150,20 +146,19 @@ impl SearchField {
     /// not accept is refused as for [`TextField`].
     pub fn new(query: impl Into<Signal<String>>) -> Self {
         let query: Signal<String> = query.into();
+        let mut editor = Editor::new(Some(query.clone()), false);
+        editor.leading = Some(Icon::Search.into());
+        editor.clearable = true;
         Self {
-            editor: Editor::new(Some(query.clone()), false),
+            editor,
             value: query,
             debounce: None,
             pending: false,
             armed: String::new(),
             report: None,
-            placeholder: Caption::new(TextSource::default()),
             drop_deadline: false,
             rearm: false,
             notifier: None,
-            icon: Cell::new(None),
-            clear: Cell::new(None),
-            clear_hover: false,
         }
     }
     /// Overrides the default body typography using a bundled semantic style.
@@ -192,7 +187,7 @@ impl SearchField {
     /// another runtime fails the update with
     /// [`RuntimeError::ForeignRuntime`].
     pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
-        self.editor.restrict_editing(permission.into());
+        self.editor.access.permit_editing(permission);
         self
     }
     /// Prevents interaction and automatic focus; still follows its binding.
@@ -212,7 +207,7 @@ impl SearchField {
     /// enabling it again replays nothing. A binding from another runtime
     /// fails the update with [`RuntimeError::ForeignRuntime`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-        self.editor.restrict_enablement(permission.into());
+        self.editor.access.enable(permission);
         self
     }
     /// Sets muted hint text shown while the field is empty and nothing is
@@ -243,7 +238,7 @@ impl SearchField {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn placeholder(mut self, text: impl Into<TextSource>) -> Self {
-        self.placeholder = Caption::new(text);
+        self.editor.placeholder = Caption::new(text);
         self
     }
     /// Delays writing the query until no edit has arrived for `delay`, so an
@@ -295,9 +290,6 @@ impl SearchField {
     fn has_query(&self) -> bool {
         !self.editor.text.is_empty() || !self.editor.observed.is_empty()
     }
-    fn can_clear(&self) -> bool {
-        self.editor.enabled && !self.editor.locked()
-    }
     /// Writes a pending debounced edit at once.
     fn flush(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         if !self.pending {
@@ -305,15 +297,15 @@ impl SearchField {
         }
         // Timers are delivered before updates, so a deadline that is due in
         // the flush that observes a revocation reads the permissions now.
-        let (enabled, editable) = self.editor.permits_now()?;
-        if !enabled {
+        let mode = self.editor.access.current()?;
+        if !mode.is_available() {
             self.pending = false;
             cx.cancel_timer();
             self.discard();
             cx.invalidate(Invalidation::Paint);
             return Ok(());
         }
-        if !editable {
+        if !mode.is_editable() {
             // Kept for the next edit, Enter or focus loss once allowed.
             cx.cancel_timer();
             return Ok(());
@@ -405,10 +397,7 @@ impl SearchField {
         e: KeyEvent,
     ) -> Result<Option<InputOutcome>, RuntimeError> {
         let fresh = e.transition == KeyTransition::Pressed;
-        if !self.editor.enabled
-            || !(fresh || e.transition == KeyTransition::Repeated)
-            || self.editor.preedit.is_some()
-        {
+        if !self.editor.enabled() || !e.transition.is_down() || self.editor.preedit.is_some() {
             return Ok(None);
         }
         if self.editor.menu_shown() {
@@ -417,13 +406,13 @@ impl SearchField {
             return Ok((e.code == KeyCode::Escape).then_some(InputOutcome::Ignored));
         }
         let m = cx.modifiers();
-        let plain = !m.shift && !m.control && !m.alt && !m.super_key;
+        let plain = m == Modifiers::default();
         let key = match e.code {
             KeyCode::Escape => {
                 if !fresh {
                     return Ok(None);
                 }
-                if self.has_query() && self.can_clear() {
+                if self.has_query() && self.editor.accepts_edits() {
                     self.clear(cx)?;
                     cx.release_pointer();
                     return Ok(Some(InputOutcome::Handled));
@@ -456,49 +445,6 @@ impl SearchField {
             None => InputOutcome::Ignored,
         }))
     }
-    /// Lays out the icon, the editing area and the clear button's reserved slot.
-    fn place(&self, cx: &MeasureContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let px = cx
-            .metric(MetricRole::ControlPaddingX)
-            .min(size.width() / 2.0);
-        let py = self.editor.inset_y(
-            cx.metric(MetricRole::ControlPaddingY),
-            size.height(),
-            cx.text("Mg", None, self.editor.style)?.size().height(),
-        );
-        let gap = cx.metric(MetricRole::IconGap);
-        let side = cx
-            .metric(MetricRole::IconSize)
-            .min(size.height())
-            .min(((size.width() - 2.0 * px - 2.0 * gap) / 3.0).max(0.0));
-        let y = (size.height() - side) / 2.0;
-        let icon = rect(px, y, side, side)?;
-        let clear_x = (size.width() - px - side).max(0.0);
-        let clear = rect(clear_x, y, side, side)?;
-        let start = px + side + gap;
-        self.icon.set(Some(icon));
-        self.clear.set(Some(clear));
-        self.editor.area.set(Some(rect(
-            start,
-            py,
-            (clear_x - gap - start).max(0.0),
-            (size.height() - 2.0 * py).max(0.0),
-        )?));
-        self.editor.arrange(cx, size)
-    }
-    fn clear_shown(&self) -> bool {
-        self.can_clear() && !self.editor.text.is_empty()
-    }
-    fn over_clear(&self, cx: &EventContext, point: Point) -> bool {
-        let local = cx.to_local(point).unwrap_or(point);
-        self.clear_shown() && self.clear.get().is_some_and(|r| r.contains(local))
-    }
-    fn set_clear_hover(&mut self, cx: &mut EventContext, hover: bool) {
-        if self.clear_hover != hover {
-            self.clear_hover = hover;
-            cx.invalidate(Invalidation::Paint);
-        }
-    }
 }
 
 impl Component for SearchField {
@@ -510,17 +456,16 @@ impl Component for SearchField {
     /// the bound query, never the discarded pending text. A new delay for a pending edit restarts
     /// its deadline with that delay within the same flush.
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let rebound = !self.value.read_only().same_source(&next.value.read_only());
+        let rebound = adopt_source(&mut self.value, next.value);
         let mut invalidation = self.editor.adopt(next.editor);
-        if (rebound || !self.editor.enabled || next.debounce.is_none()) && self.pending {
+        if (rebound || !self.editor.enabled() || next.debounce.is_none()) && self.pending {
             self.pending = false;
             self.drop_deadline = true;
             if !rebound {
                 // The bound text is still current: show it again.
                 self.discard();
             }
-            invalidation =
-                Some(invalidation.map_or(Invalidation::Paint, |i| i.max(Invalidation::Paint)));
+            invalidation = invalidation.max(Some(Invalidation::Paint));
         }
         if self.pending && next.debounce.is_some() && next.debounce != self.debounce {
             self.rearm = true;
@@ -529,23 +474,15 @@ impl Component for SearchField {
                 notifier.request();
             }
         }
-        self.value = next.value;
         self.debounce = next.debounce;
         self.editor.deferred = self.debounce.is_some();
         self.report = next.report;
-        if self.placeholder.reconcile(next.placeholder) {
-            invalidation =
-                Some(invalidation.map_or(Invalidation::Paint, |i| i.max(Invalidation::Paint)));
-        }
         invalidation
     }
     fn focusable(&self) -> bool {
-        self.editor.enabled
+        self.editor.enabled()
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
-        if self.clear_shown() && self.clear.get().is_some_and(|r| r.contains(point)) {
-            return Some(CursorIcon::Default);
-        }
         self.editor.cursor(point)
     }
     fn text_input_state(&self) -> Option<TextInputState> {
@@ -560,8 +497,6 @@ impl Component for SearchField {
         }
         let observed = self.editor.observed.clone();
         self.editor.update(cx)?;
-        // The hint is painted, never measured.
-        self.placeholder.update_paint(cx)?;
         if self.editor.take_revoked() && self.pending {
             // A revoked field discards its pending edit as disabling it by
             // redescription does, before the deadline can write it.
@@ -587,14 +522,11 @@ impl Component for SearchField {
     ) -> Result<Size, RuntimeError> {
         self.editor.measure(cx, available)
     }
-    fn take_children(&mut self) -> Vec<Element> {
-        self.editor.menu_children()
-    }
     fn child_visible(&self, key: &str) -> bool {
-        key == "menu" && self.editor.menu_shown()
+        key == MENU_KEY && self.editor.menu_shown()
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
-        (key == "menu").then_some(SurfaceKind::ContextMenu)
+        (key == MENU_KEY).then_some(SurfaceKind::ContextMenu)
     }
     fn dismiss_surface(
         &mut self,
@@ -604,58 +536,15 @@ impl Component for SearchField {
         self.editor.close_menu()
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        self.place(cx.measurement(), size)?;
+        self.editor.place_adornments(cx.measurement(), size)?;
+        self.editor.arrange(cx.measurement(), size)?;
         self.editor.arrange_menu(cx, size)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        self.editor.paint(p)?;
-        let muted = p.color(ColorRole::Muted);
-        if let Some(icon) = self.icon.get() {
-            p.icon(Icon::Search, icon, muted)?;
-        }
-        if self.editor.text.is_empty()
-            && self.editor.preedit.is_none()
-            && !self.placeholder.text().is_empty()
-            && let Some(area) = self.editor.area.get()
-        {
-            let [x, y, w, h] = area.values();
-            let layout = crate::shared::caption::fit_painted_line(
-                p,
-                &self.placeholder.display(),
-                w,
-                self.editor.style,
-            )?;
-            p.with_clip(area, |p| {
-                layout.paint(
-                    p,
-                    crate::Point::new(x, y + (h - layout.size().height()).max(0.0) / 2.0)?,
-                    muted,
-                )
-            })?;
-        }
-        if self.clear_shown()
-            && let Some(clear) = self.clear.get()
-        {
-            if self.clear_hover {
-                p.fill_shape(clear, control_shape(p)?, p.color(ColorRole::ButtonHover))?;
-            }
-            p.icon(
-                Icon::Close,
-                clear,
-                p.color(if self.clear_hover {
-                    ColorRole::OnButton
-                } else {
-                    ColorRole::OnSurface
-                }),
-            )?;
-        }
-        Ok(())
+        self.editor.paint(p)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         self.editor.set_hover(cx, hovered);
-        if !hovered {
-            self.set_clear_hover(cx, false);
-        }
     }
     fn text_key_event(
         &mut self,
@@ -672,10 +561,7 @@ impl Component for SearchField {
         }
         let outcome = self.editor.key(cx, event)?;
         self.edited(cx)?;
-        if outcome == InputOutcome::Handled {
-            return Ok(TextKeyOutcome::Handled);
-        }
-        Ok(unhandled_text_key(cx, input, transition))
+        Ok(edited_text_key(outcome, cx, input, transition))
     }
     fn keyboard_event(
         &mut self,
@@ -683,10 +569,7 @@ impl Component for SearchField {
         e: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let e = KeyEvent {
-            code: keys.control_key(e),
-            ..e
-        };
+        let e = crate::shared::keys::layout_event(keys, e);
         if let Some(outcome) = self.owner_key(cx, e)? {
             return Ok(outcome);
         }
@@ -736,22 +619,13 @@ impl Component for SearchField {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.editor.enabled {
+        if !self.editor.enabled() {
             return Ok(InputOutcome::Ignored);
         }
-        match e.kind() {
-            PointerKind::Move => {
-                let over = !e.is_outside() && self.over_clear(cx, e.position());
-                self.set_clear_hover(cx, over);
-            }
-            PointerKind::Leave => self.set_clear_hover(cx, false),
-            PointerKind::Press(PointerButton::Primary)
-                if !e.is_outside() && self.over_clear(cx, e.position()) =>
-            {
-                self.clear(cx)?;
-                return Ok(InputOutcome::Handled);
-            }
-            _ => {}
+        if self.editor.presses_clear(cx, e) {
+            // The empty query is written at once, whatever the debounce.
+            self.clear(cx)?;
+            return Ok(InputOutcome::Handled);
         }
         let outcome = self.editor.pointer(cx, e)?;
         self.edited(cx)?;
@@ -761,7 +635,6 @@ impl Component for SearchField {
         // Release local input first, so an uncommitted composition is dropped
         // rather than written; then a pending query is written.
         self.editor.reset();
-        self.clear_hover = false;
         cx.invalidate(Invalidation::Paint);
         self.write_or_discard(cx)
     }
@@ -784,7 +657,6 @@ impl Component for SearchField {
     }
     fn input_reset(&mut self) {
         self.editor.reset();
-        self.clear_hover = false;
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
         self.input_reset();
@@ -806,7 +678,7 @@ impl Component for SearchField {
             .insert("pending".into(), InspectValue::Bool(self.pending));
         details.properties.insert(
             "placeholder".into(),
-            InspectValue::Text(self.placeholder.text().to_owned()),
+            InspectValue::Text(self.editor.placeholder.text().to_owned()),
         );
         if let Some(semantics) = &mut details.semantics {
             semantics.role = SemanticRole::SearchInput;

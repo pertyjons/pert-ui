@@ -1,22 +1,16 @@
 //! Display text a reader can select and copy, without editing it.
 
+use crate::shared::adopt::adopt;
 use crate::text::text_fields::text_key_outcome;
 use crate::*;
 use crate::{
     shared::caption::{Caption, refused},
-    text::text_fields::{FieldMenu, command_modifier, key_movement, place_menu},
+    text::text_fields::{
+        MENU_KEY, command_modifier, key_movement,
+        selecting::{PressSelection, extension, inspected},
+    },
 };
 use std::cell::{Cell, RefCell};
-
-/// The actions of the component's clipboard menu, in the order it shows them.
-const MENU: [(TextCommand, &str, StringRole); 2] = [
-    (TextCommand::Copy, "copy", StringRole::TextCopy),
-    (
-        TextCommand::SelectAll,
-        "select-all",
-        StringRole::TextSelectAll,
-    ),
-];
 
 /// Read-only text that a reader can select with the pointer or the keyboard
 /// and copy, such as a log message, an error's details or an identifier.
@@ -135,11 +129,10 @@ pub struct SelectableText {
     /// A redescription brought another source, read by the next update.
     rebound: bool,
     dragging: bool,
-    clicks: u8,
-    click_series: ClickCounter,
+    presses: PressSelection,
     focused: bool,
     /// Built by the first update, which can create its signals.
-    menu: Option<FieldMenu>,
+    menu: TextClipboardMenu,
 }
 description_debug!(SelectableText);
 
@@ -162,10 +155,9 @@ impl SelectableText {
             seen: None,
             rebound: false,
             dragging: false,
-            clicks: 0,
-            click_series: ClickCounter::new(),
+            presses: PressSelection::default(),
             focused: false,
-            menu: None,
+            menu: TextClipboardMenu::of(&[TextCommand::Copy, TextCommand::SelectAll]),
         }
     }
     /// Replaces the whole-component typography format (style and explicit
@@ -288,10 +280,7 @@ impl SelectableText {
     /// One key, by the identity the editors read: Escape, the menu keys, the
     /// command chords and the movement keys.
     fn key(&mut self, cx: &mut EventContext, e: KeyEvent) -> Result<InputOutcome, RuntimeError> {
-        if !matches!(
-            e.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        if !e.transition.is_down() {
             return Ok(InputOutcome::Ignored);
         }
         let m = cx.modifiers();
@@ -320,15 +309,9 @@ impl SelectableText {
         {
             self.select(
                 cx,
-                self.selection.get().moved(
-                    &layout,
-                    movement,
-                    if m.shift {
-                        crate::SelectionExtension::Extend
-                    } else {
-                        crate::SelectionExtension::Collapse
-                    },
-                ),
+                self.selection
+                    .get()
+                    .moved(&layout, movement, extension(m.shift)),
             );
             return Ok(InputOutcome::Handled);
         }
@@ -339,21 +322,16 @@ impl SelectableText {
         cx: &mut EventContext,
         position: Option<Point>,
     ) -> Result<InputOutcome, RuntimeError> {
-        let Some(menu) = &self.menu else {
+        if !self.menu.is_built() {
             return Ok(InputOutcome::Ignored);
-        };
+        }
         let selected = !self.selection.get().byte_range().is_empty();
         let text = self.has_shown_text();
-        for (command, available) in &menu.available {
-            available.set(match command {
-                TextCommand::Copy => selected,
-                TextCommand::SelectAll => text,
-                _ => false,
-            })?;
-        }
-        menu.position.set(position);
-        menu.open.set(true)?;
-        cx.invalidate(Invalidation::Layout);
+        self.menu.open(cx, position, |command| match command {
+            TextCommand::Copy => selected,
+            TextCommand::SelectAll => text,
+            _ => false,
+        })?;
         Ok(InputOutcome::Handled)
     }
 }
@@ -370,16 +348,16 @@ fn boundary(text: &str, index: usize) -> usize {
 impl Component for SelectableText {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         self.rebound |= !self.caption.source().same_as(next.caption.source());
-        let layout = self.format != next.format || self.wrap != next.wrap;
-        let layout = self.caption.reconcile(next.caption) | layout;
-        self.format = next.format;
-        self.wrap = next.wrap;
+        let layout = self.caption.reconcile(next.caption)
+            | adopt(&mut self.format, next.format)
+            | adopt(&mut self.wrap, next.wrap);
         layout.then_some(Invalidation::Layout)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.caption.update(cx)?;
         let replaced = self.seen.as_deref() != Some(self.caption.text());
-        if (replaced || std::mem::take(&mut self.rebound)) && self.seen.is_some() && self.dragging {
+        let rebound = std::mem::take(&mut self.rebound);
+        if (replaced || rebound) && self.seen.is_some() && self.dragging {
             // The text under the drag was replaced.
             self.dragging = false;
             cx.cancel_input();
@@ -392,19 +370,7 @@ impl Component for SelectableText {
             self.dragging = false;
         }
         self.focused = focused;
-        if self.menu.is_none() {
-            let strings = cx.strings()?;
-            let mut menu = FieldMenu::with_actions(&MENU, &strings, |value| cx.signal(value))?;
-            *menu.target.borrow_mut() = Some(cx.id().downgrade());
-            cx.request_children(menu.items.take().into_iter().collect());
-            self.menu = Some(menu);
-        }
-        if let Some(menu) = &mut self.menu {
-            // Subscribing here is what hides the menu again once an action,
-            // Escape or an outside press closes it.
-            menu.shown = cx.read(&menu.open)?;
-        }
-        Ok(())
+        self.menu.update(cx)
     }
     fn measure(
         &self,
@@ -463,7 +429,7 @@ impl Component for SelectableText {
             }
             Err(error) => return Err(error),
         }
-        place_menu(cx, size, self.menu.as_ref())
+        self.menu.arrange(cx, size)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let (Some(layout), Some(bounds)) = (self.layout(), self.arranged.get()) else {
@@ -566,20 +532,17 @@ impl Component for SelectableText {
         Some(CursorIcon::Text)
     }
     fn child_visible(&self, key: &str) -> bool {
-        key == "menu" && self.menu.as_ref().is_some_and(|menu| menu.shown)
+        key == MENU_KEY && self.menu.visible()
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
-        (key == "menu").then_some(SurfaceKind::ContextMenu)
+        (key == MENU_KEY).then_some(SurfaceKind::ContextMenu)
     }
     fn dismiss_surface(
         &mut self,
         _: &mut EventContext,
         _: SurfaceDismissal,
     ) -> Result<(), RuntimeError> {
-        if let Some(menu) = &self.menu {
-            menu.open.set(false)?;
-        }
-        Ok(())
+        self.menu.dismiss()
     }
     fn pointer_input(
         &mut self,
@@ -596,43 +559,19 @@ impl Component for SelectableText {
                     return Ok(InputOutcome::Ignored);
                 };
                 let point = self.text_point(cx.to_local(e.position()).unwrap_or(e.position()))?;
-                let consecutive =
-                    self.click_series
-                        .press(cx.now(), e.position(), PointerButton::Primary)
-                        > 1;
-                self.clicks = if consecutive { self.clicks % 3 + 1 } else { 1 };
-                let selected = match self.clicks {
-                    2 => TextSelection::word_at_point(&layout, point),
-                    3 => TextSelection::snapped(&layout, 0, usize::MAX),
-                    _ => self.selection.get().at_point(
-                        &layout,
-                        point,
-                        if cx.modifiers().shift {
-                            crate::SelectionExtension::Extend
-                        } else {
-                            crate::SelectionExtension::Collapse
-                        },
-                    ),
-                };
+                let current = self.selection.get();
+                let selected = self.presses.press(cx, e, &layout, point, current, false);
                 self.select(cx, selected);
                 self.dragging = true;
                 cx.capture_pointer()?;
                 Ok(InputOutcome::Handled)
             }
             PointerKind::Move if self.dragging => {
-                if self.clicks != 3
-                    && let Some(layout) = self.layout()
-                {
+                if let Some(layout) = self.layout() {
                     let point =
                         self.text_point(cx.to_local(e.position()).unwrap_or(e.position()))?;
-                    self.select(
-                        cx,
-                        self.selection.get().at_point(
-                            &layout,
-                            point,
-                            crate::SelectionExtension::Extend,
-                        ),
-                    );
+                    let current = self.selection.get();
+                    self.select(cx, self.presses.drag(&layout, point, current));
                 }
                 Ok(InputOutcome::Handled)
             }
@@ -663,18 +602,11 @@ impl Component for SelectableText {
         e: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        self.key(
-            cx,
-            KeyEvent {
-                code: keys.control_key(e),
-                ..e
-            },
-        )
+        self.key(cx, crate::shared::keys::layout_event(keys, e))
     }
     fn input_reset(&mut self) {
         self.dragging = false;
-        self.click_series.reset();
-        self.clicks = 0;
+        self.presses.reset();
     }
     fn text_command(
         &mut self,
@@ -715,14 +647,9 @@ impl Component for SelectableText {
             .properties
             .insert("text".into(), InspectValue::Text(text.to_owned()));
         let selection = self.selection.get();
-        details.properties.insert(
-            "selection".into(),
-            InspectValue::Text(format!(
-                "{}..{}",
-                selection.anchor_byte(),
-                selection.focus_byte()
-            )),
-        );
+        details
+            .properties
+            .insert("selection".into(), inspected(selection));
         let refusal = self.refusal.borrow();
         if let Some(refusal) = refusal.as_ref() {
             details

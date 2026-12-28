@@ -1023,10 +1023,7 @@ impl Component for Panel {
             // to command bindings.
             && !chord_modifiers.control
             && !chord_modifiers.super_key
-            && matches!(
-                event.transition,
-                KeyTransition::Pressed | KeyTransition::Repeated
-            )
+            && event.transition.is_down()
             && self.floating_frame()
         {
             let delta = match control {

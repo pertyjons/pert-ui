@@ -1,9 +1,10 @@
 //! A frameless single-line text editor for a draft its owner commits or discards.
 use super::{
     editor::{Editor, check_text},
-    keys::unhandled_text_key,
+    keys::edited_text_key,
 };
 use crate::shared::caption::offered_width;
+use crate::shared::{adopt::adopt, keys::layout_event};
 use crate::*;
 use std::rc::Weak;
 use std::{
@@ -79,8 +80,7 @@ impl<P: Copy + PartialEq> Core<P> {
         editor.set_owner_lock(false);
         editor.text.clear();
         editor.payload = None;
-        editor.undo.clear();
-        editor.redo.clear();
+        editor.clear_history();
         editor.selection.set(TextSelection::default());
         editor.scroll.set([0.0; 2]);
     }
@@ -119,7 +119,7 @@ impl<P: Copy + PartialEq> Shared<P> {
     fn publish(&self, core: &Core<P>) {
         let mut published = self.published.borrow_mut();
         published.active = core.editor.active;
-        published.read_only = core.editor.read_only;
+        published.read_only = core.editor.access.mode().is_read_only();
         if published.text != core.editor.text {
             published.text.clone_from(&core.editor.text);
         }
@@ -143,7 +143,7 @@ impl<P: Copy + PartialEq> Shared<P> {
     /// editor and its owner for paint. Without a session, or in the requested
     /// state already, it does nothing.
     fn apply_lock(&self, core: &mut Core<P>, read_only: bool) {
-        if !core.editor.active || core.editor.read_only == read_only {
+        if !core.editor.active || core.editor.access.mode().is_read_only() == read_only {
             return;
         }
         core.editor.set_owner_lock(read_only);
@@ -870,7 +870,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditor<P> {
         let before = (core.editor.text.clone(), core.editor.payload);
         // The state the operation ran under decides whether it was an edit,
         // so a lock requested during it does not hide the edit it made.
-        let ran_read_only = core.editor.read_only;
+        let ran_read_only = core.editor.access.mode().is_read_only();
         let result = operation(&mut core.editor, cx);
         self.shared.publish(&core);
         if self.shared.end_requested.get() {
@@ -909,9 +909,7 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
             self.claim();
             invalidation = Some(Invalidation::Layout);
         }
-        if self.style != next.style || self.align != next.align {
-            self.style = next.style;
-            self.align = next.align;
+        if adopt(&mut self.style, next.style) | adopt(&mut self.align, next.align) {
             invalidation = Some(Invalidation::Layout);
         }
         if self.owns() {
@@ -991,10 +989,8 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
         if Self::passes(&self.shared.core.borrow().editor, event.code) {
             return Ok(TextKeyOutcome::Ignored);
         }
-        if self.edit(cx, |editor, cx| editor.key(cx, event))? == InputOutcome::Handled {
-            return Ok(TextKeyOutcome::Handled);
-        }
-        Ok(unhandled_text_key(cx, input, transition))
+        let outcome = self.edit(cx, |editor, cx| editor.key(cx, event))?;
+        Ok(edited_text_key(outcome, cx, input, transition))
     }
     fn keyboard_event(
         &mut self,
@@ -1006,15 +1002,7 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
         if !self.live() || Self::passes(&self.shared.core.borrow().editor, control) {
             return Ok(InputOutcome::Ignored);
         }
-        self.edit(cx, |editor, cx| {
-            editor.key(
-                cx,
-                KeyEvent {
-                    code: control,
-                    ..event
-                },
-            )
-        })
+        self.edit(cx, |editor, cx| editor.key(cx, layout_event(keys, event)))
     }
     fn text_command(
         &mut self,
@@ -1082,7 +1070,7 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
         let selection = editor.selection.get();
         for (name, value) in [
             ("active", editor.active),
-            ("read_only", editor.read_only),
+            ("read_only", editor.access.mode().is_read_only()),
             ("composing", editor.preedit.is_some()),
             ("payload_present", editor.payload.is_some()),
         ] {
@@ -1090,14 +1078,8 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
         }
         d.properties
             .insert("text".into(), InspectValue::Text(editor.text.clone()));
-        d.properties.insert(
-            "selection".into(),
-            InspectValue::Text(format!(
-                "{}..{}",
-                selection.anchor_byte(),
-                selection.focus_byte()
-            )),
-        );
+        d.properties
+            .insert("selection".into(), super::selecting::inspected(selection));
         d.properties.insert(
             "typography".into(),
             InspectValue::Text(format!("{:?}", editor.style)),
@@ -1107,8 +1089,10 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
             d.semantics = Some(
                 Semantics::new(SemanticRole::TextInput)
                     .value(SemanticValue::Text(editor.text.clone()))
-                    .read_only(editor.read_only)
-                    .enabled_actions((!editor.read_only).then_some(SemanticAction::SetValue)),
+                    .read_only(editor.access.mode().is_read_only())
+                    .enabled_actions(
+                        (!editor.access.mode().is_read_only()).then_some(SemanticAction::SetValue),
+                    ),
             );
         }
         d

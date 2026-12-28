@@ -232,6 +232,26 @@ pub enum KeyTransition {
     UnmatchedRelease,
 }
 
+impl KeyTransition {
+    /// Whether the key is down after this event: newly pressed or repeated.
+    /// What a control does for as long as a key is held, such as stepping or
+    /// moving a selection, answers both; what happens once per press tests for
+    /// [`Self::Pressed`].
+    ///
+    /// ```
+    /// use pert_ui_runtime::KeyTransition;
+    ///
+    /// assert!(KeyTransition::Pressed.is_down());
+    /// assert!(KeyTransition::Repeated.is_down());
+    /// assert!(!KeyTransition::Released.is_down());
+    /// assert!(!KeyTransition::UnmatchedRelease.is_down());
+    /// ```
+    #[must_use]
+    pub const fn is_down(self) -> bool {
+        matches!(self, Self::Pressed | Self::Repeated)
+    }
+}
+
 /// The direction of keyboard focus traversal through Tab stops.
 ///
 /// [`Runtime::focus_next`](crate::Runtime::focus_next) moves in it,

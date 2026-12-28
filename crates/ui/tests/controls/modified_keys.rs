@@ -697,3 +697,18 @@ fn alt_reordering_takes_alt_alone() {
         assert_eq!(order, ["a", "b"], "{chord:?}");
     }
 }
+
+#[test]
+fn modified_opening_keys_on_a_resting_label_yield_to_commands() {
+    let mut ui = runtime();
+    let name = ui.signal(String::from("Bass"));
+    let label = ui.mount_tree(InlineText::new(name).key("name")).unwrap();
+    ui.flush(ui.now()).unwrap();
+    ui.focus(&label).unwrap();
+    for (code, modifiers) in [(KeyCode::Enter, Modifiers::PRIMARY), (KeyCode::F2, alt())] {
+        chord_yields(&mut ui, &label, code, modifiers, "resting label");
+    }
+    send(&mut ui, KeyCode::F2, KeyAction::Press);
+    let focused = ui.focused().unwrap();
+    assert_ne!(focused, label, "plain F2 opens the editor");
+}

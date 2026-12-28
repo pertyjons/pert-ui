@@ -5,7 +5,9 @@ use super::{
     editor::{Editor, check_text},
     normalize::EntryError,
 };
+use crate::shared::access::Mode;
 use crate::shared::caption::offered_width;
+use crate::shared::chrome::text_role;
 use crate::shared::chrome::{LineAlign, control_shape, paint_line};
 use crate::shared::{chrome::field_frame, support::rect};
 use crate::*;
@@ -91,7 +93,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         self.inline() && !self.editing()
     }
     pub(crate) fn set_hover(&mut self, cx: &mut EventContext, hovered: bool) {
-        let hovered = hovered && self.editor.enabled;
+        let hovered = hovered && self.editor.enabled();
         if self.hovered != hovered {
             self.hovered = hovered;
             cx.invalidate(Invalidation::Paint);
@@ -153,7 +155,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     }
     /// Makes text mode read-only: selection and copy stay available.
     pub(crate) fn set_read_only(&mut self) {
-        self.editor.read_only = true;
+        self.editor.access.permit_editing(false);
     }
     /// Makes an open text mode read-only, or editable again, without ending
     /// it, as its owner's effective editability changes: the draft,
@@ -327,7 +329,12 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         self.editor.validate(edit_unit)?;
         cx.text(edit_unit, None, self.editor.style)?;
         if let Some(slot) = &self.draft_slot {
-            slot.begin(cx, &text, Some(value), self.editor.read_only)?;
+            slot.begin(
+                cx,
+                &text,
+                Some(value),
+                self.editor.access.mode().is_read_only(),
+            )?;
             self.error = None;
             self.press = None;
         }
@@ -378,7 +385,12 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         })
     }
     pub(crate) fn enabled(&mut self, enabled: bool) {
-        self.editor.enabled = enabled;
+        let mode = if enabled {
+            Mode::Editable
+        } else {
+            Mode::Unavailable
+        };
+        self.editor.access.bind(mode);
     }
     pub(crate) fn can_step_text(&self) -> bool {
         match &self.draft_slot {
@@ -689,7 +701,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             outer,
             self.focused,
             self.error.is_some(),
-            show_hover && self.hovered && self.editor.enabled,
+            show_hover && self.hovered && self.editor.enabled(),
         )?;
         if let Some(area) = self.label_area.get()
             && area.width() > 0.0
@@ -721,11 +733,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
                 })
             },
         )?;
-        let color = p.color(if self.editor.enabled {
-            ColorRole::OnSurface
-        } else {
-            ColorRole::Muted
-        });
+        let color = p.color(text_role(self.editor.access.mode()));
         if let (Some((unit, origin)), Some(slot)) = (placed.unit, self.slot.get()) {
             p.with_clip(slot, |p| unit.paint(p, origin, color))?;
         }
@@ -741,30 +749,13 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         cx: &MeasureContext<'_>,
         size: Size,
     ) -> Result<(), RuntimeError> {
-        let px = cx
-            .metric(MetricRole::ControlPaddingX)
-            .min(size.width() / 2.0);
-        let py = self.editor.inset_y(
-            cx.metric(MetricRole::ControlPaddingY),
-            size.height(),
-            cx.text("Mg", None, self.editor.style)?.size().height(),
-        );
-        let stepper = self
-            .stepper_width(cx)
-            .min((size.width() - 2.0 * px).max(0.0));
+        let line = cx.text("Mg", None, self.editor.style)?.size().height();
+        let [x, y, w, h] = self.editor.content(cx, size, line)?.values();
         if self.stepper {
-            self.buttons.set(stepper_buttons(
-                cx,
-                size,
-                px,
-                cx.metric(MetricRole::IconGap),
-            )?);
-            self.editor.area.set(Some(rect(
-                px,
-                py,
-                (size.width() - 2.0 * px - stepper).max(0.0),
-                (size.height() - 2.0 * py).max(0.0),
-            )?));
+            let gap = cx.metric(MetricRole::IconGap);
+            self.buttons.set(stepper_buttons(cx, size, x, gap)?);
+            let area = rect(x, y, (w - self.stepper_width(cx)).max(0.0), h)?;
+            self.editor.area.set(Some(area));
         } else {
             self.buttons.set(None);
             self.editor.area.set(None);
@@ -781,24 +772,14 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             outer,
             false,
             false,
-            self.editor.hovered && self.editor.enabled,
+            self.editor.hovered && self.editor.enabled(),
         )?;
-        let px = p
-            .metric(MetricRole::ControlPaddingX)
-            .min(size.width() / 2.0);
-        let py = self.editor.inset_y(
-            p.metric(MetricRole::ControlPaddingY),
-            size.height(),
-            p.text("Mg", None, self.editor.style)?.size().height(),
-        );
         let area = match self.editor.area.get() {
             Some(area) => area,
-            None => Rect::new(
-                px,
-                py,
-                (size.width() - 2.0 * px).max(0.0),
-                (size.height() - 2.0 * py).max(0.0),
-            )?,
+            None => {
+                let line = p.text("Mg", None, self.editor.style)?.size().height();
+                self.editor.content(p, size, line)?
+            }
         };
         let text = if self.suffix.is_empty() {
             self.display.clone()
@@ -811,11 +792,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             area.width(),
             self.editor.style,
         )?;
-        let color = p.color(if self.editor.enabled {
-            ColorRole::OnSurface
-        } else {
-            ColorRole::Muted
-        });
+        let color = p.color(text_role(self.editor.access.mode()));
         paint_line(p, &layout, area, LineAlign::Left, color)?;
         self.paint_buttons(p)
     }
@@ -830,9 +807,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         if let Some((minus, plus)) = self.buttons.get() {
             for (rect, up, icon) in [(minus, false, Icon::Remove), (plus, true, Icon::Add)] {
                 let pressed = self.pressed_button == Some(up);
-                let hovered = self.hovered_button == Some(up)
-                    && self.editor.enabled
-                    && !self.editor.read_only;
+                let hovered = self.hovered_button == Some(up) && self.editor.accepts_edits();
                 if pressed || hovered {
                     p.fill_shape(
                         rect,
@@ -847,7 +822,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
                 p.icon(
                     icon,
                     rect,
-                    p.color(if !self.editor.enabled || self.editor.read_only {
+                    p.color(if !self.editor.accepts_edits() {
                         ColorRole::Muted
                     } else if pressed {
                         ColorRole::OnButtonPressed

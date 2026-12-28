@@ -1,6 +1,9 @@
 //! Keyboard and pointer conventions shared by controls.
 
-use pert_ui_runtime::{InputOutcome, KeyCode, KeyEvent, KeyTransition, KeyboardState, Modifiers};
+use pert_ui_runtime::{
+    EditorTrigger, FocusDirection, InputOutcome, KeyCode, KeyEvent, KeyTransition, KeyboardState,
+    Modifiers,
+};
 
 /// Coarse, normal and fine normalized steps for keyboard-driven value controls.
 pub(crate) const VALUE_STEP: f32 = 0.01;
@@ -46,9 +49,48 @@ pub(crate) fn value_key(code: KeyCode) -> Option<ValueKey> {
 /// Whether `event` opens the text of a resting row: Enter or F2 pressed
 /// without a modifier.
 pub(crate) fn opens_text(keys: &KeyboardState, event: KeyEvent) -> bool {
-    event.transition == KeyTransition::Pressed
-        && keys.chord_modifiers(event) == Modifiers::default()
-        && matches!(keys.control_key(event), KeyCode::Enter | KeyCode::F2)
+    opens_text_with(
+        keys.control_key(event),
+        event.transition,
+        keys.chord_modifiers(event),
+    )
+}
+/// [`opens_text`] for a key and modifiers already read from the keyboard.
+pub(crate) fn opens_text_with(
+    control: KeyCode,
+    transition: KeyTransition,
+    modifiers: Modifiers,
+) -> bool {
+    transition == KeyTransition::Pressed
+        && modifiers == Modifiers::default()
+        && matches!(control, KeyCode::Enter | KeyCode::F2)
+}
+
+/// `event` with the key its layout gives it instead of the physical one, for
+/// editing and command keys.
+pub(crate) fn layout_event(keys: &KeyboardState, event: KeyEvent) -> KeyEvent {
+    KeyEvent {
+        code: keys.control_key(event),
+        ..event
+    }
+}
+
+/// What a key completes in a host's edit, which the editor taking part in it
+/// keeps from the host's own bindings: Escape, and Enter and Tab without a
+/// command modifier.
+pub(crate) fn completes(code: KeyCode, modifiers: Modifiers) -> Option<EditorTrigger> {
+    match code {
+        KeyCode::Escape => Some(EditorTrigger::Escape),
+        KeyCode::Enter if steps_with(modifiers) => Some(EditorTrigger::Enter),
+        KeyCode::Tab if steps_with(modifiers) => Some(EditorTrigger::Tab {
+            direction: if modifiers.shift {
+                FocusDirection::Backward
+            } else {
+                FocusDirection::Forward
+            },
+        }),
+        _ => None,
+    }
 }
 
 /// Whether a navigation key with `modifiers` steps a value control: plain or

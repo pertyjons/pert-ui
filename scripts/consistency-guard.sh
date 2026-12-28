@@ -142,8 +142,7 @@ check_allowlist \
     "$widgets_src/overlays/notifications.rs" \
     "$widgets_src/controls/select/anchor.rs" \
     "$widgets_src/controls/multi_select.rs" \
-    "$widgets_src/text/text_fields/view.rs" \
-    "$widgets_src/text/text_fields/search.rs" \
+    "$widgets_src/text/text_fields/buttons.rs" \
     "$widgets_src/text/text_fields/inline.rs" \
     "$runtime_src/theme/palette.rs"
 

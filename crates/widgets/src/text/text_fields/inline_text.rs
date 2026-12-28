@@ -4,19 +4,18 @@ use super::draft::DraftSlot;
 use super::{
     draft::DraftAlign,
     editor::check_text,
-    modified::ModifiedReporter,
     normalize::{
         EntryError, InputRejection, Normalizer, RejectionReport, SaveReport, normalize_text,
     },
+    reports::Reports,
 };
+use crate::shared::access::Access;
+use crate::shared::adopt::{SameSource, adopt};
 use crate::shared::caption::offered_width;
-use crate::shared::chrome::control_shape;
-use crate::shared::chrome::field_frame;
-use crate::shared::{
-    chrome::focus_ring,
-    support::{centered, rect},
-};
-use crate::text::text_fields::text_key_outcome;
+use crate::shared::chrome::{LineAlign, control_shape, field_frame, focus_ring, paint_line};
+use crate::shared::keys::opens_text;
+use crate::shared::support::{centered, invalidation, rect};
+use crate::text::text_fields::{text_key_outcome, text_pointer};
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
@@ -121,10 +120,7 @@ pub struct InlineText {
     slot: DraftSlot<()>,
     text: String,
     placeholder: crate::shared::caption::Caption,
-    /// Whether the label takes focus and edits now: `enablement` as last read.
-    enabled: bool,
-    /// The described availability, read in update.
-    enablement: Permission,
+    access: Access,
     /// Why the bound value was last refused, while it is refused.
     rejected: Option<TextEditError>,
     normalizer: Option<Normalizer<String>>,
@@ -148,11 +144,7 @@ pub struct InlineText {
     /// Whether the label handled the primary press that the next release
     /// ends, so the release answers alike.
     handled_press: bool,
-    /// The application's callback when the draft starts or stops differing
-    /// from the text at rest, delivered through `notifier`.
-    modified: ModifiedReporter,
-    /// Asks for `deliver_notifications`, kept from the first update.
-    notifier: Option<crate::Notifier>,
+    reports: Reports,
 }
 description_debug!(InlineText);
 
@@ -162,6 +154,22 @@ enum Source {
     Bound(Signal<String>),
     /// Text the application describes; the label never writes it.
     Controlled(String),
+}
+impl Source {
+    fn current(&self) -> Result<String, RuntimeError> {
+        match self {
+            Self::Bound(value) => value.get(),
+            Self::Controlled(text) => Ok(text.clone()),
+        }
+    }
+    /// Whether `next` gives the same text: the same binding, or equal text.
+    fn is_same(&self, next: &Self) -> bool {
+        match (self, next) {
+            (Self::Bound(value), Self::Bound(next)) => value.is_same(next),
+            (Self::Controlled(text), Self::Controlled(next)) => text == next,
+            _ => false,
+        }
+    }
 }
 
 impl InlineText {
@@ -253,8 +261,7 @@ impl InlineText {
             edits,
             text: String::new(),
             placeholder: crate::shared::caption::Caption::new(crate::TextSource::default()),
-            enabled: true,
-            enablement: Permission::allowed(),
+            access: Access::default(),
             rejected: None,
             normalizer: None,
             rejection: None,
@@ -268,8 +275,7 @@ impl InlineText {
             clicks: crate::ClickCounter::new(),
             in_row: false,
             handled_press: false,
-            modified: ModifiedReporter::default(),
-            notifier: None,
+            reports: Reports::default(),
         }
     }
     /// Shows muted text while the bound value is empty and editing is not active.
@@ -306,10 +312,7 @@ impl InlineText {
     /// binding from another runtime fails the update with
     /// [`RuntimeError::ForeignRuntime`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-        self.enablement = std::mem::take(&mut self.enablement).and(permission);
-        if let Some(enabled) = self.enablement.fixed() {
-            self.enabled = enabled;
-        }
+        self.access.enable(permission);
         self
     }
     /// Adjusts a changed draft when it is saved, such as trimming it, or
@@ -578,21 +581,35 @@ impl InlineText {
         mut self,
         modified: impl FnMut(&mut EventContext, bool) -> Result<(), RuntimeError> + 'static,
     ) -> Self {
-        self.modified.set(Box::new(modified));
+        self.reports.on_modified(Box::new(modified));
         self
     }
     /// Whether an open session's draft differs from the text at rest.
     fn dirty(&self) -> bool {
         self.editing() && self.slot.draft.text() != self.text
     }
-    /// Requests one delivery to the modified callback when the modified state
-    /// differs from the state last delivered. Callable in any phase.
+    /// Reports a draft that starts or stops differing from the text at rest,
+    /// once per change. Callable in any phase.
     fn note_modified(&self) {
-        if let Some(notifier) = &self.notifier
-            && self.modified.wants(self.dirty())
-        {
-            notifier.request();
-        }
+        self.reports.note_modified(|| self.dirty());
+    }
+    /// Runs `edit` and reports the modified state it leaves.
+    fn noting<R>(&mut self, edit: impl FnOnce(&mut Self) -> R) -> R {
+        let result = edit(self);
+        self.note_modified();
+        result
+    }
+    fn available(&self) -> bool {
+        self.access.mode().is_available()
+    }
+    /// Whether the text can be edited: a refused binding is kept as it is.
+    fn accepts_edits(&self) -> bool {
+        self.available() && self.rejected.is_none()
+    }
+    /// Ends the draft of a label that was disabled.
+    fn disable(&mut self) {
+        self.discard(None);
+        self.reset_row_series();
     }
     /// [`TextCommand::DiscardDraft`]: ends an open session unsaved, as
     /// Escape does, whether or not it holds focus; a session holding focus
@@ -615,16 +632,11 @@ impl InlineText {
     }
     /// The update's own work: permissions, the editor child and the text.
     fn update_inner(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let enabled = self.enablement.read_paint(cx)?;
-        if enabled != self.enabled {
-            self.enabled = enabled;
-            if !enabled {
-                // A revoked permission ends the draft as disabling does.
-                self.discard(None);
-                self.reset_row_series();
-                cx.cancel_input();
-            }
-            cx.request_layout();
+        let enabled = self.available();
+        self.access.reread(cx)?;
+        if enabled && !self.available() {
+            self.disable();
+            cx.cancel_input();
         }
         if self.placeholder.update(cx)? {
             cx.request_layout();
@@ -673,7 +685,7 @@ impl InlineText {
         }
     }
     fn begin(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if self.editing() || !self.enabled || self.rejected.is_some() {
+        if self.editing() || !self.accepts_edits() {
             return Ok(());
         }
         self.reset_row_series();
@@ -706,7 +718,7 @@ impl InlineText {
             PointerKind::Press(PointerButton::Primary) => {
                 let modifiers = cx.modifiers();
                 self.handled_press = false;
-                if modifiers.shift || modifiers.control || modifiers.alt || modifiers.super_key {
+                if modifiers != Modifiers::default() {
                     // The row selects with modifiers.
                     self.clicks.reset();
                     return Ok(InputOutcome::Ignored);
@@ -743,11 +755,7 @@ impl InlineText {
         // An application write, or a new controlled text, since the last
         // update wins over the draft, as it would have at that update, which
         // then shows it.
-        let current = match &self.value {
-            Source::Bound(value) => value.get()?,
-            Source::Controlled(text) => text.clone(),
-        };
-        if current != self.text {
+        if self.value.current()? != self.text {
             self.discard(None);
             cx.invalidate(Invalidation::Layout);
             self.report.clear(cx)?;
@@ -809,77 +817,42 @@ impl Component for InlineText {
     /// the draft unsaved, as an application write does, and the next update
     /// shows or refuses it.
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let mut invalidation = None;
-        let same_path = match (&self.value, &next.value) {
-            (Source::Bound(value), Source::Bound(next)) => {
-                value.read_only().same_source(&next.read_only())
-            }
-            (Source::Controlled(_), Source::Controlled(_)) => true,
-            _ => false,
-        };
-        if !same_path {
+        let replaced = !self.value.is_same(&next.value);
+        if replaced {
+            // The draft ends here, as an application write ends it at update:
+            // a later description back to the shown text must not revive it.
             self.value = next.value;
             self.rejected = None;
             self.discard(None);
-            invalidation = Some(Invalidation::Layout);
-        } else if let (Source::Controlled(text), Source::Controlled(next)) =
-            (&mut self.value, next.value)
-            && *text != next
-        {
-            *text = next;
-            // Changed text ends the draft here, as an application write does
-            // at update: a later description back to the shown text must not
-            // revive it.
-            self.discard(None);
-            invalidation = Some(Invalidation::Layout);
         }
-        // A bound permission keeps the current state until the next update
-        // reads it, so redescription never briefly grants what it denies.
-        let enabled = next.enablement.fixed().unwrap_or(self.enabled);
-        if !self.enablement.same_as(&next.enablement) {
-            self.enablement = next.enablement;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
+        let enabled = self.available();
+        let access = self.access.reconcile(next.access);
+        if enabled && !self.available() {
+            self.disable();
         }
-        if self.enabled != enabled {
-            self.enabled = enabled;
-            if !self.enabled {
-                self.discard(None);
-                self.reset_row_series();
-            }
-            invalidation = Some(Invalidation::Layout);
-        }
-        if self.slot.style() != next.slot.style() {
+        let style = self.slot.style() != next.slot.style();
+        if style {
             self.slot.set_style(next.slot.style());
-            invalidation = Some(Invalidation::Layout);
         }
-        if self.placeholder.reconcile(next.placeholder) {
-            invalidation = Some(Invalidation::Layout);
-        }
-        if self.in_row != next.in_row {
-            // Focusability changes; an open draft stays.
-            self.in_row = next.in_row;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
+        let layout = replaced | style | self.placeholder.reconcile(next.placeholder);
+        // An open draft stays when the label moves into a row or out of one.
+        let paint =
+            access | adopt(&mut self.in_row, next.in_row) | self.reports.adopt(next.reports);
         self.normalizer = next.normalizer;
         self.report.adopt(next.report);
         self.saved.adopt(next.saved);
-        if !self.modified.installed() && next.modified.installed() {
-            // The update that registers the notifier reports a draft already held.
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        self.modified.adopt(next.modified);
         self.note_modified();
-        invalidation
+        invalidation(layout, paint)
     }
     fn focusable(&self) -> bool {
         // In a row the resting label leaves focus to the list.
-        self.enabled && !self.editing() && !self.in_row
+        self.available() && !self.editing() && !self.in_row
     }
     fn child_visible(&self, key: &str) -> bool {
         self.slot.child_visible(key)
     }
     fn cursor(&self, _: Point) -> Option<CursorIcon> {
-        (self.enabled && self.editing()).then_some(CursorIcon::Text)
+        (self.available() && self.editing()).then_some(CursorIcon::Text)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         if self.hovered != hovered {
@@ -893,16 +866,13 @@ impl Component for InlineText {
         }
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if self.modified.installed() && self.notifier.is_none() {
-            self.notifier = Some(cx.notifier());
-        }
-        let result = self.update_inner(cx);
-        self.note_modified();
-        result
+        self.reports.update(cx, false);
+        self.noting(|label| label.update_inner(cx))
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        let dirty = self.dirty();
-        self.modified.deliver(cx, dirty)
+        self.reports.next();
+        let modified = self.dirty();
+        self.reports.deliver_modified(cx, modified)
     }
     fn measure(
         &self,
@@ -956,17 +926,13 @@ impl Component for InlineText {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.enabled {
+        if !self.available() {
             return Ok(InputOutcome::Ignored);
         }
         if self.editing() {
             // The editor takes presses on the text; one on the padding stops
             // at the label while it edits.
-            return Ok(if matches!(e.kind(), PointerKind::Scroll(_)) {
-                InputOutcome::Ignored
-            } else {
-                InputOutcome::Handled
-            });
+            return Ok(text_pointer(e));
         }
         if self.in_row {
             return self.row_pointer(cx, e);
@@ -990,14 +956,11 @@ impl Component for InlineText {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(e);
-        if !self.enabled {
+        if !self.available() {
             return Ok(InputOutcome::Ignored);
         }
         if !self.editing() {
-            if e.transition == KeyTransition::Pressed
-                && matches!(control, KeyCode::Enter | KeyCode::F2)
-                && self.rejected.is_none()
-            {
+            if opens_text(keys, e) && self.rejected.is_none() {
                 self.begin(cx)?;
                 return Ok(InputOutcome::Handled);
             }
@@ -1017,9 +980,7 @@ impl Component for InlineText {
                 Ok(InputOutcome::Handled)
             }
             KeyCode::Enter if e.transition == KeyTransition::Pressed => {
-                let saved = self.save(cx);
-                self.note_modified();
-                if saved? && !self.in_row {
+                if self.noting(|label| label.save(cx))? && !self.in_row {
                     cx.request_focus();
                 }
                 Ok(InputOutcome::Handled)
@@ -1053,16 +1014,14 @@ impl Component for InlineText {
         if command == TextCommand::DiscardDraft {
             // The label owns the session's policy, so it answers itself,
             // whether or not its editor holds focus.
-            let outcome = self.discard_command(cx);
-            self.note_modified();
-            return outcome;
+            return self.noting(|label| label.discard_command(cx));
         }
         if command != TextCommand::BeginEdit {
             // While editing the runtime passes the command on to the editor.
             return Ok(TextCommandOutcome::NotAnEditor);
         }
         // What Enter and F2 do at rest; nothing to begin otherwise.
-        if self.editing() || !self.enabled || self.rejected.is_some() {
+        if self.editing() || !self.accepts_edits() {
             return Ok(TextCommandOutcome::Unavailable);
         }
         self.begin(cx)?;
@@ -1078,10 +1037,8 @@ impl Component for InlineText {
             return Ok(());
         }
         self.clicks.reset();
-        let result = self.save(cx).map(|_| ());
-        self.note_modified();
         cx.invalidate(Invalidation::Paint);
-        result
+        self.noting(|label| label.save(cx)).map(|_| ())
     }
     fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         self.clicks.reset();
@@ -1111,22 +1068,21 @@ impl Component for InlineText {
                 rect,
                 self.focused,
                 self.current_rejection().is_some(),
-                self.hovered && self.enabled,
+                self.hovered && self.available(),
             )?;
             return Ok(());
         }
-        if self.hovered && self.enabled {
+        if self.hovered && self.available() {
             p.fill_shape(rect, control_shape(p)?, p.color(ColorRole::SurfaceHover))?;
         }
         let (_, placeholder) = self.rest_text();
         if let (Some(text), Some(area)) = (self.prepared.borrow().as_ref(), self.area.get()) {
-            let [x, y, _, _] = area.values();
-            let color = p.color(if !self.enabled || placeholder {
+            let color = p.color(if !self.available() || placeholder {
                 ColorRole::Muted
             } else {
                 ColorRole::OnSurface
             });
-            p.with_clip(area, |p| text.paint(p, crate::Point::new(x, y)?, color))?;
+            paint_line(p, text, area, LineAlign::Left, color)?;
         }
         if self.rejected.is_some() {
             p.stroke_shape(
@@ -1171,18 +1127,18 @@ impl Component for InlineText {
             );
         }
         d.properties
-            .insert("enabled".into(), InspectValue::Bool(self.enabled));
+            .insert("enabled".into(), InspectValue::Bool(self.available()));
         if self.in_row {
             d.properties
                 .insert("in_row".into(), InspectValue::Bool(true));
         }
-        d.validation.interactive = self.enabled;
-        let editable = self.enabled && self.rejected.is_none();
+        d.validation.interactive = self.available();
+        let editable = self.accepts_edits();
         d.semantics = Some(
             Semantics::new(SemanticRole::TextInput)
                 .description(self.placeholder.text())
                 .value(SemanticValue::Text(self.text.clone()))
-                .disabled(!self.enabled)
+                .disabled(!self.available())
                 .read_only(self.rejected.is_some())
                 .invalid(self.rejected.is_some() || rejection.is_some())
                 .enabled_actions(editable.then_some(SemanticAction::SetValue)),

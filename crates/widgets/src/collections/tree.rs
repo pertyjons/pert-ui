@@ -2,11 +2,10 @@
 use crate::shared::chrome::control_shape;
 use crate::{
     ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, DropOperations,
-    Element, EventContext, Icon, InputOutcome, Invalidation, KeyCode, KeyEvent, KeyTransition,
-    KeyboardState, LayoutError, ListDrop, ListDropPosition, ListItems, ListSelection, ListSource,
-    MeasureContext, MetricRole, Painter, Permission, Point, PointerButton, PointerEvent,
-    PointerKind, ReadSignal, Rect, RuntimeError, SemanticAction, SemanticRole, Signal, Size,
-    UpdateContext, VirtualList,
+    Element, EventContext, Icon, InputOutcome, Invalidation, KeyCode, KeyEvent, KeyboardState,
+    LayoutError, ListDrop, ListDropPosition, ListItems, ListSelection, ListSource, MeasureContext,
+    MetricRole, Painter, Permission, Point, PointerButton, PointerEvent, PointerKind, ReadSignal,
+    Rect, RuntimeError, SemanticAction, SemanticRole, Signal, Size, UpdateContext, VirtualList,
     collections::{
         list_selection::Gesture,
         virtual_list::{
@@ -1512,10 +1511,7 @@ impl Component for Tree {
                 control,
                 KeyCode::ArrowUp | KeyCode::ArrowDown | KeyCode::ArrowLeft | KeyCode::ArrowRight
             )
-            && matches!(
-                event.transition,
-                KeyTransition::Pressed | KeyTransition::Repeated
-            )
+            && event.transition.is_down()
         {
             self.move_by_key(cx, control)?;
             return Ok(InputOutcome::Handled);
@@ -1526,10 +1522,7 @@ impl Component for Tree {
             _ => None,
         };
         if let Some(right) = cross
-            && matches!(
-                event.transition,
-                KeyTransition::Pressed | KeyTransition::Repeated
-            )
+            && event.transition.is_down()
         {
             // Modified cross arrows are left to command bindings.
             if keyboard.chord_modifiers(event) != crate::Modifiers::default() {

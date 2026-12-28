@@ -1,18 +1,18 @@
 //! Standard local text editors sharing public text/input extension points.
 
+mod buttons;
 mod conceal;
 mod editing;
 mod editor;
 mod keys;
-mod menu;
 mod pointing;
+pub(crate) mod selecting;
 mod view;
 
 use crate::*;
 use editor::Editor;
 use editor::check_text;
-pub(crate) use keys::{command_modifier, key_movement, text_key_outcome, unhandled_text_key};
-pub(crate) use menu::{FieldMenu, place_menu};
+pub(crate) use keys::{command_modifier, edited_text_key, key_movement, text_key_outcome};
 use std::{rc::Rc, time::Duration};
 
 mod inline;
@@ -22,8 +22,8 @@ pub use draft::{DraftAlign, DraftEditor, DraftEditorController, DraftSelection};
 mod inline_text;
 mod spaced_paste;
 pub use inline_text::InlineText;
-mod modified;
 mod normalize;
+mod reports;
 pub use normalize::InputRejection;
 mod search;
 pub use search::{SearchField, SearchKey};
@@ -33,14 +33,6 @@ pub use number_inputs::{DecimalInput, InlineDecimal, InlineInteger, IntegerInput
 const BLINK: Duration = Duration::from_millis(500);
 type Submit = Box<dyn FnMut(&mut EventContext, &str) -> Result<(), RuntimeError>>;
 type ModifiedReport = Box<dyn FnMut(&mut EventContext, bool) -> Result<(), RuntimeError>>;
-/// Which application callback a requested delivery reports to.
-#[derive(Clone, Copy)]
-enum Report {
-    Modified,
-    Refusal,
-    /// Applies the editor session's pending start.
-    Start,
-}
 type RefusalReport =
     Box<dyn FnMut(&mut EventContext, Option<&TextEditError>) -> Result<(), RuntimeError>>;
 
@@ -409,7 +401,7 @@ macro_rules! editor_api {
             /// A binding from another runtime fails the update with
             /// [`RuntimeError::ForeignRuntime`].
             pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
-                self.0.restrict_editing(permission.into());
+                self.0.access.permit_editing(permission);
                 self
             }
             /// Prevents interaction and automatic focus; still follows its binding.
@@ -431,7 +423,7 @@ macro_rules! editor_api {
             /// another runtime fails the update with
             /// [`RuntimeError::ForeignRuntime`].
             pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-                self.0.restrict_enablement(permission.into());
+                self.0.access.enable(permission);
                 self
             }
             /// Adjusts the entered text when it is saved, such as trimming it or
@@ -712,7 +704,7 @@ macro_rules! editor_api {
                 mut self,
                 modified: impl FnMut(&mut EventContext, bool) -> Result<(), RuntimeError> + 'static,
             ) -> Self {
-                self.0.modified.set(Box::new(modified));
+                self.0.reports.on_modified(Box::new(modified));
                 self
             }
             /// Reports when the field refuses a value the application wrote
@@ -783,7 +775,7 @@ macro_rules! editor_api {
                 self.0.adopt(next.0)
             }
             fn focusable(&self) -> bool {
-                self.0.enabled
+                self.0.enabled()
             }
             fn conceals_input(&self) -> bool {
                 self.0.concealed
@@ -804,14 +796,11 @@ macro_rules! editor_api {
             ) -> Result<Size, RuntimeError> {
                 self.0.measure(cx, available)
             }
-            fn take_children(&mut self) -> Vec<Element> {
-                self.0.menu_children()
-            }
             fn child_visible(&self, key: &str) -> bool {
-                key == "menu" && self.0.menu_shown()
+                key == MENU_KEY && self.0.menu_shown()
             }
             fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
-                (key == "menu").then_some(SurfaceKind::ContextMenu)
+                (key == MENU_KEY).then_some(SurfaceKind::ContextMenu)
             }
             fn dismiss_surface(
                 &mut self,
@@ -842,12 +831,9 @@ macro_rules! editor_api {
                 transition: KeyTransition,
                 _: &KeyboardState,
             ) -> Result<TextKeyOutcome, RuntimeError> {
-                let outcome = self.0.key(cx, input.editing_event(transition));
-                self.0.note_modified();
-                if outcome? == InputOutcome::Handled {
-                    return Ok(TextKeyOutcome::Handled);
-                }
-                Ok(unhandled_text_key(cx, input, transition))
+                let event = input.editing_event(transition);
+                let outcome = self.0.noting(|editor| editor.key(cx, event))?;
+                Ok(edited_text_key(outcome, cx, input, transition))
             }
             fn keyboard_event(
                 &mut self,
@@ -855,33 +841,22 @@ macro_rules! editor_api {
                 e: KeyEvent,
                 keys: &KeyboardState,
             ) -> Result<InputOutcome, RuntimeError> {
-                let outcome = self.0.key(
-                    cx,
-                    KeyEvent {
-                        code: keys.control_key(e),
-                        ..e
-                    },
-                );
-                self.0.note_modified();
-                outcome
+                let event = crate::shared::keys::layout_event(keys, e);
+                self.0.noting(|editor| editor.key(cx, event))
             }
             fn text_command(
                 &mut self,
                 cx: &mut EventContext,
                 command: TextCommand,
             ) -> Result<TextCommandOutcome, RuntimeError> {
-                let outcome = self.0.command(cx, command);
-                self.0.note_modified();
-                outcome
+                self.0.noting(|editor| editor.command(cx, command))
             }
             fn text_input(
                 &mut self,
                 cx: &mut EventContext,
                 text: &str,
             ) -> Result<(), RuntimeError> {
-                let outcome = self.0.insert(cx, text).map(|_| ());
-                self.0.note_modified();
-                outcome
+                self.0.noting(|editor| editor.insert(cx, text).map(|_| ()))
             }
             fn text_preedit(
                 &mut self,
@@ -895,9 +870,7 @@ macro_rules! editor_api {
                 cx: &mut EventContext,
                 e: PointerEvent,
             ) -> Result<InputOutcome, RuntimeError> {
-                let outcome = self.0.pointer(cx, e);
-                self.0.note_modified();
-                outcome
+                self.0.noting(|editor| editor.pointer(cx, e))
             }
             fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
                 self.0.deliver_report(cx)
@@ -910,13 +883,14 @@ macro_rules! editor_api {
                 // Revealed concealed text is hidden again when focus leaves.
                 self.0.set_revealed(cx, false)?;
                 cx.invalidate(Invalidation::Paint);
-                let outcome = if self.0.session.is_some() {
-                    self.0.complete(cx, EditorTrigger::FocusLeft).map(|_| ())
-                } else {
-                    self.0.save(cx).map(|_| ())
-                };
-                self.0.note_modified();
-                outcome
+                self.0.noting(|editor| {
+                    if editor.reports.has_session() {
+                        editor.complete(cx, EditorTrigger::FocusLeft)
+                    } else {
+                        editor.save(cx)
+                    }
+                })?;
+                Ok(())
             }
             fn tab_navigation(
                 &mut self,
@@ -924,9 +898,9 @@ macro_rules! editor_api {
                 direction: crate::FocusDirection,
                 transition: crate::KeyTransition,
             ) -> Result<InputOutcome, RuntimeError> {
-                let outcome = self.0.session_tab(cx, direction, transition);
-                self.0.note_modified();
-                outcome
+                self.0.noting(|editor| {
+                    editor.confirm(cx, EditorTrigger::Tab { direction }, transition)
+                })
             }
             fn visibility_changed(&mut self, visible: bool) {
                 if !visible {
@@ -1003,7 +977,7 @@ impl TextField {
     /// delivery. Replaces an earlier session. Ordinary bubbling, traversal
     /// and command bindings see none of these keys while a session is set.
     pub fn session(mut self, session: &EditorSession) -> Self {
-        self.0.session = Some(session.attach());
+        self.0.reports.attach(session.attach());
         self
     }
     /// Conceals the text, as for a password: each grapheme cluster is shown as
@@ -1119,8 +1093,6 @@ impl TextField {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 mod clipboard_menu;
+pub(crate) use clipboard_menu::MENU_KEY;
 pub use clipboard_menu::TextClipboardMenu;

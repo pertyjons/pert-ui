@@ -1089,10 +1089,7 @@ impl Component for MenuBar {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(e);
-        let pressed = matches!(
-            e.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        );
+        let pressed = e.transition.is_down();
         let core = self.state.core();
         if control == KeyCode::F10 && keys.chord_modifiers(e) == Modifiers::default() {
             if e.transition == KeyTransition::Pressed {

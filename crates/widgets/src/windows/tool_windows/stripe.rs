@@ -1484,10 +1484,7 @@ impl Component for Stripe {
                 }
                 _ => Ok(InputOutcome::Handled),
             },
-            code if matches!(
-                event.transition,
-                KeyTransition::Pressed | KeyTransition::Repeated
-            ) && self.armed.is_none()
+            code if event.transition.is_down() && self.armed.is_none()
                 // Modified navigation chords are left to command bindings.
                 && keys.chord_modifiers(event) == Modifiers::default()
                 && self.step(cx, code) =>

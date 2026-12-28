@@ -259,10 +259,7 @@ impl Plot {
             || mods.control
             || mods.super_key
             || mods.alt
-            || !matches!(
-                e.transition,
-                KeyTransition::Pressed | KeyTransition::Repeated
-            )
+            || !e.transition.is_down()
         {
             return Ok(InputOutcome::Ignored);
         }

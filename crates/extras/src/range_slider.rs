@@ -756,14 +756,7 @@ impl Component for RangeSlider {
     ) -> Result<InputOutcome, RuntimeError> {
         let key = keys.control_key(e);
         let mods = keys.chord_modifiers(e);
-        if mods.control
-            || mods.super_key
-            || mods.alt
-            || !matches!(
-                e.transition,
-                KeyTransition::Pressed | KeyTransition::Repeated
-            )
-        {
+        if mods.control || mods.super_key || mods.alt || !e.transition.is_down() {
             return Ok(InputOutcome::Ignored);
         }
         if self.drag.is_some() {

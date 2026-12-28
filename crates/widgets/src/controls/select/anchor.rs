@@ -1,6 +1,7 @@
 //! The closed control that opens the list.
 
 use crate::shared::caption::offered_width;
+use crate::shared::keys::completes;
 use crate::*;
 use crate::{
     controls::choice::Options,
@@ -100,38 +101,17 @@ impl<T: Clone + Eq + 'static> SelectAnchor<T> {
         keys: &KeyboardState,
     ) -> Option<InputOutcome> {
         let session = self.target.session.borrow().clone()?;
-        if !matches!(
-            e.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
-            return None;
+        let trigger = completes(control, keys.modifiers()).filter(|_| e.transition.is_down())?;
+        let outcome = match trigger {
+            EditorTrigger::Escape if !self.value.press.pressed() => EditorOutcome::Cancelled,
+            EditorTrigger::Tab { .. } => EditorOutcome::Unchanged,
+            // Enter opens the list.
+            _ => return None,
+        };
+        if e.transition == KeyTransition::Pressed {
+            session.report(trigger, outcome);
         }
-        let pressed = e.transition == KeyTransition::Pressed;
-        let modifiers = keys.modifiers();
-        match control {
-            KeyCode::Escape if !self.value.press.pressed() => {
-                if pressed {
-                    session.report(EditorTrigger::Escape, EditorOutcome::Cancelled);
-                }
-                Some(InputOutcome::Handled)
-            }
-            KeyCode::Tab if !(modifiers.control || modifiers.alt || modifiers.super_key) => {
-                if pressed {
-                    session.report(
-                        EditorTrigger::Tab {
-                            direction: if modifiers.shift {
-                                crate::FocusDirection::Backward
-                            } else {
-                                crate::FocusDirection::Forward
-                            },
-                        },
-                        EditorOutcome::Unchanged,
-                    );
-                }
-                Some(InputOutcome::Handled)
-            }
-            _ => None,
-        }
+        Some(InputOutcome::Handled)
     }
     fn open_list(&self) -> Result<(), RuntimeError> {
         self.target.observed.set(Some(self.value.revision));

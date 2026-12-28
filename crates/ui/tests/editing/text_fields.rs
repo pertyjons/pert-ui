@@ -1704,3 +1704,58 @@ fn composition_continues_inside_a_joined_character() -> TestResult {
     assert_eq!(value.get()?, "\u{930}\u{915}\u{94d}\u{92f}\u{938}\u{93e}");
     Ok(())
 }
+
+#[test]
+fn a_description_that_ends_a_selection_drag_releases_the_pointer() {
+    for rebinds in [false, true] {
+        let mut ui = support::noto_runtime();
+        ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
+            .unwrap();
+        let text = ui.signal("some words".to_owned());
+        let next = if rebinds {
+            ui.signal("other words".to_owned())
+        } else {
+            text.clone()
+        };
+        let field = TextField::new(text).key("field");
+        let root = ui.mount_tree(Column::new([field]).key("root")).unwrap();
+        frame(&mut ui);
+        let at = Point::new(20.0, 16.0).unwrap();
+        support::pointer_at(&mut ui, at, PointerKind::Press(PointerButton::Primary));
+        frame(&mut ui);
+        assert!(ui.interaction_state().pointer_captured);
+        let field = TextField::new(next);
+        let field = if rebinds { field } else { field.read_only() };
+        ui.reconcile_children(&root, vec![field.key("field")])
+            .unwrap();
+        frame(&mut ui);
+        assert!(!ui.interaction_state().pointer_captured, "{rebinds}");
+    }
+}
+
+#[test]
+fn a_counter_makes_room_for_a_new_limit() {
+    let mut ui = support::noto_runtime();
+    ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
+        .unwrap();
+    let text = ui.signal("some words".to_owned());
+    let field = |limit| {
+        TextField::new(text.clone())
+            .max_length(Some(limit))
+            .counter(true)
+            .key("field")
+    };
+    let root = ui.mount_tree(Column::new([field(20)]).key("root")).unwrap();
+    frame(&mut ui);
+    let described = |ui: &mut Runtime| {
+        frame(ui);
+        format!("{:?}", ui.paint().unwrap().commands())
+    };
+    described(&mut ui);
+    ui.reconcile_children(&root, vec![field(200_000)]).unwrap();
+    let shown = described(&mut ui);
+    // An unrelated layout moves nothing more.
+    ui.set_viewport(Viewport::new(320.0, 161.0, 1.0).unwrap())
+        .unwrap();
+    assert_eq!(shown, described(&mut ui));
+}

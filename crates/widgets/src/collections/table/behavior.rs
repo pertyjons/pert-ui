@@ -940,10 +940,7 @@ impl Component for Table {
             KeyCode::ArrowLeft => false,
             _ => return Ok(InputOutcome::Ignored),
         };
-        if !matches!(
-            event.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        if !event.transition.is_down() {
             return Ok(InputOutcome::Ignored);
         }
         // The keyboard equivalent of dragging the active cell's column.

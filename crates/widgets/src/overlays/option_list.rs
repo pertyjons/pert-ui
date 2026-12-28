@@ -1492,10 +1492,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         ) {
             return Ok(InputOutcome::Ignored);
         }
-        if matches!(
-            e.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        if e.transition.is_down() {
             self.pointer_owns = false;
             let count = self.options.len();
             let enabled = |index: &usize| self.options[*index].is_enabled();

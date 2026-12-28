@@ -270,3 +270,25 @@ fn a_description_that_ends_a_held_step_releases_the_pointer_and_the_timer() {
         assert_eq!(count.get().unwrap(), 11);
     }
 }
+
+#[test]
+fn a_repeat_due_before_the_update_of_a_revocation_steps_no_more() {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
+        .unwrap();
+    let count = ui.signal(10_i64);
+    let editable = ui.signal(true);
+    let field = IntegerInput::new(count.clone())
+        .stepper(true)
+        .editable(&editable);
+    let id = ui.mount_tree(Element::new("field", field)).unwrap();
+    frame(&mut ui);
+    let (_, plus) = buttons(&ui, &id);
+    support::pointer_at(&mut ui, plus, PointerKind::Press(PointerButton::Primary));
+    frame(&mut ui);
+    assert_eq!(count.get().unwrap(), 11);
+    editable.set(false).unwrap();
+    ui.flush(ui.now() + Duration::from_millis(900)).unwrap();
+    assert_eq!(count.get().unwrap(), 11);
+    assert!(!ui.interaction_state().pointer_captured);
+}

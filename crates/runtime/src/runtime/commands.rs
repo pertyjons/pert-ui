@@ -1652,10 +1652,7 @@ impl Runtime {
                 editing_input.has_text && text_modifiers_admit(self.keyboard.modifiers());
             return Ok(result);
         }
-        let press = matches!(
-            event.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        );
+        let press = event.transition.is_down();
         if press && self.route_bindings(&CommandScope::Capture, &input, &context)? {
             result.handled = true;
             return Ok(result);

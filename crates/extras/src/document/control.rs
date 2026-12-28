@@ -1491,12 +1491,7 @@ impl Control {
         })
     }
     fn key(&mut self, cx: &EventContext, e: KeyEvent) -> Result<bool, RuntimeError> {
-        if !self.enabled
-            || !matches!(
-                e.transition,
-                KeyTransition::Pressed | KeyTransition::Repeated
-            )
-        {
+        if !self.enabled || !e.transition.is_down() {
             return Ok(false);
         }
         let m = cx.modifiers();
@@ -2054,11 +2049,7 @@ impl Component for Document {
             return Ok(TextKeyOutcome::Handled);
         }
         let m = cx.modifiers();
-        if self.0.writable
-            && input.has_text
-            && !m.super_key
-            && (!m.control || m.alt)
-            && matches!(t, KeyTransition::Pressed | KeyTransition::Repeated)
+        if self.0.writable && input.has_text && !m.super_key && (!m.control || m.alt) && t.is_down()
         {
             return Ok(TextKeyOutcome::InsertText);
         }

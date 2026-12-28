@@ -2,7 +2,7 @@
 
 use super::{
     conceal::{CONCEAL_DOT, concealed_offset, revealed_offset},
-    editor::{Availability, Editor, Snapshot},
+    editor::{Editor, Snapshot},
     spaced_paste,
 };
 use crate::*;
@@ -20,7 +20,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         text: &str,
     ) -> Result<(), RuntimeError> {
         self.validate(text)?;
-        if !self.enabled || self.locked() {
+        if !self.accepts_edits() {
             return Ok(());
         }
         self.cancel_composition();
@@ -50,28 +50,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// and the drags in progress.
     pub(crate) fn lock_edits(&mut self) {
         self.cancel_composition();
+        self.ended |= self.dragging || self.bar_drag.is_some();
         self.dragging = false;
         self.bar_drag = None;
-    }
-
-    /// Applies the effective availability and editability, cancelling what a
-    /// revocation ends. Drafts are never touched here.
-    pub(crate) fn set_availability(&mut self, enabled: bool, editable: bool) -> Availability {
-        let read_only = !editable || self.owner_lock;
-        let disabled = self.enabled && !enabled;
-        let locked = !self.read_only && read_only;
-        if disabled || locked {
-            self.lock_edits();
-        }
-        let changed = self.enabled != enabled || self.read_only != read_only;
-        self.enabled = enabled;
-        self.editable = editable;
-        self.read_only = read_only;
-        Availability {
-            changed,
-            disabled,
-            locked,
-        }
     }
 
     pub(crate) fn cancel_composition(&mut self) {
@@ -83,12 +64,12 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         self.cancel_composition();
         self.dragging = false;
         self.bar_drag = None;
+        self.ended = false;
         self.bar_hover = false;
         self.hovered = false;
-        self.reveal_hover = false;
-        self.clear_hover = false;
-        self.click_series.reset();
-        self.clicks = 0;
+        self.reveal_button.reset();
+        self.clear_button.reset();
+        self.presses.reset();
         self.focused = false;
         self.blink_at = None;
         self.restart_blink = true;
@@ -106,7 +87,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// it once when it needs the answer, so this never performs clipboard I/O.
     pub(crate) fn command_available(&self, command: crate::TextCommand, clipboard: bool) -> bool {
         use crate::TextCommand as C;
-        if !self.enabled {
+        if !self.enabled() {
             return false;
         }
         match command {
@@ -114,8 +95,8 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             // would place text by word boundaries the dots do not show.
             C::Copy | C::Cut | C::PasteBefore | C::PasteAfter if self.concealed => false,
             C::Copy => !self.selection.get().byte_range().is_empty(),
-            C::Cut => !self.locked() && !self.selection.get().byte_range().is_empty(),
-            C::Paste | C::PasteBefore | C::PasteAfter => !self.locked() && clipboard,
+            C::Cut => self.accepts_edits() && !self.selection.get().byte_range().is_empty(),
+            C::Paste | C::PasteBefore | C::PasteAfter => self.accepts_edits() && clipboard,
             C::SelectAll => !self.text.is_empty(),
             // The editor is always editing; nothing begins.
             C::BeginEdit => false,
@@ -135,7 +116,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             // answers it too.
             return self.discard_draft(cx);
         }
-        if !self.enabled {
+        if !self.enabled() {
             return Ok(R::Unavailable);
         }
         // A clipboard read failure other than an empty clipboard must propagate
@@ -152,7 +133,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             C::Copy | C::Cut => {
                 let cut = command == C::Cut;
                 let range = self.selection.get().byte_range();
-                if range.is_empty() || (cut && self.locked()) {
+                if range.is_empty() || (cut && !self.accepts_edits()) {
                     return Ok(R::Unavailable);
                 }
                 // Cut deletes only after the write succeeds, so a clipboard
@@ -167,7 +148,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 Ok(R::Handled)
             }
             C::Paste => {
-                if self.locked() {
+                if !self.accepts_edits() {
                     return Ok(R::Unavailable);
                 }
                 let text = read(cx)?.map(|text| self.paste_text(&text));
@@ -186,7 +167,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 }
             }
             C::PasteBefore | C::PasteAfter => {
-                if self.locked() {
+                if !self.accepts_edits() {
                     return Ok(R::Unavailable);
                 }
                 let Some(text) = read(cx)? else {
@@ -210,8 +191,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 // `replace` leaves a collapsed caret after the insertion; a spaced
                 // paste places text beside its target and keeps that target selected.
                 let layout = self.layout(cx)?;
-                self.selection
-                    .set(TextSelection::snapped(&layout, keep.start, keep.end));
+                self.select(&layout, keep.start, keep.end);
                 self.changed(cx);
                 Ok(R::Handled)
             }
@@ -220,8 +200,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                     return Ok(R::Unavailable);
                 }
                 let layout = self.layout(cx)?;
-                self.selection
-                    .set(TextSelection::snapped(&layout, 0, usize::MAX));
+                self.select(&layout, 0, usize::MAX);
                 self.changed(cx);
                 Ok(R::Handled)
             }
@@ -260,8 +239,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return Ok(());
         }
         self.dragging = false;
-        self.click_series.reset();
-        self.clicks = 0;
+        self.presses.reset();
         let len = self.text.len();
         self.replace(cx, 0..len, "", true)?;
         Ok(())
@@ -270,7 +248,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     pub(crate) fn input_state(&self) -> Option<TextInputState> {
         // A concealed editor asks for no IME, so no candidate window ever
         // shows its text; typed key text still arrives as committed text.
-        if !self.enabled || self.locked() || !self.active || self.concealed {
+        if !self.accepts_edits() || !self.active || self.concealed {
             return None;
         }
         let prepared = self.prepared.borrow();
@@ -360,8 +338,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         let caret = self.shown_offset(&candidate, end);
         self.text = candidate;
         self.payload = payload;
-        self.selection
-            .set(TextSelection::snapped(&layout, caret, caret));
+        self.select(&layout, caret, caret);
         if self.real_range().start != end {
             self.selection.set_insertion(Some(end));
         }
@@ -385,7 +362,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         cx: &mut EventContext,
         text: &str,
     ) -> Result<bool, RuntimeError> {
-        if !self.enabled || self.locked() || text.is_empty() {
+        if !self.accepts_edits() || text.is_empty() {
             return Ok(false);
         }
         let normalized = self.line_breaks(text);
@@ -408,7 +385,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         cx: &mut EventContext,
         text: &TextPreedit,
     ) -> Result<(), RuntimeError> {
-        if !self.enabled || self.locked() || self.concealed {
+        if !self.accepts_edits() || self.concealed {
             return Ok(());
         }
         if text.text().is_empty() {

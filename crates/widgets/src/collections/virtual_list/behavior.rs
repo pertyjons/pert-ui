@@ -872,10 +872,7 @@ impl Component for VirtualList {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(event);
-        if !matches!(
-            event.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        if !event.transition.is_down() {
             return Ok(InputOutcome::Ignored);
         }
         if control == KeyCode::Escape && self.range_drag.is_some() {

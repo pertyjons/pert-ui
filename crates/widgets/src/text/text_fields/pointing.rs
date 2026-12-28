@@ -4,21 +4,20 @@ use super::{
     draft::DraftAlign,
     editor::{Editor, Horizontal},
     keys::{command_modifier, key_movement, word_modifier},
+    selecting::extension,
 };
+use crate::shared::{keys::steps_with, support::centered};
 use crate::*;
 use unicode_segmentation::UnicodeSegmentation;
 
 impl<M: Copy + Default + PartialEq> Editor<M> {
-    /// Whether a point in local coordinates is over the shown clear button.
-    fn over_clear(&self, point: Point) -> bool {
-        self.clear_shown() && self.clear_rect.get().is_some_and(|r| r.contains(point))
-    }
-
-    /// Whether a point in local coordinates is over the reveal button.
-    fn over_reveal(&self, point: Point) -> bool {
-        self.concealed
-            && self.revealable
-            && self.reveal_rect.get().is_some_and(|r| r.contains(point))
+    /// Whether `e` presses the clear button, which an owner that clears in its
+    /// own way answers first.
+    pub(super) fn presses_clear(&self, cx: &EventContext, e: PointerEvent) -> bool {
+        e.kind() == PointerKind::Press(PointerButton::Primary)
+            && !e.is_outside()
+            && self.clear_shown()
+            && self.clear_button.contains(Self::local(cx, e))
     }
 
     /// Applies a requested reveal of the displayed `caret` and clamps the
@@ -63,7 +62,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 - layout.first_baseline().unwrap_or(0.0)
                 - scroll[1]
         } else {
-            py + ((h - layout.size().height()).max(0.0) / 2.0) - scroll[1]
+            py + centered(h, layout.size().height()) - scroll[1]
         };
         [x, y]
     }
@@ -93,7 +92,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         if e.is_outside() || !cx.pointer_inside() {
             return Ok(false);
         }
-        let point = Self::local(cx, e)?;
+        let point = Self::local(cx, e);
         Ok(self.bar()?.is_some_and(|bar| bar.track.contains(point)))
     }
 
@@ -105,24 +104,33 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     }
 
     pub(crate) fn set_hover(&mut self, cx: &mut EventContext, hovered: bool) {
-        let hovered = hovered && self.enabled && !self.embedded;
+        let hovered = hovered && self.enabled() && !self.embedded;
         if self.hovered != hovered {
             self.hovered = hovered;
             cx.invalidate(Invalidation::Paint);
+        }
+        if !hovered {
+            self.clear_button.pointer(cx, PointerKind::Leave, None);
+            self.reveal_button.pointer(cx, PointerKind::Leave, None);
+            if self.bar_drag.is_none() {
+                self.set_bar_hover(cx, false);
+            }
         }
     }
 
     // Local pointer position relative to this editor's own bounds. An unarranged
     // editor has no origin to subtract, so the window position is already local.
-    fn local(cx: &EventContext, e: PointerEvent) -> Result<Point, RuntimeError> {
-        Ok(cx.to_local(e.position()).unwrap_or(e.position()))
+    fn local(cx: &EventContext, e: PointerEvent) -> Point {
+        cx.to_local(e.position()).unwrap_or(e.position())
     }
 
     pub(crate) fn cursor(&self, point: Point) -> Option<CursorIcon> {
-        if !self.enabled {
+        if !self.enabled() {
             return None;
         }
-        if self.over_reveal(point) || self.over_clear(point) {
+        if (self.reveal_shown() && self.reveal_button.contains(point))
+            || (self.clear_shown() && self.clear_button.contains(point))
+        {
             return Some(CursorIcon::Default);
         }
         let over_bar = self
@@ -142,13 +150,10 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         cx: &mut EventContext,
         e: KeyEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.enabled {
+        if !self.enabled() {
             return Ok(InputOutcome::Ignored);
         }
-        if !matches!(
-            e.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        if !e.transition.is_down() {
             return Ok(InputOutcome::Ignored);
         }
         if let Some(outcome) = self.session_key(cx, e)? {
@@ -192,8 +197,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             } else {
                 let caret = self.selection.get().focus_byte();
                 let layout = self.layout(cx)?;
-                self.selection
-                    .set(TextSelection::snapped(&layout, caret, caret));
+                self.select(&layout, caret, caret);
             }
             self.dragging = false;
             cx.release_pointer();
@@ -206,13 +210,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         if e.requests_context_menu(m) {
             return self.open_menu(cx, None);
         }
-        if self.concealed
-            && self.revealable
-            && e.code == KeyCode::F8
-            && m.alt
-            && !m.control
-            && !m.super_key
-        {
+        if self.reveal_shown() && e.code == KeyCode::F8 && m.alt && !m.control && !m.super_key {
             if e.transition == KeyTransition::Pressed {
                 self.set_revealed(cx, !self.revealed)?;
             }
@@ -220,8 +218,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
         let layout = self.layout(cx)?;
         if command && !m.shift && e.code == KeyCode::KeyA {
-            self.selection
-                .set(TextSelection::snapped(&layout, 0, usize::MAX));
+            self.select(&layout, 0, usize::MAX);
             self.changed(cx);
             return Ok(InputOutcome::Handled);
         }
@@ -244,7 +241,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             && (e.code == KeyCode::KeyZ
                 || (!cfg!(target_os = "macos") && !m.shift && e.code == KeyCode::KeyY))
         {
-            if !self.locked() {
+            if self.accepts_edits() {
                 self.undo(cx, m.shift || e.code == KeyCode::KeyY)?;
             }
             return Ok(InputOutcome::Handled);
@@ -263,19 +260,15 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return Ok(InputOutcome::Ignored);
         }
         if let Some(movement) = key_movement(e.code, m) {
-            self.selection.set(self.selection.get().moved(
-                &layout,
-                movement,
-                if m.shift {
-                    crate::SelectionExtension::Extend
-                } else {
-                    crate::SelectionExtension::Collapse
-                },
-            ));
+            self.selection.set(
+                self.selection
+                    .get()
+                    .moved(&layout, movement, extension(m.shift)),
+            );
             self.changed(cx);
             return Ok(InputOutcome::Handled);
         }
-        if self.locked() {
+        if !self.accepts_edits() {
             return Ok(InputOutcome::Ignored);
         }
         match e.code {
@@ -339,7 +332,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 }
                 self.replace(cx, range, "", true)?;
             }
-            KeyCode::Enter if !(m.control || m.alt || m.super_key) => {
+            KeyCode::Enter if steps_with(m) => {
                 if self.multi {
                     self.insert(cx, "\n")?;
                 } else if e.transition == KeyTransition::Pressed
@@ -359,50 +352,28 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.enabled {
+        if !self.enabled() {
             return Ok(InputOutcome::Ignored);
         }
-        if self.concealed && self.revealable {
-            if matches!(e.kind(), PointerKind::Move | PointerKind::Leave) {
-                let over = e.kind() == PointerKind::Move
-                    && !e.is_outside()
-                    && self.over_reveal(Self::local(cx, e)?);
-                if self.reveal_hover != over {
-                    self.reveal_hover = over;
-                    cx.invalidate(Invalidation::Paint);
-                }
-            }
-            if e.kind() == PointerKind::Press(PointerButton::Primary)
-                && !e.is_outside()
-                && self.over_reveal(Self::local(cx, e)?)
-            {
-                // The button toggles without moving the caret or starting a
-                // selection drag; it is part of the field's own Tab stop.
-                self.click_series.reset();
-                self.clicks = 0;
-                self.set_revealed(cx, !self.revealed)?;
-                return Ok(InputOutcome::Handled);
-            }
+        let inside = (!e.is_outside()).then(|| Self::local(cx, e));
+        let shown = self.reveal_shown();
+        if self
+            .reveal_button
+            .pointer(cx, e.kind(), inside.filter(|_| shown))
+        {
+            // The button toggles without moving the caret or starting a
+            // selection drag.
+            self.presses.reset();
+            self.set_revealed(cx, !self.revealed)?;
+            return Ok(InputOutcome::Handled);
         }
-        if self.clearable && !self.multi {
-            if matches!(e.kind(), PointerKind::Move | PointerKind::Leave) {
-                let over = e.kind() == PointerKind::Move
-                    && !e.is_outside()
-                    && self.over_clear(Self::local(cx, e)?);
-                if self.clear_hover != over {
-                    self.clear_hover = over;
-                    cx.invalidate(Invalidation::Paint);
-                }
-            }
-            if e.kind() == PointerKind::Press(PointerButton::Primary)
-                && !e.is_outside()
-                && self.over_clear(Self::local(cx, e)?)
-            {
-                // Like the reveal button, the clear button acts on press,
-                // starts no selection drag and is part of the field's Tab stop.
-                self.clear_text(cx)?;
-                return Ok(InputOutcome::Handled);
-            }
+        let shown = self.clear_shown();
+        if self
+            .clear_button
+            .pointer(cx, e.kind(), inside.filter(|_| shown))
+        {
+            self.clear_text(cx)?;
+            return Ok(InputOutcome::Handled);
         }
         // The bar under the pointer shows that it can be dragged; leaving the
         // field delivers `Leave`, which clears it.
@@ -443,7 +414,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
         if e.kind() == PointerKind::Release(PointerButton::Primary) {
             if self.bar_drag.is_some() {
-                self.bar_drag_to(cx, Self::local(cx, e)?)?;
+                self.bar_drag_to(cx, Self::local(cx, e))?;
                 self.bar_drag = None;
                 // The drag's emphasis ends; the bar stays emphasized only if
                 // the pointer is still over it.
@@ -456,21 +427,20 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return Ok(InputOutcome::Handled);
         }
         if e.kind() == PointerKind::Move && self.bar_drag.is_some() {
-            self.bar_drag_to(cx, Self::local(cx, e)?)?;
+            self.bar_drag_to(cx, Self::local(cx, e))?;
             return Ok(InputOutcome::Handled);
         }
         if e.kind() == PointerKind::Press(PointerButton::Primary)
             && !e.is_outside()
             && let Some(bar) = self.bar()?
         {
-            let point = Self::local(cx, e)?;
+            let point = Self::local(cx, e);
             if bar.track.contains(point) {
                 let grab = bar.grab(point);
                 cx.capture_pointer()?;
                 self.bar_drag = Some(grab);
                 // A scroll gesture must not extend a word/select-all click run.
-                self.click_series.reset();
-                self.clicks = 0;
+                self.presses.reset();
                 self.bar_drag_to(cx, point)?;
                 return Ok(InputOutcome::Handled);
             }
@@ -490,39 +460,19 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             .as_ref()
             .map_or([0.0; 2], |p| p.origin);
         // Local, then relative to the prepared text's own origin inside the field.
-        let local = cx.to_local(e.position()).unwrap_or(e.position());
+        let local = Self::local(cx, e);
         let point = local.offset(-origin[0], -origin[1])?;
         if e.kind() == PointerKind::Press(PointerButton::Primary) {
-            let consecutive =
-                self.click_series
-                    .press(cx.now(), e.position(), PointerButton::Primary)
-                    > 1;
-            self.clicks = if consecutive { self.clicks % 3 + 1 } else { 1 };
-            let selected = match self.clicks {
-                // Word boundaries of concealed text are secret, so a double
-                // click selects everything.
-                2 if self.concealed => TextSelection::snapped(&layout, 0, usize::MAX),
-                2 => TextSelection::word_at_point(&layout, point),
-                3 => TextSelection::snapped(&layout, 0, usize::MAX),
-                _ => self.selection.get().at_point(
-                    &layout,
-                    point,
-                    if cx.modifiers().shift {
-                        crate::SelectionExtension::Extend
-                    } else {
-                        crate::SelectionExtension::Collapse
-                    },
-                ),
-            };
+            let current = self.selection.get();
+            let secret = self.concealed;
+            let selected = self.presses.press(cx, e, &layout, point, current, secret);
             self.selection.set(selected);
             self.dragging = true;
             cx.capture_pointer()?;
-        } else if self.clicks != 3 {
-            self.selection.set(self.selection.get().at_point(
-                &layout,
-                point,
-                crate::SelectionExtension::Extend,
-            ));
+        } else {
+            let current = self.selection.get();
+            self.selection
+                .set(self.presses.drag(&layout, point, current));
         }
         self.changed(cx);
         Ok(InputOutcome::Handled)

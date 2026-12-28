@@ -179,6 +179,8 @@ fn built_in_internal_composition_does_not_leak_clipboard_parts() -> TestResult {
     let mut ui = crate::support::noto_runtime();
     let query = ui.signal(String::new());
     let search = ui.mount_tree(SearchField::new(query).key("plain"))?;
+    // A field builds its menu in its first update.
+    ui.flush(Duration::ZERO)?;
     assert_eq!(
         Driver::new(&mut ui)
             .exposed_parts(&search)?
