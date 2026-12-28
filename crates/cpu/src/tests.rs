@@ -616,3 +616,60 @@ fn missing_external_texture_fails_in_visible_and_skipped_layers_and_captures()
     assert_eq!(&captured.image.pixels()[..4], &[0, 255, 0, 255]);
     Ok(())
 }
+
+#[test]
+fn pixel_centers_obey_fractional_edges_and_the_current_band()
+-> Result<(), pert_ui_scene::GeometryError> {
+    use pert_ui_scene::Rect;
+    let frame = Frame {
+        pixels: vec![0; 4 * 3 * 4],
+        origin: [2, 3],
+        width: 4,
+        height: 3,
+        frame_width: 12,
+        frame_height: 12,
+        scale_x: 2.0,
+        scale_y: 1.5,
+        logical: (6.0, 8.0),
+    };
+    let rect = Rect::new(0.0, 0.0, 6.0, 8.0)?;
+    assert_eq!(frame.pixel_bounds(rect, None), Some((2..6, 3..6)));
+    assert_eq!(
+        frame.pixel_bounds(Rect::new(2.05, 3.0, 0.1, 2.0)?, None),
+        None
+    );
+    let clip = Rect::new(1.75, 3.0, 1.0, 2.0)?;
+    assert_eq!(frame.pixel_bounds(rect, Some(clip)), Some((3..5, 4..6)));
+    assert_eq!(
+        frame.pixel_bounds(Rect::new(0.0, 0.0, 1.0, 8.0)?, None),
+        None
+    );
+    Ok(())
+}
+
+#[test]
+fn clipping_a_stroke_visits_exactly_the_covered_pixels_in_the_band()
+-> Result<(), Box<dyn std::error::Error>> {
+    use pert_ui_scene::{
+        FrameMapping, Length, Path, Point, PreparedStroke, StrokeStyle, VectorGeometry,
+        VectorStyle, Viewport,
+    };
+    let mapping = FrameMapping::new(96, 96, Viewport::new(96.0, 96.0, 1.0)?)?;
+    let vector = VectorGeometry::new(
+        Path::polyline([Point::from_i16(2, 2), Point::from_i16(94, 94)])?,
+        VectorStyle::Stroke(StrokeStyle::new(Length::from(3))),
+    );
+    let stroke = PreparedStroke::new(&vector, Point::ZERO, 1.0, None, &mapping)?.unwrap();
+    let collect = |clip| {
+        let mut pixels = Vec::new();
+        crate::frame::stroke_pixels(&stroke, clip, |x, y, coverage| {
+            pixels.push((x, y, coverage));
+        });
+        pixels
+    };
+    let mut expected = collect(stroke.span());
+    expected.retain(|&(x, y, _)| (13..77).contains(&x) && (14..78).contains(&y));
+    assert!(!expected.is_empty());
+    assert_eq!(collect([13, 14, 77, 78]), expected);
+    Ok(())
+}
