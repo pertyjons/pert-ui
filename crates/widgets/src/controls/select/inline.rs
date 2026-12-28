@@ -190,14 +190,6 @@ impl<T: Clone + Eq + 'static> Component for InlineSelect<T> {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         self.0.arrange(cx, s)
     }
-    fn keyboard_event(
-        &mut self,
-        cx: &mut EventContext,
-        e: KeyEvent,
-        k: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        self.0.keyboard_event(cx, e, k)
-    }
     fn inspect(&self) -> ComponentDetails {
         self.0.inspect()
     }

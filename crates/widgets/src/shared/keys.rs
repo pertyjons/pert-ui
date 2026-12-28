@@ -1,6 +1,6 @@
 //! Keyboard and pointer conventions shared by controls.
 
-use pert_ui_runtime::{InputOutcome, KeyCode, Modifiers, PointerButton, PointerKind};
+use pert_ui_runtime::{InputOutcome, KeyCode, Modifiers};
 
 /// Coarse, normal and fine normalized steps for keyboard-driven value controls.
 pub(crate) const VALUE_STEP: f32 = 0.01;
@@ -70,19 +70,4 @@ pub(crate) fn alt_only(modifiers: Modifiers) -> bool {
 /// Whether `code` is one of the keys [`pert_ui_runtime::ActivationState::keyboard`] handles.
 pub(crate) fn activation_key(code: KeyCode) -> bool {
     matches!(code, KeyCode::Enter | KeyCode::Space | KeyCode::Escape)
-}
-
-/// Whether a pointer event reaching an enabled activatable control belongs to it.
-pub(crate) const fn pointer_result(kind: PointerKind) -> InputOutcome {
-    if matches!(
-        kind,
-        PointerKind::Press(PointerButton::Primary)
-            | PointerKind::Release(PointerButton::Primary)
-            | PointerKind::Move
-            | PointerKind::Leave
-    ) {
-        InputOutcome::Handled
-    } else {
-        InputOutcome::Ignored
-    }
 }

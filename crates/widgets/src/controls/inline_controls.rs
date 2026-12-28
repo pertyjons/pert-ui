@@ -1,14 +1,15 @@
 //! Inline family members that are not numeric: latched toggles with their own
 //! accessible name and delayed help.
 
+use crate::shared::caption::offered_width;
 use crate::*;
 use crate::{
-    ActivationState,
+    controls::boolean_value::BooleanValue,
     shared::{
-        chrome::{focus_ring, rounded},
-        control_binding::{Controlled, ValueBinding, same_binding},
-        keys::{activation_key, key_result},
-        support::centered,
+        access::Mode,
+        adopt::{adopt, adopt_source},
+        chrome::{control_shape, focus_ring, text_role},
+        support::{centered, invalidation},
         surface::{HelpTimer, arrange_help, shared_help_child},
     },
     text::text_fields::{InlineField, unhandled_text_key},
@@ -70,8 +71,7 @@ const PRESS_STEP: f32 = 0.4;
 /// ```
 #[must_use]
 pub struct InlineToggle {
-    on_change: Option<crate::controls::choice_controls::BooleanHandler>,
-    value: Rc<dyn ValueBinding<bool>>,
+    value: BooleanValue,
     /// The described name, unless it follows the parameter's.
     name_source: TextSource,
     /// The plain name shown by inspection and the help child.
@@ -82,20 +82,6 @@ pub struct InlineToggle {
     explicit_content: bool,
     content: RichText,
     icon_only: bool,
-    checked: bool,
-    enabled: bool,
-    enablement: Permission,
-    /// The description's own restriction on editing.
-    editability: Permission,
-    editable: bool,
-    /// Shown and focusable, never edited: the bound parameter is read-only
-    /// or `editability` denies.
-    read_only: bool,
-    revision: Revision,
-    input: ActivationState,
-    /// A press that reconciliation ended, whose pointer the next update
-    /// releases.
-    cancel_pending: bool,
     help: HelpTimer,
     prepared: RefCell<Option<TextLayout>>,
     /// What a glyph of two characters shows when it was shortened.
@@ -118,7 +104,7 @@ impl InlineToggle {
     /// would take the foreground below the text minimum. Contrast is undefined
     /// for a translucent color, so such a fill or foreground keeps it in place.
     fn stepped(&self, p: &Painter, fill: Color, step: f32) -> Result<Color, DrawError> {
-        let content = p.color(if self.input.pressed() {
+        let content = p.color(if self.value.bound.press.pressed() {
             ColorRole::OnButtonPressed
         } else {
             ColorRole::OnPrimary
@@ -146,7 +132,7 @@ impl InlineToggle {
     /// plain text is used.
     pub fn new(value: impl Into<Signal<bool>>, name: impl Into<TextSource>) -> Self {
         let value: Signal<bool> = value.into();
-        Self::bound(Rc::new(value), name.into())
+        Self::with_value(BooleanValue::new(Rc::new(value)), name.into())
     }
     /// Shows the application's `checked` value with the same accessible name
     /// and default glyph as [`Self::new`].
@@ -194,10 +180,8 @@ impl InlineToggle {
         name: impl Into<TextSource>,
         on_change: impl FnMut(&mut EventContext, bool) -> Result<(), RuntimeError> + 'static,
     ) -> Self {
-        let mut toggle = Self::bound(Rc::new(Controlled(checked)), name.into());
-        toggle.checked = checked;
-        toggle.on_change = Some(Box::new(on_change));
-        toggle
+        let value = BooleanValue::controlled(checked, Box::new(on_change));
+        Self::with_value(value, name.into())
     }
     /// Creates a toggle bound to a boolean parameter and named by it.
     ///
@@ -211,17 +195,17 @@ impl InlineToggle {
     /// [`Self::name`] replaces the parameter's name, and [`Self::icon`] or
     /// [`Self::glyph`] decorates the control without replacing it.
     pub fn for_parameter(parameter: Parameter<bool>) -> Self {
-        let mut toggle = Self::bound(Rc::new(parameter), TextSource::default());
+        let mut toggle =
+            Self::with_value(BooleanValue::new(Rc::new(parameter)), TextSource::default());
         toggle.follows_name = true;
         toggle
     }
-    fn bound(value: Rc<dyn ValueBinding<bool>>, name_source: TextSource) -> Self {
+    fn with_value(value: BooleanValue, name_source: TextSource) -> Self {
         let name = name_source
             .fixed()
             .map(RichText::plain_text)
             .unwrap_or_default();
         Self {
-            on_change: None,
             value,
             content: first_glyph(&name),
             name_source,
@@ -229,15 +213,6 @@ impl InlineToggle {
             follows_name: false,
             explicit_content: false,
             icon_only: false,
-            checked: false,
-            enabled: true,
-            enablement: Permission::allowed(),
-            editability: Permission::allowed(),
-            editable: true,
-            read_only: false,
-            revision: Revision::INITIAL,
-            input: ActivationState::default(),
-            cancel_pending: false,
             help: HelpTimer::default(),
             prepared: RefCell::new(None),
             shortened: RefCell::default(),
@@ -286,10 +261,7 @@ impl InlineToggle {
     /// this description's permission. External values remain visible.
     /// A binding from another runtime fails the update with [`RuntimeError::ForeignRuntime`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-        self.enablement = self.enablement.and(permission);
-        if let Some(enabled) = self.enablement.fixed() {
-            self.enabled = enabled;
-        }
+        self.value.bound.access.enable(permission);
         self
     }
     /// Shows the value without letting the user change it. Equivalent to
@@ -313,11 +285,7 @@ impl InlineToggle {
     /// [`Self::enabled`] still makes the toggle unavailable. A binding from
     /// another runtime fails the update with [`RuntimeError::ForeignRuntime`].
     pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
-        self.editability = self.editability.and(permission);
-        if self.editability.fixed() == Some(false) {
-            self.editable = false;
-            self.read_only = true;
-        }
+        self.value.bound.access.permit_editing(permission);
         self
     }
     /// Reports successful user writes or remote submissions as [`Toggle::on_change`].
@@ -331,30 +299,16 @@ impl InlineToggle {
         mut self,
         handler: impl FnMut(&mut EventContext, bool) -> Result<(), RuntimeError> + 'static,
     ) -> Self {
-        self.on_change = Some(Box::new(handler));
+        self.value.on_change = Some(Box::new(handler));
         self
     }
-    fn interactive(&self) -> bool {
-        self.enabled && self.editable
-    }
-    /// Enabled and showing a read-only parameter.
-    fn shows_read_only(&self) -> bool {
-        self.enabled && self.read_only
-    }
-    fn toggle(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        let next = !self.value.current()?;
-        if self.value.choose(cx, next, self.revision)?
-            && let Some(handler) = &mut self.on_change
-        {
-            handler(cx, next)?;
-        }
-        Ok(())
+    fn mode(&self) -> Mode {
+        self.value.bound.mode()
     }
 }
 impl Component for InlineToggle {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let Self {
-            on_change,
             value,
             name_source,
             name: _,
@@ -362,62 +316,18 @@ impl Component for InlineToggle {
             explicit_content,
             content,
             icon_only,
-            enabled: _,
-            enablement,
-            editability,
-            checked: _,
-            editable: _,
-            read_only: _,
-            revision: _,
-            input: _,
-            cancel_pending: _,
             help: _,
             prepared: _,
             shortened: _,
         } = next;
-        self.on_change = on_change;
-        let mut invalidation = None;
-        if let Some(checked) = Controlled::described(&*value) {
-            self.checked = checked;
-        }
-        if !same_binding(&self.value, &value) {
-            // A pending activation belongs to the old target: cancel it rather
-            // than let its release toggle the new one.
-            self.cancel_pending |= self.input.pressed();
-            self.input.reset();
-            self.value = value;
-            self.revision = Revision::INITIAL;
-            invalidation = Some(Invalidation::Paint);
-        }
-        if !self.enablement.same_as(&enablement) {
-            if let Some(enabled) = enablement.fixed() {
-                self.enabled = enabled;
-                if !enabled {
-                    // The update this schedules releases a held pointer.
-                    self.cancel_pending |= self.input.pressed();
-                    self.input.reset();
-                }
-            }
-            self.enablement = enablement;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        if !self.editability.same_as(&editability) {
-            if editability.fixed() == Some(false) {
-                // The binding's reading follows at update; a fixed denial
-                // ends armed input now, and that update releases its pointer.
-                self.read_only |= self.editable;
-                self.editable = false;
-                self.cancel_pending |= self.input.pressed();
-                self.input.reset();
-            }
-            self.editability = editability;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
+        let mut paint = self.value.reconcile(value);
         // The help child reads the retained name cell, so write into it. A name
         // following the parameter or a binding is refreshed by update.
-        let name_changed =
-            follows_name != self.follows_name || !self.name_source.same_as(&name_source);
-        self.name_source = name_source;
+        let name_changed = adopt(&mut self.follows_name, follows_name)
+            | adopt_source(&mut self.name_source, name_source);
+        // The update subscribes to another source even where its name is as
+        // empty as the old one.
+        paint |= name_changed;
         if !follows_name && name_changed {
             // A new binding is empty until the coming update reads it.
             let name = self
@@ -428,7 +338,6 @@ impl Component for InlineToggle {
             if *self.name.borrow() != name {
                 *self.name.borrow_mut() = name;
                 self.help.restart();
-                invalidation = invalidation.max(Some(Invalidation::Paint));
             }
         }
         // Without explicit content the glyph follows the shown name.
@@ -437,14 +346,9 @@ impl Component for InlineToggle {
         } else {
             first_glyph(&self.name.borrow())
         };
-        if content != self.content || icon_only != self.icon_only {
-            self.content = content;
-            self.icon_only = icon_only;
-            invalidation = Some(Invalidation::Layout);
-        }
-        self.follows_name = follows_name;
+        let layout = adopt(&mut self.content, content) | adopt(&mut self.icon_only, icon_only);
         self.explicit_content = explicit_content;
-        invalidation
+        invalidation(layout, paint)
     }
     fn take_children(&mut self) -> Vec<Element> {
         vec![shared_help_child(self.name.clone())]
@@ -481,39 +385,18 @@ impl Component for InlineToggle {
         Ok(())
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.input.hovered() {
-            self.input.set_hovered(false);
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.value.bound.press.hover_changed(cx, hovered);
     }
     fn focusable(&self) -> bool {
-        self.interactive() || self.shows_read_only()
+        self.mode().is_available()
     }
     fn cursor(&self, _: Point) -> Option<CursorIcon> {
-        self.interactive().then_some(CursorIcon::Default)
+        self.mode().is_editable().then_some(CursorIcon::Default)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let enabled = self.enablement.read_paint(cx)?;
-        let editable = self.editability.read_paint(cx)?;
-        let reading = self.value.read(cx)?.restricted(editable);
-        self.enabled = enabled;
-        self.checked = reading.value;
-        self.editable = reading.editable;
-        self.read_only = reading.read_only;
-        if std::mem::take(&mut self.cancel_pending) || (!self.interactive() && self.input.pressed())
-        {
-            self.input.reset();
-            cx.cancel_input();
-        }
-        if reading.revision != self.revision {
-            self.revision = reading.revision;
-            if self.input.pressed() {
-                self.input.reset();
-                cx.cancel_input();
-            }
-        }
+        let parameter_name = self.value.update(cx)?;
         let name = if self.follows_name {
-            reading.name
+            parameter_name
         } else if self.name_source.is_bound() {
             // The name is not drawn; a changed glyph requests layout below.
             Some(self.name_source.read_paint(cx)?.plain_text())
@@ -530,7 +413,6 @@ impl Component for InlineToggle {
             *self.name.borrow_mut() = name;
             self.help.restart();
         }
-        self.input.set_focused(cx.focused());
         let (hovered, focused) = (cx.hovered(), cx.focus_within());
         self.help.update(cx, hovered, focused)
     }
@@ -547,7 +429,7 @@ impl Component for InlineToggle {
             band
         } else {
             let natural = control.width(text.size().width());
-            crate::shared::caption::offered_width(natural.max(band), available)
+            offered_width(natural.max(band), available)
         };
         Ok(Size::new(width, band)?)
     }
@@ -580,18 +462,7 @@ impl Component for InlineToggle {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.interactive() {
-            return Ok(InputOutcome::Ignored);
-        }
-        if matches!(event.kind(), PointerKind::Press(b) | PointerKind::Release(b) if b != PointerButton::Primary)
-            || matches!(event.kind(), PointerKind::Scroll(_) | PointerKind::Pinch(_))
-        {
-            return Ok(InputOutcome::Ignored);
-        }
-        if self.input.pointer(cx, event)? {
-            self.toggle(cx)?;
-        }
-        Ok(InputOutcome::Handled)
+        self.value.pointer(cx, event)
     }
     fn keyboard_event(
         &mut self,
@@ -599,67 +470,46 @@ impl Component for InlineToggle {
         event: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keys.control_key(event);
-        if !self.interactive() || !activation_key(control) {
-            return Ok(InputOutcome::Ignored);
-        }
-        let result = key_result(control, self.input.pressed(), cx.modifiers());
-        if self.input.keyboard(cx, event, control) {
-            self.toggle(cx)?;
-        }
-        Ok(result)
+        self.value.keyboard(cx, event, keys)
     }
     fn input_reset(&mut self) {
-        self.input.reset();
+        self.value.bound.press.reset();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
         let rect = Rect::from_size(size);
-        let shape = rounded(p.metric(MetricRole::CornerRadius))?;
-        let pressed = self.input.pressed();
-        let enabled = self.interactive();
+        let shape = control_shape(p)?;
+        let press = &self.value.bound.press;
+        let (pressed, hovered) = (press.pressed(), press.hovered());
+        let (mode, checked) = (self.mode(), self.value.checked);
         // A read-only toggle that is on takes the selected-tab pair: it
         // reads as chosen without the accent that invites a click.
-        let read_only = self.shows_read_only();
-        let fill = if pressed {
-            Some(ColorRole::ButtonPressed)
-        } else if self.checked {
-            Some(if enabled {
-                ColorRole::Primary
-            } else if read_only {
-                ColorRole::TabSelected
-            } else {
-                ColorRole::Muted
-            })
-        } else if self.input.hovered() && enabled {
-            Some(ColorRole::SurfaceHover)
-        } else {
-            None
+        let fill = match (mode, checked) {
+            _ if pressed => Some(ColorRole::ButtonPressed),
+            (Mode::Editable, true) => Some(ColorRole::Primary),
+            (Mode::ReadOnly, true) => Some(ColorRole::TabSelected),
+            (Mode::Unavailable, true) => Some(ColorRole::Muted),
+            (Mode::Editable, false) if hovered => Some(ColorRole::SurfaceHover),
+            (_, false) => None,
         };
         if let Some(role) = fill {
             let color = p.color(role);
             // A toggle that is on already has the accent, so it answers the
             // pointer by a step away from its own foreground. A press color of
             // its own is kept as it is.
-            let step = if !(self.checked && enabled) {
-                0.0
-            } else if !pressed {
-                if self.input.hovered() {
-                    HOVER_STEP
-                } else {
-                    0.0
-                }
-            } else if color == p.color(ColorRole::Primary) {
-                PRESS_STEP
-            } else {
-                0.0
+            let accented = checked && mode.is_editable() && color == p.color(ColorRole::Primary);
+            let step = match (pressed, hovered) {
+                _ if !accented => 0.0,
+                (true, _) => PRESS_STEP,
+                (false, true) => HOVER_STEP,
+                (false, false) => 0.0,
             };
             let mut style = ShapeStyle::fill(color);
             if step > 0.0 {
                 let stepped = self.stepped(p, color, step)?;
                 style = ShapeStyle::fill(stepped);
                 let ring = p.metric(MetricRole::FocusWidth);
-                if self.input.focused() && ring > 0.0 && stepped != color {
+                if press.focused() && ring > 0.0 && stepped != color {
                     // The step may come close to the focus ring's color, so the
                     // resting fill stays as a band beside the ring, twice the
                     // ring across, or of a one-pixel one if it is thinner.
@@ -671,24 +521,12 @@ impl Component for InlineToggle {
             p.draw_shape(rect, shape, style)?;
         }
         if let Some(text) = self.prepared.borrow().as_ref() {
-            let color = p.color(if read_only {
-                if self.checked {
-                    ColorRole::OnTab
-                } else {
-                    ColorRole::OnSurface
-                }
-            } else if !enabled {
-                if self.checked {
-                    ColorRole::Surface
-                } else {
-                    ColorRole::Muted
-                }
-            } else if pressed {
-                ColorRole::OnButtonPressed
-            } else if self.checked {
-                ColorRole::OnPrimary
-            } else {
-                ColorRole::OnSurface
+            let color = p.color(match (mode, checked) {
+                _ if pressed => ColorRole::OnButtonPressed,
+                (Mode::Editable, true) => ColorRole::OnPrimary,
+                (Mode::ReadOnly, true) => ColorRole::OnTab,
+                (Mode::Unavailable, true) => ColorRole::Surface,
+                (_, false) => text_role(mode),
             });
             text.paint(
                 p,
@@ -699,7 +537,7 @@ impl Component for InlineToggle {
                 color,
             )?;
         }
-        if self.input.focused() {
+        if press.focused() {
             focus_ring(p, rect)?;
         }
         Ok(())
@@ -715,24 +553,18 @@ impl Component for InlineToggle {
             crate::shared::caption::report_fit(self.shortened.borrow().as_deref(), &mut d);
         }
         d.properties
-            .insert("checked".into(), InspectValue::Bool(self.checked));
-        d.properties
-            .insert("enabled".into(), InspectValue::Bool(self.focusable()));
-        d.properties.insert(
-            "read_only".into(),
-            InspectValue::Bool(self.shows_read_only()),
-        );
+            .insert("checked".into(), InspectValue::Bool(self.value.checked));
+        self.mode().report(&mut d);
         d.properties
             .insert("help_open".into(), InspectValue::Bool(self.help.shown()));
-        d.validation.interactive = self.interactive();
         let provides_help = !name.trim().is_empty();
         d.semantics = Some(
             Semantics::new(SemanticRole::Switch)
                 .name(name)
-                .value(SemanticValue::Bool(self.checked))
-                .read_only(self.shows_read_only())
-                .disabled(!self.interactive() && !self.shows_read_only())
-                .actions(self.interactive().then_some(SemanticAction::Toggle))
+                .value(SemanticValue::Bool(self.value.checked))
+                .read_only(self.mode().is_read_only())
+                .disabled(!self.mode().is_available())
+                .actions(self.mode().is_editable().then_some(SemanticAction::Toggle))
                 .provides_help(provides_help),
         );
         d
@@ -1034,20 +866,16 @@ impl Component for InlineReadout {
             end_text: _,
             focused: _,
         } = next;
-        let mut invalidation = None;
-        let unit_changed = literal_unit != self.literal_unit;
-        let caption_changed = self.field.caption.reconcile(field.caption);
-        if caption_changed
-            || hint != self.hint
-            || style != self.style
-            || literal_unit != self.literal_unit
-        {
-            self.hint = hint;
-            self.style = style;
-            self.field.set_style(style.unwrap_or(TextStyle::Monospace));
-            self.literal_unit = literal_unit;
-            invalidation = Some(Invalidation::Layout);
+        let unit_changed = adopt(&mut self.literal_unit, literal_unit);
+        let restyled = adopt(&mut self.style, style);
+        if restyled {
+            self.field
+                .set_style(self.style.unwrap_or(TextStyle::Monospace));
         }
+        let mut layout = self.field.caption.reconcile(field.caption)
+            | adopt(&mut self.hint, hint)
+            | restyled
+            | unit_changed;
         // A reader is a callback without identity: adopt it and let update
         // re-read. A text source is kept when it shows the same text; another
         // one is adopted, fixed text at once.
@@ -1057,22 +885,14 @@ impl Component for InlineReadout {
         };
         // Fixed text is checked with the incoming unit, so a new unit alone
         // checks the kept text again, and a valid pair ends an earlier refusal.
-        let adopted = if !same {
-            Some(self.adopt(source))
-        } else if unit_changed && self.is_fixed() {
-            Some(self.apply_fixed())
+        let checked = !same || (unit_changed && self.is_fixed());
+        let text_changed = if !same {
+            self.adopt(source)
         } else {
-            None
+            checked && self.apply_fixed()
         };
-        if let Some(changed) = adopted {
-            let relayout = changed && self.hint.is_none();
-            invalidation = invalidation.max(Some(if relayout {
-                Invalidation::Layout
-            } else {
-                Invalidation::Paint
-            }));
-        }
-        invalidation
+        layout |= text_changed && self.hint.is_none();
+        invalidation(layout, checked)
     }
     fn focusable(&self) -> bool {
         // In text mode focus belongs to the row's child editor.

@@ -520,14 +520,6 @@ impl Component for RegionLayout {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
-    }
 }
 
 // Preserves a sole edge's content preference without inventing a divider.
@@ -574,14 +566,6 @@ impl Component for LoneRegion {
     }
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         if self.collapsed(cx)? {

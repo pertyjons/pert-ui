@@ -309,12 +309,4 @@ impl Component for TableRow {
         }
         Ok(())
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
-    }
 }

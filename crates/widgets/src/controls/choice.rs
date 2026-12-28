@@ -1,5 +1,6 @@
 //! Choices and groups of choices offered by selection controls.
 
+use crate::shared::adopt::{adopt, adopt_source};
 use crate::*;
 
 /// One stable typed choice, independent of its label or presentation order.
@@ -256,4 +257,67 @@ pub(crate) fn validate<T: Eq>(choices: &[Choice<T>]) -> Result<(), ChoiceError> 
         }
     }
     Ok(())
+}
+
+/// The options a control offers: fixed ones, those of a signal, or those its
+/// binding supplies. A list with equal values is refused, and the last valid
+/// one stays.
+#[derive(Clone)]
+pub(crate) struct Options<T> {
+    list: Vec<Choice<T>>,
+    source: Option<ReadSignal<Vec<Choice<T>>>>,
+}
+impl<T> From<Vec<Choice<T>>> for Options<T> {
+    fn from(list: Vec<Choice<T>>) -> Self {
+        Self { list, source: None }
+    }
+}
+impl<T> std::ops::Deref for Options<T> {
+    type Target = [Choice<T>];
+    fn deref(&self) -> &[Choice<T>] {
+        &self.list
+    }
+}
+impl<T> std::ops::DerefMut for Options<T> {
+    fn deref_mut(&mut self) -> &mut [Choice<T>] {
+        &mut self.list
+    }
+}
+impl<T: Clone + Eq + 'static> Options<T> {
+    /// Follows `source`, which is empty until the first update reads it.
+    pub(crate) fn follow(source: ReadSignal<Vec<Choice<T>>>) -> Self {
+        Self {
+            list: Vec::new(),
+            source: Some(source),
+        }
+    }
+    /// Takes over another description's options, and returns whether they or
+    /// their source differ. `supplied` tells that the binding supplies them,
+    /// which the coming update reads.
+    pub(crate) fn reconcile(&mut self, next: Self, supplied: bool) -> bool {
+        let changed = adopt_source(&mut self.source, next.source);
+        let fixed = self.source.is_none() && !supplied;
+        (fixed && adopt(&mut self.list, next.list)) || changed
+    }
+    /// Reads the options from their source, or takes those the binding
+    /// `supplied`, and returns whether they differ.
+    pub(crate) fn read(
+        &mut self,
+        cx: &mut UpdateContext,
+        supplied: Option<Vec<Choice<T>>>,
+    ) -> Result<bool, RuntimeError> {
+        let read = match &self.source {
+            Some(source) => Some(cx.read(source)?),
+            None => supplied,
+        };
+        let Some(read) = read.filter(|read| *read != self.list) else {
+            return Ok(false);
+        };
+        validate(&read)?;
+        self.list = read;
+        Ok(true)
+    }
+    pub(crate) fn any_enabled(&self) -> bool {
+        self.iter().any(Choice::is_enabled)
+    }
 }

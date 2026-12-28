@@ -1,206 +1,79 @@
 //! Checkboxes and toggles.
 
+use crate::shared::caption::offered_width;
 use crate::*;
 use crate::{
-    ActivationState,
+    controls::boolean_value::BooleanValue,
     shared::{
-        chrome::{focus_ring, rounded},
-        control_binding::{Controlled, ValueBinding, same_binding},
-        keys::{activation_key, key_result},
-        support::centered,
+        access::Mode,
+        chrome::{LineAlign, control_shape, focus_ring, mark_role, paint_line, rounded, text_role},
+        support::{invalidation, leaf},
     },
 };
 use std::{cell::RefCell, rc::Rc};
 
-pub(crate) type BooleanHandler =
-    Box<dyn FnMut(&mut EventContext, bool) -> Result<(), RuntimeError>>;
-
 struct BooleanControl {
-    on_change: Option<BooleanHandler>,
-    /// The label and its icon slots.
+    /// The visible label, which is also the control's name.
     caption: Caption,
-    /// The label shows the parameter's name until replaced explicitly.
+    /// Whether the label is the parameter's name.
     follows_name: bool,
-    value: Rc<dyn ValueBinding<bool>>,
-    checked: bool,
-    enabled: bool,
-    enablement: Permission,
-    /// The description's own restriction on editing.
-    editability: Permission,
-    editable: bool,
-    /// Shown and focusable, never edited: the bound parameter is read-only
-    /// or `editability` denies.
-    read_only: bool,
-    revision: Revision,
+    value: BooleanValue,
     switch: bool,
-    input: ActivationState,
-    cancel_pending: bool,
     text: RefCell<Option<TextLayout>>,
 }
 impl BooleanControl {
-    fn new(label: impl Into<TextSource>, value: Rc<dyn ValueBinding<bool>>, switch: bool) -> Self {
+    fn new(label: impl Into<TextSource>, value: BooleanValue, switch: bool) -> Self {
         Self {
-            on_change: None,
             caption: Caption::new(label),
             follows_name: false,
             value,
-            checked: false,
-            enabled: true,
-            enablement: Permission::allowed(),
-            editability: Permission::allowed(),
-            editable: true,
-            read_only: false,
-            revision: Revision::INITIAL,
             switch,
-            input: ActivationState::default(),
-            cancel_pending: false,
             text: RefCell::new(None),
         }
     }
-    fn interactive(&self) -> bool {
-        self.enabled && self.editable
+    fn mode(&self) -> Mode {
+        self.value.bound.mode()
     }
-    /// Enabled and showing a read-only parameter.
-    fn shows_read_only(&self) -> bool {
-        self.enabled && self.read_only
-    }
-    fn toggle(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        let next = !self.value.current()?;
-        if self.value.choose(cx, next, self.revision)?
-            && let Some(handler) = &mut self.on_change
-        {
-            handler(cx, next)?;
-        }
-        Ok(())
+    /// How wide the mark is at a height of `side`: a switch is two squares.
+    fn mark_width(&self, side: f32) -> f32 {
+        if self.switch { 2.0 * side } else { side }
     }
 }
 impl Component for BooleanControl {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let Self {
-            on_change,
-            caption,
-            follows_name,
-            value,
-            enabled: _,
-            enablement,
-            editability,
-            switch: _,
-            checked: _,
-            editable: _,
-            read_only: _,
-            revision: _,
-            input: _,
-            cancel_pending: _,
-            text: _,
-        } = next;
-        self.on_change = on_change;
-        let mut invalidation = None;
-        if let Some(checked) = Controlled::described(&*value) {
-            self.checked = checked;
-        }
-        if !same_binding(&self.value, &value) {
-            // A pending activation belongs to the old target: cancel it rather
-            // than let its release toggle the new one.
-            if self.input.pressed() {
-                self.cancel_pending = true;
+        let paint = self.value.reconcile(next.value);
+        let layout = match (self.follows_name, next.follows_name) {
+            // The coming update reads the parameter's name.
+            (true, true) => self.caption.replace_icons(&next.caption),
+            (false, false) => self.caption.reconcile(next.caption),
+            _ => {
+                self.caption = next.caption;
+                true
             }
-            self.input.reset();
-            self.value = value;
-            self.revision = Revision::INITIAL;
-            invalidation = Some(Invalidation::Paint);
-        }
-        if !self.enablement.same_as(&enablement) {
-            if let Some(enabled) = enablement.fixed() {
-                self.enabled = enabled;
-                if !enabled {
-                    if self.input.pressed() {
-                        self.cancel_pending = true;
-                    }
-                    self.input.reset();
-                }
-            }
-            self.enablement = enablement;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        if !self.editability.same_as(&editability) {
-            if editability.fixed() == Some(false) {
-                // The binding's reading follows at update; a fixed denial
-                // ends armed input now.
-                self.read_only |= self.editable;
-                self.editable = false;
-                if self.input.pressed() {
-                    self.cancel_pending = true;
-                }
-                self.input.reset();
-            }
-            self.editability = editability;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        let caption_changed = if follows_name && self.follows_name {
-            // A label following the parameter's name is refreshed by update;
-            // only the icon slots come from the description.
-            let slots = self.caption.leading != caption.leading
-                || self.caption.trailing != caption.trailing;
-            self.caption.leading = caption.leading;
-            self.caption.trailing = caption.trailing;
-            slots
-        } else if follows_name != self.follows_name {
-            self.caption = caption;
-            true
-        } else {
-            self.caption.reconcile(caption)
         };
-        if caption_changed {
-            invalidation = Some(Invalidation::Layout);
-        }
-        self.follows_name = follows_name;
-        invalidation
+        self.follows_name = next.follows_name;
+        invalidation(layout, paint)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.input.hovered() {
-            self.input.set_hovered(false);
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.value.bound.press.hover_changed(cx, hovered);
     }
     fn focusable(&self) -> bool {
-        self.interactive() || self.shows_read_only()
+        self.mode().is_available()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let enabled = self.enablement.read_paint(cx)?;
-        let editable = self.editability.read_paint(cx)?;
-        let reading = self.value.read(cx)?.restricted(editable);
-        self.enabled = enabled;
-        self.checked = reading.value;
-        self.editable = reading.editable;
-        self.read_only = reading.read_only;
-        if std::mem::take(&mut self.cancel_pending) || (!self.interactive() && self.input.pressed())
-        {
-            self.input.reset();
-            cx.cancel_input();
-        }
-        // A changed revision cancels a pending activation instead of retargeting it.
-        if reading.revision != self.revision {
-            self.revision = reading.revision;
-            if self.input.pressed() {
-                self.input.reset();
-                cx.cancel_input();
-            }
-        }
+        let name = self.value.update(cx)?;
         let relabeled = if self.follows_name {
-            reading
-                .name
-                .is_some_and(|name| self.caption.set_content(name.into()))
+            name.is_some_and(|name| self.caption.set_content(name.into()))
         } else {
             self.caption.update(cx)?
         };
         if relabeled {
             cx.request_layout();
         }
-        self.input.set_focused(cx.focused());
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        let icon = cx.metric(MetricRole::IconSize) * if self.switch { 2.0 } else { 1.0 };
+        let icon = self.mark_width(cx.metric(MetricRole::IconSize));
         Ok(SizeLimits::at_least(Size::new(
             icon + 2.0 * cx.metric(MetricRole::ControlPaddingX),
             cx.metric(MetricRole::ControlHeight),
@@ -212,9 +85,9 @@ impl Component for BooleanControl {
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.caption.display(), None, TextStyle::Body)?;
-        let icon = cx.metric(MetricRole::IconSize) * if self.switch { 2.0 } else { 1.0 };
+        let icon = self.mark_width(cx.metric(MetricRole::IconSize));
         Ok(Size::new(
-            crate::shared::caption::offered_width(
+            offered_width(
                 icon + cx.metric(MetricRole::IconGap)
                     + text.size().width()
                     + 2.0 * cx.metric(MetricRole::ControlPaddingX),
@@ -224,13 +97,10 @@ impl Component for BooleanControl {
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        leaf(cx)?;
         let m = cx.measurement();
         // What painting leaves the label beside the mark.
-        let mark =
-            m.metric(MetricRole::IconSize).min(size.height()) * if self.switch { 2.0 } else { 1.0 };
+        let mark = self.mark_width(m.metric(MetricRole::IconSize).min(size.height()));
         let width = size.width()
             - 2.0 * m.metric(MetricRole::ControlPaddingX)
             - mark
@@ -243,29 +113,7 @@ impl Component for BooleanControl {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.interactive() {
-            return Ok(InputOutcome::Ignored);
-        }
-        if matches!(event.kind(), PointerKind::Press(b) | PointerKind::Release(b) if b != PointerButton::Primary)
-        {
-            return Ok(InputOutcome::Ignored);
-        }
-        if self.input.pointer(cx, event)? {
-            self.toggle(cx)?;
-        }
-        Ok(
-            if matches!(
-                event.kind(),
-                PointerKind::Scroll(_)
-                    | PointerKind::Pinch(_)
-                    | PointerKind::Press(PointerButton::Secondary)
-                    | PointerKind::Release(PointerButton::Secondary)
-            ) {
-                InputOutcome::Ignored
-            } else {
-                InputOutcome::Handled
-            },
-        )
+        self.value.pointer(cx, event)
     }
     fn keyboard_event(
         &mut self,
@@ -273,47 +121,29 @@ impl Component for BooleanControl {
         event: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keys.control_key(event);
-        if !self.interactive() || !activation_key(control) {
-            return Ok(InputOutcome::Ignored);
-        }
-        let result = key_result(control, self.input.pressed(), cx.modifiers());
-        if self.input.keyboard(cx, event, control) {
-            self.toggle(cx)?;
-        }
-        Ok(result)
+        self.value.keyboard(cx, event, keys)
     }
     fn input_reset(&mut self) {
-        self.input.reset();
+        self.value.bound.press.reset();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
-        let enabled = self.interactive();
+        let mode = self.mode();
+        let checked = self.value.checked;
+        let press = &self.value.bound.press;
         let rect = Rect::from_size(size);
-        if self.input.hovered() && enabled {
-            p.fill_shape(
-                rect,
-                rounded(p.metric(MetricRole::CornerRadius))?,
-                p.color(ColorRole::SurfaceHover),
-            )?;
+        if press.hovered() && mode.is_editable() {
+            p.fill_shape(rect, control_shape(p)?, p.color(ColorRole::SurfaceHover))?;
         }
         let side = p.metric(MetricRole::IconSize).min(size.height());
         let x = p.metric(MetricRole::ControlPaddingX);
         let y = (size.height() - side) / 2.0;
-        let width = side * if self.switch { 2.0 } else { 1.0 };
-        // A read-only mark keeps the text's contrast without the accent that
-        // invites a click; an unavailable one is muted.
-        let read_only = self.shows_read_only();
-        let color = p.color(if read_only && self.checked {
-            ColorRole::OnSurface
-        } else if read_only {
-            ColorRole::Outline
-        } else if !enabled {
-            ColorRole::Muted
-        } else if self.checked {
-            ColorRole::Primary
+        let width = self.mark_width(side);
+        let color = p.color(mark_role(mode, checked));
+        let on_color = p.color(if checked && mode.is_editable() {
+            ColorRole::OnPrimary
         } else {
-            ColorRole::Outline
+            ColorRole::Surface
         });
         let stroke = (p.metric(MetricRole::BorderWidth) * 2.0).min(side / 2.0);
         if self.switch {
@@ -321,22 +151,18 @@ impl Component for BooleanControl {
             // The thumb reads as a raised knob on the accent and as a hole on the outline.
             p.fill_shape(
                 Rect::new(
-                    x + if self.checked { side + 2.0 } else { 2.0 },
+                    x + if checked { side + 2.0 } else { 2.0 },
                     y + 2.0,
                     (side - 4.0).max(0.0),
                     (side - 4.0).max(0.0),
                 )?,
                 rounded(side / 2.0)?,
-                p.color(if self.checked && enabled {
-                    ColorRole::OnPrimary
-                } else {
-                    ColorRole::Surface
-                }),
+                on_color,
             )?;
         } else {
             let square = Rect::new(x, y, side, side)?;
             let shape = rounded(p.metric(MetricRole::CornerRadius).min(side / 4.0))?;
-            if self.checked {
+            if checked {
                 p.fill_shape(square, shape, color)?;
                 p.icon(
                     Icon::Check,
@@ -346,11 +172,7 @@ impl Component for BooleanControl {
                         (side - 2.0).max(0.0),
                         (side - 2.0).max(0.0),
                     )?,
-                    p.color(if enabled {
-                        ColorRole::OnPrimary
-                    } else {
-                        ColorRole::Surface
-                    }),
+                    on_color,
                 )?;
             } else {
                 p.stroke_shape(square, shape, Length::new(stroke)?, color)?;
@@ -360,21 +182,9 @@ impl Component for BooleanControl {
             let text_x = x + width + p.metric(MetricRole::IconGap);
             let right = (size.width() - x).max(text_x);
             let clip = Rect::new(text_x, 0.0, (right - text_x).max(0.0), size.height())?;
-            if clip.width() > 0.0 {
-                p.with_clip(clip, |p| {
-                    text.paint(
-                        p,
-                        crate::Point::new(text_x, centered(size.height(), text.size().height()))?,
-                        p.color(if enabled || read_only {
-                            ColorRole::OnSurface
-                        } else {
-                            ColorRole::Muted
-                        }),
-                    )
-                })?;
-            }
+            paint_line(p, text, clip, LineAlign::Left, p.color(text_role(mode)))?;
         }
-        if self.input.focused() {
+        if press.focused() {
             focus_ring(p, rect)?;
         }
         Ok(())
@@ -387,14 +197,8 @@ impl Component for BooleanControl {
         );
         self.caption.report_fit(&mut d);
         d.properties
-            .insert("checked".into(), InspectValue::Bool(self.checked));
-        d.properties
-            .insert("enabled".into(), InspectValue::Bool(self.focusable()));
-        d.properties.insert(
-            "read_only".into(),
-            InspectValue::Bool(self.shows_read_only()),
-        );
-        d.validation.interactive = self.interactive();
+            .insert("checked".into(), InspectValue::Bool(self.value.checked));
+        self.mode().report(&mut d);
         d.semantics = Some(
             Semantics::new(if self.switch {
                 SemanticRole::Switch
@@ -402,10 +206,10 @@ impl Component for BooleanControl {
                 SemanticRole::Checkbox
             })
             .name(self.caption.text())
-            .value(SemanticValue::Bool(self.checked))
-            .read_only(self.shows_read_only())
-            .disabled(!self.interactive() && !self.shows_read_only())
-            .actions(self.interactive().then_some(SemanticAction::Toggle)),
+            .value(SemanticValue::Bool(self.value.checked))
+            .read_only(self.mode().is_read_only())
+            .disabled(!self.mode().is_available())
+            .actions(self.mode().is_editable().then_some(SemanticAction::Toggle)),
         );
         d
     }
@@ -462,7 +266,7 @@ macro_rules! boolean_widget {
             /// binding the label follows, such as a translation.
             pub fn new(value: impl Into<Signal<bool>>, label: impl Into<TextSource>) -> Self {
                 let value: Signal<bool> = value.into();
-                Self(BooleanControl::new(label, Rc::new(value), $switch))
+                Self(BooleanControl::new(label, BooleanValue::new(Rc::new(value)), $switch))
             }
             /// Creates a labeled control showing `checked`, which the application
             /// owns; each user toggle proposes the opposite value to `on_change`.
@@ -528,10 +332,8 @@ macro_rules! boolean_widget {
                 label: impl Into<TextSource>,
                 on_change: impl FnMut(&mut EventContext, bool) -> Result<(), RuntimeError> + 'static,
             ) -> Self {
-                let mut control = BooleanControl::new(label, Rc::new(Controlled(checked)), $switch);
-                control.checked = checked;
-                control.on_change = Some(Box::new(on_change));
-                Self(control)
+                let value = BooleanValue::controlled(checked, Box::new(on_change));
+                Self(BooleanControl::new(label, value, $switch))
             }
             /// Creates a control bound to a boolean parameter, labeled with the
             /// parameter's name until [`Self::label`] replaces it. The label
@@ -548,7 +350,7 @@ macro_rules! boolean_widget {
             /// or disconnected. Keep the `ParameterHost` alive for as
             /// long as editing is available.
             pub fn for_parameter(parameter: Parameter<bool>) -> Self {
-                let mut control = BooleanControl::new("", Rc::new(parameter), $switch);
+                let mut control = BooleanControl::new("", BooleanValue::new(Rc::new(parameter)), $switch);
                 control.follows_name = true;
                 Self(control)
             }
@@ -587,7 +389,7 @@ macro_rules! boolean_widget {
             /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
             pub fn on_change(mut self, handler: impl FnMut(&mut EventContext, bool)
                 -> Result<(), RuntimeError> + 'static) -> Self {
-                self.0.on_change = Some(Box::new(handler));
+                self.0.value.on_change = Some(Box::new(handler));
                 self
             }
             /// Permanently disables user edits and automatic focus; external values remain visible.
@@ -600,10 +402,7 @@ macro_rules! boolean_widget {
             /// this description's permission. External values remain visible.
             /// A binding from another runtime fails the update with [`RuntimeError::ForeignRuntime`].
             pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-                self.0.enablement = self.0.enablement.and(permission);
-                if let Some(enabled) = self.0.enablement.fixed() {
-                    self.0.enabled = enabled;
-                }
+                self.0.value.bound.access.enable(permission);
                 self
             }
             /// Shows the value without letting the user change it. Equivalent to
@@ -628,11 +427,7 @@ macro_rules! boolean_widget {
             /// unavailable. A binding from another runtime fails the update with
             /// [`RuntimeError::ForeignRuntime`].
             pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
-                self.0.editability = self.0.editability.and(permission);
-                if self.0.editability.fixed() == Some(false) {
-                    self.0.editable = false;
-                    self.0.read_only = true;
-                }
+                self.0.value.bound.access.permit_editing(permission);
                 self
             }
         }

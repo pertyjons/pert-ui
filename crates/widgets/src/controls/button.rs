@@ -1,15 +1,15 @@
 //! A push button.
 
-use crate::*;
-use crate::{
-    ActivationState,
-    shared::{
-        caption::adorned_content,
-        chrome::{Painted, control_frame},
-        keys::{activation_key, key_result, pointer_result},
-        support::centered,
-    },
+use crate::shared::caption::offered_width;
+use crate::shared::{
+    access::Access,
+    adopt::adopt,
+    caption::adorned_content,
+    chrome::{LineAlign, Painted, control_frame, control_shape, paint_line},
+    press::Press,
+    support::{invalidation, leaf},
 };
+use crate::*;
 use std::cell::RefCell;
 
 pub(crate) type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
@@ -77,10 +77,8 @@ pub struct Button {
     /// The icon of an icon-only button, shown instead of the caption.
     icon: Option<IconSource>,
     action: ActivateFn,
-    enabled: bool,
-    enablement: Permission,
-    input: ActivationState,
-    cancel_pending: bool,
+    access: Access,
+    press: Press,
     prepared: RefCell<Option<TextLayout>>,
     frameless: bool,
     /// The paints the last frame used, which inspection reports; `None`
@@ -116,10 +114,8 @@ impl Button {
             caption: Caption::new(text),
             icon: None,
             action: Box::new(action),
-            enabled: true,
-            enablement: Permission::allowed(),
-            input: ActivationState::default(),
-            cancel_pending: false,
+            access: Access::default(),
+            press: Press::default(),
             prepared: RefCell::new(None),
             frameless: false,
             painted: RefCell::new(None),
@@ -298,6 +294,13 @@ impl Button {
             None => self.caption.display(),
         }
     }
+    fn is_enabled(&self) -> bool {
+        self.access.mode().is_available()
+    }
+    /// Whether the button shows its icon and nothing beside it.
+    fn icon_alone(&self) -> bool {
+        self.icon.is_some() && self.caption.leading.is_none() && self.caption.trailing.is_none()
+    }
     fn minimum_width(&self, cx: &MeasureContext<'_>) -> f32 {
         cx.metric(if self.icon.is_some() {
             MetricRole::ControlHeight
@@ -316,57 +319,33 @@ impl Button {
     /// Same-key redescription replaces the permission with the new description's.
     /// A binding from another runtime fails the update with [`RuntimeError::ForeignRuntime`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-        self.enablement = self.enablement.and(permission);
-        if let Some(enabled) = self.enablement.fixed() {
-            self.enabled = enabled;
-        }
+        self.access.enable(permission);
         self
     }
 }
 impl Component for Button {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let drawn_changed = self.icon != next.icon
-            || self.caption.leading != next.caption.leading
-            || self.caption.trailing != next.caption.trailing;
-        let caption_changed = self.caption.reconcile(next.caption);
-        // An icon button's caption is its name, which is not drawn.
-        let layout = drawn_changed || (caption_changed && next.icon.is_none());
-        let paint = self.frameless != next.frameless
-            || !self.enablement.same_as(&next.enablement)
-            || caption_changed;
-        self.icon = next.icon;
+        let drawn = adopt(&mut self.icon, next.icon) | self.caption.replace_icons(&next.caption);
+        let caption = self.caption.set_source(next.caption.source().clone());
+        let access = self.access.reconcile(next.access);
+        if !self.is_enabled() {
+            self.press.end();
+        }
         self.action = next.action;
-        self.enablement = next.enablement;
-        if let Some(enabled) = self.enablement.fixed() {
-            if self.enabled && !enabled {
-                if self.input.pressed() {
-                    self.cancel_pending = true;
-                }
-                self.input.reset();
-            }
-            self.enabled = enabled;
-        }
-        self.frameless = next.frameless;
-        if layout {
-            Some(Invalidation::Layout)
-        } else if paint {
-            Some(Invalidation::Paint)
-        } else {
-            None
-        }
+        // An icon button's caption is its name, which is not drawn.
+        let layout = drawn || (caption && self.icon.is_none());
+        let paint = adopt(&mut self.frameless, next.frameless) | access | caption;
+        invalidation(layout, paint)
     }
     fn cursor(&self, _: Point) -> Option<CursorIcon> {
         // Enabled buttons own activation; disabled ones allow ancestor dragging.
-        self.enabled.then_some(CursorIcon::Default)
+        self.is_enabled().then_some(CursorIcon::Default)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.input.hovered() {
-            self.input.set_hovered(false);
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.press.hover_changed(cx, hovered);
     }
     fn focusable(&self) -> bool {
-        self.enabled
+        self.is_enabled()
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         Ok(SizeLimits::at_least(Size::new(
@@ -375,18 +354,12 @@ impl Component for Button {
         )?))
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.enabled = self.enablement.read_paint(cx)?;
-        if std::mem::take(&mut self.cancel_pending) || (!self.enabled && self.input.pressed()) {
-            self.input.reset();
-            cx.cancel_input();
-        }
-        if self.icon.is_some() {
-            // An icon button's binding names it and keeps its icon.
-            self.caption.update_paint(cx)?;
-        } else if self.caption.update_paint(cx)? {
+        self.access.read(cx)?;
+        self.press.settle(cx, self.is_enabled());
+        // An icon button's binding names it and keeps its icon.
+        if self.caption.update_paint(cx)? && self.icon.is_none() {
             cx.request_layout();
         }
-        self.input.set_focused(cx.focused());
         Ok(())
     }
     fn measure(
@@ -397,16 +370,13 @@ impl Component for Button {
         let text = cx.rich_text(&self.display_content(), None, TextStyle::Body)?;
         // An icon alone needs no text padding: its box is the square the
         // minimum width states. An adorned icon button keeps the padding.
-        let padding = if self.icon.is_some()
-            && self.caption.leading.is_none()
-            && self.caption.trailing.is_none()
-        {
+        let padding = if self.icon_alone() {
             0.0
         } else {
             2.0 * cx.metric(MetricRole::ControlPaddingX)
         };
         Ok(Size::new(
-            crate::shared::caption::offered_width(
+            offered_width(
                 (text.size().width() + padding).max(self.minimum_width(cx)),
                 available,
             ),
@@ -414,9 +384,7 @@ impl Component for Button {
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        leaf(cx)?;
         let m = cx.measurement();
         let text = if self.icon.is_some() {
             m.rich_text(&self.display_content(), None, TextStyle::Body)?
@@ -433,14 +401,11 @@ impl Component for Button {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.enabled {
-            return Ok(InputOutcome::Ignored);
-        }
-        // Every event updates hover; only the primary button and motion are handled.
-        if self.input.pointer(cx, event)? {
+        let (activated, outcome) = self.press.pointer(cx, event, self.is_enabled())?;
+        if activated {
             (self.action)(cx)?;
         }
-        Ok(pointer_result(event.kind()))
+        Ok(outcome)
     }
     fn keyboard_event(
         &mut self,
@@ -448,44 +413,36 @@ impl Component for Button {
         event: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keys.control_key(event);
-        if !self.enabled || !activation_key(control) {
-            return Ok(InputOutcome::Ignored);
-        }
-        let result = key_result(control, self.input.pressed(), cx.modifiers());
-        if self.input.keyboard(cx, event, control) {
+        let (activated, outcome) = self.press.keyboard(cx, event, keys, self.is_enabled());
+        if activated {
             (self.action)(cx)?;
         }
-        Ok(result)
+        Ok(outcome)
     }
     fn input_reset(&mut self) {
-        self.input.reset();
+        self.press.reset();
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         let rect = Rect::from_size(size);
         let state = crate::ControlState::new()
-            .enabled(self.enabled)
-            .hovered(self.input.hovered())
-            .pressed(self.input.pressed())
-            .focused(self.input.focused());
+            .enabled(self.is_enabled())
+            .hovered(self.press.hovered())
+            .pressed(self.press.pressed())
+            .focused(self.press.focused());
         let framed =
-            !self.frameless || (self.enabled && (state.is_hovered() || state.is_pressed()));
+            !self.frameless || (self.is_enabled() && (state.is_hovered() || state.is_pressed()));
         // Every paint replaces the whole record, so a frame or border the
         // new state does not paint is no longer reported.
         let mut painted = Painted::default();
         if framed {
             painted = control_frame(painter, rect, state.button_paint_role(), state.is_focused())?;
         } else if state.is_focused() {
-            let shape = Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?);
-            painter.focus_ring(rect, shape)?;
+            painter.focus_ring(rect, control_shape(painter)?)?;
         }
         if let Some(text) = self.prepared.borrow().as_ref() {
             let foreground = painter.color(state.button_foreground());
-            let pure_icon = self.icon.is_some()
-                && self.caption.leading.is_none()
-                && self.caption.trailing.is_none();
-            let clip = if pure_icon {
+            let area = if self.icon_alone() {
                 rect
             } else {
                 let inner = crate::ControlBox::new(painter, crate::ControlBoxKind::Framed)
@@ -495,18 +452,7 @@ impl Component for Button {
                 // glyphs at the top and bottom.
                 Rect::new(inner.x(), 0.0, inner.width(), size.height())?
             };
-            let x = if text.size().width() <= clip.width() {
-                centered(size.width(), text.size().width())
-            } else {
-                clip.x()
-            };
-            painter.with_clip(clip, |painter| {
-                text.paint(
-                    painter,
-                    crate::Point::new(x, centered(size.height(), text.size().height()))?,
-                    foreground,
-                )
-            })?;
+            paint_line(painter, text, area, LineAlign::Center, foreground)?;
             painted.foreground = Some(foreground);
         }
         self.painted.replace(Some(painted));
@@ -520,18 +466,18 @@ impl Component for Button {
         );
         details
             .properties
-            .insert("enabled".into(), InspectValue::Bool(self.enabled));
+            .insert("enabled".into(), InspectValue::Bool(self.is_enabled()));
         if self.icon.is_none() {
             self.caption.report_fit(&mut details);
         }
-        details.validation.interactive = self.enabled;
+        details.validation.interactive = self.is_enabled();
         // The colors of the last paint: absent before the first, and as
         // painted until the next paint replaces them.
         Painted::report(self.painted.borrow().as_ref(), &mut details.box_model);
         details.semantics = Some(
             Semantics::new(SemanticRole::Button)
                 .name(self.caption.text())
-                .disabled(!self.enabled)
+                .disabled(!self.is_enabled())
                 .enabled_actions([SemanticAction::Activate]),
         );
         details

@@ -1,5 +1,6 @@
 //! A property grid: labeled editors in two aligned columns with a resizable
 //! label column.
+use crate::shared::adopt::adopt_source;
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
@@ -742,13 +743,7 @@ impl Component for PropertyGrid {
             self.report.discard(self.committed());
         }
         self.on_resize = on_resize;
-        let same = match (&self.shared, &next.shared) {
-            (None, None) => true,
-            (Some(a), Some(b)) => a.read_only().same_source(&b.read_only()),
-            _ => false,
-        };
-        if !same {
-            self.shared = next.shared;
+        if adopt_source(&mut self.shared, next.shared) {
             self.shared_value = None;
             self.cancel();
             // Another binding's value is the application's, not a change.

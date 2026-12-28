@@ -1,5 +1,12 @@
 //! A compact keyed label, optionally with a remove action the owner handles.
-use crate::shared::support::centered;
+use crate::shared::caption::offered_width;
+use crate::shared::{
+    access::Access,
+    chrome::{LineAlign, paint_line, rounded},
+    name::OptionalName,
+    press::Press,
+    support::{centered, invalidation, leaf, text_focus_inset},
+};
 use crate::*;
 use std::cell::RefCell;
 
@@ -78,14 +85,13 @@ pub struct Chip {
     remove: Option<RemoveFn>,
     /// The application's remove name, or `None` for the string table's
     /// message naming the chip.
-    remove_name: Option<Caption>,
+    remove_name: OptionalName,
     /// The string table the default remove name comes from.
     strings: crate::UiStrings,
-    enabled: bool,
-    enablement: Permission,
+    access: Access,
     hovered_remove: bool,
-    pressed: bool,
-    focused: bool,
+    /// A press on the remove button.
+    press: Press,
     prepared: RefCell<Option<Prepared>>,
 }
 description_debug!(Chip);
@@ -99,13 +105,11 @@ impl Chip {
         Self {
             caption: Caption::new(text),
             remove: None,
-            remove_name: None,
+            remove_name: OptionalName::default(),
             strings: crate::UiStrings::english(),
-            enabled: true,
-            enablement: Permission::allowed(),
+            access: Access::default(),
             hovered_remove: false,
-            pressed: false,
-            focused: false,
+            press: Press::default(),
             prepared: RefCell::new(None),
         }
     }
@@ -141,9 +145,10 @@ impl Chip {
     /// it through [`StringRole::RemoveItem`](crate::StringRole::RemoveItem),
     /// "Remove" followed by the chip's text in English, and a replaced table
     /// renames it. Re-describing the chip applies a changed name; the same
-    /// binding or role keeps the text already read. Ignored by a static chip.
+    /// binding or role keeps the text already read. An empty name leaves the
+    /// default. Ignored by a static chip.
     pub fn remove_name(mut self, name: impl Into<TextSource>) -> Self {
-        self.remove_name = Some(Caption::new(name));
+        self.remove_name.set(name);
         self
     }
     /// Shows a removable chip without its remove action: no Tab stop, no remove
@@ -157,30 +162,26 @@ impl Chip {
     /// presentation only. Same-key redescription replaces the permission.
     /// A binding from another runtime fails the update with [`RuntimeError::ForeignRuntime`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-        self.enablement = self.enablement.and(permission);
-        if let Some(enabled) = self.enablement.fixed() {
-            self.enabled = enabled;
-        }
+        self.access.enable(permission);
         self
     }
-    fn display_content(&self) -> std::borrow::Cow<'_, RichText> {
-        self.caption.display()
+    fn is_enabled(&self) -> bool {
+        self.access.mode().is_available()
     }
     fn can_remove(&self) -> bool {
-        self.remove.is_some() && self.enabled
+        self.remove.is_some() && self.is_enabled()
     }
     fn leading_padding(&self, cx: &MeasureContext<'_>) -> f32 {
         let pad = cx.metric(MetricRole::ControlPaddingX);
         if self.can_remove() {
-            pad.max(2. * crate::shared::support::text_focus_inset(cx))
+            pad.max(2. * text_focus_inset(cx))
         } else {
             pad
         }
     }
     // Keep the square target inside the curved end of the pill.
     fn trailing_padding(cx: &MeasureContext<'_>) -> f32 {
-        (cx.metric(MetricRole::ControlPaddingX) / 2.)
-            .max(2. * crate::shared::support::text_focus_inset(cx))
+        (cx.metric(MetricRole::ControlPaddingX) / 2.).max(2. * text_focus_inset(cx))
     }
     /// The remove button's square at the trailing end of a chip of `size`.
     fn remove_rect(&self, size: Size, cx: &MeasureContext<'_>) -> Option<Rect> {
@@ -201,50 +202,39 @@ impl Chip {
             .and_then(|prepared| prepared.remove_hit)
     }
     fn remove_label(&self) -> String {
-        match &self.remove_name {
-            Some(name) => name.text().to_owned(),
-            None => self.strings.format(crate::UiMessage::RemoveItem {
-                item: self.caption.text(),
-            }),
-        }
+        self.remove_name.text().map_or_else(
+            || {
+                self.strings.format(crate::UiMessage::RemoveItem {
+                    item: self.caption.text(),
+                })
+            },
+            str::to_owned,
+        )
     }
     fn request_removal(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        match self.remove.as_mut() {
-            Some(remove) if self.enabled => remove(cx),
-            _ => Ok(()),
+        if self.can_remove()
+            && let Some(remove) = &mut self.remove
+        {
+            remove(cx)?;
         }
+        Ok(())
     }
 }
 impl Component for Chip {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let permission_changed = !self.enablement.same_as(&next.enablement);
-        let layout = self.remove.is_some() != next.remove.is_some()
-            || (self.remove.is_some() && permission_changed);
-        let layout = self.caption.reconcile(next.caption) | layout;
+        let removable = self.remove.is_some() || next.remove.is_some();
+        let access_changed = self.access.reconcile(next.access);
+        // Only a removable chip has room for the button to give up.
+        let layout = self.caption.reconcile(next.caption)
+            | (self.remove.is_some() != next.remove.is_some())
+            | (removable && access_changed);
+        let paint = self.remove_name.reconcile(next.remove_name) | access_changed;
         self.remove = next.remove;
-        // The same binding or role keeps the name already read; another
-        // source is read again in the update this requests.
-        let name_changed = match (&mut self.remove_name, next.remove_name) {
-            (Some(mine), Some(theirs)) => mine.reconcile(theirs),
-            (None, None) => false,
-            (mine, theirs) => {
-                *mine = theirs;
-                true
-            }
-        };
-        self.enablement = next.enablement;
-        if let Some(enabled) = self.enablement.fixed() {
-            self.enabled = enabled;
-        }
         if !self.can_remove() {
-            self.pressed = false;
+            self.press.end();
             self.hovered_remove = false;
         }
-        if layout {
-            Some(Invalidation::Layout)
-        } else {
-            (permission_changed || name_changed).then_some(Invalidation::Paint)
-        }
+        invalidation(layout, paint)
     }
     fn focusable(&self) -> bool {
         self.can_remove()
@@ -256,28 +246,18 @@ impl Component for Chip {
         self.can_remove().then_some(CursorIcon::Default)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let enabled = self.enablement.read_paint(cx)?;
-        if enabled != self.enabled {
-            self.enabled = enabled;
-            if !enabled {
-                self.pressed = false;
-                self.hovered_remove = false;
-                cx.cancel_input();
-            }
-            if self.remove.is_some() {
-                cx.request_layout();
-            }
+        let before = self.is_enabled();
+        self.access.read(cx)?;
+        if self.is_enabled() != before && self.remove.is_some() {
+            cx.request_layout();
         }
+        self.hovered_remove &= self.can_remove();
+        self.press.settle(cx, self.can_remove());
         self.caption.update(cx)?;
-        self.focused = cx.focused();
         if self.remove.is_some() {
-            match &mut self.remove_name {
-                // The name is not drawn, so it needs no layout.
-                Some(name) => {
-                    name.update_paint(cx)?;
-                }
-                // The default remove name follows the installed string table.
-                None => self.strings = cx.strings()?,
+            self.remove_name.update(cx)?;
+            if self.remove_name.text().is_none() {
+                self.strings = cx.strings()?;
             }
         }
         Ok(())
@@ -287,19 +267,17 @@ impl Component for Chip {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = cx.rich_text(&self.display_content(), None, TextStyle::Body)?;
+        let text = cx.rich_text(&self.caption.display(), None, TextStyle::Body)?;
         let frame = ControlBox::new(cx, ControlBoxKind::Chip);
         if !self.can_remove() {
             let size = frame.size(text.size())?;
             return Ok(Size::new(
-                crate::shared::caption::offered_width(size.width(), available),
+                offered_width(size.width(), available),
                 size.height(),
             )?);
         }
         let icon = cx.metric(MetricRole::IconSize);
-        let pad_y = frame
-            .padding_y()
-            .max(crate::shared::support::text_focus_inset(cx));
+        let pad_y = frame.padding_y().max(text_focus_inset(cx));
         let content = text.size().height().max(icon);
         // Share the framed control's allowance for single-line pixel rounding
         // when the focus outline and clearance fit within its padding.
@@ -309,7 +287,7 @@ impl Component for Chip {
             height = height.min(framed.height(content));
         }
         Ok(Size::new(
-            crate::shared::caption::offered_width(
+            offered_width(
                 self.leading_padding(cx)
                     + text.size().width()
                     + cx.metric(MetricRole::IconGap)
@@ -321,9 +299,7 @@ impl Component for Chip {
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        leaf(cx)?;
         let m = cx.measurement();
         let close = self.remove_rect(size, m);
         // Keep the original trailing click area when focus clearance moves the icon inward.
@@ -371,27 +347,22 @@ impl Component for Chip {
             self.hovered_remove = over;
             cx.invalidate(Invalidation::Paint);
         }
-        match event.kind() {
-            PointerKind::Press(PointerButton::Primary) if over => {
-                cx.capture_pointer()?;
-                self.pressed = true;
-                cx.invalidate(Invalidation::Paint);
-                Ok(InputOutcome::Handled)
+        // Beside the button the chip answers the pointer without a press.
+        if self.press.pressed()
+            || (over && event.kind() == PointerKind::Press(PointerButton::Primary))
+        {
+            let (released, outcome) = self.press.pointer(cx, event, true)?;
+            if released && over {
+                self.request_removal(cx)?;
             }
-            PointerKind::Release(PointerButton::Primary) if self.pressed => {
-                self.pressed = false;
-                cx.release_pointer();
-                cx.invalidate(Invalidation::Paint);
-                if over {
-                    self.request_removal(cx)?;
-                }
-                Ok(InputOutcome::Handled)
-            }
-            PointerKind::Press(PointerButton::Primary) | PointerKind::Move | PointerKind::Leave => {
-                Ok(InputOutcome::Handled)
-            }
-            _ => Ok(InputOutcome::Ignored),
+            return Ok(outcome);
         }
+        Ok(match event.kind() {
+            PointerKind::Press(PointerButton::Primary) | PointerKind::Move | PointerKind::Leave => {
+                InputOutcome::Handled
+            }
+            _ => InputOutcome::Ignored,
+        })
     }
     fn keyboard_event(
         &mut self,
@@ -407,31 +378,26 @@ impl Component for Chip {
             KeyCode::Delete | KeyCode::Backspace
                 if keys.chord_modifiers(event) == Modifiers::default() =>
             {
-                if event.transition == KeyTransition::Pressed && !self.pressed {
+                if event.transition == KeyTransition::Pressed && !self.press.pressed() {
                     self.request_removal(cx)?;
                 }
                 Ok(InputOutcome::Handled)
             }
-            KeyCode::Escape if self.pressed => {
-                self.pressed = false;
-                cx.release_pointer();
-                cx.invalidate(Invalidation::Paint);
-                Ok(InputOutcome::Handled)
-            }
+            KeyCode::Escape => Ok(self.press.keyboard(cx, event, keys, true).1),
             _ => Ok(InputOutcome::Ignored),
         }
     }
     fn input_reset(&mut self) {
-        self.pressed = false;
+        self.press.reset();
         self.hovered_remove = false;
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         let rect = Rect::from_size(size);
-        let shape = Shape::rounded(Length::new(size.height() / 2.0)?);
+        let shape = rounded(size.height() / 2.0)?;
         let fill = painter.color(ColorRole::SecondaryContainer);
         let mut style = ShapeStyle::fill(fill);
-        let ring = self.focused && self.can_remove();
+        let ring = self.press.focused() && self.can_remove();
         if ring {
             // The focus outline, as one silhouette with the fill.
             style = style.with_border(
@@ -440,7 +406,7 @@ impl Component for Chip {
             );
         }
         painter.draw_shape(rect, shape, style)?;
-        let foreground = if self.remove.is_some() && !self.enabled {
+        let foreground = if self.remove.is_some() && !self.is_enabled() {
             painter.color(ColorRole::Muted)
         } else {
             painter.color(ColorRole::OnSecondaryContainer)
@@ -449,31 +415,23 @@ impl Component for Chip {
         let Some(prepared) = prepared.as_ref() else {
             return Ok(());
         };
-        let label = &prepared.label;
-        painter.with_clip(prepared.label_clip, |painter| {
-            label.paint(
-                painter,
-                crate::Point::new(
-                    prepared.label_clip.x(),
-                    centered(size.height(), label.size().height()),
-                )?,
-                foreground,
-            )
-        })?;
+        paint_line(
+            painter,
+            &prepared.label,
+            prepared.label_clip,
+            LineAlign::Left,
+            foreground,
+        )?;
         if let Some(button) = prepared.close {
-            if self.hovered_remove || self.pressed {
-                let role = if self.pressed {
+            if self.hovered_remove || self.press.pressed() {
+                let role = if self.press.pressed() {
                     ColorRole::ButtonPressed
                 } else {
                     ColorRole::SurfaceHover
                 };
-                painter.fill_shape(
-                    button,
-                    Shape::rounded(Length::new(button.width() / 2.0)?),
-                    painter.color(role),
-                )?;
+                painter.fill_shape(button, rounded(button.width() / 2.0)?, painter.color(role))?;
             }
-            let color = if self.pressed {
+            let color = if self.press.pressed() {
                 painter.color(ColorRole::OnButtonPressed)
             } else {
                 foreground
@@ -498,10 +456,8 @@ impl Component for Chip {
         if self.remove.is_some() {
             semantics = semantics
                 .description(self.remove_label())
-                .disabled(!self.enabled);
-            if self.enabled {
-                semantics = semantics.enabled_actions([SemanticAction::Dismiss]);
-            }
+                .disabled(!self.is_enabled())
+                .enabled_actions([SemanticAction::Dismiss]);
         }
         details.semantics = Some(semantics);
         details

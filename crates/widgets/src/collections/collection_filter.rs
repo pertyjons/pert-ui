@@ -1,5 +1,6 @@
 //! Filter fields for virtualized collections, driven by their sources' text.
 
+use crate::shared::adopt::adopt_source;
 use crate::{
     ArrangeContext, Component, ComponentDetails, Constraints, Element, EventContext, InspectValue,
     Invalidation, LayoutError, ListSelection, ListSource, MeasureContext, MetricRole, Permission,
@@ -809,17 +810,9 @@ impl Component for FilterField {
         std::mem::take(&mut self.children)
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let same_placeholder = match (&self.placeholder, &next.placeholder) {
-            (Some(mine), Some(theirs)) => mine.same_as(theirs),
-            (None, None) => true,
-            _ => false,
-        };
-        if self.name.same_as(&next.name) && same_placeholder {
-            return None;
-        }
-        self.name = next.name;
-        self.placeholder = next.placeholder;
-        Some(Invalidation::Layout)
+        let changed = adopt_source(&mut self.name, next.name)
+            | adopt_source(&mut self.placeholder, next.placeholder);
+        changed.then_some(Invalidation::Layout)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let name = self.name.read(cx)?.plain_text();

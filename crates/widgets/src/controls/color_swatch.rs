@@ -1,9 +1,9 @@
 //! A retained color sample, optionally activatable to open an editor.
-use crate::*;
-use crate::{
-    ActivationState,
-    shared::keys::{activation_key, key_result, pointer_result},
+use crate::shared::{
+    access::Access, chrome::control_shape, name::OptionalName, press::Press, support::leaf,
+    value_source::ValueSource,
 };
+use crate::*;
 
 type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
 
@@ -108,42 +108,34 @@ pub(crate) fn paint_checkerboard(painter: &mut Painter, rect: Rect) -> Result<()
 pub struct ColorSwatch {
     painted: std::cell::Cell<Option<Color>>,
     color: Color,
-    source: Option<ReadSignal<Color>>,
-    /// The described name; `None` when unset.
-    name: Option<TextSource>,
-    /// The name as last read, `None` while it is unset or empty.
-    shown_name: Option<String>,
+    source: ValueSource<Color>,
+    /// Without a name, the swatch is named after its color.
+    name: OptionalName,
     action: Option<ActivateFn>,
-    /// The application's restriction of activation; `enabled` holds its last
-    /// read value.
-    enablement: Permission,
-    enabled: bool,
-    input: ActivationState,
+    access: Access,
+    press: Press,
 }
 description_debug!(ColorSwatch);
 impl ColorSwatch {
     /// Creates a static swatch of a constant color.
     pub fn new(color: Color) -> Self {
+        Self::with_source(ValueSource::Fixed(color), color)
+    }
+    fn with_source(source: ValueSource<Color>, color: Color) -> Self {
         Self {
-            color,
             painted: std::cell::Cell::new(None),
-            source: None,
-            name: None,
-            shown_name: None,
+            color,
+            source,
+            name: OptionalName::default(),
             action: None,
-            enablement: Permission::allowed(),
-            enabled: true,
-            input: ActivationState::default(),
+            access: Access::default(),
+            press: Press::default(),
         }
     }
     /// Creates a static swatch that follows a color binding. Changes repaint
     /// the swatch without measuring it again.
     pub fn bound(color: impl Into<ReadSignal<Color>>) -> Self {
-        let color: ReadSignal<Color> = color.into();
-        Self {
-            source: Some(color),
-            ..Self::new(Color::WHITE)
-        }
+        Self::with_source(ValueSource::Bound(color.into()), Color::WHITE)
     }
     /// Names what the color is for, such as "Track color", for inspection and
     /// tools, as a [`TextSource`]: fixed text, a binding the name follows, or
@@ -156,17 +148,7 @@ impl ColorSwatch {
     /// role keeps the name already read; another source is read at the next
     /// update.
     pub fn name(mut self, name: impl Into<TextSource>) -> Self {
-        let name: TextSource = name.into();
-        match name.fixed().map(RichText::plain_text) {
-            Some(text) if text.is_empty() => {
-                self.name = None;
-                self.shown_name = None;
-            }
-            fixed => {
-                self.shown_name = fixed;
-                self.name = Some(name);
-            }
-        }
+        self.name.set(name);
         self
     }
     /// Makes the swatch an action: focusable, with one Tab stop, and running
@@ -196,75 +178,38 @@ impl ColorSwatch {
     /// muted outline. A binding from another runtime fails the update with
     /// [`RuntimeError::ForeignRuntime`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-        self.enablement = self.enablement.and(permission);
-        if let Some(enabled) = self.enablement.fixed() {
-            self.enabled = enabled;
-        }
+        self.access.enable(permission);
         self
     }
     fn interactive(&self) -> bool {
-        self.action.is_some() && self.enabled
+        self.action.is_some() && self.is_enabled()
+    }
+    fn is_enabled(&self) -> bool {
+        self.access.mode().is_available()
     }
     fn label(&self) -> String {
-        self.shown_name
-            .clone()
-            .unwrap_or_else(|| self.color.to_hex())
+        self.name
+            .text()
+            .map_or_else(|| self.color.to_hex(), str::to_owned)
     }
 }
 impl Component for ColorSwatch {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let same_source = crate::shared::support::same_optional(&self.source, &next.source);
-        let name_changed = match (&self.name, &next.name) {
-            (Some(mine), Some(theirs)) => !mine.same_as(theirs),
-            (None, None) => false,
-            _ => true,
-        };
-        let paint = !same_source
-            || name_changed
-            || (next.source.is_none() && self.color != next.color)
-            || !self.enablement.same_as(&next.enablement)
-            || self.action.is_some() != next.action.is_some();
-        if next.source.is_none() || !same_source {
-            self.color = next.color;
-        }
-        self.source = next.source;
-        if name_changed {
-            self.name = next.name;
-            self.shown_name = next.shown_name;
-        }
-        if self.action.is_some() != next.action.is_some() {
-            self.input.reset();
-        }
+        let paint = self.source.adopt(next.source, &mut self.color)
+            | self.name.reconcile(next.name)
+            | self.access.reconcile(next.access)
+            | (self.action.is_some() != next.action.is_some());
         self.action = next.action;
-        self.enablement = next.enablement;
-        if let Some(enabled) = self.enablement.fixed() {
-            if self.enabled && !enabled {
-                self.input.reset();
-            }
-            self.enabled = enabled;
+        if !self.interactive() {
+            self.press.end();
         }
         paint.then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let enabled = self.enablement.read_paint(cx)?;
-        if !enabled && self.input.pressed() {
-            // Revocation cancels an armed activation.
-            self.input.reset();
-            cx.cancel_input();
-        }
-        self.enabled = enabled;
-        if let Some(source) = &self.source {
-            self.color = cx.read_paint(source)?;
-        }
-        // A bound name or one from the string table follows its binding or a
-        // replaced table; reading subscribes only such a swatch. The name is
-        // not drawn, so a change only repaints.
-        if let Some(name) = self.name.as_ref().filter(|name| name.is_bound()) {
-            let text = name.read_paint(cx)?.plain_text();
-            self.shown_name = (!text.is_empty()).then_some(text);
-        }
-        self.input.set_focused(cx.focused());
-        Ok(())
+        self.access.read(cx)?;
+        self.press.settle(cx, self.interactive());
+        self.color = self.source.read_paint(cx)?;
+        self.name.update(cx)
     }
     fn focusable(&self) -> bool {
         self.interactive()
@@ -273,35 +218,25 @@ impl Component for ColorSwatch {
         self.interactive().then_some(CursorIcon::Default)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.input.hovered() {
-            self.input.set_hovered(false);
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.press.hover_changed(cx, hovered);
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let side = cx.metric(MetricRole::ControlHeight);
         Ok(Size::new(side, side)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
-        Ok(())
+        leaf(cx)
     }
     fn pointer_input(
         &mut self,
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.interactive() {
-            return Ok(InputOutcome::Ignored);
-        }
-        if self.input.pointer(cx, event)?
-            && let Some(action) = &mut self.action
-        {
+        let (activated, outcome) = self.press.pointer(cx, event, self.interactive())?;
+        if activated && let Some(action) = &mut self.action {
             action(cx)?;
         }
-        Ok(pointer_result(event.kind()))
+        Ok(outcome)
     }
     fn keyboard_event(
         &mut self,
@@ -309,25 +244,19 @@ impl Component for ColorSwatch {
         event: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keys.control_key(event);
-        if !self.interactive() || !activation_key(control) {
-            return Ok(InputOutcome::Ignored);
-        }
-        let result = key_result(control, self.input.pressed(), cx.modifiers());
-        if self.input.keyboard(cx, event, control)
-            && let Some(action) = &mut self.action
-        {
+        let (activated, outcome) = self.press.keyboard(cx, event, keys, self.interactive());
+        if activated && let Some(action) = &mut self.action {
             action(cx)?;
         }
-        Ok(result)
+        Ok(outcome)
     }
     fn input_reset(&mut self) {
-        self.input.reset();
+        self.press.reset();
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         let rect = Rect::from_size(size);
-        let shape = crate::shared::chrome::rounded(painter.metric(MetricRole::CornerRadius))?;
+        let shape = control_shape(painter)?;
         if self.color.alpha() < 1.0 {
             // One clip around both, so the edge is covered once.
             painter.with_shape_clip(rect, shape, |painter| -> Result<(), DrawError> {
@@ -340,15 +269,15 @@ impl Component for ColorSwatch {
         } else {
             painter.fill_shape(rect, shape, self.color)?;
         }
-        if self.input.focused() && self.interactive() {
+        if self.press.focused() && self.interactive() {
             // Focus replaces the resting outline over any application color.
             painter.focus_ring(rect, shape)?;
         } else {
-            let role = if self.input.pressed() {
+            let role = if self.press.pressed() {
                 ColorRole::ButtonPressed
-            } else if !self.enabled {
+            } else if !self.is_enabled() {
                 ColorRole::Muted
-            } else if self.input.hovered() && self.interactive() {
+            } else if self.press.hovered() && self.interactive() {
                 ColorRole::OnSurface
             } else {
                 ColorRole::Outline
@@ -376,10 +305,10 @@ impl Component for ColorSwatch {
         let semantics = if self.action.is_some() {
             details
                 .properties
-                .insert("enabled".into(), InspectValue::Bool(self.enabled));
-            details.validation.interactive = self.enabled;
+                .insert("enabled".into(), InspectValue::Bool(self.is_enabled()));
+            details.validation.interactive = self.is_enabled();
             Semantics::new(SemanticRole::Button)
-                .disabled(!self.enabled)
+                .disabled(!self.is_enabled())
                 .enabled_actions([SemanticAction::Activate])
         } else {
             Semantics::new(SemanticRole::Image)

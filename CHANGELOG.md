@@ -8,6 +8,11 @@ on crates.io.
 
 ## Unreleased
 
+- A `MultiSelect` row that is disabled while the pointer is pressed on it lets go
+  of the pointer.
+- A `Chip::remove_name` binding that reads empty gives the default name of the
+  string table instead of no name, as an empty fixed name does.
+
 ## 0.3.221 (2026-12-28): Shortened captions, hidden content and dialog fixes
 
 - Controls with a one-line caption end it in "…" where they are too narrow

@@ -1,15 +1,18 @@
 //! The list of rows shared by menus and selects.
 
+use crate::shared::caption::offered_width;
 use crate::*;
 use crate::{
-    ActivationState,
-    controls::choice::validate,
+    controls::choice::Options,
     shared::{
+        access::{Access, Mode},
+        adopt::adopt_source,
         caption::{fit_line, report_fits},
         chrome::rounded,
-        control_binding::{ValueBinding, same_binding},
-        keys::{activation_key, key_result},
-        support::rect,
+        control_binding::ValueBinding,
+        keys::activation_key,
+        press::Press,
+        support::{invalidation, leaf, rect},
     },
 };
 use std::{
@@ -379,8 +382,7 @@ impl LiveLabel {
 type GroupBands<'a> = (Vec<usize>, Vec<(usize, &'a str)>);
 
 pub(crate) struct OptionList<T> {
-    options: Vec<Choice<T>>,
-    pub(crate) source: Option<ReadSignal<Vec<Choice<T>>>>,
+    options: Options<T>,
     /// Per-option live enablement, by index into `options`. Menus use it so an
     /// action can gray out while its list stays retained.
     pub(crate) enablement: Vec<(usize, crate::Permission)>,
@@ -388,17 +390,9 @@ pub(crate) struct OptionList<T> {
     /// label is a binding.
     pub(crate) labels: Vec<LiveLabel>,
     selected: Option<Rc<dyn ValueBinding<T>>>,
-    /// False when the owning control was described as disabled: an open list
-    /// then refuses choices like a read-only binding does.
-    pub(crate) enabled: bool,
-    pub(crate) availability: Permission,
-    /// The owning dropdown's own restriction on editing.
-    pub(crate) editability: Permission,
-    pub(crate) editable: bool,
-    /// The owning dropdown is enabled and read-only: by its binding or by
-    /// `editability`. An open list then keeps its focus, so it stays open,
-    /// and refuses every choice.
-    pub(crate) read_only: bool,
+    /// The owning control's permissions. While it is read-only an open list
+    /// keeps its focus, so it stays open, and refuses every choice.
+    pub(crate) access: Access,
     active: Option<T>,
     /// Whether the pointer owns the highlight: it moved over this list, armed
     /// a press on it or scrolled it since the list was last shown, a key took
@@ -410,13 +404,12 @@ pub(crate) struct OptionList<T> {
     /// the same position is no motion. Never cleared: a list shown again, or
     /// made editable again, compares with it.
     last_pointer: Option<crate::Point>,
-    pressed: Option<T>,
-    retargeted: bool,
+    /// Its press is on a row.
+    press: Press<T>,
     /// A redescription brought new options: once they validate, the update
     /// returns the highlight to the selection. A list that fails validation
     /// keeps its last valid highlight.
     rehighlight: bool,
-    input: ActivationState,
     on_choose: Chosen<T>,
     pub(crate) on_right: Option<Chosen<T>>,
     pub(crate) on_left: Option<MenuAction>,
@@ -452,36 +445,29 @@ pub(crate) struct OptionList<T> {
 }
 impl<T: Clone + Eq + 'static> OptionList<T> {
     pub(crate) fn new(
-        options: Vec<Choice<T>>,
+        options: Options<T>,
         selected: Option<Rc<dyn ValueBinding<T>>>,
         on_choose: Chosen<T>,
     ) -> Self {
         Self::with_separators(options, selected, on_choose, Vec::new())
     }
     pub(crate) fn with_separators(
-        options: Vec<Choice<T>>,
+        options: Options<T>,
         selected: Option<Rc<dyn ValueBinding<T>>>,
         on_choose: Chosen<T>,
         separators: Vec<usize>,
     ) -> Self {
         Self {
             options,
-            source: None,
             enablement: Vec::new(),
             labels: Vec::new(),
             selected,
-            enabled: true,
-            availability: Permission::allowed(),
-            editability: Permission::allowed(),
-            editable: true,
-            read_only: false,
+            access: Access::default(),
             active: None,
             pointer_owns: false,
             last_pointer: None,
-            pressed: None,
-            retargeted: false,
+            press: Press::default(),
             rehighlight: false,
-            input: ActivationState::default(),
             on_choose,
             on_right: None,
             on_left: None,
@@ -537,11 +523,39 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
         }
     }
     /// Ends a scrollbar drag and its emphasis, as every cancellation of the
-    /// list's pending input does; returns whether a drag was held, whose
-    /// pointer capture the caller then releases.
-    fn end_bar_drag(&mut self) -> bool {
+    /// list's pending input does.
+    fn end_bar_drag(&mut self) {
         self.bar_hover = false;
-        self.bar_drag.take().is_some()
+        self.bar_drag = None;
+    }
+    /// Ends a press on a row, a drag of the scrollbar and a pending rest,
+    /// whose pointer and timer the next update releases.
+    fn end_input(&mut self) {
+        let resting = std::mem::take(&mut self.resting);
+        self.rest_dropped |= resting;
+        self.press.end_with(resting || self.bar_drag.is_some());
+        self.end_bar_drag();
+    }
+    /// Ends it in an update, where the pointer is released at once: what the
+    /// update reads next can fail.
+    fn stop_input(&mut self, cx: &mut UpdateContext) {
+        self.end_input();
+        self.press.release_ended(cx);
+    }
+    fn is_editable(&self) -> bool {
+        self.access.mode().is_editable()
+    }
+    fn is_choosable(&self, value: &T) -> bool {
+        self.options
+            .iter()
+            .any(|option| option.value() == value && option.is_enabled())
+    }
+    /// Whether the pointer, at `local`, is over the scrollbar's lane.
+    fn over_bar(&self, cx: &EventContext, local: Option<Point>) -> bool {
+        cx.pointer_inside()
+            && local
+                .zip(self.bar())
+                .is_some_and(|(point, bar)| bar.track.contains(point))
     }
     fn set_bar_hover(&mut self, cx: &mut EventContext, hover: bool) {
         if self.bar_hover != hover {
@@ -681,7 +695,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             if active {
                 p.fill_rect(rect, p.color(ColorRole::Primary));
             }
-            let color = p.color(if !self.editable || !c.is_enabled() {
+            let color = p.color(if !self.is_editable() || !c.is_enabled() {
                 ColorRole::Muted
             } else if active {
                 ColorRole::OnPrimary
@@ -733,7 +747,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
                         shortcut.paint(
                             p,
                             crate::Point::new(sx, top + (h - shortcut.size().height()) / 2.0)?,
-                            p.color(if active && self.editable && c.is_enabled() {
+                            p.color(if active && self.is_editable() && c.is_enabled() {
                                 ColorRole::OnPrimary
                             } else {
                                 ColorRole::Muted
@@ -866,7 +880,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
     /// its live permission, which a timer reads before the update that
     /// would observe a change.
     fn active_allowed(&self) -> bool {
-        self.editable
+        self.is_editable()
             && self.active_index().is_some_and(|index| {
                 self.options[index].is_enabled()
                     && self
@@ -919,7 +933,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
         let rows_changed = mine.adopt(menu)
             | (*self.geometry.separators.borrow() != separators)
             | (self.options.len() != options.len())
-            | self.options.iter().zip(&options).any(|(a, b)| {
+            | self.options.iter().zip(options.iter()).any(|(a, b)| {
                 a.value() != b.value()
                     || a.content() != b.content()
                     || a.is_enabled() != b.is_enabled()
@@ -938,10 +952,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             return Some(Invalidation::Paint);
         }
         // Pending activation belongs to the old rows.
-        self.retargeted = true;
-        self.pressed = None;
-        self.input.reset();
-        self.end_bar_drag();
+        self.end_input();
         self.geometry.count.set(self.options.len());
         Some(Invalidation::Layout)
     }
@@ -955,94 +966,39 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         // anchor retargets, so the retained callback stays valid.
         let Self {
             options,
-            source,
             selected,
-            enabled: _,
-            availability,
-            editability,
+            access,
             ..
         } = next;
-        let mut changed = false;
-        let mut availability_changed = !self.availability.same_as(&availability);
-        if availability_changed {
-            if let Some(enabled) = availability.fixed() {
-                self.enabled = enabled;
-                if !enabled {
-                    self.editable = false;
-                    self.read_only = false;
-                    self.pointer_owns = false;
-                    // The update this schedules releases the pointer of a
-                    // held row press or thumb.
-                    self.retargeted |= self.input.pressed() || self.pressed.is_some();
-                    self.pressed = None;
-                    self.input.reset();
-                    self.retargeted |= self.end_bar_drag();
-                }
-            }
-            self.availability = availability;
+        let access_changed = self.access.reconcile(access);
+        if access_changed && !self.is_editable() {
+            self.pointer_owns = false;
+            self.end_input();
         }
-        if !self.editability.same_as(&editability) {
-            if editability.fixed() == Some(false) {
-                // The binding's reading follows at update; a fixed denial
-                // ends armed input now and keeps the list's focus.
-                self.read_only |= self.editable;
-                self.editable = false;
-                self.pointer_owns = false;
-                // The update this schedules releases the pointer of a held
-                // row press or thumb.
-                self.retargeted |= self.input.pressed() || self.pressed.is_some();
-                self.pressed = None;
-                self.input.reset();
-                self.retargeted |= self.end_bar_drag();
-            }
-            self.editability = editability;
-            availability_changed = true;
-        }
-        let same_selected = match (&self.selected, &selected) {
-            (Some(a), Some(b)) => same_binding(a, b),
-            (None, None) => true,
-            _ => false,
-        };
-        if !same_selected {
-            self.selected = selected;
-            changed = true;
-        }
-        if !crate::shared::support::same_optional(&self.source, &source) {
-            self.source = source;
-            changed = true;
-        }
-        // Fixed options apply unless the binding or a dynamic source supplies them.
+        let rebound = adopt_source(&mut self.selected, selected);
         let supplied = self
             .selected
             .as_ref()
             .is_some_and(|binding| binding.supplies_options());
-        if self.source.is_none() && !supplied && self.options != options {
-            self.options = options;
-            changed = true;
+        let changed = self.options.reconcile(options, supplied) || rebound;
+        if changed {
+            // Pending activation belongs to the old description, and the
+            // update this schedules chooses the highlight again from the
+            // selection.
+            self.end_input();
+            self.rehighlight = true;
         }
-        if !changed {
-            return availability_changed.then_some(Invalidation::Paint);
-        }
-        // Pending activation belongs to the old description, and the update
-        // this schedules chooses the highlight again from the selection and
-        // releases the pointer of a held row press or scrollbar thumb.
-        self.retargeted |= self.input.pressed() || self.pressed.is_some();
-        self.pressed = None;
-        self.input.reset();
-        self.retargeted |= self.end_bar_drag();
-        self.rehighlight = true;
-        Some(Invalidation::Layout)
+        invalidation(changed, access_changed)
     }
     fn focusable(&self) -> bool {
         // An open menu whose rows are all disabled by live permissions still
         // takes focus while presented, so pointer motion or a press on a
         // disabled row does not leave focus outside its owner and dismiss it.
-        self.enabled
-            && (self.editable || self.read_only)
-            && (self.options.iter().any(Choice::is_enabled)
-                || (self.menu.is_some() && !self.options.is_empty()))
+        self.access.mode().is_available()
+            && (self.options.any_enabled() || (self.menu.is_some() && !self.options.is_empty()))
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.press.release_ended(cx);
         cx.strings()?
             .text(if self.menu.is_some() {
                 crate::StringRole::MenuItems
@@ -1050,29 +1006,18 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 crate::StringRole::SelectOptions
             })
             .clone_into(&mut self.name);
-        if std::mem::take(&mut self.retargeted) {
-            // Whatever is armed now loses the pointer with the ended press.
-            self.rest_dropped |= self.resting;
-            cx.cancel_input();
-            self.input.reset();
-            self.pressed = None;
-        }
         let mut reveal = false;
         // Reading here subscribes this list, so a changed decision reevaluates and
         // repaints it without any polling.
+        let mut enablement_changed = false;
         for (index, enabled) in &self.enablement {
             let enabled = enabled.read(cx)?;
-            if let Some(option) = self.options.get_mut(*index)
-                && option.is_enabled() != enabled
-            {
-                option.set_enabled(enabled);
-                self.pressed = None;
-                self.input.reset();
-                self.bar_hover = false;
-                self.bar_drag = None;
-                self.rest_dropped |= self.resting;
-                cx.cancel_input();
+            if let Some(option) = self.options.get_mut(*index) {
+                enablement_changed |= option.set_enabled(enabled);
             }
+        }
+        if enablement_changed {
+            self.stop_input(cx);
         }
         for live in &mut self.labels {
             let read = live.text.read(cx)?;
@@ -1103,70 +1048,40 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 }
             }
         }
-        let reading = self
-            .selected
-            .as_ref()
-            .map(|binding| binding.read(cx))
-            .transpose()?;
-        let enabled = self.availability.read_paint(cx)?;
-        let allowed = self.editability.read_paint(cx)?;
-        let reading = reading.map(|reading| reading.restricted(allowed));
-        let editable = enabled && reading.as_ref().is_none_or(|reading| reading.editable);
-        self.read_only = enabled && reading.as_ref().is_some_and(|reading| reading.read_only);
-        let (selected, mut options) = match reading {
-            Some(reading) => (Some(reading.value), reading.options),
-            None => (None, None),
+        let was_editable = self.is_editable();
+        let mut reading = match &self.selected {
+            Some(binding) => Some(binding.read(cx)?),
+            None => None,
         };
-        if let Some(source) = &self.source {
-            // Only signal-bound descriptions have an independent option source.
-            options = Some(cx.read(source)?);
+        let supplied = reading.as_mut().and_then(|reading| reading.options.take());
+        if self.options.read(cx, supplied)? {
+            reveal = true;
+            self.stop_input(cx);
+            cx.request_layout();
         }
-        if let Some(options) = options {
-            validate(&options)?;
-            if options != self.options {
-                self.options = options;
-                reveal = true;
-                self.pressed = None;
-                self.input.reset();
-                self.end_bar_drag();
-                cx.cancel_input();
-                cx.request_layout();
-            }
+        let binding = reading
+            .as_ref()
+            .map_or(Mode::Editable, |reading| reading.mode);
+        self.access.read_with(cx, binding)?;
+        if was_editable && !self.is_editable() {
+            self.pointer_owns = false;
+            self.end_input();
         }
+        let selected = reading.map(|reading| reading.value);
         if std::mem::take(&mut self.rehighlight) {
             self.active = None;
             self.pointer_owns = false;
         }
-        self.enabled = enabled;
-        if self.editable && !editable {
-            self.pointer_owns = false;
-            self.pressed = None;
-            self.input.reset();
-            self.end_bar_drag();
-            cx.cancel_input();
-        }
-        self.editable = editable;
-        if self.active.as_ref().is_none_or(|v| {
-            !self
-                .options
-                .iter()
-                .any(|c| c.value() == v && c.is_enabled())
-        }) {
+        if self.active.as_ref().is_none_or(|v| !self.is_choosable(v)) {
             reveal = true;
-            self.active = selected
-                .filter(|v| {
-                    self.options
-                        .iter()
-                        .any(|c| c.value() == v && c.is_enabled())
-                })
-                .or_else(|| {
-                    self.options
-                        .iter()
-                        .find(|c| c.is_enabled())
-                        .map(|c| c.value().clone())
-                });
+            self.active = selected.filter(|v| self.is_choosable(v)).or_else(|| {
+                self.options
+                    .iter()
+                    .find(|c| c.is_enabled())
+                    .map(|c| c.value().clone())
+            });
         }
-        self.input.set_focused(cx.focused());
+        self.press.settle(cx, true);
         self.geometry.count.set(self.options.len());
         // Revealed at the next arrangement, where the height the list is shown
         // at is known and before a menu branch places an open submenu.
@@ -1233,14 +1148,12 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         let descriptions = self.description_layouts(cx, available.width().unwrap_or(width))?;
         let footer = Self::footer_height(&descriptions, cx);
         Ok(Size::new(
-            crate::shared::caption::offered_width(width, available),
+            offered_width(width, available),
             footer + h * shown as f32 + bands as f32 * cx.metric(MetricRole::ItemGap) + headed,
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        leaf(cx)?;
         let m = cx.measurement();
         let mut texts: Vec<_> = self
             .options
@@ -1303,7 +1216,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             *menu.shortcut_text.borrow_mut() = shortcuts;
         }
         // Labels end where painting starts the shortcut or the padding.
-        for (i, (text, option)) in texts.iter_mut().zip(&self.options).enumerate() {
+        for (i, (text, option)) in texts.iter_mut().zip(self.options.iter()).enumerate() {
             let (left, right) = self.label_span(i, s.width(), m);
             let (fitted, shown) = fit_line(
                 m,
@@ -1353,7 +1266,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 }
             }
         }
-        if !self.editable {
+        if !self.is_editable() {
             return Ok(InputOutcome::Ignored);
         }
         if matches!(e.kind(),PointerKind::Press(b)|PointerKind::Release(b) if b!=PointerButton::Primary)
@@ -1373,9 +1286,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                     self.drag_bar(cx, point, grab);
                     self.bar_drag = None;
                     cx.release_pointer();
-                    let over = cx.pointer_inside()
-                        && self.bar().is_some_and(|bar| bar.track.contains(point));
-                    self.bar_hover = over;
+                    self.bar_hover = self.over_bar(cx, local);
                     cx.invalidate(Invalidation::Paint);
                     return Ok(InputOutcome::Handled);
                 }
@@ -1383,10 +1294,8 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             }
         }
         let over_bar = !matches!(e.kind(), PointerKind::Leave)
-            && !self.input.pressed()
-            && !self.input.key_armed()
-            && cx.pointer_inside()
-            && local.is_some_and(|point| self.bar().is_some_and(|bar| bar.track.contains(point)));
+            && !self.press.pressed()
+            && self.over_bar(cx, local);
         if matches!(e.kind(), PointerKind::Move | PointerKind::Leave) {
             self.set_bar_hover(cx, over_bar);
         }
@@ -1398,7 +1307,6 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                     let grab = bar.grab(point);
                     cx.capture_pointer()?;
                     self.bar_drag = Some(grab);
-                    self.pressed = None;
                     self.drag_bar(cx, point, grab);
                     cx.invalidate(Invalidation::Paint);
                     return Ok(InputOutcome::Handled);
@@ -1411,8 +1319,9 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         // While an Enter or Space press has armed activation its release
         // chooses the active row, so the pointer only hovers until the key
         // ends or cancels the gesture.
-        let key_armed = self.input.key_armed();
-        let activate = self.input.pointer(cx, e)?;
+        let key_armed = self.press.key_armed();
+        let over = self.hit(cx, e);
+        let (chosen, _) = self.press.pointer_on(cx, e, true, over.clone())?;
         match e.kind() {
             PointerKind::Move => {
                 // A separator or disabled row under real motion counts too.
@@ -1422,7 +1331,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                     && cx.pointer_inside()
                     && !key_armed
                     && self.active.is_some()
-                    && self.hit(cx, e) == self.active;
+                    && over == self.active;
                 if resumed {
                     self.pointer_owns = true;
                 }
@@ -1435,7 +1344,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                     took |= !std::mem::replace(&mut self.pointer_owns, true);
                 }
                 if self.pointer_owns {
-                    if let Some(value) = self.hit(cx, e) {
+                    if let Some(value) = over {
                         let moved = self.active.as_ref() != Some(&value);
                         if moved {
                             self.active = Some(value);
@@ -1459,25 +1368,18 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             PointerKind::Press(PointerButton::Primary) => {
                 // A press decides at once what a resting pointer would.
                 self.end_rest(cx);
-                self.pressed = self.hit(cx, e);
                 // A press that arms the gesture highlights its row without a
                 // move first, as `Driver::click_item` presses.
                 if !key_armed {
                     self.pointer_owns = true;
-                    if let Some(value) = &self.pressed
-                        && self.active.as_ref() != Some(value)
-                    {
-                        self.active = Some(value.clone());
+                    if over.is_some() && self.active != over {
+                        self.active = over;
                         cx.invalidate(Invalidation::Paint);
                     }
                 }
             }
             PointerKind::Release(PointerButton::Primary) => {
-                if let Some(value) = self
-                    .pressed
-                    .take()
-                    .filter(|v| activate && self.hit(cx, e).as_ref() == Some(v))
-                {
+                if let Some(value) = chosen {
                     (self.on_choose)(&value, cx)?;
                 }
             }
@@ -1505,7 +1407,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         e: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.editable {
+        if !self.is_editable() {
             return Ok(InputOutcome::Ignored);
         }
         let control = keys.control_key(e);
@@ -1515,12 +1417,8 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             if control == KeyCode::Escape && e.transition == KeyTransition::Pressed {
                 self.end_bar_drag();
                 cx.release_pointer();
-                let over = cx
-                    .pointer_position()
-                    .filter(|_| cx.pointer_inside())
-                    .and_then(|point| cx.to_local(point))
-                    .is_some_and(|point| self.bar().is_some_and(|bar| bar.track.contains(point)));
-                self.bar_hover = over;
+                let local = cx.pointer_position().and_then(|point| cx.to_local(point));
+                self.bar_hover = self.over_bar(cx, local);
                 cx.invalidate(Invalidation::Paint);
             }
             return Ok(InputOutcome::Handled);
@@ -1573,23 +1471,15 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             return Ok(InputOutcome::Handled);
         }
         if activation_key(control) {
-            let result = key_result(
-                control,
-                self.input.pressed() || self.pressed.is_some(),
-                cx.modifiers(),
-            );
-            if control == KeyCode::Escape {
-                self.pressed = None;
-            }
-            let was_armed = self.input.key_armed();
-            let activate = self.input.keyboard(cx, e, control);
-            if !was_armed && self.input.key_armed() {
+            let was_armed = self.press.key_armed();
+            let (activated, outcome) = self.press.keyboard(cx, e, keys, true);
+            if !was_armed && self.press.key_armed() {
                 self.pointer_owns = false;
             }
-            if activate && let Some(value) = self.active.clone() {
+            if activated && let Some(value) = self.active.clone() {
                 (self.on_choose)(&value, cx)?;
             }
-            return Ok(result);
+            return Ok(outcome);
         }
         if !matches!(
             control,
@@ -1654,10 +1544,11 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         Ok(InputOutcome::Handled)
     }
     fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        self.resting = false;
         // Only the row the pointer still rests on opens or closes a submenu,
         // and only while no key was pressed in the menu since the rest began.
-        if self.pointer_owns
+        // A rest that a new description ended has a timer until the update.
+        if std::mem::take(&mut self.resting)
+            && self.pointer_owns
             && self.hover_opens()
             && self.active_allowed()
             && let (Some(hover), Some(active)) = (&mut self.hover, &self.active)
@@ -1668,13 +1559,11 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         Ok(())
     }
     fn input_reset(&mut self) {
-        self.input.reset();
-        self.pressed = None;
+        self.press.reset();
+        self.end_bar_drag();
         self.pointer_owns = false;
         // The runtime dropped the timer with the rest of the input.
         self.resting = false;
-        self.bar_drag = None;
-        self.bar_hover = false;
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let rows = self.viewport.get();
@@ -1760,7 +1649,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             let mut item = option
                 .semantic_item()
                 .selected(active == Some(index))
-                .disabled(!self.editable || !option.is_enabled());
+                .disabled(!self.is_editable() || !option.is_enabled());
             if let Ok(bounds) = rect(
                 0.0,
                 self.geometry.top(index) - self.geometry.offset.get(),
@@ -1795,7 +1684,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 _ => item.action(SemanticAction::Activate),
             }
         });
-        let any_enabled = self.options.iter().any(Choice::is_enabled);
+        let any_enabled = self.options.any_enabled();
         d.semantics = Some(
             Semantics::new(if self.menu.is_some() {
                 SemanticRole::Menu
@@ -1814,9 +1703,9 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             .items(items)
             .disabled(!self.focusable())
             // A read-only dropdown's open list can only be dismissed.
-            .read_only(self.focusable() && self.read_only && !self.editable)
+            .read_only(self.focusable() && self.access.mode().is_read_only())
             .enabled_actions(
-                (self.editable && any_enabled)
+                (self.is_editable() && any_enabled)
                     .then_some(if self.menu.is_some() {
                         SemanticAction::Activate
                     } else {

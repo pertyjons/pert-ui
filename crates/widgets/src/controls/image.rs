@@ -4,10 +4,15 @@
 //! loads or scales pixels. Decoding belongs to whoever supplies the image, off
 //! the paint path, and is available through the `pert-ui` facade's image
 //! format features.
+use crate::shared::{
+    adopt::adopt,
+    support::{invalidation, leaf},
+    value_source::ValueSource,
+};
 use crate::{
     ArrangeContext, Component, ComponentDetails, Constraints, DrawError, ImageSampling,
-    InspectValue, LayoutError, MeasureContext, Painter, RasterImage, ReadSignal, Rect,
-    RuntimeError, SemanticRole, Semantics, Size, UpdateContext,
+    InspectValue, MeasureContext, Painter, RasterImage, ReadSignal, Rect, RuntimeError,
+    SemanticRole, Semantics, Size, UpdateContext,
 };
 
 /// How an [`Image`] fills the rectangle it is allocated when their aspect ratios
@@ -76,7 +81,7 @@ pub enum ImageFit {
 #[must_use]
 pub struct Image {
     image: Option<RasterImage>,
-    source: Option<ReadSignal<Option<RasterImage>>>,
+    source: ValueSource<Option<RasterImage>>,
     fit: ImageFit,
     sampling: ImageSampling,
     size: Option<Size>,
@@ -86,23 +91,17 @@ description_debug!(Image);
 impl Image {
     /// Presents a fixed image.
     pub fn new(image: RasterImage) -> Self {
-        Self {
-            image: Some(image),
-            ..Self::empty()
-        }
+        let image = Some(image);
+        Self::with_source(ValueSource::Fixed(image.clone()), image)
     }
     /// Follows an application-owned image binding; `None` presents nothing.
     pub fn bound(source: impl Into<ReadSignal<Option<RasterImage>>>) -> Self {
-        let source: ReadSignal<Option<RasterImage>> = source.into();
-        Self {
-            source: Some(source),
-            ..Self::empty()
-        }
+        Self::with_source(ValueSource::Bound(source.into()), None)
     }
-    fn empty() -> Self {
+    fn with_source(source: ValueSource<Option<RasterImage>>, image: Option<RasterImage>) -> Self {
         Self {
-            image: None,
-            source: None,
+            image,
+            source,
             fit: ImageFit::default(),
             sampling: ImageSampling::default(),
             size: None,
@@ -132,6 +131,12 @@ impl Image {
         self.description = text.into();
         self
     }
+    /// Shows `image`, and returns whether that changes the preferred size.
+    fn show(&mut self, image: Option<RasterImage>) -> bool {
+        let before = self.preferred();
+        self.image = image;
+        self.preferred() != before
+    }
     fn preferred(&self) -> Size {
         self.size
             .or_else(|| self.image.as_ref().map(RasterImage::logical_size))
@@ -154,48 +159,18 @@ impl Component for Image {
     /// Applies a new description: the fixed image or binding, fit, sampling,
     /// explicit size and description.
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
-        let rebound = match (&self.source, &next.source) {
-            (Some(old), Some(new)) => !old.same_source(new),
-            (None, None) => false,
-            _ => true,
-        };
-        let layout = self.size != next.size
-            || (self.size.is_none()
-                && (rebound
-                    || (next.source.is_none()
-                        && self.image.as_ref().map(|i| (i.width(), i.height()))
-                            != next.image.as_ref().map(|i| (i.width(), i.height())))));
-        let paint = rebound
-            || (next.source.is_none() && self.image != next.image)
-            || self.fit != next.fit
-            || self.sampling != next.sampling
-            || self.description != next.description;
-        if rebound || next.source.is_none() {
-            // A bound image is read again by the next update; a fixed one is
-            // the description's.
-            self.image = next.image;
-        }
-        self.source = next.source;
-        self.fit = next.fit;
-        self.sampling = next.sampling;
+        let before = self.preferred();
+        let paint = self.source.adopt(next.source, &mut self.image)
+            | adopt(&mut self.fit, next.fit)
+            | adopt(&mut self.sampling, next.sampling)
+            | adopt(&mut self.description, next.description);
         self.size = next.size;
-        self.description = next.description;
-        if layout {
-            Some(crate::Invalidation::Layout)
-        } else {
-            paint.then_some(crate::Invalidation::Paint)
-        }
+        invalidation(self.preferred() != before, paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if let Some(source) = &self.source {
-            let image = cx.read_paint(source)?;
-            let dimensions = |image: &Option<RasterImage>| {
-                image.as_ref().map(|image| (image.width(), image.height()))
-            };
-            if self.size.is_none() && dimensions(&image) != dimensions(&self.image) {
-                cx.request_layout();
-            }
-            self.image = image;
+        let image = self.source.read_paint(cx)?;
+        if self.show(image) {
+            cx.request_layout();
         }
         Ok(())
     }
@@ -218,11 +193,7 @@ impl Component for Image {
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
-        if cx.is_empty() {
-            Ok(())
-        } else {
-            Err(LayoutError::InvalidChild.into())
-        }
+        leaf(cx)
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let (size, Some(image)) = (painter.size(), &self.image) else {

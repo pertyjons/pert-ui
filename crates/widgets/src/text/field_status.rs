@@ -4,13 +4,16 @@
 //! The library presents status and never decides it. An application checks its
 //! own rules and publishes the outcome; nothing here parses, validates or blocks
 //! input. This is unrelated to the development diagnostics in `validation`.
+use crate::shared::adopt::{SameSource, adopt, adopt_source};
+use crate::shared::support::invalidation;
 use crate::{
     ArrangeContext, Caption, ColorRole, Component, ComponentDetails, Constraints, DrawError,
-    Element, EventContext, InputOutcome, InspectValue, Invalidation, KeyEvent, KeyboardState,
-    LayoutError, Length, MeasureContext, MetricRole, Painter, Presence, ReadSignal, Rect, RichText,
-    RuntimeError, SemanticRole, Semantics, Shape, Signal, Size, SizeLimits, TextLayout, TextSource,
-    TextStyle, UpdateContext, WidgetId,
-    controls::progress::{DOTS as SPINNER_DOTS, STEP as SPINNER_STEP, ValueSource},
+    Element, EventContext, InspectValue, Invalidation, LayoutError, Length, MeasureContext,
+    MetricRole, Painter, Presence, ReadSignal, Rect, RichText, RuntimeError, SemanticRole,
+    Semantics, Shape, Signal, Size, SizeLimits, TextLayout, TextSource, TextStyle, UpdateContext,
+    WidgetId,
+    controls::progress::{DOTS as SPINNER_DOTS, STEP as SPINNER_STEP},
+    shared::value_source::ValueSource,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -811,42 +814,27 @@ impl Component for Field {
         }
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let mut invalidation = None;
-        let label = self.label.reconcile(next.label);
-        let help = self.help.reconcile(next.help);
-        if label || help || self.label_hidden != next.label_hidden || self.required != next.required
-        {
-            self.label_hidden = next.label_hidden;
-            self.required = next.required;
-            invalidation = Some(Invalidation::Layout);
+        let layout = self.label.reconcile(next.label)
+            | self.help.reconcile(next.help)
+            | adopt(&mut self.label_hidden, next.label_hidden)
+            | adopt(&mut self.required, next.required);
+        let same_target = self.target.is_same(&next.target);
+        if !same_target && let Some(target) = &self.target {
+            target.borrow_mut().take();
         }
-        let same_target = match (&self.target, &next.target) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
-            _ => false,
-        };
+        self.target = next.target;
         // Sources are compared, not shown statuses: only an equal fixed
         // status or the same binding keeps everything. A fixed status shows
         // at once; a binding is read at update.
-        let same_source = match (&self.source, &next.source) {
-            (None, None) => true,
-            (Some(mine), Some(theirs)) => mine.same_as(theirs),
-            _ => false,
-        };
-        if !same_source || !same_target {
-            if !same_target && let Some(target) = &self.target {
-                target.borrow_mut().take();
-            }
-            self.source = next.source;
-            self.target = next.target;
+        let resourced = adopt_source(&mut self.source, next.source);
+        if resourced || !same_target {
             match &self.source {
                 None => self.status = FieldStatus::Normal,
                 Some(ValueSource::Fixed(status)) => self.status = status.clone(),
                 Some(ValueSource::Bound(_)) => {}
             }
-            invalidation = Some(Invalidation::Layout);
         }
-        invalidation
+        invalidation(layout | resourced | !same_target, false)
     }
     fn take_children(&mut self) -> Vec<Element> {
         self.control.take().into_iter().collect()
@@ -1033,14 +1021,6 @@ impl Component for Field {
             painter.stroke_shape(control, Shape::rounded(radius), width, painter.color(role))?;
         }
         Ok(())
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();

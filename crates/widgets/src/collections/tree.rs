@@ -1,4 +1,5 @@
 //! An expandable hierarchy presented through the virtualized list.
+use crate::shared::chrome::control_shape;
 use crate::{
     ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, DropOperations,
     Element, EventContext, Icon, InputOutcome, Invalidation, KeyCode, KeyEvent, KeyTransition,
@@ -838,7 +839,7 @@ impl Component for TreeRow {
             if self.hovered_expander {
                 painter.fill_shape(
                     slot,
-                    crate::shared::chrome::rounded(painter.metric(MetricRole::CornerRadius))?,
+                    control_shape(painter)?,
                     painter.color(ColorRole::SurfaceHover),
                 )?;
             }
@@ -891,14 +892,6 @@ impl Component for TreeRow {
             self.hovered_expander = false;
             cx.invalidate(Invalidation::Paint);
         }
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
 }
 

@@ -1,6 +1,7 @@
 //! Labels, buttons, choices, values and small displays.
 
 pub(crate) mod badged;
+pub(crate) mod boolean_value;
 pub(crate) mod button;
 pub(crate) mod chip;
 pub(crate) mod choice;

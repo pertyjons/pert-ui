@@ -256,9 +256,7 @@ impl Component for SharedText {
             .size())
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        crate::shared::support::leaf(cx)?;
         *self.prepared.borrow_mut() = Some(cx.measurement().text(
             &self.text,
             Some(size.width()),

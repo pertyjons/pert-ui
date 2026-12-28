@@ -3,6 +3,7 @@
 //! frame: its header moves it and its corner grip resizes it.
 use super::ToolWindowMode;
 use super::model::{self, Link, Window};
+use crate::shared::chrome::control_shape;
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
@@ -980,7 +981,7 @@ impl Component for Panel {
         let header = self.header.get();
         p.stroke_shape(
             Rect::new(0.0, 0.0, header.size.width(), header.size.height())?,
-            Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
+            control_shape(p)?,
             Length::new(p.metric(MetricRole::BorderWidth))?,
             p.color(if self.focus_within {
                 ColorRole::Primary

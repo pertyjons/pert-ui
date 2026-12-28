@@ -1,11 +1,12 @@
 //! A horizontal path of keyed segments whose middle collapses into a menu.
+use crate::shared::caption::offered_width;
 use crate::*;
 use crate::{
-    ActivationState,
     controls::link::{LinkPaint, link_semantics, paint_link},
     shared::{
-        keys::{activation_key, key_result, pointer_result},
-        support::centered,
+        adopt::adopt,
+        press::Press,
+        support::{centered, leaf},
     },
 };
 use std::cell::{Cell, RefCell};
@@ -247,7 +248,7 @@ impl Breadcrumb {
                     content: segment.presented(&self.texts[index]),
                     current: index == last,
                     activate: self.activate.clone(),
-                    input: ActivationState::default(),
+                    press: Press::default(),
                     prepared: RefCell::new(None),
                     shortened: RefCell::new(None),
                 },
@@ -445,7 +446,7 @@ impl Component for Breadcrumb {
     ) -> Result<Size, RuntimeError> {
         let (widths, more) = self.widths(cx)?;
         let full = Self::row_width(&widths, more, Self::separator_width(cx)?, 0);
-        let width = available.width().map_or(full, |limit| limit.min(full));
+        let width = offered_width(full, available);
         Ok(Size::new(width, self.row_height(cx)?)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -559,7 +560,7 @@ struct Crumb {
     content: RichText,
     current: bool,
     activate: SharedActivate,
-    input: ActivationState,
+    press: Press,
     prepared: RefCell<Option<TextLayout>>,
     /// What the last arrangement shows of a name it shortened.
     shortened: RefCell<Option<String>>,
@@ -568,14 +569,13 @@ impl Component for Crumb {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The current location has no focus outline to keep clear of, so its
         // name gets more of the same width.
-        let layout = self.content != next.content || self.current != next.current;
+        let layout =
+            adopt(&mut self.content, next.content) | adopt(&mut self.current, next.current);
         self.key = next.key;
         self.text = next.text;
-        self.content = next.content;
-        self.current = next.current;
         self.activate = next.activate;
         if self.current {
-            self.input.reset();
+            self.press.end();
         }
         layout.then_some(Invalidation::Layout)
     }
@@ -586,22 +586,17 @@ impl Component for Crumb {
         (!self.current).then_some(CursorIcon::Pointer)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.input.hovered() {
-            self.input.set_hovered(false);
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.press.hover_changed(cx, hovered);
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.input.set_focused(cx.focused());
+        self.press.settle(cx, !self.current);
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         crumb_size(cx, &self.content)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        leaf(cx)?;
         let m = cx.measurement();
         let width = if self.current {
             size.width()
@@ -619,13 +614,11 @@ impl Component for Crumb {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if self.current {
-            return Ok(InputOutcome::Ignored);
-        }
-        if self.input.pointer(cx, event)? {
+        let (activated, outcome) = self.press.pointer(cx, event, !self.current)?;
+        if activated {
             (self.activate.borrow_mut())(cx, &self.key)?;
         }
-        Ok(pointer_result(event.kind()))
+        Ok(outcome)
     }
     fn keyboard_event(
         &mut self,
@@ -633,18 +626,14 @@ impl Component for Crumb {
         event: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keys.control_key(event);
-        if self.current || !activation_key(control) {
-            return Ok(InputOutcome::Ignored);
-        }
-        let result = key_result(control, self.input.pressed(), cx.modifiers());
-        if self.input.keyboard(cx, event, control) {
+        let (activated, outcome) = self.press.keyboard(cx, event, keys, !self.current);
+        if activated {
             (self.activate.borrow_mut())(cx, &self.key)?;
         }
-        Ok(result)
+        Ok(outcome)
     }
     fn input_reset(&mut self) {
-        self.input.reset();
+        self.press.reset();
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
@@ -655,9 +644,9 @@ impl Component for Crumb {
             LinkPaint::Plain
         } else {
             LinkPaint::Enabled {
-                pressed: self.input.pressed(),
-                focused: self.input.focused(),
-                underline: self.input.hovered(),
+                pressed: self.press.pressed(),
+                focused: self.press.focused(),
+                underline: self.press.hovered(),
             }
         };
         paint_link(painter, size, &text, state)

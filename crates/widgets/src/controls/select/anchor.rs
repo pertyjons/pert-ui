@@ -1,15 +1,18 @@
 //! The closed control that opens the list.
 
+use crate::shared::caption::offered_width;
 use crate::*;
 use crate::{
-    ActivationState,
-    controls::choice::validate,
+    controls::choice::Options,
     shared::{
+        access::Mode,
+        adopt::{adopt, adopt_source},
+        bound::Bound,
         caption::{fit_line, report_fit},
-        chrome::{focus_ring, rounded},
-        control_binding::{ValueBinding, same_binding},
-        keys::{activation_key, key_result},
-        support::centered,
+        chrome::{LineAlign, chevron_areas, control_shape, focus_ring, paint_line, text_role},
+        control_binding::ValueBinding,
+        keys::activation_key,
+        support::{invalidation, leaf},
     },
 };
 use std::{
@@ -36,24 +39,10 @@ pub(super) struct SelectTarget<T> {
     pub(crate) observed: Cell<Option<Revision>>,
 }
 pub(super) struct SelectAnchor<T> {
-    pub(crate) value: Rc<dyn ValueBinding<T>>,
-    /// The description's own restriction on editing.
-    pub(crate) editability: Permission,
-    pub(crate) editable: bool,
-    /// Shown and focusable, never opened: the bound parameter is read-only
-    /// or `editability` denies.
-    pub(crate) read_only: bool,
-    pub(crate) revision: Revision,
+    pub(crate) value: Bound<T>,
     pub(crate) target: Rc<SelectTarget<T>>,
-    pub(crate) options: Vec<Choice<T>>,
-    pub(crate) source: Option<ReadSignal<Vec<Choice<T>>>>,
+    pub(crate) options: Options<T>,
     pub(crate) open: Signal<bool>,
-    pub(crate) enabled: bool,
-    pub(crate) availability: Permission,
-    pub(crate) input: ActivationState,
-    /// A press that reconciliation ended, whose pointer the next update
-    /// releases.
-    pub(crate) cancel_pending: bool,
     pub(crate) prepared: RefCell<Option<TextLayout>>,
     /// The shown value with its trailing chevron.
     pub(crate) text: RichText,
@@ -92,14 +81,14 @@ fn chevron(cx: &MeasureContext<'_>) -> Result<TextLayout, RuntimeError> {
     )
 }
 impl<T: Clone + Eq + 'static> SelectAnchor<T> {
-    /// Whether the user may open the list and choose.
-    fn interactive(&self) -> bool {
-        self.enabled && self.editable && self.options.iter().any(Choice::is_enabled)
-    }
-    /// Enabled and showing a read-only parameter: the value is presented
-    /// at full contrast and takes focus, and the list does not open.
-    fn shows_read_only(&self) -> bool {
-        self.enabled && self.read_only && self.options.iter().any(Choice::is_enabled)
+    /// The mode of the control. Without an option to choose, it is
+    /// unavailable.
+    fn mode(&self) -> Mode {
+        if self.options.any_enabled() {
+            self.value.mode()
+        } else {
+            Mode::Unavailable
+        }
     }
     /// The keys a closed trigger with a session keeps: Escape cancels the
     /// edit and an unmodified Tab confirms it unchanged, each reported once.
@@ -120,7 +109,7 @@ impl<T: Clone + Eq + 'static> SelectAnchor<T> {
         let pressed = e.transition == KeyTransition::Pressed;
         let modifiers = keys.modifiers();
         match control {
-            KeyCode::Escape if !self.input.pressed() => {
+            KeyCode::Escape if !self.value.press.pressed() => {
                 if pressed {
                     session.report(EditorTrigger::Escape, EditorOutcome::Cancelled);
                 }
@@ -145,7 +134,7 @@ impl<T: Clone + Eq + 'static> SelectAnchor<T> {
         }
     }
     fn open_list(&self) -> Result<(), RuntimeError> {
-        self.target.observed.set(Some(self.revision));
+        self.target.observed.set(Some(self.value.revision));
         *self.target.opened.borrow_mut() = self.target.session.borrow().clone();
         self.open.set(true)?;
         Ok(())
@@ -160,7 +149,7 @@ impl<T: Clone + Eq + 'static> SelectAnchor<T> {
             .rich_text(&self.text, None, TextStyle::Body)?
             .size()
             .width();
-        for option in &self.options {
+        for option in self.options.iter() {
             let text = option.presented().trailing_icon(Icon::ChevronDown);
             width = width.max(cx.rich_text(&text, None, TextStyle::Body)?.size().width());
         }
@@ -182,22 +171,13 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         let Self {
             value,
             options,
-            source,
-            enabled: _,
-            availability,
             inline,
             label,
             hint,
             placeholder,
-            editability,
-            editable: _,
-            read_only: _,
-            revision: _,
             // The retained list's callback and popover share these.
             target,
             open: _,
-            input: _,
-            cancel_pending: _,
             prepared: _,
             text: _,
             shown: _,
@@ -213,102 +193,37 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         *self.target.session.borrow_mut() = target.session.borrow_mut().take();
         // The wrapper type fixes the presentation; it never changes here.
         debug_assert_eq!(inline, self.inline);
-        let mut invalidation = None;
-        if !same_binding(&self.value, &value) {
-            // Cancel pending activation, and refuse a choice from a list opened
-            // on the old target instead of committing it to the new one.
-            self.cancel_pending |= self.input.pressed();
-            self.input.reset();
-            self.value = value.clone();
-            *self.target.binding.borrow_mut() = value;
+        let change = self.value.reconcile(value);
+        if change.rebound {
+            // A choice from a list opened on the old target is refused instead
+            // of being committed to the new one.
+            *self.target.binding.borrow_mut() = self.value.binding.clone();
             self.target.observed.set(None);
-            self.revision = Revision::INITIAL;
-            invalidation = Some(Invalidation::Layout);
         }
-        if !crate::shared::support::same_optional(&self.source, &source) {
-            self.source = source;
-            invalidation = Some(Invalidation::Layout);
-        }
-        if self.source.is_none() && !self.value.supplies_options() && self.options != options {
-            self.options = options;
-            invalidation = Some(Invalidation::Layout);
-        }
-        let caption_changed = self.label.reconcile(label);
-        if caption_changed || hint != self.hint {
-            self.hint = hint;
-            invalidation = Some(Invalidation::Layout);
-        }
-        if !placeholder.same_as(&self.placeholder) {
-            // The shown text is chosen again in the update this schedules.
-            self.placeholder = placeholder;
-            invalidation = Some(Invalidation::Layout);
-        }
-        if !self.availability.same_as(&availability) {
-            if let Some(enabled) = availability.fixed() {
-                self.enabled = enabled;
-                if !enabled {
-                    // The update this schedules releases a held pointer.
-                    self.cancel_pending |= self.input.pressed();
-                    self.input.reset();
-                }
-            }
-            self.availability = availability;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        if !self.editability.same_as(&editability) {
-            if editability.fixed() == Some(false) {
-                // The binding's reading follows at update; a fixed denial
-                // ends armed input now, and that update releases its pointer.
-                self.read_only |= self.editable;
-                self.editable = false;
-                self.cancel_pending |= self.input.pressed();
-                self.input.reset();
-            }
-            self.editability = editability;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        invalidation
+        let supplied = self.value.binding.supplies_options();
+        // The shown text is chosen again in the update this schedules.
+        let layout = change.rebound
+            | self.options.reconcile(options, supplied)
+            | self.label.reconcile(label)
+            | adopt(&mut self.hint, hint)
+            | adopt_source(&mut self.placeholder, placeholder);
+        invalidation(layout, change.access)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.input.hovered() {
-            self.input.set_hovered(false);
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.value.press.hover_changed(cx, hovered);
     }
     fn focusable(&self) -> bool {
-        self.interactive() || self.shows_read_only()
+        self.mode().is_available()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let enabled = self.availability.read_paint(cx)?;
-        let editable = self.editability.read_paint(cx)?;
-        let reading = self.value.read(cx)?.restricted(editable);
-        let mut options = reading.options;
-        if let Some(source) = &self.source {
-            // Only signal-bound descriptions have an independent option source.
-            options = Some(cx.read(source)?);
+        let mut reading = self.value.read(cx)?;
+        if self.options.read(cx, reading.options.take())? {
+            cx.request_layout();
         }
-        if let Some(options) = options {
-            validate(&options)?;
-            if self.options != options {
-                self.options = options;
-                cx.request_layout();
-            }
-        }
-        self.enabled = enabled;
-        self.editable = reading.editable;
-        self.read_only = reading.read_only;
-        if std::mem::take(&mut self.cancel_pending) {
-            // Whatever is armed now loses the pointer with the ended press.
-            cx.cancel_input();
-            self.input.reset();
-        }
-        if !self.enabled || !self.editable {
-            if self.input.pressed() {
-                cx.cancel_input();
-            }
-            self.input.reset();
-        }
-        self.revision = reading.revision;
+        // A list opened on another revision is refused when it chooses, so a
+        // changed revision does not end the press that opens it.
+        self.value.accept(cx, &reading)?;
+        self.value.press.settle(cx, self.mode().is_editable());
         if self.label.update(cx)? {
             cx.request_layout();
         }
@@ -327,7 +242,6 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             self.shown = shown;
             cx.request_layout();
         }
-        self.input.set_focused(cx.focused());
         Ok(())
     }
 
@@ -351,7 +265,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline);
             let line = cx.rich_text(&self.text, None, TextStyle::Body)?.size();
             return Ok(Size::new(
-                crate::shared::caption::offered_width(
+                offered_width(
                     control.width(self.caption_width(cx)? + self.reserved_width(cx)?),
                     available,
                 ),
@@ -362,7 +276,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         let caption = cx.rich_text(&self.shown, None, TextStyle::Body)?.size();
         let chevron = chevron(cx)?.size();
         Ok(Size::new(
-            crate::shared::caption::offered_width(
+            offered_width(
                 (caption.width()
                     + cx.metric(MetricRole::IconGap)
                     + chevron.width()
@@ -375,9 +289,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        leaf(cx)?;
         let m = cx.measurement();
         let chevron = chevron(m)?;
         let gap = m.metric(MetricRole::IconGap);
@@ -436,16 +348,12 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.interactive()
-            || matches!(e.kind(),PointerKind::Press(b)|PointerKind::Release(b) if b!=PointerButton::Primary)
-            || matches!(e.kind(), PointerKind::Scroll(_) | PointerKind::Pinch(_))
-        {
-            return Ok(InputOutcome::Ignored);
-        }
-        if self.input.pointer(cx, e)? {
+        let usable = self.mode().is_editable();
+        let (activated, outcome) = self.value.press.pointer(cx, e, usable)?;
+        if activated {
             self.open_list()?;
         }
-        Ok(InputOutcome::Handled)
+        Ok(outcome)
     }
     fn keyboard_event(
         &mut self,
@@ -454,7 +362,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(e);
-        if !self.interactive() {
+        if !self.mode().is_editable() {
             return Ok(InputOutcome::Ignored);
         }
         if let Some(outcome) = self.session_key(e, control, keys) {
@@ -468,11 +376,11 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             }
             Ok(InputOutcome::Handled)
         } else if activation_key(control) {
-            let result = key_result(control, self.input.pressed(), cx.modifiers());
-            if self.input.keyboard(cx, e, control) {
+            let (activated, outcome) = self.value.press.keyboard(cx, e, keys, true);
+            if activated {
                 self.open_list()?;
             }
-            Ok(result)
+            Ok(outcome)
         } else if matches!(control, KeyCode::ArrowDown | KeyCode::ArrowUp)
             && keys.chord_modifiers(e) == Modifiers::default()
         {
@@ -494,7 +402,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         // With a session the closed trigger keeps Escape and Tab ahead of
         // surfaces and capture bindings; otherwise it is no editor.
         let event = input.editing_event(transition);
-        if self.interactive()
+        if self.mode().is_editable()
             && matches!(input.physical, KeyCode::Escape | KeyCode::Tab)
             && self.session_key(event, input.physical, keys) == Some(InputOutcome::Handled)
         {
@@ -517,18 +425,14 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         Ok(InputOutcome::Handled)
     }
     fn input_reset(&mut self) {
-        self.input.reset();
+        self.value.press.reset();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let s = p.size();
         let rect = Rect::from_size(s);
         if self.inline {
-            if self.input.hovered() && self.interactive() {
-                p.fill_shape(
-                    rect,
-                    rounded(p.metric(MetricRole::CornerRadius))?,
-                    p.color(ColorRole::SurfaceHover),
-                )?;
+            if self.value.press.hovered() && self.mode().is_editable() {
+                p.fill_shape(rect, control_shape(p)?, p.color(ColorRole::SurfaceHover))?;
             }
             let caption = self.caption.borrow();
             let prepared = self.prepared.borrow();
@@ -540,6 +444,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
                     (above.max(a), below.max(b))
                 });
             let baseline = (s.height() - above - below).max(0.0) / 2.0 + above;
+            let color = p.color(text_role(self.mode()));
             let mut x = p.metric(MetricRole::ControlPaddingX) * 0.5;
             if let Some(caption) = caption.as_ref() {
                 caption.paint(
@@ -554,28 +459,16 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
                 if let Some(chevron) = self.chevron.borrow().as_ref() {
                     let inner =
                         crate::ControlBox::new(p, crate::ControlBoxKind::Inline).content_rect(s)?;
-                    let width = chevron.size().width();
-                    let left = (inner.x() + inner.width() - width).max(x);
-                    let at =
-                        crate::Point::new(left, centered(s.height(), chevron.size().height()))?;
-                    let color = p.color(if self.focusable() {
-                        ColorRole::OnSurface
-                    } else {
-                        ColorRole::Muted
-                    });
-                    p.with_clip(rect, |p| chevron.paint(p, at, color))?;
+                    let left = (inner.x() + inner.width() - chevron.size().width()).max(x);
+                    let trailing = Rect::new(left, 0.0, (s.width() - left).max(0.0), s.height())?;
+                    paint_line(p, chevron, trailing, LineAlign::Left, color)?;
                     right = left - p.metric(MetricRole::IconGap);
                 }
                 let area = Rect::new(x, 0.0, (right - x).max(0.0), s.height())?;
                 let y = baseline - text.first_baseline().unwrap_or(0.0);
-                let color = p.color(if self.focusable() {
-                    ColorRole::OnSurface
-                } else {
-                    ColorRole::Muted
-                });
                 p.with_clip(area, |p| text.paint(p, crate::Point::new(x, y)?, color))?;
             }
-            if self.input.focused() {
+            if self.value.press.focused() {
                 focus_ring(p, rect)?;
             }
             self.painted.replace(None);
@@ -586,9 +479,9 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         let mut painted = crate::shared::chrome::control_frame(
             p,
             rect,
-            if !self.interactive() {
+            if !self.mode().is_editable() {
                 PaintRole::SelectFrameDisabled
-            } else if self.input.hovered() {
+            } else if self.value.press.hovered() {
                 PaintRole::SelectFrameHover
             } else {
                 PaintRole::SelectFrame
@@ -599,49 +492,19 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         if let Some(text) = self.prepared.borrow().as_ref() {
             // A read-only value sits on the inactive frame at the text's
             // full contrast.
-            let foreground = p.color(if self.interactive() {
+            let foreground = p.color(if self.mode().is_editable() {
                 ColorRole::OnButton
-            } else if self.shows_read_only() {
-                ColorRole::OnSurface
             } else {
-                ColorRole::Muted
+                text_role(self.mode())
             });
-            let inner = crate::ControlBox::new(p, crate::ControlBoxKind::Framed).content_rect(s)?;
-            let clip = Rect::new(inner.x(), 0.0, inner.width(), s.height())?;
-            if let Some(chevron) = self.chevron.borrow().as_ref()
-                && clip.width() > 0.0
-            {
-                // The chevron keeps the trailing edge at every width and the
-                // caption is clipped before it, matching MultiSelect.
-                let chevron_x = (clip.x() + clip.width() - chevron.size().width()).max(clip.x());
-                let text_w = (chevron_x - p.metric(MetricRole::IconGap) - clip.x()).max(0.0);
-                if text_w > 0.0 {
-                    let area = Rect::new(clip.x(), 0.0, text_w, s.height())?;
-                    p.with_clip(area, |p| {
-                        text.paint(
-                            p,
-                            crate::Point::new(
-                                clip.x(),
-                                centered(s.height(), text.size().height()),
-                            )?,
-                            foreground,
-                        )
-                    })?;
-                }
-                p.with_clip(clip, |p| {
-                    chevron.paint(
-                        p,
-                        crate::Point::new(
-                            chevron_x,
-                            centered(s.height(), chevron.size().height()),
-                        )?,
-                        foreground,
-                    )
-                })?;
+            if let Some(chevron) = self.chevron.borrow().as_ref() {
+                let (caption, trailing) = chevron_areas(p, chevron)?;
+                paint_line(p, text, caption, LineAlign::Left, foreground)?;
+                paint_line(p, chevron, trailing, LineAlign::Left, foreground)?;
             }
             painted.foreground = Some(foreground);
         }
-        if self.input.focused() {
+        if self.value.press.focused() {
             focus_ring(p, rect)?;
         }
         // Recorded once every paint operation succeeded, so a failed paint
@@ -671,13 +534,8 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
                     .insert("label_truncated".into(), InspectValue::Bool(true));
             }
         }
-        d.validation.interactive = self.interactive();
-        d.properties
-            .insert("enabled".into(), InspectValue::Bool(self.focusable()));
-        d.properties.insert(
-            "read_only".into(),
-            InspectValue::Bool(self.shows_read_only()),
-        );
+        let mode = self.mode();
+        mode.report(&mut d);
         let chosen = self
             .options
             .iter()
@@ -702,13 +560,13 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
                     option
                         .semantic_item()
                         .selected(chosen == Some(index))
-                        .disabled(!self.interactive() || !option.is_enabled())
+                        .disabled(!mode.is_editable() || !option.is_enabled())
                         .action(SemanticAction::Select)
                 }))
                 .expanded(open)
-                .read_only(self.shows_read_only())
-                .disabled(!self.focusable())
-                .actions(self.interactive().then_some(if open {
+                .read_only(mode.is_read_only())
+                .disabled(!mode.is_available())
+                .actions(mode.is_editable().then_some(if open {
                     SemanticAction::Collapse
                 } else {
                     SemanticAction::Expand

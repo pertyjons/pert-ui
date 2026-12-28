@@ -1,4 +1,5 @@
 //! Constrained local split preferences and independently lockable dividers.
+use crate::shared::chrome::control_shape;
 use crate::shared::support::rect;
 use crate::*;
 use std::{cell::Cell, collections::BTreeSet};
@@ -1087,9 +1088,5 @@ pub(crate) fn paint_divider_grip(
             grip_thickness,
         )?
     };
-    painter.fill_shape(
-        grip,
-        Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?),
-        color,
-    )
+    painter.fill_shape(grip, control_shape(painter)?, color)
 }

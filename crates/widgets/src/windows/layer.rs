@@ -1,4 +1,5 @@
 //! Retained overlapping windows inside an ordinary clipped view.
+use crate::shared::chrome::control_shape;
 use crate::shared::support::{centered, rect};
 use crate::*;
 use std::{
@@ -722,14 +723,6 @@ impl Component for WindowLayer {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
-    }
     fn measure(
         &self,
         _: &MeasureContext<'_>,
@@ -1257,7 +1250,7 @@ impl Component for WindowFrame {
         if self.hover == Some(true) {
             p.fill_shape(
                 g.grip,
-                Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
+                control_shape(p)?,
                 p.color(ColorRole::ResizeHandleHover),
             )?;
         }
@@ -1270,7 +1263,7 @@ impl Component for WindowFrame {
         if self.decorated {
             p.stroke_shape(
                 Rect::from_size(g.size),
-                Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
+                control_shape(p)?,
                 Length::new(p.metric(MetricRole::BorderWidth))?,
                 p.color(if p.focus_within() {
                     ColorRole::Primary
@@ -1532,14 +1525,6 @@ impl Component for WindowTitle {
             )?;
         }
         Ok(())
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();

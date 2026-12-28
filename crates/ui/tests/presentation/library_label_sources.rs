@@ -222,6 +222,22 @@ fn chip(name: Option<TextSource>) -> Element {
 }
 
 #[test]
+fn a_chip_whose_bound_remove_name_is_empty_follows_the_string_table() -> TestResult {
+    let mut ui = runtime()?;
+    let name = ui.signal(String::new());
+    ui.ui_settings()
+        .set_strings(table(StringRole::RemoveItem, "Ta bort {item}")?)?;
+    ui.mount_tree(chip(Some(name.read_only().into())))?;
+    frame(&mut ui);
+    assert_eq!(remove_name(&ui).as_deref(), Some("Ta bort Kick"));
+    ui.ui_settings()
+        .set_strings(table(StringRole::RemoveItem, "Släng {item}")?)?;
+    frame(&mut ui);
+    assert_eq!(remove_name(&ui).as_deref(), Some("Släng Kick"));
+    Ok(())
+}
+
+#[test]
 fn a_chip_remove_name_takes_fixed_bound_role_and_default_text() -> TestResult {
     let mut ui = runtime()?;
     let bound = ui.signal("Ta bort trumma".to_owned());

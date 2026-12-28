@@ -1,6 +1,6 @@
 //! A radio group drawn as joined segments.
 
-use super::RadioGroup;
+use super::{Look, RadioGroup};
 use crate::*;
 
 /// A horizontal group of joined buttons with one selected application value.
@@ -52,7 +52,7 @@ impl<T: Clone + Eq + 'static> SegmentedControl<T> {
     ) -> Result<Self, ChoiceError> {
         let value: Signal<T> = value.into();
         let mut group = RadioGroup::new(value, choices)?;
-        group.segmented = true;
+        group.look = Look::Segments;
         Ok(Self(group))
     }
     /// Creates joined segments over reactive choices, with the validation,
@@ -64,7 +64,7 @@ impl<T: Clone + Eq + 'static> SegmentedControl<T> {
         let value: Signal<T> = value.into();
         let choices: ReadSignal<Vec<Choice<T>>> = choices.into();
         let mut group = RadioGroup::bound(value, choices);
-        group.segmented = true;
+        group.look = Look::Segments;
         Self(group)
     }
     /// Disables input/focus for the group while still displaying external selection.
@@ -116,7 +116,7 @@ impl SegmentedControl<ChoiceId> {
     /// [`Self::on_change`]: local commit or remote submission.
     pub fn for_parameter(parameter: Parameter<ChoiceId>) -> Self {
         let mut group = RadioGroup::for_parameter(parameter);
-        group.segmented = true;
+        group.look = Look::Segments;
         Self(group)
     }
 }

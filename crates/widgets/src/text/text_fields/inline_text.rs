@@ -9,6 +9,8 @@ use super::{
         EntryError, InputRejection, Normalizer, RejectionReport, SaveReport, normalize_text,
     },
 };
+use crate::shared::caption::offered_width;
+use crate::shared::chrome::control_shape;
 use crate::shared::chrome::field_frame;
 use crate::shared::{
     chrome::focus_ring,
@@ -911,7 +913,7 @@ impl Component for InlineText {
         let text = cx.text(&self.text, None, style)?.size();
         let placeholder = cx.text(self.placeholder.text(), None, style)?.size();
         Ok(Size::new(
-            crate::shared::caption::offered_width(
+            offered_width(
                 control.width(
                     text.width()
                         .max(placeholder.width())
@@ -1118,11 +1120,7 @@ impl Component for InlineText {
             return Ok(());
         }
         if self.hovered && self.enabled {
-            p.fill_shape(
-                rect,
-                crate::shared::chrome::rounded(p.metric(MetricRole::CornerRadius))?,
-                p.color(ColorRole::SurfaceHover),
-            )?;
+            p.fill_shape(rect, control_shape(p)?, p.color(ColorRole::SurfaceHover))?;
         }
         let (_, placeholder) = self.rest_text();
         if let (Some(text), Some(area)) = (self.prepared.borrow().as_ref(), self.area.get()) {
@@ -1137,7 +1135,7 @@ impl Component for InlineText {
         if self.rejected.is_some() {
             p.stroke_shape(
                 rect,
-                crate::shared::chrome::rounded(p.metric(MetricRole::CornerRadius))?,
+                control_shape(p)?,
                 Length::new(p.metric(MetricRole::FocusWidth))?,
                 p.color(ColorRole::Error),
             )?;

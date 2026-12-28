@@ -1,5 +1,6 @@
 //! Opinionated layout primitives, implemented through public component callbacks.
 
+use crate::shared::adopt::{adopt, adopt_source};
 use crate::{
     ArrangeContext, Color, Component, Constraints, DrawError, Element, LayoutError, Length,
     MeasureContext, MetricRole, Painter, Rect, RuntimeError, Shape, Size, Spacing, UpdateContext,
@@ -487,55 +488,29 @@ impl Container {
 }
 impl Component for Container {
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
-        let layout = self.padding_x != next.padding_x
-            || self.padding_y != next.padding_y
-            || self.preferred != next.preferred
-            || self.limits != next.limits;
-        let rebound = !crate::shared::support::same_optional(
-            &self.background_binding,
-            &next.background_binding,
-        );
-        let opacity_rebound =
-            !crate::shared::support::same_optional(&self.opacity_binding, &next.opacity_binding);
-        let paint = self.background != next.background
-            || self.paint_role != next.paint_role
-            || self.background_role != next.background_role
-            || rebound
-            || self.border_role != next.border_role
-            || self.clip_shape != next.clip_shape
-            || self.opacity != next.opacity
-            || opacity_rebound
-            || self.shadow != next.shadow
-            || self.cursor != next.cursor;
-        self.paint_role = next.paint_role;
-        self.background = next.background;
-        self.background_role = next.background_role;
+        let layout = adopt(&mut self.padding_x, next.padding_x)
+            | adopt(&mut self.padding_y, next.padding_y)
+            | adopt(&mut self.preferred, next.preferred)
+            | adopt(&mut self.limits, next.limits);
+        let rebound = adopt_source(&mut self.background_binding, next.background_binding);
         if rebound {
-            self.background_binding = next.background_binding;
             self.bound_role = None;
         }
-        self.border_role = next.border_role;
-        self.clip_shape = next.clip_shape;
-        self.opacity = next.opacity;
-        if opacity_rebound {
-            self.opacity_binding = next.opacity_binding;
-            self.bound_opacity = next.opacity;
-        } else if self.opacity_binding.is_none() {
+        let opacity_rebound = adopt_source(&mut self.opacity_binding, next.opacity_binding);
+        if opacity_rebound || self.opacity_binding.is_none() {
             self.bound_opacity = next.opacity;
         }
-        self.shadow = next.shadow;
-        self.padding_x = next.padding_x;
-        self.padding_y = next.padding_y;
-        self.preferred = next.preferred;
-        self.limits = next.limits;
-        self.cursor = next.cursor;
-        if layout {
-            Some(crate::Invalidation::Layout)
-        } else if paint {
-            Some(crate::Invalidation::Paint)
-        } else {
-            None
-        }
+        let paint = rebound
+            | opacity_rebound
+            | adopt(&mut self.background, next.background)
+            | adopt(&mut self.paint_role, next.paint_role)
+            | adopt(&mut self.background_role, next.background_role)
+            | adopt(&mut self.border_role, next.border_role)
+            | adopt(&mut self.clip_shape, next.clip_shape)
+            | adopt(&mut self.opacity, next.opacity)
+            | adopt(&mut self.shadow, next.shadow)
+            | adopt(&mut self.cursor, next.cursor);
+        crate::shared::support::invalidation(layout, paint)
     }
     fn size_limits(&self) -> crate::SizeLimits {
         self.limits

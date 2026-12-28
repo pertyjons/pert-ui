@@ -1,5 +1,6 @@
 //! A searchable picker over application-supplied items, shared by the
 //! command palette and other pickers such as history or search results.
+use crate::shared::chrome::control_shape;
 use crate::shared::support::rect;
 use crate::*;
 use std::{
@@ -1341,14 +1342,6 @@ impl Component for QuickPick {
         }
         Ok(())
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
-    }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
         d.properties
@@ -1441,7 +1434,7 @@ impl Component for PickPanel {
             p.fill_rect(Rect::from_size(size), p.color(ColorRole::Scrim));
         }
         if let Some(frame) = self.frame.get() {
-            let shape = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
+            let shape = control_shape(p)?;
             let shadow = if modal {
                 crate::shared::surface::DIALOG_SHADOW
             } else {
@@ -1472,14 +1465,6 @@ impl Component for PickPanel {
             self.shared.controller.close()?;
         }
         Ok(InputOutcome::Handled)
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn focus_within_changed(
         &mut self,

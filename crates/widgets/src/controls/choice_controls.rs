@@ -4,19 +4,20 @@ mod boolean;
 mod inline;
 mod segmented;
 
+use crate::shared::caption::offered_width;
 use crate::*;
 use crate::{
-    ActivationState,
-    controls::choice::validate,
+    controls::choice::{Options, validate},
     shared::{
-        chrome::{focus_ring, rounded},
-        control_binding::{ValueBinding, same_binding},
-        keys::{activation_key, key_result},
-        support::centered,
+        access::Mode,
+        bound::Bound,
+        chrome::{LineAlign, control_shape, focus_ring, mark_role, paint_line, rounded, text_role},
+        control_binding::ValueBinding,
+        keys::{activation_key, wrapping_step},
+        support::{invalidation, leaf},
         surface::{HelpTimer, arrange_help, shared_help_child},
     },
 };
-pub(crate) use boolean::BooleanHandler;
 pub use boolean::{Checkbox, Toggle};
 pub use inline::InlineChoice;
 pub use segmented::SegmentedControl;
@@ -24,6 +25,25 @@ use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
+
+/// How a group presents its choices.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Look {
+    /// One row each, with a radio mark.
+    Rows,
+    /// Joined segments of equal width.
+    Segments,
+    /// Compact segments as wide as their content, with help.
+    InlineSegments,
+}
+impl Look {
+    fn is_segmented(self) -> bool {
+        self != Self::Rows
+    }
+    fn is_inline(self) -> bool {
+        self == Self::InlineSegments
+    }
+}
 
 /// A vertical, single-selection group using stable application values.
 ///
@@ -67,8 +87,7 @@ use std::{
 /// ```
 #[must_use]
 pub struct RadioGroup<T> {
-    segmented: bool,
-    inline: bool,
+    look: Look,
     segments: RefCell<Vec<(f32, f32)>>,
     segment_height: Cell<f32>,
     help: HelpTimer,
@@ -84,16 +103,9 @@ pub struct RadioGroup<T> {
     help_anchor: Option<T>,
     hovered: Option<T>,
     on_change: Option<SelectionHandler<T>>,
-    choices: Vec<Choice<T>>,
-    source: Option<ReadSignal<Vec<Choice<T>>>>,
-    value: Rc<dyn ValueBinding<T>>,
-    /// The description's own restriction on editing.
-    editability: Permission,
-    editable: bool,
-    /// Shown and focusable, never edited: the bound parameter is read-only
-    /// or `editability` denies.
-    read_only: bool,
-    revision: Revision,
+    choices: Options<T>,
+    /// Its press is on one of the choices.
+    value: Bound<T, T>,
     /// The name and selection last read from a binding whose options
     /// validated: a rebind keeps them, as the last valid presentation, until
     /// the new binding's options validate.
@@ -103,16 +115,8 @@ pub struct RadioGroup<T> {
     /// options, so the active option follows its selection then.
     rebound: bool,
     active: Option<T>,
-    pressed: Option<T>,
-    enabled: bool,
-    enablement: Permission,
-    input: ActivationState,
-    /// A press that reconciliation ended, whose pointer the next update
-    /// releases.
-    cancel_pending: bool,
     row_height: Cell<f32>,
     texts: RefCell<Vec<TextLayout>>,
-    /// Whether the last arrangement shortened a label.
     /// What the shortened labels show.
     shortened: RefCell<Vec<String>>,
 }
@@ -130,12 +134,11 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
         let value: Signal<T> = value.into();
         let choices: Vec<_> = choices.into_iter().collect();
         validate(&choices)?;
-        Ok(Self::with_binding(Rc::new(value), choices))
+        Ok(Self::with_binding(Rc::new(value), choices.into()))
     }
-    fn with_binding(value: Rc<dyn ValueBinding<T>>, choices: Vec<Choice<T>>) -> Self {
+    fn with_binding(value: Rc<dyn ValueBinding<T>>, choices: Options<T>) -> Self {
         Self {
-            segmented: false,
-            inline: false,
+            look: Look::Rows,
             segments: RefCell::new(Vec::new()),
             segment_height: Cell::new(0.0),
             help: HelpTimer::default(),
@@ -146,21 +149,11 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             hovered: None,
             on_change: None,
             choices,
-            source: None,
-            value,
-            editability: Permission::allowed(),
-            editable: true,
-            read_only: false,
-            revision: Revision::INITIAL,
+            value: Bound::new(value),
             name: None,
             selected: None,
             rebound: false,
             active: None,
-            pressed: None,
-            enabled: true,
-            enablement: Permission::allowed(),
-            input: ActivationState::default(),
-            cancel_pending: false,
             row_height: Cell::new(0.0),
             texts: RefCell::new(Vec::new()),
             shortened: RefCell::default(),
@@ -190,9 +183,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
     ) -> Self {
         let value: Signal<T> = value.into();
         let choices: ReadSignal<Vec<Choice<T>>> = choices.into();
-        let mut group = Self::with_binding(Rc::new(value), Vec::new());
-        group.source = Some(choices);
-        group
+        Self::with_binding(Rc::new(value), Options::follow(choices))
     }
     /// Disables editing and automatic focus for the entire group.
     pub fn disabled(self) -> Self {
@@ -205,10 +196,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
     /// same-key redescription replaces the permission and fixed denial cancels
     /// immediately. Bindings must belong to the mounted runtime.
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-        self.enablement = self.enablement.and(permission);
-        if let Some(enabled) = self.enablement.fixed() {
-            self.enabled = enabled;
-        }
+        self.value.access.enable(permission);
         self
     }
     /// Shows the value without letting the user change it. Equivalent to
@@ -233,11 +221,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
     /// unavailable. A binding from another runtime fails the update with
     /// [`RuntimeError::ForeignRuntime`].
     pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
-        self.editability = self.editability.and(permission);
-        if self.editability.fixed() == Some(false) {
-            self.editable = false;
-            self.read_only = true;
-        }
+        self.value.access.permit_editing(permission);
         self
     }
     /// Calls a UI-thread handler after a local write or remote submission,
@@ -253,7 +237,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
         self
     }
     fn select_value(&mut self, cx: &mut EventContext, value: T) -> Result<(), RuntimeError> {
-        if self.value.choose(cx, value.clone(), self.revision)?
+        if self.value.choose(cx, value.clone())?
             && let Some(handler) = &mut self.on_change
         {
             handler(cx, &value)?;
@@ -266,6 +250,21 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
         }
         Ok(())
     }
+    /// The mode of the group. Without a choice to make, it is unavailable.
+    fn mode(&self) -> Mode {
+        if self.choices.any_enabled() {
+            self.value.mode()
+        } else {
+            Mode::Unavailable
+        }
+    }
+    fn choice_mode(&self, choice: &Choice<T>) -> Mode {
+        if choice.enabled {
+            self.value.mode()
+        } else {
+            Mode::Unavailable
+        }
+    }
     fn enabled_value(&self, value: &T) -> bool {
         self.choices.iter().any(|c| &c.value == value && c.enabled)
     }
@@ -274,7 +273,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
     fn segment_padding(&self, metrics: &impl crate::MetricSource) -> f32 {
         crate::ControlBox::new(
             metrics,
-            if self.inline {
+            if self.look.is_inline() {
                 crate::ControlBoxKind::Inline
             } else {
                 crate::ControlBoxKind::Framed
@@ -296,9 +295,9 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
         let pad = self.segment_padding(cx);
         let mut widths = Vec::with_capacity(self.choices.len());
         let mut widest: f32 = 0.0;
-        for c in &self.choices {
+        for c in self.choices.iter() {
             let t = cx.rich_text(c.content(), None, TextStyle::Body)?;
-            let width = if self.inline && c.content().plain_text().trim().is_empty() {
+            let width = if self.look.is_inline() && c.content().plain_text().trim().is_empty() {
                 band
             } else {
                 t.size().width() + 2.0 * pad
@@ -306,7 +305,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             widest = widest.max(width);
             widths.push(width);
         }
-        if !self.inline {
+        if !self.look.is_inline() {
             widths.iter_mut().for_each(|w| *w = widest);
         }
         Ok(widths)
@@ -323,7 +322,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
     /// `None` before the first arrangement.
     fn choice_rect(&self, index: usize) -> Option<Rect> {
         let segments = self.segments.borrow();
-        if self.segmented {
+        if self.look.is_segmented() {
             let (start, width) = *segments.get(index)?;
             Rect::new(start, 0.0, width, self.segment_height.get()).ok()
         } else {
@@ -339,7 +338,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             return None;
         }
         let local = cx.to_local(e.position())?;
-        let index = if self.segmented {
+        let index = if self.look.is_segmented() {
             self.segments
                 .borrow()
                 .iter()
@@ -376,7 +375,7 @@ impl RadioGroup<ChoiceId> {
     /// }
     /// ```
     pub fn for_parameter(parameter: Parameter<ChoiceId>) -> Self {
-        Self::with_binding(Rc::new(parameter), Vec::new())
+        Self::with_binding(Rc::new(parameter), Vec::new().into())
     }
 }
 impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
@@ -389,14 +388,10 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let Self {
-            segmented,
-            inline,
+            look,
             on_change,
             choices,
-            source,
             value,
-            enabled: _,
-            enablement,
             segments: _,
             segment_height: _,
             help: _,
@@ -405,77 +400,34 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             help_moved: _,
             help_anchor: _,
             hovered: _,
-            editability,
-            editable: _,
-            read_only: _,
-            revision: _,
             name: _,
             selected: _,
             rebound: _,
             active: _,
-            pressed: _,
-            input: _,
-            cancel_pending: _,
             row_height: _,
             texts: _,
             shortened: _,
         } = next;
         // The wrapper type fixes the presentation; it never changes here.
-        debug_assert!(segmented == self.segmented && inline == self.inline);
+        debug_assert_eq!(look, self.look);
         self.on_change = on_change;
-        let mut invalidation = None;
-        let mut cancel = false;
-        if !same_binding(&self.value, &value) {
-            // Pending input belongs to the old target; its option list and
-            // name come from the new binding at the next update. Until that
-            // list validates, the old name and selection stay shown.
-            self.value = value;
-            self.revision = Revision::INITIAL;
-            self.rebound = true;
-            cancel = true;
-            invalidation = Some(Invalidation::Layout);
+        // Another binding supplies its option list and name at the next
+        // update. Until that list validates, the old name and selection stay
+        // shown.
+        let change = self.value.reconcile(value);
+        self.rebound |= change.rebound;
+        let supplied = self.value.binding.supplies_options();
+        let layout = self.choices.reconcile(choices, supplied) || change.rebound;
+        if layout {
+            self.value.press.end();
         }
-        if !crate::shared::support::same_optional(&self.source, &source) {
-            self.source = source;
-            cancel = true;
-            invalidation = Some(Invalidation::Layout);
-        }
-        // Fixed choices apply unless a binding or a dynamic source supplies them.
-        if self.source.is_none() && !self.value.supplies_options() && self.choices != choices {
-            self.choices = choices;
-            cancel = true;
-            invalidation = Some(Invalidation::Layout);
-        }
-        if !self.enablement.same_as(&enablement) {
-            if let Some(enabled) = enablement.fixed() {
-                self.enabled = enabled;
-                cancel |= !enabled;
-            }
-            self.enablement = enablement;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        if !self.editability.same_as(&editability) {
-            if editability.fixed() == Some(false) {
-                // The binding's reading follows at update; a fixed denial
-                // ends armed input now, and that update releases its pointer.
-                self.read_only |= self.editable;
-                self.editable = false;
-                cancel = true;
-            }
-            self.editability = editability;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        if cancel {
-            // The update this schedules releases a held pointer.
-            self.cancel_pending |= self.input.pressed() || self.pressed.is_some();
-            self.input.reset();
-            self.pressed = None;
+        if layout || !self.value.mode().is_editable() {
             self.hovered = None;
         }
-        invalidation
+        invalidation(layout, change.access)
     }
     fn take_children(&mut self) -> Vec<Element> {
-        if self.inline {
+        if self.look.is_inline() {
             vec![shared_help_child(self.help_text.clone())]
         } else {
             Vec::new()
@@ -518,51 +470,21 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         }
     }
     fn focusable(&self) -> bool {
-        self.enabled && (self.editable || self.read_only) && self.choices.iter().any(|c| c.enabled)
+        self.mode().is_available()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let enabled = self.enablement.read_paint(cx)?;
-        let editable = self.editability.read_paint(cx)?;
-        let reading = self.value.read(cx)?.restricted(editable);
-        let mut choices = reading.options;
-        if let Some(source) = &self.source {
-            // Only signal-bound descriptions have an independent choice source.
-            choices = Some(cx.read(source)?);
+        let mut reading = self.value.read(cx)?;
+        let same_choices = !self.choices.read(cx, reading.options.take())?;
+        if !same_choices {
+            cx.request_layout();
         }
-        if let Some(choices) = choices {
-            validate(&choices)?;
-            if self.choices != choices {
-                self.choices = choices;
-                self.hovered = None;
-                cx.cancel_input();
-                self.input.reset();
-                self.pressed = None;
-                cx.request_layout();
-            }
-        }
-        // A changed revision cancels pending activation instead of retargeting it.
-        if reading.revision != self.revision {
-            self.revision = reading.revision;
-            if self.pressed.take().is_some() || self.input.pressed() {
-                self.input.reset();
-                cx.cancel_input();
-            }
-        }
-        self.enabled = enabled;
-        self.editable = reading.editable;
-        self.read_only = reading.read_only;
-        if std::mem::take(&mut self.cancel_pending) {
-            // Whatever is armed now loses the pointer with the ended press.
-            cx.cancel_input();
-            self.input.reset();
-            self.pressed = None;
-        }
-        if !self.enabled || !self.editable {
-            if self.input.pressed() || self.pressed.is_some() {
-                cx.cancel_input();
-            }
-            self.input.reset();
-            self.pressed = None;
+        let same_revision = self.value.accept(cx, &reading)?;
+        // A press is canceled rather than given another choice or revision.
+        let editable = self.value.mode().is_editable();
+        self.value
+            .press
+            .settle(cx, editable && same_revision && same_choices);
+        if !editable || !same_choices {
             self.hovered = None;
         }
         self.name = reading.name;
@@ -578,8 +500,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                 .find(|c| c.enabled)
                 .map(|c| c.value.clone());
         }
-        self.input.set_focused(cx.focused());
-        if self.inline {
+        if self.look.is_inline() {
             let subject = self.help_subject();
             // Segments are compared by value: two may share a label.
             let other_part = self.hovered.is_some() && self.hovered != self.help_part;
@@ -616,20 +537,20 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         let mut width: f32 = 0.0;
         let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
         let mut height = control.minimum_height();
-        for c in &self.choices {
+        for c in self.choices.iter() {
             let t = cx.rich_text(c.content(), None, TextStyle::Body)?;
             width = width.max(t.size().width());
             height = height.max(control.height(t.size().height()));
         }
-        if self.segmented {
+        if self.look.is_segmented() {
             let widths = self.segment_widths(cx)?;
             return Ok(Size::new(
-                crate::shared::caption::offered_width(widths.iter().sum::<f32>(), available),
+                offered_width(widths.iter().sum::<f32>(), available),
                 height,
             )?);
         }
         Ok(Size::new(
-            crate::shared::caption::offered_width(
+            offered_width(
                 width
                     + cx.metric(MetricRole::IconSize)
                     + cx.metric(MetricRole::IconGap)
@@ -640,8 +561,8 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() && !self.inline {
-            return Err(LayoutError::InvalidChild.into());
+        if !self.look.is_inline() {
+            leaf(cx)?;
         }
         let mut text: Vec<_> = self
             .choices
@@ -656,7 +577,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             .set(text.iter().fold(control.minimum_height(), |h, t| {
                 h.max(control.height(t.size().height()))
             }));
-        let widths = if self.inline {
+        let widths = if self.look.is_inline() {
             let mut widths = self.segment_widths(cx.measurement())?;
             share_width(&mut widths, size.width());
             widths
@@ -665,7 +586,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         };
         // What painting leaves each label.
         let m = cx.measurement();
-        let around = if self.segmented {
+        let around = if self.look.is_segmented() {
             2.0 * self.segment_margin(m)
         } else {
             2.0 * m.metric(MetricRole::ControlPaddingX)
@@ -673,8 +594,12 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                 + m.metric(MetricRole::IconGap)
         };
         let mut shortened = Vec::new();
-        for ((text, choice), width) in text.iter_mut().zip(&self.choices).zip(&widths) {
-            let room = if self.segmented { *width } else { size.width() };
+        for ((text, choice), width) in text.iter_mut().zip(self.choices.iter()).zip(&widths) {
+            let room = if self.look.is_segmented() {
+                *width
+            } else {
+                size.width()
+            };
             let (fitted, shown) = crate::shared::caption::fit_line(
                 m,
                 choice.content(),
@@ -716,42 +641,19 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.enabled || !self.editable {
-            return Ok(InputOutcome::Ignored);
+        let usable = self.mode().is_editable();
+        let over = self.hit(cx, e).filter(|_| e.kind() != PointerKind::Leave);
+        if usable && self.look.is_segmented() && self.hovered != over {
+            self.hovered.clone_from(&over);
+            // A refresh after layout is not the pointer moving.
+            self.help_moved |= e.kind() == PointerKind::Move && !e.is_refresh();
+            cx.invalidate(Invalidation::Paint);
         }
-        if matches!(e.kind(), PointerKind::Press(b) | PointerKind::Release(b) if b != PointerButton::Primary)
-        {
-            return Ok(InputOutcome::Ignored);
+        let (chosen, outcome) = self.value.press.pointer_on(cx, e, usable, over)?;
+        if let Some(value) = chosen {
+            self.select_value(cx, value)?;
         }
-        if self.segmented {
-            let hovered = if e.kind() == PointerKind::Leave {
-                None
-            } else {
-                self.hit(cx, e)
-            };
-            if self.hovered != hovered {
-                self.hovered = hovered;
-                // A refresh after layout is not the pointer moving.
-                self.help_moved |= e.kind() == PointerKind::Move && !e.is_refresh();
-                cx.invalidate(Invalidation::Paint);
-            }
-        }
-        let activate = self.input.pointer(cx, e)?;
-        match e.kind() {
-            PointerKind::Press(PointerButton::Primary) => self.pressed = self.hit(cx, e),
-            PointerKind::Release(PointerButton::Primary) => {
-                if let Some(value) = self
-                    .pressed
-                    .take()
-                    .filter(|v| activate && self.hit(cx, e).as_ref() == Some(v))
-                {
-                    self.select_value(cx, value)?;
-                }
-            }
-            PointerKind::Scroll(_) | PointerKind::Pinch(_) => return Ok(InputOutcome::Ignored),
-            _ => {}
-        }
-        Ok(InputOutcome::Handled)
+        Ok(outcome)
     }
     fn keyboard_event(
         &mut self,
@@ -760,24 +662,15 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(e);
-        if !self.focusable() || !self.editable {
+        if !self.mode().is_editable() {
             return Ok(InputOutcome::Ignored);
         }
         if activation_key(control) {
-            let result = key_result(
-                control,
-                self.input.pressed() || self.pressed.is_some(),
-                cx.modifiers(),
-            );
-            if self.input.keyboard(cx, e, control)
-                && let Some(value) = self.active.clone()
-            {
+            let (activated, outcome) = self.value.press.keyboard(cx, e, keys, true);
+            if activated && let Some(value) = self.active.clone() {
                 self.select_value(cx, value)?;
             }
-            if control == KeyCode::Escape {
-                self.pressed = None;
-            }
-            return Ok(result);
+            return Ok(outcome);
         }
         // Modified navigation keys are left to command bindings.
         if !matches!(
@@ -813,23 +706,20 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             let next = match control {
                 KeyCode::Home => 0,
                 KeyCode::End => enabled.len() - 1,
-                KeyCode::ArrowUp | KeyCode::ArrowLeft => {
-                    (index + enabled.len() - 1) % enabled.len()
-                }
-                _ => (index + 1) % enabled.len(),
+                KeyCode::ArrowUp | KeyCode::ArrowLeft => wrapping_step(index, enabled.len(), false),
+                _ => wrapping_step(index, enabled.len(), true),
             };
             self.select_value(cx, enabled[next].clone())?;
         }
         Ok(InputOutcome::Handled)
     }
     fn input_reset(&mut self) {
-        self.input.reset();
-        self.pressed = None;
+        self.value.press.reset();
         self.hovered = None;
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
-        if self.segmented {
+        if self.look.is_segmented() {
             return self.paint_segments(p);
         }
         let h = self.row_height.get();
@@ -842,23 +732,10 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             .enumerate()
         {
             let top = i as f32 * h;
-            let enabled = self.enabled && self.editable && c.enabled;
-            // A read-only group keeps the text's contrast without the accent
-            // that invites a click; an unavailable one is muted.
-            let read_only = self.enabled && self.read_only && c.enabled;
+            let mode = self.choice_mode(c);
             let checked = self.selected.as_ref() == Some(&c.value);
             let rect = Rect::new(x, top + (h - side) / 2.0, side, side)?;
-            let color = p.color(if read_only && checked {
-                ColorRole::OnSurface
-            } else if read_only {
-                ColorRole::Outline
-            } else if !enabled {
-                ColorRole::Muted
-            } else if checked {
-                ColorRole::Primary
-            } else {
-                ColorRole::Outline
-            });
+            let color = p.color(mark_role(mode, checked));
             let stroke = (p.metric(MetricRole::BorderWidth) * 2.0).min(side / 2.0);
             p.stroke_shape(rect, rounded(side / 2.0)?, Length::new(stroke)?, color)?;
             if checked {
@@ -872,20 +749,8 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             let text_x = x + side + p.metric(MetricRole::IconGap);
             let right = (size.width() - x).max(text_x);
             let clip = Rect::new(text_x, top, (right - text_x).max(0.0), h)?;
-            if clip.width() > 0.0 {
-                p.with_clip(clip, |p| {
-                    text.paint(
-                        p,
-                        crate::Point::new(text_x, top + centered(h, text.size().height()))?,
-                        p.color(if enabled || read_only {
-                            ColorRole::OnSurface
-                        } else {
-                            ColorRole::Muted
-                        }),
-                    )
-                })?;
-            }
-            if self.input.focused() && self.active.as_ref() == Some(&c.value) {
+            paint_line(p, text, clip, LineAlign::Left, p.color(text_role(mode)))?;
+            if self.value.press.focused() && self.active.as_ref() == Some(&c.value) {
                 focus_ring(p, Rect::new(0.0, top, size.width(), h)?)?;
             }
         }
@@ -893,13 +758,8 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
-        d.validation.interactive = self.focusable() && self.editable;
-        d.properties
-            .insert("enabled".into(), InspectValue::Bool(self.focusable()));
-        d.properties.insert(
-            "read_only".into(),
-            InspectValue::Bool(self.focusable() && self.read_only),
-        );
+        let mode = self.mode();
+        mode.report(&mut d);
         d.properties.insert(
             "options".into(),
             InspectValue::Number(self.choices.len() as f64),
@@ -914,7 +774,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                 .insert("selected".into(), InspectValue::Text(c.label.clone()));
         }
         d.semantics = Some(
-            Semantics::new(if self.segmented {
+            Semantics::new(if self.look.is_segmented() {
                 SemanticRole::SegmentedChoice
             } else {
                 SemanticRole::RadioGroup
@@ -930,19 +790,19 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             .items(self.choices.iter().enumerate().map(|(index, choice)| {
                 let item = SemanticItem::new(choice.label.as_str())
                     .selected(chosen == Some(index))
-                    .disabled(!self.enabled || !self.editable || !choice.enabled)
+                    .disabled(!self.choice_mode(choice).is_editable())
                     .action(SemanticAction::Select);
                 match self.choice_rect(index) {
                     Some(rect) => item.local_bounds(rect),
                     None => item,
                 }
             }))
-            .read_only(self.focusable() && self.read_only)
-            .disabled(!self.focusable())
-            .actions((self.focusable() && self.editable).then_some(SemanticAction::Select))
-            .provides_help(self.inline),
+            .read_only(mode.is_read_only())
+            .disabled(!mode.is_available())
+            .actions(mode.is_editable().then_some(SemanticAction::Select))
+            .provides_help(self.look.is_inline()),
         );
-        if self.inline {
+        if self.look.is_inline() {
             d.properties
                 .insert("help_open".into(), InspectValue::Bool(self.help.shown()));
             d.properties.insert(
@@ -984,10 +844,10 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
         let height = self.segment_height.get();
         let total = segments.last().map_or(0.0, |(x, w)| x + w);
         let group = Rect::new(0.0, 0.0, total, height)?;
-        let shape = rounded(p.metric(MetricRole::CornerRadius))?;
+        let shape = control_shape(p)?;
         // A read-only or disabled group takes the outlined frame of an
         // inactive Select; only the disabled one's text is muted.
-        let inactive = !self.focusable() || !self.editable;
+        let inactive = !self.mode().is_editable();
         for (index, (choice, text)) in self
             .choices
             .iter()
@@ -1000,7 +860,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             let border = p.metric(MetricRole::BorderWidth).min(width).min(height);
             let rect = Rect::new(x, 0.0, width, height)?;
             let selected = self.selected.as_ref() == Some(&choice.value);
-            let enabled = self.enabled && self.editable && choice.enabled;
+            let mode = self.choice_mode(choice);
             // Clip one shared rounded silhouette per segment: exterior corners
             // follow buttons while internal edges remain straight and joined.
             p.with_clip(rect, |p| -> Result<(), DrawError> {
@@ -1009,7 +869,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
                     shape,
                     p.color(if selected {
                         ColorRole::TabSelected
-                    } else if enabled && self.hovered.as_ref() == Some(&choice.value) {
+                    } else if mode.is_editable() && self.hovered.as_ref() == Some(&choice.value) {
                         ColorRole::SurfaceHover
                     } else if inactive {
                         ColorRole::Surface
@@ -1030,31 +890,17 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
                         p.fill_shape(group, shape, p.color(ColorRole::Outline))
                     })?;
                 }
-                let color = p.color(
-                    if enabled || (self.enabled && self.read_only && choice.enabled) {
-                        ColorRole::OnTab
-                    } else {
-                        ColorRole::Muted
-                    },
-                );
-                let y = centered(height, text.size().height());
+                let color = p.color(if mode.is_available() {
+                    ColorRole::OnTab
+                } else {
+                    ColorRole::Muted
+                });
                 // A label that does not fit keeps its start and leaves the
                 // segment's edges clear.
                 let margin = self.segment_margin(p).min(width / 2.0);
                 let inner = Rect::new(x + margin, 0.0, width - 2.0 * margin, height)?;
-                let offset = (width - text.size().width()) / 2.0;
-                if offset >= margin {
-                    text.paint(
-                        p,
-                        crate::Point::new(x + centered(width, text.size().width()), y)?,
-                        color,
-                    )?;
-                } else {
-                    p.with_clip(inner, |p| {
-                        text.paint(p, crate::Point::new(inner.x(), y)?, color)
-                    })?;
-                }
-                if self.input.focused() && self.active.as_ref() == Some(&choice.value) {
+                paint_line(p, text, inner, LineAlign::Center, color)?;
+                if self.value.press.focused() && self.active.as_ref() == Some(&choice.value) {
                     let mut outline = shape;
                     if index > 0 {
                         outline = outline

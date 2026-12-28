@@ -1,5 +1,7 @@
 //! A retained text label.
 
+use crate::shared::adopt::adopt;
+use crate::shared::support::invalidation;
 use crate::shared::surface::{HelpTimer, arrange_help, help_panel};
 use crate::*;
 use std::cell::{Cell, RefCell};
@@ -424,32 +426,21 @@ impl Component for Label {
         Ok(())
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let layout = self.turn != next.turn
-            || self.format != next.format
-            || self.overflow != next.overflow
-            || self.reserve_line != next.reserve_line;
-        let layout = self.caption.reconcile(next.caption) | layout;
-        let paint =
-            self.color != next.color || self.role != next.role || self.shadow != next.shadow;
-        self.shadow = next.shadow;
-        self.format = next.format;
-        self.turn = next.turn;
-        self.reserve_line = next.reserve_line;
-        self.color = next.color;
-        self.role = next.role;
-        if self.overflow != next.overflow {
+        let overflow = adopt(&mut self.overflow, next.overflow);
+        if overflow {
             // The prepared layout and its shown text stay together until the
             // next arrangement replaces both, which a refusal does not.
-            self.overflow = next.overflow;
             self.help = HelpTimer::default();
         }
-        if layout {
-            Some(Invalidation::Layout)
-        } else if paint {
-            Some(Invalidation::Paint)
-        } else {
-            None
-        }
+        let layout = overflow
+            | self.caption.reconcile(next.caption)
+            | adopt(&mut self.turn, next.turn)
+            | adopt(&mut self.format, next.format)
+            | adopt(&mut self.reserve_line, next.reserve_line);
+        let paint = adopt(&mut self.color, next.color)
+            | adopt(&mut self.role, next.role)
+            | adopt(&mut self.shadow, next.shadow);
+        invalidation(layout, paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.caption.update(cx)?;
@@ -601,15 +592,7 @@ impl Component for Label {
             InspectValue::Text(self.caption.text().to_owned()),
         );
         if self.overflow != TextOverflow::Wrap {
-            let shown = self.shown.borrow();
-            details
-                .properties
-                .insert("truncated".into(), InspectValue::Bool(shown.is_some()));
-            if let Some(shown) = shown.as_ref() {
-                details
-                    .properties
-                    .insert("shown".into(), InspectValue::Text(shown.clone()));
-            }
+            crate::shared::caption::report_fit(self.shown.borrow().as_deref(), &mut details);
             details
                 .properties
                 .insert("help_open".into(), InspectValue::Bool(self.help.shown()));

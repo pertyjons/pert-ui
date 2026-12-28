@@ -75,29 +75,25 @@ impl<T> Clone for NumberFormat<T> {
         }
     }
 }
-impl<T> NumberFormat<T> {
-    /// Whether optional formats share their callbacks and presentation metadata.
-    /// Callback behavior is not compared; a newly constructed callback is new.
-    pub(crate) fn same_optional(a: &Option<Self>, b: &Option<Self>) -> bool {
-        match (a, b) {
-            (None, None) => true,
-            (Some(a), Some(b)) => {
-                a.hint == b.hint
-                    && a.edit_unit == b.edit_unit
-                    && a.decimal_separator == b.decimal_separator
-                    && a.unicode_minus == b.unicode_minus
-                    && Rc::ptr_eq(&a.display, &b.display)
-                    && Rc::ptr_eq(&a.edit, &b.edit)
-                    && Rc::ptr_eq(&a.parse, &b.parse)
-                    && match (&a.unit, &b.unit) {
-                        (None, None) => true,
-                        (Some(a), Some(b)) => Rc::ptr_eq(a, b),
-                        _ => false,
-                    }
+/// Two formats are the same when they share their callbacks and presentation
+/// metadata. Callback behavior is not compared; a newly constructed callback is
+/// new.
+impl<T> crate::shared::adopt::SameSource for NumberFormat<T> {
+    fn is_same(&self, other: &Self) -> bool {
+        self.hint == other.hint
+            && self.edit_unit == other.edit_unit
+            && self.decimal_separator == other.decimal_separator
+            && self.unicode_minus == other.unicode_minus
+            && Rc::ptr_eq(&self.display, &other.display)
+            && Rc::ptr_eq(&self.edit, &other.edit)
+            && Rc::ptr_eq(&self.parse, &other.parse)
+            && match (&self.unit, &other.unit) {
+                (Some(mine), Some(theirs)) => Rc::ptr_eq(mine, theirs),
+                (mine, theirs) => mine.is_none() && theirs.is_none(),
             }
-            _ => false,
-        }
     }
+}
+impl<T> NumberFormat<T> {
     /// Creates a custom format with a complete value-slot width example.
     /// `display` supplies the value text without a unit; it also supplies editing
     /// text until `edit_text` overrides it. `parse` interprets text in those display

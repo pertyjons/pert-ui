@@ -1,8 +1,7 @@
 //! Adaptive form layout without replacing or reparenting its controls.
 use crate::{
-    ArrangeContext, Component, ComponentDetails, Constraints, Element, EventContext, InputOutcome,
-    InspectValue, KeyEvent, KeyboardState, MeasureContext, MetricRole, Presence, Rect,
-    RuntimeError, Size, SizeLimits, UpdateContext,
+    ArrangeContext, Component, ComponentDetails, Constraints, Element, InspectValue,
+    MeasureContext, MetricRole, Presence, Rect, RuntimeError, Size, SizeLimits, UpdateContext,
 };
 use std::cell::Cell;
 
@@ -154,14 +153,6 @@ impl Component for Form {
     }
     fn clips_children(&self) -> bool {
         false
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         let shown = Self::shown_fields(cx)?;

@@ -6,8 +6,9 @@ mod inline;
 
 use crate::*;
 use crate::{
-    ActivationState, controls::choice::validate, overlays::option_list::OptionList,
-    shared::control_binding::ValueBinding,
+    controls::choice::{Options, validate},
+    overlays::option_list::OptionList,
+    shared::{bound::Bound, control_binding::ValueBinding},
 };
 use anchor::{SelectAnchor, SelectTarget};
 pub use inline::InlineSelect;
@@ -137,12 +138,12 @@ impl<T: Clone + Eq + 'static> Select<T> {
         let value: Signal<T> = value.into();
         let options: Vec<_> = options.into_iter().collect();
         validate(&options)?;
-        Ok(Self::with_binding(ui, Rc::new(value), options))
+        Ok(Self::with_binding(ui, Rc::new(value), options.into()))
     }
     fn with_binding(
         ui: &impl crate::StateOwner,
         value: Rc<dyn ValueBinding<T>>,
-        options: Vec<Choice<T>>,
+        options: Options<T>,
     ) -> Self {
         let open = ui.signal(false);
         let close = open.clone();
@@ -191,19 +192,10 @@ impl<T: Clone + Eq + 'static> Select<T> {
             }),
         );
         let anchor = SelectAnchor {
-            value,
-            editability: Permission::allowed(),
-            editable: true,
-            read_only: false,
-            revision: Revision::INITIAL,
+            value: Bound::new(value),
             target,
             options,
-            source: None,
             open: open.clone(),
-            enabled: true,
-            availability: Permission::allowed(),
-            input: ActivationState::default(),
-            cancel_pending: false,
             prepared: RefCell::new(None),
             text: RichText::new(),
             shown: RichText::new(),
@@ -311,14 +303,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
     ) -> Self {
         let value: Signal<T> = value.into();
         let options: ReadSignal<Vec<Choice<T>>> = options.into();
-        let mut select = Self::with_binding(ui, Rc::new(value), Vec::new());
-        if let Some(anchor) = &mut select.anchor {
-            anchor.source = Some(options.clone());
-        }
-        if let Some(list) = &mut select.list {
-            list.source = Some(options);
-        }
-        select
+        Self::with_binding(ui, Rc::new(value), Options::follow(options))
     }
     /// Excludes the anchor from automatic focus and user activation. A list
     /// that is open when a redescription disables the dropdown stays open but
@@ -336,18 +321,10 @@ impl<T: Clone + Eq + 'static> Select<T> {
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
         let permission = permission.into();
         if let Some(anchor) = &mut self.anchor {
-            anchor.availability = anchor.availability.clone().and(permission.clone());
-            if let Some(enabled) = anchor.availability.fixed() {
-                anchor.enabled = enabled;
-            }
+            anchor.value.access.enable(permission.clone());
         }
         if let Some(list) = &mut self.list {
-            list.availability = list.availability.clone().and(permission);
-            if let Some(enabled) = list.availability.fixed() {
-                list.enabled = enabled;
-                list.editable &= enabled;
-                list.read_only &= enabled;
-            }
+            list.access.enable(permission);
         }
         self
     }
@@ -377,18 +354,10 @@ impl<T: Clone + Eq + 'static> Select<T> {
     pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
         let permission = permission.into();
         if let Some(anchor) = &mut self.anchor {
-            anchor.editability = anchor.editability.clone().and(permission.clone());
-            if anchor.editability.fixed() == Some(false) {
-                anchor.editable = false;
-                anchor.read_only = true;
-            }
+            anchor.value.access.permit_editing(permission.clone());
         }
         if let Some(list) = &mut self.list {
-            list.editability = list.editability.clone().and(permission);
-            if list.editability.fixed() == Some(false) {
-                list.editable = false;
-                list.read_only = list.enabled;
-            }
+            list.access.permit_editing(permission);
         }
         self
     }
@@ -445,7 +414,7 @@ impl Select<ChoiceId> {
     /// [`EventContext`](crate::EventContext) of a component that builds this
     /// while it describes its children.
     pub fn for_parameter(ui: &impl crate::StateOwner, parameter: Parameter<ChoiceId>) -> Self {
-        let select = Self::with_binding(ui, Rc::new(parameter), Vec::new());
+        let select = Self::with_binding(ui, Rc::new(parameter), Vec::new().into());
         select.target.parameter.set(true);
         select
     }
@@ -504,14 +473,6 @@ impl<T: Clone + Eq + 'static> Component for Select<T> {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         crate::shared::surface::arrange_select(cx, s)
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn inspect(&self) -> ComponentDetails {
         // The anchor is the combo box; this owner only hosts its surface.

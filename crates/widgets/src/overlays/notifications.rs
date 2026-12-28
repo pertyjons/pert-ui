@@ -1,9 +1,11 @@
 //! In-layout feedback and bounded, scheduled nonmodal notifications.
+use crate::shared::adopt::adopt_source;
+use crate::shared::support::invalidation;
 use crate::*;
 use crate::{
     ActivationState, ReceiptStatus,
     shared::{
-        chrome::{focus_ring, rounded},
+        chrome::{control_shape, focus_ring},
         keys::key_result,
         support::rect,
     },
@@ -68,15 +70,8 @@ impl Component for Banner {
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The message label and the actions are reconciled children.
-        let mut invalidation = None;
-        if !crate::shared::support::same_optional(&self.visible, &next.visible) {
-            self.visible = next.visible;
-            invalidation = Some(Invalidation::Layout);
-        }
-        if self.message.reconcile(next.message) {
-            invalidation.get_or_insert(Invalidation::Paint);
-        }
-        invalidation
+        let layout = adopt_source(&mut self.visible, next.visible);
+        invalidation(layout, self.message.reconcile(next.message))
     }
     fn inspect(&self) -> ComponentDetails {
         // A hidden banner has no extent, so the container's padding describes no
@@ -132,14 +127,6 @@ impl Component for Banner {
         } else {
             Ok(())
         }
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
 }
 
@@ -651,14 +638,6 @@ impl Component for ToastHost {
         let v = cx.measurement().viewport();
         let t = cx.measure(1, Constraints::new(Some(v.width()), Some(v.height()))?)?;
         cx.place(1, Rect::from_size(t))
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
 }
 /// The message content a visible toast shows from `source` with its optional
@@ -1358,7 +1337,7 @@ impl Component for ToastStack {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let prepared = self.prepared.borrow();
-        let shape = rounded(p.metric(MetricRole::CornerRadius))?;
+        let shape = control_shape(p)?;
         let shadow_color = p.color(ColorRole::Shadow);
         for t in prepared.iter().take(self.items.len()) {
             p.shadow_shape(

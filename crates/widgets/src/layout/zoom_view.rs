@@ -1,4 +1,5 @@
 //! A pannable, zoomable surface of freely placed components.
+use crate::shared::adopt::SameSource;
 use crate::shared::support::rect;
 use crate::*;
 use std::{cell::Cell, collections::BTreeMap, rc::Rc};
@@ -453,9 +454,8 @@ impl Component for ZoomView {
         let opacity_changed = self.grid_opacity != next.grid_opacity;
         self.grid_opacity = next.grid_opacity;
         let same_controller = match (&self.controller, &next.controller) {
-            (Some(a), Some(b)) => a.view.read_only().same_source(&b.view.read_only()),
-            (None, None) => true,
-            _ => false,
+            (Some(mine), Some(theirs)) => mine.view.is_same(&theirs.view),
+            (mine, theirs) => mine.is_none() && theirs.is_none(),
         };
         if !same_controller {
             // A new controller's transform is adopted at the next update. A

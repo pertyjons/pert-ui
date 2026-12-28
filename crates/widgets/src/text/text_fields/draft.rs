@@ -3,6 +3,7 @@ use super::{
     editor::{Editor, check_text},
     keys::unhandled_text_key,
 };
+use crate::shared::caption::offered_width;
 use crate::*;
 use std::rc::Weak;
 use std::{
@@ -958,10 +959,7 @@ impl<P: Copy + PartialEq + 'static> Component for DraftEditor<P> {
     ) -> Result<Size, RuntimeError> {
         let line = cx.text("Mg", None, self.style)?.size().height();
         let width = cx.metric(MetricRole::ControlWidth);
-        Ok(Size::new(
-            available.width().map_or(width, |w| w.min(width)),
-            line,
-        )?)
+        Ok(Size::new(offered_width(width, available), line)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if !self.owns() {

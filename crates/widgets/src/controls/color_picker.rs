@@ -3,7 +3,12 @@
 use crate::*;
 use crate::{
     controls::color_swatch::paint_checkerboard,
-    shared::{change_slot::ChangeSlot, support::rect},
+    shared::{
+        access::Access,
+        change_slot::ChangeSlot,
+        name::OptionalName,
+        support::{leaf, rect},
+    },
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -162,10 +167,9 @@ struct Model {
     hue_image: Option<RasterImage>,
     alpha: Cell<bool>,
     text_entry: Cell<bool>,
-    /// The application's restriction of edits; unlike the options it follows
-    /// redescription. `enabled` holds the value last read.
-    enablement: RefCell<Permission>,
-    enabled: Cell<bool>,
+    /// The picker's permission with its last read decision, for the parts and
+    /// fields it describes.
+    access: RefCell<Access>,
     /// The string table the parts' names and the fields' messages come from,
     /// as the picker's update last read it.
     strings: RefCell<crate::UiStrings>,
@@ -173,6 +177,9 @@ struct Model {
     changed: ChangeSlot,
 }
 impl Model {
+    fn is_enabled(&self) -> bool {
+        self.access.borrow().mode().is_available()
+    }
     /// The text for `role` in the table the picker last read.
     fn text(&self, role: crate::StringRole) -> String {
         self.strings.borrow().text(role).to_owned()
@@ -353,10 +360,8 @@ enum Part {
 #[must_use]
 pub struct ColorPicker {
     model: Rc<Model>,
-    /// The described name; `None` when unset.
-    name: Option<TextSource>,
-    /// The name as last read, `None` while it is unset or empty.
-    shown_name: Option<String>,
+    /// Without a name, the picker takes one from the string table.
+    name: OptionalName,
     described: bool,
 }
 description_debug!(ColorPicker);
@@ -382,14 +387,12 @@ impl ColorPicker {
                 hue_image: hue_image().ok(),
                 alpha: Cell::new(false),
                 text_entry: Cell::new(true),
-                enablement: RefCell::new(Permission::allowed()),
-                enabled: Cell::new(true),
+                access: RefCell::default(),
                 strings: RefCell::new(strings),
                 changed: Rc::default(),
                 color,
             }),
-            name: None,
-            shown_name: None,
+            name: OptionalName::default(),
             described: false,
         }
     }
@@ -421,17 +424,7 @@ impl ColorPicker {
     /// picker under the same key; a bound or role name keeps following its
     /// source.
     pub fn name(mut self, name: impl Into<TextSource>) -> Self {
-        let name: TextSource = name.into();
-        match name.fixed().map(RichText::plain_text) {
-            Some(text) if text.is_empty() => {
-                self.name = None;
-                self.shown_name = None;
-            }
-            fixed => {
-                self.shown_name = fixed;
-                self.name = Some(name);
-            }
-        }
+        self.name.set(name);
         self
     }
     /// Disables every part and field: no Tab stops and no edits. The picker
@@ -456,11 +449,7 @@ impl ColorPicker {
     /// again replays nothing. A binding from another runtime fails the update
     /// with [`RuntimeError::ForeignRuntime`].
     pub fn enabled(self, permission: impl Into<Permission>) -> Self {
-        let combined = self.model.enablement.borrow().clone().and(permission);
-        if let Some(enabled) = combined.fixed() {
-            self.model.enabled.set(enabled);
-        }
-        *self.model.enablement.borrow_mut() = combined;
+        self.model.access.borrow_mut().enable(permission);
         self
     }
     /// Reports each committed user write that changed the bound color, with
@@ -569,13 +558,14 @@ impl ColorPicker {
         // role name reaches the swatch as its source.
         let name = self
             .name
-            .clone()
+            .source()
+            .cloned()
             .unwrap_or_else(|| crate::StringRole::ColorName.into());
         // The anchor follows the picker's permission, bound or fixed.
         let swatch = ColorSwatch::bound(color.read_only())
             .name(name)
             .on_activate(move |_| opener.set(true))
-            .enabled(self.model.enablement.borrow().clone());
+            .enabled(self.model.access.borrow().enablement().clone());
         let changed = self.model.changed.clone();
         Popover::owned(
             open,
@@ -607,7 +597,7 @@ impl ColorPicker {
 fn entry_row(model: &Rc<Model>) -> Result<Column, RuntimeError> {
     let entry = model.entry.borrow();
     let alpha = model.alpha.get();
-    let enabled = model.enabled.get();
+    let enabled = model.is_enabled();
     let hex_model = model.clone();
     let strings = model.strings.borrow().clone();
     let no_alpha = strings.text(crate::StringRole::ColorNoAlpha).to_owned();
@@ -829,31 +819,20 @@ impl Component for ColorPicker {
         // The retained picker keeps its binding and options; the handler and
         // the permission follow the description.
         self.model.changed.replace_from(&next.model.changed);
-        let next = next.model.enablement.borrow().clone();
-        let mut mine = self.model.enablement.borrow_mut();
-        if mine.same_as(&next) {
-            return None;
-        }
-        if let Some(enabled) = next.fixed() {
-            self.model.enabled.set(enabled);
-        }
-        *mine = next;
-        // The parts and fields are described again with the new permission.
-        self.described = false;
-        Some(Invalidation::Paint)
+        let next = next.model.access.take();
+        let changed = self.model.access.borrow_mut().reconcile(next);
+        // The parts and fields are described again with a new permission.
+        self.described &= !changed;
+        changed.then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let permission = self.model.enablement.borrow().clone();
-        let enabled = permission.read_paint(cx)?;
-        if self.model.enabled.replace(enabled) != enabled {
+        let was_enabled = self.model.is_enabled();
+        self.model.access.borrow_mut().read(cx)?;
+        if self.model.is_enabled() != was_enabled {
             // The text fields take the new state from a new description.
             self.described = false;
         }
-        // A bound or role name is not drawn; reading it only repaints.
-        if let Some(name) = self.name.as_ref().filter(|name| name.is_bound()) {
-            let text = name.read_paint(cx)?.plain_text();
-            self.shown_name = (!text.is_empty()).then_some(text);
-        }
+        self.name.update(cx)?;
         let strings = cx.strings()?;
         if *self.model.strings.borrow() != strings {
             // Labels and messages come from the table: describe again.
@@ -917,12 +896,11 @@ impl Component for ColorPicker {
             InspectValue::Bool(self.model.alpha.get()),
         );
         let mut semantics = Semantics::new(SemanticRole::Group)
-            .name(
-                self.shown_name
-                    .clone()
-                    .unwrap_or_else(|| self.model.text(crate::StringRole::ColorPickerName)),
-            )
-            .disabled(!self.model.enabled.get());
+            .name(self.name.text().map_or_else(
+                || self.model.text(crate::StringRole::ColorPickerName),
+                str::to_owned,
+            ))
+            .disabled(!self.model.is_enabled());
         if let Some(hex) = hex {
             semantics = semantics.value(SemanticValue::Text(hex));
         }
@@ -982,9 +960,7 @@ struct ColorPart {
     color: Color,
     hsva: Hsva,
     gesture: Option<Gesture>,
-    /// The permission this part last read and its value.
-    permission: Permission,
-    allowed: bool,
+    access: Access,
     focused: bool,
     image: Option<RasterImage>,
     /// What the generated image was built for: the hue of the area.
@@ -998,15 +974,14 @@ impl ColorPart {
             color: Color::WHITE,
             hsva: DEFAULT_HSVA,
             gesture: None,
-            permission: model.enablement.borrow().clone(),
-            allowed: model.enabled.get(),
+            access: model.access.borrow().clone(),
             focused: false,
             image: None,
             image_key: None,
         }
     }
     fn enabled(&self) -> bool {
-        self.allowed
+        self.access.mode().is_available()
     }
     /// The state with this part's coordinates taken from a local position.
     fn at(&self, cx: &EventContext, base: Hsva, position: Point) -> Option<Hsva> {
@@ -1121,14 +1096,15 @@ impl Component for ColorPart {
     fn reconcile(&mut self, _next: Self) -> Option<Invalidation> {
         // A part shares the picker's model; it reads a replaced permission
         // again.
-        (!self.permission.same_as(&self.model.enablement.borrow())).then_some(Invalidation::Paint)
+        let access = self.model.access.borrow().clone();
+        self.access.reconcile(access).then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         // Each part follows the permission itself, so a revocation ends its
         // gesture without waiting for the picker.
-        self.permission = self.model.enablement.borrow().clone();
-        self.allowed = self.permission.read_paint(cx)?;
-        if !self.allowed && self.gesture.is_some() {
+        self.access.reconcile(self.model.access.borrow().clone());
+        self.access.read(cx)?;
+        if !self.enabled() && self.gesture.is_some() {
             self.abandon();
             cx.cancel_input();
         }
@@ -1160,10 +1136,7 @@ impl Component for ColorPart {
         Ok(Size::new(width, height)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
-        Ok(())
+        leaf(cx)
     }
     fn pointer_input(
         &mut self,

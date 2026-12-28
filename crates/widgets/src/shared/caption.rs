@@ -93,10 +93,15 @@ impl Caption {
     /// Adopts a new description: its source and its icon slots. Returns
     /// whether the presentation changed.
     pub(crate) fn reconcile(&mut self, next: Self) -> bool {
-        let slots = self.leading != next.leading || self.trailing != next.trailing;
-        self.leading = next.leading;
-        self.trailing = next.trailing;
-        self.set_source(next.source) | slots
+        let icons = self.replace_icons(&next);
+        self.set_source(next.source) | icons
+    }
+    /// Takes over only the icons of another description.
+    pub(crate) fn replace_icons(&mut self, next: &Self) -> bool {
+        let changed = self.leading != next.leading || self.trailing != next.trailing;
+        self.leading.clone_from(&next.leading);
+        self.trailing.clone_from(&next.trailing);
+        changed
     }
     /// Reads a bound source for measured text. Returns whether the content
     /// changed.

@@ -1,6 +1,9 @@
 //! A horizontal strip of inline controls, icon actions, separators and groups
 //! that collapses whole groups into an overflow surface or wraps when space is
 //! short. Built entirely on the public component contract.
+use crate::shared::adopt::SameSource;
+use crate::shared::caption::offered_width;
+use crate::shared::chrome::control_shape;
 use crate::shared::support::rect;
 use crate::*;
 use std::cell::{Cell, RefCell};
@@ -261,7 +264,7 @@ impl Shared {
                     || a.essential != b.essential
                     || a.collapse_first != b.collapse_first
                     || a.min_width != b.min_width
-                    || !crate::shared::support::same_optional(&a.shown, &b.shown)
+                    || !a.shown.is_same(&b.shown)
             })
     }
     fn index(&self, key: &str) -> Option<usize> {
@@ -897,14 +900,6 @@ impl Component for Toolbar {
             None
         }
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
-    }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let _ = cx.read(&self.shared.open_revision())?;
         let present = self.shared.read_shown(cx)?;
@@ -997,7 +992,7 @@ impl Component for Toolbar {
         let band = cx.metric(MetricRole::ControlHeight);
         let gap = cx.metric(MetricRole::ItemGap);
         let full = self.total(&vec![false; self.shared.items.len()], gap, 0.0, false) + 2.0 * pad_x;
-        let width = available.width().map_or(full, |w| w.min(full));
+        let width = offered_width(full, available);
         let lines = match self.policy {
             ToolbarOverflow::Collapse => 1,
             ToolbarOverflow::Wrap => self
@@ -1258,14 +1253,6 @@ impl Component for OverflowColumn {
     fn cursor(&self, _: Point) -> Option<CursorIcon> {
         Some(CursorIcon::Default)
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
-    }
     fn clips_children(&self) -> bool {
         false
     }
@@ -1397,7 +1384,7 @@ impl Component for OverflowColumn {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let bounds = Rect::from_size(p.size());
-        let shape = crate::shared::chrome::rounded(p.metric(MetricRole::CornerRadius))?;
+        let shape = control_shape(p)?;
         p.shadow_shape(
             bounds,
             shape,
@@ -1414,12 +1401,7 @@ impl Component for OverflowColumn {
     fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
         let width = Length::new(p.metric(MetricRole::BorderWidth))?;
         let color = p.color(ColorRole::PanelBorder);
-        p.stroke_shape(
-            Rect::from_size(p.size()),
-            crate::shared::chrome::rounded(p.metric(MetricRole::CornerRadius))?,
-            width,
-            color,
-        )?;
+        p.stroke_shape(Rect::from_size(p.size()), control_shape(p)?, width, color)?;
         *self.painted_background.borrow_mut() = self.pending_background.take();
         self.painted_border
             .set((width.get() > 0.).then_some((width.get(), color)));

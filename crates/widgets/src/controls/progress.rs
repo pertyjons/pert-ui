@@ -5,11 +5,11 @@
 //! presents it. Indeterminate activity is the one built-in presentation driven by
 //! [`UpdateContext::animate`], so it is also that contract's standing test: it
 //! must stop scheduling when hidden, when unmounted and when the task ends.
+use crate::shared::{support::leaf, value_source::ValueSource};
 use crate::{
-    ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, EventContext,
-    InputOutcome, InspectValue, Invalidation, KeyEvent, KeyboardState, LayoutError, Length,
-    MeasureContext, MetricRole, NormalizedValue, Painter, ReadSignal, Rect, RuntimeError,
-    SemanticRole, SemanticValue, Semantics, Shape, Size, UpdateContext,
+    ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, InspectValue,
+    Invalidation, Length, MeasureContext, MetricRole, NormalizedValue, Painter, ReadSignal, Rect,
+    RuntimeError, SemanticRole, SemanticValue, Semantics, Shape, Size, UpdateContext,
 };
 use std::time::Duration;
 
@@ -158,51 +158,6 @@ impl ProgressStatus {
             Self::Succeeded => "succeeded",
             Self::Failed(_) => "failed",
             Self::Cancelled(_) => "cancelled",
-        }
-    }
-}
-
-/// Where a display control's value comes from: a value that applies when the
-/// description is adopted, or a binding read in the control's update.
-///
-/// Shared by [`ProgressBar`], [`Spinner`] and [`crate::Field`], so their
-/// reconciliation compares sources the same way: only two fixed sources with
-/// equal values, or two handles of one binding, are the same.
-pub(crate) enum ValueSource<T> {
-    Fixed(T),
-    Bound(ReadSignal<T>),
-}
-impl<T: Clone + PartialEq + 'static> ValueSource<T> {
-    /// Whether `other` shows the same value without reading anything: equal
-    /// fixed values, or the same binding ([`ReadSignal::same_source`]). A
-    /// change of kind is never the same, even when the shown value is equal.
-    pub(crate) fn same_as(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Fixed(mine), Self::Fixed(theirs)) => mine == theirs,
-            (Self::Bound(mine), Self::Bound(theirs)) => mine.same_source(theirs),
-            _ => false,
-        }
-    }
-    /// The fixed value, or `None` for a binding.
-    pub(crate) const fn fixed(&self) -> Option<&T> {
-        match self {
-            Self::Fixed(value) => Some(value),
-            Self::Bound(_) => None,
-        }
-    }
-    /// The current value; a binding is read with [`UpdateContext::read`].
-    pub(crate) fn read(&self, cx: &mut UpdateContext) -> Result<T, RuntimeError> {
-        match self {
-            Self::Fixed(value) => Ok(value.clone()),
-            Self::Bound(source) => cx.read(source),
-        }
-    }
-    /// The current value; a binding is read with
-    /// [`UpdateContext::read_paint`].
-    pub(crate) fn read_paint(&self, cx: &mut UpdateContext) -> Result<T, RuntimeError> {
-        match self {
-            Self::Fixed(value) => Ok(value.clone()),
-            Self::Bound(source) => cx.read_paint(source),
         }
     }
 }
@@ -386,17 +341,9 @@ fn reached_width(width: f32, reached: Option<NormalizedValue>) -> f32 {
 }
 impl Component for ProgressBar {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        // Sources are compared, not shown values: only an equal fixed status
-        // or the same binding changes nothing. A fixed status shows at once;
-        // a binding, and the phase, are read at update.
-        if next.source.same_as(&self.source) {
-            return None;
-        }
-        if let Some(status) = next.source.fixed() {
-            self.status = *status;
-        }
-        self.source = next.source;
-        Some(Invalidation::Paint)
+        self.source
+            .adopt(next.source, &mut self.status)
+            .then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         // Geometry never depends on the status, so a change only repaints.
@@ -416,18 +363,12 @@ impl Component for ProgressBar {
     ) -> Result<Size, RuntimeError> {
         let preferred = 3.0 * cx.metric(MetricRole::ControlWidth);
         Ok(Size::new(
-            available
-                .width()
-                .map_or(preferred, |width| width.min(preferred)),
+            crate::shared::caption::offered_width(preferred, available),
             cx.metric(MetricRole::ProgressHeight),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
-        if cx.is_empty() {
-            Ok(())
-        } else {
-            Err(LayoutError::InvalidChild.into())
-        }
+        leaf(cx)
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
@@ -458,14 +399,6 @@ impl Component for ProgressBar {
         }
         painter.fill_rect(Rect::new(start, top, width, height)?, painter.color(role));
         Ok(())
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
@@ -621,16 +554,9 @@ impl Spinner {
 }
 impl Component for Spinner {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        // As the bar: a fixed value shows at once, a binding and the step are
-        // read at update.
-        if next.source.same_as(&self.source) {
-            return None;
-        }
-        if let Some(busy) = next.source.fixed() {
-            self.busy = *busy;
-        }
-        self.source = next.source;
-        Some(Invalidation::Paint)
+        self.source
+            .adopt(next.source, &mut self.busy)
+            .then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.busy = self.source.read_paint(cx)?;
@@ -650,11 +576,7 @@ impl Component for Spinner {
         Ok(Size::new(extent, extent)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
-        if cx.is_empty() {
-            Ok(())
-        } else {
-            Err(LayoutError::InvalidChild.into())
-        }
+        leaf(cx)
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
@@ -662,14 +584,6 @@ impl Component for Spinner {
             return Ok(());
         }
         paint_dots(painter, Rect::from_size(size), self.step, self.still)
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn inspect(&self) -> ComponentDetails {
         let state = if self.busy { "busy" } else { "idle" };

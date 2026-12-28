@@ -494,14 +494,6 @@ impl Component for Dialog {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         crate::shared::surface::arrange_surface(cx, s)
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
-    }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
         d.properties
@@ -565,14 +557,6 @@ impl Component for DialogPanel {
         _: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         Ok(InputOutcome::Handled)
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
 }
 

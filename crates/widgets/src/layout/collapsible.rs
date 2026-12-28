@@ -1,5 +1,6 @@
 //! Collapsible sections and accordions: headers that show and hide keyed
 //! content, with the expansion as retained arrangement.
+use crate::shared::adopt::SameSource;
 use crate::*;
 use std::{cell::RefCell, collections::BTreeSet};
 
@@ -380,15 +381,6 @@ impl Headers {
     }
 }
 
-/// Whether two optional bindings are the same signal.
-fn same_binding(a: &Option<Signal<bool>>, b: &Option<Signal<bool>>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(a), Some(b)) => a.read_only().same_source(&b.read_only()),
-        _ => false,
-    }
-}
-
 /// The visible child index holding `key`, if that child is shown.
 /// The space between a header and its open content: none while the content has
 /// nothing to show.
@@ -649,7 +641,7 @@ impl Component for Collapsible {
                 invalidation = Some(Invalidation::Layout);
             }
         }
-        if !same_binding(&self.binding, &next.binding) {
+        if !self.binding.is_same(&next.binding) {
             self.headers.reset_input();
             self.retargeted = true;
             self.binding = next.binding;

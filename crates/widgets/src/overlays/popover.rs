@@ -264,14 +264,6 @@ impl Component for Popover {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         arrange_surface(cx, s)
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
-    }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
         d.properties
@@ -469,14 +461,6 @@ impl Component for Tooltip {
             cx.place(1, rect(0.0, s.height(), help.width(), help.height())?)?;
         }
         Ok(())
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();

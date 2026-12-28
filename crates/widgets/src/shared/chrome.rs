@@ -1,10 +1,78 @@
 //! Frames, focus rings and shadow colors shared by controls.
 
 use crate::Color;
+use crate::shared::{access::Mode, support::centered};
 use crate::*;
 
 pub(crate) fn rounded(radius: f32) -> Result<Shape, DrawError> {
     Ok(Shape::rounded(Length::new(radius)?))
+}
+
+/// The corners every control shares.
+pub(crate) fn control_shape(metrics: &impl MetricSource) -> Result<Shape, DrawError> {
+    rounded(metrics.metric(MetricRole::CornerRadius))
+}
+
+/// The color of a value's text.
+pub(crate) fn text_role(mode: Mode) -> ColorRole {
+    if mode.is_available() {
+        ColorRole::OnSurface
+    } else {
+        ColorRole::Muted
+    }
+}
+
+/// The color of a check box, switch or radio mark. A read-only mark keeps the
+/// text's contrast without the accent that invites a click.
+pub(crate) fn mark_role(mode: Mode, checked: bool) -> ColorRole {
+    match (mode, checked) {
+        (Mode::Editable, true) => ColorRole::Primary,
+        (Mode::ReadOnly, true) => ColorRole::OnSurface,
+        (Mode::Editable | Mode::ReadOnly, false) => ColorRole::Outline,
+        (Mode::Unavailable, _) => ColorRole::Muted,
+    }
+}
+
+/// Where a line of text goes in the area it is clipped to. A line wider than
+/// the area starts at its left edge.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum LineAlign {
+    Left,
+    Center,
+}
+
+/// Paints a line of text clipped to `area` and centered on its height.
+pub(crate) fn paint_line(
+    p: &mut Painter,
+    text: &TextLayout,
+    area: Rect,
+    align: LineAlign,
+    color: Color,
+) -> Result<(), DrawError> {
+    if area.is_empty() {
+        return Ok(());
+    }
+    let x = match align {
+        LineAlign::Left => 0.0,
+        LineAlign::Center => centered(area.width(), text.size().width()),
+    };
+    let y = centered(area.height(), text.size().height());
+    let origin = crate::Point::new(area.x() + x, area.y() + y)?;
+    p.with_clip(area, |p| text.paint(p, origin, color))
+}
+/// The areas of the caption and the chevron in a framed control that opens a
+/// list. The chevron keeps the trailing edge at every width, and the caption
+/// ends before it.
+pub(crate) fn chevron_areas(p: &Painter, chevron: &TextLayout) -> Result<(Rect, Rect), DrawError> {
+    let size = p.size();
+    let inner = crate::ControlBox::new(p, crate::ControlBoxKind::Framed).content_rect(size)?;
+    let (left, right) = (inner.x(), inner.x() + inner.width());
+    let start = (right - chevron.size().width()).max(left);
+    let end = (start - p.metric(MetricRole::IconGap)).max(left);
+    Ok((
+        Rect::new(left, 0.0, end - left, size.height())?,
+        Rect::new(start, 0.0, right - start, size.height())?,
+    ))
 }
 /// Shared editable-field frame: a Surface fill, or SurfaceHover on an enabled
 /// hovered field, with a rounded outline: the border width in Outline at rest,
@@ -31,7 +99,7 @@ pub(crate) fn focus_ring(p: &mut Painter, rect: Rect) -> Result<(), DrawError> {
     if p.metric(MetricRole::FocusWidth) != 0.0 && faults::fails(p.color(ColorRole::FocusRing)) {
         return Err(DrawError::Scene(crate::SceneError::CoverageTooLarge));
     }
-    p.focus_ring(rect, rounded(p.metric(MetricRole::CornerRadius))?)
+    p.focus_ring(rect, control_shape(p)?)
 }
 
 /// The paints one frame of a control used, each absent when not painted.
@@ -71,7 +139,7 @@ pub(crate) fn control_frame(
     role: crate::PaintRole,
     focus_ring: bool,
 ) -> Result<Painted, DrawError> {
-    let shape = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
+    let shape = control_shape(p)?;
     let Some(background) = p.resolve_paint(role, rect) else {
         return Ok(Painted::default());
     };

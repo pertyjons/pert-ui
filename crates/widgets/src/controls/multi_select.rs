@@ -1,14 +1,15 @@
 //! A chooser for several values of one choice set: the chosen values as chips
 //! in a trigger, and a popup list filtered by a search field.
-use crate::*;
-use crate::{
-    ActivationState,
-    shared::{
-        chrome::focus_ring,
-        keys::{activation_key, key_result},
-        support::{centered, rect},
-    },
+use crate::shared::adopt::{adopt, adopt_source};
+use crate::shared::caption::offered_width;
+use crate::shared::{
+    access::Mode,
+    chrome::{LineAlign, chevron_areas, focus_ring, paint_line, text_role},
+    keys::activation_key,
+    press::Press,
+    support::{centered, invalidation, leaf, rect},
 };
+use crate::*;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -274,23 +275,18 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
             self.filter_generation.set(self.filter_generation.get() + 1);
             changed = true;
         }
-        if !desc.enablement.same_as(&next.enablement)
-            || !desc.editability.same_as(&next.editability)
+        if adopt_source(&mut desc.enablement, next.enablement.clone())
+            | adopt_source(&mut desc.editability, next.editability.clone())
         {
-            desc.enablement = next.enablement.clone();
-            desc.editability = next.editability.clone();
             self.permission_changed.set(true);
             changed = true;
         }
-        if !desc.placeholder.same_as(&next.placeholder)
-            || !desc.search_placeholder.same_as(&next.search_placeholder)
-            || desc.commit != next.commit
-        {
-            desc.placeholder = next.placeholder.clone();
-            desc.search_placeholder = next.search_placeholder.clone();
-            desc.commit = next.commit;
-            changed = true;
-        }
+        changed |= adopt_source(&mut desc.placeholder, next.placeholder.clone())
+            | adopt_source(
+                &mut desc.search_placeholder,
+                next.search_placeholder.clone(),
+            )
+            | adopt(&mut desc.commit, next.commit);
         if changed {
             self.generation.set(self.generation.get() + 1);
         }
@@ -595,7 +591,7 @@ impl<T: Clone + Eq + Hash + 'static> ListItems for Items<T> {
                         .borrow()
                         .as_ref()
                         .map(|chain| chain.highlighted.clone()),
-                    pressed: false,
+                    press: Press::default(),
                     pointer_at: None,
                     text: RefCell::new(None),
                     shortened: RefCell::default(),
@@ -637,7 +633,7 @@ struct ChoiceRow<T> {
     checked: bool,
     highlighted: bool,
     highlight_source: Option<ReadSignal<Option<String>>>,
-    pressed: bool,
+    press: Press,
     /// The window position of the last move, press, release or leave this row
     /// received, whether or not it could act on it. A move at the position
     /// this row last saw is the pointer standing still, as layout's refreshed
@@ -660,32 +656,23 @@ impl<T> ChoiceRow<T> {
 }
 impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let layout = self.content != next.content || self.enabled != next.enabled;
-        let highlight_changed =
-            !crate::shared::support::same_optional(&self.highlight_source, &next.highlight_source);
-        self.highlight_source = next.highlight_source;
         self.value = next.value;
         self.label = next.label;
-        self.content = next.content;
-        self.enabled = next.enabled;
+        let layout =
+            adopt(&mut self.content, next.content) | adopt(&mut self.enabled, next.enabled);
         if !self.enabled {
-            self.pressed = false;
+            self.press.end();
         }
-        if layout {
-            Some(Invalidation::Layout)
-        } else {
-            highlight_changed.then_some(Invalidation::Paint)
-        }
+        let paint = adopt_source(&mut self.highlight_source, next.highlight_source);
+        invalidation(layout, paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let version = cx.read_paint(&self.shared.permission_version)?;
         let writing = self.shared.desc.borrow().writing();
         self.allowed = writing.read_paint(cx)?;
-        if (!self.active() || version != self.permission_version) && self.pressed {
-            self.pressed = false;
-            cx.cancel_input();
-        }
+        let same_permissions = version == self.permission_version;
         self.permission_version = version;
+        self.press.settle(cx, self.active() && same_permissions);
         let shown = self.shared.shown();
         self.checked = cx.read_paint(&shown)?.contains(&self.value);
         self.highlighted = match &self.highlight_source {
@@ -702,7 +689,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
         let text = cx.rich_text(&self.content, None, TextStyle::Body)?.size();
         let mark = cx.metric(MetricRole::IconSize) + cx.metric(MetricRole::IconGap);
         Ok(Size::new(
-            crate::shared::caption::offered_width(
+            offered_width(
                 2.0 * cx.metric(MetricRole::ControlPaddingX) + mark + text.width(),
                 available,
             ),
@@ -710,9 +697,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        leaf(cx)?;
         let m = cx.measurement();
         let width = size.width()
             - 2.0 * m.metric(MetricRole::ControlPaddingX)
@@ -755,12 +740,9 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
         ) {
             self.pointer_at = Some(event.position());
         }
-        if let PointerKind::Release(PointerButton::Primary) = kind
-            && self.pressed
-        {
-            self.pressed = false;
-            cx.release_pointer();
-            if self.active() && cx.pointer_inside() {
+        if kind == PointerKind::Release(PointerButton::Primary) && self.press.pressed() {
+            let (released, _) = self.press.pointer(cx, event, true)?;
+            if released && self.active() {
                 self.shared.highlight.set(Some(self.key.clone()))?;
                 self.shared.pointer_owns.set(true);
                 self.shared.click(cx, &self.value)?;
@@ -791,15 +773,14 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
                 if !self.enabled {
                     return Ok(InputOutcome::Ignored);
                 }
-                cx.capture_pointer()?;
-                self.pressed = true;
+                self.press.pointer(cx, event, true)?;
                 Ok(InputOutcome::Handled)
             }
             _ => Ok(InputOutcome::Ignored),
         }
     }
     fn input_reset(&mut self) {
-        self.pressed = false;
+        self.press.reset();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
@@ -1115,10 +1096,10 @@ enum ChipState {
 struct Trigger<T> {
     shared: Rc<Shared<T>>,
     seen: u64,
-    input: ActivationState,
-    focusable: bool,
-    /// The chooser is enabled and its value may not be changed.
-    read_only: bool,
+    press: Press,
+    /// Whether the value may be changed. The popup opens while it is shown
+    /// read-only too.
+    mode: Mode,
     open: bool,
     chips: Option<Vec<ChipSpec<T>>>,
     options: Vec<Choice<T>>,
@@ -1165,17 +1146,14 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
             return None;
         }
         self.seen = self.shared.generation.get();
-        self.input.reset();
+        self.press.end();
         Some(Invalidation::Layout)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.input.hovered() {
-            self.input.set_hovered(false);
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.press.hover_changed(cx, hovered);
     }
     fn focusable(&self) -> bool {
-        self.focusable
+        self.mode.is_available()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let (value, options, enabled, editable, placeholder) = {
@@ -1219,11 +1197,12 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
                 },
             })
             .collect();
-        self.focusable = enabled && options.iter().any(Choice::is_enabled);
-        self.read_only = self.focusable && !editable;
-        if !self.focusable {
-            self.input.reset();
-        }
+        self.mode = if enabled && options.iter().any(Choice::is_enabled) {
+            Mode::Editable.restricted(editable)
+        } else {
+            Mode::Unavailable
+        };
+        self.press.settle(cx, self.mode.is_available());
         self.options = options;
         self.chosen = chosen;
         if self.chips.as_ref() != Some(&specs) {
@@ -1234,7 +1213,6 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
             self.placeholder = placeholder;
             cx.request_layout();
         }
-        self.input.set_focused(cx.focused());
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
@@ -1275,10 +1253,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         } else {
             frame.height(content.height())
         };
-        Ok(Size::new(
-            a.width().map_or(natural, |width| natural.min(width)),
-            height,
-        )?)
+        Ok(Size::new(offered_width(natural, a), height)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         let m = cx.measurement();
@@ -1312,16 +1287,11 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.focusable
-            || matches!(e.kind(), PointerKind::Press(b) | PointerKind::Release(b) if b != PointerButton::Primary)
-            || matches!(e.kind(), PointerKind::Scroll(_) | PointerKind::Pinch(_))
-        {
-            return Ok(InputOutcome::Ignored);
-        }
-        if self.input.pointer(cx, e)? {
+        let (activated, outcome) = self.press.pointer(cx, e, self.mode.is_available())?;
+        if activated {
             self.shared.begin()?;
         }
-        Ok(InputOutcome::Handled)
+        Ok(outcome)
     }
     fn keyboard_event(
         &mut self,
@@ -1330,7 +1300,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(e);
-        if !self.focusable {
+        if !self.mode.is_available() {
             return Ok(InputOutcome::Ignored);
         }
         // Modified arrows are left to command bindings.
@@ -1344,16 +1314,16 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
             return Ok(InputOutcome::Handled);
         }
         if activation_key(control) {
-            let result = key_result(control, self.input.pressed(), cx.modifiers());
-            if self.input.keyboard(cx, e, control) {
+            let (activated, outcome) = self.press.keyboard(cx, e, keys, true);
+            if activated {
                 self.shared.begin()?;
             }
-            return Ok(result);
+            return Ok(outcome);
         }
         Ok(InputOutcome::Ignored)
     }
     fn input_reset(&mut self) {
-        self.input.reset();
+        self.press.reset();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let s = p.size();
@@ -1364,9 +1334,9 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         let mut painted = crate::shared::chrome::control_frame(
             p,
             frame,
-            if !self.focusable || self.read_only {
+            if !self.mode.is_editable() {
                 PaintRole::MultiSelectFrameDisabled
-            } else if self.input.hovered() {
+            } else if self.press.hovered() {
                 PaintRole::MultiSelectFrameHover
             } else {
                 PaintRole::MultiSelectFrame
@@ -1374,53 +1344,23 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
             // The caption is drawn before this control's focus ring.
             false,
         )?;
-        let text = p.color(if !self.focusable {
-            ColorRole::Muted
-        } else if self.read_only {
-            ColorRole::OnSurface
-        } else {
+        let text = p.color(if self.mode.is_editable() {
             ColorRole::OnButton
+        } else {
+            text_role(self.mode)
         });
         painted.foreground = Some(text);
         if let Some((placeholder, chevron)) = self.prepared.borrow().as_ref() {
-            let inner = crate::ControlBox::new(p, crate::ControlBoxKind::Framed).content_rect(s)?;
-            let clip = Rect::new(inner.x(), 0.0, inner.width(), s.height())?;
-            let chevron_w = chevron.size().width();
-            let chevron_x = (clip.x() + clip.width() - chevron_w).max(clip.x());
+            let (caption, trailing) = chevron_areas(p, chevron)?;
             if !self.shows_chips() {
-                // The placeholder starts where a Select's caption does and
-                // clips before the chevron so narrow allocations never overlap;
-                // it uses the frame's paired foreground for full contrast on
-                // the button fill.
-                let text_w = (chevron_x - p.metric(MetricRole::IconGap) - clip.x()).max(0.0);
-                if text_w > 0.0 {
-                    let area = Rect::new(clip.x(), 0.0, text_w, s.height())?;
-                    p.with_clip(area, |p| {
-                        placeholder.paint(
-                            p,
-                            crate::Point::new(
-                                clip.x(),
-                                centered(s.height(), placeholder.size().height()),
-                            )?,
-                            text,
-                        )
-                    })?;
-                }
+                // The placeholder starts where a Select's caption does; it
+                // uses the frame's paired foreground for full contrast on the
+                // button fill.
+                paint_line(p, placeholder, caption, LineAlign::Left, text)?;
             }
-            if clip.width() > 0.0 {
-                p.with_clip(clip, |p| {
-                    chevron.paint(
-                        p,
-                        crate::Point::new(
-                            chevron_x,
-                            centered(s.height(), chevron.size().height()),
-                        )?,
-                        text,
-                    )
-                })?;
-            }
+            paint_line(p, chevron, trailing, LineAlign::Left, text)?;
         }
-        if self.input.focused() {
+        if self.press.focused() {
             focus_ring(p, frame)?;
         }
         // Recorded once every paint operation succeeded, so a failed paint
@@ -1451,25 +1391,20 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
             "placeholder".into(),
             InspectValue::Text(self.placeholder.plain_text()),
         );
-        details
-            .properties
-            .insert("enabled".into(), InspectValue::Bool(self.focusable));
-        details
-            .properties
-            .insert("read_only".into(), InspectValue::Bool(self.read_only));
-        details.validation.interactive = self.focusable;
+        self.mode.report(&mut details);
+        details.validation.interactive = self.mode.is_available();
         details.semantics = Some(
             Semantics::new(SemanticRole::ComboBox)
                 .value(SemanticValue::Text(text))
                 .items(self.options.iter().map(|option| {
                     SemanticItem::new(option.label())
                         .selected(self.chosen.contains(option.value()))
-                        .disabled(!self.focusable || self.read_only || !option.is_enabled())
+                        .disabled(!self.mode.is_editable() || !option.is_enabled())
                         .action(SemanticAction::Toggle)
                 }))
                 .expanded(self.open)
-                .disabled(!self.focusable)
-                .read_only(self.read_only)
+                .disabled(!self.mode.is_available())
+                .read_only(self.mode.is_read_only())
                 .enabled_actions([if self.open {
                     SemanticAction::Collapse
                 } else {
@@ -1953,9 +1888,8 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
         let trigger = Trigger {
             shared: self.shared.clone(),
             seen: 0,
-            input: ActivationState::default(),
-            focusable: false,
-            read_only: false,
+            press: Press::default(),
+            mode: Mode::Unavailable,
             open: false,
             chips: None,
             options: Vec::new(),
@@ -2036,11 +1970,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
         finished
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        if cx.is_empty() {
-            Ok(Size::ZERO)
-        } else {
-            cx.measure(0, a)
-        }
+        crate::shared::surface::measure_anchor(cx, a)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         if cx.is_empty() {
@@ -2050,27 +1980,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
         }
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if cx.len() > 2 {
-            return Err(LayoutError::InvalidChild.into());
-        }
-        if !cx.is_empty() {
-            cx.place(0, Rect::from_size(size))?;
-        }
-        if cx.len() == 2 {
-            let viewport = cx.measurement().viewport();
-            let available = Constraints::new(Some(viewport.width()), Some(viewport.height()))?;
-            let popup = cx.measure(1, available)?;
-            cx.place(
-                1,
-                rect(
-                    0.0,
-                    size.height(),
-                    popup.width().max(size.width()).min(viewport.width()),
-                    popup.height().min(viewport.height()),
-                )?,
-            )?;
-        }
-        Ok(())
+        crate::shared::surface::arrange_surface(cx, size)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();

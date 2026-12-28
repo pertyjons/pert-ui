@@ -10,6 +10,7 @@ use super::{
         EntryError, InputRejection, Normalizer, RejectionReport, SaveReport, normalize_text,
     },
 };
+use crate::shared::adopt::adopt_source;
 use crate::shared::scrollbar;
 use crate::*;
 use std::{
@@ -834,18 +835,13 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// entering it starts from the bound text. Becoming read-only or disabled
     /// cancels a composition and a drag, as those states already refuse edits.
     pub(super) fn adopt(&mut self, next: Self) -> Option<Invalidation> {
-        let rebound = match (&self.value, &next.value) {
-            (Some(old), Some(new)) => !old.read_only().same_source(&new.read_only()),
-            (None, None) => false,
-            _ => true,
-        };
         let next_drafting = next.normalizer.is_some() || next.limited() || next.session.is_some();
+        let rebound = adopt_source(&mut self.value, next.value);
         let mut invalidation: Option<Invalidation> = None;
         let mut widen = |level: Invalidation| {
             invalidation = Some(invalidation.map_or(level, |current| current.max(level)));
         };
         if rebound {
-            self.value = next.value;
             self.initialized = false;
             self.observed.clear();
             self.area_candidate = None;

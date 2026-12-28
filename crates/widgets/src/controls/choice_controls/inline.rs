@@ -1,6 +1,6 @@
 //! A radio group drawn as inline text.
 
-use super::RadioGroup;
+use super::{Look, RadioGroup};
 use crate::*;
 
 /// An inline exclusive selection with square icon segments for tool modes and
@@ -50,8 +50,7 @@ impl<T: Clone + Eq + 'static> InlineChoice<T> {
     ) -> Result<Self, ChoiceError> {
         let value: Signal<T> = value.into();
         let mut group = RadioGroup::new(value, choices)?;
-        group.segmented = true;
-        group.inline = true;
+        group.look = Look::InlineSegments;
         Ok(Self(group))
     }
     /// Creates an inline group over reactive choices, with the validation,
@@ -63,8 +62,7 @@ impl<T: Clone + Eq + 'static> InlineChoice<T> {
         let value: Signal<T> = value.into();
         let choices: ReadSignal<Vec<Choice<T>>> = choices.into();
         let mut group = RadioGroup::bound(value, choices);
-        group.segmented = true;
-        group.inline = true;
+        group.look = Look::InlineSegments;
         Self(group)
     }
     /// Disables input/focus for the group while still displaying external selection.
@@ -107,8 +105,7 @@ impl InlineChoice<ChoiceId> {
     /// help; icon-only presentation needs the signal-bound constructor.
     pub fn for_parameter(parameter: Parameter<ChoiceId>) -> Self {
         let mut group = RadioGroup::for_parameter(parameter);
-        group.segmented = true;
-        group.inline = true;
+        group.look = Look::InlineSegments;
         Self(group)
     }
 }

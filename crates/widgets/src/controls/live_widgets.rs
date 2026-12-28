@@ -5,12 +5,16 @@
 //! quantity with a linear or logarithmic mapping. Neither knows a unit or what
 //! the values mean. Reading the source in `update` is what subscribes a
 //! component, so a hidden, paused or unmounted widget drains nothing.
+use crate::shared::{
+    adopt::{adopt, adopt_source},
+    caption::offered_width,
+    support::{invalidation, leaf},
+};
 use crate::{
-    ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, EventContext,
-    InputOutcome, InspectValue, Invalidation, KeyEvent, KeyboardState, LayoutError, Length,
-    MeasureContext, MetricRole, NormalizedValue, Orientation, Paint, Painter, ParameterSpec,
-    ReadSignal, Rect, RuntimeError, ScaleGradient, SemanticRole, SemanticValue, Semantics,
-    SeriesSource, Size, UpdateContext,
+    ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, InspectValue,
+    Invalidation, Length, MeasureContext, MetricRole, NormalizedValue, Orientation, Paint, Painter,
+    ParameterSpec, ReadSignal, Rect, RuntimeError, ScaleGradient, SemanticRole, SemanticValue,
+    Semantics, SeriesSource, Size, UpdateContext,
 };
 use std::{collections::BTreeMap, num::NonZeroU16, time::Duration};
 
@@ -34,14 +38,6 @@ fn is_running(
     running: Option<&ReadSignal<bool>>,
 ) -> Result<bool, RuntimeError> {
     running.map_or(Ok(true), |running| cx.read_paint(running))
-}
-
-fn leaf(cx: &ArrangeContext<'_>) -> Result<(), RuntimeError> {
-    if cx.is_empty() {
-        Ok(())
-    } else {
-        Err(LayoutError::InvalidChild.into())
-    }
 }
 
 /// A bar showing the peak of the values a live series delivered since the
@@ -312,62 +308,32 @@ impl Component for LevelMeter {
     /// meter over, as a newly mounted one: its level, peak and folding
     /// position belong to the old source. A removed peak hold drops the marker.
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let mut invalidation = None;
-        let mut widen = |needed: Invalidation| {
-            invalidation = invalidation.max(Some(needed));
-        };
-        if !next.source.same_source(&self.source) {
-            self.source = next.source;
+        let another = adopt_source(&mut self.source, next.source);
+        if another {
             self.level = None;
             self.peak = None;
             self.folded_through = None;
             self.available = false;
+        }
+        // The shown bar and its fall were in the units of these.
+        let restarted =
+            another | adopt(&mut self.scale, next.scale) | adopt(&mut self.fall, next.fall);
+        if restarted {
             self.bar = None;
-            widen(Invalidation::Paint);
         }
-        if next.scale != self.scale {
-            self.scale = next.scale;
-            self.bar = None;
-            widen(Invalidation::Paint);
+        let held = adopt(&mut self.hold, next.hold);
+        if self.hold.is_none() {
+            self.peak = None;
         }
-        if next.axis != self.axis {
-            self.axis = next.axis;
-            widen(Invalidation::Layout);
-        }
-        if next.color != self.color {
-            self.color = next.color;
-            widen(Invalidation::Paint);
-        }
-        if !crate::shared::support::same_optional(&next.running, &self.running) {
-            self.running = next.running;
-            widen(Invalidation::Paint);
-        }
-        if next.fall != self.fall {
-            self.fall = next.fall;
-            self.bar = None;
-            widen(Invalidation::Paint);
-        }
-        if next.gradient != self.gradient {
-            self.gradient = next.gradient;
-            widen(Invalidation::Paint);
-        }
-        if next.bands != self.bands || next.segments != self.segments {
-            self.bands = next.bands;
-            self.segments = next.segments;
-            widen(Invalidation::Paint);
-        }
-        if next.thickness != self.thickness {
-            self.thickness = next.thickness;
-            widen(Invalidation::Layout);
-        }
-        if next.hold != self.hold {
-            self.hold = next.hold;
-            if self.hold.is_none() {
-                self.peak = None;
-            }
-            widen(Invalidation::Paint);
-        }
-        invalidation
+        let layout = adopt(&mut self.axis, next.axis) | adopt(&mut self.thickness, next.thickness);
+        let paint = restarted
+            | held
+            | adopt(&mut self.color, next.color)
+            | adopt(&mut self.gradient, next.gradient)
+            | adopt(&mut self.bands, next.bands)
+            | adopt(&mut self.segments, next.segments)
+            | adopt_source(&mut self.running, next.running);
+        invalidation(layout, paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if !is_running(cx, self.running.as_ref())? {
@@ -502,14 +468,6 @@ impl Component for LevelMeter {
             painter.fill_rect(marker, painter.color(ColorRole::OnSurface));
         }
         Ok(())
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
@@ -696,35 +654,19 @@ impl Component for Trace {
     /// Applies every property of the new description. A new source clears the
     /// drawn points until the next update reads it.
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let mut invalidation = None;
-        if !next.source.same_source(&self.source) {
-            self.source = next.source;
+        let another = adopt_source(&mut self.source, next.source);
+        if another {
             self.points.clear();
             self.connected = true;
-            invalidation = Some(Invalidation::Paint);
         }
-        if next.scale != self.scale {
-            self.scale = next.scale;
-            invalidation = Some(Invalidation::Paint);
-        }
-        if next.gradient != self.gradient {
-            self.gradient = next.gradient;
-            invalidation = Some(Invalidation::Paint);
-        }
-        if next.line != self.line || next.fill != self.fill {
-            self.line = next.line;
-            self.fill = next.fill;
-            invalidation = Some(Invalidation::Paint);
-        }
-        if next.color != self.color {
-            self.color = next.color;
-            invalidation = Some(Invalidation::Paint);
-        }
-        if !crate::shared::support::same_optional(&next.running, &self.running) {
-            self.running = next.running;
-            invalidation = Some(Invalidation::Paint);
-        }
-        invalidation
+        let paint = another
+            | adopt(&mut self.scale, next.scale)
+            | adopt(&mut self.gradient, next.gradient)
+            | adopt(&mut self.line, next.line)
+            | adopt(&mut self.fill, next.fill)
+            | adopt(&mut self.color, next.color)
+            | adopt_source(&mut self.running, next.running);
+        invalidation(false, paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if !is_running(cx, self.running.as_ref())? {
@@ -750,7 +692,7 @@ impl Component for Trace {
         let width = 3.0 * cx.metric(MetricRole::ControlWidth);
         let height = 8.0 * cx.metric(MetricRole::MeterThickness);
         Ok(Size::new(
-            available.width().map_or(width, |limit| limit.min(width)),
+            offered_width(width, available),
             available.height().map_or(height, |limit| limit.min(height)),
         )?)
     }
@@ -820,14 +762,6 @@ impl Component for Trace {
             );
         }
         Ok(())
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();

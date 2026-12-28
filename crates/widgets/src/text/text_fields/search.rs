@@ -1,6 +1,7 @@
 //! A single-line query editor with a search icon, a clear action and keys
 //! reported to its owner.
 use super::{editor::Editor, keys::unhandled_text_key};
+use crate::shared::chrome::control_shape;
 use crate::shared::support::rect;
 use crate::*;
 use std::{cell::Cell, time::Duration};
@@ -636,11 +637,7 @@ impl Component for SearchField {
             && let Some(clear) = self.clear.get()
         {
             if self.clear_hover {
-                p.fill_shape(
-                    clear,
-                    crate::shared::chrome::rounded(p.metric(MetricRole::CornerRadius))?,
-                    p.color(ColorRole::ButtonHover),
-                )?;
+                p.fill_shape(clear, control_shape(p)?, p.color(ColorRole::ButtonHover))?;
             }
             p.icon(
                 Icon::Close,

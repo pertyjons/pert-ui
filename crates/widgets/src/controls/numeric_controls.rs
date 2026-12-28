@@ -1,8 +1,10 @@
 //! Numeric parameter controls with shared edit sessions and readouts.
+use crate::shared::adopt::SameSource;
+use crate::shared::support::leaf;
 use crate::*;
 use crate::{
     shared::{
-        chrome::{focus_ring, rounded},
+        chrome::{control_shape, focus_ring},
         support::rect,
     },
     text::text_fields::InlineField,
@@ -794,7 +796,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         if self.error.is_some() || matches!(self.outcome, Some(EditOutcome::Rejected(_))) {
             p.stroke_shape(
                 rect,
-                rounded(p.metric(MetricRole::CornerRadius))?,
+                control_shape(p)?,
                 Length::new(p.metric(if self.focused {
                     MetricRole::FocusWidth
                 } else {
@@ -982,7 +984,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             || decimal_places != self.decimal_places
             || unit != self.unit
             || field.unit != self.field.unit
-            || !NumberFormat::same_optional(&field.format, &self.field.format)
+            || !field.format.is_same(&self.field.format)
         {
             // Cloned formats share identity; new callbacks or metadata remeasure.
             self.orientation = orientation;
@@ -1124,8 +1126,8 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             self.field
                 .arrange(cx.measurement(), size, &self.inline_hint(), true)?;
             self.field.place(cx)?;
-        } else if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
+        } else {
+            leaf(cx)?;
         }
         let cx = cx.measurement();
         if self.field.inline {
@@ -1558,11 +1560,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             } else {
                 Rect::new(x, y + (height - diameter) / 2.0, width, diameter)?
             };
-            p.fill_shape(
-                hover,
-                rounded(p.metric(MetricRole::CornerRadius))?,
-                p.color(ColorRole::SurfaceHover),
-            )?;
+            p.fill_shape(hover, control_shape(p)?, p.color(ColorRole::SurfaceHover))?;
         }
         let inset = diameter / 2.0;
         let extent = (long - diameter).max(0.0);
@@ -1573,7 +1571,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         } else {
             Rect::new(x + inset, y + (short - thickness) / 2.0, extent, thickness)?
         };
-        let shape = rounded(p.metric(MetricRole::CornerRadius))?;
+        let shape = control_shape(p)?;
         p.fill_shape(rect, shape, neutral)?;
         let fill = if vertical {
             Rect::new(

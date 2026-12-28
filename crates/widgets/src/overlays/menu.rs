@@ -893,14 +893,6 @@ impl Component for Menu {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         self.popover.arrange(cx, s)
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
-    }
     fn inspect(&self) -> ComponentDetails {
         menu_details(self.popover.inspect())
     }
@@ -1048,7 +1040,7 @@ impl MenuBranch {
         let close_left = close.clone();
         let sideways_left = sideways.clone();
         let mut list = OptionList::with_separators(
-            options,
+            options.into(),
             None,
             Box::new(move |key: &String, cx| {
                 if choose_branches.contains(key) {
@@ -1200,14 +1192,6 @@ impl Component for MenuBranch {
             )?;
         }
         Ok(())
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
 }
 

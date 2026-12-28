@@ -5,6 +5,8 @@ use super::{
     editor::{Editor, Horizontal, Prepared},
     menu::place_menu,
 };
+use crate::shared::caption::offered_width;
+use crate::shared::chrome::control_shape;
 use crate::shared::{chrome::field_frame, scrollbar, support::rect};
 use crate::*;
 use std::ops::Range;
@@ -129,10 +131,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
         let height = control.height(line * if self.multi { 6.0 } else { 1.0 });
         let width = if self.multi { 320.0_f32 } else { 240.0_f32 };
-        Ok(Size::new(
-            available.width().map_or(width, |w| w.min(width)),
-            height,
-        )?)
+        Ok(Size::new(offered_width(width, available), height)?)
     }
 
     fn display(&self) -> (String, Option<Range<usize>>) {
@@ -410,11 +409,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             && let Some(button) = self.clear_rect.get()
         {
             if self.clear_hover {
-                p.fill_shape(
-                    button,
-                    crate::shared::chrome::rounded(p.metric(MetricRole::CornerRadius))?,
-                    p.color(ColorRole::ButtonHover),
-                )?;
+                p.fill_shape(button, control_shape(p)?, p.color(ColorRole::ButtonHover))?;
             }
             p.icon(
                 Icon::Close,
@@ -626,11 +621,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             && let Some(button) = self.reveal_rect.get()
         {
             if self.reveal_hover && self.enabled {
-                p.fill_shape(
-                    button,
-                    crate::shared::chrome::rounded(p.metric(MetricRole::CornerRadius))?,
-                    p.color(ColorRole::ButtonHover),
-                )?;
+                p.fill_shape(button, control_shape(p)?, p.color(ColorRole::ButtonHover))?;
             }
             p.icon(
                 if self.revealed {

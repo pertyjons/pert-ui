@@ -1,9 +1,13 @@
 //! A text-sized navigation control that activates like a button.
-use crate::*;
-use crate::{
-    ActivationState,
-    shared::keys::{activation_key, key_result, pointer_result},
+use crate::shared::caption::offered_width;
+use crate::shared::{
+    access::Access,
+    adopt::adopt,
+    chrome::control_shape,
+    press::Press,
+    support::{invalidation, leaf},
 };
+use crate::*;
 use std::cell::RefCell;
 
 type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
@@ -84,12 +88,10 @@ pub enum LinkUnderline {
 pub struct Link {
     caption: Caption,
     action: ActivateFn,
-    enabled: bool,
-    enablement: Permission,
+    access: Access,
     underline: LinkUnderline,
     style: TextStyle,
-    input: ActivationState,
-    cancel_pending: bool,
+    press: Press,
     prepared: RefCell<Option<TextLayout>>,
 }
 description_debug!(Link);
@@ -110,12 +112,10 @@ impl Link {
         Self {
             caption: Caption::new(text),
             action: Box::new(action),
-            enabled: true,
-            enablement: Permission::allowed(),
+            access: Access::default(),
             underline: LinkUnderline::default(),
             style: TextStyle::Body,
-            input: ActivationState::default(),
-            cancel_pending: false,
+            press: Press::default(),
             prepared: RefCell::new(None),
         }
     }
@@ -132,8 +132,8 @@ impl Link {
         self.caption.trailing = Some(icon.into());
         self
     }
-    fn display_content(&self) -> std::borrow::Cow<'_, RichText> {
-        self.caption.display()
+    fn is_enabled(&self) -> bool {
+        self.access.mode().is_available()
     }
     /// Sets when the link's own interaction underline is drawn. Default
     /// [`LinkUnderline::Hover`].
@@ -163,67 +163,36 @@ impl Link {
     /// Same-key redescription replaces the permission with the new description's.
     /// A binding from another runtime fails the update with [`RuntimeError::ForeignRuntime`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-        self.enablement = self.enablement.and(permission);
-        if let Some(enabled) = self.enablement.fixed() {
-            self.enabled = enabled;
-        }
+        self.access.enable(permission);
         self
     }
 }
 impl Component for Link {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let layout = self.style != next.style;
-        let layout = self.caption.reconcile(next.caption) | layout;
-        let paint = self.underline != next.underline || !self.enablement.same_as(&next.enablement);
+        let layout = self.caption.reconcile(next.caption) | adopt(&mut self.style, next.style);
+        let paint = self.access.reconcile(next.access) | adopt(&mut self.underline, next.underline);
+        if !self.is_enabled() {
+            self.press.end();
+        }
         self.action = next.action;
-        self.enablement = next.enablement;
-        if let Some(enabled) = self.enablement.fixed() {
-            if self.enabled && !enabled {
-                if self.input.pressed() {
-                    self.cancel_pending = true;
-                }
-                self.input.reset();
-            }
-            self.enabled = enabled;
-        }
-        self.underline = next.underline;
-        self.style = next.style;
-        if layout {
-            Some(Invalidation::Layout)
-        } else if paint {
-            Some(Invalidation::Paint)
-        } else {
-            None
-        }
+        invalidation(layout, paint)
     }
     fn cursor(&self, _: Point) -> Option<CursorIcon> {
         // Enabled links own activation; disabled ones leave the pointer alone.
-        self.enabled.then_some(CursorIcon::Pointer)
+        self.is_enabled().then_some(CursorIcon::Pointer)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.input.hovered() {
-            self.input.set_hovered(false);
-            cx.invalidate(Invalidation::Paint);
-        }
+        self.press.hover_changed(cx, hovered);
     }
     fn focusable(&self) -> bool {
-        self.enabled
+        self.is_enabled()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.enabled = self.enablement.read_paint(cx)?;
-        if std::mem::take(&mut self.cancel_pending) {
-            self.input.reset();
-            cx.cancel_input();
-        } else if !self.enabled {
-            if self.input.pressed() {
-                cx.cancel_input();
-            }
-            self.input.reset();
-        }
+        self.access.read(cx)?;
+        self.press.settle(cx, self.is_enabled());
         if self.caption.update_paint(cx)? {
             cx.request_layout();
         }
-        self.input.set_focused(cx.focused());
         Ok(())
     }
     fn measure(
@@ -231,17 +200,15 @@ impl Component for Link {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = cx.rich_text(&self.display_content(), None, self.style)?;
+        let text = cx.rich_text(&self.caption.display(), None, self.style)?;
         let size = link_size(cx, text.size())?;
         Ok(Size::new(
-            crate::shared::caption::offered_width(size.width(), available),
+            offered_width(size.width(), available),
             size.height(),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            return Err(LayoutError::InvalidChild.into());
-        }
+        leaf(cx)?;
         let m = cx.measurement();
         *self.prepared.borrow_mut() =
             Some(self.caption.fit(m, link_text_width(m, size), self.style)?);
@@ -252,13 +219,11 @@ impl Component for Link {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.enabled {
-            return Ok(InputOutcome::Ignored);
-        }
-        if self.input.pointer(cx, event)? {
+        let (activated, outcome) = self.press.pointer(cx, event, self.is_enabled())?;
+        if activated {
             (self.action)(cx)?;
         }
-        Ok(pointer_result(event.kind()))
+        Ok(outcome)
     }
     fn keyboard_event(
         &mut self,
@@ -266,32 +231,28 @@ impl Component for Link {
         event: KeyEvent,
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        let control = keys.control_key(event);
-        if !self.enabled || !activation_key(control) {
-            return Ok(InputOutcome::Ignored);
-        }
-        let result = key_result(control, self.input.pressed(), cx.modifiers());
-        if self.input.keyboard(cx, event, control) {
+        let (activated, outcome) = self.press.keyboard(cx, event, keys, self.is_enabled());
+        if activated {
             (self.action)(cx)?;
         }
-        Ok(result)
+        Ok(outcome)
     }
     fn input_reset(&mut self) {
-        self.input.reset();
+        self.press.reset();
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         let Some(text) = self.prepared.borrow().clone() else {
             return Ok(());
         };
-        let state = if !self.enabled {
-            LinkPaint::Disabled
-        } else {
+        let state = if self.is_enabled() {
             LinkPaint::Enabled {
-                pressed: self.input.pressed(),
-                focused: self.input.focused(),
-                underline: self.input.hovered() || self.underline == LinkUnderline::Always,
+                pressed: self.press.pressed(),
+                focused: self.press.focused(),
+                underline: self.press.hovered() || self.underline == LinkUnderline::Always,
             }
+        } else {
+            LinkPaint::Disabled
         };
         paint_link(painter, size, &text, state)
     }
@@ -303,7 +264,7 @@ impl Component for Link {
         );
         details
             .properties
-            .insert("enabled".into(), InspectValue::Bool(self.enabled));
+            .insert("enabled".into(), InspectValue::Bool(self.is_enabled()));
         details.properties.insert(
             "underline".into(),
             InspectValue::Text(
@@ -315,8 +276,8 @@ impl Component for Link {
             ),
         );
         self.caption.report_fit(&mut details);
-        details.validation.interactive = self.enabled;
-        details.semantics = Some(link_semantics(self.caption.text(), self.enabled));
+        details.validation.interactive = self.is_enabled();
+        details.semantics = Some(link_semantics(self.caption.text(), self.is_enabled()));
         details
     }
 }
@@ -324,14 +285,10 @@ impl Component for Link {
 /// The semantics of a link-like control: [`SemanticRole::Link`] named by its
 /// text, activatable while enabled. Shared with breadcrumb segments.
 pub(crate) fn link_semantics(text: &str, enabled: bool) -> Semantics {
-    let semantics = Semantics::new(SemanticRole::Link)
+    Semantics::new(SemanticRole::Link)
         .name(text)
-        .disabled(!enabled);
-    if enabled {
-        semantics.enabled_actions([SemanticAction::Activate])
-    } else {
-        semantics
-    }
+        .disabled(!enabled)
+        .enabled_actions([SemanticAction::Activate])
 }
 
 /// The minimum allocation that keeps a complete caption inside the focus outline.
@@ -371,7 +328,7 @@ pub(crate) fn paint_link(
     state: LinkPaint,
 ) -> Result<(), DrawError> {
     let rect = Rect::from_size(size);
-    let shape = Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?);
+    let shape = control_shape(painter)?;
     if let LinkPaint::Enabled {
         pressed, focused, ..
     } = state

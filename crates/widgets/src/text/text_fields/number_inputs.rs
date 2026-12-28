@@ -6,7 +6,10 @@ use super::{
     modified::ModifiedReporter,
     normalize::{EntryError, InputRejection, Normalizer, RejectionReport, SaveReport},
 };
-use crate::shared::{chrome::rounded, control_binding};
+use crate::shared::adopt::SameSource;
+use crate::shared::chrome::control_shape;
+use crate::shared::control_binding;
+use crate::shared::support::leaf;
 use crate::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -702,13 +705,13 @@ impl NumberSource<i64> for IntegerParameter {
         })
     }
     fn read(&self, cx: &mut UpdateContext) -> Result<NumberReading<i64>, RuntimeError> {
-        let (snapshot, spec, editable, _) = control_binding::read_parameter(&self.parameter, cx)?;
+        let (snapshot, spec, mode) = control_binding::read_parameter(&self.parameter, cx)?;
         let step = integer_step(&spec);
         let reading = NumberReading {
             value: snapshot.preview.unwrap_or(snapshot.base),
             domain: Some((spec.minimum(), spec.maximum())),
             lattice: Some(step),
-            editable,
+            editable: mode.is_editable(),
             revision: snapshot.revision,
             name: Some(spec.name().to_owned()),
         };
@@ -854,12 +857,12 @@ impl NumberSource<f64> for DecimalParameter {
         })
     }
     fn read(&self, cx: &mut UpdateContext) -> Result<NumberReading<f64>, RuntimeError> {
-        let (snapshot, spec, editable, _) = control_binding::read_parameter(&self.parameter, cx)?;
+        let (snapshot, spec, mode) = control_binding::read_parameter(&self.parameter, cx)?;
         let reading = NumberReading {
             value: shown(snapshot.preview.unwrap_or(snapshot.base)),
             domain: Some((shown(spec.minimum()), shown(spec.maximum()))),
             lattice: None,
-            editable,
+            editable: mode.is_editable(),
             revision: snapshot.revision,
             name: Some(spec.name().to_owned()),
         };
@@ -1682,7 +1685,7 @@ impl<T: Number> NumberEditor<T> {
             || next.field.unit != self.field.unit
             || next.field.stepper != self.field.stepper
             || next.field.editor.style != self.field.editor.style
-            || !NumberFormat::same_optional(&next.field.format, &self.field.format)
+            || !next.field.format.is_same(&self.field.format)
         {
             // Cloned formats share identity; new callbacks or metadata remeasure.
             self.field.unit = next.field.unit;
@@ -2330,7 +2333,7 @@ impl<T: Number> NumberEditor<T> {
         if self.draft().is_err() || self.refused.is_some() {
             p.stroke_shape(
                 Rect::from_size(size),
-                rounded(p.metric(MetricRole::CornerRadius))?,
+                control_shape(p)?,
                 Length::new(p.metric(MetricRole::FocusWidth))?,
                 p.color(ColorRole::Error),
             )?;
@@ -2776,9 +2779,7 @@ macro_rules! number_shared {
                         .arrange(cx.measurement(), size, &self.0.width_hint(), false)?;
                     self.0.field.place(cx)
                 } else {
-                    if !cx.is_empty() {
-                        return Err(LayoutError::InvalidChild.into());
-                    }
+                    leaf(cx)?;
                     self.0.field.arrange_plain(cx.measurement(), size)
                 }
             }

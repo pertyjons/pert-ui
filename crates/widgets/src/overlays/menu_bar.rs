@@ -1,10 +1,12 @@
 //! An application menu bar: a row of titles that open menus, with desktop
 //! menu-bar pointer and keyboard behavior.
+use crate::shared::adopt::{adopt, adopt_source};
+use crate::shared::support::invalidation;
 use crate::*;
 use crate::{
     overlays::menu::{LeafAction, MenuChain, MenuItem, menu_panel, validate_menu},
     shared::{
-        chrome::{focus_ring, rounded},
+        chrome::{control_shape, focus_ring},
         support::{centered, rect},
     },
 };
@@ -275,26 +277,14 @@ impl Component for MenuTitle {
         }
         // The key is the element key, and both handles refer to the bar's core.
         let layout = self.caption.reconcile(caption);
-        let paint = self.enabled != enabled
-            || !match (&self.live, &live) {
-                (Some(a), Some(b)) => a.same_as(b),
-                (None, None) => true,
-                _ => false,
-            }
-            || self.action.is_some() != action.is_some();
+        let paint = adopt(&mut self.enabled, enabled)
+            | adopt_source(&mut self.live, live)
+            | (self.action.is_some() != action.is_some());
+        self.action = action;
         if layout {
             self.text.take();
         }
-        self.enabled = enabled;
-        self.live = live;
-        self.action = action;
-        if layout {
-            Some(Invalidation::Layout)
-        } else if paint {
-            Some(Invalidation::Paint)
-        } else {
-            None
-        }
+        invalidation(layout, paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if std::mem::take(&mut self.retargeted) {
@@ -490,11 +480,7 @@ impl Component for MenuTitle {
             None
         };
         if let Some(fill) = fill {
-            p.fill_shape(
-                bounds,
-                rounded(p.metric(MetricRole::CornerRadius))?,
-                p.color(fill),
-            )?;
+            p.fill_shape(bounds, control_shape(p)?, p.color(fill))?;
         }
         if let Some(text) = self.text.borrow().as_ref() {
             text.paint(

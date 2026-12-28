@@ -6,6 +6,8 @@ use super::{
     keys::unhandled_text_key,
     normalize::EntryError,
 };
+use crate::shared::caption::offered_width;
+use crate::shared::chrome::control_shape;
 use crate::shared::{chrome::field_frame, support::rect};
 use crate::*;
 use std::cell::{Cell, RefCell};
@@ -541,7 +543,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             }
             + self.stepper_width(cx);
         Size::new(
-            crate::shared::caption::offered_width(width, available),
+            offered_width(width, available),
             crate::ControlBox::new(cx, crate::ControlBoxKind::Inline)
                 .height(label.height().max(value.height())),
         )
@@ -931,7 +933,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
                 if pressed || hovered {
                     p.fill_shape(
                         rect,
-                        crate::shared::chrome::rounded(p.metric(MetricRole::CornerRadius))?,
+                        control_shape(p)?,
                         p.color(if pressed {
                             ColorRole::ButtonPressed
                         } else {

@@ -4,6 +4,7 @@
 //!
 //! Parameter bindings use only public API (`snapshot`, `spec`, `delivery_status`,
 //! `authority_status`, `begin_edit`), so a custom control can reproduce what the built-ins do.
+use crate::shared::access::Mode;
 use crate::*;
 use std::rc::Rc;
 
@@ -11,14 +12,10 @@ use std::rc::Rc;
 pub(crate) struct Reading<T> {
     /// The value to display: a parameter's preview or base, or the signal value.
     pub(crate) value: T,
-    /// Whether user edits may begin: always for signals; for parameters an
-    /// available, editable, unfaulted binding.
-    pub(crate) editable: bool,
-    /// Whether the value is shown but never editable here: an available,
-    /// unfaulted parameter whose specification is read-only. Unlike an
-    /// unavailable binding, such a control stays focusable and presents its
-    /// value at full contrast.
-    pub(crate) read_only: bool,
+    /// What the binding allows: always editable for a signal. A parameter is
+    /// read-only by its specification, and unavailable while its host is gone,
+    /// its delivery is faulted or its authority is not ready.
+    pub(crate) mode: Mode,
     /// The parameter revision observed, the expected revision of the next edit.
     pub(crate) revision: Revision,
     /// The parameter's display name, for controls whose label follows it.
@@ -28,15 +25,15 @@ pub(crate) struct Reading<T> {
 }
 
 impl<T> Reading<T> {
-    /// The reading under a control's own `editable` permission: while it is
-    /// denied, a binding that edits could begin on is shown read-only, as a
-    /// read-only parameter is. An unavailable binding stays unavailable.
-    pub(crate) fn restricted(mut self, editable: bool) -> Self {
-        if !editable && self.editable {
-            self.editable = false;
-            self.read_only = true;
+    /// The reading of a binding that only holds a value.
+    fn open(value: T) -> Self {
+        Self {
+            value,
+            mode: Mode::Editable,
+            revision: Revision::INITIAL,
+            name: None,
+            options: None,
         }
-        self
     }
 }
 
@@ -82,14 +79,7 @@ fn same_parameter<T: ParameterValue>(parameter: &Parameter<T>, other: &dyn std::
 
 impl<T: Clone + PartialEq + 'static> ValueBinding<T> for Signal<T> {
     fn read(&self, cx: &mut UpdateContext) -> Result<Reading<T>, RuntimeError> {
-        Ok(Reading {
-            value: cx.read_paint(self)?,
-            editable: true,
-            read_only: false,
-            revision: Revision::INITIAL,
-            name: None,
-            options: None,
-        })
+        Ok(Reading::open(cx.read_paint(self)?))
     }
     fn current(&self) -> Result<T, RuntimeError> {
         self.get()
@@ -120,14 +110,7 @@ impl Controlled {
 
 impl ValueBinding<bool> for Controlled {
     fn read(&self, _: &mut UpdateContext) -> Result<Reading<bool>, RuntimeError> {
-        Ok(Reading {
-            value: self.0,
-            editable: true,
-            read_only: false,
-            revision: Revision::INITIAL,
-            name: None,
-            options: None,
-        })
+        Ok(Reading::open(self.0))
     }
     fn current(&self) -> Result<bool, RuntimeError> {
         Ok(self.0)
@@ -161,7 +144,7 @@ pub(crate) fn authority_allows_edit<T>(status: Option<&AuthorityStatus<T>>) -> b
 pub(crate) fn read_parameter<T: ParameterValue>(
     parameter: &Parameter<T>,
     cx: &mut UpdateContext,
-) -> Result<(ParameterSnapshot<T>, ParameterSpec<T>, bool, bool), RuntimeError> {
+) -> Result<(ParameterSnapshot<T>, ParameterSpec<T>, Mode), RuntimeError> {
     let snapshot = cx.read_paint(&parameter.snapshot())?;
     let status = cx.read_paint(&parameter.delivery_status())?;
     // Metadata replacement advances the revision, so the snapshot subscription
@@ -175,9 +158,12 @@ pub(crate) fn read_parameter<T: ParameterValue>(
     // A dropped host, a faulted delivery and a remote authority that is not
     // ready make the parameter unavailable, which is not read-only.
     let reachable = snapshot.available && status != DeliveryStatus::Faulted && authority_ready;
-    let editable = reachable && spec.is_editable();
-    let read_only = reachable && !spec.is_editable();
-    Ok((snapshot, spec, editable, read_only))
+    let mode = if reachable {
+        Mode::Editable.restricted(spec.is_editable())
+    } else {
+        Mode::Unavailable
+    };
+    Ok((snapshot, spec, mode))
 }
 
 /// Maps a binding failure to the control contract: runtime errors propagate,
@@ -218,11 +204,10 @@ fn displayed<T: Clone>(snapshot: &ParameterSnapshot<T>) -> T {
 
 impl ValueBinding<bool> for Parameter<bool> {
     fn read(&self, cx: &mut UpdateContext) -> Result<Reading<bool>, RuntimeError> {
-        let (snapshot, spec, editable, read_only) = read_parameter(self, cx)?;
+        let (snapshot, spec, mode) = read_parameter(self, cx)?;
         Ok(Reading {
             value: displayed(&snapshot),
-            editable,
-            read_only,
+            mode,
             revision: snapshot.revision,
             name: Some(spec.name().to_owned()),
             options: None,
@@ -246,11 +231,10 @@ impl ValueBinding<bool> for Parameter<bool> {
 
 impl ValueBinding<ChoiceId> for Parameter<ChoiceId> {
     fn read(&self, cx: &mut UpdateContext) -> Result<Reading<ChoiceId>, RuntimeError> {
-        let (snapshot, spec, editable, read_only) = read_parameter(self, cx)?;
+        let (snapshot, spec, mode) = read_parameter(self, cx)?;
         Ok(Reading {
             value: displayed(&snapshot),
-            editable,
-            read_only,
+            mode,
             revision: snapshot.revision,
             name: Some(spec.name().to_owned()),
             options: Some(

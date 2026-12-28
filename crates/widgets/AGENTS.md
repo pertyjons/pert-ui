@@ -25,6 +25,22 @@ before changing a component family:
   common part to `shared/` or to a module of its own, as `option_list` serves
   both menus and `Select`.
 
+## Shared building blocks
+
+A control states what is particular to it and takes the rest from `shared/`.
+Look there before writing a condition another control already has:
+
+- `access`: what a person can do with a control (`Mode`), from its permissions
+  and binding. `bound`: a value edited through a binding, with its access and
+  press.
+- `press`: a pointer or key press, how it ends and how its events are answered.
+- `adopt`: taking over the fields and sources of a new description.
+  `support::invalidation` turns what changed into the invalidation to return.
+- `caption`, `name`, `value_source`: text, names and values that are fixed or
+  bound.
+- `chrome`: frames, shapes, a line of text in its area, and the color roles of
+  a mode.
+
 ## Component API conventions
 
 - Required state owners lead constructor arguments. Choice controls select

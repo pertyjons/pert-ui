@@ -1,4 +1,5 @@
 //! Opinionated content boundaries, groups and scrolling viewports.
+use crate::shared::adopt::{SameSource, adopt_source};
 use crate::shared::{scrollbar, support::rect};
 use crate::*;
 use std::cell::Cell;
@@ -67,8 +68,7 @@ impl View {
 }
 impl Component for View {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let changed = !crate::shared::support::same_optional(&self.shown, &next.shown);
-        self.shown = next.shown;
+        let changed = adopt_source(&mut self.shown, next.shown);
         if self.shown.is_none() {
             self.visible = true;
         }
@@ -123,14 +123,6 @@ impl Component for View {
             self.visible = cx.read(shown)?;
         }
         Ok(())
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
     }
 }
 
@@ -278,14 +270,6 @@ impl Component for Group {
         details.semantics = Some(Semantics::new(SemanticRole::Group).name(self.title.text()));
         details
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut EventContext,
-        _: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        Ok(InputOutcome::Ignored)
-    }
 }
 
 /// Axes on which a scroll viewport allows content overflow.
@@ -312,14 +296,11 @@ struct ScrollBinding {
 }
 impl ScrollBinding {
     fn replace(&mut self, next: Self) -> bool {
-        match (&self.signal, &next.signal) {
-            (None, None) => false,
-            (Some(a), Some(b)) if a.same_source(b) => false,
-            _ => {
-                *self = next;
-                true
-            }
+        let changed = !self.signal.is_same(&next.signal);
+        if changed {
+            *self = next;
         }
+        changed
     }
     fn read(&self, cx: &mut UpdateContext, local: f32) -> Result<(), RuntimeError> {
         if let Some(signal) = &self.signal {

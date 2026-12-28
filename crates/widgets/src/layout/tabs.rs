@@ -1,4 +1,6 @@
 //! Keyed retained views with a standard scrollable tab strip.
+use crate::shared::adopt::adopt_source;
+use crate::shared::chrome::control_shape;
 use crate::shared::support::rect;
 use crate::*;
 use std::{
@@ -1004,15 +1006,10 @@ impl Component for Tabs {
         // state. A session in progress consults the new settings at its next
         // event and when it ends.
         let reorderable = next.reorder.is_some();
-        let layout = !match (&self.detachable, &next.detachable) {
-            (Some(mine), Some(theirs)) => mine.same_as(theirs),
-            (None, None) => true,
-            _ => false,
-        };
+        let layout = adopt_source(&mut self.detachable, next.detachable);
         let paint = self.reorder.is_some() != reorderable;
         self.keys = next.keys;
         if layout {
-            self.detachable = next.detachable;
             // A bound permission is read at the update this schedules.
             self.detach_allowed = self
                 .detachable
@@ -1840,7 +1837,7 @@ impl Component for Tabs {
                 if self.hover == Some(target) {
                     painter.fill_shape(
                         Rect::new(base, 0.0, inset, self.height.get() - border)?,
-                        Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?),
+                        control_shape(painter)?,
                         painter.color(ColorRole::SurfaceHover),
                     )?;
                 }
