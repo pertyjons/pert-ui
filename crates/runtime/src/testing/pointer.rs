@@ -533,12 +533,16 @@ impl PointerDrag<'_> {
         })
     }
 
-    /// Runs `action` with the drag's window selected, then selects the window
-    /// the test had.
+    /// Runs `action` in the drag's window. A test that has selected another one
+    /// gets it back, unless `action` retired it; otherwise a window that a
+    /// callback selects during `action` stays selected.
     fn in_window<E: From<RuntimeError>>(
         &mut self,
         action: impl FnOnce(&mut Driver<'_>) -> Result<(), E>,
     ) -> Result<(), E> {
+        if self.driver.runtime.current_window() == self.window {
+            return action(&mut self.driver);
+        }
         let runtime = &mut *self.driver.runtime;
         runtime.in_window(&self.window, |ui| action(&mut Driver::new(ui)))
     }

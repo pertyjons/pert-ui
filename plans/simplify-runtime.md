@@ -26,8 +26,8 @@ Rules for each step:
 | 3. Text | `text/`, `text` | done |
 | 4. Input | `input/`, `runtime/input`, `pointer`, `drag`, `held`, `focus`, `commands` | done |
 | 5. The mounted tree | `runtime/tree`, `component`, `context`, `node`, `flush`, `notify`, `tasks`, `reveal`, `compose`, `application`, `content_search` | done |
-| 6. Windows, surfaces and the workspace | `runtime/surfaces`, `overlay`, `native_windows`, `presentation`, `workspace/`, `runtime/workspace` | |
-| 7. Hosts and tests | `host/`, `testing` | |
+| 6. Windows, surfaces and the workspace | `runtime/surfaces`, `overlay`, `native_windows`, `presentation`, `workspace/`, `runtime/workspace` | done |
+| 7. Hosts and tests | `host/`, `testing` | done |
 | 8. Tooling | `tooling/`, `runtime/inspect`, `capture`, `diagnostics` | |
 
 ## What each step found
@@ -221,3 +221,6 @@ Rules for each step:
   case without a flush apart: `work_is_due`.
 - `HostIntegration` only forwards, and is left as it is: its text is the documentation.
 - Split: `testing` into errors, lookup, pointer and keys.
+- Accepted difference: a drag driven while the test has another window selected no
+  longer fails when that window was retired during the step; there is nothing to
+  select again.

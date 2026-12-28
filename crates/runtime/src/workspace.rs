@@ -195,8 +195,9 @@ impl WorkspaceValue {
 /// # Serialization
 ///
 /// With the `serde` feature a state is `{ kind, values }`, and reading one
-/// validates the kind and every name and value as [`ViewState::new`] and
-/// [`ViewState::with`] do; a repeated name is an error.
+/// validates the kind and every name as [`ViewState::new`] and
+/// [`ViewState::with`] do, and every value as [`WorkspaceValue`]'s constructors
+/// do; a repeated name is an error.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
     kind: String,
