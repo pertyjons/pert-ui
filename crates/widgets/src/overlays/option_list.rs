@@ -1,6 +1,5 @@
 //! The list of rows shared by menus and selects.
 
-use crate::shared::caption::offered_width;
 use crate::*;
 use crate::{
     controls::choice::Options,
@@ -8,7 +7,7 @@ use crate::{
         access::{Access, Mode},
         adopt::{adopt, adopt_source},
         axis::Axis,
-        caption::{fit_line, report_fits},
+        caption::{fit_line, measure_line, offered_width, report_fits},
         chrome::{LineAlign, paint_line, rounded},
         control_binding::ValueBinding,
         hover::Motion,
@@ -645,8 +644,8 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
         }
         (separators, headings)
     }
-    fn heading_height(cx: &MeasureContext<'_>, text: &TextLayout) -> f32 {
-        text.size().height() + 1.5 * cx.metric(MetricRole::ControlPaddingY)
+    fn heading_height(cx: &MeasureContext<'_>, line: f32) -> f32 {
+        line + 1.5 * cx.metric(MetricRole::ControlPaddingY)
     }
     fn description_layouts(
         &self,
@@ -1147,9 +1146,10 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
         let mut h = control.minimum_height();
         for (i, c) in self.options.iter().enumerate() {
-            let t = cx.rich_text(c.content(), None, TextStyle::Body)?;
-            label = label.max(self.lead(i, cx) + t.size().width());
-            h = h.max(control.height(t.size().height()));
+            let offered = available.width();
+            let t = measure_line(cx, c.content(), None, None, offered, TextStyle::Body)?;
+            label = label.max(self.lead(i, cx) + t.width());
+            h = h.max(control.height(t.height()));
         }
         // The preferred height holds the first eight rows, or fewer, with the
         // bands before them; how many whole rows show then depends on the
@@ -1159,9 +1159,11 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         // Every heading takes the tallest one's height, as arranged.
         let mut tallest: f32 = 0.0;
         for (_, group) in &headings {
-            let t = cx.text(group, None, TextStyle::Caption)?;
-            label = label.max(t.size().width());
-            tallest = tallest.max(Self::heading_height(cx, &t));
+            let content = RichText::from(*group);
+            let offered = available.width();
+            let t = measure_line(cx, &content, None, None, offered, TextStyle::Caption)?;
+            label = label.max(t.width());
+            tallest = tallest.max(Self::heading_height(cx, t.height()));
         }
         let headed = headings.partition_point(|(index, _)| *index < shown) as f32 * tallest;
         let bands = separators.partition_point(|index| *index < shown);
@@ -1178,17 +1180,14 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         leaf(cx)?;
         let m = cx.measurement();
-        let mut texts: Vec<_> = self
-            .options
-            .iter()
-            .map(|c| m.rich_text(c.content(), None, TextStyle::Body))
-            .collect::<Result<_, _>>()?;
         let control = crate::ControlBox::new(m, crate::ControlBoxKind::Framed);
-        self.geometry
-            .row
-            .set(texts.iter().fold(control.minimum_height(), |h, t| {
-                h.max(control.height(t.size().height()))
-            }));
+        let mut row = control.minimum_height();
+        for c in self.options.iter() {
+            let offered = Some(s.width());
+            let line = measure_line(m, c.content(), None, None, offered, TextStyle::Body)?;
+            row = row.max(control.height(line.height()));
+        }
+        self.geometry.row.set(row);
         self.geometry.band.set(m.metric(MetricRole::ItemGap));
         let pad = m.metric(MetricRole::ControlPaddingX);
         let mut shortened = Vec::new();
@@ -1204,7 +1203,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         // Every heading has the height of the tallest, so `top` needs one.
         let heights = heading_text
             .iter()
-            .map(|text| Self::heading_height(m, text));
+            .map(|text| Self::heading_height(m, text.size().height()));
         self.geometry.heading.set(heights.fold(0.0, f32::max));
         self.geometry
             .headings
@@ -1234,7 +1233,8 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             *menu.shortcut_text.borrow_mut() = shortcuts;
         }
         // Labels end where painting starts the shortcut or the padding.
-        for (i, (text, option)) in texts.iter_mut().zip(self.options.iter()).enumerate() {
+        let mut texts = Vec::with_capacity(self.options.len());
+        for (i, option) in self.options.iter().enumerate() {
             let (left, right) = self.label_span(i, s.width(), m);
             let (fitted, shown) = fit_line(
                 m,
@@ -1244,7 +1244,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 right - left,
                 TextStyle::Body,
             )?;
-            *text = fitted;
+            texts.push(fitted);
             shortened.extend(shown);
         }
         *self.text.borrow_mut() = texts;

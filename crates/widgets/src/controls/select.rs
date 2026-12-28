@@ -192,7 +192,6 @@ impl<T: Clone + Eq + 'static> Select<T> {
             options,
             open: open.clone(),
             prepared: RefCell::new(None),
-            text: RichText::new(),
             shown: RichText::new(),
             presented: None,
             inline: false,

@@ -1,7 +1,7 @@
 //! A chooser for several values of one choice set: the chosen values as chips
 //! in a trigger, and a popup list filtered by a search field.
 use crate::shared::adopt::{adopt, adopt_source};
-use crate::shared::caption::offered_width;
+use crate::shared::caption::{measure_line, offered_width};
 use crate::shared::{
     access::Mode,
     chrome::{LineAlign, chevron_areas, focus_ring, paint_line, text_role},
@@ -680,7 +680,8 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = cx.rich_text(&self.content, None, TextStyle::Body)?.size();
+        let offered = available.width();
+        let text = measure_line(cx, &self.content, None, None, offered, TextStyle::Body)?;
         let mark = cx.metric(MetricRole::IconSize) + cx.metric(MetricRole::IconGap);
         Ok(Size::new(
             offered_width(
@@ -1224,8 +1225,8 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
             cx.measure(0, Constraints::new(inner, None)?)?
         } else {
             lead = cx.metric(MetricRole::ControlPaddingX);
-            cx.rich_text(&self.placeholder, None, TextStyle::Body)?
-                .size()
+            let offered = a.width();
+            measure_line(cx, &self.placeholder, None, None, offered, TextStyle::Body)?
         };
         let natural = (content.width() + lead + trail).max(cx.metric(MetricRole::ControlWidth));
         // A removable chip already reserves focus clearance on both sides.

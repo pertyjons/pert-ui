@@ -451,9 +451,8 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     ) -> Result<Size, RuntimeError> {
         self.editor.validate(self.label())?;
         self.editor.validate(hint)?;
-        let label = cx
-            .rich_text(&self.caption.display(), None, TextStyle::Caption)?
-            .size();
+        let offered = available.width();
+        let label = self.caption.measure(cx, offered, TextStyle::Caption)?;
         let value = cx.text(hint, None, self.editor.style)?.size();
         let slot = self.slot_width(cx, value.width())?;
         let gap = cx.metric(MetricRole::IconGap);
@@ -488,9 +487,8 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     ) -> Result<(), RuntimeError> {
         let pad = (cx.metric(MetricRole::ControlPaddingX) * 0.5).min(size.width() * 0.5);
         let gap = cx.metric(MetricRole::IconGap);
-        let label = cx
-            .rich_text(&self.caption.display(), None, TextStyle::Caption)?
-            .size();
+        let offered = Some(size.width());
+        let label = self.caption.measure(cx, offered, TextStyle::Caption)?;
         let has_caption = !self.label().is_empty() || label.width() > 0.0;
         let value = cx.text(hint, None, self.editor.style)?.size();
         let caption_line = cx.text("Mg", None, TextStyle::Caption)?;

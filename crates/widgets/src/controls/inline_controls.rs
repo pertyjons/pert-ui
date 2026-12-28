@@ -1,7 +1,7 @@
 //! Inline family members that are not numeric: latched toggles with their own
 //! accessible name and delayed help.
 
-use crate::shared::caption::offered_width;
+use crate::shared::caption::{measure_line, offered_width};
 use crate::shared::keys::opens_text;
 use crate::*;
 use crate::{
@@ -423,13 +423,14 @@ impl Component for InlineToggle {
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
         let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline);
-        let text = cx.rich_text(&self.content, None, TextStyle::Body)?;
+        let offered = available.width();
+        let text = measure_line(cx, &self.content, None, None, offered, TextStyle::Body)?;
         // At least square, so a letter and an icon are the same button.
-        let band = control.height(text.size().height());
+        let band = control.height(text.height());
         let width = if self.icon_only {
             band
         } else {
-            let natural = control.width(text.size().width());
+            let natural = control.width(text.width());
             offered_width(natural.max(band), available)
         };
         Ok(Size::new(width, band)?)

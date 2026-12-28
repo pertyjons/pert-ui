@@ -368,7 +368,13 @@ impl Component for Button {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = cx.rich_text(&self.display_content(), None, TextStyle::Body)?;
+        let text = if self.icon.is_some() {
+            let content = self.display_content();
+            cx.rich_text(&content, None, TextStyle::Body)?.size()
+        } else {
+            self.caption
+                .measure(cx, available.width(), TextStyle::Body)?
+        };
         // An icon alone needs no text padding: its box is the square the
         // minimum width states. An adorned icon button keeps the padding.
         let padding = if self.icon_alone() {
@@ -378,10 +384,10 @@ impl Component for Button {
         };
         Ok(Size::new(
             offered_width(
-                (text.size().width() + padding).max(self.minimum_width(cx)),
+                (text.width() + padding).max(self.minimum_width(cx)),
                 available,
             ),
-            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.size().height()),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.height()),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {

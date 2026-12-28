@@ -268,10 +268,12 @@ impl Component for Chip {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = cx.rich_text(&self.caption.display(), None, TextStyle::Body)?;
+        let text = self
+            .caption
+            .measure(cx, available.width(), TextStyle::Body)?;
         let frame = ControlBox::new(cx, ControlBoxKind::Chip);
         if !self.can_remove() {
-            let size = frame.size(text.size())?;
+            let size = frame.size(text)?;
             return Ok(Size::new(
                 offered_width(size.width(), available),
                 size.height(),
@@ -279,7 +281,7 @@ impl Component for Chip {
         }
         let icon = cx.metric(MetricRole::IconSize);
         let pad_y = frame.padding_y().max(text_focus_inset(cx));
-        let content = text.size().height().max(icon);
+        let content = text.height().max(icon);
         // Share the framed control's allowance for single-line pixel rounding
         // when the focus outline and clearance fit within its padding.
         let framed = ControlBox::new(cx, ControlBoxKind::Framed);
@@ -290,7 +292,7 @@ impl Component for Chip {
         Ok(Size::new(
             offered_width(
                 self.leading_padding(cx)
-                    + text.size().width()
+                    + text.width()
                     + cx.metric(MetricRole::IconGap)
                     + icon
                     + Self::trailing_padding(cx),

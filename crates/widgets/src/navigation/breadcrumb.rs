@@ -297,7 +297,11 @@ impl Breadcrumb {
     }
     /// The row's parts, measured from the labels alone, so hidden segments
     /// count as well.
-    fn parts(&self, cx: &MeasureContext<'_>) -> Result<RowParts, RuntimeError> {
+    fn parts(
+        &self,
+        cx: &MeasureContext<'_>,
+        offered: Option<f32>,
+    ) -> Result<RowParts, RuntimeError> {
         let height = cx.metric(MetricRole::ControlHeight);
         let mut parts = RowParts {
             widths: Vec::with_capacity(self.segments.len()),
@@ -311,7 +315,7 @@ impl Breadcrumb {
             chevron: icon(cx, Icon::ChevronRight)?,
         };
         for segment in &self.segments {
-            let size = crumb_size(cx, &segment.caption.display())?;
+            let size = crumb_size(cx, &segment.caption, offered)?;
             parts.widths.push(size.width());
             parts.height = parts.height.max(size.height());
         }
@@ -416,11 +420,11 @@ impl Component for Breadcrumb {
         true
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        let mut parts = self.parts(cx)?;
-        let whole = parts.width(0);
         // Segments keep a readable part of their names; `arrange` shortens
         // longer ones.
         let least = cx.metric(MetricRole::ControlWidth);
+        let mut parts = self.parts(cx, Some(least))?;
+        let whole = parts.width(0);
         for width in &mut parts.widths {
             *width = width.min(least);
         }
@@ -435,14 +439,14 @@ impl Component for Breadcrumb {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let parts = self.parts(cx)?;
+        let parts = self.parts(cx, available.width())?;
         Ok(Size::new(
             offered_width(parts.width(0), available),
             parts.height,
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let parts = self.parts(cx.measurement())?;
+        let parts = self.parts(cx.measurement(), Some(size.width()))?;
         let separator = parts.chevron.size().width();
         let desired = (0..self.collapsible())
             .find(|collapsed| parts.width(*collapsed) <= size.width() + SLACK)
@@ -453,8 +457,10 @@ impl Component for Breadcrumb {
         }
         self.chevron.replace(Some(parts.chevron));
         let mut children = Vec::with_capacity(cx.len());
+        // No segment gets more than the row, so none needs to be measured wider.
+        let row = Constraints::new(Some(size.width()), Some(size.height()))?;
         for index in 0..cx.len() {
-            children.push(cx.measure(index, Constraints::new(None, Some(size.height()))?)?);
+            children.push(cx.measure(index, row)?);
         }
         // The widest segments give way first, so a long folder name is
         // shortened before the short names around it.
@@ -522,10 +528,14 @@ fn shared_widths(items: &[Size], room: f32) -> Vec<f32> {
 
 /// The size of one segment with `content`, shared by the segment's own
 /// measurement and the breadcrumb's collapse decision.
-fn crumb_size(cx: &MeasureContext<'_>, content: &RichText) -> Result<Size, RuntimeError> {
-    let text = cx.rich_text(content, None, TextStyle::Body)?;
-    let inline = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline).size(text.size())?;
-    let link = crate::controls::link::link_size(cx, text.size())?;
+fn crumb_size(
+    cx: &MeasureContext<'_>,
+    caption: &Caption,
+    offered: Option<f32>,
+) -> Result<Size, RuntimeError> {
+    let text = caption.measure(cx, offered, TextStyle::Body)?;
+    let inline = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline).size(text)?;
+    let link = crate::controls::link::link_size(cx, text)?;
     Ok(Size::new(
         inline.width().max(link.width()),
         inline.height().max(link.height()),
@@ -568,8 +578,12 @@ impl Component for Crumb {
         self.press.settle(cx, self.link);
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        crumb_size(cx, &self.caption.display())
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
+        crumb_size(cx, &self.caption, available.width())
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         leaf(cx)?;

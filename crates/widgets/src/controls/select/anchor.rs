@@ -1,6 +1,5 @@
 //! The closed control that opens the list.
 
-use crate::shared::caption::offered_width;
 use crate::shared::keys::completes;
 use crate::*;
 use crate::{
@@ -9,7 +8,7 @@ use crate::{
         access::Mode,
         adopt::{adopt, adopt_source},
         bound::Bound,
-        caption::{fit_line, report_fit},
+        caption::{fit_line, measure_line, offered_width, report_fit},
         chrome::{LineAlign, chevron_areas, control_shape, focus_ring, paint_line, text_role},
         control_binding::ValueBinding,
         handler_slot::HandlerSlot,
@@ -46,8 +45,6 @@ pub(super) struct SelectAnchor<T> {
     pub(crate) options: Options<T>,
     pub(crate) open: Signal<bool>,
     pub(crate) prepared: RefCell<Option<TextLayout>>,
-    /// The shown value with its trailing chevron.
-    pub(crate) text: RichText,
     /// The shown value alone. A framed anchor paints it apart from its
     /// chevron at every width, so a caption of several lines cannot bring a
     /// second chevron into view.
@@ -81,6 +78,15 @@ fn chevron(cx: &MeasureContext<'_>) -> Result<TextLayout, RuntimeError> {
         None,
         TextStyle::Body,
     )
+}
+/// The size of an inline value on one line with its trailing chevron.
+fn with_chevron(
+    cx: &MeasureContext<'_>,
+    text: &RichText,
+    offered: Option<f32>,
+) -> Result<Size, RuntimeError> {
+    let icon = IconSource::from(Icon::ChevronDown);
+    measure_line(cx, text, None, Some(&icon), offered, TextStyle::Body)
 }
 impl<T: Clone + Eq + 'static> SelectAnchor<T> {
     /// The mode of the control. Without an option to choose, it is
@@ -121,30 +127,31 @@ impl<T: Clone + Eq + 'static> SelectAnchor<T> {
         Ok(())
     }
     /// The widest value presentation the inline anchor must reserve.
-    fn reserved_width(&self, cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
+    fn reserved_width(
+        &self,
+        cx: &MeasureContext<'_>,
+        offered: Option<f32>,
+    ) -> Result<f32, RuntimeError> {
+        let width = |text: &RichText| Ok(with_chevron(cx, text, offered)?.width());
         if let Some(hint) = &self.hint {
-            let text = RichText::from(hint.clone()).trailing_icon(Icon::ChevronDown);
-            return Ok(cx.rich_text(&text, None, TextStyle::Body)?.size().width());
+            return width(&RichText::from(hint.clone()));
         }
-        let mut width: f32 = cx
-            .rich_text(&self.text, None, TextStyle::Body)?
-            .size()
-            .width();
+        let mut widest = width(&self.shown)?;
         for option in self.options.iter() {
-            let text = option.presented().trailing_icon(Icon::ChevronDown);
-            width = width.max(cx.rich_text(&text, None, TextStyle::Body)?.size().width());
+            widest = widest.max(width(&option.presented())?);
         }
-        Ok(width)
+        Ok(widest)
     }
-    fn caption_width(&self, cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
+    fn caption_width(
+        &self,
+        cx: &MeasureContext<'_>,
+        offered: Option<f32>,
+    ) -> Result<f32, RuntimeError> {
         if self.label.text().is_empty() {
             return Ok(0.0);
         }
-        Ok(cx
-            .rich_text(&self.label.display(), None, TextStyle::Caption)?
-            .size()
-            .width()
-            + cx.metric(MetricRole::IconGap))
+        let label = self.label.measure(cx, offered, TextStyle::Caption)?;
+        Ok(label.width() + cx.metric(MetricRole::IconGap))
     }
 }
 impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
@@ -160,7 +167,6 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             target,
             open: _,
             prepared: _,
-            text: _,
             shown: _,
             presented: _,
             caption: _,
@@ -217,9 +223,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             None => self.placeholder.read(cx)?,
         };
         self.presented = Some(value);
-        let text = shown.clone().trailing_icon(Icon::ChevronDown);
-        if self.text != text {
-            self.text = text;
+        if self.shown != shown {
             self.shown = shown;
             cx.request_layout();
         }
@@ -242,19 +246,22 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
+        let offered = available.width();
         if self.inline {
             let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline);
-            let line = cx.rich_text(&self.text, None, TextStyle::Body)?.size();
+            let line = with_chevron(cx, &self.shown, offered)?;
             return Ok(Size::new(
                 offered_width(
-                    control.width(self.caption_width(cx)? + self.reserved_width(cx)?),
+                    control.width(
+                        self.caption_width(cx, offered)? + self.reserved_width(cx, offered)?,
+                    ),
                     available,
                 ),
                 control.height(line.height()),
             )?);
         }
         // The caption and the chevron at the trailing edge, as they are placed.
-        let caption = cx.rich_text(&self.shown, None, TextStyle::Body)?.size();
+        let caption = measure_line(cx, &self.shown, None, None, offered, TextStyle::Body)?;
         let chevron = chevron(cx)?.size();
         Ok(Size::new(
             offered_width(
@@ -296,10 +303,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         let mut caption = None;
         if !self.label.text().is_empty() {
             let least = 2.0 * m.metric(MetricRole::IconSize) + gap;
-            let whole = m
-                .rich_text(&self.text, None, TextStyle::Body)?
-                .size()
-                .width();
+            let whole = with_chevron(m, &self.shown, Some(width))?.width();
             let room = (width - gap - whole.min(least)).max(0.0);
             let text = self.label.fit(m, room, TextStyle::Caption)?;
             // Without room for even an ellipsis, only the value shows.
@@ -498,8 +502,9 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         // A framed anchor's colors as last painted; an inline anchor paints
         // no frame and reports none.
         crate::shared::chrome::Painted::report(self.painted.borrow().as_ref(), &mut d.box_model);
+        let text = self.shown.clone().trailing_icon(Icon::ChevronDown);
         d.properties
-            .insert("text".into(), InspectValue::Text(self.text.plain_text()));
+            .insert("text".into(), InspectValue::Text(text.plain_text()));
         report_fit(self.shortened.borrow().as_deref(), &mut d);
         if self.inline {
             d.properties.insert(

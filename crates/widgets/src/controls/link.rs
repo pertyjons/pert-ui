@@ -201,8 +201,8 @@ impl Component for Link {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = cx.rich_text(&self.caption.display(), None, self.style)?;
-        let size = link_size(cx, text.size())?;
+        let text = self.caption.measure(cx, available.width(), self.style)?;
+        let size = link_size(cx, text)?;
         Ok(Size::new(
             offered_width(size.width(), available),
             size.height(),

@@ -84,16 +84,18 @@ impl Component for BooleanControl {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = cx.rich_text(&self.caption.display(), None, TextStyle::Body)?;
+        let text = self
+            .caption
+            .measure(cx, available.width(), TextStyle::Body)?;
         let icon = self.mark_width(cx.metric(MetricRole::IconSize));
         Ok(Size::new(
             offered_width(
                 icon + cx.metric(MetricRole::IconGap)
-                    + text.size().width()
+                    + text.width()
                     + 2.0 * cx.metric(MetricRole::ControlPaddingX),
                 available,
             ),
-            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.size().height()),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.height()),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
