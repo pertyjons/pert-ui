@@ -23,7 +23,8 @@ on crates.io.
   for how long. `InputRefusal` has `NothingHeld` and `Interrupted`.
 - `ui_diff` tells what has changed since an earlier `ui_inspect` answer, and
   `ui_check` what is new or resolved since an earlier check, in one part of the
-  interface if wanted. `ToolError` has `ExpiredObservation` and
+  interface if wanted. `ui_capture` can frame the controls and label them with
+  their ids. `ToolError` has `ExpiredObservation` and
   `IncompleteObservation`.
 
 ## 0.3.225 (2026-12-28): Tools for AI clients

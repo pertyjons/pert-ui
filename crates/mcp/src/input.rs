@@ -24,7 +24,7 @@ use pert_ui::{
         ComponentInspection, Detail, InspectionQuery, Selector, SemanticAction, SemanticItem,
     },
 };
-pub(crate) use probe::{Found, Probe, Reached, Subject};
+pub(crate) use probe::{Found, Probe, Reached, Subject, find as probe, reachable};
 use std::{
     sync::{
         Arc,
@@ -664,7 +664,7 @@ fn disabled(record: &ComponentInspection) -> bool {
 }
 
 /// Whether a component offers actions of its own, other than scrolling.
-fn operable(record: &ComponentInspection) -> bool {
+pub(crate) fn operable(record: &ComponentInspection) -> bool {
     record.details.semantics.as_ref().is_some_and(|semantics| {
         let mut actions = semantics.actions.iter();
         actions.any(|action| *action != SemanticAction::Scroll)

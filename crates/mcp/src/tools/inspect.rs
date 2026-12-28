@@ -191,7 +191,7 @@ impl Observation {
 
 /// Whether this is a surface that is not open. Its component stays mounted and
 /// has the place of the content that opens it.
-fn closed(record: &ComponentInspection) -> bool {
+pub(super) fn closed(record: &ComponentInspection) -> bool {
     use SemanticRole::{AlertDialog, Dialog, Popover, Tooltip};
     let semantics = record.details.semantics.as_ref();
     semantics.is_some_and(|semantics| {

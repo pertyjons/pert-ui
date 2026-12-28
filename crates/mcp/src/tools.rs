@@ -137,7 +137,7 @@ impl Tool {
             Self::Info => info::run(session, arguments, deadline),
             Self::Inspect => inspect::run(session, arguments, deadline),
             Self::Diff => diff::run(session, arguments, deadline),
-            Self::Capture => capture::run(session, arguments, deadline),
+            Self::Capture => capture::run(session, arguments, deadline, call),
             Self::Check => check::run(session, arguments, deadline),
             Self::HitTest => hit_test::run(session, arguments, deadline, call),
             Self::Wait => wait::run(session, arguments, call),

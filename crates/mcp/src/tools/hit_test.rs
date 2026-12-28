@@ -4,15 +4,12 @@ use super::{Arguments, Deadline, arguments::exclusive, input, values};
 use crate::{
     ToolError, ToolOutput,
     call::Slot,
-    input::{Found, Probe, Reached, Stop, Subject},
+    input::{Found, Probe, Reached, Stop, Subject, probe},
     session::SessionShared,
 };
-use pert_ui::{ModalScope, SendError};
+use pert_ui::{ModalScope, Runtime, SendError};
 use serde_json::{Map, Value, json};
-use std::sync::{
-    Arc,
-    mpsc::{RecvTimeoutError, channel},
-};
+use std::sync::{Arc, mpsc::RecvTimeoutError};
 
 pub(super) const DESCRIPTION: &str = "\
 Reports what a press would reach at a point, without pressing: give a component \
@@ -98,6 +95,32 @@ fn report(found: &Found) -> Map<String, Value> {
     answer
 }
 
+/// Has the UI thread answer a question that sends nothing.
+pub(super) fn ask<T: Send + 'static>(
+    session: &SessionShared,
+    deadline: Deadline,
+    call: &Arc<Slot>,
+    question: impl FnOnce(&mut Runtime) -> Result<T, Stop> + Send + 'static,
+) -> Result<T, ToolError> {
+    let (probe, answer) = Probe::new(call.clone(), question);
+    session
+        .host
+        .probe
+        .send(probe)
+        .map_err(|error| match error {
+            SendError::Full(_) => ToolError::Busy,
+            SendError::Closed(_) => ToolError::Closed,
+        })?;
+    match answer.recv_timeout(deadline.left()) {
+        Ok(Ok(found)) => Ok(found),
+        Ok(Err(Stop::Failed { error, .. })) => Err(ToolError::Runtime(error)),
+        Ok(Err(Stop::Refused(refusal))) => Err(ToolError::Unreachable(refusal)),
+        // A question never waits for another press.
+        Ok(Err(Stop::Later(_))) | Err(RecvTimeoutError::Timeout) => Err(ToolError::TimedOut),
+        Err(RecvTimeoutError::Disconnected) => Err(ToolError::Closed),
+    }
+}
+
 pub(super) fn run(
     session: &SessionShared,
     mut arguments: Arguments,
@@ -110,30 +133,7 @@ pub(super) fn run(
         Subject::Aim(aim) => Some(aim.id),
         Subject::Point { .. } => None,
     };
-    let (reply, answer) = channel();
-    let probe = Probe {
-        subject,
-        call: call.clone(),
-        reply,
-    };
-    session
-        .host
-        .probe
-        .send(probe)
-        .map_err(|error| match error {
-            SendError::Full(_) => ToolError::Busy,
-            SendError::Closed(_) => ToolError::Closed,
-        })?;
-    let found = match answer.recv_timeout(deadline.left()) {
-        Ok(Ok(found)) => found,
-        Ok(Err(Stop::Failed { error, .. })) => return Err(ToolError::Runtime(error)),
-        Ok(Err(Stop::Refused(refusal))) => return Err(ToolError::Unreachable(refusal)),
-        // A question never waits for another press.
-        Ok(Err(Stop::Later(_))) | Err(RecvTimeoutError::Timeout) => {
-            return Err(ToolError::TimedOut);
-        }
-        Err(RecvTimeoutError::Disconnected) => return Err(ToolError::Closed),
-    };
+    let found = ask(session, deadline, call, move |ui| probe(ui, &subject))?;
     let mut answer = Map::new();
     answer.insert("observation".into(), session.observe().into());
     answer.extend(report(&found));

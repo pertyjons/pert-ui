@@ -6,7 +6,10 @@ use pert_ui::{
     ModalScope, Point, PressTarget, Runtime, RuntimeError, host::HostIntegration,
     inspection::ComponentInspection,
 };
-use std::sync::{Arc, mpsc::Sender};
+use std::sync::{
+    Arc,
+    mpsc::{Receiver, channel},
+};
 
 /// Where to look.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,28 +47,59 @@ pub(crate) struct Found {
     pub(crate) path: Vec<ComponentInspection>,
 }
 
-/// A question on its way to the UI thread.
-pub(crate) struct Probe {
-    pub(crate) subject: Subject,
-    /// Settled when nobody waits for the answer.
-    pub(crate) call: Arc<Slot>,
-    pub(crate) reply: Sender<Result<Found, Stop>>,
-}
+/// A question on its way to the UI thread. It sends nothing to the interface.
+pub(crate) struct Probe(Box<Question>);
+
+type Question = dyn FnOnce(&mut Runtime) -> Result<(), RuntimeError> + Send;
 
 impl Probe {
+    /// Asks `question` unless `call` is settled by then, since nobody waits for
+    /// the answer. The answer arrives at the receiver.
+    pub(crate) fn new<T: Send + 'static>(
+        call: Arc<Slot>,
+        question: impl FnOnce(&mut Runtime) -> Result<T, Stop> + Send + 'static,
+    ) -> (Self, Receiver<Result<T, Stop>>) {
+        let (reply, answer) = channel();
+        let ask = move |ui: &mut Runtime| {
+            if call.is_settled() {
+                return Ok(());
+            }
+            let (outcome, failure) = visit(ui, question);
+            // Without a receiver, the caller has given up.
+            let _ = reply.send(outcome);
+            failure
+        };
+        (Self(Box::new(ask)), answer)
+    }
+
     /// The host hears of a flush that fails, as it would without the question.
     pub(crate) fn answer(self, ui: &mut Runtime) -> Result<(), RuntimeError> {
-        if self.call.is_settled() {
-            return Ok(());
-        }
-        let (outcome, failure) = visit(ui, |ui| find(ui, &self.subject));
-        // Without a receiver, the caller has given up.
-        let _ = self.reply.send(outcome);
-        failure
+        (self.0)(ui)
     }
 }
 
-fn find(ui: &mut Runtime, subject: &Subject) -> Result<Found, Stop> {
+/// Which of the components a press at the middle of its box would reach.
+pub(crate) fn reachable(
+    ui: &mut Runtime,
+    window: u64,
+    boxes: &[(u64, [f32; 4])],
+) -> Result<Vec<bool>, Stop> {
+    select(ui, window)?;
+    ui.flush(ui.now()).map_err(unsent)?;
+    let window = ui.current_window();
+    let reach = |&(id, [x, y, width, height]): &(u64, [f32; 4])| {
+        let at = Point::new(x + width / 2.0, y + height / 2.0)?;
+        let hit = match ui.press_target(&window, at) {
+            Ok(PressTarget::Component(hit)) => ui.inspection_id(&hit).map_err(unsent)?,
+            Ok(_) | Err(RuntimeError::Hidden) => return Ok(false),
+            Err(error) => return Err(unsent(error)),
+        };
+        Ok(hit == id || lineage(ui, hit).iter().any(|record| record.id == id))
+    };
+    boxes.iter().map(reach).collect()
+}
+
+pub(crate) fn find(ui: &mut Runtime, subject: &Subject) -> Result<Found, Stop> {
     let window = match subject {
         Subject::Aim(aim) => record(ui, aim.id).ok_or(InputRefusal::Gone)?.window,
         Subject::Point { window, .. } => window.unwrap_or_else(|| ui.primary_window().id()),
