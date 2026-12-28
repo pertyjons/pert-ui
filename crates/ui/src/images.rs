@@ -1,12 +1,12 @@
 //! Decoding image files into [`RasterImage`]s, behind opt-in format features.
 //!
-//! Nothing here is compiled unless a format feature is enabled, and each format
-//! adds only its own decoder: `png`, `jpeg`, `gif`, `webp`, `bmp`, `ico`, `tiff`,
-//! `pnm` and `qoi`, or `image-formats` for all of them. Each implies the
-//! `images` feature, which provides this module; `images` alone compiles the API
-//! with no decoder, so [`decode`] reports [`ImageError::FormatDisabled`] or
-//! [`ImageError::UnknownFormat`], and [`load`] does too once it has read the
-//! file, or [`ImageError::Io`] when it cannot. [`RasterImage::from_srgba8`] and the
+//! The `images` feature enables this module. Each format adds only its own
+//! decoder. Choose `png`, `jpeg`, `gif`, `webp`, `bmp`, `ico`, `tiff`, `pnm` or
+//! `qoi`, or use `image-formats` for all of them. Each implies `images`.
+//! With `images` alone there are no decoders, so [`decode`] reports
+//! [`ImageError::FormatDisabled`] or [`ImageError::UnknownFormat`], and
+//! [`load`] does too once it has read the file, or
+//! [`ImageError::Io`] when it cannot. [`RasterImage::from_srgba8`] and the
 //! [`Image`](crate::Image) component need no feature, so an application with its
 //! own decoder or procedurally generated pixels pays for none of this.
 //!
@@ -66,11 +66,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Declares [`ImageFormat`] and [`ImageFormat::ALL`] from one list of
-/// variants, so a format added to the enumeration cannot be left out of `ALL`
-/// and therefore out of [`ImageFormat::enabled`].
+// Keep each format's feature, label, extensions and backend mapping together.
 macro_rules! image_formats {
-    ($($(#[$attribute:meta])* $variant:ident,)+) => {
+    ($($(#[$attribute:meta])* $variant:ident => ($name:literal, $feature:literal, $extensions:expr),)+) => {
         /// A file format this module can recognize, whether or not its decoder is enabled.
         ///
         /// `Display` writes the format's customary name, such as `PNG` or `WebP`.
@@ -84,127 +82,75 @@ macro_rules! image_formats {
             /// order. Adding a format lengthens the slice without changing its
             /// type.
             pub const ALL: &'static [Self] = &[$(Self::$variant),+];
+
+            /// Whether this build decodes the format.
+            #[must_use]
+            pub const fn is_enabled(self) -> bool {
+                match self { $(Self::$variant => cfg!(feature = $feature),)+ }
+            }
+
+            /// The Cargo feature of the `pert-ui` crate that enables this format.
+            #[must_use]
+            pub const fn feature(self) -> &'static str {
+                match self { $(Self::$variant => $feature,)+ }
+            }
+
+            /// Customary lowercase extensions without dots, for file dialog filters.
+            /// Recognition uses the file contents.
+            #[must_use]
+            pub const fn extensions(self) -> &'static [&'static str] {
+                match self { $(Self::$variant => $extensions,)+ }
+            }
+
+            /// Recognizes the leading bytes even for disabled formats.
+            /// Returns `None` if the bytes match no format in this enumeration.
+            #[must_use]
+            pub fn guess(bytes: &[u8]) -> Option<Self> {
+                match image::guess_format(bytes).ok()? {
+                    $(image::ImageFormat::$variant => Some(Self::$variant),)+
+                    _ => None,
+                }
+            }
+
+            const fn backend(self) -> image::ImageFormat {
+                match self { $(Self::$variant => image::ImageFormat::$variant,)+ }
+            }
+        }
+
+        impl std::fmt::Display for ImageFormat {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(match self { $(Self::$variant => $name,)+ })
+            }
         }
     };
 }
 image_formats! {
     /// Portable Network Graphics; feature `png`.
-    Png,
+    Png => ("PNG", "png", &["png"]),
     /// JPEG; feature `jpeg`.
-    Jpeg,
+    Jpeg => ("JPEG", "jpeg", &["jpg", "jpeg", "jpe", "jfif"]),
     /// Graphics Interchange Format, first frame only; feature `gif`.
-    Gif,
+    Gif => ("GIF", "gif", &["gif"]),
     /// WebP, lossy or lossless, first frame only; feature `webp`.
-    WebP,
+    WebP => ("WebP", "webp", &["webp"]),
     /// Windows bitmap; feature `bmp`.
-    Bmp,
+    Bmp => ("BMP", "bmp", &["bmp"]),
     /// Windows icon, largest entry; feature `ico`.
-    Ico,
+    Ico => ("ICO", "ico", &["ico"]),
     /// Tagged Image File Format; feature `tiff`.
-    Tiff,
+    Tiff => ("TIFF", "tiff", &["tif", "tiff"]),
     /// Portable anymap (PBM, PGM, PPM, PAM); feature `pnm`.
-    Pnm,
+    Pnm => ("PNM", "pnm", &["pbm", "pgm", "ppm", "pam", "pnm"]),
     /// Quite OK Image format; feature `qoi`.
-    Qoi,
-}
-impl std::fmt::Display for ImageFormat {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Png => "PNG",
-            Self::Jpeg => "JPEG",
-            Self::Gif => "GIF",
-            Self::WebP => "WebP",
-            Self::Bmp => "BMP",
-            Self::Ico => "ICO",
-            Self::Tiff => "TIFF",
-            Self::Pnm => "PNM",
-            Self::Qoi => "QOI",
-        })
-    }
+    Qoi => ("QOI", "qoi", &["qoi"]),
 }
 impl ImageFormat {
-    /// Whether this build decodes the format, which its Cargo feature decides.
-    #[must_use]
-    pub const fn is_enabled(self) -> bool {
-        match self {
-            Self::Png => cfg!(feature = "png"),
-            Self::Jpeg => cfg!(feature = "jpeg"),
-            Self::Gif => cfg!(feature = "gif"),
-            Self::WebP => cfg!(feature = "webp"),
-            Self::Bmp => cfg!(feature = "bmp"),
-            Self::Ico => cfg!(feature = "ico"),
-            Self::Tiff => cfg!(feature = "tiff"),
-            Self::Pnm => cfg!(feature = "pnm"),
-            Self::Qoi => cfg!(feature = "qoi"),
-        }
-    }
-    /// The Cargo feature of the `pert-ui` crate that enables this format.
-    #[must_use]
-    pub const fn feature(self) -> &'static str {
-        match self {
-            Self::Png => "png",
-            Self::Jpeg => "jpeg",
-            Self::Gif => "gif",
-            Self::WebP => "webp",
-            Self::Bmp => "bmp",
-            Self::Ico => "ico",
-            Self::Tiff => "tiff",
-            Self::Pnm => "pnm",
-            Self::Qoi => "qoi",
-        }
-    }
-    /// Customary lowercase file name extensions, without the dot, for building
-    /// a file dialog's filter. Recognition never relies on them.
-    #[must_use]
-    pub const fn extensions(self) -> &'static [&'static str] {
-        match self {
-            Self::Png => &["png"],
-            Self::Jpeg => &["jpg", "jpeg", "jpe", "jfif"],
-            Self::Gif => &["gif"],
-            Self::WebP => &["webp"],
-            Self::Bmp => &["bmp"],
-            Self::Ico => &["ico"],
-            Self::Tiff => &["tif", "tiff"],
-            Self::Pnm => &["pbm", "pgm", "ppm", "pam", "pnm"],
-            Self::Qoi => &["qoi"],
-        }
-    }
     /// The formats this build decodes.
     pub fn enabled() -> impl Iterator<Item = Self> {
         Self::ALL
             .iter()
             .copied()
             .filter(|format| format.is_enabled())
-    }
-    /// Recognizes a format from the leading bytes of a file, whether or not its
-    /// decoder is enabled; `None` for anything else.
-    #[must_use]
-    pub fn guess(bytes: &[u8]) -> Option<Self> {
-        Some(match image::guess_format(bytes).ok()? {
-            image::ImageFormat::Png => Self::Png,
-            image::ImageFormat::Jpeg => Self::Jpeg,
-            image::ImageFormat::Gif => Self::Gif,
-            image::ImageFormat::WebP => Self::WebP,
-            image::ImageFormat::Bmp => Self::Bmp,
-            image::ImageFormat::Ico => Self::Ico,
-            image::ImageFormat::Tiff => Self::Tiff,
-            image::ImageFormat::Pnm => Self::Pnm,
-            image::ImageFormat::Qoi => Self::Qoi,
-            _ => return None,
-        })
-    }
-    const fn backend(self) -> image::ImageFormat {
-        match self {
-            Self::Png => image::ImageFormat::Png,
-            Self::Jpeg => image::ImageFormat::Jpeg,
-            Self::Gif => image::ImageFormat::Gif,
-            Self::WebP => image::ImageFormat::WebP,
-            Self::Bmp => image::ImageFormat::Bmp,
-            Self::Ico => image::ImageFormat::Ico,
-            Self::Tiff => image::ImageFormat::Tiff,
-            Self::Pnm => image::ImageFormat::Pnm,
-            Self::Qoi => image::ImageFormat::Qoi,
-        }
     }
 }
 
