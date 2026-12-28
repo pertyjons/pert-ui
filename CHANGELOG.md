@@ -6,7 +6,7 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
-## Unreleased
+## 0.3.222 (2026-12-28): Simpler components
 
 - A `MultiSelect` row that is disabled while the pointer is pressed on it lets go
   of the pointer.

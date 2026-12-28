@@ -1,6 +1,6 @@
 # Simplify the components
 
-Status: Active
+Status: Done
 
 Goal: go through every component in `crates/widgets` and `crates/extras`, and
 replace special cases with one rule, a shared helper or a better type wherever
