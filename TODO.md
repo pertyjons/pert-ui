@@ -1,5 +1,7 @@
 # TODO
 
+[Draft plan for pert-ui-mcp](plans/pert-ui-mcp.md)
+
 Verified deviations from [AGENTS.md](AGENTS.md) or the design notes, and
 concrete improvements, found outside the scope of the task that noticed them.
 Entries are suggestions for the maintainer to prioritize — do not fix them
