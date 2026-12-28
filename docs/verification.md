@@ -235,7 +235,9 @@ cleared a search field. That input goes through the runtime and not through the
 window system. With both, the client later held a slider over several calls and
 captured it meanwhile; cancelling restored the value and releasing kept it.
 Another window that opened and took the focus ended the gesture and restored the
-value. No native window was detached or hidden.
+value. No native window was detached or hidden. On 2026-12-29 the client also
+captured the debug build's window with its controls marked, and compared the
+interface before and after a drag, with GPU and `--cpu` presentation.
 
 On 2026-12-21, the injected native drag check passed on Fedora 45 Workstation,
 GNOME/Wayland, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770,
