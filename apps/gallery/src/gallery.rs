@@ -712,7 +712,7 @@ fn info_dialog(
         .enumerate()
         .map(|(index, text)| label(&format!("paragraph-{index}"), *text));
     let close = Button::new("Close", move |_| close.accept().map(|_| ()));
-    let content = Column::new(rows.chain([close.key("close")])).key("content");
+    let content = Column::new(rows).child(close.key("close")).key("content");
     Ok(Element::new(
         format!("{key}-dialog"),
         Dialog::new(state, anchor, Group::titled(title, content).key(key)),
@@ -785,7 +785,7 @@ pub(crate) fn action(key: &str, text: impl Into<String>, status: &Signal<String>
     )
 }
 pub(crate) fn toggle(key: &str, title: &str, value: &Signal<bool>) -> Element {
-    Element::new(key, Column::new([Toggle::new(value, title).key("toggle")]))
+    Column::new([Toggle::new(value, title).key("toggle")]).key(key)
 }
 pub(crate) fn counter(ui: &Runtime, key: &str) -> Result<Element, RuntimeError> {
     counter_of(ui.signal(0u64), key)
@@ -793,28 +793,15 @@ pub(crate) fn counter(ui: &Runtime, key: &str) -> Result<Element, RuntimeError> 
 /// A counter over an existing value, so that describing it again, as a
 /// reordered strip does, shows the same count.
 pub(crate) fn counter_of(value: Signal<u64>, key: &str) -> Result<Element, RuntimeError> {
+    let caption = value.map(|value| format!("Count: {value}"))?;
     let increment = value.clone();
-    Ok(Element::new(
-        key,
-        Row::new([
-            Element::new(
-                "increment",
-                Button::new("Increment", move |_| {
-                    // A click at the maximum keeps the maximum.
-                    increment.set(increment.get()?.saturating_add(1))
-                }),
-            ),
-            Element::new(
-                "reset",
-                Button::new("Reset", {
-                    let value = value.clone();
-                    move |_| value.set(0)
-                }),
-            ),
-            Element::new(
-                "count",
-                Label::new(value.map(|value| format!("Count: {value}"))?),
-            ),
-        ]),
-    ))
+    Ok(Row::new([
+        Button::new("Increment", move |_| {
+            increment.update(|n| *n = n.saturating_add(1))
+        })
+        .key("increment"),
+        Button::new("Reset", move |_| value.set(0)).key("reset"),
+        Label::new(caption).key("count"),
+    ])
+    .key(key))
 }

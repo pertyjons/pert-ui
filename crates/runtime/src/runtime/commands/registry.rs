@@ -49,10 +49,7 @@ impl Runtime {
     /// let playing = ui.signal(false);
     /// let state = playing.clone();
     /// let play = ui.register_command("Play", CommandScope::Application,
-    ///     vec![KeyChord::primary('p')], move |_, _| {
-    ///         state.set(!state.get()?)?;
-    ///         Ok(())
-    ///     })?;
+    ///     vec![KeyChord::primary('p')], move |_, _| state.toggle())?;
     /// let context = ui.command_context(CommandSource::Programmatic);
     /// assert_eq!(ui.invoke_command(&play, context)?, CommandOutcome::Invoked);
     /// assert!(playing.get()?);

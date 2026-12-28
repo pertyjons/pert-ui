@@ -112,13 +112,10 @@ pub fn check() -> Checked {
     let pads = Pads {
         pressed: pressed.clone(),
     };
-    let canvas = ZoomView::new([(Point::new(10.0, 10.0)?, Element::new("pads", pads))])
+    let canvas = ZoomView::new([(Point::new(10.0, 10.0)?, pads.key("pads"))])
         .scale_limits(ScaleLimits::new(ViewScale::new(1.0)?, ViewScale::new(4.0)?))
         .controller(&view);
-    let root = ui.mount_tree(Element::new(
-        "main",
-        Container::new(Element::new("canvas", canvas)),
-    ))?;
+    let root = ui.mount_tree(Container::new(canvas.key("canvas")).key("main"))?;
     assert_eq!(rectangles(&ui)?, [None; PADS], "not laid out yet");
 
     // All pads in view, then enlarged until one is cut and one is gone.

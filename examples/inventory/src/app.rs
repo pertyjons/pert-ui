@@ -214,50 +214,42 @@ impl Inventory {
         let session = edit.session().clone();
         let owner = edit.owner();
         Ok(match field {
-            Field::Name => Element::new(
-                "editor",
-                TextField::new(owner.signal(item.name))
-                    .normalize(|text| {
-                        let text = text.trim().to_owned();
-                        if text.is_empty() {
-                            Err(InputRejection::new("A name cannot be empty"))
-                        } else {
-                            Ok(text)
-                        }
-                    })
-                    .on_save(move |_, text| save(Value::Text(text.to_owned())))
-                    .session(&session),
-            ),
-            Field::Quantity => Element::new(
-                "editor",
-                IntegerInput::new(owner.signal(item.quantity))
-                    .range(0, model::MAX_QUANTITY)
-                    .map_err(failure)?
-                    .on_save(move |_, quantity| save(Value::Int(quantity)))
-                    .session(&session),
-            ),
-            Field::Price => Element::new(
-                "editor",
-                DecimalInput::new(owner.signal(item.cents as f64 / 100.0))
-                    .range(0.0, model::MAX_CENTS as f64 / 100.0)
-                    .map_err(failure)?
-                    .on_save(move |_, price| save(Value::Cents((price * 100.0).round() as i64)))
-                    .session(&session),
-            ),
+            Field::Name => TextField::new(owner.signal(item.name))
+                .normalize(|text| {
+                    let text = text.trim().to_owned();
+                    if text.is_empty() {
+                        Err(InputRejection::new("A name cannot be empty"))
+                    } else {
+                        Ok(text)
+                    }
+                })
+                .on_save(move |_, text| save(Value::Text(text.to_owned())))
+                .session(&session)
+                .key("editor"),
+            Field::Quantity => IntegerInput::new(owner.signal(item.quantity))
+                .range(0, model::MAX_QUANTITY)
+                .map_err(failure)?
+                .on_save(move |_, quantity| save(Value::Int(quantity)))
+                .session(&session)
+                .key("editor"),
+            Field::Price => DecimalInput::new(owner.signal(item.cents as f64 / 100.0))
+                .range(0.0, model::MAX_CENTS as f64 / 100.0)
+                .map_err(failure)?
+                .on_save(move |_, price| save(Value::Cents((price * 100.0).round() as i64)))
+                .session(&session)
+                .key("editor"),
             Field::Category => {
                 let value = owner.signal(item.category);
-                Element::new(
-                    "editor",
-                    Select::new(
-                        owner,
-                        value,
-                        Category::ALL.map(|category| Choice::new(category, category.name())),
-                    )?
-                    .on_change(move |_, category| save(Value::Category(*category)))
-                    .session(&session),
-                )
+                Select::new(
+                    owner,
+                    value,
+                    Category::ALL.map(|category| Choice::new(category, category.name())),
+                )?
+                .on_change(move |_, category| save(Value::Category(*category)))
+                .session(&session)
+                .key("editor")
             }
-            Field::Active => Element::new("editor", Label::new("")),
+            Field::Active => Label::new("").key("editor"),
         })
     }
 
@@ -606,10 +598,7 @@ fn command_button(
     icon: Icon,
 ) -> Result<Element, RuntimeError> {
     let button = Button::command_icon(ui, command, icon, |_, _| Ok(()))?.frameless();
-    Ok(Element::new(
-        format!("{key}-help"),
-        Tooltip::command(ui, Element::new(key.to_owned(), button), command)?,
-    ))
+    Ok(Tooltip::command(ui, button.key(key), command)?.key(format!("{key}-help")))
 }
 
 pub fn build(ui: &mut Runtime, items: usize) -> Result<(Rc<Inventory>, Commands, WidgetId), Error> {
@@ -635,7 +624,7 @@ pub fn build(ui: &mut Runtime, items: usize) -> Result<(Rc<Inventory>, Commands,
     let filtered = CollectionFilter::with_query(
         inventory.query.clone(),
         inventory.table.clone(),
-        Element::new("table", table),
+        table.key("table"),
     );
 
     let category_filter = InlineSelect::new(
@@ -664,10 +653,9 @@ pub fn build(ui: &mut Runtime, items: usize) -> Result<(Rc<Inventory>, Commands,
         [
             ToolGroup::new(
                 "document",
-                [Element::new(
-                    "title",
-                    InlineText::new(inventory.title.clone()).placeholder("Untitled inventory"),
-                )],
+                [InlineText::new(inventory.title.clone())
+                    .placeholder("Untitled inventory")
+                    .key("title")],
             )
             .essential(),
             ToolGroup::separator("s1"),
@@ -698,27 +686,29 @@ pub fn build(ui: &mut Runtime, items: usize) -> Result<(Rc<Inventory>, Commands,
             ToolGroup::new(
                 "filters",
                 [
-                    Element::new("category-filter", category_filter),
-                    Element::new("active-only", active_only),
+                    category_filter.key("category-filter"),
+                    active_only.key("active-only"),
                 ],
             ),
             ToolGroup::spacer("spring"),
-            ToolGroup::new("vat-group", [Element::new("vat", vat)]),
+            ToolGroup::new("vat-group", [vat.key("vat")]),
         ],
     )?;
 
     let root = ui.mount_tree(
         RegionLayout::new()
             .fixed()
-            .top(Element::new("toolbar", toolbar))
-            .center(Element::new("filtered", filtered))
-            .bottom(Element::new(
-                "status",
+            .top(toolbar.key("toolbar"))
+            .center(filtered.key("filtered"))
+            .bottom(
                 Row::new([
-                    Element::new("message", Label::new(inventory.status.read_only())).with_grow(1),
-                    Element::new("totals", InlineReadout::new(inventory.totals.read_only())),
-                ]),
-            ))
+                    Label::new(inventory.status.read_only())
+                        .key("message")
+                        .with_grow(1),
+                    InlineReadout::new(inventory.totals.read_only()).key("totals"),
+                ])
+                .key("status"),
+            )
             .key("inventory"),
     )?;
     ui.find_descendant(&root, "table")?

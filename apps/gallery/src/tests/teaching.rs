@@ -323,6 +323,16 @@ fn a_listing_holds_what_connects_the_example() {
         settle(&mut ui);
         code(&ui, &card).unwrap()
     };
+    for (page, card, helper) in [
+        ("input", "editor-0", "fn parameter_editor("),
+        ("input", "editor-1", "fn parameter_editor("),
+        ("input", "working-range", "preview_or_base()"),
+        ("popups", "surfaces", "let popover_action ="),
+        ("surfaces", "notifications", "let banner_action ="),
+    ] {
+        let source = listing(page, card);
+        assert!(source.contains(helper), "{card} omits {helper}: {source}");
+    }
     let browser = listing("files", "browser-section");
     for part in [
         "slot.set(controller.clone())",

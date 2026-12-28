@@ -865,17 +865,17 @@ pub fn build(ui: &mut Runtime, path: PathBuf) -> Result<(Rc<Explorer>, WidgetId)
     let all = CollectionFilter::with_query(
         explorer.query.clone(),
         explorer.all.controller.clone(),
-        Element::new("table", table(&explorer, Kind::All)?),
+        table(&explorer, Kind::All)?.key("table"),
     )
     .debounce(Duration::from_millis(150));
     let tabs = Tabs::new([
-        Tab::new("all", "All lines", Element::new("all-filter", all))
+        Tab::new("all", "All lines", all.key("all-filter"))
             .fixed()
             .detachable(false),
         Tab::new(
             "errors",
             "Errors",
-            Element::new("errors-table", table(&explorer, Kind::Errors)?),
+            table(&explorer, Kind::Errors)?.key("errors-table"),
         )
         .fixed(),
     ])
@@ -928,43 +928,34 @@ pub fn build(ui: &mut Runtime, path: PathBuf) -> Result<(Rc<Explorer>, WidgetId)
         .map(|position| position.is_some_and(|p| p.follow == ListFollow::Paused))?;
     let resume = Button::new("Resume", move |_| controller.set_follow_end(true)).enabled(paused);
     let toolbar = Row::new([
-        Element::new("levels", levels),
-        Element::new("all-sources", clear_source),
-        Element::new("follow", follow),
-        Element::new("resume", resume),
-        Element::new(
-            "progress",
-            ProgressBar::bound(explorer.progress.read_only()),
-        )
-        .with_grow(1),
-        Element::new("shown", Label::new(explorer.shown.clone())),
+        levels.key("levels"),
+        clear_source.key("all-sources"),
+        follow.key("follow"),
+        resume.key("resume"),
+        ProgressBar::bound(explorer.progress.read_only())
+            .key("progress")
+            .with_grow(1),
+        Label::new(explorer.shown.clone()).key("shown"),
     ])
     .align(Align::Center);
 
     let main = SplitPane::new(
         SplitAxis::LeftRight,
-        Element::new("sources", tree),
-        Element::new(
-            "right",
-            SplitPane::new(
-                SplitAxis::TopBottom,
-                Element::new("tabs", tabs),
-                Element::new(
-                    "detail",
-                    ScrollArea::new(SelectableText::new(explorer.detail.read_only()).key("text")),
-                ),
-            ),
-        ),
+        tree.key("sources"),
+        SplitPane::new(
+            SplitAxis::TopBottom,
+            tabs.key("tabs"),
+            ScrollArea::new(SelectableText::new(explorer.detail.read_only()).key("text"))
+                .key("detail"),
+        )
+        .key("right"),
     );
     let root = ui.mount_tree(
         RegionLayout::new()
             .fixed()
-            .top(Element::new("toolbar", toolbar))
-            .center(Element::new("main", main))
-            .bottom(Element::new(
-                "status",
-                Label::new(explorer.status.read_only()),
-            ))
+            .top(toolbar.key("toolbar"))
+            .center(main.key("main"))
+            .bottom(Label::new(explorer.status.read_only()).key("status"))
             .key("explorer"),
     )?;
     // Copy lines is bound once per table, scoped to its view: the chord

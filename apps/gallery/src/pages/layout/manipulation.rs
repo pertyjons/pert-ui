@@ -60,7 +60,7 @@ pub(crate) fn manipulation(ui: &Runtime) -> Result<Element, RuntimeError> {
                 )?
                 .key("tolerance")
                 .with_label("Snap and path tolerance"),
-                Button::new("Reset canvas", move |_| reset.set(!reset.get()?)).key("reset-board"),
+                Button::new("Reset canvas", move |_| reset.toggle()).key("reset-board"),
             ])
             .key("settings"),
             stage("board-stage", 320, board.key("manipulation-board")),

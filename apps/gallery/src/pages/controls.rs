@@ -616,7 +616,7 @@ pub(crate) fn buttons(
     let standard = {
         let (presses, status) = (presses.clone(), status.clone());
         Button::new("Standard action", move |_| {
-            presses.set(presses.get()?.saturating_add(1))?;
+            presses.update(|n| *n = n.saturating_add(1))?;
             status.set("Standard action activated".to_owned())
         })
         .key("standard")
@@ -895,6 +895,43 @@ fn amount_diagram(parameter: &Parameter<f32>) -> Result<Element, crate::GalleryE
     .key("amount-diagram"))
 }
 
+fn parameter_editor(
+    parameter: &Parameter<f32>,
+    status: &Signal<String>,
+) -> Result<Wrap, RuntimeError> {
+    let step = |title: &str, delta: f32| {
+        let parameter = parameter.clone();
+        let status = status.clone();
+        Button::new(title, move |cx| {
+            let result = (|| -> Result<EditOutcome<f32>, RuntimeError> {
+                let snapshot = parameter.snapshot().get()?;
+                let edit = parameter.begin_edit(cx, snapshot.revision)?;
+                let spec = parameter.spec()?;
+                let value = (snapshot.base + delta).clamp(spec.minimum(), spec.maximum());
+                edit.update(value)?;
+                edit.commit(value)
+            })();
+            status.set(match result {
+                Ok(outcome) => format!("{outcome:?}"),
+                Err(error) => format!("Edit rejected: {error}"),
+            })
+        })
+    };
+    let readout = Label::new(parameter.snapshot().map(|value| match value.preview {
+        Some(preview) => format!(
+            "Saved {:.2}, previewing {preview:.2}, in effect {:.2}",
+            value.base, value.effective
+        ),
+        None => format!("Saved {:.2}, in effect {:.2}", value.base, value.effective),
+    })?)
+    .style(TextStyle::Monospace);
+    Ok(Wrap::new([
+        step("Decrease", -5.0).key("decrease"),
+        step("Increase", 5.0).key("increase"),
+        readout.key("readout"),
+    ]))
+}
+
 pub(crate) fn input(
     ui: &mut Runtime,
     id: ParameterId,
@@ -906,46 +943,10 @@ pub(crate) fn input(
     let host = Rc::new(host);
     let mut editors = Vec::new();
     for editor in 0..2 {
-        let mut controls = Vec::new();
-        for (key, title, delta) in [
-            ("decrease", "Decrease", -5.0),
-            ("increase", "Increase", 5.0),
-        ] {
-            let parameter = parameter.clone();
-            let status = status.clone();
-            controls.push(Element::new(
-                key,
-                Button::new(title, move |cx| {
-                    let result = (|| -> Result<EditOutcome<f32>, RuntimeError> {
-                        let snapshot = parameter.snapshot().get()?;
-                        let edit = parameter.begin_edit(cx, snapshot.revision)?;
-                        let spec = parameter.spec()?;
-                        let value = (snapshot.base + delta).clamp(spec.minimum(), spec.maximum());
-                        edit.update(value)?;
-                        edit.commit(value)
-                    })();
-                    status.set(match result {
-                        Ok(outcome) => format!("{outcome:?}"),
-                        Err(error) => format!("Edit rejected: {error}"),
-                    })
-                }),
-            ));
-        }
-        controls.push(Element::new(
-            "readout",
-            Label::new(parameter.snapshot().map(|value| match value.preview {
-                Some(preview) => format!(
-                    "Saved {:.2}, previewing {preview:.2}, in effect {:.2}",
-                    value.base, value.effective
-                ),
-                None => format!("Saved {:.2}, in effect {:.2}", value.base, value.effective),
-            })?)
-            .style(TextStyle::Monospace),
-        ));
         editors.push(section(
             &format!("editor-{editor}"),
             &format!("Shared parameter editor {}", editor + 1),
-            [Element::new("controls", Wrap::new(controls))],
+            [parameter_editor(&parameter, status)?.key("controls")],
         ));
     }
     let preview = parameter.clone();
@@ -1521,7 +1522,7 @@ fn changing_choices(ui: &Runtime) -> Result<Element, RuntimeError> {
                         let remote = remote.clone();
                         cx.spawn(
                             || std::thread::sleep(std::time::Duration::from_secs(2)),
-                            move |()| remote.set(!remote.get()?),
+                            move |()| remote.toggle(),
                         )
                         .map(|_| ())
                     }
@@ -1537,7 +1538,7 @@ fn changing_choices(ui: &Runtime) -> Result<Element, RuntimeError> {
                                     if let Some(timer) = cancel_slot.borrow_mut().take() {
                                         timer.cancel();
                                     }
-                                    remote.set(!remote.get()?)
+                                    remote.toggle()
                                 })?;
                             *slot.borrow_mut() = Some(timer);
                             Ok(())
@@ -1561,8 +1562,10 @@ pub(crate) fn popups(ui: &Runtime) -> Result<Element, RuntimeError> {
     let status = ui.signal("Choose an action from the menu.".to_owned());
     let menu_status = status.clone();
     let open = ui.signal(false);
-    let show = open.clone();
-    let close = open.clone();
+    let popover_action = |caption: &str, visible: bool| {
+        let target = open.clone();
+        Button::new(caption, move |_| target.set(visible))
+    };
     let row = |key: &str, name: &str, action: Element| {
         Wrap::new([
             Container::new(Label::new(name).style(TextStyle::Caption).key("label"))
@@ -1572,73 +1575,37 @@ pub(crate) fn popups(ui: &Runtime) -> Result<Element, RuntimeError> {
         ])
         .key(key)
     };
+    let menu = Menu::new(
+        ui,
+        "Actions",
+        vec![
+            MenuItem::new("apply", "Apply", move |_| {
+                menu_status.set("Apply selected.".into())
+            }),
+            MenuItem::new("unavailable", "Unavailable", |_| Ok(())).disabled(),
+        ],
+    )?;
+    let help = Tooltip::new(
+        Button::new("Hover or focus for help", |_| Ok(())).key("help-trigger"),
+        "Help appears after 500 ms, uses no polling and never takes focus.",
+    );
+    let trigger = popover_action("Open popover", true).key("popover-trigger");
+    let content = Column::new([
+        Label::new("This surface escapes the page clip. Escape or an outside click closes it.")
+            .key("explanation"),
+        popover_action("Close", false).key("close-popover"),
+    ]);
+    let popover = Popover::new(open, trigger, content.key("popover-content"));
     Ok(page([
         tooltip_sides()?,
         section(
             "surfaces",
             "Menus, popovers and delayed help",
             [
-                row(
-                    "menu-row",
-                    "Menu",
-                    Element::new(
-                        "action-menu",
-                        Menu::new(
-                            ui,
-                            "Actions",
-                            vec![
-                                MenuItem::new("apply", "Apply", move |_| {
-                                    menu_status.set("Apply selected.".into())
-                                }),
-                                MenuItem::new("unavailable", "Unavailable", |_| Ok(())).disabled(),
-                            ],
-                        )?,
-                    ),
-                ),
-                Element::new("menu-status", Label::new(status.read_only())),
-                row(
-                    "help-row",
-                    "Tooltip",
-                    Element::new(
-                        "help-tooltip",
-                        Tooltip::new(
-                            Element::new(
-                                "help-trigger",
-                                Button::new("Hover or focus for help", |_| Ok(())),
-                            ),
-                            "Help appears after 500 ms, uses no polling and never takes focus.",
-                        ),
-                    ),
-                ),
-                row(
-                    "popover-row",
-                    "Popover",
-                    Element::new(
-                        "popover-demo",
-                        Popover::new(
-                            open,
-                            Element::new(
-                                "popover-trigger",
-                                Button::new("Open popover", move |_| show.set(true)),
-                            ),
-                            Element::new(
-                                "popover-content",
-                                Column::new([
-                                    Element::new(
-                                        "explanation",
-                                        Label::new(
-                                            "This surface escapes the page clip. Escape or an outside click closes it.",
-                                        ),
-                                    ),
-                                    Element::new(
-                                        "close-popover",
-                                        Button::new("Close", move |_| close.set(false)),
-                                    ),
-                                ]),
-                            ),
-                        ),
-                    ),
-                ),
+                row("menu-row", "Menu", menu.key("action-menu")),
+                Label::new(status.read_only()).key("menu-status"),
+                row("help-row", "Tooltip", help.key("help-tooltip")),
+                row("popover-row", "Popover", popover.key("popover-demo")),
             ],
         ),
     ]))

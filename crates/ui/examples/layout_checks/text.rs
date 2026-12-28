@@ -36,11 +36,8 @@ impl Text<'_> {
     fn natural(&self, width: f32) -> Checked<(f32, bool)> {
         let mut ui = crate::fixture::noto_runtime();
         ui.set_viewport(Viewport::new(width, 100.0, 1.0)?)?;
-        let rows = Column::new([Element::new("label", self.label())]);
-        ui.mount_tree(Element::new(
-            "scroll",
-            ScrollArea::new(Element::new("rows", rows)),
-        ))?;
+        let rows = Column::new([self.label().key("label")]);
+        ui.mount_tree(ScrollArea::new(rows.key("rows")).key("scroll"))?;
         Driver::new(&mut ui).settle()?;
         let label = component(&ui, &["scroll", "rows", "label"])?;
         let [_, _, _, height] = label.details.box_model.border_box.ok_or("not laid out")?;
@@ -96,13 +93,13 @@ pub fn check() -> Checked {
     ];
     let mut boxes = Vec::new();
     for (key, [width, height], text, _) in &cases {
-        let text = Element::new("text", text.label());
+        let text = text.label().key("text");
         let text = Container::new(text).preferred_size(Size::new(*width, *height)?);
-        boxes.push(Element::new(*key, text));
+        boxes.push(text.key(*key));
     }
     let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
-    ui.mount_tree(Element::new("texts", Column::new(boxes)))?;
+    ui.mount_tree(Column::new(boxes).key("texts"))?;
     Driver::new(&mut ui).settle()?;
     for (key, _, text, expected) in cases {
         let label = component(&ui, &["texts", key, "text"])?;

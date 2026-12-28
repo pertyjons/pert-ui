@@ -233,7 +233,7 @@ pub(crate) fn section(
     children: impl IntoIterator<Item = Element>,
 ) -> Element {
     let source = source_code(Location::caller());
-    let content = Column::new(children.into_iter().chain([source])).key("content");
+    let content = Column::new(children).child(source).key("content");
     Group::titled(title, content).key(key)
 }
 

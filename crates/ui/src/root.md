@@ -20,13 +20,11 @@ fn main() -> Result<(), pert_ui::AppError> {
     App::new("Hello", |ui| {
         let count = ui.signal(0_u32);
         let caption = count.map(|n| format!("Clicked {n} times"))?;
-        let clicks = count.clone();
-        ui.mount_tree(Element::new("content", Column::new([
-            Element::new("caption", Label::new(caption)),
-            Element::new("click", Button::new("Click", move |_| {
-                clicks.update(|n| *n += 1)
-            })),
-        ])))?;
+        let click = Button::new("Click", move |_| count.update(|n| *n += 1));
+        ui.mount_tree(Column::new([
+            Label::new(caption).key("caption"),
+            click.key("click"),
+        ]).key("content"))?;
         Ok(())
     })
     .run()

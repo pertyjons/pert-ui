@@ -51,12 +51,12 @@ pub fn check() -> Checked {
         ("third", 23.0, 140.0),
     ] {
         let value = IntegerInput::new(ui.signal(1_i64));
-        fields.push((Point::new(x, y)?, Element::new(key, value)));
+        fields.push((Point::new(x, y)?, value.key(key)));
     }
     let zoom = ZoomView::new(fields)
         .scale_limits(ScaleLimits::new(ViewScale::new(0.5)?, ViewScale::new(4.0)?))
         .controller(&view);
-    ui.mount_tree(Element::new("canvas", zoom))?;
+    ui.mount_tree(zoom.key("canvas"))?;
 
     let tolerance = 0.5;
     for scale in [1.0, 2.5] {

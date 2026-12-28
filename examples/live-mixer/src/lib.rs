@@ -543,6 +543,30 @@ fn build(ui: &mut Runtime) -> Result<(Rc<Mixer>, WidgetId), RuntimeError> {
     Ok((mixer, root))
 }
 
+fn channel_strip(
+    index: usize,
+    channel: &Channel,
+    source: pert_ui::SeriesSource<f32>,
+    level: ParameterSpec<f32>,
+) -> Column {
+    Column::new([
+        Label::new(format!("Channel {}", index + 1)).key("name"),
+        Row::new([
+            Slider::new(channel.gain.clone())
+                .orientation(Orientation::Vertical)
+                .key("gain"),
+            LevelMeter::new(source, level)
+                .orientation(Orientation::Vertical)
+                .key("meter"),
+        ])
+        .align(Align::Stretch)
+        .key("faders")
+        .with_grow(1),
+        Toggle::for_parameter(channel.mute.clone()).key("mute"),
+        Label::new(channel.applied.read_only()).key("applied"),
+    ])
+}
+
 fn mount_tree(
     ui: &mut Runtime,
     mixer: &Rc<Mixer>,
@@ -556,31 +580,7 @@ fn mount_tree(
             .zip(sources)
             .enumerate()
             .map(|(index, (channel, source))| {
-                Element::new(
-                    format!("ch-{index}"),
-                    Column::new([
-                        Element::new("name", Label::new(format!("Channel {}", index + 1))),
-                        Element::new(
-                            "faders",
-                            Row::new([
-                                Element::new(
-                                    "gain",
-                                    Slider::new(channel.gain.clone())
-                                        .orientation(Orientation::Vertical),
-                                ),
-                                Element::new(
-                                    "meter",
-                                    LevelMeter::new(source, level.clone())
-                                        .orientation(Orientation::Vertical),
-                                ),
-                            ])
-                            .align(Align::Stretch),
-                        )
-                        .with_grow(1),
-                        Element::new("mute", Toggle::for_parameter(channel.mute.clone())),
-                        Element::new("applied", Label::new(channel.applied.read_only())),
-                    ]),
-                )
+                channel_strip(index, channel, source, level.clone()).key(format!("ch-{index}"))
             });
     let undo = mixer.clone();
     let undo = ui.register_command(
@@ -616,44 +616,39 @@ fn mount_tree(
     // or failed invocation would also be in the receipt.
     let report = |_: &mut EventContext, _: CommandReceipt| Ok(());
     let toolbar = Row::new([
-        Element::new("undo", Button::command(ui, &undo, report)?),
-        Element::new(
-            "reset",
-            Button::new("Reset channel 1", move |_| reset.reset(0)),
-        ),
-        Element::new("save", Button::command(ui, &save, report)?),
-        Element::new("restore", Button::command(ui, &restore, report)?),
-        Element::new("retry", Button::new("Retry", move |_| retry.retry())),
+        Button::command(ui, &undo, report)?.key("undo"),
+        Button::new("Reset channel 1", move |_| reset.reset(0)).key("reset"),
+        Button::command(ui, &save, report)?.key("save"),
+        Button::command(ui, &restore, report)?.key("restore"),
+        Button::new("Retry", move |_| retry.retry()).key("retry"),
     ]);
     let state = Row::new([
-        Element::new("depth", Label::new(depth)),
-        Element::new("health", Label::new(mixer.health.read_only())),
+        Label::new(depth).key("depth"),
+        Label::new(mixer.health.read_only()).key("health"),
     ]);
     // Messages vary in length: the column gives this line the window's
     // width, and a longer message is cut there instead of pushing anything.
     let status = Label::new(mixer.status.read_only()).overflow(TextOverflow::Ellipsis);
-    ui.mount_tree(Element::new(
-        "mixer",
-        Container::new(Element::new(
-            "panel",
+    ui.mount_tree(
+        Container::new(
             Column::new([
-                Element::new("toolbar", toolbar),
-                Element::new(
-                    "body",
-                    SplitPane::new(
-                        SplitAxis::LeftRight,
-                        Element::new("strips", Row::new(strips).align(Align::Stretch)),
-                        Element::new("notes", Label::new("Levels are simulated")),
-                    ),
+                toolbar.key("toolbar"),
+                SplitPane::new(
+                    SplitAxis::LeftRight,
+                    Row::new(strips).align(Align::Stretch).key("strips"),
+                    Label::new("Levels are simulated").key("notes"),
                 )
+                .key("body")
                 .with_grow(1),
-                Element::new("state", state),
-                Element::new("status", status),
+                state.key("state"),
+                status.key("status"),
             ])
-            .align(Align::Stretch),
-        ))
-        .padding(MetricRole::ContentMargin),
-    ))
+            .align(Align::Stretch)
+            .key("panel"),
+        )
+        .padding(MetricRole::ContentMargin)
+        .key("mixer"),
+    )
 }
 
 /// Mounted live mixer state kept alive for the lifetime of a host runtime.

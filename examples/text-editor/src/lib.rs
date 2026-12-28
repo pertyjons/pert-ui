@@ -58,13 +58,13 @@ struct FileMessage {
 impl Component for FileMessage {
     fn update(&mut self, cx: &mut UpdateContext) -> Result {
         if cx.children().is_empty() {
-            cx.request_children(vec![Element::new(
-                "text",
+            cx.request_children(vec![
                 Label::new(self.message.read_only())
                     .style(TextStyle::Caption)
                     .color_role(ColorRole::Muted)
-                    .overflow(TextOverflow::Ellipsis),
-            )]);
+                    .overflow(TextOverflow::Ellipsis)
+                    .key("text"),
+            ]);
         }
         if let Some(receipt) = cx.read(&self.command.read_only())?
             && cx.read(&receipt.status_binding())? != CommandStatus::Pending
@@ -192,9 +192,7 @@ impl Editor {
                     doc.len()
                 ))
             });
-        Ok(Element::new("editor", editor)
-            .with_label("Document")
-            .with_grow(1))
+        Ok(editor.key("editor").with_label("Document").with_grow(1))
     }
 
     /// Selects the next match after the selection, continuing from the top.
@@ -285,64 +283,51 @@ impl Editor {
         Show::new(&self.finding, move |_| {
             let (enter, next, line, close) = (app.clone(), app.clone(), app.clone(), app.clone());
             let bar = Row::new([
-                Element::new(
-                    "query",
-                    SearchField::new(app.query.clone())
-                        .placeholder("Find")
-                        .on_key(move |_, key| match key {
-                            SearchKey::Submit => enter.find_next(),
-                            _ => Ok(()),
-                        }),
-                )
-                .with_label("Find")
-                .with_grow(1),
+                SearchField::new(app.query.clone())
+                    .placeholder("Find")
+                    .on_key(move |_, key| match key {
+                        SearchKey::Submit => enter.find_next(),
+                        _ => Ok(()),
+                    })
+                    .key("query")
+                    .with_label("Find")
+                    .with_grow(1),
                 // An inline toggle shows its name as help by itself.
-                Element::new(
-                    "match-case",
-                    InlineToggle::new(app.match_case.clone(), "Match case").icon(Icon::MatchCase),
-                ),
-                Element::new(
-                    "whole-words",
-                    InlineToggle::new(app.whole_words.clone(), "Match whole words")
-                        .icon(Icon::WholeWord),
-                ),
-                Element::new(
-                    "next-help",
-                    Tooltip::new(
-                        Button::icon(Icon::ChevronDown, "Find next", move |_| next.find_next())
-                            .key("next"),
-                        "Find next (Enter)",
-                    ),
-                ),
-                Element::new(
-                    "line",
-                    TextField::new(app.line.clone())
-                        .placeholder("Go to line")
-                        .on_submit(move |cx, _| line.go_to_line(cx)),
+                InlineToggle::new(app.match_case.clone(), "Match case")
+                    .icon(Icon::MatchCase)
+                    .key("match-case"),
+                InlineToggle::new(app.whole_words.clone(), "Match whole words")
+                    .icon(Icon::WholeWord)
+                    .key("whole-words"),
+                Tooltip::new(
+                    Button::icon(Icon::ChevronDown, "Find next", move |_| next.find_next())
+                        .key("next"),
+                    "Find next (Enter)",
                 )
-                .with_label("Go to line"),
-                Element::new(
-                    "close-help",
-                    Tooltip::new(
-                        Button::icon(Icon::Close, "Close find", move |cx| {
-                            close.finding.set(false)?;
-                            let id = close.editor.get().ok_or_else(|| error("Missing editor"))?;
-                            let id = id.clone();
-                            cx.defer(move |ui| ui.focus(&id))?;
-                            Ok(())
-                        })
-                        .key("close-find"),
-                        "Close find",
-                    ),
-                ),
+                .key("next-help"),
+                TextField::new(app.line.clone())
+                    .placeholder("Go to line")
+                    .on_submit(move |cx, _| line.go_to_line(cx))
+                    .key("line")
+                    .with_label("Go to line"),
+                Tooltip::new(
+                    Button::icon(Icon::Close, "Close find", move |cx| {
+                        close.finding.set(false)?;
+                        let id = close.editor.get().ok_or_else(|| error("Missing editor"))?;
+                        let id = id.clone();
+                        cx.defer(move |ui| ui.focus(&id))?;
+                        Ok(())
+                    })
+                    .key("close-find"),
+                    "Close find",
+                )
+                .key("close-help"),
             ])
             .align(Align::Center);
-            Element::new(
-                "find-bar",
-                Container::new(Element::new("find-row", bar))
-                    .background_role(ColorRole::Surface)
-                    .padding(MetricRole::ControlPaddingY),
-            )
+            Container::new(bar.key("find-row"))
+                .background_role(ColorRole::Surface)
+                .padding(MetricRole::ControlPaddingY)
+                .key("find-bar")
         })
     }
 
@@ -645,12 +630,12 @@ impl Editor {
                 name.to_owned()
             }
         })?;
-        let title_badge = Container::new(Element::new(
-            "name",
+        let title_badge = Container::new(
             Label::new(name)
                 .style(TextStyle::Caption)
-                .overflow(TextOverflow::Ellipsis),
-        ))
+                .overflow(TextOverflow::Ellipsis)
+                .key("name"),
+        )
         .padding(MetricRole::ControlPaddingY)
         .size_limits(SizeLimits::new(
             Size::from([0, 0]),
@@ -665,59 +650,53 @@ impl Editor {
                 MenuItem::submenu("view", "View", view_items),
             ],
         )?
-        .trailing(Element::new("title", title_badge))
+        .trailing(title_badge.key("title"))
         .content(content))
     }
 
     fn mount(self: &Rc<Self>, ui: &mut Runtime) -> Result {
         let page = Column::new([self.document()?]).align(Align::Stretch);
-        let paper = Container::new(Element::new("page", page))
+        let paper = Container::new(page.key("page"))
             .background_role(ColorRole::Background)
             .padding(MetricRole::ContentMargin);
         let wrap_status = self
             .wrap
             .map(|wrapped| if *wrapped { "Wrap" } else { "No wrap" }.to_owned())?;
-        let status = Container::new(Element::new(
-            "status-row",
+        let status = Container::new(
             Row::new([
-                Element::new(
-                    "message",
-                    FileMessage {
-                        command: self.file_command.clone(),
-                        message: self.message.clone(),
-                    },
-                )
+                FileMessage {
+                    command: self.file_command.clone(),
+                    message: self.message.clone(),
+                }
+                .key("message")
                 .with_grow(1),
-                Element::new(
-                    "wrap-status",
-                    Label::new(wrap_status)
-                        .style(TextStyle::MonospaceCaption)
-                        .color_role(ColorRole::Muted),
-                ),
-                Element::new(
-                    "position",
-                    Label::new(self.position.read_only())
-                        .style(TextStyle::MonospaceCaption)
-                        .color_role(ColorRole::Muted),
-                ),
+                Label::new(wrap_status)
+                    .style(TextStyle::MonospaceCaption)
+                    .color_role(ColorRole::Muted)
+                    .key("wrap-status"),
+                Label::new(self.position.read_only())
+                    .style(TextStyle::MonospaceCaption)
+                    .color_role(ColorRole::Muted)
+                    .key("position"),
             ])
             .align(Align::Center)
-            .gap(MetricRole::SectionGap),
-        ))
+            .gap(MetricRole::SectionGap)
+            .key("status-row"),
+        )
         .background_role(ColorRole::Surface)
         .padding(MetricRole::ControlPaddingY);
         let workspace = Column::new([
-            Element::new("find", self.find_bar()),
-            Element::new("paper", paper).with_grow(1),
-            Element::new("status-divider", Divider::new().spacing(0)),
-            Element::new("status", status),
+            self.find_bar().key("find"),
+            paper.key("paper").with_grow(1),
+            Divider::new().spacing(0).key("status-divider"),
+            status.key("status"),
         ])
         .align(Align::Stretch)
         .gap(0);
-        let chrome = self.menu_bar(ui, Element::new("workspace", workspace))?;
+        let chrome = self.menu_bar(ui, workspace.key("workspace"))?;
         let app = self.clone();
-        let files = FileDialog::in_window(ui, &self.picker, Element::new("chrome", chrome))
-            .on_outcome(move |_, outcome| match outcome {
+        let files = FileDialog::in_window(ui, &self.picker, chrome.key("chrome")).on_outcome(
+            move |_, outcome| match outcome {
                 FileDialogOutcome::Accepted(selection) => {
                     let path = selection.paths()[0].clone();
                     let job = if app.mode.get() == FileDialogMode::OpenFile {
@@ -729,47 +708,37 @@ impl Editor {
                 }
                 FileDialogOutcome::Cancelled => Ok(()),
                 other => app.message.set(format!("File dialog ended: {other:?}")),
-            });
+            },
+        );
         let (cancel, app) = (self.clone(), self.clone());
         let prompt = Column::new([
-            Element::new(
-                "question",
-                Label::new("Discard unsaved changes?").style(TextStyle::Heading),
-            ),
-            Element::new(
-                "warning",
-                Label::new("This will lose your changes. Cancel to save them first."),
-            ),
-            Element::new(
-                "choices",
-                Row::new([
-                    Element::new(
-                        "cancel",
-                        Button::new("Cancel", move |_| cancel.confirm.cancel().map(|_| ())),
-                    ),
-                    Element::new(
-                        "discard",
-                        Button::new("Discard", move |cx| {
-                            if app.confirm.accept()?
-                                && let Some(next) = app.pending.take()
-                            {
-                                let app = app.clone();
-                                cx.defer(move |ui| app.replace(ui, next))?;
-                            }
-                            Ok(())
-                        }),
-                    ),
-                ])
-                .justify(Justify::End),
-            ),
+            Label::new("Discard unsaved changes?")
+                .style(TextStyle::Heading)
+                .key("question"),
+            Label::new("This will lose your changes. Cancel to save them first.").key("warning"),
+            Row::new([
+                Button::new("Cancel", move |_| cancel.confirm.cancel().map(|_| ())).key("cancel"),
+                Button::new("Discard", move |cx| {
+                    if app.confirm.accept()?
+                        && let Some(next) = app.pending.take()
+                    {
+                        let app = app.clone();
+                        cx.defer(move |ui| app.replace(ui, next))?;
+                    }
+                    Ok(())
+                })
+                .key("discard"),
+            ])
+            .justify(Justify::End)
+            .key("choices"),
         ])
         .align(Align::Stretch);
         let dialogs = Dialog::new(
             self.confirm.clone(),
-            Element::new("files", files),
-            Element::new("prompt", prompt),
+            files.key("files"),
+            prompt.key("prompt"),
         );
-        let root = ui.mount_tree(Element::new("app", dialogs))?;
+        let root = ui.mount_tree(dialogs.key("app"))?;
         ui.flush(ui.now())?;
         let page = ui
             .find_descendant(&root, "page")?
