@@ -7,7 +7,7 @@ use super::{
     error::{FailurePhase, RuntimeError},
     node::{Node, PreviousLabel, WidgetId},
     notify,
-    shared::{Phase, Shared},
+    shared::{Held, Phase},
 };
 use std::{cell::Cell, rc::Rc, time::Duration};
 #[cfg(debug_assertions)]
@@ -241,7 +241,7 @@ impl Runtime {
         // A new outermost flush describes its own failure, if any.
         self.shared.reset_failure();
         let result = {
-            let _boundary = AnswerBoundary::new(self.shared.clone());
+            let _boundary = self.shared.answer_boundary();
             self.flush_inner(now)
         };
         #[cfg(debug_assertions)]
@@ -631,11 +631,7 @@ impl Runtime {
             }
             #[cfg(debug_assertions)]
             {
-                let previous = self.shared.phase.replace(Phase::Inspect);
-                let _inspection_guard = InspectionGuard {
-                    shared: self.shared.clone(),
-                    previous,
-                };
+                let _inspection_guard = self.shared.enter(Phase::Inspect);
                 let mut details = entry.component.inspect();
                 if promoted {
                     details.validation.overlap = crate::OverlapPolicy::Allow;
@@ -869,44 +865,17 @@ impl Drop for FlushGuard {
     }
 }
 
-/// Marks an answering boundary while it runs; restored on unwinding too, so a
-/// caught panic cannot leave every later flush silent.
-pub(crate) struct AnswerBoundary {
-    shared: Rc<Shared>,
-}
-impl AnswerBoundary {
-    pub(crate) fn new(shared: Rc<Shared>) -> Self {
-        shared.answer_depth.set(shared.answer_depth.get() + 1);
-        Self { shared }
-    }
-}
-impl Drop for AnswerBoundary {
-    fn drop(&mut self) {
-        self.shared
-            .answer_depth
-            .set(self.shared.answer_depth.get().saturating_sub(1));
-    }
-}
-
-pub(super) struct InspectionGuard {
-    pub(super) shared: Rc<Shared>,
-    pub(super) previous: Phase,
-}
-impl Drop for InspectionGuard {
-    fn drop(&mut self) {
-        self.shared.phase.set(self.previous);
-    }
-}
-
+/// Marks one component's update; one that did not succeed runs again.
 struct EvaluationGuard {
     node: Rc<Node>,
     kind: Invalidation,
     succeeded: Cell<bool>,
+    _phase: Held<Phase>,
 }
 impl EvaluationGuard {
     fn new(node: Rc<Node>, kind: Invalidation) -> Self {
-        node.shared.phase.set(Phase::Update);
         Self {
+            _phase: node.shared.enter(Phase::Update),
             node,
             kind,
             succeeded: Cell::new(false),
@@ -915,7 +884,6 @@ impl EvaluationGuard {
 }
 impl Drop for EvaluationGuard {
     fn drop(&mut self) {
-        self.node.shared.phase.set(Phase::Idle);
         if !self.succeeded.get() {
             self.node.invalidate(self.kind);
         }

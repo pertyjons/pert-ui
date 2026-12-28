@@ -4,9 +4,6 @@ use super::{Runtime, error::RuntimeError, node::WidgetId};
 #[cfg(debug_assertions)]
 use super::{flush::FlushReport, overlay};
 use std::rc::Rc;
-#[cfg(debug_assertions)]
-use std::rc::Weak;
-
 impl Runtime {
     pub(super) fn profile_target(
         &self,
@@ -83,9 +80,6 @@ impl Runtime {
             let pending = self
                 .shared
                 .windows
-                .borrow()
-                .iter()
-                .filter_map(Weak::upgrade)
                 .any(|window| !window.pending.borrow().is_empty() || window.layout_pending.get());
             self.validator.report(pending)
         }
@@ -164,9 +158,8 @@ impl Runtime {
         let measured = self
             .shared
             .windows
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
+            .live()
+            .into_iter()
             .filter(|window| {
                 let viewport = window.viewport.get();
                 viewport.width() > 0.0 && viewport.height() > 0.0 && !window.layout_pending.get()

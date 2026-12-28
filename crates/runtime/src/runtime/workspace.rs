@@ -68,11 +68,7 @@ impl Runtime {
     /// ```
     pub fn capture_workspace(&self) -> Result<Workspace, crate::WorkspaceError> {
         self.shared.readable()?;
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         let theme = self.theme();
         let settings = WorkspaceSettings::default()
             .with_zoom(Some(self.shared.zoom.get()))
@@ -292,11 +288,7 @@ impl Runtime {
         let Some(entry) = self.entries.get(&serial) else {
             return Ok(None);
         };
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         entry
             .component
             .workspace_state_with_children(&self.child_snapshot(serial))

@@ -62,11 +62,7 @@ impl Runtime {
         {
             return Err(crate::DrawError::PendingUpdates);
         }
-        let previous = self.shared.phase.replace(Phase::Paint);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Paint);
         let viewport = self.window.shared.viewport.get();
         let palette = self.shared.theme.borrow().active();
         let background = self

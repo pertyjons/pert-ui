@@ -53,16 +53,16 @@ pub enum CaptureTarget {
         /// The window, [`WindowInspection::id`](crate::WindowInspection::id).
         window: u64,
         /// Left edge in logical pixels.
-        #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f32"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
         x: f32,
         /// Top edge in logical pixels.
-        #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f32"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
         y: f32,
         /// Width in logical pixels.
-        #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f32"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
         width: f32,
         /// Height in logical pixels.
-        #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f32"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
         height: f32,
     },
     /// One mounted component's visible rendered region.
@@ -334,7 +334,7 @@ pub struct Capture {
     /// the window. With the `serde` feature it is encoded like the other
     /// diagnostic floats: a non-finite value is explicit text, and a finite
     /// number too large for an `f32` is rejected.
-    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::array4"))]
+    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
     pub region: [f32; 4],
     /// Whether the target's own bounds extend beyond `region`, so the image
     /// shows only part of it.
@@ -346,7 +346,7 @@ pub struct Capture {
     /// this scale, except that a host-supplied physical extent can make it
     /// differ in the last digits. Serialized like
     /// [`Self::region`].
-    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f64"))]
+    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
     pub scale: f64,
     /// The runtime clock of the flush whose state the frame shows.
     pub at: Duration,

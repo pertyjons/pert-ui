@@ -1011,11 +1011,7 @@ impl Runtime {
             if !eligible {
                 return Err(RuntimeError::StaleCommandTarget);
             }
-            let previous = self.shared.phase.replace(Phase::Inspect);
-            let _guard = InspectionGuard {
-                shared: self.shared.clone(),
-                previous,
-            };
+            let _guard = self.shared.enter(Phase::Inspect);
             Ok(CommandInfo {
                 name: command.name.clone(),
                 enabled: self.command_admitted(command, &context)
@@ -1085,11 +1081,7 @@ impl Runtime {
         let previous = self.current_window();
         self.select_window(&context.window)?;
         let rows = {
-            let previous = self.shared.phase.replace(Phase::Inspect);
-            let _guard = InspectionGuard {
-                shared: self.shared.clone(),
-                previous,
-            };
+            let _guard = self.shared.enter(Phase::Inspect);
             let mut rows = Vec::new();
             let modal = self.command_modal_policy(&context);
             // Registration order: the map is keyed by increasing serial.
@@ -1189,7 +1181,7 @@ impl Runtime {
     ) -> Result<CommandOutcome, RuntimeError> {
         self.shared.writable()?;
         let previous = self.current_window();
-        let _guard = CommandDispatchGuard::new(self.shared.clone());
+        let _running = self.shared.hold(|shared| &shared.command_dispatching, true);
         // Admit signal-driven modal changes in every root before validating a
         // captured target. This also separates successive queued invocations.
         self.flush_windows(self.now())?;
@@ -1222,11 +1214,7 @@ impl Runtime {
         let action = command.action.clone();
         let enabled = command.enabled.clone();
         let is_enabled = {
-            let previous = self.shared.phase.replace(Phase::Inspect);
-            let _guard = InspectionGuard {
-                shared: self.shared.clone(),
-                previous,
-            };
+            let _guard = self.shared.enter(Phase::Inspect);
             enabled(self, &context)?
         };
         if !is_enabled {
@@ -1844,10 +1832,9 @@ impl Runtime {
         !self.shared.command_requests.borrow().is_empty()
     }
     pub(super) fn dispatch_queued_commands(&mut self) -> Result<(), RuntimeError> {
-        if self.shared.command_dispatching.get() {
+        let Some(_running) = self.shared.begin(|shared| &shared.command_dispatching) else {
             return Ok(());
-        }
-        let _guard = CommandDispatchGuard::new(self.shared.clone());
+        };
         let requests = std::mem::take(&mut *self.shared.command_requests.borrow_mut());
         for request in requests {
             // An earlier action may have shut the runtime down; the rest of the
@@ -1976,22 +1963,6 @@ impl Drop for QueuedCommand {
         if self.receipt.status() == CommandStatus::Pending {
             self.finish(CommandStatus::Cancelled);
         }
-    }
-}
-
-struct CommandDispatchGuard {
-    shared: Rc<Shared>,
-    previous: bool,
-}
-impl CommandDispatchGuard {
-    fn new(shared: Rc<Shared>) -> Self {
-        let previous = shared.command_dispatching.replace(true);
-        Self { shared, previous }
-    }
-}
-impl Drop for CommandDispatchGuard {
-    fn drop(&mut self) {
-        self.shared.command_dispatching.set(self.previous);
     }
 }
 

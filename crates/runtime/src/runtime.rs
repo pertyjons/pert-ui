@@ -31,6 +31,7 @@ pub(crate) mod surfaces;
 pub(crate) mod tasks;
 pub(crate) mod theme;
 mod tree;
+mod weak_list;
 mod workspace;
 
 use std::{
@@ -44,14 +45,14 @@ use crate::signal::{ReadSignal, ReceiptStatus, Signal};
 pub use component::{ChildInfo, Component, Invalidation};
 pub use context::{EventContext, UpdateContext};
 pub use error::{FailurePhase, FailureSite, RuntimeError};
-pub(crate) use flush::AnswerBoundary;
 pub use flush::FlushReport;
-use flush::{FlushState, InspectionGuard};
+use flush::FlushState;
 use node::Entry;
 pub(crate) use node::{ContextLoss, Node};
 pub use node::{WeakWidgetId, WidgetId};
 use shared::Phase;
 pub(crate) use shared::Shared;
+pub(crate) use weak_list::WeakList;
 
 /// Fallback interval when a window has no supplied display rate, shared by
 /// [`UpdateContext::animate`] and polled live-data sources.
@@ -225,7 +226,7 @@ pub struct Runtime {
     text: Rc<crate::text::TextCache>,
     #[cfg(debug_assertions)]
     validator: crate::tooling::validation::development::Validator,
-    pub(crate) parameters: RefCell<Vec<Weak<dyn crate::parameter_binding::Registered>>>,
+    pub(crate) parameters: WeakList<dyn crate::parameter_binding::Registered>,
     keyboard: crate::KeyboardState,
     pub(crate) parameter_ids: std::collections::HashSet<crate::ParameterId>,
     pub(crate) shared: Rc<Shared>,
@@ -257,8 +258,6 @@ pub struct Runtime {
     /// Running interval timers (`Runtime::start_interval`), by serial.
     intervals: BTreeMap<u64, application::Interval>,
     interval_serial: u64,
-    /// Timers whose tick runs now, out of `intervals` but still counted.
-    intervals_ticking: Rc<Cell<usize>>,
 }
 
 /// Shows the primary window, not the component tree or the application's
@@ -441,72 +440,10 @@ impl Runtime {
     #[must_use]
     pub fn with_fonts(fonts: crate::FontSource) -> Self {
         let text = Rc::new(crate::text::TextCache::new(fonts));
-        let shared = Rc::new(Shared {
-            failure: RefCell::new(None),
-            tasks: RefCell::new(std::collections::VecDeque::new()),
-            task_dispatching: Cell::new(false),
-            computations: RefCell::new(BTreeMap::new()),
-            application_modal: Cell::new(None),
-            command_dispatching: Cell::new(false),
-            command_requests: RefCell::new(Vec::new()),
-            reveal_dispatching: Cell::new(false),
-            reveal_requests: RefCell::new(std::collections::VecDeque::new()),
-            presentation_requests: RefCell::new(Vec::new()),
-            windows: RefCell::new(Vec::new()),
-            modifiers: Cell::new(crate::Modifiers::default()),
-            zoom: Cell::new(settings::UiZoom::default()),
-            settings_signals: settings::SettingsSignals::default(),
-            theme: RefCell::new(theme::State::default()),
-            font_subscribers: RefCell::new(fonts::FontSubscribers::default()),
-            requested_removals: RefCell::new(BTreeMap::new()),
-            requested_moves: RefCell::new(Vec::new()),
-            requested_children: RefCell::new(Vec::new()),
-            requested_text_commands: RefCell::new(Vec::new()),
-            drag_request: RefCell::new(None),
-            drag_source: Cell::new(None),
-            drag_lost: Cell::new(false),
-            shutting_down: Cell::new(false),
-            overlay: Cell::new(crate::DebugOverlay::Off),
-            motion: Cell::new(settings::MotionPreference::default()),
-            text_rendering: Cell::new(settings::TextRenderingMode::default()),
-            motion_subscribers: RefCell::new(Vec::new()),
-            strings: RefCell::new(crate::UiStrings::english()),
-            history: RefCell::new(crate::tooling::diagnostics::History::default()),
-            profiler: crate::tooling::profiling::Profiler::default(),
-            phase: Cell::new(Phase::Idle),
-            closed: Cell::new(false),
-            now: Cell::new(Duration::ZERO),
-            scale_settle: Cell::new(None),
-            font_search: Cell::new(None),
-            font_search_rest: Cell::new(None),
-            stretched: RefCell::new(Vec::new()),
-            text: text.clone(),
-            clipboard: RefCell::new(None),
-            sources: RefCell::new(Vec::new()),
-            active_sources: RefCell::new(BTreeMap::new()),
-            source_visibility_dirty: Cell::new(false),
-            source_serial: Cell::new(0),
-            wake: crate::live_data::series::Wake::default(),
-            source_wake_carry: Cell::new(false),
-            mailboxes: RefCell::new(Vec::new()),
-            mailbox_dispatching: Cell::new(false),
-            inspection_services: RefCell::new(Vec::new()),
-            answer_depth: Cell::new(0),
-            capture_support: Cell::new(false),
-            captures: RefCell::new(Vec::new()),
-            next_capture: Cell::new(1),
-            deferred: RefCell::new(Vec::new()),
-            notifications: RefCell::new(Vec::new()),
-            notification_settlement: Cell::new(false),
-            notification_input: RefCell::new(None),
-            notification_origin: RefCell::new(None),
-        });
+        let shared = Rc::new(Shared::new(text.clone()));
         let window = native_windows::WindowData::new(1, Rc::downgrade(&shared));
         let primary_window = native_windows::NativeWindowId(window.shared.clone());
-        shared
-            .windows
-            .borrow_mut()
-            .push(Rc::downgrade(&primary_window.0));
+        shared.windows.add(Rc::downgrade(&primary_window.0));
         Self {
             held_registrations: BTreeMap::new(),
             held_owners: BTreeMap::new(),
@@ -524,7 +461,7 @@ impl Runtime {
             text,
             #[cfg(debug_assertions)]
             validator: crate::tooling::validation::development::Validator::default(),
-            parameters: RefCell::new(Vec::new()),
+            parameters: WeakList::default(),
             keyboard: crate::KeyboardState::default(),
             parameter_ids: std::collections::HashSet::new(),
             shared,
@@ -542,7 +479,6 @@ impl Runtime {
             background: None,
             intervals: BTreeMap::new(),
             interval_serial: 0,
-            intervals_ticking: Rc::new(Cell::new(0)),
         }
     }
 
@@ -671,9 +607,7 @@ impl Runtime {
         self.shared.writable()?;
         let (mailbox, deliverable) =
             crate::Mailbox::new(capacity, handler, self.shared.wake.waker());
-        let mut mailboxes = self.shared.mailboxes.borrow_mut();
-        mailboxes.retain(|weak| weak.strong_count() > 0);
-        mailboxes.push(deliverable);
+        self.shared.mailboxes.add(deliverable);
         Ok(mailbox)
     }
 
@@ -698,9 +632,7 @@ impl Runtime {
     ) -> Result<crate::InspectionService, RuntimeError> {
         self.shared.writable()?;
         let (service, weak) = crate::InspectionService::new(capacity, self.shared.wake.waker());
-        let mut services = self.shared.inspection_services.borrow_mut();
-        services.retain(|weak| weak.strong_count() > 0);
-        services.push(weak);
+        self.shared.inspection_services.add(weak);
         Ok(service)
     }
 
@@ -882,21 +814,8 @@ impl Runtime {
         self.shared.scale_settle.set(None);
         self.shared.stretched.borrow_mut().clear();
         self.shared.computations.borrow_mut().clear();
-        let mailboxes: Vec<_> = self
-            .shared
-            .mailboxes
-            .borrow_mut()
-            .drain(..)
-            .filter_map(|weak| weak.upgrade())
-            .collect();
-        let services: Vec<_> = self
-            .shared
-            .inspection_services
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-            .collect();
-        for service in services {
+        let mailboxes = self.shared.mailboxes.take();
+        for service in self.shared.inspection_services.live() {
             service.close();
         }
         // Each unanswered capture cancels its waiter as it drops.
@@ -934,13 +853,7 @@ impl Runtime {
         // Parameters end their edits and deliver the terminal notifications
         // while reads still work, then release their sinks.
         self.shared.dispatch_deferred();
-        let parameters: Vec<_> = self
-            .parameters
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-            .collect();
-        for parameter in parameters {
+        for parameter in self.parameters.live() {
             parameter.shut_down();
         }
         self.retain_shutdown_errors();

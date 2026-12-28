@@ -127,19 +127,13 @@ pub enum SemanticValue {
     /// A number with the bounds of its domain where they are known.
     Number {
         /// The current canonical value.
-        #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f64"))]
+        #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
         value: f64,
         /// The lowest accepted value, if bounded below.
-        #[cfg_attr(
-            feature = "serde",
-            serde(default, with = "crate::serde_float::option_f64")
-        )]
+        #[cfg_attr(feature = "serde", serde(default, with = "crate::serde_float"))]
         minimum: Option<f64>,
         /// The highest accepted value, if bounded above.
-        #[cfg_attr(
-            feature = "serde",
-            serde(default, with = "crate::serde_float::option_f64")
-        )]
+        #[cfg_attr(feature = "serde", serde(default, with = "crate::serde_float"))]
         maximum: Option<f64>,
     },
     /// One of several options.
@@ -311,10 +305,7 @@ pub struct SemanticItem {
     ///
     /// A value a component assigns here directly is replaced: an inspection
     /// carries window bounds only. Schema 16 added this field.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, with = "crate::serde_float::option_array4")
-    )]
+    #[cfg_attr(feature = "serde", serde(default, with = "crate::serde_float"))]
     pub bounds: Option<[f32; 4]>,
     /// The rectangle `local_bounds` gave, in the reporting component's local
     /// coordinates; the runtime transforms it into `bounds` and clears it.

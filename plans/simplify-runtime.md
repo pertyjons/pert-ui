@@ -1,0 +1,60 @@
+# Simplify the runtime
+
+Status: Active
+
+Goal: go through all of `crates/runtime`, and replace special cases with one
+rule, a shared helper or a better type wherever that makes the code simpler, and
+split long source files by what they do. Behavior stays; the changelog names
+every exception.
+
+Rules for each step:
+
+- A shared helper needs at least two real users. A condition that states a real
+  difference stays where it is.
+- Prefer a type that cannot express the wrong state over a check for it.
+- The public API stays, unless a step names the change.
+- After each step: targeted tests, then a review by Codex and agy, which read
+  `AGENTS.md` first. Fix what they find, commit, and go on. The full gates run
+  once, after the last step.
+
+## Steps
+
+| Step | Files | State |
+|---|---|---|
+| 1. State and live data | `signal`, `serde_float`, `strings`, `permission`, `transition`, `error`, `live_data/`, `parameter_binding/`, `runtime/shared` | in progress |
+| 2. Look and layout | `theme/`, `layout/`, `painting/`, `runtime/theme`, `runtime/settings`, `runtime/fonts` | |
+| 3. Text | `text/`, `text` | |
+| 4. Input | `input/`, `runtime/input`, `pointer`, `drag`, `held`, `focus`, `commands` | |
+| 5. The mounted tree | `runtime/tree`, `component`, `context`, `node`, `flush`, `notify`, `tasks`, `reveal`, `compose`, `application`, `content_search` | |
+| 6. Windows, surfaces and the workspace | `runtime/surfaces`, `overlay`, `native_windows`, `presentation`, `workspace/`, `runtime/workspace` | |
+| 7. Hosts and tests | `host/`, `testing` | |
+| 8. Tooling | `tooling/`, `runtime/inspect`, `capture`, `diagnostics` | |
+
+## What each step found
+
+**1. State and live data.**
+
+- Six registries each kept weak references and removed the dead ones in their own
+  way: `WeakList` does it once.
+- Eighteen guards put the runtime in a phase, and six more marked a delivery that
+  must not run inside itself. `Shared::hold` sets a value until a guard drops;
+  `enter`, `begin` and `answer_boundary` name its uses.
+- A signal had several paths that stored a value, compared it and woke its
+  readers: `Inner::store` is the only one. A receipt kept its status twice, in a
+  cell and in a signal; `ReceiptStatus` is the signal.
+- `Observed` carried two variants of read and publish, and a check that every
+  caller had already made.
+- A series source counted the reasons to run in three places: `State::eligible`.
+- A parameter's operations repeated the same sequence of check, transition,
+  record, publish and delivery: `change`, `apply`, `admitted` and `track`. An
+  external authority is given at construction, so "local or remote" is one field
+  that never changes.
+- The three delivery callbacks were taken out and put back with a serial number to
+  notice a change meanwhile. A `Sink` is shared and called in place.
+- A type-erased parameter matched on the four families seven times: `Family` does
+  it once.
+- The float encoding had a module per shape of field, and four copies of the check
+  that rounding keeps a value within its range: the `Exact` trait and `narrow`.
+- A library string was named in four lists: `string_roles!` and `messages!` take
+  the name, documentation, default and arguments in one place.
+- Split: `signal`, `parameter_binding` and `live_data/series`.

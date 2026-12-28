@@ -1080,9 +1080,7 @@ impl EventContext {
     }
     pub(crate) fn attach(&mut self, gesture: &Rc<dyn ContextLoss>) {
         self.node.input_cancelled.set(false);
-        let mut gestures = self.node.gestures.borrow_mut();
-        gestures.retain(|gesture| gesture.strong_count() > 0);
-        gestures.push(Rc::downgrade(gesture));
+        self.node.gestures.add(Rc::downgrade(gesture));
     }
     pub(crate) fn source(&self) -> u64 {
         self.node.serial

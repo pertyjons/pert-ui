@@ -547,21 +547,9 @@ impl Runtime {
         // A flush nested inside a task does not deliver further tasks: the
         // outer loop delivers those queued before it started, and tasks queued
         // during delivery wait for the next flush, as `defer` documents.
-        if self.shared.task_dispatching.replace(true) {
+        let Some(_running) = self.shared.begin(|shared| &shared.task_dispatching) else {
             return Ok(());
-        }
-        // Cleared on return and on unwind from a panicking task alike.
-        struct Delivering(Rc<super::Shared>);
-        impl Drop for Delivering {
-            fn drop(&mut self) {
-                self.0.task_dispatching.set(false);
-            }
-        }
-        let _delivering = Delivering(self.shared.clone());
-        self.dispatch_tasks_inner()
-    }
-
-    fn dispatch_tasks_inner(&mut self) -> Result<(), RuntimeError> {
+        };
         let count = self.shared.tasks.borrow().len();
         for _ in 0..count {
             let task = self.shared.tasks.borrow_mut().pop_front();

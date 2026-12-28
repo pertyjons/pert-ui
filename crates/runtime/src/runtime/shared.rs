@@ -5,11 +5,12 @@ use super::{
     capture::PendingCapture,
     commands, drag,
     error::{FailureSite, RuntimeError},
-    flush::InspectionGuard,
     fonts, native_windows,
     node::Node,
     notify, reveal, settings, tasks, theme,
+    weak_list::WeakList,
 };
+use crate::live_data::series::Drainable;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -18,7 +19,7 @@ use std::{
 };
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Phase {
+pub(crate) enum Phase {
     Idle,
     Update,
     Paint,
@@ -35,6 +36,9 @@ pub(crate) struct Shared {
     /// (an explicit flush, or one a reveal settles with) leaves the remaining
     /// and newly queued tasks to the delivering loop and the next flush.
     pub(super) task_dispatching: Cell<bool>,
+    /// Interval timers whose tick runs now, out of `Runtime::intervals` but
+    /// still counted.
+    pub(super) intervals_ticking: Cell<usize>,
     pub(crate) computations: RefCell<BTreeMap<usize, Weak<dyn crate::signal::Computation>>>,
     pub(super) application_modal: Cell<Option<u64>>,
     pub(super) command_dispatching: Cell<bool>,
@@ -42,7 +46,7 @@ pub(crate) struct Shared {
     pub(super) reveal_dispatching: Cell<bool>,
     pub(super) reveal_requests: RefCell<std::collections::VecDeque<reveal::QueuedReveal>>,
     pub(super) presentation_requests: RefCell<Vec<native_windows::PresentationRequest>>,
-    pub(super) windows: RefCell<Vec<Weak<native_windows::WindowShared>>>,
+    pub(super) windows: WeakList<native_windows::WindowShared>,
     pub(super) modifiers: Cell<crate::Modifiers>,
     pub(super) zoom: Cell<settings::UiZoom>,
     pub(super) theme: RefCell<theme::State>,
@@ -86,23 +90,22 @@ pub(crate) struct Shared {
     pub(super) stretched: RefCell<Vec<Weak<Node>>>,
     pub(super) text: Rc<crate::text::TextCache>,
     pub(super) clipboard: RefCell<Option<Box<dyn crate::Clipboard>>>,
-    pub(super) sources: RefCell<Vec<Weak<dyn crate::live_data::series::Drainable>>>,
-    pub(super) active_sources:
-        RefCell<BTreeMap<usize, Weak<dyn crate::live_data::series::Drainable>>>,
+    pub(super) sources: WeakList<dyn Drainable>,
+    pub(super) active_sources: RefCell<BTreeMap<usize, Weak<dyn Drainable>>>,
     pub(super) source_visibility_dirty: Cell<bool>,
     pub(super) source_serial: Cell<u64>,
-    pub(crate) wake: crate::live_data::series::Wake,
+    pub(crate) wake: crate::live_data::wake::Wake,
     /// A wake the application service took while a shown root waited to
     /// flush: live sources drain in that root's flush, so the wake is kept
     /// for it instead of being lost.
     pub(super) source_wake_carry: Cell<bool>,
     /// Mailboxes from other threads, delivered at the start of each flush and
     /// in the application service.
-    pub(super) mailboxes: RefCell<Vec<Weak<dyn crate::live_data::mailbox::Deliverable>>>,
+    pub(super) mailboxes: WeakList<dyn crate::live_data::mailbox::Deliverable>,
     /// Set while mailbox handlers run, so a flush nested in one delivers no
     /// further values and never reborrows a running handler.
     pub(super) mailbox_dispatching: Cell<bool>,
-    pub(super) inspection_services: RefCell<Vec<Weak<crate::tooling::service::ServiceInner>>>,
+    pub(super) inspection_services: WeakList<crate::tooling::service::ServiceInner>,
     /// Depth of answering boundaries in progress: an outermost `flush` or
     /// `flush_windows`. Everything nested inside one, including the
     /// `flush_windows` a queued command runs before its action, answers
@@ -125,27 +128,90 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
+    pub(super) fn new(text: Rc<crate::text::TextCache>) -> Self {
+        Self {
+            failure: RefCell::new(None),
+            tasks: RefCell::new(std::collections::VecDeque::new()),
+            task_dispatching: Cell::new(false),
+            intervals_ticking: Cell::new(0),
+            computations: RefCell::new(BTreeMap::new()),
+            application_modal: Cell::new(None),
+            command_dispatching: Cell::new(false),
+            command_requests: RefCell::new(Vec::new()),
+            reveal_dispatching: Cell::new(false),
+            reveal_requests: RefCell::new(std::collections::VecDeque::new()),
+            presentation_requests: RefCell::new(Vec::new()),
+            windows: WeakList::default(),
+            modifiers: Cell::new(crate::Modifiers::default()),
+            zoom: Cell::new(settings::UiZoom::default()),
+            settings_signals: settings::SettingsSignals::default(),
+            theme: RefCell::new(theme::State::default()),
+            font_subscribers: RefCell::new(fonts::FontSubscribers::default()),
+            requested_removals: RefCell::new(BTreeMap::new()),
+            requested_moves: RefCell::new(Vec::new()),
+            requested_children: RefCell::new(Vec::new()),
+            requested_text_commands: RefCell::new(Vec::new()),
+            drag_request: RefCell::new(None),
+            drag_source: Cell::new(None),
+            drag_lost: Cell::new(false),
+            shutting_down: Cell::new(false),
+            overlay: Cell::new(crate::DebugOverlay::Off),
+            motion: Cell::new(settings::MotionPreference::default()),
+            text_rendering: Cell::new(settings::TextRenderingMode::default()),
+            motion_subscribers: RefCell::new(Vec::new()),
+            strings: RefCell::new(crate::UiStrings::english()),
+            history: RefCell::new(crate::tooling::diagnostics::History::default()),
+            profiler: crate::tooling::profiling::Profiler::default(),
+            phase: Cell::new(Phase::Idle),
+            closed: Cell::new(false),
+            now: Cell::new(Duration::ZERO),
+            scale_settle: Cell::new(None),
+            font_search: Cell::new(None),
+            font_search_rest: Cell::new(None),
+            stretched: RefCell::new(Vec::new()),
+            text,
+            clipboard: RefCell::new(None),
+            sources: WeakList::default(),
+            active_sources: RefCell::new(BTreeMap::new()),
+            source_visibility_dirty: Cell::new(false),
+            source_serial: Cell::new(0),
+            wake: crate::live_data::wake::Wake::default(),
+            source_wake_carry: Cell::new(false),
+            mailboxes: WeakList::default(),
+            mailbox_dispatching: Cell::new(false),
+            inspection_services: WeakList::default(),
+            answer_depth: Cell::new(0),
+            capture_support: Cell::new(false),
+            captures: RefCell::new(Vec::new()),
+            next_capture: Cell::new(1),
+            deferred: RefCell::new(Vec::new()),
+            notifications: RefCell::new(Vec::new()),
+            notification_settlement: Cell::new(false),
+            notification_input: RefCell::new(None),
+            notification_origin: RefCell::new(None),
+        }
+    }
     /// Reads the clipboard service's text; see `Runtime::clipboard_text`.
     pub(crate) fn clipboard_read(&self) -> Result<String, RuntimeError> {
-        self.writable()?;
-        self.clipboard
-            .try_borrow_mut()
-            .map_err(|_| RuntimeError::BorrowConflict)?
-            .as_mut()
-            .ok_or(crate::ClipboardError::Unavailable)?
-            .read_text()
-            .map_err(Into::into)
+        self.with_clipboard(|clipboard| clipboard.read_text())
     }
     /// Writes text to the clipboard service; see `Runtime::set_clipboard_text`.
     pub(crate) fn clipboard_write(&self, text: &str) -> Result<(), RuntimeError> {
+        self.with_clipboard(|clipboard| clipboard.write_text(text))
+    }
+    fn with_clipboard<R>(
+        &self,
+        call: impl FnOnce(&mut dyn crate::Clipboard) -> Result<R, crate::ClipboardError>,
+    ) -> Result<R, RuntimeError> {
         self.writable()?;
-        self.clipboard
+        let mut clipboard = self
+            .clipboard
             .try_borrow_mut()
-            .map_err(|_| RuntimeError::BorrowConflict)?
+            .map_err(|_| RuntimeError::BorrowConflict)?;
+        let clipboard = clipboard
             .as_mut()
-            .ok_or(crate::ClipboardError::Unavailable)?
-            .write_text(text)
-            .map_err(Into::into)
+            .ok_or(crate::ClipboardError::Unavailable)?;
+        Ok(call(clipboard.as_mut())?)
     }
     /// Whether a component asked for a removal, move, child description or
     /// text command that the next flush of a shown window applies.
@@ -155,21 +221,25 @@ impl Shared {
             || !self.requested_children.borrow().is_empty()
             || !self.requested_text_commands.borrow().is_empty()
     }
+    /// Whether `window` is an open presentation root of this runtime.
+    pub(super) fn has_window(&self, window: &native_windows::NativeWindowId) -> bool {
+        window.0.mounted.get() && std::ptr::eq(window.0.runtime.as_ptr(), self)
+    }
     /// Marks every live window's composed scene stale, for a change that alters
     /// pixels without touching any component.
     pub(super) fn damage_scenes(&self) {
-        for window in self.windows.borrow().iter().filter_map(Weak::upgrade) {
+        for window in self.windows.live() {
             window.scene_dirty.set(true);
         }
     }
-    pub(crate) fn activate_source(&self, source: Weak<dyn crate::live_data::series::Drainable>) {
+    pub(crate) fn activate_source(&self, source: Weak<dyn Drainable>) {
         let key = source.as_ptr() as *const () as usize;
         self.active_sources.borrow_mut().insert(key, source);
     }
-    fn scheduled_sources(&self) -> Vec<Rc<dyn crate::live_data::series::Drainable>> {
+    fn scheduled_sources(&self) -> Vec<Rc<dyn Drainable>> {
         if self.source_visibility_dirty.replace(false) {
-            for source in self.sources.borrow().iter() {
-                self.activate_source(source.clone());
+            for source in self.sources.live() {
+                self.activate_source(Rc::downgrade(&source));
             }
         }
         let mut active = self.active_sources.borrow_mut();
@@ -188,12 +258,31 @@ impl Shared {
             self.writable()
         }
     }
-    pub(crate) fn evaluating(self: &Rc<Self>) -> impl Drop {
-        let previous = self.phase.replace(Phase::Update);
-        InspectionGuard {
+    /// Puts the runtime in `phase`, which decides what is refused meanwhile,
+    /// until the returned guard drops.
+    pub(super) fn enter(self: &Rc<Self>, phase: Phase) -> Held<Phase> {
+        self.hold(|shared| &shared.phase, phase)
+    }
+    /// Sets a value of the runtime until the returned guard drops, which puts
+    /// back what it was.
+    pub(super) fn hold<T: Copy>(self: &Rc<Self>, cell: fn(&Self) -> &Cell<T>, value: T) -> Held<T> {
+        Held {
+            previous: cell(self).replace(value),
             shared: self.clone(),
-            previous,
+            cell,
         }
+    }
+    /// Marks a delivery that does not run inside itself, or `None` during it.
+    pub(super) fn begin(self: &Rc<Self>, running: fn(&Self) -> &Cell<bool>) -> Option<Held<bool>> {
+        (!running(self).get()).then(|| self.hold(running, true))
+    }
+    /// Marks an answering boundary; see [`Self::answer_depth`].
+    pub(super) fn answer_boundary(self: &Rc<Self>) -> Held<u32> {
+        self.hold(|shared| &shared.answer_depth, self.answer_depth.get() + 1)
+    }
+    /// Marks an evaluation of a derived binding; see [`Self::enter`].
+    pub(crate) fn evaluating(self: &Rc<Self>) -> Held<Phase> {
+        self.enter(Phase::Update)
     }
     pub(crate) fn settle_computations(&self) -> Result<(), RuntimeError> {
         for _ in 0..Runtime::MAX_FLUSH_WAVES {
@@ -218,10 +307,8 @@ impl Shared {
             Err(RuntimeError::UpdateLimit)
         }
     }
-    pub(crate) fn register_source(&self, source: Weak<dyn crate::live_data::series::Drainable>) {
-        let mut sources = self.sources.borrow_mut();
-        sources.retain(|weak| weak.strong_count() > 0);
-        sources.push(source);
+    pub(crate) fn register_source(&self, source: Weak<dyn Drainable>) {
+        self.sources.add(source);
     }
     pub(crate) fn next_source_id(&self) -> u64 {
         let id = self.source_serial.get().wrapping_add(1);
@@ -231,8 +318,7 @@ impl Shared {
     /// Drains every due live-data source once for this flush time. Runs before
     /// the update waves so subscribers read what arrived.
     pub(super) fn service_sources(&self, now: Duration, woke: bool) {
-        let sources = self.scheduled_sources();
-        for source in sources {
+        for source in self.scheduled_sources() {
             source.service(now, woke);
         }
     }
@@ -243,17 +329,10 @@ impl Shared {
         self.source_wake_carry.replace(false) || woke
     }
     pub(crate) fn mailbox_pending(&self) -> bool {
-        self.mailboxes
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-            .any(|mailbox| mailbox.has_pending())
+        self.mailboxes.any(|mailbox| mailbox.pending_len() > 0)
     }
     pub(crate) fn inspection_pending(&self) -> bool {
         self.inspection_services
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
             .any(|service| service.has_pending())
     }
     /// Answers every inspection request queued at every service.
@@ -262,12 +341,7 @@ impl Shared {
         runtime: &mut Runtime,
         flush_error: Option<&crate::RuntimeError>,
     ) {
-        let services: Vec<_> = {
-            let mut services = self.inspection_services.borrow_mut();
-            services.retain(|weak| weak.strong_count() > 0);
-            services.iter().filter_map(Weak::upgrade).collect()
-        };
-        crate::tooling::service::answer(&services, runtime, flush_error);
+        crate::tooling::service::answer(&self.inspection_services.live(), runtime, flush_error);
     }
     /// When a component a continuous zoom stretched is due to be prepared, or
     /// `None` when none is still mounted. Drops what was removed, so a removed
@@ -298,12 +372,8 @@ impl Shared {
             .min()
     }
     pub(super) fn source_inspections(&self) -> Vec<crate::SourceInspection> {
-        self.sources
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-            .map(|source| source.inspect())
-            .collect()
+        let sources = self.sources.live();
+        sources.iter().map(|source| source.inspect()).collect()
     }
     pub(crate) fn record(
         &self,
@@ -321,25 +391,15 @@ impl Shared {
             .record(self.now.get(), kind, component, parameter, || status);
     }
     pub(crate) fn writable(&self) -> Result<(), RuntimeError> {
-        if self.closed.get() {
-            return Err(RuntimeError::Closed);
+        self.readable()?;
+        match self.phase.get() {
+            Phase::Idle => Ok(()),
+            Phase::Update => Err(RuntimeError::WriteDuringUpdate),
+            Phase::Paint => Err(RuntimeError::WriteDuringPaint),
+            Phase::Inspect => Err(RuntimeError::WriteDuringInspection),
+            Phase::Layout => Err(RuntimeError::WriteDuringLayout),
+            Phase::Delivery => Err(RuntimeError::WriteDuringDelivery),
         }
-        if self.phase.get() == Phase::Update {
-            return Err(RuntimeError::WriteDuringUpdate);
-        }
-        if self.phase.get() == Phase::Paint {
-            return Err(RuntimeError::WriteDuringPaint);
-        }
-        if self.phase.get() == Phase::Layout {
-            return Err(RuntimeError::WriteDuringLayout);
-        }
-        if self.phase.get() == Phase::Inspect {
-            return Err(RuntimeError::WriteDuringInspection);
-        }
-        if self.phase.get() == Phase::Delivery {
-            return Err(RuntimeError::WriteDuringDelivery);
-        }
-        Ok(())
     }
     /// Whether the runtime was shut down.
     pub(crate) fn is_closed(&self) -> bool {
@@ -348,15 +408,11 @@ impl Shared {
     /// Whether a parameter sink may run now: an open runtime outside every
     /// evaluation, paint, inspection and delivery phase.
     pub(crate) fn can_deliver(&self) -> bool {
-        !self.closed.get() && self.phase.get() == Phase::Idle
+        self.writable().is_ok()
     }
     /// Marks a delivery callback; writes fail until the guard drops.
-    pub(crate) fn enter_delivery(self: &Rc<Self>) -> impl Drop {
-        let previous = self.phase.replace(Phase::Delivery);
-        InspectionGuard {
-            shared: self.clone(),
-            previous,
-        }
+    pub(crate) fn enter_delivery(self: &Rc<Self>) -> Held<Phase> {
+        self.enter(Phase::Delivery)
     }
     pub(crate) fn defer(&self, parameter: Weak<dyn crate::parameter_binding::Deferred>) {
         let mut queue = self.deferred.borrow_mut();
@@ -396,6 +452,20 @@ impl Shared {
         } else {
             Ok(())
         }
+    }
+}
+
+/// What [`Shared::hold`] changed, until this drops; restored on unwinding too,
+/// so a caught panic leaves no operation marked as running.
+#[must_use = "the value is restored when the guard drops"]
+pub(crate) struct Held<T: Copy> {
+    shared: Rc<Shared>,
+    cell: fn(&Shared) -> &Cell<T>,
+    previous: T,
+}
+impl<T: Copy> Drop for Held<T> {
+    fn drop(&mut self) {
+        (self.cell)(&self.shared).set(self.previous);
     }
 }
 

@@ -335,7 +335,7 @@ impl ThemeManager {
             .shared
             .settings_signals
             .theme
-            .read_cloned(&self.shared, &self.shared.theme.borrow().theme))
+            .read(&self.shared, || self.shared.theme.borrow().theme.clone()))
     }
     /// Current density, independent of dark/light.
     ///
@@ -397,7 +397,7 @@ impl ThemeManager {
             .shared
             .settings_signals
             .density
-            .read(&self.shared, density))
+            .read(&self.shared, || density))
     }
     /// Observes the complete metrics of the active density, including edits and
     /// density switches. Editors can derive numeric readouts from this signal.
@@ -412,7 +412,7 @@ impl ThemeManager {
             .shared
             .settings_signals
             .metrics
-            .read(&self.shared, self.shared.theme.borrow().active_metrics()))
+            .read(&self.shared, || self.shared.theme.borrow().active_metrics()))
     }
     /// Replaces one density's validated metrics. Editing a density that is not
     /// selected reaches only observers of [`Self::theme_binding`].
@@ -486,7 +486,7 @@ impl ThemeManager {
             .shared
             .settings_signals
             .theme_mode
-            .read(&self.shared, mode))
+            .read(&self.shared, || mode))
     }
     /// Observes the active palette after mode switches, seed changes and individual
     /// color overrides. Editors can derive color readouts or swatches from this
@@ -500,7 +500,7 @@ impl ThemeManager {
             .shared
             .settings_signals
             .palette
-            .read(&self.shared, self.shared.theme.borrow().active()))
+            .read(&self.shared, || self.shared.theme.borrow().active()))
     }
     /// Replaces one mode's complete palette. Returns whether its stored value changed.
     /// To reset overrides, supply [`Palette::dark`] or [`Palette::light`].
@@ -624,13 +624,7 @@ impl ThemeManager {
     }
     fn notify(&self, state: &mut State, before: Palette, paints: PaintTable) {
         if before.color(ColorRole::Background) != state.active().color(ColorRole::Background) {
-            for window in self
-                .shared
-                .windows
-                .borrow()
-                .iter()
-                .filter_map(Weak::upgrade)
-            {
+            for window in self.shared.windows.live() {
                 if window.scene_background.get().is_none() {
                     window.scene_dirty.set(true);
                 }

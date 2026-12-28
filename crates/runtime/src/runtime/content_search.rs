@@ -116,11 +116,7 @@ impl Runtime {
         } else if search.generation != self.structure_generation {
             return Err(ContentSearchError::Stale);
         }
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         let limit = search.query.result_limit();
         let budget = search.query.work_budget();
         let mut hits = Vec::new();

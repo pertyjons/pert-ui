@@ -56,11 +56,7 @@ impl Runtime {
         &self,
         application: impl FnOnce() -> BTreeMap<String, crate::InspectValue>,
     ) -> crate::InspectionSnapshot {
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         let application = application();
         let mut components: Vec<_> = self
             .entries
@@ -77,15 +73,7 @@ impl Runtime {
             &surface_roots,
             &presentation_parents,
         );
-        let parameters = {
-            let mut registered = self.parameters.borrow_mut();
-            registered.retain(|weak| weak.strong_count() > 0);
-            registered
-                .iter()
-                .filter_map(Weak::upgrade)
-                .map(|parameter| parameter.inspect())
-                .collect()
-        };
+        let parameters = self.parameter_inspections();
         let history = self.shared.history.borrow();
         crate::InspectionSnapshot {
             schema_version: crate::InspectionSnapshot::SCHEMA_VERSION,
@@ -297,11 +285,7 @@ impl Runtime {
         query: &crate::InspectionQuery,
         application: impl FnOnce() -> BTreeMap<String, crate::InspectValue>,
     ) -> crate::QueryResult {
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         let application = query.wants_application().then(application);
         let selected: Vec<u64> = query
             .selector()
@@ -346,15 +330,9 @@ impl Runtime {
             components,
             matched,
             truncated,
-            parameters: query.wants_parameters().then(|| {
-                let mut registered = self.parameters.borrow_mut();
-                registered.retain(|weak| weak.strong_count() > 0);
-                registered
-                    .iter()
-                    .filter_map(Weak::upgrade)
-                    .map(|parameter| parameter.inspect())
-                    .collect()
-            }),
+            parameters: query
+                .wants_parameters()
+                .then(|| self.parameter_inspections()),
             events: query
                 .events_after_value()
                 .map(|cursor| crate::EventHistory {
@@ -374,6 +352,14 @@ impl Runtime {
             validation: query.wants_validation().then(|| self.validation_report()),
             application,
         }
+    }
+
+    fn parameter_inspections(&self) -> Vec<crate::ParameterInspection> {
+        let parameters = self.parameters.live();
+        parameters
+            .iter()
+            .map(|parameter| parameter.inspect())
+            .collect()
     }
 
     /// Describes `serials` at `detail`, resolving the names a `Field` gives

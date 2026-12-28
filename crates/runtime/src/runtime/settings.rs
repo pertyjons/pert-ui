@@ -1,6 +1,7 @@
 //! User-controlled presentation scale, independent of theme and native DPI.
 use super::*;
 pub use crate::UiZoom;
+use crate::signal::Observed;
 
 /// Whether components may run decorative or continuous animation.
 ///
@@ -45,70 +46,6 @@ pub enum TextRenderingMode {
     /// falls back to the already prepared line mask for that paint.
     #[default]
     PhaseLine,
-}
-
-/// One observable presentation setting: a weakly held signal created on the
-/// first request, so an unobserved setting publishes nothing.
-pub(crate) struct Observed<T>(RefCell<crate::signal::WeakSignal<T>>);
-
-impl<T> Default for Observed<T> {
-    fn default() -> Self {
-        Self(RefCell::new(crate::signal::WeakSignal::default()))
-    }
-}
-
-impl<T: Copy + PartialEq + 'static> Observed<T> {
-    /// Returns the live signal, or creates one holding `current`.
-    pub(crate) fn read(&self, shared: &Rc<Shared>, current: T) -> ReadSignal<T> {
-        let mut weak = self.0.borrow_mut();
-        let signal = weak.upgrade().unwrap_or_else(|| {
-            let signal = Signal::new(shared.clone(), current);
-            *weak = signal.downgrade();
-            signal
-        });
-        signal.read_only()
-    }
-}
-
-impl<T: PartialEq + 'static> Observed<T> {
-    /// Publishes a changed setting to its observers, if any. The type's
-    /// equality and drop must run no user code.
-    pub(crate) fn publish(&self, value: T) {
-        let signal = self.0.borrow().upgrade();
-        if let Some(signal) = signal {
-            signal.publish_trusted(value);
-        }
-    }
-}
-
-impl<T: Clone + PartialEq + 'static> Observed<T> {
-    /// Returns the live signal, or creates one holding a clone of `current`.
-    pub(crate) fn read_cloned(&self, shared: &Rc<Shared>, current: &T) -> ReadSignal<T> {
-        let mut weak = self.0.borrow_mut();
-        let signal = weak.upgrade().unwrap_or_else(|| {
-            let signal = Signal::new(shared.clone(), current.clone());
-            *weak = signal.downgrade();
-            signal
-        });
-        signal.read_only()
-    }
-    /// Checks that any live observer signal can be borrowed mutably before
-    /// committing a state change alongside publication.
-    pub(crate) fn check_writable(&self) -> Result<(), RuntimeError> {
-        let signal = self.0.borrow().upgrade();
-        if let Some(signal) = signal {
-            signal.check_writable()?;
-        }
-        Ok(())
-    }
-    /// Publishes a changed value to its observers, if any.
-    pub(crate) fn publish_cloned(&self, value: T) -> Result<(), RuntimeError> {
-        let signal = self.0.borrow().upgrade();
-        if let Some(signal) = signal {
-            signal.publish(value)?;
-        }
-        Ok(())
-    }
 }
 
 /// The observable views of one runtime's presentation settings.
@@ -216,7 +153,7 @@ impl UiSettings {
             .shared
             .settings_signals
             .text_rendering
-            .read(&self.shared, self.shared.text_rendering.get()))
+            .read(&self.shared, || self.shared.text_rendering.get()))
     }
     /// Current user zoom, independent of DPI.
     ///
@@ -251,9 +188,8 @@ impl UiSettings {
         let windows = self
             .shared
             .windows
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
+            .live()
+            .into_iter()
             .map(|window| {
                 effective(window.native_viewport.get(), zoom).map(|viewport| (window, viewport))
             })
@@ -282,7 +218,7 @@ impl UiSettings {
             .shared
             .settings_signals
             .zoom
-            .read(&self.shared, self.shared.zoom.get()))
+            .read(&self.shared, || self.shared.zoom.get()))
     }
     /// Current motion preference, [`MotionPreference::Full`] unless set.
     ///
@@ -339,7 +275,7 @@ impl UiSettings {
             .shared
             .settings_signals
             .motion
-            .read(&self.shared, self.shared.motion.get()))
+            .read(&self.shared, || self.shared.motion.get()))
     }
     /// The installed table of library strings, [`UiStrings::english`](crate::UiStrings::english)
     /// unless replaced.
@@ -369,10 +305,7 @@ impl UiSettings {
             return Ok(false);
         }
         *self.shared.strings.borrow_mut() = strings.clone();
-        self.shared
-            .settings_signals
-            .strings
-            .publish_cloned(strings)?;
+        self.shared.settings_signals.strings.publish(strings);
         Ok(true)
     }
     /// Observes the table of library strings as a read-only signal that
@@ -389,7 +322,7 @@ impl UiSettings {
             .shared
             .settings_signals
             .strings
-            .read_cloned(&self.shared, &current))
+            .read(&self.shared, || current))
     }
     /// Clones the currently installed string table without checking whether
     /// the runtime has shut down.
@@ -451,7 +384,7 @@ impl UiSettings {
             .shared
             .settings_signals
             .debug_overlay
-            .read(&self.shared, self.shared.overlay.get()))
+            .read(&self.shared, || self.shared.overlay.get()))
     }
 }
 pub(super) fn effective(
@@ -524,13 +457,7 @@ impl Runtime {
                 if !Rc::ptr_eq(&entry.node.window(), &self.window.shared) {
                     continue;
                 }
-                if entry
-                    .node
-                    .gestures
-                    .borrow()
-                    .iter()
-                    .any(|gesture| gesture.strong_count() > 0)
-                {
+                if entry.node.gestures.any(|_| true) {
                     targets.insert(serial);
                 }
             }
@@ -663,10 +590,7 @@ impl UpdateContext {
     pub fn strings(&mut self) -> Result<crate::UiStrings, RuntimeError> {
         let shared = self.node.shared.clone();
         let current = shared.strings.borrow().clone();
-        let signal = shared
-            .settings_signals
-            .strings
-            .read_cloned(&shared, &current);
+        let signal = shared.settings_signals.strings.read(&shared, || current);
         let strings = self.read(&signal)?;
         // The setting's signal lives only while someone holds it; this
         // component holds it until its next update releases its subscriptions.
@@ -708,10 +632,7 @@ pub(crate) fn string_signal(
     role: crate::StringRole,
 ) -> Option<ReadSignal<String>> {
     let current = shared.strings.borrow().clone();
-    let strings = shared
-        .settings_signals
-        .strings
-        .read_cloned(shared, &current);
+    let strings = shared.settings_signals.strings.read(shared, || current);
     strings.map(move |table| table.text(role).to_owned()).ok()
 }
 

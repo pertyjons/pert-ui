@@ -297,22 +297,6 @@ impl Drop for QueuedReveal {
     }
 }
 
-struct RevealDispatchGuard {
-    shared: Rc<Shared>,
-    previous: bool,
-}
-impl RevealDispatchGuard {
-    fn new(shared: Rc<Shared>) -> Self {
-        let previous = shared.reveal_dispatching.replace(true);
-        Self { shared, previous }
-    }
-}
-impl Drop for RevealDispatchGuard {
-    fn drop(&mut self) {
-        self.shared.reveal_dispatching.set(self.previous);
-    }
-}
-
 impl EventContext {
     /// Queues a reveal of `target` without moving focus for the end of the
     /// next flush, and returns its receipt.
@@ -859,10 +843,12 @@ impl Runtime {
     /// settles the focus and presentation changes they made within the same
     /// flush. A reveal queued while these run waits for the next flush.
     pub(super) fn dispatch_reveal_requests(&mut self) -> Result<(), RuntimeError> {
-        if self.shared.reveal_dispatching.get() || self.shared.reveal_requests.borrow().is_empty() {
+        if self.shared.reveal_requests.borrow().is_empty() {
             return Ok(());
         }
-        let _guard = RevealDispatchGuard::new(self.shared.clone());
+        let Some(_running) = self.shared.begin(|shared| &shared.reveal_dispatching) else {
+            return Ok(());
+        };
         let requests = std::mem::take(&mut *self.shared.reveal_requests.borrow_mut());
         for request in requests {
             let _origin = super::notify::NotificationOriginGuard::new(

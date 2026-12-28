@@ -6,6 +6,7 @@ use super::{
     error::RuntimeError,
     measurements, native_windows, settings,
     shared::Shared,
+    weak_list::WeakList,
 };
 use crate::signal::Subscription;
 use std::{
@@ -231,7 +232,7 @@ pub(crate) struct Node {
     pub(super) presentation_suspended: Cell<bool>,
     pub(super) animated: Cell<bool>,
     pub(super) timer: Cell<Option<Duration>>,
-    pub(super) gestures: RefCell<Vec<Weak<dyn ContextLoss>>>,
+    pub(super) gestures: WeakList<dyn ContextLoss>,
 }
 
 impl Node {
@@ -430,11 +431,8 @@ impl Node {
         if self.window().capture.get() == Some(self.serial) {
             self.window().capture.set(None);
         }
-        let gestures = std::mem::take(&mut *self.gestures.borrow_mut());
-        for gesture in gestures {
-            if let Some(gesture) = gesture.upgrade() {
-                gesture.cancel();
-            }
+        for gesture in self.gestures.take() {
+            gesture.cancel();
         }
     }
 }

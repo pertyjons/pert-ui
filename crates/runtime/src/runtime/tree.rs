@@ -891,11 +891,7 @@ impl Runtime {
         }
         self.apply_pending_workspace();
         // All fallible mounting/validation is complete before property callbacks.
-        let previous = self.shared.phase.replace(super::Phase::Update);
-        let _guard = super::InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Update);
         for (serial, apply, next) in properties {
             if let Some(entry) = self.entries.get_mut(&serial)
                 && let Some(kind) = apply(entry.component.as_mut(), next)
@@ -1514,7 +1510,7 @@ impl Runtime {
             presentation_suspended: Cell::new(false),
             animated: Cell::new(false),
             timer: Cell::new(None),
-            gestures: RefCell::new(Vec::new()),
+            gestures: super::WeakList::default(),
         });
         let mut entry = Entry {
             key: element.key,
@@ -1677,11 +1673,7 @@ impl Runtime {
         stacking: bool,
         composing: bool,
     ) -> Vec<(u64, bool)> {
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         fn visit(
             ui: &Runtime,
             serial: u64,
@@ -2399,11 +2391,7 @@ impl Runtime {
             .shared
             .profiler
             .span(crate::ProfileOperation::Layout, None, "");
-        let previous = self.shared.phase.replace(Phase::Layout);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Layout);
         let viewport = self.window.shared.viewport.get();
         let size = Size::new(viewport.width(), viewport.height())?;
         let mut staged = Vec::new();

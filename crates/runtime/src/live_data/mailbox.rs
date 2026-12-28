@@ -150,26 +150,12 @@ struct Inbox<T> {
     handler: RefCell<Handler<T>>,
 }
 
-impl<T> Drop for Inbox<T> {
-    fn drop(&mut self) {
-        let dropped = {
-            let mut state = self.queue.lock();
-            state.closed = true;
-            std::mem::take(&mut state.items)
-        };
-        // Undelivered values drop here, on the UI thread, outside the lock.
-        drop(dropped);
-    }
-}
-
 /// The runtime's view of a mailbox, independent of its value type.
 pub(crate) trait Deliverable {
-    /// Captures this inbox's delivery frontier before any handler runs.
+    /// How many values wait for the handler.
     fn pending_len(&self) -> usize;
-    /// Hands at most the captured number of values to the handler, in order.
-    fn deliver(&self, runtime: &mut Runtime, count: usize) -> Result<(), RuntimeError>;
-    /// Whether values are waiting.
-    fn has_pending(&self) -> bool;
+    /// Hands the oldest value, if one is left, to the handler.
+    fn deliver_next(&self, runtime: &mut Runtime) -> Result<(), RuntimeError>;
     /// Refuses further sends and drops undelivered values.
     fn close(&self);
 }
@@ -178,38 +164,26 @@ impl<T> Deliverable for Inbox<T> {
     fn pending_len(&self) -> usize {
         self.queue.lock().items.len()
     }
-    fn deliver(&self, runtime: &mut Runtime, count: usize) -> Result<(), RuntimeError> {
-        // Every inbox's count is captured before any handler runs. Values sent
-        // by a handler therefore wait for the next delivery, even in later
-        // inboxes.
-        for _ in 0..count {
-            // Borrowed before the value leaves the queue, so a conflict keeps
-            // the value queued instead of dropping it. The runtime delivers
-            // mailboxes one at a time, so a handler never meets its own borrow.
-            let mut handler = self
-                .handler
-                .try_borrow_mut()
-                .map_err(|_| RuntimeError::BorrowConflict)?;
-            // Closing, also from a handler or a shutdown it starts, empties
-            // the queue, which ends this captured frontier here.
-            let Some(value) = self.queue.lock().items.pop_front() else {
-                break;
-            };
-            handler(runtime, value)?;
-        }
-        Ok(())
+    fn deliver_next(&self, runtime: &mut Runtime) -> Result<(), RuntimeError> {
+        // Borrowed before the value leaves the queue, so a conflict keeps
+        // the value queued instead of dropping it. The runtime delivers
+        // mailboxes one at a time, so a handler never meets its own borrow.
+        let mut handler = self
+            .handler
+            .try_borrow_mut()
+            .map_err(|_| RuntimeError::BorrowConflict)?;
+        // Closing, also from a handler or a shutdown it starts, empties the
+        // queue.
+        let value = self.queue.lock().items.pop_front();
+        value.map_or(Ok(()), |value| handler(runtime, value))
     }
-
-    fn has_pending(&self) -> bool {
-        !self.queue.lock().items.is_empty()
-    }
-
     fn close(&self) {
         let dropped = {
             let mut state = self.queue.lock();
             state.closed = true;
             std::mem::take(&mut state.items)
         };
+        // Undelivered values drop here, on the UI thread, outside the lock.
         drop(dropped);
     }
 }
@@ -313,7 +287,7 @@ impl<T> Mailbox<T> {
 
     /// The number of values waiting for delivery.
     pub fn pending(&self) -> usize {
-        self.inbox.queue.lock().items.len()
+        self.inbox.pending_len()
     }
 
     /// The most values the queue holds before [`UiSender::send`] reports full.

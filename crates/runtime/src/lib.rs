@@ -169,9 +169,8 @@ pub use input::keyboard::{
     FocusDirection, KeyAction, KeyCode, KeyEvent, KeyTransition, KeyboardState, Modifiers,
 };
 pub use live_data::mailbox::{Mailbox, SendError, UiSender};
-pub use live_data::series::{
-    Delivery, Freshness, LiveWaker, SeriesSource, SourceInspection, Telemetry, WakeError,
-};
+pub use live_data::series::{Delivery, Freshness, SeriesSource, SourceInspection, Telemetry};
+pub use live_data::wake::{LiveWaker, WakeError};
 pub use runtime::settings::{MotionPreference, TextRenderingMode, UiSettings};
 pub use runtime::theme::ThemeManager;
 pub use runtime::{

@@ -356,12 +356,9 @@ impl Runtime {
     }
     /// All mounted native presentation roots, in creation order.
     pub fn native_windows(&self) -> Vec<NativeWindowId> {
-        self.shared
-            .windows
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-            .filter(|w| w.mounted.get())
+        let windows = self.shared.windows.live().into_iter();
+        windows
+            .filter(|window| window.mounted.get())
             .map(NativeWindowId)
             .collect()
     }
@@ -410,7 +407,7 @@ impl Runtime {
     }
     /// Whether this identity still names an available presentation root.
     pub fn contains_window(&self, window: &NativeWindowId) -> bool {
-        self.native_windows().contains(window)
+        self.shared.has_window(window)
     }
     /// Borrows `window`'s retained data without selecting it.
     pub(super) fn window_data(&self, window: &NativeWindowId) -> Result<&WindowData, RuntimeError> {
@@ -755,10 +752,7 @@ impl Runtime {
             .opening_title
             .replace(Some(prepared.options.title().to_owned()));
         window.options = Some(prepared.options);
-        self.shared
-            .windows
-            .borrow_mut()
-            .push(Rc::downgrade(&window.shared));
+        self.shared.windows.add(Rc::downgrade(&window.shared));
         self.parked_windows.insert(window.shared.serial, window);
         self.forget_moved_subtree(&prepared.view);
         prepared.view.0.detached.set(true);
@@ -909,11 +903,7 @@ impl Runtime {
         }
         // Remove registry weak references too: retaining a stale public identity
         // must not make later theme/zoom work visit a retired presentation root.
-        self.shared.windows.borrow_mut().retain(|candidate| {
-            candidate
-                .upgrade()
-                .is_some_and(|window| window.mounted.get())
-        });
+        self.shared.windows.retain(|window| window.mounted.get());
     }
     /// Current detached root's content, absent for the main window.
     pub fn detached_view(&self) -> Option<WidgetId> {
@@ -1156,13 +1146,12 @@ impl Drop for PresentationRequest {
 fn queue_title(
     shared: &Rc<Shared>,
     window: &NativeWindowId,
-    mounted: bool,
     title: String,
 ) -> Result<PresentationReceipt, RuntimeError> {
     if title.trim().is_empty() {
         return Err(RuntimeError::EmptyWindowTitle);
     }
-    if !mounted {
+    if !shared.has_window(window) {
         return Err(RuntimeError::Unmounted);
     }
     shared.writable()?;
@@ -1367,12 +1356,7 @@ impl Runtime {
         window: &NativeWindowId,
         title: impl Into<String>,
     ) -> Result<PresentationReceipt, RuntimeError> {
-        queue_title(
-            &self.shared,
-            window,
-            self.contains_window(window),
-            title.into(),
-        )
+        queue_title(&self.shared, window, title.into())
     }
     // Documented on `crate::host::HostIntegration::detached_close_refusal`.
     pub(crate) fn detached_close_refusal(&self) -> Option<RuntimeError> {
@@ -1505,15 +1489,7 @@ impl EventContext {
         window: &NativeWindowId,
         title: impl Into<String>,
     ) -> Result<PresentationReceipt, RuntimeError> {
-        let mounted = self
-            .node
-            .shared
-            .windows
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-            .any(|w| Rc::ptr_eq(&w, &window.0) && w.mounted.get());
-        queue_title(&self.node.shared, window, mounted, title.into())
+        queue_title(&self.node.shared, window, title.into())
     }
     /// Requests native access without assuming OS focus or restoration succeeds.
     ///
@@ -1528,15 +1504,7 @@ impl EventContext {
         &self,
         window: &NativeWindowId,
     ) -> Result<PresentationReceipt, RuntimeError> {
-        if !self
-            .node
-            .shared
-            .windows
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-            .any(|w| Rc::ptr_eq(&w, &window.0) && w.mounted.get())
-        {
+        if !self.node.shared.has_window(window) {
             return Err(RuntimeError::Unmounted);
         }
         enqueue(
@@ -1661,7 +1629,7 @@ impl Runtime {
             self.shared.reset_failure();
         }
         let result = {
-            let _boundary = super::AnswerBoundary::new(self.shared.clone());
+            let _boundary = self.shared.answer_boundary();
             (|| {
                 // Only a time a callback reached during this call carries
                 // over to later roots; the caller's own time may not go

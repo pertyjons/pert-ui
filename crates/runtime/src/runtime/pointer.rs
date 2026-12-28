@@ -123,11 +123,7 @@ impl Runtime {
         if !data.shared.visible.get() {
             return Err(RuntimeError::Hidden);
         }
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         if let Some(source) = self.drag_source_in(data.shared.serial) {
             return Ok(PressTarget::Drag(source));
         }
@@ -197,11 +193,7 @@ impl Runtime {
         window: &native_windows::WindowData,
         point: crate::Point,
     ) -> Option<u64> {
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         self.drawing_order_in(&window.shared)
             .into_iter()
             .rev()
@@ -242,11 +234,7 @@ impl Runtime {
     // Documented on `crate::host::HostIntegration::interaction_state`.
     #[must_use]
     pub(crate) fn interaction_state(&self) -> crate::InteractionState {
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         crate::InteractionState {
             pointer_captured: self.window.shared.capture.get().is_some(),
             pointer_buttons_claimed: !self.window.claimed_buttons.is_empty(),
@@ -264,11 +252,7 @@ impl Runtime {
         let Some(point) = self.window.shared.pointer_position.get() else {
             return crate::CursorIcon::Default;
         };
-        let previous = self.shared.phase.replace(Phase::Inspect);
-        let _guard = InspectionGuard {
-            shared: self.shared.clone(),
-            previous,
-        };
+        let _guard = self.shared.enter(Phase::Inspect);
         let mut target = self
             .window
             .shared
@@ -992,12 +976,7 @@ impl Runtime {
             if result.is_err()
                 && !entry.node.input_cancelled.get()
                 && (self.window.shared.capture.get() == Some(serial)
-                    || entry
-                        .node
-                        .gestures
-                        .borrow()
-                        .iter()
-                        .any(|gesture| gesture.strong_count() > 0))
+                    || entry.node.gestures.any(|_| true))
             {
                 entry.cancel_input();
                 entry.node.invalidate(Invalidation::Paint);

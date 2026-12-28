@@ -115,18 +115,18 @@ fn inspection_registry_reclaims_dead_entries_without_releasing_identities()
     for object in 2..1002 {
         let (parameter, host) =
             runtime.parameter(ParameterId::new(1, object, "value")?, spec.clone())?;
-        assert_eq!(runtime.parameters.borrow().len(), 2);
+        assert_eq!(runtime.parameters.len(), 2);
         drop((parameter, host));
     }
     // Inspect without another registration: prune the final dead entry too.
     let snapshot = runtime.inspect();
-    assert_eq!(runtime.parameters.borrow().len(), 1);
+    assert_eq!(runtime.parameters.len(), 1);
     assert_eq!(snapshot.parameters.len(), 1);
     assert_eq!(snapshot.parameters[0].id, original);
     assert!(!snapshot.parameters[0].parameter.available());
     drop(retained);
     assert!(runtime.inspect().parameters.is_empty());
-    assert!(runtime.parameters.borrow().is_empty());
+    assert_eq!(runtime.parameters.len(), 0);
     assert!(matches!(
         runtime.parameter(original.clone(), spec.clone()),
         Err(RuntimeError::Binding(BindingError::DuplicateParameter))

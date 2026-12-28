@@ -290,7 +290,7 @@ impl FontManager {
         Ok(shared
             .settings_signals
             .default_font(role)
-            .read_cloned(&shared, &current))
+            .read(&shared, || current))
     }
     /// Changes a role's font family. Accepts either a [`FontFamilyId`] or a
     /// single-face [`FontId`]. Only readers of changed roles are invalidated;
@@ -330,12 +330,6 @@ impl FontManager {
     ) -> Result<(), RuntimeError> {
         let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
         shared.writable()?;
-        for candidate in crate::text::FONT_ROLES {
-            shared
-                .settings_signals
-                .default_font(candidate)
-                .check_writable()?;
-        }
         let (changed, resolved) = shared
             .text
             .with_service(|s| Ok(s.registry.set_default(&mut s.fonts, role, font.as_ref())?))?;
@@ -345,7 +339,7 @@ impl FontManager {
                 shared
                     .settings_signals
                     .default_font(affected)
-                    .publish_cloned(value)?;
+                    .publish(value);
             }
         }
         Ok(())

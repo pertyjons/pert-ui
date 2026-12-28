@@ -351,7 +351,9 @@ impl Runtime {
             return Ok((0, false));
         }
         let previous = self.current_window();
-        let _guard = NotificationSettlementGuard::new(self.shared.clone());
+        let _settlement = self
+            .shared
+            .hold(|shared| &shared.notification_settlement, true);
         let mut count = 0;
         let mut changed = false;
         // Settle the frontier's roots before running any callbacks. A preparation
@@ -512,22 +514,5 @@ impl Runtime {
             return Err((error, error_from_current_input));
         }
         Ok((count, changed && self.shared.notifications_due()))
-    }
-}
-
-/// Restores the preparation mode even if component code unwinds.
-struct NotificationSettlementGuard {
-    shared: Rc<Shared>,
-    previous: bool,
-}
-impl NotificationSettlementGuard {
-    fn new(shared: Rc<Shared>) -> Self {
-        let previous = shared.notification_settlement.replace(true);
-        Self { shared, previous }
-    }
-}
-impl Drop for NotificationSettlementGuard {
-    fn drop(&mut self) {
-        self.shared.notification_settlement.set(self.previous);
     }
 }

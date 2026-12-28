@@ -121,13 +121,7 @@ impl Runtime {
         }
         let id = self.shared.next_capture.get();
         self.shared.next_capture.set(id.saturating_add(1));
-        for window in self
-            .shared
-            .windows
-            .borrow()
-            .iter()
-            .filter_map(Weak::upgrade)
-        {
+        for window in self.shared.windows.live() {
             if window.serial == region.window {
                 window.scene_dirty.set(true);
             }

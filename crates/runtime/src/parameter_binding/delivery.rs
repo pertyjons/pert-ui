@@ -1,6 +1,7 @@
 //! Opt-in host notifications of edit outcomes and previews, with retained
 //! delivery failures and their explicit recovery.
 use super::*;
+use crate::signal::ReceiptStatus;
 
 /// Why a notification registration, retry or resolution was refused.
 ///
@@ -247,59 +248,74 @@ impl<T> DeliverySnapshot<T> {
 /// the host owns their lifetime. Check it before release at shutdown: discarding
 /// every handle abandons the in-memory report, which is not durable messaging.
 #[must_use = "a delivery monitor is the only record of failed host deliveries"]
-pub struct DeliveryMonitor<T> {
-    report: Rc<RefCell<DeliverySnapshot<T>>>,
-    signal: ReadSignal<DeliverySnapshot<T>>,
-}
+pub struct DeliveryMonitor<T>(Report<T>);
+
+/// What a registration has to tell, which outlives the registration.
+pub(super) type Report<T> = ReceiptStatus<DeliverySnapshot<T>>;
 
 /// Shows whether the report is registered and faulted, without cloning it.
 impl<T> core::fmt::Debug for DeliveryMonitor<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let mut debug = f.debug_struct("DeliveryMonitor");
-        // The report is only borrowed mutably inside library operations that
-        // run no formatting, so this borrow does not fail in practice; a
-        // failure omits the fields rather than panicking.
-        if let Ok(report) = self.report.try_borrow() {
-            debug
+        self.0.with(|report| {
+            f.debug_struct("DeliveryMonitor")
                 .field("registered", &report.registered)
-                .field("faulted", &report.is_faulted());
-        }
-        debug.finish_non_exhaustive()
+                .field("faulted", &report.is_faulted())
+                .finish_non_exhaustive()
+        })
     }
 }
 
 impl<T> Clone for DeliveryMonitor<T> {
     fn clone(&self) -> Self {
-        Self {
-            report: self.report.clone(),
-            signal: self.signal.clone(),
-        }
+        Self(self.0.clone())
     }
 }
 
 impl<T: Clone> DeliveryMonitor<T> {
     /// Copies the current report. Works after the runtime closed.
     pub fn snapshot(&self) -> DeliverySnapshot<T> {
-        self.report.borrow().clone()
+        self.0.with(DeliverySnapshot::clone)
     }
     /// Returns the report as a read-only signal for update contexts.
     #[must_use]
     pub fn snapshot_binding(&self) -> ReadSignal<DeliverySnapshot<T>> {
-        self.signal.clone()
+        self.0.binding()
     }
 }
 
-type TerminalSink<T> = Box<dyn FnMut(&TerminalEvent<T>) -> Result<(), SinkError>>;
-type PreviewSink<T> = Box<dyn FnMut(&PreviewEvent<T>) -> Result<(), SinkError>>;
+/// Application code that takes a parameter's events, out of reach while it runs.
+///
+/// The call holds the sink itself, so a registration that is released during it
+/// drops the sink when the call returns, with nothing borrowed.
+pub(super) struct Sink<E>(Rc<RefCell<SinkCall<E>>>);
+type SinkCall<E> = dyn FnMut(&E) -> Result<(), SinkError>;
+
+impl<E> Clone for Sink<E> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+impl<E: 'static> Sink<E> {
+    pub(super) fn new(call: impl FnMut(&E) -> Result<(), SinkError> + 'static) -> Self {
+        Self(Rc::new(RefCell::new(call)))
+    }
+    pub(super) fn call(&self, shared: &Rc<Shared>, event: &E) -> Result<(), SinkError> {
+        // Every path here refuses to run while a sink does.
+        let mut call = self.0.try_borrow_mut().map_err(|_| {
+            SinkError::new(
+                SinkErrorKind::Closed,
+                "sink unavailable during its own call",
+            )
+        })?;
+        let _delivery = shared.enter_delivery();
+        call(event)
+    }
+}
 
 pub(super) struct Registration<T> {
-    // `None` only while that sink's call is running.
-    terminal: Option<TerminalSink<T>>,
-    preview: Option<PreviewSink<T>>,
-    has_preview: bool,
-    report: Rc<RefCell<DeliverySnapshot<T>>>,
-    signal: Signal<DeliverySnapshot<T>>,
-    serial: u64,
+    terminal: Sink<TerminalEvent<T>>,
+    preview: Option<Sink<PreviewEvent<T>>>,
+    report: Report<T>,
 }
 
 pub(super) struct Tracked<T> {
@@ -311,136 +327,85 @@ pub(super) struct Tracked<T> {
 }
 
 impl<T: ParameterValue> Inner<T> {
-    pub(super) fn report(&self) -> Option<Rc<RefCell<DeliverySnapshot<T>>>> {
-        self.registration
-            .borrow()
-            .as_ref()
-            .map(|registration| registration.report.clone())
+    pub(super) fn report(&self) -> Option<Report<T>> {
+        let registration = self.registration.borrow();
+        Some(registration.as_ref()?.report.clone())
+    }
+    /// The report of a registration with an unresolved fault.
+    fn faulted_report(&self) -> Result<Report<T>, DeliveryError> {
+        self.report()
+            .filter(|report| report.with(DeliverySnapshot::is_faulted))
+            .ok_or(DeliveryError::NotFaulted)
     }
     pub(super) fn delivery_status(&self) -> DeliveryStatus {
-        match self.report() {
-            None => DeliveryStatus::Unobserved,
-            Some(report) if report.borrow().is_faulted() => DeliveryStatus::Faulted,
-            Some(_) => DeliveryStatus::Ready,
+        if self.report().is_none() {
+            DeliveryStatus::Unobserved
+        } else if self.faulted_report().is_ok() {
+            DeliveryStatus::Faulted
+        } else {
+            DeliveryStatus::Ready
         }
     }
-    pub(super) fn faulted(&self) -> bool {
-        self.delivery_status() == DeliveryStatus::Faulted
+    fn change_report(&self, report: &Report<T>, change: impl FnOnce(&mut DeliverySnapshot<T>)) {
+        let mut snapshot = report.get();
+        change(&mut snapshot);
+        report.set(snapshot);
+        self.status.publish_trusted(self.delivery_status());
     }
-    fn publish_report(&self, report: &Rc<RefCell<DeliverySnapshot<T>>>) {
-        let copy = report.borrow().clone();
-        let signal = self
+    /// Keeps `event` for the next moment a sink may run.
+    pub(super) fn defer(&self, event: TerminalEvent<T>) {
+        *self.deferred.borrow_mut() = Some(event);
+        let this: Weak<dyn Deferred> = self.this.clone();
+        self.shared.defer(this);
+    }
+    /// Notifies now when a sink may run, otherwise at the next safe point.
+    pub(super) fn deliver_terminal(&self, event: TerminalEvent<T>) {
+        if self.report().is_none() {
+            return;
+        }
+        if !self.shared.can_deliver() {
+            return self.defer(event);
+        }
+        // The report keeps a failure, which the application retries or resolves.
+        let _ = self.call_terminal(event);
+    }
+    /// Calls the terminal sink and keeps what it did not take in the report.
+    fn call_terminal(&self, event: TerminalEvent<T>) -> Result<(), DeliveryError> {
+        let taken = self
             .registration
             .borrow()
             .as_ref()
-            .filter(|registration| Rc::ptr_eq(&registration.report, report))
-            .map(|registration| registration.signal.clone());
-        if let Some(signal) = signal {
-            signal.publish_trusted(copy);
-        }
-        self.status.publish_trusted(self.delivery_status());
-    }
-    /// Delivers now when a sink may run, otherwise queues for the next safe point.
-    pub(super) fn deliver_terminal(&self, event: TerminalEvent<T>) {
-        let Some(report) = self.report() else {
-            return;
-        };
-        if !self.shared.can_deliver() {
-            *self.deferred.borrow_mut() = Some(event);
-            let this: Weak<dyn Deferred> = self.this.clone();
-            self.shared.defer(this);
-            return;
-        }
-        let result = self.call_terminal(&event);
-        self.record_terminal(&report, event, result);
-    }
-    fn call_terminal(&self, event: &TerminalEvent<T>) -> Result<(), SinkError> {
-        let taken = self
-            .registration
-            .borrow_mut()
-            .as_mut()
-            .and_then(|registration| Some((registration.terminal.take()?, registration.serial)));
-        let Some((mut sink, serial)) = taken else {
-            return Err(SinkError::new(
-                SinkErrorKind::Closed,
-                "terminal sink unavailable during its own call",
-            ));
-        };
-        let result = {
-            let _delivery = self.shared.enter_delivery();
-            sink(event)
-        };
-        self.restore_terminal(sink, serial);
-        result
-    }
-    fn restore_terminal(&self, sink: TerminalSink<T>, serial: u64) {
-        let mut sink = Some(sink);
-        if let Some(registration) = self.registration.borrow_mut().as_mut()
-            && registration.serial == serial
-        {
-            registration.terminal = sink.take();
-        }
-        // A registration released during the call drops its sink here, after
-        // every internal borrow is released.
-        drop(sink);
-    }
-    fn record_terminal(
-        &self,
-        report: &Rc<RefCell<DeliverySnapshot<T>>>,
-        event: TerminalEvent<T>,
-        result: Result<(), SinkError>,
-    ) {
-        {
-            let mut report = report.borrow_mut();
-            match result {
-                Ok(()) if report.failed_preview.is_none() => {
-                    report.terminal = None;
-                    report.terminal_delivered = false;
-                }
-                Ok(()) => {
-                    report.terminal = Some(event);
-                    report.terminal_delivered = true;
-                }
-                Err(error) => {
-                    report.terminal = Some(event);
-                    report.terminal_delivered = false;
-                    report.last_error = Some(error);
-                }
+            .map(|registration| (registration.terminal.clone(), registration.report.clone()));
+        let (sink, report) = taken.ok_or(DeliveryError::NoOutcomeSink)?;
+        let result = sink.call(&self.shared, &event);
+        self.change_report(&report, |report| {
+            report.terminal_delivered = result.is_ok() && report.failed_preview.is_some();
+            // A failed preview keeps the event of its edit until it is resolved.
+            let keep = result.is_err() || report.terminal_delivered;
+            report.terminal = keep.then_some(event);
+            if let Err(error) = &result {
+                report.last_error = Some(error.clone());
             }
-        }
-        self.publish_report(report);
+        });
+        result.map_err(|_| DeliveryError::SinkFailed)
     }
     pub(super) fn deliver_preview(&self, event: PreviewEvent<T>) {
-        let Some(report) = self.report() else {
-            return;
-        };
         let taken = self
             .registration
-            .borrow_mut()
-            .as_mut()
-            .and_then(|registration| Some((registration.preview.take()?, registration.serial)));
-        let Some((mut sink, serial)) = taken else {
+            .borrow()
+            .as_ref()
+            .and_then(|registration| {
+                Some((registration.preview.clone()?, registration.report.clone()))
+            });
+        let Some((sink, report)) = taken else {
             return;
         };
-        let result = {
-            let _delivery = self.shared.enter_delivery();
-            sink(&event)
-        };
-        let mut sink = Some(sink);
-        if let Some(registration) = self.registration.borrow_mut().as_mut()
-            && registration.serial == serial
-        {
-            registration.preview = sink.take();
-        }
-        drop(sink);
-        if let Err(error) = result {
+        if let Err(error) = sink.call(&self.shared, &event) {
             let token = event.token.clone();
-            {
-                let mut report = report.borrow_mut();
+            self.change_report(&report, |report| {
                 report.failed_preview = Some(event);
                 report.last_error = Some(error);
-            }
-            self.publish_report(&report);
+            });
             // End the local edit; its terminal sink is attempted exactly once.
             let rejected = self.state.borrow_mut().reject_delivery(&token);
             debug_assert!(rejected.is_ok(), "an accepted preview has a live receipt");
@@ -451,16 +416,15 @@ impl<T: ParameterValue> Inner<T> {
         }
         self.shared.dispatch_deferred();
     }
-    /// Detaches the sinks. An undeliverable queued notification is stored in
-    /// the report with a `Closed` error instead of being dropped.
+    /// Drops both sinks after storing an event that was never delivered; the
+    /// monitor keeps the report.
     pub(super) fn release(&self) {
         let pending = self.deferred.borrow_mut().take();
         let registration = self.registration.borrow_mut().take();
         let Some(registration) = registration else {
             return;
         };
-        {
-            let mut report = registration.report.borrow_mut();
+        self.change_report(&registration.report, |report| {
             report.registered = false;
             if let Some(event) = pending {
                 report.terminal = Some(event);
@@ -470,19 +434,15 @@ impl<T: ParameterValue> Inner<T> {
                     "the registration closed before delivery",
                 ));
             }
-        }
-        let copy = registration.report.borrow().clone();
-        registration.signal.publish_trusted(copy);
-        self.status.publish_trusted(DeliveryStatus::Unobserved);
-        drop(registration);
+        });
     }
     pub(super) fn registration_change(&self) -> Result<(), RuntimeError> {
         self.shared.writable()?;
         self.dispatch_deferred();
-        if self.state.borrow().snapshot().edit_source.is_some() {
+        if self.is_editing() {
             return Err(DeliveryError::ActiveEdit.into());
         }
-        if self.faulted() {
+        if self.faulted_report().is_ok() {
             return Err(DeliveryError::Faulted.into());
         }
         Ok(())
@@ -510,23 +470,16 @@ impl<T: ParameterValue> ParameterHost<T> {
         if self.inner.registration.borrow().is_some() {
             return Err(DeliveryError::AlreadyRegistered.into());
         }
-        let report = Rc::new(RefCell::new(DeliverySnapshot::open()));
-        let signal = self.inner.snapshot.sibling(DeliverySnapshot::open());
-        let serial = self.inner.registrations.get().wrapping_add(1);
-        self.inner.registrations.set(serial);
+        let report = Report::new(self.inner.shared.clone(), DeliverySnapshot::open());
         *self.inner.registration.borrow_mut() = Some(Registration {
-            terminal: Some(Box::new(sink)),
+            terminal: Sink::new(sink),
             preview: None,
-            has_preview: false,
             report: report.clone(),
-            signal: signal.clone(),
-            serial,
         });
-        self.inner.publish_report(&report);
-        Ok(DeliveryMonitor {
-            report,
-            signal: signal.read_only(),
-        })
+        self.inner
+            .status
+            .publish_trusted(self.inner.delivery_status());
+        Ok(DeliveryMonitor(report))
     }
 
     /// Registers the preview sink for audition; requires a terminal sink.
@@ -548,11 +501,10 @@ impl<T: ParameterValue> ParameterHost<T> {
         self.inner.registration_change()?;
         let mut registration = self.inner.registration.borrow_mut();
         let registration = registration.as_mut().ok_or(DeliveryError::NoOutcomeSink)?;
-        if registration.has_preview {
+        if registration.preview.is_some() {
             return Err(DeliveryError::AlreadyRegistered.into());
         }
-        registration.preview = Some(Box::new(sink));
-        registration.has_preview = true;
+        registration.preview = Some(Sink::new(sink));
         Ok(())
     }
 
@@ -575,45 +527,21 @@ impl<T: ParameterValue> ParameterHost<T> {
     ///
     /// # Errors
     /// Returns [`DeliveryError::NotFaulted`], [`DeliveryError::UnknownEdit`],
-    /// [`DeliveryError::AlreadyDelivered`], [`DeliveryError::NoOutcomeSink`],
-    /// [`DeliveryError::SinkFailed`] after a new sink error, or a runtime phase
-    /// error. Refusals change nothing.
+    /// [`DeliveryError::AlreadyDelivered`], [`DeliveryError::SinkFailed`] after a
+    /// new sink error, or a runtime phase error. Refusals change nothing.
     pub fn retry_outcome(&self, token: &EditToken) -> Result<(), RuntimeError> {
         self.inner.shared.writable()?;
-        let report = self.inner.report().ok_or(DeliveryError::NotFaulted)?;
-        let event = {
-            let report = report.borrow();
-            if !report.is_faulted() {
-                return Err(DeliveryError::NotFaulted.into());
-            }
-            let event = report
-                .terminal
-                .as_ref()
-                .filter(|event| &event.token == token)
-                .ok_or(DeliveryError::UnknownEdit)?;
-            if report.terminal_delivered {
-                return Err(DeliveryError::AlreadyDelivered.into());
-            }
-            event.clone()
-        };
-        if self
-            .inner
-            .registration
-            .borrow()
-            .as_ref()
-            .is_none_or(|registration| registration.terminal.is_none())
-        {
-            return Err(DeliveryError::NoOutcomeSink.into());
+        let report = self.inner.faulted_report()?.get();
+        let event = report
+            .terminal
+            .filter(|event| &event.token == token)
+            .ok_or(DeliveryError::UnknownEdit)?;
+        if report.terminal_delivered {
+            return Err(DeliveryError::AlreadyDelivered.into());
         }
-        let result = self.inner.call_terminal(&event);
-        let failed = result.is_err();
-        self.inner.record_terminal(&report, event, result);
+        let result = self.inner.call_terminal(event);
         self.inner.shared.dispatch_deferred();
-        if failed {
-            Err(DeliveryError::SinkFailed.into())
-        } else {
-            Ok(())
-        }
+        Ok(result?)
     }
 
     /// Clears a retained fault after the application's own recovery.
@@ -632,39 +560,24 @@ impl<T: ParameterValue> ParameterHost<T> {
         resolution: DeliveryResolution,
     ) -> Result<(), RuntimeError> {
         self.inner.shared.writable()?;
-        let report = self.inner.report().ok_or(DeliveryError::NotFaulted)?;
-        {
-            let current = report.borrow();
-            if !current.is_faulted() {
-                return Err(DeliveryError::NotFaulted.into());
-            }
-            let matches = current
-                .terminal
-                .as_ref()
-                .is_some_and(|event| &event.token == token)
-                || current
-                    .failed_preview
-                    .as_ref()
-                    .is_some_and(|event| &event.token == token);
-            if !matches {
-                return Err(DeliveryError::UnknownEdit.into());
-            }
+        let report = self.inner.faulted_report()?;
+        let named = report.with(|report| {
+            let terminal = report.terminal.as_ref().map(|event| &event.token);
+            let preview = report.failed_preview.as_ref().map(|event| &event.token);
+            terminal == Some(token) || preview == Some(token)
+        });
+        if !named {
+            return Err(DeliveryError::UnknownEdit.into());
         }
-        let snapshot = self.inner.state.borrow().snapshot();
-        if snapshot.edit_source.is_some() {
+        if self.inner.is_editing() {
             return Err(DeliveryError::ActiveEdit.into());
         }
-        if resolution == DeliveryResolution::Retired && snapshot.available {
+        let available = self.inner.state.borrow().snapshot().available;
+        if resolution == DeliveryResolution::Retired && available {
             return Err(DeliveryError::NotRemoved.into());
         }
-        {
-            let mut report = report.borrow_mut();
-            report.failed_preview = None;
-            report.terminal = None;
-            report.terminal_delivered = false;
-            report.last_error = None;
-        }
-        self.inner.publish_report(&report);
+        self.inner
+            .change_report(&report, |report| *report = DeliverySnapshot::open());
         Ok(())
     }
 }

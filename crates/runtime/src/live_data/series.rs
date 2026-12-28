@@ -4,11 +4,10 @@
 use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
-    sync::{Arc, Mutex},
     time::Duration,
 };
 
-use pert_ui_core::{Incarnation, LiveItem, Sample, SampleWindow, SeriesConsumer, WakeFlag};
+use pert_ui_core::{Incarnation, LiveItem, Sample, SampleWindow, SeriesConsumer};
 
 use crate::{
     runtime::{Invalidation, RuntimeError, Shared},
@@ -28,7 +27,7 @@ pub enum Delivery {
     /// producer may use, since waking the event loop is forbidden on its path.
     #[default]
     Polled,
-    /// The runtime drains the source when a [`LiveWaker`] delivered a wake. For
+    /// The runtime drains the source when a [`LiveWaker`](crate::LiveWaker) delivered a wake. For
     /// producers that may reach the operating system, such as a worker thread
     /// that finished a computation; a restart or a drop of the endpoint must
     /// also notify, because nothing else drains a notified source.
@@ -103,178 +102,6 @@ pub struct Telemetry<T> {
     pub disconnected: bool,
 }
 
-/// Why a wake could not be delivered.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-#[non_exhaustive]
-pub enum WakeError {
-    /// The event loop, or the runtime, is gone; no wake will ever be delivered.
-    #[error("the live-data wake target has closed")]
-    Closed,
-}
-
-struct WakeShared {
-    flag: WakeFlag,
-    deliver: DeliverySlot,
-    /// Delivery failed; installing new delivery reopens the waker.
-    closed: std::sync::atomic::AtomicBool,
-    /// The runtime shut down; nothing reopens the waker, because no flush
-    /// will ever drain what a wake would announce.
-    shut_down: std::sync::atomic::AtomicBool,
-}
-
-impl WakeShared {
-    fn is_closed(&self) -> bool {
-        self.shut_down.load(std::sync::atomic::Ordering::Acquire)
-            || self.closed.load(std::sync::atomic::Ordering::Acquire)
-    }
-}
-
-/// A `Send` handle a non-real-time producer uses to have its source drained.
-///
-/// Created by [`Runtime::live_waker`](crate::Runtime::live_waker). Calling
-/// [`Self::notify`] after publishing sets the runtime's pending flag and, when
-/// a host installed delivery with
-/// [`Runtime::set_wake_delivery`](crate::host::HostIntegration::set_wake_delivery), wakes
-/// the event loop; concurrent notifications coalesce into one wake. The flag
-/// protocol is [`WakeFlag`], and it is what makes a publish either drained by
-/// the wake it raced or followed by a fresh one. A host without delivery, such
-/// as a headless test, sees the pending wake in `Runtime::next_deadline`.
-///
-/// A notified source is drained by nothing else, so the host also notifies
-/// after it restarts or drops such an endpoint; otherwise the restart or the
-/// disconnection is never observed. Never call this from a real-time producer:
-/// delivery reaches the operating system. Cloning shares the same flag.
-#[derive(Clone)]
-pub struct LiveWaker {
-    shared: Arc<WakeShared>,
-}
-
-impl LiveWaker {
-    /// Requests a drain of every notified source, after the publish it is for.
-    ///
-    /// # Errors
-    /// Returns [`WakeError::Closed`] after the runtime shut down, which is
-    /// permanent, or when delivery failed because the event loop has exited;
-    /// the pending flag is then cleared so a later wake is not suppressed, and
-    /// only newly installed delivery reopens the waker.
-    pub fn notify(&self) -> Result<(), WakeError> {
-        if self.shared.is_closed() {
-            return Err(WakeError::Closed);
-        }
-        if !self.shared.flag.request() {
-            return Ok(());
-        }
-        let delivered = lock_delivery(&self.shared.deliver, |deliver| {
-            // Rechecked under the lock `Wake::close` takes, so a shutdown that
-            // raced the check above is reported instead of a pending wake no
-            // flush will ever take.
-            let delivered = !self
-                .shared
-                .shut_down
-                .load(std::sync::atomic::Ordering::Acquire)
-                && deliver.as_ref().is_none_or(|deliver| deliver());
-            if !delivered {
-                // Closed while the lock is still held, so delivery that
-                // `Wake::set_delivery` installs afterwards reopens the waker
-                // instead of being overwritten by this failure.
-                self.shared.flag.reset();
-                self.shared
-                    .closed
-                    .store(true, std::sync::atomic::Ordering::Release);
-            }
-            delivered
-        });
-        if delivered {
-            Ok(())
-        } else {
-            Err(WakeError::Closed)
-        }
-    }
-}
-
-impl core::fmt::Debug for LiveWaker {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("LiveWaker")
-            .field("pending", &self.shared.flag.is_pending())
-            .finish_non_exhaustive()
-    }
-}
-
-/// The runtime's side of the wake protocol.
-pub(crate) struct Wake {
-    shared: Arc<WakeShared>,
-}
-
-impl Default for Wake {
-    fn default() -> Self {
-        Self {
-            shared: Arc::new(WakeShared {
-                flag: WakeFlag::new(),
-                deliver: Mutex::new(None),
-                closed: std::sync::atomic::AtomicBool::new(false),
-                shut_down: std::sync::atomic::AtomicBool::new(false),
-            }),
-        }
-    }
-}
-
-impl Wake {
-    pub(crate) fn waker(&self) -> LiveWaker {
-        LiveWaker {
-            shared: Arc::clone(&self.shared),
-        }
-    }
-    /// Installs delivery and reopens a waker whose delivery failed; ignored
-    /// after shutdown, which no delivery can undo.
-    pub(crate) fn set_delivery(&self, deliver: Box<dyn Fn() -> bool + Send + Sync>) {
-        lock_delivery(&self.shared.deliver, |slot| {
-            // Checked under the lock `close` also takes, so a shutdown cannot
-            // interleave between the check and the install.
-            if self
-                .shared
-                .shut_down
-                .load(std::sync::atomic::Ordering::Acquire)
-            {
-                return;
-            }
-            *slot = Some(deliver);
-            self.shared
-                .closed
-                .store(false, std::sync::atomic::Ordering::Release);
-        });
-    }
-    pub(crate) fn is_pending(&self) -> bool {
-        self.shared.flag.is_pending()
-    }
-    pub(crate) fn reset(&self) -> bool {
-        self.shared.flag.reset()
-    }
-    pub(crate) fn close(&self) {
-        self.shared
-            .shut_down
-            .store(true, std::sync::atomic::Ordering::Release);
-        let _ = self.shared.flag.reset();
-        lock_delivery(&self.shared.deliver, |slot| *slot = None);
-    }
-}
-
-/// The installed delivery callback.
-type DeliverySlot = Mutex<Option<Box<dyn Fn() -> bool + Send + Sync>>>;
-
-/// Runs `f` under the delivery lock. A host callback that panicked while the
-/// lock was held poisons it without breaking anything the lock guards, the
-/// installed callback, so the lock is recovered: ignoring the poison instead
-/// would make every later wake report success without being delivered.
-fn lock_delivery<R>(
-    slot: &DeliverySlot,
-    f: impl FnOnce(&mut Option<Box<dyn Fn() -> bool + Send + Sync>>) -> R,
-) -> R {
-    let mut guard = slot
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    f(&mut guard)
-}
-
 /// One live-data source as captured by
 /// [`Runtime::inspect`](crate::Runtime::inspect).
 ///
@@ -322,7 +149,11 @@ struct State {
     id: u64,
     delivery: Delivery,
     revision: Signal<u64>,
+    /// The endpoint was dropped and a drain has reported it.
+    disconnected: Cell<bool>,
+    /// A visible component subscribes, and the bridge was resumed for it.
     active: Cell<bool>,
+    /// Set only while active.
     next_drain: Cell<Option<Duration>>,
     drained_at: Cell<Option<Duration>>,
     received_at: Cell<Option<Duration>>,
@@ -339,6 +170,7 @@ impl State {
             id: shared.next_source_id(),
             delivery,
             revision: Signal::new(shared.clone(), 0),
+            disconnected: Cell::new(false),
             active: Cell::new(false),
             next_drain: Cell::new(None),
             drained_at: Cell::new(None),
@@ -352,18 +184,26 @@ impl State {
         self.revision.shared()
     }
 
-    /// Decides whether this flush drains the source, and resumes it first when a
-    /// visible subscriber appeared since the previous flush.
-    fn begin(&self, now: Duration, woke: bool, disconnected: bool) -> Drain {
-        let woke = woke || self.retry_wake.take();
-        let (_, visible) = self.revision.subscriber_counts();
-        if visible == 0 || disconnected {
+    /// Whether anything can arrive that someone would see: a visible component
+    /// subscribes, and no drain has found the endpoint dropped. A source without
+    /// either stops, and resumes for its next subscriber.
+    fn eligible(&self) -> bool {
+        let eligible = self.revision.subscriber_counts().1 > 0 && !self.disconnected.get();
+        if !eligible {
             self.active.set(false);
             self.next_drain.set(None);
+        }
+        eligible
+    }
+
+    /// Decides whether this flush drains the source, and resumes it first when a
+    /// visible subscriber appeared since the previous flush.
+    fn begin(&self, now: Duration, woke: bool) -> Drain {
+        let woke = woke || self.retry_wake.take();
+        if !self.eligible() {
             return Drain::Skip;
         }
-        if !self.active.get() {
-            self.active.set(true);
+        if !self.active.replace(true) {
             return Drain::Resume;
         }
         // One drain per instant bounds repeated flushes at the same time, but a
@@ -391,7 +231,7 @@ impl State {
             // drain has to announce, and closing the source would discard data
             // over a number that orders nothing.
             self.revision
-                .publish_presentation_copy(self.revision.get().unwrap_or(0).wrapping_add(1));
+                .publish_presentation(self.revision.get().unwrap_or(0).wrapping_add(1));
         }
         self.pace(now);
     }
@@ -409,13 +249,8 @@ impl State {
         });
     }
 
-    /// Nothing is scheduled without a visible subscriber, and nothing after the
-    /// endpoint was dropped and its disconnection delivered: nothing can arrive.
-    fn deadline(&self, now: Duration, disconnected: bool) -> Option<Duration> {
-        let (_, visible) = self.revision.subscriber_counts();
-        if visible == 0 || disconnected {
-            self.active.set(false);
-            self.next_drain.set(None);
+    fn deadline(&self, now: Duration) -> Option<Duration> {
+        if !self.eligible() {
             return None;
         }
         if !self.active.get() || self.retry_wake.get() {
@@ -468,11 +303,7 @@ impl State {
             freshness: self.freshness(now, observed.disconnected, observed.has_value),
             subscribers,
             visible_subscribers,
-            next_drain: if self.active.get() {
-                self.next_drain.get()
-            } else {
-                None
-            },
+            next_drain: self.next_drain.get(),
             fill: observed.fill,
             retained: observed.retained,
             dropped_total: observed.dropped_total,
@@ -522,18 +353,11 @@ fn report_changed(report: &pert_ui_core::DrainReport) -> bool {
 struct SeriesInner<T: LiveItem> {
     state: State,
     consumer: RefCell<SeriesConsumer<T>>,
-    disconnected_seen: Cell<bool>,
 }
 
 impl<T: LiveItem> Drainable for SeriesInner<T> {
     fn eligible(&self) -> bool {
-        let eligible =
-            self.state.revision.subscriber_counts().1 > 0 && !self.disconnected_seen.get();
-        if !eligible {
-            self.state.active.set(false);
-            self.state.next_drain.set(None);
-        }
-        eligible
+        self.state.eligible()
     }
     fn repace(&self, now: Duration) {
         if self.state.active.get() {
@@ -553,7 +377,7 @@ impl<T: LiveItem> Drainable for SeriesInner<T> {
         // reads, so it must advance the revision like any other change; one
         // that keeps the window after a quiet suspension changes nothing.
         let mut cleared = false;
-        let report = match self.state.begin(now, woke, self.disconnected_seen.get()) {
+        let report = match self.state.begin(now, woke) {
             Drain::Skip => return,
             Drain::Resume => {
                 let held = !consumer.window().is_empty();
@@ -563,17 +387,15 @@ impl<T: LiveItem> Drainable for SeriesInner<T> {
             }
             Drain::Now => *consumer.drain(),
         };
-        let disconnected = report.disconnected;
-        let changed =
-            report_changed(&report) || cleared || disconnected != self.disconnected_seen.get();
-        self.disconnected_seen.set(disconnected);
+        let known = self.state.disconnected.replace(report.disconnected);
+        let changed = report_changed(&report) || cleared || report.disconnected != known;
         if consumer.window().is_empty() {
             self.state.received_at.set(None);
         }
         self.state.finish(now, changed, report.accepted > 0);
     }
     fn deadline(&self, now: Duration) -> Option<Duration> {
-        self.state.deadline(now, self.disconnected_seen.get())
+        self.state.deadline(now)
     }
     fn inspect(&self) -> SourceInspection {
         let consumer = self.consumer.borrow();
@@ -646,7 +468,6 @@ impl<T: LiveItem> SeriesSource<T> {
         let inner = Rc::new(SeriesInner {
             state: State::new(shared, delivery),
             consumer: RefCell::new(consumer),
-            disconnected_seen: Cell::new(false),
         });
         shared.register_source(Rc::downgrade(&inner) as Weak<dyn Drainable>);
         Self { inner }
