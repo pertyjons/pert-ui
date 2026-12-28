@@ -245,3 +245,34 @@ fn draw_external_texture_participates_in_isolated_layer_bounds_and_culling()
     assert_eq!(scene.commands().len(), 7);
     Ok(())
 }
+
+#[test]
+fn a_transparent_group_records_nothing_even_when_its_drawing_panics()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::with_fonts(FontSource::none());
+    ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
+    ui.mount_tree(Element::new(
+        "group",
+        DrawFn(|p: &mut Painter| {
+            let area = Rect::new(0.0, 0.0, 30.0, 30.0)?;
+            p.fill_rect(area, Color::WHITE);
+            p.with_opacity(Opacity::TRANSPARENT, |p| {
+                // No layer is opened for commands that are taken back.
+                assert_eq!(p.list.len(), 1);
+                p.fill_rect(area, Color::ACCENT);
+            });
+            let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                p.with_opacity(Opacity::TRANSPARENT, |p| {
+                    p.fill_rect(area, Color::ACCENT);
+                    panic!("the drawing fails");
+                })
+            }));
+            assert!(panicked.is_err());
+            assert_eq!(p.list.len(), 1);
+            Ok(())
+        }),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(ui.paint()?.commands().len(), 1);
+    Ok(())
+}

@@ -241,9 +241,9 @@ impl ThemeManager {
     /// density. Returns whether anything stored changed; [`Theme::default`]
     /// restores the built-in look.
     ///
-    /// No frame shows a mixture of the two themes. Work is limited to the readers
-    /// of values that differ in the active mode and density, as with the narrower
-    /// setters; differences elsewhere reach only observers of
+    /// No frame shows a mixture of the two themes. Only the readers of values that
+    /// differ in the active mode and density are laid out or drawn again, as with
+    /// the narrower setters; differences elsewhere reach only observers of
     /// [`Self::theme_binding`]. A changed measurement that
     /// moves visible layout cancels active pointer, drag and
     /// edit gestures and a focused held key.

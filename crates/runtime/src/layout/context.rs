@@ -307,6 +307,7 @@ impl MeasureContext<'_> {
         width: Option<f32>,
         format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, RuntimeError> {
+        let format = format.into();
         let (icon_size, gap, sizes) = text.metrics(|role| self.metric(role));
         let request = self.request(format).width(width);
         let request = request.inline(icon_size, gap).span_sizes(&sizes);

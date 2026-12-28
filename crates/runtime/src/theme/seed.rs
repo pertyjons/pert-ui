@@ -75,7 +75,11 @@ fn try_generate(
 pub(super) fn every_role(
     generate: impl Fn(ColorRole) -> Option<Color>,
 ) -> [Option<Color>; COLOR_ROLE_COUNT] {
-    COLOR_ROLES.map(|role| generate(role.follows().unwrap_or(role)))
+    let own = COLOR_ROLES.map(|role| match role.follows() {
+        Some(_) => None,
+        None => generate(role),
+    });
+    COLOR_ROLES.map(|role| own[role.follows().unwrap_or(role) as usize])
 }
 /// Puts the built-in color where none could be generated.
 pub(super) fn or_built_in(

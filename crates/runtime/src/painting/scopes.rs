@@ -3,6 +3,16 @@
 use super::painter::Painter;
 use crate::{DrawCommand, Rect};
 
+/// What becomes of the commands recorded in a scope.
+enum Group {
+    /// They join those before them.
+    Joined,
+    /// They are composited once, in this layer.
+    Layer(DrawCommand),
+    /// They are taken back.
+    Discarded,
+}
+
 impl Painter {
     /// The part of `rect` inside the active clip.
     pub(super) fn clipped(&self, rect: Rect) -> Rect {
@@ -15,7 +25,7 @@ impl Painter {
     /// viewport clip applied by the backend. A group's clip never leaks to later
     /// siblings, including when its callback panics.
     pub fn with_clip<T>(&mut self, clip: Rect, draw: impl FnOnce(&mut Self) -> T) -> T {
-        self.within(Some(self.clipped(clip)), None, draw)
+        self.within(Some(self.clipped(clip)), Group::Joined, draw)
     }
     /// Records a drawing group clipped to a rectangular silhouette (`Round`,
     /// `Cut`, or per-corner mixed) in component-local logical coordinates.
@@ -65,7 +75,7 @@ impl Painter {
         }
         let layer = Some(crate::LayerClip::new(rect, shape));
         let layer = DrawCommand::push_layer(rect, layer, crate::Opacity::OPAQUE);
-        self.within(Some(self.clipped(rect)), Some(layer), draw)
+        self.within(Some(self.clipped(rect)), Group::Layer(layer), draw)
     }
     /// Records an isolated drawing group composited once with `opacity`.
     ///
@@ -112,37 +122,37 @@ impl Painter {
         if opacity.is_opaque() {
             return draw(self);
         }
-        let mark = self.list.len();
-        let layer = DrawCommand::push_layer(Rect::from_size(crate::Size::ZERO), None, opacity);
-        let value = self.within(self.clip, Some(layer), draw);
-        if opacity.is_transparent() {
-            self.list.commands_mut().truncate(mark);
-        }
-        value
+        let group = if opacity.is_transparent() {
+            Group::Discarded
+        } else {
+            let unbounded = Rect::from_size(crate::Size::ZERO);
+            Group::Layer(DrawCommand::push_layer(unbounded, None, opacity))
+        };
+        self.within(self.clip, group, draw)
     }
-    /// Draws under `clip`, in `layer` if there is one, and restores both even
-    /// if `draw` panics. A layer that got no command, or that a panic left
+    /// Draws a group under `clip`, and restores the clip and the layers even if
+    /// `draw` panics. A layer that got no command, or that a panic left
     /// unfinished, is taken back with everything in it.
     fn within<T>(
         &mut self,
         clip: Option<Rect>,
-        layer: Option<DrawCommand>,
+        group: Group,
         draw: impl FnOnce(&mut Self) -> T,
     ) -> T {
         let previous = std::mem::replace(&mut self.clip, clip);
         let mark = self.list.len();
-        let layered = layer.is_some();
-        if let Some(layer) = layer {
+        let discarded = matches!(group, Group::Discarded);
+        let layered = matches!(group, Group::Layer(_));
+        if let Group::Layer(layer) = group {
             self.list.push(layer);
         }
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(self)));
         self.clip = previous;
-        if layered {
-            if result.is_err() || self.list.len() == mark + 1 {
-                self.list.commands_mut().truncate(mark);
-            } else {
-                self.list.push(DrawCommand::PopLayer);
-            }
+        let unused = layered && (result.is_err() || self.list.len() == mark + 1);
+        if discarded || unused {
+            self.list.commands_mut().truncate(mark);
+        } else if layered {
+            self.list.push(DrawCommand::PopLayer);
         }
         result.unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     }

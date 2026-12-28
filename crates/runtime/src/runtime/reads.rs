@@ -63,8 +63,8 @@ pub(crate) struct PaintReads {
     pub(crate) viewport: Cell<bool>,
 }
 
-/// Everything a component read, by the callback that read it. Each part is
-/// replaced when its callback runs again.
+/// Everything a component read, by the callback that read it. Each part but the
+/// measurements' is replaced when its callback runs again.
 #[derive(Debug, Default)]
 pub(crate) struct Reads {
     pub(super) limits: LayoutReads,
