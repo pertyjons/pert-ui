@@ -440,9 +440,10 @@ pub(crate) struct Placement {
     pub(crate) rect: Rect,
     /// The clip given with [`ArrangeContext::place_clipped`].
     pub(crate) clip: Option<Rect>,
-    /// The fixed slot declared with [`ArrangeContext::place_fixed_slot`]: its
-    /// fixed axis and that axis's extent.
-    pub(crate) slot: Option<(crate::Orientation, f32)>,
+    /// The axis along which `rect` is a fixed slot, declared with
+    /// [`ArrangeContext::place_fixed_slot`], for development validation.
+    #[cfg(debug_assertions)]
+    pub(crate) fixed: Option<crate::Orientation>,
 }
 
 /// Shows the number of visible children and the rectangles placed so far.
@@ -592,7 +593,8 @@ impl ArrangeContext<'_> {
             Placement {
                 rect: bounds,
                 clip: Some(clip),
-                slot: None,
+                #[cfg(debug_assertions)]
+                fixed: None,
             },
         )
     }
@@ -671,13 +673,9 @@ impl ArrangeContext<'_> {
         axis: crate::Orientation,
     ) -> Result<(), RuntimeError> {
         self.measure.child(index)?;
-        let (constraints, extent) = match axis {
-            crate::Orientation::Vertical => {
-                (Constraints::new(Some(slot.width()), None)?, slot.height())
-            }
-            crate::Orientation::Horizontal => {
-                (Constraints::new(None, Some(slot.height()))?, slot.width())
-            }
+        let constraints = match axis {
+            crate::Orientation::Vertical => Constraints::new(Some(slot.width()), None)?,
+            crate::Orientation::Horizontal => Constraints::new(None, Some(slot.height()))?,
         };
         self.measure(index, constraints)?;
         self.assign(
@@ -685,7 +683,8 @@ impl ArrangeContext<'_> {
             Placement {
                 rect: slot,
                 clip: Some(clip),
-                slot: Some((axis, extent)),
+                #[cfg(debug_assertions)]
+                fixed: Some(axis),
             },
         )
     }
@@ -801,7 +800,8 @@ impl ArrangeContext<'_> {
             Placement {
                 rect,
                 clip: None,
-                slot: None,
+                #[cfg(debug_assertions)]
+                fixed: None,
             },
         )
     }

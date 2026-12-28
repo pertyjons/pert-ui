@@ -224,3 +224,31 @@ Rules for each step:
 - Accepted difference: a drag driven while the test has another window selected no
   longer fails when that window was retired during the step; there is nothing to
   select again.
+
+**8. Tooling.**
+
+- A snapshot and a query described components on two paths, and a query first worked out
+  which parents could matter. One `describe` serves both, and asks a wrapping component
+  for its report only when a described one needs it (`Wrappers`).
+- Naming parents and tooltip help each built sets and trees of the whole interface to
+  walk up once; they now walk the mounted components.
+- Every selector filtered and collected on its own; the depths of a query differed only
+  in how far up an owner may be.
+- A capture target was resolved in three branches with the same checks, and each refusal
+  answered its request itself. The host's job is stored instead of copied from parts.
+- Every client request made its handle, queued and returned in a copy; captures were
+  registered apart, and closing was mirrored in a flag for them. A request that has left
+  the queue is now cancelled through its own reply.
+- The channel's waits had a loop each, twice for the web. A command could not be a read
+  by its type, so the reads had an arm for it.
+- Validation compared values in eight ways to ignore a repeated NaN: `Same`. Each setter
+  compared and marked the validator dirty by hand: `set` and `change`.
+- All checks were one function of three hundred lines that measured each rectangle anew,
+  on a copy of every component when a window was not measured. A `Subject` holds what a
+  check may see of a component, and each rule is a function.
+- Rows and components normalized names and actions in copies.
+- Split: `service` into queries and replies, `inspect` into selectors and wrappers, and
+  `validation/development` into nodes, subjects, checks, overlap and log.
+- Accepted differences: a query asks fewer parents for their reports; the application
+  provider may install its successor while it runs; a component whose geometry was
+  already withheld starts no new validation pass.

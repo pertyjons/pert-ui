@@ -20,13 +20,7 @@ pub struct InspectedRamp {
     /// Frame-specific numeric fallback.
     pub range_policy: GradientRangePolicy,
 }
-#[cfg(debug_assertions)]
-type Stop = (f32, [f32; 4]);
-#[cfg(debug_assertions)]
-fn valid_stops(stops: &[Stop]) -> bool {
-    pert_ui_scene::validate_gradient_stops(stops).is_ok()
-        && stops.iter().all(|(_, color)| valid_color(color))
-}
+
 /// Resolved paint as last recorded in component-local logical pixels. Apply
 /// the view scale and committed border-box origin for window placement. A ramp
 /// collapsed during local placement records a solid. A fallback during frame
@@ -139,55 +133,39 @@ impl PaintInspection {
     }
     #[cfg(debug_assertions)]
     pub(crate) fn valid(&self) -> bool {
-        let ramp = match self {
-            Self::Solid { color: c } => return valid_color(c),
-            Self::Linear { start, axis, ramp } if finite_pair(start) && valid_axis(axis) => ramp,
+        let unit = |color: &[f32; 4]| color.iter().all(|v| (0. ..=1.).contains(v));
+        let finite = |pair: &[f64; 2]| pair.iter().all(|v| v.is_finite());
+        let (geometry, ramp) = match self {
+            Self::Solid { color } => return unit(color),
+            Self::Linear { start, axis, ramp } => {
+                (finite(start) && finite(axis) && *axis != [0.0; 2], ramp)
+            }
             Self::Radial {
                 center,
                 radii,
                 inner,
                 ramp,
-            } if finite_pair(center) && valid_radii(radii) && valid_inner(*inner) => ramp,
+            } => {
+                let positive = radii.iter().all(|radius| *radius > 0.0);
+                let ring = finite(radii) && positive && (0.0..1.0).contains(inner);
+                (finite(center) && ring, ramp)
+            }
             Self::Sweep {
                 center,
                 start_degrees,
                 sweep_degrees,
                 ramp,
-            } if finite_pair(center)
-                && valid_start_angle(*start_degrees)
-                && (*sweep_degrees > 0.0 && *sweep_degrees <= 360.0) =>
-            {
-                ramp
+            } => {
+                let start = (0.0..360.0).contains(start_degrees)
+                    && start_degrees.to_bits() != (-0.0_f32).to_bits();
+                let span = *sweep_degrees > 0.0 && *sweep_degrees <= 360.0;
+                (finite(center) && start && span, ramp)
             }
-            _ => return false,
         };
-        valid_stops(&ramp.stops)
+        geometry
+            && pert_ui_scene::validate_gradient_stops(&ramp.stops).is_ok()
+            && ramp.stops.iter().all(|(_, color)| unit(color))
     }
-}
-
-#[cfg(debug_assertions)]
-fn valid_color(c: &[f32; 4]) -> bool {
-    c.iter().all(|v| (0. ..=1.).contains(v))
-}
-#[cfg(debug_assertions)]
-fn finite_pair(p: &[f64; 2]) -> bool {
-    p.iter().all(|v| v.is_finite())
-}
-#[cfg(debug_assertions)]
-fn valid_axis(p: &[f64; 2]) -> bool {
-    finite_pair(p) && *p != [0.; 2]
-}
-#[cfg(debug_assertions)]
-fn valid_radii(p: &[f64; 2]) -> bool {
-    finite_pair(p) && p.iter().all(|v| *v > 0.)
-}
-#[cfg(debug_assertions)]
-fn valid_inner(inner: f32) -> bool {
-    (0. ..1.).contains(&inner)
-}
-#[cfg(debug_assertions)]
-fn valid_start_angle(degrees: f32) -> bool {
-    (0.0..360.0).contains(&degrees) && degrees.to_bits() != (-0.0f32).to_bits()
 }
 
 /// The encodings of the records. A kind beside the fields needs a format that

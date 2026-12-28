@@ -236,7 +236,7 @@ impl Runtime {
         self.settlement_pending()
             || self.window.shared.scene_dirty.get()
             || self.shared.captures.borrow().iter().any(|capture| {
-                !capture.handle.is_cancelled() && capture.window == self.window.shared.serial
+                !capture.handle.is_cancelled() && capture.job.window == self.window.shared.serial
             })
             || self.entries.values().any(|entry| {
                 entry.node.in_window(&self.window.shared)

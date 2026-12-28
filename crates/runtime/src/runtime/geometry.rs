@@ -25,6 +25,25 @@ pub(crate) struct Geometry {
     pub(crate) window: u64,
 }
 
+impl Geometry {
+    /// What the window shows of `local`, a rectangle in the component's own
+    /// local pixels, or `None` when nothing of it is visible.
+    pub(super) fn shown(&self, local: Rect) -> Option<[f32; 4]> {
+        let [x, y, w, h] = local.values().map(f64::from);
+        let [clip_x, clip_y, clip_w, clip_h] = self.clip.values().map(f64::from);
+        let scale = f64::from(self.scale);
+        let left = f64::from(self.bounds.x()) + scale * x;
+        let top = f64::from(self.bounds.y()) + scale * y;
+        let (right, bottom) = (left + scale * w, top + scale * h);
+        let (left, top) = (left.max(clip_x), top.max(clip_y));
+        let right = right.min(clip_x + clip_w);
+        let bottom = bottom.min(clip_y + clip_h);
+        let shown = [left, top, right - left, bottom - top].map(|value| value as f32);
+        let finite = shown.iter().all(|value| value.is_finite());
+        (finite && shown[2] > 0.0 && shown[3] > 0.0).then_some(shown)
+    }
+}
+
 impl Node {
     /// The allocation in the window.
     pub(crate) fn bounds(&self) -> Option<Rect> {
@@ -85,7 +104,12 @@ impl Node {
     /// [`Self::measured_extent`].
     #[cfg(debug_assertions)]
     pub(crate) fn slot_extent(&self) -> Option<(crate::Orientation, f64)> {
-        let (axis, extent) = self.placement.get()?.slot?;
+        let placement = self.placement.get()?;
+        let axis = placement.fixed?;
+        let extent = match axis {
+            crate::Orientation::Vertical => placement.rect.height(),
+            crate::Orientation::Horizontal => placement.rect.width(),
+        };
         Some((axis, f64::from(extent) * self.laid_out_scale()))
     }
     /// Physical pixels per local logical pixel at which this component's

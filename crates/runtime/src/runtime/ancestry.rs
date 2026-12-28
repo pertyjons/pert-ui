@@ -67,4 +67,13 @@ impl Runtime {
                 .owned_by(serial)
                 .any(|entry| entry.node.serial == ancestor)
     }
+    /// The serials from `start` up through its lifetime owners, for a cheap
+    /// "is focus or capture inside this child" test per child.
+    pub(super) fn ownership_chain(&self, start: Option<u64>) -> Vec<u64> {
+        start
+            .into_iter()
+            .flat_map(|serial| self.owned_by(serial))
+            .map(|entry| entry.node.serial)
+            .collect()
+    }
 }

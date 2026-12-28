@@ -1,5 +1,5 @@
 //! Public headless runtime, subscriptions, input and edit-lifecycle contracts.
-use pert_ui_runtime::testing::HostIntegration;
+use pert_ui_runtime::testing::{Driver, HostIntegration};
 use pert_ui_runtime::{
     BindingError, EditError, EditOutcome, InputOutcome, RuntimeError, component::*, parameter::*,
     prelude::*,
@@ -1164,5 +1164,56 @@ fn a_mailbox_handler_may_shut_the_runtime_down() -> TestResult {
     mailbox.sender().send(())?;
     ui.service_application(Duration::ZERO)?;
     assert_eq!(delivered.get(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_drag_keeps_the_window_a_callback_selected() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
+    let value = ui.signal(0);
+    ui.mount_tree(Element::new("main", probe(&value, false).0))?;
+    let view = ui.mount_tree(Element::new("view", probe(&value, false).0))?;
+    ui.flush(Duration::ZERO)?;
+    let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Second")?)?;
+    let second = ui.commit_detach(prepared)?;
+    let main = ui.primary_window();
+    ui.select_window(&main)?;
+    let chosen = second.clone();
+    let asked = Rc::new(Cell::new(true));
+    let ask = asked.clone();
+    let _interval = ui.start_interval(Duration::from_millis(1), move |ui| {
+        if ask.replace(false) {
+            ui.select_window(&chosen)?;
+        }
+        Ok(())
+    })?;
+    asked.set(false);
+    let mut driver = Driver::new(&mut ui);
+    let mut drag = driver.begin_drag(Point::new(5.0, 5.0)?)?;
+    asked.set(true);
+    drag.move_to(Point::new(9.0, 9.0)?)?;
+    assert!(!asked.get(), "the interval ran during the move");
+    assert_eq!(drag.runtime_mut().current_window(), second);
+    drag.release()?;
+    Ok(())
+}
+
+#[test]
+fn an_application_provider_may_install_its_successor() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let service = Rc::new(ui.inspection_service(pert_ui_core::Capacity::new(4)?)?);
+    let owner = Rc::downgrade(&service);
+    service.set_application(move || {
+        if let Some(service) = owner.upgrade() {
+            service.set_application(|| [("state".into(), InspectValue::Bool(true))].into());
+        }
+        Default::default()
+    });
+    let client = service.client();
+    let (first, second) = (client.snapshot()?, client.snapshot()?);
+    ui.flush(Duration::ZERO)?;
+    assert!(first.try_reply()?.value.application.is_empty());
+    assert_eq!(second.try_reply()?.value.application.len(), 1);
     Ok(())
 }

@@ -317,7 +317,7 @@ impl SemanticItem {
     #[must_use]
     pub fn new(name: impl Into<String>) -> Self {
         Self {
-            name: Some(name.into()).filter(|name| !name.is_empty()),
+            name: not_empty(name.into()),
             description: None,
             group: None,
             selected: false,
@@ -424,9 +424,7 @@ impl SemanticItem {
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
-        if disabled {
-            self.actions.clear();
-        }
+        normalize_actions(&mut self.actions, disabled);
         self
     }
     /// Reports whether the row's own content is open.
@@ -444,24 +442,20 @@ impl SemanticItem {
     /// Reports the keyboard shortcut the row presents; empty text leaves it absent.
     #[must_use]
     pub fn shortcut(mut self, shortcut: impl Into<String>) -> Self {
-        self.shortcut = Some(shortcut.into()).filter(|shortcut| !shortcut.is_empty());
+        self.shortcut = not_empty(shortcut.into());
         self
     }
     /// Restores the documented invariants the builders keep, for a row whose
     /// public fields were assigned directly: a non-empty name, and sorted,
     /// distinct actions, none while disabled.
     pub(crate) fn normalize(&mut self) {
-        if self.name.as_deref() == Some("") {
-            self.name = None;
-        }
-        if self.description.as_deref() == Some("") {
-            self.description = None;
-        }
-        if self.group.as_deref() == Some("") {
-            self.group = None;
-        }
-        if self.shortcut.as_deref() == Some("") {
-            self.shortcut = None;
+        for text in [
+            &mut self.name,
+            &mut self.description,
+            &mut self.group,
+            &mut self.shortcut,
+        ] {
+            *text = text.take().and_then(not_empty);
         }
         normalize_actions(&mut self.actions, self.disabled);
     }
@@ -469,11 +463,8 @@ impl SemanticItem {
     /// and free of duplicates.
     #[must_use]
     pub fn action(mut self, action: SemanticAction) -> Self {
-        if !self.disabled
-            && let Err(index) = self.actions.binary_search(&action)
-        {
-            self.actions.insert(index, action);
-        }
+        self.actions.push(action);
+        normalize_actions(&mut self.actions, self.disabled);
         self
     }
 }
@@ -623,13 +614,13 @@ impl Semantics {
     /// Sets the name; empty text leaves it absent.
     #[must_use]
     pub fn name(mut self, name: impl Into<String>) -> Self {
-        self.name = Some(name.into()).filter(|name| !name.is_empty());
+        self.name = not_empty(name.into());
         self
     }
     /// Sets the description; empty text leaves it absent.
     #[must_use]
     pub fn description(mut self, description: impl Into<String>) -> Self {
-        self.description = Some(description.into()).filter(|text| !text.is_empty());
+        self.description = not_empty(description.into());
         self
     }
     /// Sets the `value` field, the content of an editable or stateful control;
@@ -655,11 +646,8 @@ impl Semantics {
     /// and [`Self::disabled`] is called first.
     #[must_use]
     pub fn action(mut self, action: SemanticAction) -> Self {
-        if !self.disabled
-            && let Err(index) = self.actions.binary_search(&action)
-        {
-            self.actions.insert(index, action);
-        }
+        self.actions.push(action);
+        normalize_actions(&mut self.actions, self.disabled);
         self
     }
     /// Offers several actions while not disabled, appending them to those
@@ -681,20 +669,14 @@ impl Semantics {
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
-        if disabled {
-            self.actions.clear();
-        }
+        normalize_actions(&mut self.actions, disabled);
         self
     }
     /// Offers the actions only while not disabled, so a control states its
     /// actions once and its enabled flag decides whether they apply.
     #[must_use]
     pub fn enabled_actions(self, actions: impl IntoIterator<Item = SemanticAction>) -> Self {
-        if self.disabled {
-            self
-        } else {
-            self.actions(actions)
-        }
+        self.actions(actions)
     }
     /// Marks the value as readable but not changeable.
     #[must_use]
@@ -761,15 +743,9 @@ impl Semantics {
     /// protected, sorted and distinct actions,
     /// none while disabled, and the same for every row.
     pub(crate) fn normalize(&mut self) {
-        if self.name.as_deref() == Some("") {
-            self.name = None;
-        }
-        if self.description.as_deref() == Some("") {
-            self.description = None;
-        }
-        if self.description.is_none() {
-            self.warning = false;
-        }
+        self.name = self.name.take().and_then(not_empty);
+        self.description = self.description.take().and_then(not_empty);
+        self.warning &= self.description.is_some();
         if self.protected {
             self.value = None;
         }
@@ -778,6 +754,11 @@ impl Semantics {
             item.normalize();
         }
     }
+}
+
+/// Empty text says nothing, so it is absent.
+fn not_empty(text: String) -> Option<String> {
+    (!text.is_empty()).then_some(text)
 }
 
 /// Sorts and deduplicates `actions`, or clears them for a disabled target.
