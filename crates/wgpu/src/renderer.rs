@@ -584,12 +584,7 @@ impl Renderer {
                 }
             };
             // Refuse before allocating anything the limit forbids.
-            let bytes = u64::from(width)
-                .checked_mul(u64::from(height))
-                .and_then(|pixels| pixels.checked_mul(4));
-            if bytes.is_none_or(|bytes| bytes > pert_ui_scene::FrameImage::MAX_BYTES as u64) {
-                return Err(LimitError::FrameSize { width, height }.into());
-            }
+            pert_ui_scene::FrameImage::required_bytes(width, height)?;
             // `resize` checked the extent against this device's texture dimension
             // before configuring it, so it is not checked again here.
             self.prepare_scene(scene)?;

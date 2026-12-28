@@ -8,6 +8,8 @@ on crates.io.
 
 ## Unreleased
 
+- `FrameImage::required_bytes` checks the RGBA8 frame budget before allocation.
+
 - **Breaking** `Viewport::with_scale` and `Viewport::with_physical` now return
   `Result<Self, GeometryError>`. Use `viewport.with_scale(scale)?` and
   `viewport.with_physical(extent)?` to propagate invalid scales and mismatched

@@ -194,6 +194,11 @@ requests headlessly, so window, region, component and path screenshots work
 without a display or GPU, and serves as the automatic Canvas 2D software
 fallback for browser sessions in `pert-ui-web`.
 
+Before allocating RGBA8 pixels, hosts and renderers can call
+`FrameImage::required_bytes(width, height)` with physical dimensions.
+A zero dimension returns zero bytes. The host then suspends presentation.
+A completed frame still requires two positive dimensions.
+
 At full coverage the CPU renderer writes opaque gradient fills directly as
 sRGB bytes. `Gradient::sample_opaque_srgba8` shares stop selection and
 interpolation with `Gradient::sample`. For each frame-anchored dither phase,

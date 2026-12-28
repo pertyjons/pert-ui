@@ -1318,6 +1318,7 @@ pub fn pert_ui_scene::FrameImage::encode_png(&self) -> alloc::vec::Vec<u8>
 pub const fn pert_ui_scene::FrameImage::height(&self) -> u32
 pub fn pert_ui_scene::FrameImage::new(u32, u32, alloc::vec::Vec<u8>) -> core::result::Result<Self, pert_ui_scene::FrameError>
 pub fn pert_ui_scene::FrameImage::pixels(&self) -> &[u8]
+pub fn pert_ui_scene::FrameImage::required_bytes(u32, u32) -> core::result::Result<usize, pert_ui_scene::LimitError>
 pub const fn pert_ui_scene::FrameImage::width(&self) -> u32
 impl core::clone::Clone for pert_ui_scene::FrameImage
 pub fn pert_ui_scene::FrameImage::clone(&self) -> Self

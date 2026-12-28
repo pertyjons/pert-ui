@@ -180,7 +180,6 @@ impl Presenter {
 mod software {
     use super::*;
     use pert_ui_cpu::{CpuRenderError, CpuRenderer};
-    use pert_ui_runtime::LimitError;
     use std::{num::NonZeroU32, rc::Rc};
 
     /// A softbuffer surface fed by the CPU renderer.
@@ -270,15 +269,8 @@ mod software {
                 self.extent = None;
                 return Ok(());
             };
-            let fits = u64::from(width)
-                .checked_mul(u64::from(height))
-                .and_then(|pixels| pixels.checked_mul(4))
-                .is_some_and(|bytes| bytes <= FrameImage::MAX_BYTES as u64);
-            if !fits {
-                // The previous configuration stays, as a GPU surface keeps
-                // its own past the device limit.
-                return Err(RenderError::Limit(LimitError::FrameSize { width, height }));
-            }
+            // Refusal leaves the previous configuration intact.
+            FrameImage::required_bytes(width, height)?;
             self.surface.resize(w, h).map_err(unsupported)?;
             self.extent = Some((w, h));
             Ok(())

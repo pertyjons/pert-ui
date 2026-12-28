@@ -107,3 +107,18 @@ fn frames_validate_and_crop() {
         Err(FrameError::CropOutside { x: u32::MAX, .. })
     ));
 }
+
+#[test]
+fn the_frame_budget_is_checked_before_allocation() {
+    assert_eq!(FrameImage::required_bytes(0, u32::MAX), Ok(0));
+    assert_eq!(
+        FrameImage::required_bytes(4096, 4096),
+        Ok(FrameImage::MAX_BYTES)
+    );
+    for (width, height) in [(4097, 4096), (u32::MAX, u32::MAX)] {
+        assert_eq!(
+            FrameImage::required_bytes(width, height),
+            Err(LimitError::FrameSize { width, height })
+        );
+    }
+}
