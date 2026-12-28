@@ -1,38 +1,20 @@
 use super::*;
 
-// Clip against each edge before converting to the scene's f32 coordinates.
-fn polygon(mut vertices: Vec<Pixel>, width: f64, height: f64, reach: f64) -> Vec<Pixel> {
-    for (x_axis, edge, lower) in [
-        (true, -reach, true),
-        (true, width + reach, false),
-        (false, -reach, true),
-        (false, height + reach, false),
-    ] {
-        let Some(mut prev) = vertices.last().copied() else {
+/// The part of a polygon inside every edge.
+fn polygon(mut vertices: Vec<Pixel>, edges: [Edge; 4]) -> Vec<Pixel> {
+    for edge in edges {
+        let Some(mut previous) = vertices.last().copied() else {
             break;
-        };
-        let coord = |p: Pixel| if x_axis { p.0 } else { p.1 };
-        let inside = |p| {
-            if lower {
-                coord(p) >= edge
-            } else {
-                coord(p) <= edge
-            }
         };
         let mut out = Vec::new();
         for next in vertices {
-            if inside(prev) != inside(next) {
-                let t = (edge - coord(prev)) / (coord(next) - coord(prev));
-                out.push(if x_axis {
-                    (edge, prev.1 + (next.1 - prev.1) * t)
-                } else {
-                    (prev.0 + (next.0 - prev.0) * t, edge)
-                });
+            if edge.holds(previous) != edge.holds(next) {
+                out.push(edge.crossing(previous, next));
             }
-            if inside(next) {
+            if edge.holds(next) {
                 out.push(next);
             }
-            prev = next;
+            previous = next;
         }
         vertices = out;
     }
@@ -40,7 +22,7 @@ fn polygon(mut vertices: Vec<Pixel>, width: f64, height: f64, reach: f64) -> Vec
 }
 impl Axes {
     fn filled(&self, points: Vec<Pixel>, reach: f64, out: &mut Vec<Mark>) -> Result<(), DrawError> {
-        let clipped = polygon(points, self.x.extent(), self.y.extent(), reach);
+        let clipped = polygon(points, self.edges(reach));
         if clipped.len() >= 3 {
             let points = clipped
                 .into_iter()
@@ -58,7 +40,7 @@ impl Axes {
         reach: f64,
         out: &mut Vec<Mark>,
     ) -> Result<(), DrawError> {
-        if let Some((start, end)) = clip(a, b, self.x.extent(), self.y.extent(), reach) {
+        if let Some((start, end)) = clip(a, b, self.edges(reach)) {
             out.push(Mark::Line(Path::polyline([
                 self.local(start)?,
                 self.local(end)?,
@@ -82,23 +64,14 @@ impl Axes {
                 self.segment((x, 0.), (x, h), reach, &mut out)?;
             }
             Kind::Points => {
-                if let Some(run) = s.runs().first() {
-                    let left = self.x.value(-reach)?;
-                    let right = self.x.value(w + reach)?;
-                    let start = run.partition_point(|p| p.0 < left);
-                    for &p in run[start..].iter().take_while(|p| p.0 <= right) {
-                        let px = self.pixel(p)?;
-                        if px.1 >= -reach && px.1 <= h + reach {
-                            let at = self.local(px)?;
-                            out.push(Mark::Dot(Rect::new(at.x() - 3., at.y() - 3., 6., 6.)?));
-                        }
-                    }
+                let (left, right) = self.x.reached(reach)?;
+                for (run, i) in s.within(left, right) {
+                    out.extend(self.dot(s.runs()[run][i], reach)?);
                 }
             }
             Kind::Bars(level, bars) => {
                 let base = self.y.pixel(*level)?.clamp(-reach, h + reach);
-                let left = self.x.value(-reach)?;
-                let right = self.x.value(w + reach)?;
+                let (left, right) = self.x.reached(reach)?;
                 let first = bars.partition_point(|b| b.1 < left);
                 for &(a, b, y) in bars[first..].iter().take_while(|b| b.0 <= right) {
                     let x1 = self.x.pixel(a)?.max(-reach);
@@ -112,7 +85,7 @@ impl Axes {
             }
             Kind::Band(top) => {
                 for run in reduce::reduced_runs(s, self.x, scale, reach)? {
-                    let i = s.runs().partition_point(|r| r[r.len() - 1].0 < run[0].0);
+                    let i = s.run_from(run[0].0);
                     let mut lower = Vec::new();
                     let mut upper = Vec::new();
                     for &sample in run.iter() {
@@ -131,14 +104,11 @@ impl Axes {
             Kind::Area(level) => {
                 let base = self.y.pixel(*level)?;
                 for run in reduce::reduced_runs(s, self.x, scale, reach)? {
-                    let first = self.pixel(run[0])?;
-                    if run.len() == 1 {
-                        if first.1 >= -reach && first.1 <= h + reach {
-                            let at = self.local(first)?;
-                            out.push(Mark::Dot(Rect::new(at.x() - 3., at.y() - 3., 6., 6.)?));
-                        }
+                    if let [point] = run.as_ref() {
+                        out.extend(self.dot(*point, reach)?);
                         continue;
                     }
+                    let first = self.pixel(run[0])?;
                     let mut lobe = vec![(first.0, base), first];
                     let mut prev = first;
                     for &p in run.iter().skip(1) {

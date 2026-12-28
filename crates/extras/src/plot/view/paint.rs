@@ -1,12 +1,17 @@
 use super::*;
 use crate::plot::reduce;
 
-pub(super) struct Cache {
+/// What the prepared marks and grid depend on.
+#[derive(PartialEq)]
+struct View {
     data: PlotData,
     x: PlotAxis,
     y: PlotAxis,
     area: Rect,
     scale: f64,
+}
+pub(super) struct Cache {
+    view: View,
     grid: Grid,
     marks: Vec<Option<Vec<Mark>>>,
 }
@@ -40,62 +45,87 @@ fn line_within(p: &mut Painter, clip: Option<Rect>, rect: Rect, color: Color) {
     }
 }
 
-// Clip in relative logical pixels before narrowing. A crossing with both
-// endpoints outside the view must still contribute a segment.
-fn clip(mut a: Pixel, mut b: Pixel, w: f64, h: f64, margin: f64) -> Option<(Pixel, Pixel)> {
-    for (axis, limit) in [(0, w), (1, h)] {
-        let project = |p: Pixel| if axis == 0 { p.0 } else { p.1 };
-        for (edge, lower) in [(-margin, true), (limit + margin, false)] {
-            let outside = |p: Pixel| {
-                if lower {
-                    project(p) < edge
-                } else {
-                    project(p) > edge
-                }
-            };
-            match (outside(a), outside(b)) {
-                (true, true) => return None,
-                (false, false) => continue,
-                _ => {
-                    let t = (edge - project(a)) / (project(b) - project(a));
-                    let hit = if axis == 0 {
-                        (edge, a.1 + (b.1 - a.1) * t)
-                    } else {
-                        (a.0 + (b.0 - a.0) * t, edge)
-                    };
-                    if outside(a) {
-                        a = hit;
-                    } else {
-                        b = hit;
-                    }
-                }
-            }
+/// One side of what is drawn, in relative logical pixels. Clipping there comes
+/// before narrowing to the scene's f32 coordinates.
+#[derive(Clone, Copy)]
+struct Edge {
+    /// Whether it bounds x rather than y.
+    across: bool,
+    at: f64,
+    /// Whether what is drawn lies above it rather than below.
+    lower: bool,
+}
+impl Edge {
+    fn coordinate(self, p: Pixel) -> f64 {
+        if self.across { p.0 } else { p.1 }
+    }
+    fn holds(self, p: Pixel) -> bool {
+        let value = self.coordinate(p);
+        if self.lower {
+            value >= self.at
+        } else {
+            value <= self.at
+        }
+    }
+    /// Where a line between points on either side crosses it.
+    fn crossing(self, a: Pixel, b: Pixel) -> Pixel {
+        let from = self.coordinate(a);
+        let t = (self.at - from) / (self.coordinate(b) - from);
+        if self.across {
+            (self.at, a.1 + (b.1 - a.1) * t)
+        } else {
+            (a.0 + (b.0 - a.0) * t, self.at)
+        }
+    }
+}
+
+/// The part of a line inside every edge. One with both ends outside can still
+/// cross what is drawn.
+fn clip(mut a: Pixel, mut b: Pixel, edges: [Edge; 4]) -> Option<(Pixel, Pixel)> {
+    for edge in edges {
+        match (edge.holds(a), edge.holds(b)) {
+            (true, true) => {}
+            (true, false) => b = edge.crossing(a, b),
+            (false, true) => a = edge.crossing(a, b),
+            (false, false) => return None,
         }
     }
     Some((a, b))
 }
 
 impl Axes {
-    fn pixel(&self, (x, y): (f64, f64)) -> Result<Pixel, GeometryError> {
-        Ok((self.x.pixel(x)?, self.y.pixel(y)?))
+    /// The sides of what is drawn, `reach` outside the area.
+    fn edges(&self, reach: f64) -> [Edge; 4] {
+        let edge = |across, at, lower| Edge { across, at, lower };
+        [
+            edge(true, -reach, true),
+            edge(true, self.x.extent() + reach, false),
+            edge(false, -reach, true),
+            edge(false, self.y.extent() + reach, false),
+        ]
     }
-    fn local(&self, (x, y): Pixel) -> Result<Point, GeometryError> {
-        Point::new(
-            self.area.x() + x as f32,
-            self.area.y() + self.area.height() - y as f32,
-        )
+    /// The dot of a sample, unless it is above or below what is drawn.
+    fn dot(&self, sample: (f64, f64), reach: f64) -> Result<Option<Mark>, DrawError> {
+        let at = self.pixel(sample)?;
+        if !(-reach..=self.y.extent() + reach).contains(&at.1) {
+            return Ok(None);
+        }
+        let at = self.local(at)?;
+        Ok(Some(Mark::Dot(Rect::new(
+            at.x() - 3.,
+            at.y() - 3.,
+            6.,
+            6.,
+        )?)))
     }
     fn line(&self, s: &PlotSeries, scale: f64) -> Result<Vec<Mark>, DrawError> {
         let mut marks = Vec::new();
         let reach = s.style.reach(scale);
         let runs = reduce::reduced_runs(s, self.x, scale, reach)?;
+        let edges = self.edges(reach);
         for run in runs {
             if let [point] = run.as_ref() {
-                let v = self.pixel(*point)?;
-                if v.1 >= -reach && v.1 <= self.y.extent() + reach {
-                    let at = self.local(v)?;
-                    marks.push(Mark::Dot(Rect::new(at.x() - 3., at.y() - 3., 6., 6.)?));
-                }
+                marks.extend(self.dot(*point, reach)?);
                 continue;
             }
             let Some((&start, rest)) = run.split_first() else {
@@ -105,7 +135,7 @@ impl Axes {
             let mut previous = self.pixel(start)?;
             for &point in rest {
                 let current = self.pixel(point)?;
-                let segment = clip(previous, current, self.x.extent(), self.y.extent(), reach);
+                let segment = clip(previous, current, edges);
                 previous = current;
                 if let Some((first, last)) = segment {
                     let first = self.local(first)?;
@@ -124,14 +154,18 @@ impl Axes {
         }
         Ok(marks)
     }
-    /// A line across the data at `at` pixels from its left or, for a
-    /// horizontal line, its top. It stays inside also at the far end, where
+    /// A line across the area, `at` pixels from its left or, for a horizontal
+    /// line, its top. A `fitted` one stays inside also at the far end, where
     /// fitted gutters leave no room beside the data.
-    fn rule(&self, horizontal: bool, at: f32) -> Result<Rect, GeometryError> {
+    fn rule(&self, horizontal: bool, at: f32, fitted: bool) -> Result<Rect, GeometryError> {
         let r = self.area;
         let span = if horizontal { r.height() } else { r.width() };
-        let thickness = span.min(1.);
-        let at = at.clamp(0., span - thickness);
+        let (at, thickness) = if fitted {
+            let thickness = span.min(1.);
+            (at.clamp(0., span - thickness), thickness)
+        } else {
+            (at, 1.)
+        };
         if horizontal {
             Rect::new(r.x(), r.y() + at, r.width(), thickness)
         } else {
@@ -162,62 +196,50 @@ impl Axes {
             if style.hide_grid && style.hide_ticks {
                 continue;
             }
-            let mut next = 0.;
-            let mut fitted = Vec::new();
+            let mut fitting = Vec::new();
             for value in axis.ticks(if vertical { 42. } else { 82. })? {
                 let pos = axis.pixel(value)? as f32;
-                let x = r.x() + pos;
-                let y = r.y() + r.height() - pos;
+                let at = if vertical { r.height() - pos } else { pos };
                 if !style.hide_grid {
-                    grid.rules.push(if plot.fit_gutters {
-                        let at = if vertical { r.height() - pos } else { pos };
-                        self.rule(vertical, at)?
-                    } else if vertical {
-                        Rect::new(r.x(), y, r.width(), 1.)?
-                    } else {
-                        Rect::new(x, r.y(), 1., r.height())?
-                    });
+                    grid.rules.push(self.rule(vertical, at, plot.fit_gutters)?);
                 }
                 if style.hide_ticks {
                     continue;
                 }
                 let label = p.text(&style.label(value), None, TextStyle::Body)?;
                 let size = label.size();
-                let width = size.width();
-                let left = r.x() - width - 6.;
-                let too_large = if vertical {
-                    left < if style.title.is_empty() { 0. } else { 24. } || size.height() > 42.
+                let fits = if vertical {
+                    let title = if style.title.is_empty() { 0. } else { 24. };
+                    r.x() - size.width() - 6. >= title && size.height() <= 42.
                 } else {
-                    size.height() > 23.
+                    size.height() <= 23.
                 };
-                if too_large {
-                    continue;
+                if fits {
+                    fitting.push((at, label));
                 }
-                if plot.fit_gutters {
-                    fitted.push(if vertical {
-                        (r.height() - pos, size.height(), label)
-                    } else {
-                        (pos, width, label)
-                    });
-                    continue;
-                }
-                let origin = if vertical {
-                    Point::new(left, y - size.height() / 2.)?
-                } else {
-                    let left = x - width / 2.;
-                    if left < next || left + width > p.size().width() {
-                        continue;
-                    }
-                    next = left + width + 6.;
-                    Point::new(left, r.y() + r.height() + 4.)?
-                };
-                grid.labels.push((label, origin, QuarterTurn::None));
             }
-            let extents: Vec<_> = fitted
+            let extents: Vec<_> = fitting
                 .iter()
-                .map(|(at, length, _)| (*at, *length))
+                .map(|(at, label)| {
+                    let size = label.size();
+                    (
+                        *at,
+                        if vertical {
+                            size.height()
+                        } else {
+                            size.width()
+                        },
+                    )
+                })
                 .collect();
-            for (offset, (_, _, label)) in labels::place(&extents, span).into_iter().zip(fitted) {
+            let offsets = if plot.fit_gutters {
+                labels::place(&extents, span)
+            } else if vertical {
+                labels::centered(&extents)
+            } else {
+                labels::in_order(&extents, -r.x(), p.size().width() - r.x())
+            };
+            for (offset, (_, label)) in offsets.into_iter().zip(fitting) {
                 let Some(offset) = offset else {
                     continue;
                 };
@@ -244,42 +266,85 @@ impl Axes {
             }
             _ => {}
         }
-        let runs = s.runs();
-        let i = runs.partition_point(|r| r[r.len() - 1].0 < x);
-        if let Some(r) = runs.get(i) {
-            let j = r.partition_point(|p| p.0 < x);
-            if let Some(&(b, y)) = r.get(j) {
-                if b == x {
-                    if let Kind::Band(top) = &s.kind {
-                        return Ok(format!("{}–{}", y, top[i][j]));
-                    }
-                    return Ok(y.to_string());
-                }
-                if j > 0 && !matches!(s.kind, Kind::Points) {
-                    let (a, v) = r[j - 1];
-                    let left = self.x.pixel(a)?;
-                    let width = self.x.pixel(b)? - left;
-                    if width > 0. {
-                        let t = (self.x.pixel(x)? - left) / width;
-                        let py = self.y.pixel(v)? * (1. - t) + self.y.pixel(y)? * t;
-                        if let Kind::Band(top) = &s.kind {
-                            let upper = self.y.pixel(top[i][j - 1])? * (1. - t)
-                                + self.y.pixel(top[i][j])? * t;
-                            return Ok(format!(
-                                "≈{:.3}–{:.3}",
-                                self.y.value(py)?,
-                                self.y.value(upper)?
-                            ));
-                        }
-                        return Ok(format!("≈{:.3}", self.y.value(py)?));
-                    }
-                }
-            }
+        let band = |low: String, high: Option<String>| match high {
+            Some(high) => format!("{low}–{high}"),
+            None => low,
+        };
+        let i = s.run_from(x);
+        let missing = Ok("—".into());
+        let Some(r) = s.runs().get(i) else {
+            return missing;
+        };
+        // The run reaches x, so it has a sample there or after it.
+        let j = r.partition_point(|p| p.0 < x);
+        let (b, y) = r[j];
+        if b == x {
+            return Ok(band(y.to_string(), s.upper(i, j).map(|y| y.to_string())));
         }
-        Ok("—".into())
+        if j == 0 || matches!(s.kind, Kind::Points) {
+            return missing;
+        }
+        let (a, v) = r[j - 1];
+        let left = self.x.pixel(a)?;
+        let width = self.x.pixel(b)? - left;
+        if width <= 0. {
+            return missing;
+        }
+        // Read off the drawn line, which is straight between the samples.
+        let t = (self.x.pixel(x)? - left) / width;
+        let between = |from, to| -> Result<String, GeometryError> {
+            let pixel = self.y.pixel(from)? * (1. - t) + self.y.pixel(to)? * t;
+            Ok(format!("{:.3}", self.y.value(pixel)?))
+        };
+        let upper = s.upper(i, j - 1).zip(s.upper(i, j));
+        let upper = upper.map(|(from, to)| between(from, to)).transpose()?;
+        Ok(format!("≈{}", band(between(v, y)?, upper)))
     }
 }
 impl Plot {
+    /// A series' legend entry: its swatch, outlined while the series is hidden,
+    /// and its name.
+    fn draw_entry(
+        &self,
+        p: &mut Painter,
+        rect: Rect,
+        s: &PlotSeries,
+        slot: usize,
+        name: &str,
+    ) -> Result<(), DrawError> {
+        if self.focused && self.legend_focus.as_ref() == Some(s.id()) {
+            p.focus_ring(rect, Shape::RECTANGLE)?;
+        }
+        // Focus is drawn inward with extra clearance. Keep the same content
+        // bounds on focus changes and leave the full entry clickable.
+        let content = rect.inset(Length::new(crate::focus_clearance(p))?);
+        let side = 14_f32.min(content.height()).min(content.width() - 6.);
+        if side <= 0. {
+            return Ok(());
+        }
+        let ink = p.color(ColorRole::OnSurface);
+        let middle = content.center().y();
+        let swatch = Rect::new(content.x() + 3., middle - side / 2., side, side)?;
+        let symbol = if matches!(s.kind, Kind::Points) {
+            s.style.shape(slot, 7)
+        } else {
+            Shape::RECTANGLE
+        };
+        p.with_clip(content, |p| {
+            if self.hidden.contains(s.id()) {
+                p.stroke_shape(swatch, symbol, Length::from(1), ink)?;
+            } else {
+                let paint = s.style.resolve(p, swatch, role(slot), true);
+                p.fill_shape(swatch, symbol, paint)?;
+            }
+            let start = swatch.x() + side + 6.;
+            let room = (content.x() + content.width() - start).max(0.);
+            let text = p.fitted_text(name, room, TextStyle::Body, TextOverflow::Ellipsis)?;
+            let text = text.layout();
+            let top = middle - text.size().height() / 2.;
+            text.paint(p, Point::new(start, top)?, ink)
+        })
+    }
     pub(super) fn draw(&self, p: &mut Painter) -> Result<(), DrawError> {
         let Some(a) = self.axes(p.size())? else {
             return Ok(());
@@ -290,20 +355,17 @@ impl Plot {
         p.fill_rect(area, p.color(ColorRole::SurfaceContainer));
 
         let mut cache = self.cache.borrow_mut();
-        if !cache.as_ref().is_some_and(|c| {
-            c.data == self.data
-                && c.x == self.horizontal
-                && c.y == self.vertical
-                && c.area == area
-                && c.scale == scale
-        }) {
+        let view = View {
+            data: self.data.clone(),
+            x: self.horizontal,
+            y: self.vertical,
+            area,
+            scale,
+        };
+        if cache.as_ref().is_none_or(|c| c.view != view) {
             let marks = self.data.series().iter().map(|_| None).collect();
             *cache = Some(Cache {
-                data: self.data.clone(),
-                x: self.horizontal,
-                y: self.vertical,
-                area,
-                scale,
+                view,
                 grid: a.grid(p, self)?,
                 marks,
             });
@@ -322,65 +384,18 @@ impl Plot {
             layout.paint_turned(p, *origin, *turn, muted)?;
         }
         let mut used = Vec::new();
+        let legend = self.legend_in(area)?;
         let cursor = self.cursor.filter(|&x| self.horizontal.contains(x));
         let mut readout = cursor
             .filter(|_| self.show_readout)
             .map(|x| format!("x {x:.3}"));
         for (i, s) in self.data.series().iter().enumerate() {
             let slot = self.slots.get(s.id()).copied().unwrap_or(i);
-            let visible = !self.hidden.contains(s.id());
             let name = self.label(s);
-            if let Some(rect) = self.entry(area, i)? {
-                if self.focused && self.legend_focus.as_ref() == Some(s.id()) {
-                    p.focus_ring(rect, Shape::RECTANGLE)?;
-                }
-                // Focus is drawn inward with extra clearance. Keep the same content
-                // bounds on focus changes and leave the full entry clickable.
-                let inset = p.metric(MetricRole::FocusWidth) + Painter::FOCUS_CONTRAST_WIDTH;
-                let content = rect.inset(Length::new(inset)?);
-                if !content.is_empty() {
-                    p.with_clip(content, |p| -> Result<(), DrawError> {
-                        let side = 14_f32
-                            .min(content.height())
-                            .min((content.width() - 6.).max(0.));
-                        if side == 0. {
-                            return Ok(());
-                        }
-                        let swatch = Rect::new(
-                            content.x() + 3.,
-                            content.center().y() - side / 2.,
-                            side,
-                            side,
-                        )?;
-                        let symbol = if matches!(s.kind, Kind::Points) {
-                            s.style.shape(slot, 7)
-                        } else {
-                            Shape::RECTANGLE
-                        };
-                        if visible {
-                            p.fill_shape(
-                                swatch,
-                                symbol,
-                                s.style.resolve(p, swatch, role(slot), true),
-                            )?;
-                        } else {
-                            p.stroke_shape(swatch, symbol, Length::from(1), ink)?;
-                        }
-                        let start = swatch.x() + side + 6.;
-                        let room = (content.x() + content.width() - start).max(0.);
-                        let text =
-                            p.fitted_text(&name, room, TextStyle::Body, TextOverflow::Ellipsis)?;
-                        let text = text.layout();
-                        text.paint(
-                            p,
-                            Point::new(start, content.center().y() - text.size().height() / 2.)?,
-                            ink,
-                        )?;
-                        Ok(())
-                    })?;
-                }
+            if let Some(rect) = legend.entry(i) {
+                self.draw_entry(p, rect, s, slot, &name)?;
             }
-            if !visible {
+            if self.hidden.contains(s.id()) {
                 continue;
             }
             if let (Some(x), Some(readout)) = (cursor, &mut readout) {
@@ -394,31 +409,28 @@ impl Plot {
             p.with_clip(area, |p| -> Result<(), DrawError> {
                 for mark in c.marks[i].iter().flatten() {
                     match mark {
-                        Mark::Line(path) => {
+                        Mark::Line(path) | Mark::Fill(path) => {
+                            let style = match mark {
+                                Mark::Line(_) => VectorStyle::Stroke(stroke),
+                                _ => VectorStyle::Fill(FillRule::NonZero),
+                            };
                             if let Some((shadow, color)) = s.style.shadow {
-                                p.shadow_path(path, VectorStyle::Stroke(stroke), shadow, color)?;
+                                p.shadow_path(path, style, shadow, color)?;
                             }
-                            p.stroke_path(path, stroke, paint.clone())?;
-                        }
-                        Mark::Fill(path) => {
-                            if let Some((shadow, color)) = s.style.shadow {
-                                p.shadow_path(
-                                    path,
-                                    VectorStyle::Fill(FillRule::NonZero),
-                                    shadow,
-                                    color,
-                                )?;
+                            match style {
+                                VectorStyle::Stroke(stroke) => {
+                                    p.stroke_path(path, stroke, paint.clone())?;
+                                }
+                                VectorStyle::Fill(rule) => {
+                                    p.fill_path(path, rule, paint.clone())?
+                                }
                             }
-                            p.fill_path(path, FillRule::NonZero, paint.clone())?;
                         }
-                        Mark::Bar(rect) => {
-                            if let Some((shadow, color)) = s.style.shadow {
-                                p.shadow_shape(*rect, Shape::RECTANGLE, shadow, color);
-                            }
-                            p.fill_rect(*rect, paint.clone());
-                        }
-                        Mark::Dot(rect) => {
-                            let shape = s.style.shape(slot, 3);
+                        Mark::Bar(rect) | Mark::Dot(rect) => {
+                            let shape = match mark {
+                                Mark::Dot(_) => s.style.shape(slot, 3),
+                                _ => Shape::RECTANGLE,
+                            };
                             if let Some((shadow, color)) = s.style.shadow {
                                 p.shadow_shape(*rect, shape, shadow, color);
                             }
@@ -431,11 +443,7 @@ impl Plot {
         }
         if let Some(x) = cursor {
             let pos = a.x.pixel(x)? as f32;
-            let rect = if self.fit_gutters {
-                a.rule(false, pos)?
-            } else {
-                Rect::new(area.x() + pos, area.y(), 1., area.height())?
-            };
+            let rect = a.rule(false, pos, self.fit_gutters)?;
             line_within(p, lines, rect, ink);
         }
         if let Some(readout) = readout {
@@ -462,13 +470,8 @@ impl Plot {
             })?;
         }
         p.with_clip(area, |p| -> Result<(), DrawError> {
-            for label in self.annotations.iter().chain(
-                self.data
-                    .series()
-                    .iter()
-                    .filter(|s| !self.hidden.contains(s.id()))
-                    .flat_map(|s| &s.annotations),
-            ) {
+            let annotations = self.shown().flat_map(|s| &s.annotations);
+            for label in self.annotations.iter().chain(annotations) {
                 if self.horizontal.contains(label.x) && self.vertical.contains(label.y) {
                     label.draw(p, area, a.point(label.x, label.y)?, &mut used)?;
                 }

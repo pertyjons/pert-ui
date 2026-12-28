@@ -27,19 +27,23 @@ impl Gauge {
         Ok(Size::new(size.width(), size.height() - below)?)
     }
 
-    /// Draws the value in the middle and each end of the scale below its
-    /// place in `ends`.
-    pub(super) fn paint_readout(&self, p: &mut Painter, ends: [f32; 2]) -> Result<(), DrawError> {
+    /// Draws, below a face that ends at `top`, the value in the middle and each
+    /// end of the scale below its place in `ends`.
+    pub(super) fn paint_readout(
+        &self,
+        p: &mut Painter,
+        top: f32,
+        ends: [f32; 2],
+    ) -> Result<(), DrawError> {
         let Some(format) = &self.readout else {
             return Ok(());
         };
         let size = p.size();
-        let top = self.face(p)?.height();
         let line = Rect::new(0., top, size.width(), size.height() - top)?;
         if line.is_empty() {
             return Ok(());
         }
-        let (value, role) = match self.main {
+        let (value, role) = match self.needles[0].reading {
             Reading::Sample {
                 value,
                 quiet: false,

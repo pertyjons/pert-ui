@@ -412,11 +412,10 @@ impl Control {
         let (Some(provider), Some(doc)) = (&self.provider, &self.doc) else {
             return Ok(());
         };
-        if self.composing
-            || self.dragging
-            || self.thumb.is_some()
+        if self.composition.is_some()
+            || self.gesture.is_some()
             || self.menu.visible()
-            || !self.selection.range().is_empty()
+            || !self.selection.is_empty()
             // A completion replaces whole grapheme clusters, and typing goes on
             // inside one.
             || self.selection.insertion.is_some()
@@ -506,7 +505,7 @@ impl Control {
             && !(m.super_key && m.control)
             && self.provider.is_some()
             && self.can_write()?
-            && !self.composing
+            && self.composition.is_none()
         {
             self.dismiss_list(cx);
             self.suggest(cx, CompletionTrigger::Explicit)?;
@@ -531,9 +530,10 @@ impl Control {
                 }
                 _ => return Ok(false),
             }
-            let visible = list.popup.as_ref().is_some_and(|menu| {
-                (menu.first..menu.first + menu.labels.len()).contains(&list.selected)
-            });
+            let visible = list
+                .popup
+                .as_ref()
+                .is_some_and(|menu| menu.shows(list.selected));
             cx.invalidate(if visible {
                 Invalidation::Paint
             } else {
@@ -565,14 +565,19 @@ impl Control {
     }
 }
 
+/// The rows of a list that fit beside the caret.
 struct Popup {
     bounds: Rect,
-    labels: Vec<TextLayout>,
-    icons: Vec<Option<IconSource>>,
+    rows: Vec<(TextLayout, Option<IconSource>)>,
     icon_slot: f32,
     icon_size: f32,
     first: usize,
     height: f32,
+}
+impl Popup {
+    fn shows(&self, index: usize) -> bool {
+        (self.first..self.first + self.rows.len()).contains(&index)
+    }
 }
 
 impl List {
@@ -598,70 +603,58 @@ impl List {
     ) -> Result<Option<Popup>, RuntimeError> {
         const MIN_TEXT_WIDTH: f32 = 24.;
         let Some(c) = v.caret else { return Ok(None) };
-        let width = (v.size.width() - v.lane).min(260.);
-        let has_icons = self.items.iter().any(|item| item.icon.is_some());
-        let raw_icon_size = if has_icons {
-            cx.metric(MetricRole::IconSize)
+        let width = v.content_right().min(260.);
+        // A list too narrow for both leaves the icons out.
+        let icon = if self.items.iter().any(|item| item.icon.is_some()) {
+            let size = cx.metric(MetricRole::IconSize);
+            let slot = size + cx.metric(MetricRole::IconGap);
+            (width - 14. - slot >= MIN_TEXT_WIDTH).then_some((size, slot))
         } else {
-            0.0
+            None
         };
-        let raw_icon_slot = if has_icons {
-            raw_icon_size + cx.metric(MetricRole::IconGap)
-        } else {
-            0.0
-        };
-        let show_icons = has_icons && width - 14. - raw_icon_slot >= MIN_TEXT_WIDTH;
-        let (icon_size, icon_slot) = if show_icons {
-            (raw_icon_size, raw_icon_slot)
-        } else {
-            (0.0, 0.0)
-        };
+        let (icon_size, icon_slot) = icon.unwrap_or_default();
         let height = c.height().max(icon_size.max(18.)) + 6.;
         let below = v.size.height() - c.y() - c.height();
         let above = c.y();
         if width < 24. || below < -0.5 || above < -0.5 {
             return Ok(None);
         }
-        let rows = self
+        let count = self
             .items
             .len()
             .min(self.row_cap)
             .min((above.max(below) / height) as usize);
-        if rows == 0 {
+        if count == 0 {
             return Ok(None);
         }
-        let h = height * rows as f32;
+        let h = height * count as f32;
         let y = if below >= h {
             c.y() + c.height()
         } else {
             above - h
         };
         let first = self.popup.as_ref().map_or(0, |menu| menu.first).clamp(
-            self.selected.saturating_sub(rows - 1),
-            self.selected.min(self.items.len() - rows),
+            self.selected.saturating_sub(count - 1),
+            self.selected.min(self.items.len() - count),
         );
         let text_width = (width - 14. - icon_slot).max(0.);
-        let visible = &self.items[first..first + rows];
-        let labels = visible
+        let rows = self.items[first..first + count]
             .iter()
             .map(|item| {
-                cx.fitted_text(&item.label, text_width, style, TextOverflow::MiddleEllipsis)
-                    .map(|fit| fit.into_layout())
+                let fit =
+                    cx.fitted_text(&item.label, text_width, style, TextOverflow::MiddleEllipsis)?;
+                let shown = icon.and_then(|_| item.icon.clone());
+                Ok((fit.into_layout(), shown))
             })
-            .collect::<Result<_, _>>()?;
-        let icons = visible
-            .iter()
-            .map(|item| show_icons.then(|| item.icon.clone()).flatten())
-            .collect();
+            .collect::<Result<_, RuntimeError>>()?;
         Ok(Some(Popup {
             bounds: Rect::new(
-                c.x().clamp(0., (v.size.width() - v.lane - width).max(0.)),
+                c.x().clamp(0., (v.content_right() - width).max(0.)),
                 y,
                 width,
                 h,
             )?,
-            labels,
-            icons,
+            rows,
             icon_slot,
             icon_size,
             first,
@@ -673,7 +666,7 @@ impl List {
         let menu = self.popup.as_ref()?;
         menu.bounds.contains(p).then(|| {
             menu.first
-                + (((p.y() - menu.bounds.y()) / menu.height) as usize).min(menu.labels.len() - 1)
+                + (((p.y() - menu.bounds.y()) / menu.height) as usize).min(menu.rows.len() - 1)
         })
     }
 
@@ -683,13 +676,13 @@ impl List {
         };
         let b = menu.bounds;
         p.fill_rect(b, p.color(ColorRole::Outline));
-        for (row, text) in menu.labels.iter().enumerate() {
+        for (row, (text, icon)) in menu.rows.iter().enumerate() {
             let index = menu.first + row;
             let area = Rect::new(
                 b.x() + 1.,
                 b.y() + row as f32 * menu.height + 1.,
                 b.width() - 2.,
-                menu.height - if row + 1 == menu.labels.len() { 2. } else { 1. },
+                menu.height - if row + 1 == menu.rows.len() { 2. } else { 1. },
             )?;
             let (bg, fg) = if index == self.selected {
                 (ColorRole::Primary, ColorRole::OnPrimary)
@@ -699,7 +692,7 @@ impl List {
             p.fill_rect(area, p.color(bg));
             let color = p.color(fg);
             p.with_clip(area, |p| -> Result<(), DrawError> {
-                if let Some(icon) = &menu.icons[row] {
+                if let Some(icon) = icon {
                     let icon_rect = Rect::new(
                         area.x() + 6.,
                         (area.center().y() - menu.icon_size / 2.).max(area.y()),

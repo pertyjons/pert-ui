@@ -29,7 +29,7 @@ Rules for each step:
 | 7. Overlays | Menu, ContextMenu, MenuBranch, MenuBar, MenuTitle, Popover, Tooltip, Dialog, AlertDialog, DialogPanel, QuickPick (PickPanel, PickContent, PickRow), CommandPalette, Banner, ToastHost, ToastStack, OptionList, PartTooltip, DragTooltip | done |
 | 8. Navigation and files | Breadcrumb, Crumb, HistoryNavigator, HistoryButtons, FileBrowser (EntryColumns, EntryRow, FolderRow, PathBar), FileDialog, Pass, Picker | done |
 | 9. Windows | WindowLayer, WindowFrame, WindowTitle, ToolWindowLayout, Panel, HideButton, Stripe, EdgeDivider, Options, ContextOptions | done |
-| 10. Extras | Document, Plot, and what is left of the extras | open |
+| 10. Extras and the facade | Document, Plot, and what is left of the extras; `Svg` | done |
 
 Steps 1 and 2 are done together: choices and plain controls share the types for
 permissions, bindings and presses.
@@ -133,3 +133,23 @@ divider kept a state per kind of divider, and has one. The arrangement a tool
 window is described with is one value, which re-description and restoring a
 workspace compare and apply as such. A window reports its placement through
 `GeometryReport`, as a split pane and a scroll area do.
+
+**10.** The document control kept a composition, a gesture and a selection as
+several fields each, whose combinations were checked where they were used; they
+are `Composition`, `Gesture` and `Selection`. The viewport answered where a row,
+a paragraph or the scroll limit is in several places, and has one method for
+each. A plot looked up a series, a run, a band's upper edge, a legend entry and
+the series that are not hidden wherever it needed one. It drew each kind of mark
+and its shadow separately, and placed its tick labels in two passes depending on
+the gutters. Those are methods of the series and the plot now, and one of three
+placements chosen in one place. The gauge kept its two readings as parallel
+fields, and has two needles. The knob's arcs and pointer are drawn by one closure
+each, and the muted role of a mark is shared with the fader. The extras build on
+the public facade only, so they do not use `shared/`. `Svg` kept its pixels and
+the reason it had none in two fields, and has one; what it shared with `Image`,
+the size of content that keeps its aspect ratio, is `Constraints::fit`.
+The reviews found that a drag that selects was extended in one way by the pointer
+and in others by the wheel and the timer at an edge, now in one, and that the
+document and the plot read their new binding before they let go of a drag. The
+plot's two clipping functions share an `Edge`, and what looks for the samples in
+a window shares one iterator.

@@ -13,6 +13,14 @@ pub(super) enum Kind {
     Vertical(f64),
 }
 
+fn check_level(id: &PlotSeriesId, level: f64) -> Result<(), PlotError> {
+    if level.is_finite() {
+        Ok(())
+    } else {
+        Err(PlotError::InvalidLevel(id.clone()))
+    }
+}
+
 impl PlotSeries {
     fn with_kind(mut self, kind: Kind) -> Self {
         self.kind = kind;
@@ -40,9 +48,7 @@ impl PlotSeries {
         baseline: f64,
         runs: impl IntoIterator<Item = impl IntoIterator<Item = (f64, f64)>>,
     ) -> Result<Self, PlotError> {
-        if !baseline.is_finite() {
-            return Err(PlotError::InvalidLevel(id));
-        }
+        check_level(&id, baseline)?;
         Ok(Self::line_runs(id, runs)?.with_kind(Kind::Area(baseline)))
     }
 
@@ -90,9 +96,7 @@ impl PlotSeries {
         baseline: f64,
         bars: impl IntoIterator<Item = (f64, f64, f64)>,
     ) -> Result<Self, PlotError> {
-        if !baseline.is_finite() {
-            return Err(PlotError::InvalidLevel(id));
-        }
+        check_level(&id, baseline)?;
         let mut values = Vec::new();
         let mut last = None;
         for (i, (a, b, v)) in bars.into_iter().enumerate() {
@@ -114,9 +118,7 @@ impl PlotSeries {
     /// # Errors
     /// Rejects a nonfinite level. Log compatibility is checked by the plot.
     pub fn horizontal(id: PlotSeriesId, y: f64) -> Result<Self, PlotError> {
-        if !y.is_finite() {
-            return Err(PlotError::InvalidLevel(id));
-        }
+        check_level(&id, y)?;
         Ok(Self::line(id, [])?.with_kind(Kind::Horizontal(y)))
     }
     /// Draws a constant x across the visible y extent.
@@ -124,9 +126,7 @@ impl PlotSeries {
     /// # Errors
     /// Rejects a nonfinite position. Log compatibility is checked by the plot.
     pub fn vertical(id: PlotSeriesId, x: f64) -> Result<Self, PlotError> {
-        if !x.is_finite() {
-            return Err(PlotError::InvalidLevel(id));
-        }
+        check_level(&id, x)?;
         Ok(Self::line(id, [])?.with_kind(Kind::Vertical(x)))
     }
 }

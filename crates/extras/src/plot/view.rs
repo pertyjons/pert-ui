@@ -59,11 +59,18 @@ struct Axes {
     y: PlotMapping,
 }
 impl Axes {
-    fn point(&self, x: f64, y: f64) -> Result<Point, GeometryError> {
+    fn pixel(&self, (x, y): (f64, f64)) -> Result<(f64, f64), GeometryError> {
+        Ok((self.x.pixel(x)?, self.y.pixel(y)?))
+    }
+    /// Where a pixel of the mappings is in the plot. They count upward.
+    fn local(&self, (x, y): (f64, f64)) -> Result<Point, GeometryError> {
         Point::new(
-            self.area.x() + self.x.pixel(x)? as f32,
-            self.area.y() + self.area.height() - self.y.pixel(y)? as f32,
+            self.area.x() + x as f32,
+            self.area.y() + self.area.height() - y as f32,
         )
+    }
+    fn point(&self, x: f64, y: f64) -> Result<Point, GeometryError> {
+        self.local(self.pixel((x, y))?)
     }
 }
 
@@ -151,34 +158,37 @@ impl std::fmt::Debug for Plot {
     }
 }
 
+type Followed = (bool, Option<(PlotAxis, Option<f64>)>, Option<PlotData>);
+
 fn validate(data: &PlotData, x: PlotAxis, y: PlotAxis) -> Result<(), PlotError> {
     if x.scale() == PlotScale::Linear && y.scale() == PlotScale::Linear {
         return Ok(());
     }
+    // Each scale that is logarithmic refuses what lies at or below zero.
+    let refused = |axis: PlotAxis, v: f64| axis.scale() == PlotScale::Log && v <= 0.;
     for s in data.series() {
-        let invalid = match &s.kind {
-            Kind::Bars(_, bars)
-                if x.scale() == PlotScale::Log && bars.first().is_some_and(|b| b.0 <= 0.) =>
-            {
-                true
-            }
-            Kind::Area(v) | Kind::Horizontal(v) | Kind::Bars(v, _) => {
-                y.scale() == PlotScale::Log && *v <= 0.
-            }
-            Kind::Vertical(v) => x.scale() == PlotScale::Log && *v <= 0.,
-            _ => false,
+        // Bars and all point-bearing layers have increasing x.
+        let first = match &s.kind {
+            Kind::Bars(_, bars) => bars.first().map(|bar| bar.0),
+            Kind::Vertical(x) => Some(*x),
+            _ => s.runs().first().map(|run| run[0].0),
         };
-        if invalid {
-            return Err(PlotError::LogDomain(s.id().clone(), 0));
-        }
-        // All point-bearing layers have strictly increasing x across runs.
-        if x.scale() == PlotScale::Log && s.runs().first().is_some_and(|run| run[0].0 <= 0.) {
-            return Err(PlotError::LogDomain(s.id().clone(), 0));
-        }
-        if y.scale() == PlotScale::Log
-            && let Some(i) = s.runs().iter().flatten().position(|&(_, b)| b <= 0.)
+        let level = match s.kind {
+            Kind::Vertical(_) => None,
+            _ => s.level(),
+        };
+        let sample = if first.is_some_and(|v| refused(x, v)) || level.is_some_and(|v| refused(y, v))
         {
-            return Err(PlotError::LogDomain(s.id().clone(), i));
+            Some(0)
+        } else if y.scale() == PlotScale::Linear {
+            // Nothing to refuse, and there can be many samples.
+            None
+        } else {
+            let mut samples = s.runs().iter().flatten();
+            samples.position(|&(_, v)| refused(y, v))
+        };
+        if let Some(sample) = sample {
+            return Err(PlotError::LogDomain(s.id().clone(), sample));
         }
     }
     Ok(())
@@ -351,6 +361,37 @@ impl Plot {
             s.name.clone()
         }
     }
+    /// The series that are not hidden, in drawing order.
+    fn shown(&self) -> impl Iterator<Item = &PlotSeries> {
+        let series = self.data.series().iter();
+        series.filter(|s| !self.hidden.contains(s.id()))
+    }
+    /// What the plot follows: whether it is enabled, a link's window and cursor,
+    /// and the data.
+    fn follows(&self, cx: &mut UpdateContext) -> Result<Followed, RuntimeError> {
+        let enabled = self.permission.read_paint(cx)?;
+        let link = match &self.x {
+            PlotX::Linked(link) => {
+                let window = cx.read_paint(&link.window())?;
+                Some((window, cx.read_paint(&link.cursor())?))
+            }
+            PlotX::Local(_) => None,
+        };
+        let source = self.source.as_ref();
+        let data = source.map(|s| cx.read_paint(s)).transpose()?;
+        Ok((enabled, link, data))
+    }
+    fn end_input(&mut self, cx: &mut UpdateContext) {
+        if self.drag.is_some() {
+            cx.cancel_input();
+        }
+        self.drag = None;
+        self.hover = None;
+    }
+    fn focused_entry(&self) -> Option<usize> {
+        let id = self.legend_focus.as_ref()?;
+        self.data.series().iter().position(|s| s.id() == id)
+    }
     fn refresh_ids(&mut self) {
         let ids = self
             .data
@@ -404,42 +445,39 @@ impl Component for Plot {
         next.slots = std::mem::take(&mut self.slots);
         next.next_slot = self.next_slot;
         next.reset = self.reset || self.drag.is_some();
+        next.drag = self.drag.take();
         next.refresh_ids();
         *self = next;
         Some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.enabled = self.permission.read_paint(cx)?;
         self.focused = cx.focused();
-        let mut changed = false;
-        if let PlotX::Linked(link) = &self.x {
-            let x = cx.read_paint(&link.window())?;
-            self.cursor = cx.read_paint(&link.cursor())?;
-            changed = x != self.horizontal;
-            self.horizontal = x;
-        }
-        let next = self
-            .source
-            .as_ref()
-            .map(|s| cx.read_paint(s))
-            .transpose()?
-            .filter(|data| data != &self.data);
-        if let (Some((rejected, _)), Some(candidate)) = (&self.refusal, &next)
-            && rejected == candidate
-        {
-            if self.reset || changed || !self.enabled {
-                self.reset = false;
-                self.input_reset();
-                cx.cancel_input();
+        let followed = self.follows(cx);
+        let (enabled, link, next) = match followed {
+            Ok(followed) => followed,
+            Err(error) => {
+                // A drag does not go on with something that cannot be read.
+                self.end_input(cx);
+                return Err(error);
             }
+        };
+        self.enabled = enabled;
+        let mut moved = false;
+        if let Some((window, cursor)) = link {
+            moved = window != self.horizontal;
+            self.horizontal = window;
+            self.cursor = cursor;
+        }
+        let next = next.filter(|data| data != &self.data);
+        let refused =
+            next.is_some() && self.refusal.as_ref().map(|(data, _)| data) == next.as_ref();
+        let replaced = next.is_some() && !refused;
+        if std::mem::take(&mut self.reset) || !enabled || moved || replaced {
+            self.end_input(cx);
+        }
+        if refused {
+            // Refused before. Its error is not repeated.
             return Ok(());
-        }
-        if self.reset || !self.enabled || changed || next.is_some() {
-            if self.reset || self.drag.is_some() {
-                cx.cancel_input();
-            }
-            self.input_reset();
-            self.reset = false;
         }
         if let Some(next) = next {
             if let Err(e) = validate(&next, self.x.limits(), self.limits) {
@@ -497,11 +535,7 @@ impl Component for Plot {
             return Ok(InputOutcome::Ignored);
         }
         let series = self.data.series();
-        let current = self
-            .legend_focus
-            .as_ref()
-            .and_then(|id| series.iter().position(|s| s.id() == id));
-        let index = match (direction, current) {
+        let index = match (direction, self.focused_entry()) {
             (FocusDirection::Forward, None) if !series.is_empty() => Some(0),
             (FocusDirection::Forward, Some(i)) if i + 1 < series.len() => Some(i + 1),
             (FocusDirection::Forward, Some(_)) => {

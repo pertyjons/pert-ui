@@ -1,4 +1,7 @@
-use pert_ui::{testing::Driver, *};
+use pert_ui::{
+    testing::{Driver, HostIntegration},
+    *,
+};
 use pert_ui_extras::plot::*;
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -568,5 +571,30 @@ fn legend_swatch_clears_focus_outline_when_hidden_and_visible() -> Result {
             assert_eq!(pixel(197, 30) == [255, 0, 0], visible);
         }
     }
+    Ok(())
+}
+
+/// A drag ends with the binding it started on, also when the next one cannot be
+/// read.
+#[test]
+fn a_plot_rebound_to_another_runtime_releases_the_pointer() -> Result {
+    let mut ui = runtime()?;
+    let foreign = runtime()?;
+    let axis = PlotAxis::linear(0., 10.)?;
+    let line = || PlotSeries::line(PlotSeriesId::new(), [(1., 2.), (8., 4.)]);
+    let data = ui.signal(PlotData::new([line()?])?);
+    let other = foreign.signal(PlotData::new([line()?])?);
+    let link = PlotLink::new(&ui, axis);
+    let plot = |data: &Signal<PlotData>| Plot::bound(&link, axis, data.read_only()).key("plot");
+    let root = ui.mount_tree(Row::new([plot(&data)]).key("row"))?;
+    ui.flush(ui.now())?;
+    Driver::new(&mut ui).pointer(
+        Point::new(300., 200.)?,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    assert!(ui.interaction_state().pointer_captured);
+    ui.reconcile_children(&root, vec![plot(&other)])?;
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
+    assert!(!ui.interaction_state().pointer_captured);
     Ok(())
 }

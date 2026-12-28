@@ -20,17 +20,17 @@ pub(super) fn summarize(data: &PlotData) -> Vec<Summary> {
 }
 
 fn series(series: &PlotSeries) -> Summary {
-    let (kind, level) = match &series.kind {
-        Kind::Line => ("line", None),
-        Kind::Points => ("points", None),
-        Kind::Area(level) => ("area", Some(*level)),
-        Kind::Band(_) => ("band", None),
-        Kind::Bars(level, _) => ("bars", Some(*level)),
-        Kind::Horizontal(level) => ("horizontal", Some(*level)),
-        Kind::Vertical(level) => ("vertical", Some(*level)),
+    let kind = match &series.kind {
+        Kind::Line => "line",
+        Kind::Points => "points",
+        Kind::Area(_) => "area",
+        Kind::Band(_) => "band",
+        Kind::Bars(..) => "bars",
+        Kind::Horizontal(_) => "horizontal",
+        Kind::Vertical(_) => "vertical",
     };
     let mut summary = vec![("kind".to_owned(), InspectValue::Text(kind.to_owned()))];
-    if let Some(level) = level {
+    if let Some(level) = series.level() {
         summary.push(("level".to_owned(), InspectValue::Number(level)));
     }
     if matches!(series.kind, Kind::Horizontal(_) | Kind::Vertical(_)) {
@@ -72,12 +72,11 @@ fn samples(series: &PlotSeries, count: usize) -> InspectValue {
 fn sample(series: &PlotSeries, run: usize, offset: usize, position: usize) -> InspectValue {
     let (x, y) = series.runs()[run][offset];
     let values = match &series.kind {
-        Kind::Band(upper) => vec![x, y, upper[run][offset]],
-        Kind::Bars(_, bars) => {
-            let (start, end, value) = bars[position];
-            vec![start, end, value]
-        }
-        _ => vec![x, y],
+        Kind::Bars(_, bars) => <[f64; 3]>::from(bars[position]).to_vec(),
+        _ => [x, y]
+            .into_iter()
+            .chain(series.upper(run, offset))
+            .collect(),
     };
     InspectValue::List(values.into_iter().map(InspectValue::Number).collect())
 }
@@ -86,13 +85,9 @@ fn sample(series: &PlotSeries, run: usize, offset: usize, position: usize) -> In
 /// the highest, in source order. They differ for a band only.
 fn extent(series: &PlotSeries) -> impl Iterator<Item = (f64, f64)> {
     series.runs().iter().enumerate().flat_map(move |(r, run)| {
-        run.iter().enumerate().map(move |(i, &(_, y))| {
-            let high = match &series.kind {
-                Kind::Band(upper) => upper[r][i],
-                _ => y,
-            };
-            (y, high)
-        })
+        run.iter()
+            .enumerate()
+            .map(move |(i, &(_, y))| (y, series.upper(r, i).unwrap_or(y)))
     })
 }
 

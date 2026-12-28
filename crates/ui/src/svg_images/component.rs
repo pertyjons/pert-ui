@@ -63,8 +63,9 @@ pub struct Svg {
     size: Option<Size>,
     tint: Option<ColorRole>,
     description: Option<String>,
-    raster: RefCell<Option<Raster>>,
-    failure: RefCell<Option<String>>,
+    /// What the last layout prepared: the pixels, or why there are none.
+    /// Nothing where the drawing covers no pixels.
+    raster: RefCell<Option<Result<Raster, String>>>,
     /// Keeps the description on the UI thread whatever its fields are.
     _ui_thread: PhantomData<Rc<()>>,
 }
@@ -116,7 +117,6 @@ impl Svg {
             tint: None,
             description: None,
             raster: RefCell::new(None),
-            failure: RefCell::new(None),
             _ui_thread: PhantomData,
         })
     }
@@ -147,6 +147,22 @@ impl Svg {
     }
     fn preferred(&self) -> Size {
         self.size.unwrap_or(self.intrinsic)
+    }
+    /// The pixels of the drawing at a physical size, in the output its tint
+    /// asks for.
+    fn rasterize(&self, width: u32, height: u32) -> Result<Raster, SvgError> {
+        let content = if self.tint.is_some() {
+            let pixmap = render(&self.tree, width, height, Output::Mask)?;
+            Content::Mask(Box::new(mask_from(&pixmap)?))
+        } else {
+            let pixmap = render(&self.tree, width, height, Output::Color)?;
+            Content::Color(Box::new(image_from(&pixmap)?))
+        };
+        Ok(Raster {
+            width,
+            height,
+            content,
+        })
     }
     /// The aspect-preserving rectangle the drawing occupies inside `allocation`.
     fn placement(&self, allocation: Size) -> Result<Rect, crate::GeometryError> {
@@ -191,7 +207,6 @@ impl Component for Svg {
         let layout_changed = source_changed || output_changed || self.size != next.size;
         if source_changed || output_changed {
             self.raster.replace(None);
-            self.failure.replace(None);
         }
         if source_changed {
             self.tree = next.tree;
@@ -214,18 +229,7 @@ impl Component for Svg {
         _: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let preferred = self.preferred();
-        let limit = |available: Option<f32>, preferred: f32| {
-            available
-                .filter(|&available| preferred > available)
-                .map_or(1.0, |available| available / preferred)
-        };
-        let scale = limit(available.width(), preferred.width())
-            .min(limit(available.height(), preferred.height()));
-        Ok(Size::new(
-            preferred.width() * scale,
-            preferred.height() * scale,
-        )?)
+        Ok(available.fit(self.preferred()))
     }
     /// Rasterizes for the physical size this allocation covers, which is where
     /// the work belongs: layout knows the size and the scale, and `paint` may
@@ -235,60 +239,33 @@ impl Component for Svg {
             return Err(LayoutError::InvalidChild.into());
         }
         let scale = cx.measurement().raster_scale();
-        let Ok(rect) = self.placement(size) else {
-            self.raster.replace(None);
-            self.failure.replace(None);
-            return Ok(());
-        };
         let physical = |extent: f32| (f64::from(extent) * scale).round().max(0.0) as u32;
-        let (width, height) = (physical(rect.width()), physical(rect.height()));
-        if width == 0 || height == 0 {
-            self.raster.replace(None);
-            self.failure.replace(None);
-            return Ok(());
-        }
-        if self
-            .raster
-            .borrow()
-            .as_ref()
-            .is_some_and(|raster| raster.width == width && raster.height == height)
-        {
-            return Ok(());
-        }
-        let output = match self.tint {
-            Some(_) => Output::Mask,
-            None => Output::Color,
+        let extent = self
+            .placement(size)
+            .map(|rect| (physical(rect.width()), physical(rect.height())))
+            .ok()
+            .filter(|&(width, height)| width > 0 && height > 0);
+        let mut raster = self.raster.borrow_mut();
+        let current = match raster.as_ref() {
+            Some(Ok(raster)) => Some((raster.width, raster.height)),
+            Some(Err(_)) | None => None,
         };
-        let rasterized = render(&self.tree, width, height, output).and_then(|pixmap| {
-            Ok(match output {
-                Output::Mask => Content::Mask(Box::new(mask_from(&pixmap)?)),
-                Output::Color => Content::Color(Box::new(image_from(&pixmap)?)),
-            })
-        });
-        match rasterized {
-            Ok(content) => {
-                self.failure.replace(None);
-                self.raster.replace(Some(Raster {
-                    width,
-                    height,
-                    content,
-                }));
-            }
+        if extent.is_none() || current != extent {
             // A failure here is a resource limit at this size, not a broken
             // drawing: the component draws nothing and inspection keeps why.
-            Err(error) => {
-                self.raster.replace(None);
-                self.failure.replace(Some(error.to_string()));
-            }
+            *raster = extent.map(|(width, height)| {
+                let prepared = self.rasterize(width, height);
+                prepared.map_err(|error| error.to_string())
+            });
         }
         Ok(())
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let borrowed = self.raster.borrow();
-        let (size, Some(raster)) = (painter.size(), borrowed.as_ref()) else {
+        let Some(Ok(raster)) = borrowed.as_ref() else {
             return Ok(());
         };
-        let rect = self.placement(size)?;
+        let rect = self.placement(painter.size())?;
         match (&raster.content, self.tint) {
             (Content::Mask(mask), Some(role)) => {
                 painter.draw_mask(mask, rect, painter.color(role));
@@ -307,23 +284,25 @@ impl Component for Svg {
             semantics = semantics.name(description.clone());
         }
         details.semantics = Some(semantics);
-        if let Some(raster) = self.raster.borrow().as_ref() {
-            details.properties.insert(
-                "pixel_width".into(),
-                InspectValue::Number(f64::from(raster.width)),
-            );
-            details.properties.insert(
-                "pixel_height".into(),
-                InspectValue::Number(f64::from(raster.height)),
-            );
-        }
         details
             .properties
             .insert("tinted".into(), InspectValue::Bool(self.tint.is_some()));
-        if let Some(failure) = self.failure.borrow().as_ref() {
-            details
-                .properties
-                .insert("failure".into(), InspectValue::Text(failure.clone()));
+        match self.raster.borrow().as_ref() {
+            Some(Ok(raster)) => {
+                for (name, pixels) in [
+                    ("pixel_width", raster.width),
+                    ("pixel_height", raster.height),
+                ] {
+                    let pixels = InspectValue::Number(f64::from(pixels));
+                    details.properties.insert(name.into(), pixels);
+                }
+            }
+            Some(Err(failure)) => {
+                details
+                    .properties
+                    .insert("failure".into(), InspectValue::Text(failure.clone()));
+            }
+            None => {}
         }
         details
     }

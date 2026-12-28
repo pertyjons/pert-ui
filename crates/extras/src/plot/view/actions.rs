@@ -77,28 +77,51 @@ impl Plot {
     pub(super) fn has_legend(&self) -> bool {
         self.show_legend.unwrap_or(self.data.series().len() > 1)
     }
-    pub(super) fn entry(&self, area: Rect, i: usize) -> Result<Option<Rect>, GeometryError> {
+    /// The legend above `area`. Where not every entry has room, those up to the
+    /// focused one are shown.
+    pub(super) fn legend_in(&self, area: Rect) -> Result<Legend, GeometryError> {
         if !self.has_legend() {
-            return Ok(None);
+            return Ok(Legend::default());
         }
-        let count = ((area.width() / 76.).floor() as usize)
-            .min(self.data.series().len())
-            .max(1);
+        let series = self.data.series().len();
+        let count = ((area.width() / 76.).floor() as usize).min(series).max(1);
         let pitch = (area.width() / count as f32).min(132.);
-        let selected = self
-            .legend_focus
-            .as_ref()
-            .and_then(|id| self.data.series().iter().position(|s| s.id() == id))
-            .unwrap_or_default();
-        let start = (selected + 1).saturating_sub(count);
-        if i < start || i >= start + count {
-            return Ok(None);
-        }
-        Ok(Some(Rect::new(
-            area.x() + (i - start) as f32 * pitch,
-            area.y() - 36.,
-            pitch.min(area.width()).max(4.) - 4.,
-            28.,
-        )?))
+        let selected = self.focused_entry().unwrap_or_default();
+        let entry = |i| {
+            Rect::new(
+                area.x() + i as f32 * pitch,
+                area.y() - 36.,
+                pitch.min(area.width()).max(4.) - 4.,
+                28.,
+            )
+        };
+        Ok(Legend {
+            first: (selected + 1).saturating_sub(count),
+            entries: (0..count).map(entry).collect::<Result<_, _>>()?,
+        })
+    }
+    /// The series whose legend entry is at `at`.
+    pub(super) fn entry_at(
+        &self,
+        area: Rect,
+        at: Point,
+    ) -> Result<Option<PlotSeriesId>, GeometryError> {
+        let legend = self.legend_in(area)?;
+        let place = legend.entries.iter().position(|r| r.contains(at));
+        let series = place.and_then(|place| self.data.series().get(legend.first + place));
+        Ok(series.map(|s| s.id().clone()))
+    }
+}
+
+/// The legend entries that have room, from the series at `first` on.
+#[derive(Default)]
+pub(super) struct Legend {
+    first: usize,
+    entries: Vec<Rect>,
+}
+impl Legend {
+    /// Where the entry of the series at `index` is.
+    pub(super) fn entry(&self, index: usize) -> Option<Rect> {
+        self.entries.get(index.checked_sub(self.first)?).copied()
     }
 }

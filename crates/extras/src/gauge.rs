@@ -92,8 +92,8 @@ pub enum GaugeStyle {
 /// ```
 #[must_use]
 pub struct Gauge {
-    source: SeriesSource<f32>,
-    secondary: Option<SeriesSource<f32>>,
+    /// The needle of each [`Hand`].
+    needles: [Needle; 2],
     scale: ParameterSpec<f32>,
     bands: Vec<(NormalizedValue, ColorRole)>,
     marks: Vec<NormalizedValue>,
@@ -102,17 +102,27 @@ pub struct Gauge {
     style: GaugeStyle,
     gradient: Option<ScaleGradient>,
     glide: Option<Duration>,
-    /// A gliding pointer's motion and where it is now, main and second.
-    moves: [Option<(Transition, f32)>; 2],
     readout: Option<readout::Format>,
-    main: Reading,
-    other: Reading,
     paused: bool,
+}
+/// Which of the two readings a gauge shows.
+#[derive(Clone, Copy)]
+enum Hand {
+    Main,
+    Secondary,
+}
+/// One of the readings a gauge shows.
+#[derive(Default)]
+struct Needle {
+    source: Option<SeriesSource<f32>>,
+    reading: Reading,
+    /// Its glide, and where that is now.
+    motion: Option<(Transition, f32)>,
 }
 impl std::fmt::Debug for Gauge {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Gauge")
-            .field("main", &self.main)
+            .field("main", &self.needles[0].reading)
             .finish_non_exhaustive()
     }
 }
@@ -121,8 +131,10 @@ impl Gauge {
     /// endpoints and accessible name. Initially running with a plain track.
     pub fn new(source: SeriesSource<f32>, scale: ParameterSpec<f32>) -> Self {
         Self {
-            source,
-            secondary: None,
+            needles: [Some(source), None].map(|source| Needle {
+                source,
+                ..Needle::default()
+            }),
             scale,
             bands: vec![],
             marks: vec![],
@@ -131,10 +143,7 @@ impl Gauge {
             style: GaugeStyle::Linear,
             gradient: None,
             glide: None,
-            moves: [None; 2],
             readout: None,
-            main: Reading::Missing,
-            other: Reading::Missing,
             paused: false,
         }
     }
@@ -237,7 +246,7 @@ impl Gauge {
     /// Replaces the second series, absent by default. Both use the same
     /// scale. Samples retain independent ages and are not time-aligned.
     pub fn secondary(mut self, source: SeriesSource<f32>) -> Self {
-        self.secondary = Some(source);
+        self.needles[1].source = Some(source);
         self
     }
     /// Mutes each pointer after this much runtime time since its last
@@ -280,18 +289,25 @@ impl Gauge {
             .zip(ends)
             .map(|((from, role), to)| (from, to, role))
     }
-    /// Where the main (0) or second (1) pointer is and whether it is quiet.
-    fn pointer(&self, index: usize) -> Option<(f32, bool)> {
-        let reading = if index == 0 { self.main } else { self.other };
-        let (place, quiet) = self.place(reading)?;
-        Some((self.moves[index].map_or(place, |(_, now)| now), quiet))
+    /// Where a hand's pointer is and its color, muted while it is quiet.
+    fn pointer(&self, hand: Hand) -> Option<(f32, ColorRole)> {
+        let Needle {
+            reading, motion, ..
+        } = &self.needles[hand as usize];
+        let (place, quiet) = self.place(*reading)?;
+        let role = match hand {
+            _ if quiet => ColorRole::Muted,
+            Hand::Main => ColorRole::Primary,
+            Hand::Secondary => ColorRole::Secondary,
+        };
+        Some((motion.map_or(place, |(_, now)| now), role))
     }
     fn glide_pointers(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let targets = [self.place(self.main), self.place(self.other)];
-        for (slot, target) in self.moves.iter_mut().zip(targets) {
-            *slot = match (self.glide, target) {
+        let targets = [0, 1].map(|index| self.place(self.needles[index].reading));
+        for (needle, target) in self.needles.iter_mut().zip(targets) {
+            needle.motion = match (self.glide, target) {
                 (Some(time), Some((place, _))) => {
-                    let mut motion = match *slot {
+                    let mut motion = match needle.motion {
                         Some((motion, _)) => motion,
                         None => Transition::new(place, time)?.easing(Easing::EaseOut),
                     };
@@ -313,11 +329,12 @@ fn same<S>(a: &Option<S>, b: &Option<S>, same_source: fn(&S, &S) -> bool) -> boo
 }
 impl Component for Gauge {
     fn reconcile(&mut self, mut next: Self) -> Option<Invalidation> {
-        let primary = self.source.same_source(&next.source);
-        let secondary = same(&self.secondary, &next.secondary, SeriesSource::same_source);
+        let kept = [0, 1].map(|index| {
+            let [old, new] = [&*self, &next].map(|gauge| &gauge.needles[index].source);
+            same(old, new, SeriesSource::same_source)
+        });
         let running = same(&self.running, &next.running, ReadSignal::same_source);
-        if primary
-            && secondary
+        if kept == [true; 2]
             && running
             && self.scale == next.scale
             && self.marks == next.marks
@@ -331,18 +348,12 @@ impl Component for Gauge {
         {
             return None;
         }
-        if primary {
-            next.main = self.main;
-        }
-        if secondary {
-            next.other = self.other;
-        }
-        // A pointer keeps gliding only where its places still mean the same.
-        if self.scale == next.scale && self.glide == next.glide {
-            next.moves = [
-                self.moves[0].filter(|_| primary),
-                self.moves[1].filter(|_| secondary),
-            ];
+        // A needle keeps gliding only where its places still mean the same.
+        let glides = self.scale == next.scale && self.glide == next.glide;
+        for index in [0, 1].into_iter().filter(|index| kept[*index]) {
+            let (old, new) = (&self.needles[index], &mut next.needles[index]);
+            new.reading = old.reading;
+            new.motion = old.motion.filter(|_| glides);
         }
         if running {
             next.paused = self.paused;
@@ -363,36 +374,31 @@ impl Component for Gauge {
             .transpose()?
             .unwrap_or(true);
         if running {
-            let main = Reading::read(cx, &self.source, self.limit)?;
-            let other = self
-                .secondary
-                .as_ref()
-                .map(|s| Reading::read(cx, s, self.limit))
-                .transpose()?
-                .unwrap_or_default();
-            self.main = main;
-            self.other = other;
+            let mut readings = [Reading::Missing; 2];
+            for (needle, reading) in self.needles.iter().zip(&mut readings) {
+                if let Some(source) = &needle.source {
+                    *reading = Reading::read(cx, source, self.limit)?;
+                }
+            }
+            for (needle, reading) in self.needles.iter_mut().zip(readings) {
+                needle.reading = reading;
+            }
         }
         self.paused = !running;
         self.glide_pointers(cx)
     }
     fn measure(&self, cx: &MeasureContext<'_>, c: Constraints) -> Result<Size, RuntimeError> {
         let w = 3. * cx.metric(MetricRole::ControlWidth);
+        let width = c.width().map_or(w, |limit| limit.min(w));
         let line = readout::height(self.readout.is_some(), |text, style| {
             cx.text(text, None, style)
         })?;
         let h = line
             + match self.style {
                 GaugeStyle::Linear => cx.metric(MetricRole::ControlHeight),
-                GaugeStyle::Dial => {
-                    let width = c.width().map_or(w, |limit| limit.min(w));
-                    width / 2. + cx.metric(MetricRole::MeterThickness)
-                }
+                GaugeStyle::Dial => width / 2. + cx.metric(MetricRole::MeterThickness),
             };
-        Ok(Size::new(
-            c.width().map_or(w, |limit| limit.min(w)),
-            c.height().unwrap_or(h).min(h),
-        )?)
+        Ok(Size::new(width, c.height().unwrap_or(h).min(h))?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
@@ -432,50 +438,41 @@ impl Component for Gauge {
                 }
             }
         }
-        if !self.marks.is_empty() {
-            let width = d.min(p.metric(MetricRole::BorderWidth));
-            for mark in &self.marks {
-                p.fill_rect(
-                    Rect::new(x(mark.get()) - width / 2., y - d * 0.4, width, d * 0.8)?,
-                    p.color(ColorRole::OnSurface),
-                );
+        let width = d.min(p.metric(MetricRole::BorderWidth));
+        for mark in &self.marks {
+            p.fill_rect(
+                Rect::new(x(mark.get()) - width / 2., y - d * 0.4, width, d * 0.8)?,
+                p.color(ColorRole::OnSurface),
+            );
+        }
+        for (hand, top) in [(Hand::Main, y - 1.5 * d), (Hand::Secondary, y + 0.5 * d)] {
+            if let Some((place, role)) = self.pointer(hand) {
+                p.fill_ellipse(Rect::new(x(place) - d / 2., top, d, d)?, p.color(role))?;
             }
         }
-        for (index, top, role) in [
-            (0, y - 1.5 * d, ColorRole::Primary),
-            (1, y + 0.5 * d, ColorRole::Secondary),
-        ] {
-            if let Some((place, quiet)) = self.pointer(index) {
-                let color = p.color(if quiet { ColorRole::Muted } else { role });
-                p.fill_ellipse(Rect::new(x(place) - d / 2., top, d, d)?, color)?;
-            }
-        }
-        self.paint_readout(p, [x(0.), x(1.)])
+        self.paint_readout(p, size.height(), [x(0.), x(1.)])
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
         d.properties
             .insert("paused".into(), InspectValue::Bool(self.paused));
-        for (reading, name, status) in [
-            (self.main, "value", "status"),
-            (self.other, "secondary", "secondary_status"),
-        ] {
+        let names = [("value", "status"), ("secondary", "secondary_status")];
+        for (Needle { reading, .. }, (name, status)) in self.needles.iter().zip(names) {
             d.properties
                 .insert(status.into(), InspectValue::Text(reading.status().into()));
             if let Reading::Sample { value, .. } = reading {
                 d.properties
-                    .insert(name.into(), InspectValue::Number(value.into()));
+                    .insert(name.into(), InspectValue::Number((*value).into()));
             }
         }
-        let text = match self.main {
+        let main = self.needles[0].reading;
+        let text = match main {
             Reading::Sample { value, .. } => {
-                let value = self
-                    .readout
-                    .as_ref()
-                    .map_or_else(|| value.to_string(), |format| format(value));
-                format!("{value} ({})", self.main.status())
+                let format = self.readout.as_ref();
+                let value = format.map_or_else(|| value.to_string(), |format| format(value));
+                format!("{value} ({})", main.status())
             }
-            _ => self.main.status().into(),
+            _ => main.status().into(),
         };
         d.semantics = Some(
             Semantics::new(SemanticRole::Readout)

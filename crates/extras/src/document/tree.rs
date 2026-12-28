@@ -258,33 +258,26 @@ impl Tree {
                     &block.text[at..]
                 },
             ),
-            Node::Branch(a, b) if at <= a.bytes => {
-                let (sub, s) = a.edge(at, left);
-                if left {
-                    (sub, s)
-                } else {
-                    (
-                        Some(match sub {
-                            None => b.clone(),
-                            Some(t) => Self::join(t, b.clone()),
-                        }),
-                        s,
-                    )
-                }
-            }
             Node::Branch(a, b) => {
-                let (sub, s) = b.edge(at - a.bytes - 1, left);
-                if left {
-                    (
-                        Some(match sub {
-                            None => a.clone(),
-                            Some(t) => Self::join(a.clone(), t),
-                        }),
-                        s,
-                    )
+                let first = at <= a.bytes;
+                let (sub, s) = if first {
+                    a.edge(at, left)
                 } else {
-                    (sub, s)
-                }
+                    b.edge(at - a.bytes - 1, left)
+                };
+                // The other child is kept whole if it lies on this edge's side.
+                let kept = match (first, left) {
+                    (true, false) => Some(match sub {
+                        None => b.clone(),
+                        Some(t) => Self::join(t, b.clone()),
+                    }),
+                    (false, true) => Some(match sub {
+                        None => a.clone(),
+                        Some(t) => Self::join(a.clone(), t),
+                    }),
+                    _ => sub,
+                };
+                (kept, s)
             }
         }
     }

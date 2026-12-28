@@ -179,18 +179,7 @@ impl Component for Image {
         _: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let preferred = self.preferred();
-        let limit = |available: Option<f32>, preferred: f32| {
-            available
-                .filter(|&available| preferred > available)
-                .map_or(1.0, |available| available / preferred)
-        };
-        let scale = limit(available.width(), preferred.width())
-            .min(limit(available.height(), preferred.height()));
-        Ok(Size::new(
-            preferred.width() * scale,
-            preferred.height() * scale,
-        )?)
+        Ok(available.fit(self.preferred()))
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
         leaf(cx)

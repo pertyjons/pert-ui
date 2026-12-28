@@ -1,4 +1,4 @@
-//! Placement of tick labels along an axis whose gutters are fitted.
+//! Placement of tick labels along an axis.
 
 /// The clear logical pixels between neighboring labels.
 const GAP: f32 = 6.;
@@ -34,6 +34,27 @@ pub(super) fn place(labels: &[(f32, f32)], span: f32) -> Vec<Option<f32>> {
         }
     }
     offsets
+}
+
+/// Every label centered on its tick.
+pub(super) fn centered(labels: &[(f32, f32)]) -> Vec<Option<f32>> {
+    let start = |&(center, length): &(f32, f32)| Some(center - length / 2.);
+    labels.iter().map(start).collect()
+}
+
+/// The labels centered on their ticks that fit between `first` and `last` after
+/// those before them.
+pub(super) fn in_order(labels: &[(f32, f32)], first: f32, last: f32) -> Vec<Option<f32>> {
+    let mut next = first;
+    let place = |&(center, length): &(f32, f32)| {
+        let start = center - length / 2.;
+        let fits = start >= next && start + length <= last;
+        if fits {
+            next = start + length + GAP;
+        }
+        fits.then_some(start)
+    };
+    labels.iter().map(place).collect()
 }
 
 #[cfg(test)]

@@ -259,16 +259,14 @@ impl PlotSeries {
     /// # Errors
     /// Returns [PlotError::MissingPoint] unless both coordinates match.
     pub fn annotate(mut self, label: PlotAnnotation) -> Result<Self, PlotError> {
-        let index = self.runs.partition_point(|r| r[r.len() - 1].0 < label.x);
+        let index = self.run_from(label.x);
         let matches = match &self.kind {
             Kind::Vertical(x) => label.x == *x,
             Kind::Horizontal(y) => label.y == *y,
             _ => self.runs.get(index).is_some_and(|r| {
                 let i = r.partition_point(|s| s.0 < label.x);
                 r.get(i).is_some_and(|&(x, y)| {
-                    x == label.x
-                        && (y == label.y
-                            || matches!(&self.kind,Kind::Band(top) if top[index][i]==label.y))
+                    x == label.x && (y == label.y || self.upper(index, i) == Some(label.y))
                 })
             }),
         };
@@ -289,6 +287,66 @@ impl PlotSeries {
     /// no samples for references. Points have one run without connections.
     pub fn runs(&self) -> &[Vec<(f64, f64)>] {
         &self.runs
+    }
+
+    /// The first run that reaches `x`, or how many runs there are. Runs are
+    /// nonempty and ordered, also across the gaps between them.
+    fn run_from(&self, x: f64) -> usize {
+        self.runs.partition_point(|run| run[run.len() - 1].0 < x)
+    }
+
+    /// The x nearest to `from` on one side of it, of a sample or a vertical
+    /// line.
+    fn next_x(&self, from: f64, forward: bool) -> Option<f64> {
+        if let Kind::Vertical(x) = self.kind {
+            return Some(x).filter(|&x| if forward { x > from } else { x < from });
+        }
+        // Samples increase through a run and from one run to the next.
+        if forward {
+            let run = self
+                .runs
+                .partition_point(|run| run[run.len() - 1].0 <= from);
+            let run = self.runs.get(run)?;
+            Some(run[run.partition_point(|sample| sample.0 <= from)].0)
+        } else {
+            let runs = self.runs.partition_point(|run| run[0].0 < from);
+            let run = &self.runs[runs.checked_sub(1)?];
+            Some(run[run.partition_point(|sample| sample.0 < from) - 1].0)
+        }
+    }
+
+    /// The runs that reach from `low` to `high`, each with its index.
+    fn runs_in(&self, low: f64, high: f64) -> impl Iterator<Item = (usize, &Vec<(f64, f64)>)> {
+        let runs = self.runs.iter().enumerate().skip(self.run_from(low));
+        runs.take_while(move |(_, run)| run[0].0 <= high)
+    }
+
+    /// The run and place in it of each sample from `low` to `high`.
+    fn within(&self, low: f64, high: f64) -> impl Iterator<Item = (usize, usize)> {
+        self.runs_in(low, high).flat_map(move |(index, run)| {
+            let start = run.partition_point(|sample| sample.0 < low);
+            let end = run.partition_point(|sample| sample.0 <= high);
+            (start..end).map(move |i| (index, i))
+        })
+    }
+
+    /// The upper edge at a sample, which only a band has.
+    fn upper(&self, run: usize, sample: usize) -> Option<f64> {
+        match &self.kind {
+            Kind::Band(upper) => Some(upper[run][sample]),
+            _ => None,
+        }
+    }
+
+    /// The baseline or the position a mark has besides its samples.
+    fn level(&self) -> Option<f64> {
+        match self.kind {
+            Kind::Area(level)
+            | Kind::Bars(level, _)
+            | Kind::Horizontal(level)
+            | Kind::Vertical(level) => Some(level),
+            Kind::Line | Kind::Points | Kind::Band(_) => None,
+        }
     }
 }
 

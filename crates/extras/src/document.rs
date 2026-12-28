@@ -238,11 +238,9 @@ impl TextDocument {
 
     fn check(&self, range: &Range<usize>) -> Result<(), TextDocumentError> {
         if range.start > range.end
-            || range.end > self.len()
-            || [range.start, range.end].iter().any(|&p| {
-                let (i, k) = self.tree.locate(p);
-                !self.tree.line(i).is_char_boundary(k)
-            })
+            || [range.start, range.end]
+                .iter()
+                .any(|&at| self.paragraph_at(at).is_none())
         {
             return Err(TextDocumentError::InvalidRange {
                 start: range.start,

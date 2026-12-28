@@ -172,11 +172,11 @@ impl SliderRange {
         // The current selection is valid. Rounding the opposite endpoint
         // minus/plus the gap must never force a stationary handle backwards.
         match part {
-            Part::Start => {
+            Part::Handle(Endpoint::Start) => {
                 next.start =
                     (self.start + delta).clamp(self.min, (self.end - self.gap).max(self.start))
             }
-            Part::End => {
+            Part::Handle(Endpoint::End) => {
                 next.end = (self.end + delta).clamp((self.start + self.gap).min(self.end), self.max)
             }
             Part::Band => {
@@ -191,9 +191,12 @@ impl SliderRange {
             // The two ULPs can differ by orders of magnitude. For a band
             // try either endpoint, preserving the other and both scale limits.
             let lower = next.start.next_down();
-            if part != Part::End && lower >= self.min && next.end - lower >= self.gap {
+            if part != Part::Handle(Endpoint::End)
+                && lower >= self.min
+                && next.end - lower >= self.gap
+            {
                 next.start = lower;
-            } else if part != Part::Start && next.end < self.max {
+            } else if part != Part::Handle(Endpoint::Start) && next.end < self.max {
                 next.end = next.end.next_up();
             }
         }
@@ -206,23 +209,29 @@ impl SliderRange {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Part {
+enum Endpoint {
     Start,
     End,
+}
+impl Endpoint {
+    fn other(self) -> Self {
+        match self {
+            Self::Start => Self::End,
+            Self::End => Self::Start,
+        }
+    }
+}
+/// What a person moves: a handle, or both with the range between them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Part {
+    Handle(Endpoint),
     Band,
 }
 impl Part {
-    fn other(self) -> Self {
-        if self == Self::Start {
-            Self::End
-        } else {
-            Self::Start
-        }
-    }
     fn name(self) -> &'static str {
         match self {
-            Self::Start => "start",
-            Self::End => "end",
+            Self::Handle(Endpoint::Start) => "start",
+            Self::Handle(Endpoint::End) => "end",
             Self::Band => "range",
         }
     }
@@ -235,6 +244,15 @@ struct Drag {
     preview: SliderRange,
     tip_at: Point,
     refresh_tip: bool,
+}
+
+/// What an update reads for the slider.
+struct Followed {
+    enabled: bool,
+    editable: bool,
+    value: SliderRange,
+    /// The name, where it is bound.
+    name: Option<String>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -262,9 +280,9 @@ impl Track {
         if x > a + radius && x < b - radius {
             Part::Band
         } else if x < mid || (x == mid && r.start == r.max) {
-            Part::Start
+            Part::Handle(Endpoint::Start)
         } else {
-            Part::End
+            Part::Handle(Endpoint::End)
         }
     }
 }
@@ -321,7 +339,7 @@ pub struct RangeSlider {
     track: Cell<Track>,
     revision: u64,
     value: Option<SliderRange>,
-    active: Part,
+    active: Endpoint,
     drag: Option<Drag>,
     tip: DragTooltip,
     format: Option<RangeFormat>,
@@ -372,7 +390,7 @@ impl RangeSlider {
             track: Cell::default(),
             revision: 0,
             value: None,
-            active: Part::Start,
+            active: Endpoint::Start,
             drag: None,
             tip: DragTooltip::new(ui),
             format: None,
@@ -530,6 +548,20 @@ impl RangeSlider {
             && self.source.revision() == self.revision
             && !self.rebound)
     }
+    /// What the slider follows, read in one go.
+    fn follows(&self, cx: &mut UpdateContext) -> Result<Followed, RuntimeError> {
+        let name = if self.name.is_bound() {
+            Some(self.name.read_paint(cx)?.plain_text())
+        } else {
+            None
+        };
+        Ok(Followed {
+            enabled: self.permission.read_paint(cx)?,
+            editable: self.editability.read_paint(cx)?,
+            value: cx.read_paint(&self.source.read_only())?,
+            name,
+        })
+    }
     fn cancel_drag(&mut self, cx: &mut UpdateContext) {
         if self.drag.is_some() {
             self.input_reset();
@@ -601,21 +633,23 @@ impl Component for RangeSlider {
         Some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        // Ended before anything is read, so a binding that cannot be read does
-        // not keep the capture of the drag it replaced.
-        if std::mem::take(&mut self.rebound) {
-            self.cancel_drag(cx);
-        }
-        let enabled = self.permission.read_paint(cx)?;
-        let editable = self.editability.read_paint(cx)?;
-        let value = cx.read_paint(&self.source.read_only())?;
+        let followed = self.follows(cx);
         let revision = self.source.revision();
-        if !enabled || !editable || revision != self.revision {
+        // A drag does not go on with something that cannot be read.
+        let goes_on = followed
+            .as_ref()
+            .is_ok_and(|next| next.enabled && next.editable && revision == self.revision);
+        if std::mem::take(&mut self.rebound) || !goes_on {
             self.cancel_drag(cx);
         }
+        let Followed {
+            enabled,
+            editable,
+            value,
+            name,
+        } = followed?;
         // After the cancellation, which a refused name must not postpone.
-        if self.name.is_bound() {
-            let name = self.name.read_paint(cx)?.plain_text();
+        if let Some(name) = name {
             if name.trim().is_empty() {
                 return Err(LayoutError::BlankLabel.into());
             }
@@ -693,8 +727,8 @@ impl Component for RangeSlider {
             self.stop(cx);
             return Ok(InputOutcome::Ignored);
         };
-        match e.kind() {
-            PointerKind::Press(PointerButton::Primary) if self.drag.is_none() => {
+        match (e.kind(), self.drag) {
+            (PointerKind::Press(PointerButton::Primary), None) => {
                 let t = self.track.get();
                 if t.span == 0. || t.diameter == 0. {
                     return Ok(InputOutcome::Ignored);
@@ -706,8 +740,8 @@ impl Component for RangeSlider {
                 };
                 cx.capture_pointer()?;
                 cx.request_focus();
-                if part != Part::Band {
-                    self.active = part;
+                if let Part::Handle(endpoint) = part {
+                    self.active = endpoint;
                 }
                 self.drag = Some(Drag {
                     part,
@@ -719,12 +753,7 @@ impl Component for RangeSlider {
                 });
                 cx.invalidate(Invalidation::Paint);
             }
-            PointerKind::Move | PointerKind::Release(PointerButton::Primary)
-                if self.drag.is_some() =>
-            {
-                let Some(mut drag) = self.drag else {
-                    return Ok(InputOutcome::Ignored);
-                };
+            (PointerKind::Move | PointerKind::Release(PointerButton::Primary), Some(mut drag)) => {
                 let delta =
                     (f64::from(p.x()) - f64::from(drag.x)) / f64::from(drag.span) * value.span();
                 let next = value.shifted(drag.part, delta);
@@ -789,7 +818,11 @@ impl Component for RangeSlider {
             KeyCode::End => value.span(),
             _ => return Ok(InputOutcome::Ignored),
         };
-        let part = if mods.shift { Part::Band } else { self.active };
+        let part = if mods.shift {
+            Part::Band
+        } else {
+            Part::Handle(self.active)
+        };
         self.commit(cx, value.shifted(part, delta))?;
         Ok(InputOutcome::Handled)
     }
@@ -831,8 +864,11 @@ impl Component for RangeSlider {
         if b > a {
             p.fill_shape(Rect::new(a, y - h / 2., b - a, h)?, shape, ink)?;
         }
-        for part in [self.active.other(), self.active] {
-            let x = if part == Part::Start { a } else { b };
+        for endpoint in [self.active.other(), self.active] {
+            let x = match endpoint {
+                Endpoint::Start => a,
+                Endpoint::End => b,
+            };
             // The picking radius and travel stay fixed as focus changes.
             let r = t.diameter / 2.;
             let thumb = (r - crate::focus_clearance(p)).max(r * 0.5);
@@ -842,7 +878,7 @@ impl Component for RangeSlider {
                 ink,
             )?;
             if self.focused
-                && (part == self.active || self.drag.is_some_and(|d| d.part == Part::Band))
+                && (endpoint == self.active || self.drag.is_some_and(|d| d.part == Part::Band))
             {
                 p.fill_ellipse(Rect::new(x - r / 2., y - r / 2., r, r)?, p.color(mark))?;
             }
@@ -861,7 +897,10 @@ impl Component for RangeSlider {
         d.properties
             .insert("read_only".into(), InspectValue::Bool(read_only));
         if let Some(value) = self.shown() {
-            let part = self.drag.map_or(self.active, |drag| drag.part).name();
+            let part = self
+                .drag
+                .map_or(Part::Handle(self.active), |drag| drag.part);
+            let part = part.name();
             d.properties
                 .insert("start".into(), InspectValue::Number(value.start));
             d.properties

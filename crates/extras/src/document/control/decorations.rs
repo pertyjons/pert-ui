@@ -247,22 +247,27 @@ impl Row {
         selected: Range<usize>,
     ) -> Result<(), DrawError> {
         let base = p.color(ColorRole::OnSurface);
+        let end = self.start + self.len;
+        let within = |layer: fn(&Layers) -> &Vec<Span>| {
+            marks.map_or(&[][..], |batch| {
+                intersecting(layer(&batch.layers), self.start, end)
+            })
+        };
+        let foreground = within(|l| &l.foreground);
+        // The spans of each kind of rule, and where it lies in a line this high.
+        let underline: fn(f32) -> f32 = |height| height - 1.;
+        let mut rules = [
+            (within(|l| &l.underline), underline, Vec::new()),
+            (
+                within(|l| &l.strikethrough),
+                |height| height * 0.5,
+                Vec::new(),
+            ),
+        ];
         let mut runs = Vec::new();
-        let mut underlines = Vec::new();
-        let mut strikethroughs = Vec::new();
-        let (foreground, underline, strikethrough) =
-            marks.map_or((&[][..], &[][..], &[][..]), |batch| {
-                let end = self.start + self.len;
-                (
-                    intersecting(&batch.layers.foreground, self.start, end),
-                    intersecting(&batch.layers.underline, self.start, end),
-                    intersecting(&batch.layers.strikethrough, self.start, end),
-                )
-            });
         if !selected.is_empty()
             || !foreground.is_empty()
-            || !underline.is_empty()
-            || !strikethrough.is_empty()
+            || rules.iter().any(|(spans, ..)| !spans.is_empty())
         {
             let local = viewport.offset(-origin.x(), -origin.y())?;
             for (bytes, rect) in self.layout.cluster_boxes(local)? {
@@ -278,28 +283,19 @@ impl Row {
                 {
                     append(&mut runs, rect.intersection(viewport), p.color(role))?;
                 }
-                if let Some(role) = role_at(underline, byte) {
-                    append(&mut underlines, rect, p.color(role))?;
-                }
-                if let Some(role) = role_at(strikethrough, byte) {
-                    append(&mut strikethroughs, rect, p.color(role))?;
+                for (spans, _, rects) in &mut rules {
+                    if let Some(role) = role_at(spans, byte) {
+                        append(rects, rect, p.color(role))?;
+                    }
                 }
             }
         }
         self.paint_runs(p, origin, viewport, base, &runs)?;
-        for (rect, color) in underlines {
-            paint_horizontal_rule(
-                p,
-                Rect::new(rect.x(), rect.y() + rect.height() - 1., rect.width(), 1.)?,
-                color,
-            );
-        }
-        for (rect, color) in strikethroughs {
-            paint_horizontal_rule(
-                p,
-                Rect::new(rect.x(), rect.y() + rect.height() * 0.5, rect.width(), 1.)?,
-                color,
-            );
+        for (_, place, rects) in rules {
+            for (rect, color) in rects {
+                let y = rect.y() + place(rect.height());
+                paint_horizontal_rule(p, Rect::new(rect.x(), y, rect.width(), 1.)?, color);
+            }
         }
         Ok(())
     }

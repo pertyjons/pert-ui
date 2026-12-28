@@ -1602,6 +1602,8 @@ pub pert_ui_runtime::component::KeyTransition::Pressed
 pub pert_ui_runtime::component::KeyTransition::Released
 pub pert_ui_runtime::component::KeyTransition::Repeated
 pub pert_ui_runtime::component::KeyTransition::UnmatchedRelease
+impl pert_ui_runtime::KeyTransition
+pub const fn pert_ui_runtime::KeyTransition::is_down(self) -> bool
 impl core::clone::Clone for pert_ui_runtime::KeyTransition
 pub fn pert_ui_runtime::KeyTransition::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::KeyTransition
@@ -2941,6 +2943,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ComponentDetails
 pub struct pert_ui_runtime::component::Constraints
 impl pert_ui_runtime::Constraints
 pub const fn pert_ui_runtime::Constraints::bounded(pert_ui_scene::primitives::Size) -> Self
+pub fn pert_ui_runtime::Constraints::fit(self, pert_ui_scene::primitives::Size) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_scene::primitives::GeometryError>
 pub const fn pert_ui_runtime::Constraints::height(self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::Constraints::new(core::option::Option<f32>, core::option::Option<f32>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub const fn pert_ui_runtime::Constraints::stretched_width(self) -> core::option::Option<f32>
@@ -10002,6 +10005,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ApplicationError
 pub struct pert_ui_runtime::prelude::Constraints
 impl pert_ui_runtime::Constraints
 pub const fn pert_ui_runtime::Constraints::bounded(pert_ui_scene::primitives::Size) -> Self
+pub fn pert_ui_runtime::Constraints::fit(self, pert_ui_scene::primitives::Size) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_scene::primitives::GeometryError>
 pub const fn pert_ui_runtime::Constraints::height(self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::Constraints::new(core::option::Option<f32>, core::option::Option<f32>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub const fn pert_ui_runtime::Constraints::stretched_width(self) -> core::option::Option<f32>
@@ -14653,6 +14657,8 @@ pub pert_ui_runtime::KeyTransition::Pressed
 pub pert_ui_runtime::KeyTransition::Released
 pub pert_ui_runtime::KeyTransition::Repeated
 pub pert_ui_runtime::KeyTransition::UnmatchedRelease
+impl pert_ui_runtime::KeyTransition
+pub const fn pert_ui_runtime::KeyTransition::is_down(self) -> bool
 impl core::clone::Clone for pert_ui_runtime::KeyTransition
 pub fn pert_ui_runtime::KeyTransition::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::KeyTransition
@@ -17482,6 +17488,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ComponentInspecti
 pub struct pert_ui_runtime::Constraints
 impl pert_ui_runtime::Constraints
 pub const fn pert_ui_runtime::Constraints::bounded(pert_ui_scene::primitives::Size) -> Self
+pub fn pert_ui_runtime::Constraints::fit(self, pert_ui_scene::primitives::Size) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_scene::primitives::GeometryError>
 pub const fn pert_ui_runtime::Constraints::height(self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::Constraints::new(core::option::Option<f32>, core::option::Option<f32>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub const fn pert_ui_runtime::Constraints::stretched_width(self) -> core::option::Option<f32>

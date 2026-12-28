@@ -82,35 +82,17 @@ impl Plot {
         let px = f64::from(at.x() - a.area.x());
         let left = a.x.value((px - 8.).max(0.))?;
         let right = a.x.value((px + 8.).min(a.x.extent()))?;
-        for s in self
-            .data
-            .series()
-            .iter()
-            .filter(|s| !self.hidden.contains(s.id()))
-        {
-            let runs = s.runs();
-            let start = runs.partition_point(|r| r[r.len() - 1].0 < left);
-            for (offset, r) in runs[start..]
-                .iter()
-                .take_while(|r| r[0].0 <= right)
-                .enumerate()
-            {
-                let first = r.partition_point(|v| v.0 < left);
-                for (i, &(x, y)) in r[first..].iter().take_while(|v| v.0 <= right).enumerate() {
-                    let top = if let Kind::Band(edges) = &s.kind {
-                        Some(edges[start + offset][first + i])
-                    } else {
-                        None
-                    };
-                    for y in std::iter::once(y).chain(top) {
-                        if !self.vertical.contains(y) {
-                            continue;
-                        }
-                        let distance = a.point(x, y)?.distance(at);
-                        if distance <= radius {
-                            radius = distance;
-                            best = Some((s, x, y));
-                        }
+        for s in self.shown() {
+            for (run, i) in s.within(left, right) {
+                let (x, y) = s.runs()[run][i];
+                for y in std::iter::once(y).chain(s.upper(run, i)) {
+                    if !self.vertical.contains(y) {
+                        continue;
+                    }
+                    let distance = a.point(x, y)?.distance(at);
+                    if distance <= radius {
+                        radius = distance;
+                        best = Some((s, x, y));
                     }
                 }
             }
@@ -164,15 +146,7 @@ impl Plot {
             PointerKind::Press(PointerButton::Primary)
                 if !e.is_outside() && self.drag.is_none() =>
             {
-                let mut target = None;
-                if !inside {
-                    for (i, s) in self.data.series().iter().enumerate() {
-                        if self.entry(a.area, i)?.is_some_and(|r| r.contains(at)) {
-                            target = Some(s.id().clone());
-                            break;
-                        }
-                    }
-                }
+                let target = self.entry_at(a.area, at)?;
                 let gutter = (at.x() < a.area.x()
                     && at.y() >= a.area.y()
                     && at.y() <= a.area.y() + a.area.height())
@@ -203,9 +177,7 @@ impl Plot {
                     && !e.is_outside()
                 {
                     if let Some(id) = drag.legend {
-                        if let Some(i) = self.data.series().iter().position(|s| s.id() == &id)
-                            && self.entry(a.area, i)?.is_some_and(|r| r.contains(at))
-                        {
+                        if self.entry_at(a.area, at)?.as_ref() == Some(&id) {
                             self.legend_focus = Some(id.clone());
                             self.toggle(cx, id)?;
                         }
@@ -290,33 +262,21 @@ impl Plot {
             KeyCode::Home => return self.show(cx, self.x.limits(), self.limits),
             KeyCode::ArrowLeft | KeyCode::ArrowRight if mods.shift => {
                 let forward = key == KeyCode::ArrowRight;
-                let candidate = self
-                    .data
-                    .series()
-                    .iter()
-                    .filter(|s| !self.hidden.contains(s.id()))
-                    .flat_map(|s| {
-                        s.runs().iter().flatten().map(|v| v.0).chain(
-                            if let Kind::Vertical(x) = s.kind {
-                                Some(x)
-                            } else {
-                                None
-                            },
-                        )
-                    })
-                    .filter(|&x| {
-                        self.horizontal.contains(x)
-                            && self
-                                .cursor
-                                .is_none_or(|cursor| if forward { x > cursor } else { x < cursor })
-                    })
-                    .min_by(|a, b| {
-                        if forward {
-                            a.total_cmp(b)
-                        } else {
-                            b.total_cmp(a)
-                        }
-                    });
+                let (low, high) = self.horizontal.bounds();
+                // Without a cursor in the way, a sample at the window's edge counts.
+                let from = match (forward, self.cursor) {
+                    (true, None) => low.next_down(),
+                    (true, Some(x)) => x.max(low.next_down()),
+                    (false, None) => high.next_up(),
+                    (false, Some(x)) => x.min(high.next_up()),
+                };
+                let candidates = self.shown().filter_map(|s| s.next_x(from, forward));
+                let nearest = if forward {
+                    candidates.min_by(f64::total_cmp)
+                } else {
+                    candidates.max_by(f64::total_cmp)
+                };
+                let candidate = nearest.filter(|&x| self.horizontal.contains(x));
                 if let Some(x) = candidate {
                     return self.move_cursor(cx, Some(x), None);
                 }

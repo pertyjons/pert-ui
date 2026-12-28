@@ -1917,3 +1917,182 @@ fn completions_draw_optional_icons_aligned_without_affecting_deduplication_or_in
     );
     Ok(())
 }
+
+/// A drag ends with the binding it started on, also when the next one cannot be
+/// read.
+#[test]
+fn a_document_rebound_to_another_runtime_releases_the_pointer() -> Result {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let doc = ui.signal(TextDocument::new(&"row\n".repeat(50))?);
+    let foreign = crate::noto_runtime().signal(TextDocument::new("other")?);
+    let editor = |doc: &Signal<TextDocument>| Document::edit(doc.clone()).key("editor");
+    let root = ui.mount_tree(Row::new([editor(&doc)]).key("row"))?;
+    frame(&mut ui);
+    let mut driver = Driver::new(&mut ui);
+    driver.pointer(
+        Point::new(60., 40.)?,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    ui.pointer_input(PointerEvent::new(Point::new(60., 170.)?, PointerKind::Move))?;
+    assert!(ui.interaction_state().pointer_captured);
+    assert!(ui.next_deadline().is_some());
+    ui.reconcile_children(&root, vec![editor(&foreign)])?;
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
+    assert!(!ui.interaction_state().pointer_captured);
+    Ok(())
+}
+
+/// The wheel moves what is seen by what was scrolled, whatever the zoom.
+#[test]
+fn the_wheel_scrolls_a_zoomed_document_by_its_own_distance() -> Result {
+    for scale in [1., 2.] {
+        let mut ui = crate::noto_runtime();
+        ui.set_viewport(Viewport::new(600., 400., 1.)?)?;
+        let zoom = ZoomController::new(&ui);
+        zoom.set(ViewTransform::new(ViewScale::new(scale)?, Point::ZERO))?;
+        let doc = TextDocument::new(&"row\n".repeat(200))?;
+        ui.mount_tree(
+            ZoomView::new([(Point::ZERO, Document::view(doc).key("editor"))])
+                .controller(&zoom)
+                .key("zoom"),
+        )?;
+        frame(&mut ui);
+        Driver::new(&mut ui).pointer(
+            Point::new(50., 50.)?,
+            PointerKind::Scroll(Point::new(0., 40.)?),
+        )?;
+        assert_eq!(
+            prop(&ui, "scroll"),
+            InspectValue::Number(40. / f64::from(scale))
+        );
+    }
+    Ok(())
+}
+
+/// While a drag selects, the wheel and the scrolling at an edge extend it by the
+/// line its press selected.
+#[test]
+fn a_line_selection_extends_by_lines_while_the_view_scrolls() -> Result {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let doc = TextDocument::new(&"abcdefgh\n".repeat(100))?;
+    ui.mount_tree(Document::view(doc).key("editor"))?;
+    frame(&mut ui);
+    let selected = |ui: &Runtime| -> std::result::Result<[usize; 2], Box<dyn std::error::Error>> {
+        let InspectValue::Text(range) = prop(ui, "selection") else {
+            return Err("no selection".into());
+        };
+        let (start, end) = range.split_once("..").ok_or("a range")?;
+        Ok([start.parse()?, end.parse()?])
+    };
+    let at = Point::new(40., 30.)?;
+    let mut driver = Driver::new(&mut ui);
+    driver.click_at(at)?;
+    driver.click_at(at)?;
+    driver.pointer(at, PointerKind::Press(PointerButton::Primary))?;
+    let line = selected(&ui)?;
+    assert_eq!(line[1] - line[0], 8);
+    Driver::new(&mut ui).pointer(at, PointerKind::Scroll(Point::new(0., 60.)?))?;
+    let wheeled = selected(&ui)?;
+    assert_eq!(wheeled[0], line[0]);
+    assert!(wheeled[1] > line[1]);
+    assert_eq!(wheeled[1] % 9, 8);
+    // Farther than the rows that were arranged reach.
+    Driver::new(&mut ui).pointer(at, PointerKind::Scroll(Point::new(0., 600.)?))?;
+    let far = selected(&ui)?;
+    assert!(far[1] > wheeled[1] + 9 * 10);
+    // What is under the pointer now, as a motion there finds it.
+    Driver::new(&mut ui).pointer(at, PointerKind::Move)?;
+    assert_eq!(selected(&ui)?, far);
+    Driver::new(&mut ui).pointer(Point::new(40., 160.)?, PointerKind::Move)?;
+    let before = selected(&ui)?;
+    for _ in 0..12 {
+        ui.flush(ui.now() + Duration::from_millis(17))?;
+        ui.flush(ui.now())?;
+    }
+    let after = selected(&ui)?;
+    assert_eq!(after[0], line[0]);
+    assert!(after[1] > before[1]);
+    assert_eq!(after[1] % 9, 8);
+    Ok(())
+}
+
+/// A drag does not go on with decorations that cannot be read.
+#[test]
+fn a_document_with_unreadable_decorations_releases_the_pointer() -> Result {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let doc = ui.signal(TextDocument::new(&"row\n".repeat(50))?);
+    let marks = crate::noto_runtime().signal(None::<DocumentDecorations>);
+    let editor = || Document::edit(doc.clone());
+    let root = ui.mount_tree(Row::new([editor().key("editor")]).key("row"))?;
+    frame(&mut ui);
+    Driver::new(&mut ui).pointer(
+        Point::new(60., 40.)?,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    ui.pointer_input(PointerEvent::new(Point::new(60., 170.)?, PointerKind::Move))?;
+    assert!(ui.next_deadline().is_some());
+    let unreadable = editor().decorations(marks.read_only());
+    ui.reconcile_children(&root, vec![unreadable.key("editor")])?;
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
+    assert!(!ui.interaction_state().pointer_captured);
+    ui.reconcile_children(&root, vec![editor().key("editor")])?;
+    frame(&mut ui);
+    assert!(ui.next_deadline().is_none());
+    Ok(())
+}
+
+/// Scrolling at an edge goes on selecting after the pointer has left the window,
+/// up to what the view shows when the button is released.
+#[test]
+fn a_selection_follows_the_scrolling_after_the_pointer_left_the_window() -> Result {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let text = TextDocument::new(&"abcdefgh\n".repeat(20))?;
+    let end = text.len();
+    ui.mount_tree(Document::view(text).key("editor"))?;
+    frame(&mut ui);
+    let outside = Point::new(290., 170.)?;
+    let mut driver = Driver::new(&mut ui);
+    driver.pointer(
+        Point::new(40., 30.)?,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    driver.pointer(outside, PointerKind::Move)?;
+    driver.pointer(outside, PointerKind::Leave)?;
+    for _ in 0..60 {
+        ui.flush(ui.now() + Duration::from_millis(17))?;
+        ui.flush(ui.now())?;
+    }
+    let InspectValue::Text(range) = prop(&ui, "selection") else {
+        return Err("no selection".into());
+    };
+    assert!(range.ends_with(&format!("..{end}")), "{range} of {end}");
+    Ok(())
+}
+
+/// A resting pointer that selects does not keep a view busy whose lines have a
+/// height that rounds.
+#[test]
+fn a_drag_settles_in_a_scrolled_view_with_uneven_line_heights() -> Result {
+    for scale in [1., 1.1, 1.3, 1.7] {
+        let mut ui = crate::noto_runtime();
+        ui.set_viewport(Viewport::new(300., 140., scale)?)?;
+        let text = TextDocument::new(&"abcd efgh ijkl mnop qrst\n".repeat(3000))?;
+        let view = Document::view(text).style(TextStyle::Caption);
+        ui.mount_tree(view.key("editor"))?;
+        frame(&mut ui);
+        let at = Point::new(80., 70.)?;
+        let mut driver = Driver::new(&mut ui);
+        for distance in [333.3, 7777.7, 21111.1] {
+            driver.pointer(at, PointerKind::Scroll(Point::new(0., distance)?))?;
+            driver.pointer(at, PointerKind::Press(PointerButton::Primary))?;
+            driver.pointer(at, PointerKind::Scroll(Point::new(0., 77.7)?))?;
+            driver.pointer(at.offset(20., 31.)?, PointerKind::Move)?;
+            driver.pointer(at, PointerKind::Release(PointerButton::Primary))?;
+        }
+    }
+    Ok(())
+}

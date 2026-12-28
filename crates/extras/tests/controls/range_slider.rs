@@ -1,4 +1,4 @@
-use pert_ui::testing::Driver;
+use pert_ui::testing::{Driver, HostIntegration};
 use pert_ui::*;
 use pert_ui_extras::*;
 use std::num::NonZeroU32;
@@ -824,4 +824,33 @@ fn a_refused_name_does_not_postpone_the_end_of_a_denied_drag() {
         .pointer(at(90.), PointerKind::Release(PointerButton::Primary))
         .unwrap();
     assert_eq!(value.get().unwrap(), start);
+}
+
+/// A drag does not go on with a name that cannot be read.
+#[test]
+fn a_slider_with_an_unreadable_name_releases_the_pointer() {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(240., 48., 1.).unwrap())
+        .unwrap();
+    let value = ui.signal(prices(20, 60));
+    let foreign = crate::noto_runtime().signal(String::from("Prices"));
+    let name = ui.signal(String::from("Prices"));
+    let slider = |ui: &Runtime, name: &Signal<String>| {
+        RangeSlider::new(ui, &value, name).unwrap().key("range")
+    };
+    let root = ui
+        .mount_tree(Column::new([slider(&ui, &name)]).key("root"))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    Driver::new(&mut ui)
+        .pointer(
+            Point::new(60., 12.).unwrap(),
+            PointerKind::Press(PointerButton::Primary),
+        )
+        .unwrap();
+    assert!(ui.interaction_state().pointer_captured);
+    let renamed = slider(&ui, &foreign);
+    ui.reconcile_children(&root, vec![renamed]).unwrap();
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
+    assert!(!ui.interaction_state().pointer_captured);
 }

@@ -293,6 +293,34 @@ impl Constraints {
             None
         }
     }
+    /// The largest size with the proportions of `preferred` that exceeds neither
+    /// it nor the available space, for content that keeps its aspect ratio such
+    /// as an image. An unbounded axis limits nothing. Without room along an axis
+    /// the size is empty.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Constraints, Size};
+    ///
+    /// let picture = Size::new(400.0, 100.0)?;
+    /// let narrow = Constraints::new(Some(200.0), None)?;
+    /// assert_eq!(narrow.fit(picture), Size::new(200.0, 50.0)?);
+    /// assert_eq!(Constraints::default().fit(picture), picture);
+    /// let icon = Constraints::new(Some(15.0), None)?.fit(Size::new(100.0, 100.0)?);
+    /// assert_eq!(icon, Size::new(15.0, 15.0)?);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub fn fit(self, preferred: Size) -> Size {
+        let [width, height] = [preferred.width(), preferred.height()].map(f64::from);
+        let limit = |available: Option<f32>, preferred: f64| {
+            let available = available.map(f64::from);
+            let exceeded = available.filter(|&available| preferred > available);
+            exceeded.map_or(1.0, |available| available / preferred)
+        };
+        let scale = limit(self.width, width).min(limit(self.height, height));
+        Size::new((width * scale) as f32, (height * scale) as f32).unwrap_or(Size::ZERO)
+    }
     /// Available width in logical pixels; `None` is unbounded.
     #[must_use]
     pub const fn width(self) -> Option<f32> {

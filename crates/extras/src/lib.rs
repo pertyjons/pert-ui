@@ -43,15 +43,18 @@ fn effective_mark(
     show: bool,
     state: &pert_ui::DragFaceState,
 ) -> Option<(pert_ui::parameter::NormalizedValue, pert_ui::ColorRole)> {
-    let role = if state.editable {
-        pert_ui::ColorRole::Secondary
+    let place = state.effective_position.filter(|_| show)?;
+    Some((place, mark_role(state, pert_ui::ColorRole::Secondary)))
+}
+
+/// The role of a mark on a face, which is muted while its value cannot be
+/// edited.
+fn mark_role(state: &pert_ui::DragFaceState, role: pert_ui::ColorRole) -> pert_ui::ColorRole {
+    if state.editable {
+        role
     } else {
         pert_ui::ColorRole::Muted
-    };
-    state
-        .effective_position
-        .filter(|_| show)
-        .map(|place| (place, role))
+    }
 }
 
 // Keep parameter builders and lifecycle forwarding identical for both faces.

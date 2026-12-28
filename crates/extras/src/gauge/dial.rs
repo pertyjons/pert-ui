@@ -1,5 +1,5 @@
 //! The gauge as a half circle with needles.
-use super::{Gauge, colors};
+use super::{Gauge, Hand, colors};
 use pert_ui::*;
 
 /// Degrees clockwise from the right to the lowest value, and over the scale.
@@ -65,20 +65,16 @@ impl Gauge {
             p.stroke_path(&Path::polyline([inner?, outer?])?, tick, ink)?;
         }
         let inside = (radius - thickness).max(0.);
-        for (index, reach, role) in [
-            (1, 0.6, ColorRole::Secondary),
-            (0, 0.95, ColorRole::Primary),
-        ] {
-            let Some((place, quiet)) = self.pointer(index) else {
+        for (hand, reach) in [(Hand::Secondary, 0.6), (Hand::Main, 0.95)] {
+            let Some((place, role)) = self.pointer(hand) else {
                 continue;
             };
-            let color = p.color(if quiet { ColorRole::Muted } else { role });
             let needle = Path::polyline([center, at(center, inside * reach, place)?])?;
             let style = StrokeStyle::new(Length::new(thickness * 0.3)?).with_cap(LineCap::Round);
-            p.stroke_path(&needle, style, color)?;
+            p.stroke_path(&needle, style, p.color(role))?;
         }
         let corner = center.offset(-hub, -hub)?;
         p.fill_ellipse(Rect::new(corner.x(), corner.y(), 2. * hub, 2. * hub)?, ink)?;
-        self.paint_readout(p, [center.x() - radius, center.x() + radius])
+        self.paint_readout(p, size.height(), [center.x() - radius, center.x() + radius])
     }
 }

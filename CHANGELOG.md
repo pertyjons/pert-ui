@@ -71,7 +71,16 @@ on crates.io.
 - A `FloatingWindow` placement that is changed and changed back before
   `on_frame` is called is not reported.
 - A minimized `FloatingWindow` no longer lists a resize action in its semantics.
+- A `Document`, `Plot` or `RangeSlider` that follows something it cannot read while the
+  pointer is pressed on it lets go of the pointer and its timer.
+- The wheel scrolls a `Document` in a `ZoomView` by the distance scrolled. It
+  applied the zoom twice.
+- A `Document` selection by words or lines keeps to whole ones while the view
+  scrolls at an edge, and follows the wheel during a drag.
+- The legend of a `Plot` leaves no room for a focus ring in a theme without one.
 - Added `KeyTransition::is_down`, true for a press and a repeat.
+- Added `Constraints::fit`, the size that content which keeps its aspect ratio
+  takes in the available space.
 
 ## 0.3.221 (2026-12-28): Shortened captions, hidden content and dialog fixes
 

@@ -67,14 +67,10 @@ impl DocumentLayout {
         let range = self.0.selection.edit_range();
         let (next, change) = doc.replace(range.clone(), text)?;
         if let Some(c) = &change {
-            let (i, n) = extent(doc, &c.removed);
-            self.0
-                .view
-                .get_mut()
-                .heights
-                .splice(i, n, extent(&next, &c.inserted).1);
+            let v = self.0.view.get_mut();
+            v.replaced(doc, &next, c);
             // They show the replaced text.
-            self.0.view.get_mut().rows.clear();
+            v.rows.clear();
         }
         self.0.selection = Selection::after_edit(&next, range.start + text.len());
         self.0.preferred_x = None;
@@ -124,12 +120,7 @@ impl DocumentLayout {
             check_boundaries(doc, anchor, focus)?;
         }
         self.0.preferred_x = None;
-        self.0.selection = Selection {
-            anchor,
-            focus,
-            local: None,
-            insertion: None,
-        };
+        self.0.selection = Selection::between(anchor, focus);
         self.0.view.get_mut().reveal = true;
         Ok(())
     }
@@ -145,29 +136,19 @@ impl DocumentLayout {
         extension: SelectionExtension,
     ) -> Result<bool, GeometryError> {
         let v = self.0.view.get_mut();
-        let Some(row) = v
-            .rows
-            .iter()
-            .find(|r| r.y + r.layout.size().height() > p.y())
-            .or_else(|| v.rows.last())
-        else {
+        let Some(row) = v.row_at(p.y()) else {
             return Ok(false);
         };
-        let x = if extension == SelectionExtension::Collapse && p.x() < v.gutter {
-            0.
-        } else {
+        let extend = extension == SelectionExtension::Extend;
+        let x = if extend {
             p.x() - v.origin_x()
+        } else {
+            v.pressed_x(p.x())
         };
         let hit = row.layout.at_point(Point::new(x, p.y() - row.y)?);
         let at = row.start + hit.focus_byte();
         self.0.preferred_x = None;
-        let s = &mut self.0.selection;
-        s.focus = at;
-        s.local = Some(hit);
-        s.insertion = None;
-        if extension == SelectionExtension::Collapse {
-            s.anchor = at;
-        }
+        self.0.selection.focus_on(at, Some(hit), extend);
         v.reveal = true;
         Ok(true)
     }
@@ -193,8 +174,7 @@ impl DocumentLayout {
     /// Last arranged width for text in logical pixels, excluding the
     /// scrollbar lane and the line number margin.
     pub fn text_width(&self) -> f32 {
-        let v = self.0.view.borrow();
-        (v.size.width() - v.lane - v.gutter).max(0.)
+        self.0.view.borrow().text_width().max(0.)
     }
     /// Last arranged scrollbar thumb for pointer hit testing, if needed.
     ///
@@ -239,7 +219,7 @@ impl DocumentLayout {
         let limit = if v.rows.is_empty() {
             f64::MAX
         } else {
-            (v.total - f64::from(v.size.height())).max(0.)
+            v.vertical_limit()
         };
         v.scroll = (v.scroll + delta).clamp(0., limit);
         Ok(())

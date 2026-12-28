@@ -58,17 +58,9 @@ pub(super) fn reduced_runs(
     if x.is_log() && series.runs().first().is_some_and(|r| r[0].0 <= 0.) {
         return Err(GeometryError::NonPositiveScale);
     }
-    let low = x.value(-reach)?;
-    let high = x.value(x.extent() + reach)?;
-    let runs = series.runs();
-    // PlotSeries guarantees nonempty, ordered runs, even across a gap.
-    let first = runs.partition_point(|r| r[r.len() - 1].0 < low);
+    let (low, high) = x.reached(reach)?;
     let mut output = Vec::new();
-    for (offset, run) in runs[first..]
-        .iter()
-        .take_while(|r| r[0].0 <= high)
-        .enumerate()
-    {
+    for (number, run) in series.runs_in(low, high) {
         if let [point] = run.as_slice() {
             if !(x.pixel(point.0)? * scale).is_finite() {
                 return Err(GeometryError::NonFinite);
@@ -77,7 +69,7 @@ pub(super) fn reduced_runs(
             continue;
         }
         let upper = if let Kind::Band(edges) = &series.kind {
-            Some(&edges[first + offset])
+            Some(&edges[number])
         } else {
             None
         };

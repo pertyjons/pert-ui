@@ -135,6 +135,10 @@ pub struct PlotMapping {
 }
 
 impl PlotMapping {
+    /// The values `reach` pixels outside each end.
+    pub(super) fn reached(self, reach: f64) -> Result<(f64, f64), GeometryError> {
+        Ok((self.value(-reach)?, self.value(self.extent + reach)?))
+    }
     pub(super) fn is_log(self) -> bool {
         self.window.scale == PlotScale::Log
     }
