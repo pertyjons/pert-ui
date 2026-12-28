@@ -8,6 +8,8 @@ on crates.io.
 
 ## Unreleased
 
+- System font discovery counts each face from a shared memory buffer only once
+  toward the family limits.
 - `FrameImage::required_bytes` checks the RGBA8 frame budget before allocation.
 
 - **Breaking** `Viewport::with_scale` and `Viewport::with_physical` now return

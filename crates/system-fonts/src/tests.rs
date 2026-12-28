@@ -229,3 +229,32 @@ fn broken(collection: &mut Collection) {
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
 }
+
+#[test]
+fn family_budget_counts_each_memory_face_once() {
+    let mut collection = Collection::new(CollectionOptions {
+        shared: false,
+        system_fonts: false,
+    });
+    let blob = fontique::Blob::new(Arc::new(pert_ui_noto::SANS));
+    for weight in [400.0, 600.0] {
+        collection.register_fonts(
+            blob.clone(),
+            Some(fontique::FontInfoOverride {
+                family_name: Some("shared"),
+                weight: Some(fontique::FontWeight::new(weight)),
+                ..Default::default()
+            }),
+        );
+    }
+    let id = register(&mut collection, pert_ui_noto::SANS, "shared", 700.0);
+    assert_eq!(collection.family(id).unwrap().fonts().len(), 3);
+    let mut loads = 0;
+    session(collection)
+        .load_complete_family(id, |_, _| {
+            loads += 1;
+            Ok(None)
+        })
+        .unwrap();
+    assert_eq!(loads, 2);
+}
