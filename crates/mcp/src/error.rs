@@ -6,7 +6,7 @@ use pert_ui::{
 };
 use serde_json::{Value, json};
 
-/// Why a step of `ui_input` was not sent.
+/// Why a step of `ui_input` was not sent, or `ui_hit_test` found no place.
 ///
 /// [`Self::code`] is stable and meant for programs. The numbers are those that
 /// `ui_inspect` reports.
@@ -177,6 +177,9 @@ pub enum ToolError {
     /// The runtime refused an operation.
     #[error(transparent)]
     Runtime(#[from] RuntimeError),
+    /// The component that `ui_hit_test` was told to aim at cannot be aimed at.
+    #[error("{0}")]
+    Unreachable(InputRefusal),
     /// Another call is sending input. One does at a time, over all sessions.
     #[error("another call is sending input; wait for it to finish")]
     InputInUse,
@@ -230,7 +233,7 @@ impl ToolError {
             Self::ImageTooLarge { .. } => "image_too_large",
             Self::Runtime(_) => "runtime",
             Self::InputInUse => "input_in_use",
-            Self::InputRefused { refusal, .. } => refusal.code(),
+            Self::Unreachable(refusal) | Self::InputRefused { refusal, .. } => refusal.code(),
             Self::InputFailed { .. } => "input_failed",
             Self::OutcomeUnknown { .. } => "outcome_unknown",
             Self::Thread(_) => "thread",

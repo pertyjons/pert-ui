@@ -7,6 +7,7 @@ use std::{
     pin::Pin,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     task::{Context, Poll, Waker},
+    time::Duration,
 };
 
 type Outcome = Result<ToolOutput, ToolError>;
@@ -38,6 +39,14 @@ impl Slot {
         self.lock().settled
     }
 
+    /// Sleeps for `time`, or until nobody waits for an outcome any more.
+    /// Returns whether somebody still does.
+    pub(crate) fn pause(&self, time: Duration) -> bool {
+        let waiting = |state: &mut State| !state.settled;
+        let paused = self.ready.wait_timeout_while(self.lock(), time, waiting);
+        !paused.unwrap_or_else(PoisonError::into_inner).0.settled
+    }
+
     /// Settles a call that still waits, and wakes whoever waits for it.
     pub(crate) fn settle(&self, outcome: Outcome) {
         let mut state = self.lock();
@@ -60,7 +69,8 @@ impl Slot {
 /// It is a [`Future`] that works with any executor and blocks no thread of it.
 /// Without an executor, [`Self::wait`] blocks and [`Self::try_result`] asks
 /// whether the answer is there. Every call settles, at the latest when
-/// [`ToolOptions::call_timeout`](crate::ToolOptions::call_timeout) has passed.
+/// [`ToolOptions::call_timeout`](crate::ToolOptions::call_timeout) has passed
+/// or, for `ui_wait`, that long after the time it was told to wait.
 /// The result is handed out once; after that the call reports
 /// [`ToolError::Cancelled`].
 ///

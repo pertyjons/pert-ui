@@ -109,7 +109,7 @@ fn required<T>(value: Option<T>, name: &str) -> Result<T, ToolError> {
     value.ok_or_else(|| invalid(format!("`{name}` is missing")))
 }
 
-fn read_aim(step: &mut Arguments) -> Result<Aim, ToolError> {
+pub(super) fn read_aim(step: &mut Arguments) -> Result<Aim, ToolError> {
     let id = required(step.number("id")?, "id")?;
     let at = step.numbers("at", PAIR)?;
     let index = step.number("item")?;
@@ -317,7 +317,7 @@ fn send(
 }
 
 /// The least that tells which component is meant.
-fn brief(record: &ComponentInspection) -> Value {
+pub(super) fn brief(record: &ComponentInspection) -> Value {
     let mut fields = Map::new();
     fields.insert("id".into(), record.id.into());
     let semantics = record.details.semantics.as_ref();

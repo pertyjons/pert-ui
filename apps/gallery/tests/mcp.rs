@@ -147,10 +147,12 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
         "ui_inspect",
         "ui_capture",
         "ui_check",
+        "ui_hit_test",
+        "ui_wait",
         "ui_input",
     ];
     assert_eq!(names, expected);
-    assert_eq!(tools[4]["annotations"]["readOnlyHint"], false);
+    assert_eq!(tools[6]["annotations"]["readOnlyHint"], false);
 
     let info = client.call("ui_info", json!({}))?["structuredContent"].take();
     assert_eq!(info["host"], "headless");
@@ -188,7 +190,7 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
     let gone = client.request("tools/call", gone)?["result"].take();
     assert_eq!(gone["isError"], true);
     assert_eq!(gone["structuredContent"]["error"]["code"], "capture_failed");
-    let unknown = json!({ "name": "ui_wait", "arguments": {} });
+    let unknown = json!({ "name": "ui_nothing", "arguments": {} });
     assert!(client.request("tools/call", unknown)?["error"].is_object());
 
     assert!(client.leave()?.success());

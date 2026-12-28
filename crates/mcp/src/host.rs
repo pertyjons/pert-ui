@@ -2,7 +2,7 @@
 
 use crate::{
     ToolError, ToolSession,
-    input::{Command, Operator},
+    input::{Command, Operator, Probe},
     session::SessionShared,
 };
 use pert_ui::{
@@ -159,6 +159,8 @@ pub(crate) struct HostShared {
     pub(crate) active: AtomicUsize,
     /// Takes the steps of `ui_input` to the UI thread.
     pub(crate) input: UiSender<Command>,
+    /// Takes the questions of `ui_hit_test` to the UI thread.
+    pub(crate) probe: UiSender<Probe>,
     /// Whether a call is sending input.
     pub(crate) input_in_use: AtomicBool,
     grants: ToolGrants,
@@ -231,6 +233,7 @@ pub struct ToolHost {
     service: InspectionService,
     _close: Mailbox<CloseRequest>,
     _input: Mailbox<Command>,
+    _probe: Mailbox<Probe>,
 }
 
 impl ToolHost {
@@ -266,6 +269,9 @@ impl ToolHost {
         let input = ui.mailbox(Capacity::new(Self::MAX_CALLS)?, move |ui, command| {
             operator.run(ui, command)
         })?;
+        let probe = ui.mailbox(Capacity::new(Self::MAX_CALLS)?, |ui, probe: Probe| {
+            probe.answer(ui)
+        })?;
         let shared = Arc::new(HostShared {
             inspection: service.client(),
             name: options.name,
@@ -274,6 +280,7 @@ impl ToolHost {
             primary_window: ui.primary_window().id(),
             active: AtomicUsize::new(0),
             input: input.sender(),
+            probe: probe.sender(),
             input_in_use: AtomicBool::new(false),
             grants: options.grants,
             close: close.sender(),
@@ -287,6 +294,7 @@ impl ToolHost {
             service,
             _close: close,
             _input: input,
+            _probe: probe,
         })
     }
 

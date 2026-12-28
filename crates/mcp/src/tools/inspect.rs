@@ -29,43 +29,88 @@ const ROLES: &str = "a role such as Button, Checkbox, ComboBox, Dialog, Label, L
      Menu, NumberInput, Slider, Switch, TabList, Table, TextInput or Tree";
 
 pub(super) fn schema() -> Value {
-    let id =
-        |description: &str| json!({ "type": "integer", "minimum": 0, "description": description });
-    let text = |description: &str| json!({ "type": "string", "description": description });
+    let mut properties = filters();
     let flag = |description: &str| json!({ "type": "boolean", "description": description });
-    json!({
-        "type": "object",
-        "properties": {
-            "id": id("One component, by its id."),
-            "path": {
-                "type": "array",
-                "items": { "type": "string" },
-                "minItems": 1,
-                "description": "The component at this key path, from the root."
-            },
-            "key": text("Components with this key, wherever they are."),
-            "role": text(&format!("Components with {ROLES}.")),
-            "name": text("Components with exactly this name."),
-            "name_contains": text("Components whose name contains this text, in any case."),
-            "focused": flag("Only the component with keyboard focus in each window."),
-            "window": id("Only components in this window."),
-            "within": id("Only components inside the one with this id."),
-            "children": flag("With `within`: only its immediate children."),
-            "hidden": flag("Also list hidden components, and dialogs and tooltips that are not open."),
-            "structure": flag("Also list containers and parts without a role."),
-            "geometry": flag("Report bounds and visible bounds in logical window pixels."),
-            "items": flag("Report the rows of lists, menus and tab bars."),
-            "properties": flag("Report the component's own diagnostic properties."),
-            "limit": {
+    for (name, property) in [
+        (
+            "geometry",
+            flag("Report bounds and visible bounds in logical window pixels."),
+        ),
+        (
+            "items",
+            flag("Report the rows of lists, menus and tab bars."),
+        ),
+        (
+            "properties",
+            flag("Report the component's own diagnostic properties."),
+        ),
+        (
+            "limit",
+            json!({
                 "type": "integer",
                 "minimum": 1,
                 "maximum": LARGEST_PAGE,
                 "description": format!("The most components in one answer, {PAGE} when missing.")
-            },
-            "cursor": text("`next_cursor` of an earlier answer. Only `limit` goes with it.")
-        },
-        "additionalProperties": false
-    })
+            }),
+        ),
+        (
+            "cursor",
+            json!({
+                "type": "string",
+                "description": "`next_cursor` of an earlier answer. Only `limit` goes with it."
+            }),
+        ),
+    ] {
+        properties.insert(name.into(), property);
+    }
+    json!({ "type": "object", "properties": properties, "additionalProperties": false })
+}
+
+/// The arguments that [`Filter::read`] reads.
+pub(super) fn filters() -> Map<String, Value> {
+    let id =
+        |description: &str| json!({ "type": "integer", "minimum": 0, "description": description });
+    let text = |description: &str| json!({ "type": "string", "description": description });
+    let flag = |description: &str| json!({ "type": "boolean", "description": description });
+    let filters = [
+        ("id", id("One component, by its id.")),
+        (
+            "path",
+            json!({
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 1,
+                "description": "The component at this key path, from the root."
+            }),
+        ),
+        ("key", text("Components with this key, wherever they are.")),
+        ("role", text(&format!("Components with {ROLES}."))),
+        ("name", text("Components with exactly this name.")),
+        (
+            "name_contains",
+            text("Components whose name contains this text, in any case."),
+        ),
+        (
+            "focused",
+            flag("Only the component with keyboard focus in each window."),
+        ),
+        ("window", id("Only components in this window.")),
+        ("within", id("Only components inside the one with this id.")),
+        (
+            "children",
+            flag("With `within`: only its immediate children."),
+        ),
+        (
+            "hidden",
+            flag("Also list hidden components, and dialogs and tooltips that are not open."),
+        ),
+        (
+            "structure",
+            flag("Also list containers and parts without a role."),
+        ),
+    ];
+    let filters = filters.into_iter();
+    filters.map(|(name, value)| (name.into(), value)).collect()
 }
 
 /// The answer to one inspection, kept while pages of it remain.
@@ -128,7 +173,7 @@ fn placement(record: &ComponentInspection) -> &'static str {
 
 /// Which components to find.
 #[derive(Default)]
-struct Filter {
+pub(super) struct Filter {
     id: Option<u64>,
     path: Option<Vec<String>>,
     key: Option<String>,
@@ -144,7 +189,7 @@ struct Filter {
 }
 
 impl Filter {
-    fn read(arguments: &mut Arguments) -> Result<Self, ToolError> {
+    pub(super) fn read(arguments: &mut Arguments) -> Result<Self, ToolError> {
         let filter = Self {
             id: arguments.number("id")?,
             path: arguments.path("path")?,
@@ -165,7 +210,15 @@ impl Filter {
             let message = "`children` needs `within`".to_owned();
             return Err(ToolError::InvalidArguments(message));
         }
+        let id = ("id", filter.id.is_some());
+        exclusive(&[id, ("path", filter.path.is_some())])?;
+        exclusive(&[id, ("within", filter.within.is_some())])?;
         Ok(filter)
+    }
+
+    /// Whether anything says which components are meant.
+    pub(super) fn selects(&self) -> bool {
+        self.query().is_some() || self.name.is_some() || self.name_contains.is_some()
     }
 
     /// The narrowest question that covers the filter, which [`Self::matches`]
@@ -195,7 +248,7 @@ impl Filter {
         Some(query)
     }
 
-    fn matches(&self, record: &ComponentInspection) -> bool {
+    pub(super) fn matches(&self, record: &ComponentInspection) -> bool {
         fn is<T: PartialEq>(wanted: &Option<T>, actual: Option<&T>) -> bool {
             wanted.is_none() || wanted.as_ref() == actual
         }
@@ -312,7 +365,7 @@ pub(super) fn summary(record: &ComponentInspection) -> Value {
 
 /// The components that `filter` may match, when they were read, and whatever
 /// went wrong in that flush.
-fn read(
+pub(super) fn read(
     session: &SessionShared,
     filter: &Filter,
     detail: Detail,
@@ -372,11 +425,6 @@ pub(super) fn run(
         properties: arguments.flag("properties")?,
     };
     arguments.finish()?;
-    exclusive(&[("id", filter.id.is_some()), ("path", filter.path.is_some())])?;
-    exclusive(&[
-        ("id", filter.id.is_some()),
-        ("within", filter.within.is_some()),
-    ])?;
 
     let detail = if sections.properties {
         Detail::Full

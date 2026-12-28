@@ -37,8 +37,21 @@ impl Arguments {
 
     /// A flag, `false` when missing.
     pub(super) fn flag(&mut self, name: &str) -> Result<bool, ToolError> {
-        let flag = self.take(name, "true or false", Value::as_bool)?;
-        Ok(flag.unwrap_or(false))
+        Ok(self.choice(name)?.unwrap_or(false))
+    }
+
+    pub(super) fn choice(&mut self, name: &str) -> Result<Option<bool>, ToolError> {
+        self.take(name, "true or false", Value::as_bool)
+    }
+
+    /// Any value that `read` understands.
+    pub(super) fn any<T>(
+        &mut self,
+        name: &str,
+        expected: &str,
+        read: impl FnOnce(&Value) -> Option<T>,
+    ) -> Result<Option<T>, ToolError> {
+        self.take(name, expected, read)
     }
 
     pub(super) fn number(&mut self, name: &str) -> Result<Option<u64>, ToolError> {

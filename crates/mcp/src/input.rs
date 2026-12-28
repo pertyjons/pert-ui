@@ -7,6 +7,7 @@
 
 mod hand;
 mod keys;
+mod probe;
 
 use crate::{InputRefusal, call::Slot};
 use hand::Hand;
@@ -19,6 +20,7 @@ use pert_ui::{
         ComponentInspection, Detail, InspectionQuery, Selector, SemanticAction, SemanticItem,
     },
 };
+pub(crate) use probe::{Found, Probe, Reached, Subject};
 use std::{
     sync::{
         Arc,
@@ -214,20 +216,10 @@ impl Operator {
         if command.call.is_settled() || !command.progress.start() {
             return Ok(());
         }
-        let selected = ui.current_window();
-        let outcome = self.perform(ui, &command.action);
-        let restored = if ui.current_window() != selected && ui.contains_window(&selected) {
-            ui.select_window(&selected)
-        } else {
-            Ok(())
-        };
-        let failure = match &outcome {
-            Err(Stop::Failed { error, .. }) => Err(error.clone()),
-            _ => Ok(()),
-        };
+        let (outcome, failure) = visit(ui, |ui| self.perform(ui, &command.action));
         // Without a receiver, the caller has given up.
         let _ = command.reply.send(outcome);
-        failure.and(restored)
+        failure
     }
 
     fn perform(&mut self, ui: &mut Runtime, action: &Action) -> Result<Done, Stop> {
@@ -442,6 +434,26 @@ fn operable(record: &ComponentInspection) -> bool {
         let mut actions = semantics.actions.iter();
         actions.any(|action| *action != SemanticAction::Scroll)
     })
+}
+
+/// Runs `act`, which may select another window, and selects the present one
+/// again if it is still there. The second result is what the host should hear.
+fn visit<T>(
+    ui: &mut Runtime,
+    act: impl FnOnce(&mut Runtime) -> Result<T, Stop>,
+) -> (Result<T, Stop>, Result<(), RuntimeError>) {
+    let selected = ui.current_window();
+    let outcome = act(ui);
+    let restored = if ui.current_window() != selected && ui.contains_window(&selected) {
+        ui.select_window(&selected)
+    } else {
+        Ok(())
+    };
+    let failure = match &outcome {
+        Err(Stop::Failed { error, .. }) => Err(error.clone()),
+        _ => Ok(()),
+    };
+    (outcome, failure.and(restored))
 }
 
 fn select(ui: &mut Runtime, window: u64) -> Result<(), Stop> {

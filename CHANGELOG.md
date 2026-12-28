@@ -15,6 +15,9 @@ on crates.io.
   one, still comes first.
 - Added `Semantics::default_name`: a component's own name for itself, used when
   neither the application nor a label names it.
+- `pert-ui-mcp` has `ui_wait`, which waits for components to appear, change
+  value, disappear or come to rest, and `ui_hit_test`, which tells what a press
+  would reach. `ToolError` has `Unreachable`.
 
 ## 0.3.225 (2026-12-28): Tools for AI clients
 

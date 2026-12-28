@@ -3,10 +3,12 @@
 mod arguments;
 mod capture;
 mod check;
+mod hit_test;
 mod info;
 mod input;
 mod inspect;
 mod values;
+mod wait;
 
 use crate::{
     ToolDescription, ToolError, ToolGrants, ToolOutput, call::Slot, session::SessionShared,
@@ -52,14 +54,18 @@ pub(crate) enum Tool {
     Inspect,
     Capture,
     Check,
+    HitTest,
+    Wait,
     Input,
 }
 
-const TOOLS: [Tool; 5] = [
+const TOOLS: [Tool; 7] = [
     Tool::Info,
     Tool::Inspect,
     Tool::Capture,
     Tool::Check,
+    Tool::HitTest,
+    Tool::Wait,
     Tool::Input,
 ];
 
@@ -77,13 +83,17 @@ impl Tool {
             Self::Inspect => "ui_inspect",
             Self::Capture => "ui_capture",
             Self::Check => "ui_check",
+            Self::HitTest => "ui_hit_test",
+            Self::Wait => "ui_wait",
             Self::Input => "ui_input",
         }
     }
 
     const fn grant(self) -> ToolGrants {
         match self {
-            Self::Info | Self::Inspect | Self::Check => ToolGrants::new(),
+            Self::Info | Self::Inspect | Self::Check | Self::HitTest | Self::Wait => {
+                ToolGrants::new()
+            }
             Self::Capture => ToolGrants::new().images(true),
             Self::Input => ToolGrants::new().input(true),
         }
@@ -95,6 +105,8 @@ impl Tool {
             Self::Inspect => (inspect::DESCRIPTION, inspect::schema()),
             Self::Capture => (capture::DESCRIPTION, capture::schema()),
             Self::Check => (check::DESCRIPTION, check::schema()),
+            Self::HitTest => (hit_test::DESCRIPTION, hit_test::schema()),
+            Self::Wait => (wait::DESCRIPTION, wait::schema()),
             Self::Input => (input::DESCRIPTION, input::schema()),
         };
         ToolDescription {
@@ -120,6 +132,8 @@ impl Tool {
             Self::Inspect => inspect::run(session, arguments, deadline),
             Self::Capture => capture::run(session, arguments, deadline),
             Self::Check => check::run(session, arguments, deadline),
+            Self::HitTest => hit_test::run(session, arguments, deadline, call),
+            Self::Wait => wait::run(session, arguments, call),
             Self::Input => input::run(session, arguments, deadline, call),
         }
     }
