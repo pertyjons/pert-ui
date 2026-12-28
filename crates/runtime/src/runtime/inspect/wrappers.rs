@@ -5,7 +5,7 @@ use crate::{
     ComponentInspection, SemanticRole, Semantics,
     runtime::{Runtime, node::Entry},
 };
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+use std::{collections::BTreeMap, rc::Rc};
 
 /// What a naming parent, such as a `Field`, says about its control.
 struct Naming {
@@ -60,9 +60,9 @@ impl Report {
 /// most once, and only when a described component needs it.
 pub(super) struct Wrappers<'a> {
     ui: &'a Runtime,
-    reports: RefCell<BTreeMap<u64, Report>>,
+    reports: BTreeMap<u64, Report>,
     /// Which components asked about so far are promoted surfaces.
-    surfaces: RefCell<BTreeMap<u64, bool>>,
+    surfaces: BTreeMap<u64, bool>,
 }
 impl<'a> Wrappers<'a> {
     pub(super) fn new(ui: &'a Runtime, described: &[ComponentInspection]) -> Self {
@@ -75,13 +75,13 @@ impl<'a> Wrappers<'a> {
             .collect();
         Self {
             ui,
-            reports: RefCell::new(reports),
-            surfaces: RefCell::default(),
+            reports,
+            surfaces: BTreeMap::new(),
         }
     }
-    fn report(&self, entry: &Entry) -> Report {
+    fn report(&mut self, entry: &Entry) -> Report {
         let serial = entry.node.serial;
-        if let Some(report) = self.reports.borrow().get(&serial) {
+        if let Some(report) = self.reports.get(&serial) {
             return report.clone();
         }
         let mut semantics = entry.component.inspect().semantics;
@@ -89,20 +89,16 @@ impl<'a> Wrappers<'a> {
             self.ui.finish_semantics(entry, semantics);
         }
         let report = Report::new(semantics.as_ref());
-        self.reports.borrow_mut().insert(serial, report.clone());
+        self.reports.insert(serial, report.clone());
         report
     }
-    fn is_surface(&self, serial: u64) -> bool {
-        let known = self.surfaces.borrow().get(&serial).copied();
-        known.unwrap_or_else(|| {
-            let surface = self.ui.surface_kind(serial).is_some();
-            self.surfaces.borrow_mut().insert(serial, surface);
-            surface
-        })
+    fn is_surface(&mut self, serial: u64) -> bool {
+        let kind = || self.ui.surface_kind(serial).is_some();
+        *self.surfaces.entry(serial).or_insert_with(kind)
     }
 
     /// Completes what `component` says of itself with what those around it say.
-    pub(super) fn explain(&self, component: &mut ComponentInspection) {
+    pub(super) fn explain(&mut self, component: &mut ComponentInspection) {
         let Some(semantics) = component.details.semantics.as_mut() else {
             return;
         };
@@ -138,7 +134,7 @@ impl<'a> Wrappers<'a> {
     /// association passes through a component that reports no semantics to the
     /// internal structure it built, so a field names the part of a composite,
     /// such as a `Select`'s anchor, that represents it.
-    fn naming_above(&self, serial: u64) -> Option<(u64, Rc<Naming>)> {
+    fn naming_above(&mut self, serial: u64) -> Option<(u64, Rc<Naming>)> {
         let mut path = self.ui.owned_by(serial);
         let mut child = path.next()?;
         for parent in path {
@@ -160,7 +156,7 @@ impl<'a> Wrappers<'a> {
     /// that a tooltip's popup, a menu or a dialog inherits no enclosing help, at
     /// the root of a native window, such as a detached view, and at a layout
     /// container, such as a `Column`.
-    fn tooltip_above(&self, serial: u64) -> Option<u64> {
+    fn tooltip_above(&mut self, serial: u64) -> Option<u64> {
         let mut path = self.ui.presented_in(serial);
         let mut child = path.next()?;
         for parent in path {

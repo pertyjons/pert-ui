@@ -119,7 +119,7 @@ impl Runtime {
             .map(|entry| self.describe_component(entry, detail))
             .collect();
         if detail >= crate::Detail::Semantics {
-            let wrappers = Wrappers::new(self, &components);
+            let mut wrappers = Wrappers::new(self, &components);
             for component in &mut components {
                 wrappers.explain(component);
             }

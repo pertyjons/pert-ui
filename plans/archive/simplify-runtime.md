@@ -61,7 +61,8 @@ Rules for each step:
 - Accepted differences: a parameter that is released while its sink fails shows the
   failure in both of its views, a sink that panicked stays registered, a serialized
   float is no newtype to formats that mark them, and `ReceiptStatus::binding` and
-  `same` need no `Clone + PartialEq`.
+  `same` need no `Clone + PartialEq`. A receipt status equal to the current one is not
+  recorded, so `get` and the binding always agree.
 
 **2. Look and layout.**
 

@@ -14,14 +14,13 @@ files are split. No public item is removed or renamed.
 - `ReceiptStatus` implements `PartialEq` and `Eq`, by the receipt it observes.
   `ReceiptStatus::binding` and `ReceiptStatus::same` no longer require the
   status to be `Clone + PartialEq`.
-- A mailbox handler may shut the runtime down, and formatting a receipt while it
-  finishes no longer gets in its way.
+- `ReceiptStatus::set` with a status equal to the current one changes neither
+  `get` nor the binding; `get` gave the new one.
 - The provider of `InspectionService::set_application` may install another one
   while it runs.
-- A component that stops taking focus in an update loses it in the same flush.
-- A surface whose clip overflows is refused with `GeometryError::NonFinite`.
 - Children described for a component that manages its own are refused before
-  anything is mounted.
+  anything is mounted, and a hidden component is not asked for
+  `Component::child_visible`.
 - A parameter that is released while its sink fails shows the failure in both of
   its views, and a sink that panicked stays registered.
 - Focus that a view had asked for no longer keeps the opener of a surface from
@@ -33,7 +32,8 @@ files are split. No public item is removed or renamed.
 - An invalid text scale, width or gap is reported before other errors, and a
   paragraph on an exact half pixel rounds as other text does.
 - With the `serde` feature, a float is no longer a newtype to formats that mark
-  them, such as RON. JSON is unchanged.
+  them, such as RON; JSON has the same form. Of several invalid values in a
+  workspace document, another one may be reported.
 - A `Driver` drag no longer fails when the window that the test had selected
   beside it was closed during a step.
 

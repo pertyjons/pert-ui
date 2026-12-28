@@ -148,8 +148,8 @@ pub enum Depth {
 ///
 /// Describing runs `Component::inspect` only at [`Detail::Semantics`] and above,
 /// for the returned components and the ones around them that can name or explain
-/// them, so it costs in proportion to what a query returns rather than to the
-/// interface. A [`Selector::Semantic`] asks every candidate besides, whatever the
+/// them, so it costs in proportion to what a query returns and how deep that lies
+/// rather than to the interface. A [`Selector::Semantic`] asks every candidate besides, whatever the
 /// detail; see [`Runtime::query`](crate::Runtime::query).
 ///
 /// With the `serde` feature it implements `Serialize` and `Deserialize`.

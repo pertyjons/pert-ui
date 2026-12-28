@@ -67,7 +67,8 @@ impl<S: Clone + PartialEq> ReceiptStatus<S> {
     pub fn get(&self) -> S {
         self.with(S::clone)
     }
-    /// Records a new status and notifies the binding's readers.
+    /// Records a new status and notifies the binding's readers. A status equal
+    /// to the current one changes nothing.
     pub fn set(&self, status: S) {
         self.0.publish_trusted(status);
     }

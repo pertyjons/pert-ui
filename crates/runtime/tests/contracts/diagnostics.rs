@@ -305,7 +305,7 @@ fn unfinished_cleanup_logs_one_cancel_and_reclaims_receipts() -> TestResult {
 
 #[test]
 fn a_disabled_control_does_not_ask_for_its_actions() {
-    let actions = std::iter::repeat(SemanticAction::Activate);
+    let actions = std::iter::from_fn(|| panic!("a disabled control offers no actions"));
     let semantics = Semantics::new(SemanticRole::Button)
         .disabled(true)
         .enabled_actions(actions);
