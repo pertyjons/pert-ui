@@ -17,7 +17,7 @@ impl Color {
     /// Default neutral control/panel surface.
     pub const SURFACE: Self = Self([0.045, 0.055, 0.075, 1.0]);
     /// Default hovered control surface.
-    pub const SURFACE_HOVER: Self = Self([0.075, 0.095, 0.13, 1.0]);
+    pub const SURFACE_HOVER: Self = Self([0.062, 0.079, 0.108, 1.0]);
     /// Filled action-control surface, distinct from group panels and tab navigation.
     pub const BUTTON: Self = Self([0.09, 0.125, 0.175, 1.0]);
     /// Hovered action-control surface.
