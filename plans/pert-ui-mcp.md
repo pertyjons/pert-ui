@@ -2,8 +2,8 @@
 
 Status: Active
 
-Step 0 is done on 2026-12-28, see [its results](#results-of-step-0). Step 1A is
-next.
+Steps [0](#results-of-step-0) and [1A](#results-of-step-1a) are done on
+2026-12-28. Step 1B is next.
 
 An AI client should be able to start a test application, find a control by
 name, drag it, read the resulting value and inspect the rendered pixels.
@@ -101,9 +101,9 @@ written with the facade only. No runtime change is needed for 1A or 1B.
 Not checked: that a request wakes an idle native window, popups and detached
 windows, and other platforms.
 
-Proposed names for the public tool layer, to confirm when 1A uses them:
+Names of the public tool layer:
 
-- `ToolHost`: the UI-thread end, attached to a runtime and an application root.
+- `ToolHost`: the UI-thread end, attached to a runtime.
 - `ToolClient`: the `Send` handle that opens sessions.
 - `ToolGrants`: what a session may do. Reading is the only default.
 - `ToolSession`: lists its `ToolDescription`s, starts calls and ends when dropped.
@@ -119,7 +119,9 @@ third-party type in the public signatures.
 Start on Linux with a single local stdio client. The application chooses when
 to claim stdio, which capabilities to grant and when to attach to a mounted
 runtime. Reserve stdout for protocol messages and send diagnostics to stderr.
-Define a bounded startup timeout and a clear response before attachment.
+A server starts only after attachment, so no client meets an application that
+is not attached; messages that arrive earlier wait in the pipe. A bounded call
+timeout covers an interface that is not drawn yet.
 Handle initialization failure, EOF, client termination and application exit
 without blocking the UI thread on a worker or a pipe.
 
@@ -144,7 +146,7 @@ is present. Never wait for a capture on the thread that must render it.
 
 | Proposed tool | First contract |
 |---|---|
-| `ui_info` | Report host mode, clock mode, protocol version, supported operations and granted capabilities. |
+| `ui_info` | Report host mode, windows, tools, granted capabilities and versions. The protocol version is part of MCP's own `initialize`. Clock mode follows with virtual time in step 3. |
 | `ui_inspect` | Filter by window, scope, key, role, name or focus. Return compact semantics by default, optional geometry, items and details, explicit truncation and stable paging within a bounded snapshot. |
 | `ui_capture` | Return a PNG for a window, region or component with actual region, scale, clipping, window, runtime time and overlay status. Cap pixels and encoded bytes. |
 | `ui_check` | Report validation errors and optional advisories with `ValidationReport::enabled` and `pending`. Distinguish unavailable checks from a clean result. |
@@ -169,6 +171,36 @@ Run an early native smoke test before fixing the attachment API. Run the same
 tool calls through a small test transport that uses only the public tool layer,
 built without the stdio feature. Cover an overlapping session and a disconnect
 during a call.
+
+### Results of step 1A
+
+`crates/mcp` has the tool layer, `run_headless` and, behind `stdio`,
+`serve_stdio`. The gallery's `mcp` feature adds `pert-ui-gallery --mcp` and the
+binary `pert-ui-gallery-mcp`, which needs no `native` feature.
+[`tests/tool_layer.rs`](../crates/mcp/tests/tool_layer.rs) calls the tools from
+a transport of its own, also without the `stdio` feature, and
+[the gallery's test](../apps/gallery/tests/mcp.rs) starts the gallery as a
+client would. Both pass in debug and release on Linux.
+
+- **Calls.** Each call has a thread that waits for the interface, at most eight at
+  once. That replaces the single waiting thread that step 0 expected. `Pending`
+  needs no change.
+- **Closed surfaces.** The owner of a closed dialog, popover or tooltip stays
+  mounted and visible where its anchor is. `ui_inspect` calls it `closed` and
+  lists it only when asked for hidden components.
+- **Closing.** When the client leaves, the application is asked to close its main
+  window and may refuse. `ToolClient::request_close` does the same for other
+  transports.
+- **Size.** A page of `ui_inspect` ends at about 60 kB of JSON, an image at 10
+  million pixels or 8 MiB.
+- **Native.** On Linux with Wayland, with GPU and CPU presentation, a request
+  woke an idle window and was answered in about 1 ms, a capture of the window
+  took around 0.1 s, and the idle application used no measurable processor time
+  over three seconds. Closing standard input ended it.
+
+Not done here: other platforms, a hidden or minimized window, and closing the
+window by hand while a client is connected. Step 1B needs an application root
+for its targets, which `ToolHost::attach` does not take yet.
 
 ## 1B. Input with cancellation and observable results
 

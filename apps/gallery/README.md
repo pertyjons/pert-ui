@@ -545,6 +545,10 @@ the other native checks; do not interact with the window while it runs.
 cargo run --locked -p pert-ui-gallery -- --interaction-check
 ```
 
+With the `mcp` feature, `--mcp` serves the native gallery to the MCP client that
+started it, and the binary `pert-ui-gallery-mcp` does so without a window. See
+[pert-ui-mcp](../../crates/mcp/README.md).
+
 `--cpu` opens the native gallery with software rendering: every frame is drawn
 by the CPU renderer and presented without a GPU device, and the window title
 says so. Everything else behaves as in the GPU gallery, more slowly.

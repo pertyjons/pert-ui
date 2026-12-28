@@ -13,6 +13,8 @@ mod gallery;
 mod history;
 mod language;
 mod live;
+#[cfg(feature = "mcp")]
+mod mcp;
 #[cfg(feature = "native")]
 mod multi_window;
 mod pages;
@@ -202,6 +204,13 @@ impl MountedGallery {
     pub fn tick_live(&self, delta: Duration) {
         self.producer.tick(delta);
     }
+}
+
+/// Runs the gallery without a window for the MCP client that started this
+/// process (`pert-ui-gallery-mcp`).
+#[cfg(feature = "mcp")]
+pub fn run_mcp() -> std::process::ExitCode {
+    mcp::run_cli()
 }
 
 /// Runs the native gallery CLI (`pert-ui-gallery`).

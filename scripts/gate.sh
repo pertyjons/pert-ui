@@ -216,6 +216,21 @@ run_feature_matrix() {
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --no-default-features --features desktop-cpu --no-deps
     section_end
 
+    section_start "pert-ui-mcp (stdio, no-default) and the gallery with mcp"
+    cargo clippy --locked -p pert-ui-mcp --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-mcp
+    cargo clippy --locked -p pert-ui-mcp --no-default-features --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-mcp --no-default-features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-mcp --no-default-features --no-deps
+    if cargo tree --locked -p pert-ui-mcp --no-default-features -e normal | grep -qE '(rmcp|tokio) v'; then
+        echo "ERROR: pert-ui-mcp --no-default-features pulled in the MCP SDK or Tokio" >&2
+        exit 1
+    fi
+    cargo clippy --locked -p pert-ui-gallery --features mcp --all-targets -- -D warnings
+    cargo clippy --locked -p pert-ui-gallery --no-default-features --features mcp --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-gallery --no-default-features --features mcp --test mcp
+    section_end
+
     section_start "pert-ui-wgpu (wgpu31, wgpu30, wgpu30+wgpu31, default + wgpu30)"
     cargo clippy --locked -p pert-ui-wgpu --no-default-features --features wgpu31 --all-targets -- -D warnings
     cargo test --locked -p pert-ui-wgpu --no-default-features --features wgpu31 --lib

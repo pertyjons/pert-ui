@@ -23,6 +23,9 @@ Without a mode, opens the native component gallery. Modes:
                                    gallery (default: system; headless checks
                                    and screenshots always use fixed Noto)
   --page KEY                       open the native gallery on a page, e.g. gradients
+  --mcp                            serve the native gallery to the MCP client
+                                   that started it; also combines with --cpu,
+                                   --fonts and --page (needs the mcp feature)
   --headless                       check the parameter, key and inspection
                                    contracts without a window
   --multi-window                   open the three-window fixture
@@ -58,6 +61,12 @@ enum Mode {
     Gallery(FontChoice),
     SoftwareGallery(FontChoice),
     Page(String, bool, FontChoice),
+    #[cfg(feature = "mcp")]
+    Mcp {
+        page: Option<String>,
+        software: bool,
+        fonts: FontChoice,
+    },
     Headless,
     MultiWindow,
     LiveBenchmark,
@@ -82,6 +91,7 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
     let mut arguments = arguments.into_iter();
     let mut chosen: Option<Mode> = None;
     let mut software = false;
+    let mut mcp = false;
     let mut fonts: Option<FontChoice> = None;
     while let Some(argument) = arguments.next() {
         let Some(flag) = argument.to_str() else {
@@ -119,6 +129,13 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
             "--live-smoke" => Mode::LiveSmoke,
             "--zoom-benchmark" => Mode::ZoomBenchmark,
             "--interaction-check" => Mode::InteractionCheck,
+            "--mcp" => {
+                if mcp {
+                    return Err("--mcp given twice".into());
+                }
+                mcp = true;
+                continue;
+            }
             "--cpu" => {
                 if software {
                     return Err("--cpu given twice".into());
@@ -213,7 +230,27 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
     {
         return Err("--fonts applies only to the native gallery and --page".into());
     }
-    Ok(selected)
+    if mcp { served(selected) } else { Ok(selected) }
+}
+
+/// The native gallery in `mode`, served to an MCP client.
+#[cfg(feature = "mcp")]
+fn served(mode: Mode) -> Result<Mode, String> {
+    let (page, software, fonts) = match mode {
+        Mode::Gallery(fonts) => (None, false, fonts),
+        Mode::SoftwareGallery(fonts) => (None, true, fonts),
+        Mode::Page(page, software, fonts) => (Some(page), software, fonts),
+        _ => return Err("--mcp applies only to the native gallery and --page".into()),
+    };
+    Ok(Mode::Mcp {
+        page,
+        software,
+        fonts,
+    })
+}
+#[cfg(not(feature = "mcp"))]
+fn served(_: Mode) -> Result<Mode, String> {
+    Err("--mcp needs a gallery built with the mcp feature".into())
 }
 
 struct Readout {
@@ -371,10 +408,12 @@ fn live_smoke() -> Result<(), Box<dyn Error>> {
     joined(result.map_err(Into::into), &producer)
 }
 
+/// Opens the gallery in a window. `attached` runs once it is mounted.
 fn native_gallery(
     software: bool,
     page: Option<String>,
     fonts: FontChoice,
+    attached: impl FnOnce(&mut pert_ui::Runtime) -> Result<(), pert_ui::ApplicationError> + 'static,
 ) -> Result<(), Box<dyn Error>> {
     let gallery = gallery::Gallery::new()?;
     let producer = gallery.producer();
@@ -404,6 +443,7 @@ fn native_gallery(
                 );
             }
         }
+        attached(ui)?;
         Ok(())
     })
     .fonts(font_source)
@@ -422,9 +462,15 @@ fn native_gallery(
 
 fn run(mode: Mode) -> Result<(), Box<dyn Error>> {
     match mode {
-        Mode::Gallery(fonts) => native_gallery(false, None, fonts),
-        Mode::Page(key, software, fonts) => native_gallery(software, Some(key), fonts),
-        Mode::SoftwareGallery(fonts) => native_gallery(true, None, fonts),
+        Mode::Gallery(fonts) => native_gallery(false, None, fonts, |_| Ok(())),
+        Mode::Page(key, software, fonts) => native_gallery(software, Some(key), fonts, |_| Ok(())),
+        Mode::SoftwareGallery(fonts) => native_gallery(true, None, fonts, |_| Ok(())),
+        #[cfg(feature = "mcp")]
+        Mode::Mcp {
+            page,
+            software,
+            fonts,
+        } => crate::mcp::serve_native(|attach| native_gallery(software, page, fonts, attach)),
         Mode::Headless => {
             let summary = headless()?;
             writeln!(std::io::stdout().lock(), "{summary}")?;

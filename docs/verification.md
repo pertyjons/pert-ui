@@ -226,6 +226,11 @@ Composition and focus loss ran in Chrome only, with composition events the
 browser created on request rather than an installed IME. macOS behavior was
 imitated, and mobile browsers did not run.
 
+On 2026-12-28, a scripted MCP client started the release build of
+`pert-ui-gallery --mcp` on Fedora 45, Wayland, once with GPU and once with
+`--cpu` presentation. Requests woke the idle window, captures were returned, and
+the gallery closed when the client left. Injected input was not part of it.
+
 On 2026-12-21, the injected native drag check passed on Fedora 45 Workstation,
 GNOME/Wayland, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770,
 Mesa 26.3.2-2. The window scale was 1. The check verified opaque preview

@@ -1,0 +1,104 @@
+//! Reads a call's arguments. Errors name the argument and never its value.
+
+use crate::ToolError;
+use serde_json::{Map, Value};
+
+/// The arguments that have not been read yet.
+pub(super) struct Arguments(Map<String, Value>);
+
+fn invalid(message: String) -> ToolError {
+    ToolError::InvalidArguments(message)
+}
+
+impl Arguments {
+    pub(super) fn new(arguments: Value) -> Result<Self, ToolError> {
+        match arguments {
+            Value::Object(fields) => Ok(Self(fields)),
+            Value::Null => Ok(Self(Map::new())),
+            _ => Err(invalid("the arguments must be an object".into())),
+        }
+    }
+
+    /// Takes `name` as `read` understands it. `null` stands for a missing one.
+    fn take<T>(
+        &mut self,
+        name: &str,
+        expected: &str,
+        read: impl FnOnce(&Value) -> Option<T>,
+    ) -> Result<Option<T>, ToolError> {
+        match self.0.remove(name) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => match read(&value) {
+                Some(value) => Ok(Some(value)),
+                None => Err(invalid(format!("`{name}` must be {expected}"))),
+            },
+        }
+    }
+
+    /// A flag, `false` when missing.
+    pub(super) fn flag(&mut self, name: &str) -> Result<bool, ToolError> {
+        let flag = self.take(name, "true or false", Value::as_bool)?;
+        Ok(flag.unwrap_or(false))
+    }
+
+    pub(super) fn number(&mut self, name: &str) -> Result<Option<u64>, ToolError> {
+        self.take(name, "a whole number of at least 0", Value::as_u64)
+    }
+
+    pub(super) fn text(&mut self, name: &str) -> Result<Option<String>, ToolError> {
+        self.take(name, "a string", |value| value.as_str().map(str::to_owned))
+    }
+
+    pub(super) fn path(&mut self, name: &str) -> Result<Option<Vec<String>>, ToolError> {
+        self.take(name, "a list of keys", |value| {
+            let segments = value.as_array().filter(|segments| !segments.is_empty())?;
+            segments
+                .iter()
+                .map(|segment| segment.as_str().map(str::to_owned))
+                .collect()
+        })
+    }
+
+    /// `x, y, width, height`.
+    pub(super) fn region(&mut self, name: &str) -> Result<Option<[f32; 4]>, ToolError> {
+        let expected = "[x, y, width, height] in logical pixels";
+        self.take(name, expected, |value| {
+            let numbers = value.as_array()?.iter();
+            let numbers: Vec<f32> = numbers
+                .map(|number| number.as_f64().map(|number| number as f32))
+                .collect::<Option<_>>()?;
+            numbers.try_into().ok()
+        })
+    }
+
+    /// Any value that `T` can be read from, such as a named role.
+    pub(super) fn named<T: serde::de::DeserializeOwned>(
+        &mut self,
+        name: &str,
+        expected: &str,
+    ) -> Result<Option<T>, ToolError> {
+        self.take(name, expected, |value| T::deserialize(value).ok())
+    }
+
+    /// Refuses arguments that nothing has read.
+    pub(super) fn finish(self) -> Result<(), ToolError> {
+        match self.0.keys().next() {
+            None => Ok(()),
+            Some(name) => {
+                let name: String = name.chars().take(40).collect();
+                Err(invalid(format!("there is no argument `{name}`")))
+            }
+        }
+    }
+}
+
+/// Refuses a call that uses two arguments which exclude each other.
+pub(super) fn exclusive(present: &[(&str, bool)]) -> Result<(), ToolError> {
+    let mut used = present.iter().filter(|(_, used)| *used);
+    match (used.next(), used.next()) {
+        (Some((first, _)), Some((second, _))) => {
+            Err(invalid(format!("use `{first}` or `{second}`, not both")))
+        }
+        _ => Ok(()),
+    }
+}

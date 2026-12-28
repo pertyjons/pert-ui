@@ -16,6 +16,9 @@ publish = false
 default = ["native"]
 native = ["pert-ui/desktop", "pert-ui/desktop-cpu", "noto"]
 noto = ["dep:pert-ui-noto"]
+# Lets an MCP client that starts the gallery look at it, in a window with
+# `pert-ui-gallery --mcp` and without one with `pert-ui-gallery-mcp`.
+mcp = ["dep:pert-ui-mcp", "noto"]
 
 [lib]
 path = "src/lib.rs"
@@ -25,15 +28,26 @@ name = "pert-ui-gallery"
 path = "src/main.rs"
 required-features = ["native"]
 
+[[bin]]
+name = "pert-ui-gallery-mcp"
+path = "src/bin/pert-ui-gallery-mcp.rs"
+required-features = ["mcp"]
+
 [dependencies]
 # `png` decodes the gallery's own raster image, `svg` draws its SVG icons and
 # `cpu` supports headless captures; native desktop features live under `native`.
 pert-ui = { workspace = true, default-features = false, features = ["png", "svg", "cpu"] }
 pert-ui-extras = { workspace = true, features = ["document", "plot"] }
 pert-ui-noto = { workspace = true, optional = true }
+pert-ui-mcp = { workspace = true, features = ["stdio"], optional = true }
 
 [dev-dependencies]
 pert-ui-noto.workspace = true
+serde_json.workspace = true
+
+[[test]]
+name = "mcp"
+required-features = ["mcp"]
 
 [lints]
 workspace = true

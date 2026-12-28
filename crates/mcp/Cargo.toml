@@ -11,12 +11,25 @@ readme = "README.md"
 # Unpublished until a consumer trial and review; see plans/pert-ui-mcp.md.
 publish = false
 
-[dev-dependencies]
-# `cpu` renders captures for a headless host, `serde` encodes inspection. It
-# becomes an ordinary dependency with the first public item.
+[features]
+default = ["stdio"]
+# The MCP server on standard input and output, with the MCP SDK and Tokio. An
+# application with a transport of its own does without it.
+stdio = ["dep:rmcp", "dep:tokio"]
+
+[dependencies]
+# `cpu` renders captures for a headless host, `serde` names roles and codes.
 pert-ui = { workspace = true, features = ["cpu", "serde"] }
-pert-ui-noto.workspace = true
+base64.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
+rmcp = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+
+[dev-dependencies]
+pert-ui-noto.workspace = true
+tokio = { workspace = true, features = ["io-util", "time"] }
 
 [lints]
 workspace = true

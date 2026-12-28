@@ -6,6 +6,16 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.3.225 (2026-12-28): Tools for AI clients
+
+No public item of the published packages is added, removed or renamed.
+
+- The new package `pert-ui-mcp`, which is not published, lets an MCP client that
+  starts an application inspect, capture and check its interface over stdio.
+  Applications can serve the same tools over a transport of their own.
+- The gallery has an `mcp` feature: `pert-ui-gallery --mcp` opens a window and
+  `pert-ui-gallery-mcp` runs without one.
+
 ## 0.3.224 (2026-12-28): Fixes to controls, lists and palettes
 
 No public item is added, removed or renamed.

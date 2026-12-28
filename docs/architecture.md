@@ -44,7 +44,7 @@ browser presentation locally in Chrome and Firefox on Linux; the rest of the
 | `pert-ui` | Public facade re-exporting runtime and built-in widgets alongside native startup, platform event translation and optional image/SVG loaders. |
 | `pert-ui-web` | Experimental WebAssembly browser host built on `HostIntegration`, presenting with `pert-ui-wgpu` (WebGPU) and automatically falling back to `pert-ui-cpu` over Canvas 2D. Kept in root `exclude` while web support matures. |
 | `pert-ui-extras` | Optional specialized, domain-independent controls such as `Knob` and `Fader`. |
-| `pert-ui-mcp` | Optional Model Context Protocol adapter, unpublished and under construction: it has no public items yet, only tests of the public API it will use. |
+| `pert-ui-mcp` | Optional Model Context Protocol adapter, unpublished and under construction: tools that read the interface, a stdio server for them behind the `stdio` feature, and an event loop without windows. Applications can serve the tools over a transport of their own. |
 
 Keep broadly useful desktop widgets in the base library. A specialized control
 belongs in extras when unrelated applications can share its behavior and supply

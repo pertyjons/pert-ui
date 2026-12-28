@@ -145,7 +145,7 @@ impl ProducerThread {
     /// # Errors
     /// Reports a panic of the thread and an endpoint that could not advance
     /// ([`PublishOutcome::Exhausted`]). A closed endpoint is a normal end.
-    #[cfg(any(test, feature = "native"))]
+    #[cfg(any(test, feature = "native", feature = "mcp"))]
     fn join(mut self) -> Result<ProducerEnd, Box<dyn std::error::Error>> {
         let handle = self
             .handle
@@ -193,7 +193,7 @@ impl ProducerHandle {
     ///
     /// # Errors
     /// As [`ProducerThread::join`].
-    #[cfg(any(test, feature = "native"))]
+    #[cfg(any(test, feature = "native", feature = "mcp"))]
     pub(super) fn join(&self) -> Result<Option<ProducerEnd>, Box<dyn std::error::Error>> {
         let thread = self.0.borrow_mut().take();
         thread.map(ProducerThread::join).transpose()
