@@ -452,14 +452,10 @@ impl Bench {
                 .key("bench-code")
                 .with_searchable(false),
         );
-        let options = Column::new(
-            std::iter::once(
-                Label::new("Options")
-                    .style(TextStyle::Caption)
-                    .key("bench-options-title"),
-            )
-            .chain(self.options),
-        )
+        let options = Column::new([Label::new("Options")
+            .style(TextStyle::Caption)
+            .key("bench-options-title")])
+        .extend_children(self.options)
         .key("bench-options");
         let detail = Sheet::new(detail)
             .full()

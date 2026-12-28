@@ -84,8 +84,8 @@ assert_eq!(first.get()?, "Ada");
 
 # Mixing fixed and generated children
 
-A local vector keeps the reading order when a heading precedes optional
-controls and a list. Use stable data keys so inserting a row keeps the
+Use a local vector when assembling children across several branches
+before choosing their container. Use stable data keys so inserting a row keeps the
 identity of the others. Prefix the data keys to avoid collisions with
 fixed keys such as `heading`.
 
@@ -102,9 +102,14 @@ children.extend(names.into_iter().map(|(id, name)| Label::new(name).key(format!(
 let guests = Column::new(children).key("guests");
 ```
 
-An iterator chain such as `[heading].into_iter().chain(optional).chain(rows)`
-also works when the pieces are already named. An `Option<Element>` contributes
-zero or one child. Both forms decide once when building the description.
+When the container is known, write a heading, rows and footer in order
+with `Column::new([heading]).extend_children(rows).child(footer)`.
+Append before calling [`IntoElement::key`]. Calling [`Element::children`] on
+the resulting element replaces the entire list.
+
+Pass an existing iterator chain directly to `new`, for example
+`[heading].into_iter().chain(optional).chain(rows)`. An `Option<Element>`
+contributes zero or one child. All these forms build the list once.
 For changes after mounting use [`Each`] for a keyed list, [`Show`] to mount
 and unmount a child, or [`View::visible_signal`] to hide it with its state intact.
 

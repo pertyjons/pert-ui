@@ -682,6 +682,12 @@ drag without changing scrolling, focus, reveal or inspection semantics. The defa
 
 ## Container composition and validation
 
+On an owned `Row`, `Column` or `Wrap`, `child` and `extend_children` append in
+call order. They collect the same description as passing all children to
+`new`. Keying transfers those children to the element. `Element::children`
+replaces that list. Mounting and reconciliation validate the final list as
+a whole.
+
 Tab, Section, Property, BreadcrumbSegment and Collapsible `leading_icon` builders are
 replaceable slots like the control slots above: a second call replaces the
 icon, and a rich title replaces the title while keeping the slot. `View::fixed`

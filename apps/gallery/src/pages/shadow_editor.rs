@@ -507,33 +507,28 @@ pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, crate::GalleryE
                     .key("control"),
             )
         });
-    let options = Column::new(
-        [
-            choose(
-                "Cast by",
-                SegmentedControl::new(
-                    &caster,
-                    CASTERS
-                        .iter()
-                        .map(|(value, name)| Choice::new(*value, *name)),
-                )?
-                .key("control"),
-            ),
-            Field::new(Wrap::new(effects).key("effects"))
-                .label(title)
-                .key("bench-start-from"),
-        ]
-        .into_iter()
-        .chain(sliders)
-        .chain([
-            pick(ui, "Color", &color, COLORS)?,
-            label(
-                "opacity-note",
-                "Opacity applies to black and white; a theme role keeps its own.",
-            ),
-            choose("Text", TextField::new(&text).key("control")),
-        ]),
-    )
+    let options = Column::new([
+        choose(
+            "Cast by",
+            SegmentedControl::new(
+                &caster,
+                CASTERS
+                    .iter()
+                    .map(|(value, name)| Choice::new(*value, *name)),
+            )?
+            .key("control"),
+        ),
+        Field::new(Wrap::new(effects).key("effects"))
+            .label(title)
+            .key("bench-start-from"),
+    ])
+    .extend_children(sliders)
+    .child(pick(ui, "Color", &color, COLORS)?)
+    .child(label(
+        "opacity-note",
+        "Opacity applies to black and white; a theme role keeps its own.",
+    ))
+    .child(choose("Text", TextField::new(&text).key("control")))
     .align(Align::Stretch)
     .key("shadow-options");
 
