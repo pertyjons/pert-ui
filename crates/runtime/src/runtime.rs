@@ -2,6 +2,7 @@
 
 mod ancestry;
 pub(crate) mod application;
+mod arrange;
 mod capture;
 pub(crate) mod commands;
 mod component;
@@ -10,14 +11,18 @@ mod content_search;
 mod context;
 mod diagnostics;
 mod drag;
+mod drawing_order;
 mod error;
 mod flush;
 mod focus;
 pub(crate) mod fonts;
+mod geometry;
 pub(crate) mod held;
 mod input;
 mod inspect;
+mod lookup;
 mod measurements;
+mod mount;
 pub(crate) mod native_windows;
 mod node;
 pub(crate) mod notify;
@@ -26,14 +31,18 @@ mod overlay;
 pub(crate) mod pointer;
 pub(crate) mod presentation;
 mod reads;
+mod reconcile;
+mod reparent;
 pub(crate) mod reveal;
+mod schedule;
 pub(crate) mod settings;
 mod shared;
 pub(crate) mod surfaces;
 pub(crate) mod tasks;
 pub(crate) mod theme;
 mod traversal;
-mod tree;
+mod view_scale;
+mod visibility;
 mod weak_list;
 mod workspace;
 
@@ -658,9 +667,7 @@ impl Runtime {
     }
 
     fn check(&self, id: &WidgetId) -> Result<(), RuntimeError> {
-        if !Rc::ptr_eq(&self.shared, &id.0.shared) {
-            return Err(RuntimeError::ForeignRuntime);
-        }
+        self.shared.check_same(&id.0.shared)?;
         if !id.0.mounted.get() {
             return Err(RuntimeError::Unmounted);
         }
@@ -704,82 +711,6 @@ impl Runtime {
                 crate::EventStatus::Dispatched
             });
         Ok(result)
-    }
-
-    /// Changes presentation visibility, retaining component state and subscriptions.
-    ///
-    /// Hidden dirtiness accumulates but never schedules evaluation. Hiding cancels
-    /// edit ownership and deadlines. Showing schedules one layout/paint refresh
-    /// with current binding values; a component may then resume live scheduling.
-    ///
-    /// # Errors
-    /// Returns `ForeignRuntime` for an ID of another runtime, `Unmounted` for an
-    /// unmounted ID, which every ID is after shutdown, and
-    /// `WriteDuringDelivery` from inside a parameter delivery callback, such as
-    /// a sink that holds the runtime in a shared cell.
-    pub fn set_visible(&mut self, id: &WidgetId, visible: bool) -> Result<(), RuntimeError> {
-        let previous = self.current_window();
-        self.select_window(&self.window_of(id)?)?;
-        let result = self.set_visible_selected(id, visible);
-        self.select_window(&previous)?;
-        result
-    }
-    fn set_visible_selected(&mut self, id: &WidgetId, visible: bool) -> Result<(), RuntimeError> {
-        let _timing = self.profile_target(id, crate::ProfileOperation::Visibility);
-        self.shared.writable()?;
-        self.check(id)?;
-        id.0.local_visible.set(visible);
-        let parent_visible = id.0.presentation_parent().map_or_else(
-            || self.window.shared.visible.get(),
-            |parent| parent.visible.get(),
-        );
-        let allowed = id.0.presentation_parent_serial().is_none_or(|serial| {
-            self.entries[&serial]
-                .component
-                .child_visible(&self.entries[&id.0.serial].key)
-        });
-        self.refresh_visibility(id.0.serial, parent_visible && allowed);
-        if let Some(parent) = id.0.presentation_parent() {
-            parent.invalidate(Invalidation::Layout);
-        }
-        #[cfg(debug_assertions)]
-        self.refresh_validation();
-        Ok(())
-    }
-
-    /// Recursively releases a mount and descendants, children before their parent.
-    ///
-    /// Teardown, including the dismissal of a transient surface the subtree owns,
-    /// completes inside this call. Failed cleanup callbacks retain typed errors
-    /// for later flushes on a surviving window, or the shutdown report; they
-    /// keep a visible surviving window due until consumed and never retry
-    /// the removed owner.
-    /// [`Runtime::next_deadline`] reports work afterwards only for what survives:
-    /// a remaining parent that must arrange its other children, or focus that was
-    /// inside the subtree and has to be restored, or a retained cleanup error.
-    ///
-    /// # Errors
-    /// Returns a runtime phase error (see [`Runtime`]), [`RuntimeError::ForeignRuntime`]
-    /// for an ID of another runtime or [`RuntimeError::Unmounted`] for an
-    /// already unmounted one. Its old identity remains invalid after another
-    /// component is mounted using the same logical key.
-    pub fn unmount(&mut self, id: &WidgetId) -> Result<(), RuntimeError> {
-        let _timing = self.profile_target(id, crate::ProfileOperation::Unmount);
-        self.shared.writable()?;
-        self.check(id)?;
-        if let Some(parent) = id.0.logical_parent() {
-            if let Some(entry) = self.entries.get_mut(&parent.serial) {
-                entry.children.retain(|serial| *serial != id.0.serial);
-                entry
-                    .raised_children
-                    .retain(|serial| *serial != id.0.serial);
-            }
-            parent.invalidate(Invalidation::Layout);
-        }
-        self.remove_subtree(id.0.serial);
-        #[cfg(debug_assertions)]
-        self.refresh_validation();
-        Ok(())
     }
 
     // Documented on `crate::host::HostIntegration::invalidate`.

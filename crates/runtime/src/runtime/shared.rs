@@ -457,6 +457,14 @@ impl Shared {
     pub(crate) fn reset_failure(&self) {
         self.failure.replace(None);
     }
+    /// Refuses a handle of another runtime, whose state is `other`.
+    pub(crate) fn check_same(&self, other: &Self) -> Result<(), RuntimeError> {
+        if std::ptr::eq(self, other) {
+            Ok(())
+        } else {
+            Err(RuntimeError::ForeignRuntime)
+        }
+    }
     pub(crate) fn readable(&self) -> Result<(), RuntimeError> {
         if self.closed.get() {
             Err(RuntimeError::Closed)

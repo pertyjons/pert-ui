@@ -1,5 +1,5 @@
 //! Retained native presentation roots. Window/GPU creation belongs to the host.
-use super::*;
+use super::{schedule::Schedule, *};
 
 pub(super) struct WindowShared {
     /// The runtime that created this root, compared by address only, so a
@@ -31,8 +31,10 @@ pub(super) struct WindowShared {
     pub(super) viewport: Cell<crate::Viewport>,
     pub(super) layout_pending: Cell<bool>,
     pub(super) pending: RefCell<BTreeMap<u64, Weak<Node>>>,
-    pub(super) deadlines: RefCell<BTreeMap<(Duration, u64), Weak<Node>>>,
-    pub(super) timers: RefCell<BTreeMap<(Duration, u64), Weak<Node>>>,
+    /// The updates the window's components asked for with a delay.
+    pub(super) deadlines: Schedule,
+    /// The event-phase timers of the window's components.
+    pub(super) timers: Schedule,
     /// The nodes of this window whose last measurement changed since its last
     /// successful layout, which development validation records after the
     /// next one. Bounded by the window's mounted nodes.
@@ -129,8 +131,8 @@ impl WindowData {
                 viewport: Cell::new(crate::Viewport::default()),
                 layout_pending: Cell::new(false),
                 pending: RefCell::new(BTreeMap::new()),
-                deadlines: RefCell::new(BTreeMap::new()),
-                timers: RefCell::new(BTreeMap::new()),
+                deadlines: Schedule::new(|node| &node.deadline),
+                timers: Schedule::new(|node| &node.timer),
                 #[cfg(debug_assertions)]
                 measure_changes: RefCell::new(std::collections::BTreeSet::new()),
             }),
@@ -339,6 +341,38 @@ impl Runtime {
             .filter(|window| window.mounted.get())
             .map(NativeWindowId)
             .collect()
+    }
+    /// The selected window's data, then the others'.
+    pub(super) fn windows(&self) -> impl Iterator<Item = &WindowData> {
+        std::iter::once(&self.window).chain(self.parked_windows.values())
+    }
+    pub(super) fn window_mut(&mut self, serial: u64) -> Option<&mut WindowData> {
+        if self.window.shared.serial == serial {
+            Some(&mut self.window)
+        } else {
+            self.parked_windows.get_mut(&serial)
+        }
+    }
+    /// Runs `act` with `window` selected, then selects the window that was,
+    /// unless `act` retired it.
+    pub(super) fn in_window<T>(
+        &mut self,
+        window: &NativeWindowId,
+        act: impl FnOnce(&mut Self) -> Result<T, RuntimeError>,
+    ) -> Result<T, RuntimeError> {
+        let previous = self.current_window();
+        self.select_window(window)?;
+        let result = act(self);
+        self.restore_window(&previous)?;
+        result
+    }
+    /// Selects the window an operation started in again, unless it retired it.
+    pub(super) fn restore_window(&mut self, previous: &NativeWindowId) -> Result<(), RuntimeError> {
+        if previous.0.mounted.get() {
+            self.select_window(previous)
+        } else {
+            Ok(())
+        }
     }
     /// Whether any open root is shown, so that a flush of it can present.
     pub(crate) fn any_root_shown(&self) -> bool {
@@ -651,7 +685,7 @@ impl Runtime {
     /// Selects `previous` again after a failed movement, so a headless host's
     /// next operation reaches the root it had selected. A root the failed
     /// operation retired cannot be selected and is skipped.
-    fn restore_selection(&mut self, previous: &NativeWindowId) {
+    pub(super) fn restore_selection(&mut self, previous: &NativeWindowId) {
         if self.contains_window(previous)
             && let Err(error) = self.select_window(previous)
         {
@@ -982,7 +1016,7 @@ pub enum PresentationStatus {
 /// receipt are equal, and two requests are different even when they end in the
 /// same status. A signal holding the latest receipt therefore notifies its
 /// readers for every new request.
-#[derive(Clone)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 #[must_use = "the receipt is the only report of the request's result unless the host reports \
               window errors itself"]
 pub struct PresentationReceipt {
@@ -1001,20 +1035,6 @@ impl PresentationReceipt {
     /// [`Self::status`] then.
     pub fn status_binding(&self) -> ReadSignal<PresentationStatus> {
         self.status.binding()
-    }
-}
-impl PartialEq for PresentationReceipt {
-    fn eq(&self, other: &Self) -> bool {
-        self.status.same(&other.status)
-    }
-}
-impl Eq for PresentationReceipt {}
-/// Shows the current status, as [`PresentationReceipt::status`] reads it.
-impl std::fmt::Debug for PresentationReceipt {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PresentationReceipt")
-            .field("status", &self.status())
-            .finish()
     }
 }
 /// A native operation requested from a component or ordinary application action.
@@ -1241,9 +1261,7 @@ impl Runtime {
         &self,
         signal: &ReadSignal<T>,
     ) -> Result<T, RuntimeError> {
-        if !Rc::ptr_eq(&self.shared, signal.shared()) {
-            return Err(RuntimeError::ForeignRuntime);
-        }
+        self.shared.check_same(signal.shared())?;
         signal.get()
     }
     /// Requests close/save admission. The main window asks for application exit;
@@ -1377,9 +1395,7 @@ impl EventContext {
         view: &WidgetId,
         options: NativeWindowOptions,
     ) -> Result<PresentationReceipt, RuntimeError> {
-        if !Rc::ptr_eq(&view.0.shared, &self.node.shared) {
-            return Err(RuntimeError::ForeignRuntime);
-        }
+        self.node.shared.check_same(&view.0.shared)?;
         if !view.0.mounted.get() {
             return Err(RuntimeError::Unmounted);
         }
@@ -1498,6 +1514,14 @@ impl WindowShared {
             .get()
             .filter(|node| node.mounted.get() && node.visible.get() && node.in_window(self))
     }
+    /// When the first of this window's components that wait for a time is due.
+    pub(super) fn scheduled(&self) -> Option<Duration> {
+        self.deadlines
+            .next()
+            .into_iter()
+            .chain(self.timers.next())
+            .min()
+    }
     /// Whether this window's components wait for update, layout or the hover
     /// refresh that follows layout.
     pub(super) fn presentation_pending(&self) -> bool {
@@ -1528,22 +1552,7 @@ impl WindowData {
         if self.unsettled() {
             Some(now)
         } else {
-            let update = self
-                .shared
-                .deadlines
-                .borrow()
-                .first_key_value()
-                .map(|((time, _), _)| *time);
-            let timer = self
-                .shared
-                .timers
-                .borrow()
-                .first_key_value()
-                .map(|((time, _), _)| *time);
-            match (update, timer) {
-                (Some(update), Some(timer)) => Some(update.min(timer)),
-                (value, None) | (None, value) => value,
-            }
+            self.shared.scheduled()
         }
     }
 }
@@ -1556,9 +1565,7 @@ impl Runtime {
         // Only a shown root's flush applies component requests, reveals and
         // drags, and prepares a stretched component; with every root hidden
         // they wait without being due.
-        let presentable = std::iter::once(&self.window)
-            .chain(self.parked_windows.values())
-            .any(|window| window.shared.visible.get());
+        let presentable = self.windows().any(|window| window.shared.visible.get());
         if !self.shared.tasks.borrow().is_empty()
             || !self.shared.computations.borrow().is_empty()
             || self.has_presentation_requests()
@@ -1572,8 +1579,7 @@ impl Runtime {
         {
             return Some(self.now());
         }
-        std::iter::once(&self.window)
-            .chain(self.parked_windows.values())
+        self.windows()
             .filter_map(|window| window.deadline(self.now()))
             .chain(self.shared.source_deadline(self.now()))
             .chain(self.interval_deadline())
@@ -1652,8 +1658,8 @@ impl Runtime {
         })
     }
     pub(super) fn window_inspections(&self) -> Vec<crate::WindowInspection> {
-        let mut windows: Vec<_> = std::iter::once(&self.window)
-            .chain(self.parked_windows.values())
+        let mut windows: Vec<_> = self
+            .windows()
             .map(|window| crate::WindowInspection {
                 id: window.shared.serial,
                 viewport: window.shared.viewport.get(),

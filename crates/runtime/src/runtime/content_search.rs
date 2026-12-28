@@ -3,8 +3,39 @@
 use super::*;
 use crate::{
     ContentField, ContentHit, ContentJump, ContentQuery, ContentSearch, ContentSearchError,
-    ContentStep, ContentTarget, ListRevealStatus, SemanticValue, content_search::RowScan,
+    ContentStep, ContentTarget, ListRevealStatus, SemanticValue,
+    content_search::{ItemScan, RowScan, VisitedRows},
 };
+
+/// What one step of a search may still do, and what it found.
+struct Step {
+    hits: Vec<ContentHit>,
+    work: usize,
+    limit: usize,
+    budget: usize,
+}
+impl Step {
+    /// Whether another unit of work fits.
+    fn affords(&self) -> bool {
+        self.work < self.budget
+    }
+    /// Whether another unit of work fits, and a hit it might give.
+    fn open(&self) -> bool {
+        self.affords() && self.hits.len() < self.limit
+    }
+}
+
+/// `text`, unless it shows nothing.
+fn not_blank(text: String) -> Option<String> {
+    (!text.trim().is_empty()).then_some(text)
+}
+/// The name of a grouped choice, such as "LFO 1 › Out".
+fn in_group(group: Option<String>, name: String) -> String {
+    match group {
+        Some(group) => format!("{group} \u{203a} {name}"),
+        None => name,
+    }
+}
 
 impl Runtime {
     /// Starts a resumable search of the application's content for `query`.
@@ -92,229 +123,246 @@ impl Runtime {
     /// ```
     #[must_use]
     pub fn content_search(&self, query: ContentQuery) -> ContentSearch {
-        ContentSearch::new(query, Rc::as_ptr(&self.shared).cast::<()>() as usize)
+        ContentSearch::new(query, Rc::downgrade(&self.shared))
     }
 
     pub(crate) fn content_step(
         &self,
         search: &mut ContentSearch,
     ) -> Result<ContentStep, ContentSearchError> {
-        if search.owner != Rc::as_ptr(&self.shared).cast::<()>() as usize {
+        if !std::ptr::eq(search.owner.as_ptr(), &raw const *self.shared) {
             return Err(ContentSearchError::ForeignRuntime);
         }
-        if search.done {
-            return Ok(ContentStep {
-                hits: Vec::new(),
-                done: true,
-                work: 0,
-            });
-        }
-        if !search.started {
-            search.discover = Some(0);
-            search.generation = self.structure_generation;
-            search.started = true;
-        } else if search.generation != self.structure_generation {
-            return Err(ContentSearchError::Stale);
-        }
-        let _guard = self.shared.enter(Phase::Inspect);
-        let limit = search.query.result_limit();
-        let budget = search.query.work_budget();
-        let mut hits = Vec::new();
-        let mut work = 0;
-        // A collection the search has started on must still offer the rows
-        // it saw, or hits already returned could name rows of another source.
-        // This check reads each such collection's revision once per step and
-        // is not charged to the budget, so every step still makes progress.
-        for visited in &search.visited {
-            let Some(entry) = self.entries.get(&visited.collection) else {
-                return Err(ContentSearchError::Stale);
-            };
-            let unchanged = entry
-                .component
-                .try_content_rows()?
-                .is_some_and(|rows| rows.revision() == visited.revision);
-            if !unchanged {
+        let mut step = Step {
+            hits: Vec::new(),
+            work: 0,
+            limit: search.query.result_limit(),
+            budget: search.query.work_budget(),
+        };
+        if !search.done {
+            let generation = self.structure_generation;
+            if *search.generation.get_or_insert(generation) != generation {
                 return Err(ContentSearchError::Stale);
             }
-        }
-        while work < budget && hits.len() < limit {
-            if let Some(next) = search.discover {
-                // Window roots are found by walking the entry table in serial
-                // (mount) order, a unit per entry, resumable across steps.
-                let mut cursor = None;
-                for (serial, entry) in self.entries.range(next..) {
-                    if work >= budget {
-                        cursor = Some(*serial);
-                        break;
-                    }
-                    work += 1;
-                    if entry.home.is_none() {
-                        search.roots.push(*serial);
-                    }
-                }
-                search.discover = cursor;
-                if cursor.is_none() {
-                    let mut roots = std::mem::take(&mut search.roots);
-                    roots.reverse();
-                    search.pending = roots;
-                }
-                continue;
-            }
-            // A visited component's items come before its rows and children.
-            if let Some(scan) = search.items.as_mut() {
-                // A modal surface opened over the component since it was
-                // visited blocks its remaining items, as it blocks rows.
-                if !self.modal_allows_in_own_window(scan.component.0.serial) {
-                    search.items = None;
-                    continue;
-                }
-                while scan.next < scan.texts.len() && work < budget && hits.len() < limit {
-                    let (index, text) = &scan.texts[scan.next];
-                    scan.next += 1;
-                    work += 1;
-                    if search.query.matches(text) {
-                        hits.push(ContentHit {
-                            target: ContentTarget::Widget(scan.component.clone()),
-                            role: Some(scan.role),
-                            text: text.clone(),
-                            field: ContentField::Item { index: *index },
-                            other: scan.name.clone(),
-                            path: scan.path.clone(),
-                            visible: scan.visible,
-                        });
-                    }
-                }
-                if scan.next >= scan.texts.len() {
-                    search.items = None;
-                }
-                continue;
-            }
-            if let Some(scan) = search.rows.as_mut() {
-                let Some(entry) = self.entries.get(&scan.collection) else {
-                    return Err(ContentSearchError::Stale);
-                };
-                // A modal surface opened over the collection since the scan
-                // began blocks its rows as it blocks its components.
-                if !self.modal_allows_in_own_window(scan.collection) {
-                    search.rows = None;
-                    continue;
-                }
-                while scan.children_next < entry.children.len() && work < budget {
-                    let child = entry.children[scan.children_next];
-                    scan.children_next += 1;
-                    work += 1;
-                    if let Some(child) = self.entries.get(&child) {
-                        scan.mounted.insert(child.key.clone());
-                    }
-                }
-                if scan.children_next < entry.children.len() {
-                    continue;
-                }
-                let Some(rows) = entry.component.try_content_rows()? else {
-                    return Err(ContentSearchError::Stale);
-                };
-                if rows.revision() != scan.revision {
-                    return Err(ContentSearchError::Stale);
-                }
-                let count = rows.len();
-                while scan.next < count && work < budget && hits.len() < limit {
-                    let index = scan.next;
-                    scan.next += 1;
-                    work += 1;
-                    let Some(key) = rows.key(index) else { continue };
-                    if scan.mounted.contains(&key) {
-                        continue;
-                    }
-                    if let Some(text) = rows.text(index)
-                        && search.query.matches(&text)
-                    {
-                        hits.push(ContentHit {
-                            target: ContentTarget::Row {
-                                collection: WidgetId(entry.node.clone()),
-                                key,
-                            },
-                            role: None,
-                            text,
-                            field: ContentField::Row,
-                            other: None,
-                            path: scan.path.clone(),
-                            visible: false,
-                        });
-                    }
-                }
-                if scan.next >= count {
-                    search.rows = None;
-                }
-                continue;
-            }
-            let Some(serial) = search.pending.pop() else {
-                search.done = true;
-                break;
-            };
-            let Some(entry) = self.entries.get(&serial) else {
-                return Err(ContentSearchError::Stale);
-            };
-            work += 1;
-            if !entry.searchable {
-                continue;
-            }
-            let visible = entry.node.visible.get();
-            if !visible && !search.query.includes_hidden() {
-                continue;
-            }
-            let rows = if self.modal_allows_in_own_window(serial) {
-                entry.component.try_content_rows()?
-            } else {
-                None
-            };
-            let mounted_current = rows.as_ref().is_none_or(|rows| {
-                entry.node.children_current.get() && rows.mounted_rows_current()
-            });
-            if mounted_current {
-                search.pending.extend(entry.children.iter().rev().copied());
-            }
-            let (hit, items) = self.content_hit(entry, &search.query, visible);
-            if let Some(hit) = hit {
-                hits.push(hit);
-            }
-            // Recorded before a full result limit can end the step, so the
-            // next step continues with the items without inspecting again.
-            search.items = items;
-            if let Some(rows) = rows {
-                search.visited.push(crate::content_search::VisitedRows {
-                    collection: serial,
-                    revision: rows.revision(),
-                    _rows: rows.clone(),
-                });
-                if !search.query.includes_rows() {
-                    continue;
-                }
-                search.rows = Some(RowScan {
-                    collection: serial,
-                    revision: rows.revision(),
-                    children_next: if mounted_current {
-                        0
-                    } else {
-                        entry.children.len()
-                    },
-                    next: 0,
-                    mounted: std::collections::BTreeSet::new(),
-                    path: self.content_path(serial),
-                });
-            }
-        }
-        if search.discover.is_none()
-            && search.pending.is_empty()
-            && search.items.is_none()
-            && search.rows.is_none()
-        {
-            search.done = true;
+            let _guard = self.shared.enter(Phase::Inspect);
+            self.check_visited_rows(search)?;
+            self.advance_search(search, &mut step)?;
         }
         Ok(ContentStep {
-            hits,
+            hits: step.hits,
             done: search.done,
-            work,
+            work: step.work,
         })
+    }
+
+    /// A collection the search has started on must still offer the rows it
+    /// saw, or hits already returned could name rows of another source. This
+    /// reads each such collection's revision once per step and is not charged
+    /// to the budget, so every step still makes progress.
+    fn check_visited_rows(&self, search: &ContentSearch) -> Result<(), ContentSearchError> {
+        for visited in &search.visited {
+            self.rows_of(visited.collection, visited.revision)?;
+        }
+        Ok(())
+    }
+    /// The rows that `collection` offers while they still are those of `revision`.
+    fn rows_of(
+        &self,
+        collection: u64,
+        revision: u64,
+    ) -> Result<Rc<dyn crate::ContentRows>, ContentSearchError> {
+        let entry = self.entries.get(&collection);
+        let entry = entry.ok_or(ContentSearchError::Stale)?;
+        let rows = entry.component.try_content_rows()?;
+        rows.filter(|rows| rows.revision() == revision)
+            .ok_or(ContentSearchError::Stale)
+    }
+
+    fn advance_search(
+        &self,
+        search: &mut ContentSearch,
+        step: &mut Step,
+    ) -> Result<(), ContentSearchError> {
+        while step.open() {
+            if let Some(next) = search.discover {
+                search.discover = self.discover_roots(next, &mut search.roots, step);
+                if search.discover.is_none() {
+                    search.pending = std::mem::take(&mut search.roots);
+                    search.pending.reverse();
+                }
+            } else if let Some(scan) = &mut search.items {
+                // A visited component's items come before its rows and children.
+                if self.scan_items(scan, &search.query, step) {
+                    search.items = None;
+                }
+            } else if let Some(scan) = &mut search.rows {
+                if self.scan_rows(scan, &search.query, step)? {
+                    search.rows = None;
+                }
+            } else if let Some(serial) = search.pending.pop() {
+                self.visit_content(serial, search, step)?;
+            } else {
+                break;
+            }
+        }
+        search.done = search.discover.is_none()
+            && search.pending.is_empty()
+            && search.items.is_none()
+            && search.rows.is_none();
+        Ok(())
+    }
+
+    /// Finds window roots by walking the entry table in serial (mount) order from
+    /// `next`, a unit per entry. Returns where to go on, until it reached the end.
+    fn discover_roots(&self, next: u64, roots: &mut Vec<u64>, step: &mut Step) -> Option<u64> {
+        for (serial, entry) in self.entries.range(next..) {
+            if !step.affords() {
+                return Some(*serial);
+            }
+            step.work += 1;
+            if entry.home.is_none() {
+                roots.push(*serial);
+            }
+        }
+        None
+    }
+
+    /// Searches a visited component's items. Returns whether it is through them.
+    fn scan_items(&self, scan: &mut ItemScan, query: &ContentQuery, step: &mut Step) -> bool {
+        // A modal surface opened over the component since it was visited blocks
+        // its remaining items, as it blocks rows.
+        if !self.modal_allows_in_own_window(scan.component.0.serial) {
+            return true;
+        }
+        while let Some((index, text)) = scan.texts.get(scan.next) {
+            if !step.open() {
+                return false;
+            }
+            scan.next += 1;
+            step.work += 1;
+            if query.matches(text) {
+                step.hits.push(ContentHit {
+                    target: ContentTarget::Widget(scan.component.clone()),
+                    role: Some(scan.role),
+                    text: text.clone(),
+                    field: ContentField::Item { index: *index },
+                    other: scan.name.clone(),
+                    path: scan.path.clone(),
+                    visible: scan.visible,
+                });
+            }
+        }
+        true
+    }
+
+    /// Searches the rows of a collection that no mounted child shows. Returns
+    /// whether it is through them.
+    fn scan_rows(
+        &self,
+        scan: &mut RowScan,
+        query: &ContentQuery,
+        step: &mut Step,
+    ) -> Result<bool, ContentSearchError> {
+        let entry = self.entries.get(&scan.collection);
+        let entry = entry.ok_or(ContentSearchError::Stale)?;
+        // A modal surface opened over the collection since the scan began blocks
+        // its rows as it blocks its components.
+        if !self.modal_allows_in_own_window(scan.collection) {
+            return Ok(true);
+        }
+        while let Some(child) = entry.children.get(scan.children_next) {
+            if !step.affords() {
+                return Ok(false);
+            }
+            scan.children_next += 1;
+            step.work += 1;
+            if let Some(child) = self.entries.get(child) {
+                scan.mounted.insert(child.key.clone());
+            }
+        }
+        let rows = self.rows_of(scan.collection, scan.revision)?;
+        let count = rows.len();
+        while scan.next < count {
+            if !step.open() {
+                return Ok(false);
+            }
+            let index = scan.next;
+            scan.next += 1;
+            step.work += 1;
+            let key = rows.key(index).filter(|key| !scan.mounted.contains(key));
+            let Some(key) = key else { continue };
+            if let Some(text) = rows.text(index).filter(|text| query.matches(text)) {
+                step.hits.push(ContentHit {
+                    target: ContentTarget::Row {
+                        collection: WidgetId(entry.node.clone()),
+                        key,
+                    },
+                    role: None,
+                    text,
+                    field: ContentField::Row,
+                    other: None,
+                    path: scan.path.clone(),
+                    visible: false,
+                });
+            }
+        }
+        Ok(true)
+    }
+
+    /// Looks at one component, and queues its items, rows and children.
+    fn visit_content(
+        &self,
+        serial: u64,
+        search: &mut ContentSearch,
+        step: &mut Step,
+    ) -> Result<(), ContentSearchError> {
+        let entry = self.entries.get(&serial);
+        let entry = entry.ok_or(ContentSearchError::Stale)?;
+        step.work += 1;
+        let visible = entry.node.visible.get();
+        if !entry.metadata.searchable || !(visible || search.query.includes_hidden()) {
+            return Ok(());
+        }
+        let rows = if self.modal_allows_in_own_window(serial) {
+            entry.component.try_content_rows()?
+        } else {
+            None
+        };
+        let mounted_current = rows
+            .as_ref()
+            .is_none_or(|rows| entry.node.children_current.get() && rows.mounted_rows_current());
+        if mounted_current {
+            search.pending.extend(entry.children.iter().rev().copied());
+        }
+        let (hit, items) = self.content_hit(entry, &search.query, visible);
+        step.hits.extend(hit);
+        // Recorded before a full result limit can end the step, so the
+        // next step continues with the items without inspecting again.
+        search.items = items;
+        let Some(rows) = rows else {
+            return Ok(());
+        };
+        let revision = rows.revision();
+        search.visited.push(VisitedRows {
+            collection: serial,
+            revision,
+            _rows: rows,
+        });
+        if search.query.includes_rows() {
+            search.rows = Some(RowScan {
+                collection: serial,
+                revision,
+                children_next: if mounted_current {
+                    0
+                } else {
+                    entry.children.len()
+                },
+                next: 0,
+                mounted: std::collections::BTreeSet::new(),
+                path: self.content_path(serial),
+            });
+        }
+        Ok(())
     }
 
     /// The hit `entry` makes for `query`, if its name or value matches, and
@@ -325,8 +373,8 @@ impl Runtime {
         entry: &Entry,
         query: &ContentQuery,
         visible: bool,
-    ) -> (Option<ContentHit>, Option<crate::content_search::ItemScan>) {
-        let Some(semantics) = entry.component.inspect().semantics else {
+    ) -> (Option<ContentHit>, Option<ItemScan>) {
+        let Some(mut semantics) = entry.component.inspect().semantics else {
             return (None, None);
         };
         // A component that names its child, such as a `Field`, is found
@@ -339,43 +387,37 @@ impl Runtime {
             .clone()
             .or_else(|| self.element_label_name(entry))
             .or_else(|| self.naming_parent(entry))
-            .filter(|name| !name.trim().is_empty());
-        let value = if semantics.protected {
-            None
-        } else {
-            semantics.value.as_ref().and_then(|value| match value {
-                SemanticValue::Text(text) => Some(text.clone()),
+            .and_then(not_blank);
+        // A protected component conceals its content, its items included.
+        if semantics.protected {
+            semantics.value = None;
+            semantics.items.clear();
+        }
+        let value = semantics
+            .value
+            .and_then(|value| match value {
+                SemanticValue::Text(text) => Some(text),
                 SemanticValue::Number { value, .. } => Some(value.to_string()),
-                // As a dropdown shows it: "LFO 1 › Out" for a grouped choice.
-                SemanticValue::Choice { label, group, .. } => match (group, label) {
-                    (Some(group), Some(label)) => Some(format!("{group} \u{203a} {label}")),
-                    _ => label.clone(),
-                },
+                // As a dropdown shows it.
+                SemanticValue::Choice { label, group, .. } => {
+                    label.map(|label| in_group(group, label))
+                }
                 SemanticValue::Bool(_) => None,
             })
-        };
-        let value = value.filter(|value| !value.trim().is_empty());
+            .and_then(not_blank);
         let path = self.content_path(entry.node.serial);
-        // A protected component conceals its content, its items included.
-        let texts: Vec<(usize, String)> = if semantics.protected {
-            Vec::new()
-        } else {
-            semantics
-                .items
-                .into_iter()
-                .enumerate()
-                .filter_map(|(index, item)| {
-                    let name = item.name.filter(|name| !name.trim().is_empty())?;
-                    // As an open dropdown's heading and a closed one's value
-                    // show it, so two "Out" items in different groups differ.
-                    Some(match item.group.filter(|group| !group.trim().is_empty()) {
-                        Some(group) => (index, format!("{group} \u{203a} {name}")),
-                        None => (index, name),
-                    })
-                })
-                .collect()
-        };
-        let items = (!texts.is_empty()).then(|| crate::content_search::ItemScan {
+        let texts: Vec<(usize, String)> = semantics
+            .items
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                let name = item.name.and_then(not_blank)?;
+                // As an open dropdown's heading and a closed one's value show
+                // it, so two "Out" items in different groups differ.
+                Some((index, in_group(item.group.and_then(not_blank), name)))
+            })
+            .collect();
+        let items = (!texts.is_empty()).then(|| ItemScan {
             component: WidgetId(entry.node.clone()),
             role: semantics.role,
             name: name.clone(),

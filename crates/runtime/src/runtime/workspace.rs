@@ -229,13 +229,14 @@ impl Runtime {
     fn collision_slot(&self, serial: u64) -> Option<(u64, usize)> {
         let mut below = 1;
         for entry in self.owned_by(serial).skip(1) {
-            match entry.addressing {
-                Addressing::Structural {
+            if entry.addressing
+                == (Addressing::Structural {
                     collision_slot: true,
-                } => return Some((entry.node.serial, below)),
-                Addressing::Own | Addressing::Slot(_) => below += 1,
-                Addressing::Part(_) | Addressing::Structural { .. } => {}
+                })
+            {
+                return Some((entry.node.serial, below));
             }
+            below += usize::from(entry.addressing.inherited_segment(&entry.key).is_some());
         }
         None
     }
@@ -300,11 +301,7 @@ impl Runtime {
         }
         let mut path = self.owned_by(serial);
         let entry = path.next()?;
-        let mut segments = vec![match &entry.addressing {
-            Addressing::Own => entry.key.clone(),
-            Addressing::Slot(name) | Addressing::Part(name) => name.clone(),
-            Addressing::Structural { .. } => return None,
-        }];
+        let mut segments = vec![entry.addressing.segment(&entry.key)?.to_owned()];
         for entry in path {
             // Preview descendants mount before the drag session is registered.
             // Their transient ancestor is already known at that point.
@@ -312,11 +309,12 @@ impl Runtime {
             if component.is::<super::drag::PreviewRoot>() {
                 return None;
             }
-            match &entry.addressing {
-                Addressing::Own => segments.push(entry.key.clone()),
-                Addressing::Slot(name) => segments.push(name.clone()),
-                Addressing::Part(_) | Addressing::Structural { .. } => {}
-            }
+            segments.extend(
+                entry
+                    .addressing
+                    .inherited_segment(&entry.key)
+                    .map(str::to_owned),
+            );
         }
         segments.reverse();
         Some(segments)

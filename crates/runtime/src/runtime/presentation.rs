@@ -79,15 +79,7 @@ impl Runtime {
             .shared
             .presentation_interval
             .set(rate.map_or(PRESENTATION_INTERVAL, PresentationRate::interval));
-        let nodes: Vec<_> = self
-            .window
-            .shared
-            .deadlines
-            .borrow()
-            .values()
-            .filter_map(Weak::upgrade)
-            .collect();
-        for node in nodes {
+        for node in self.window.shared.deadlines.nodes() {
             if node.animated.get() {
                 node.stop_deadline();
                 node.invalidate(Invalidation::Paint);

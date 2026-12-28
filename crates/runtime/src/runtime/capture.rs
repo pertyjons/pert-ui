@@ -244,22 +244,14 @@ impl Runtime {
         if !presentable || !entry.node.visible.get() {
             return Err(crate::CaptureError::Hidden);
         }
-        let _ = entry
+        let crate::runtime::geometry::Geometry { bounds, clip, .. } = entry
             .node
             .committed_geometry()
-            .ok_or(crate::CaptureError::Unmeasured)?;
-        let bounds = entry
-            .node
-            .bounds
-            .get()
             .ok_or(crate::CaptureError::Unmeasured)?;
         let viewport = window.viewport.get();
         let frame = crate::Rect::new(0.0, 0.0, viewport.width(), viewport.height())
             .map_err(|_| crate::CaptureError::Unmeasured)?;
-        let mut region = bounds.intersection(frame);
-        if let Some(clip) = entry.node.clip.get() {
-            region = region.intersection(clip);
-        }
+        let region = bounds.intersection(frame).intersection(clip);
         let [_, _, width, height] = region.values();
         if width <= 0.0 || height <= 0.0 {
             return Err(crate::CaptureError::Hidden);

@@ -25,41 +25,26 @@ pub enum CommandStatus {
 /// Receipts compare equal when they report the same invocation: clones of one
 /// receipt are equal, and two invocations are different even when they end in
 /// the same status.
-#[derive(Clone)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 #[must_use = "the receipt is the only report of the invocation's result, including the \
               action's own error"]
-pub struct CommandReceipt(ReceiptStatus<CommandStatus>);
+pub struct CommandReceipt {
+    status: ReceiptStatus<CommandStatus>,
+}
 
 impl CommandReceipt {
     /// Pending or the retained terminal result, readable after shutdown.
     /// Reading creates no subscription or timer.
     #[must_use]
     pub fn status(&self) -> CommandStatus {
-        self.0.get()
+        self.status.get()
     }
     /// The same status as a binding, so a component that reads it during
     /// update is invalidated when the invocation finishes. Like every binding
     /// it reads `Err(RuntimeError::Closed)` after runtime shutdown; use
     /// [`Self::status`] then.
     pub fn status_binding(&self) -> ReadSignal<CommandStatus> {
-        self.0.binding()
-    }
-}
-
-impl PartialEq for CommandReceipt {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same(&other.0)
-    }
-}
-
-impl Eq for CommandReceipt {}
-
-/// Shows the current status, as [`CommandReceipt::status`] reads it.
-impl std::fmt::Debug for CommandReceipt {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CommandReceipt")
-            .field("status", &self.status())
-            .finish()
+        self.status.binding()
     }
 }
 
@@ -97,10 +82,9 @@ impl EventContext {
         if requests.len() >= Runtime::MAX_QUEUED_COMMANDS {
             return Err(RuntimeError::CommandQueueFull);
         }
-        let receipt = CommandReceipt(ReceiptStatus::new(
-            self.node.shared.clone(),
-            CommandStatus::Pending,
-        ));
+        let receipt = CommandReceipt {
+            status: ReceiptStatus::new(self.node.shared.clone(), CommandStatus::Pending),
+        };
         requests.push(QueuedCommand {
             id: id.clone(),
             context,
@@ -114,7 +98,7 @@ impl QueuedCommand {
     /// Stores a terminal status and publishes it to the receipt's binding,
     /// which cannot fail, in any phase and after shutdown alike.
     fn finish(&self, status: CommandStatus) {
-        self.receipt.0.set(status);
+        self.receipt.status.set(status);
     }
     /// Discards an invocation that runtime shutdown ended before it ran.
     pub(in crate::runtime) fn cancel(self) {
@@ -155,8 +139,10 @@ impl Runtime {
             } else {
                 // This boundary captures failures in a receipt instead of
                 // propagating them to the input whose flush services the queue.
-                let _errors = super::notify::InputErrorGuard::new(&self.shared);
-                CommandStatus::Finished(self.invoke_command(&request.id, request.context.clone()))
+                let context = request.context.clone();
+                CommandStatus::Finished(
+                    self.call_application(|ui| ui.invoke_command(&request.id, context)),
+                )
             };
             request.finish(status);
         }

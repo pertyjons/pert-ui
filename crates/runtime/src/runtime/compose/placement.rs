@@ -96,7 +96,16 @@ impl Composition {
             None => Group::Plain,
             Some(shape) => {
                 let (origin, view) = (window_origin(entry), entry.node.scale.get());
-                match self.place_clip(shape, origin, view, entry.node.children_clip.get())? {
+                match self.place_clip(
+                    shape,
+                    origin,
+                    view,
+                    entry
+                        .node
+                        .geometry
+                        .get()
+                        .map(|geometry| geometry.children_clip),
+                )? {
                     Some(clip) => Group::Layer(OpenLayer {
                         start: self.scene.len(),
                         clip: Some(clip),
@@ -128,7 +137,7 @@ impl Composition {
         entry: &Entry,
         commands: &[DrawCommand],
     ) -> Result<(), DrawError> {
-        let clip = entry.node.clip.get();
+        let clip = entry.node.clip();
         if self.hidden > 0 || commands.is_empty() || clip.is_some_and(Rect::is_empty) {
             return Ok(());
         }
@@ -137,7 +146,11 @@ impl Composition {
             origin: window_origin(entry),
             view: entry.node.scale.get(),
             clip,
-            inherited_clip: entry.node.inherited_clip.get(),
+            inherited_clip: entry
+                .node
+                .geometry
+                .get()
+                .map(|geometry| geometry.inherited_clip),
             viewport: self.viewport,
             masks: vec![None; entry.masks.len()],
             images: vec![None; entry.images.len()],
@@ -251,7 +264,7 @@ impl Composition {
 
 /// The window position of a component's local origin.
 fn window_origin(entry: &Entry) -> (f64, f64) {
-    entry.node.bounds.get().map_or((0.0, 0.0), |bounds| {
+    entry.node.bounds().map_or((0.0, 0.0), |bounds| {
         (f64::from(bounds.x()), f64::from(bounds.y()))
     })
 }

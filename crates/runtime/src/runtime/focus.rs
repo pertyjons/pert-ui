@@ -342,10 +342,7 @@ impl Runtime {
         // Modal chains survive native focus loss; clearing physical input must
         // not turn switching applications into an implicit dialog response.
         let mut surfaces = std::mem::take(&mut self.window.surfaces);
-        surfaces.retain(|surface| {
-            self.surface_kind(surface.root)
-                .is_some_and(crate::SurfaceKind::modal)
-        });
+        surfaces.retain(|surface| self.is_modal_surface(surface.root));
         self.window.surfaces = surfaces;
         self.update_hover_path(None);
         let _timing = self
@@ -400,11 +397,20 @@ impl Runtime {
             return;
         }
         entry.cancel_input_once();
-        entry.node.invalidate_focus_path();
+        self.drop_focus(&id.0);
+    }
+
+    /// Takes focus from `node`, if it has it, and lets the next flush restore
+    /// focus nearby.
+    pub(super) fn drop_focus(&mut self, node: &Rc<Node>) {
+        if self.window.focus.as_ref().map(|id| id.0.serial) != Some(node.serial) {
+            return;
+        }
+        node.invalidate_focus_path();
         self.window.focus = None;
         self.window.shared.focused.clear();
         self.window.restore_focus = true;
-        self.window.focus_fallback = Self::focus_fallback_of(&id.0);
+        self.window.focus_fallback = Self::focus_fallback_of(node);
     }
 
     /// The target itself when it is focusable, otherwise the first focusable,

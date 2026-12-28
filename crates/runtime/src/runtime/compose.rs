@@ -54,12 +54,7 @@ impl Runtime {
         self.shared.reset_failure();
         // Only a changed derived value queues its readers for update.
         self.shared.settle_computations()?;
-        if !self.shared.command_requests.borrow().is_empty()
-            || !self.window.focus_errors.is_empty()
-            || self.window.restore_focus
-            || self.window.shared.presentation_pending()
-            || self.shared.component_requests_pending()
-        {
+        if !self.shared.command_requests.borrow().is_empty() || self.settlement_pending() {
             return Err(crate::DrawError::PendingUpdates);
         }
         let _guard = self.shared.enter(Phase::Paint);
@@ -95,6 +90,14 @@ impl Runtime {
         Ok(composition.scene)
     }
 
+    /// Whether a flush has work left that the window's scene waits for.
+    fn settlement_pending(&self) -> bool {
+        !self.window.focus_errors.is_empty()
+            || self.window.restore_focus
+            || self.window.shared.presentation_pending()
+            || self.shared.component_requests_pending()
+    }
+
     /// Records a presented component's drawing again when its cache no longer
     /// holds for where and how it is shown.
     fn record(
@@ -107,12 +110,10 @@ impl Runtime {
             .entries
             .get_mut(&serial)
             .ok_or(RuntimeError::Unmounted)?;
-        let presented = entry.node.is_presented();
-        let [bx, by, _, _] = entry
-            .node
-            .bounds
-            .get()
-            .map_or([0.0; 4], crate::Rect::values);
+        if !entry.node.is_presented() {
+            return Ok(());
+        }
+        let [bx, by, _, _] = entry.node.bounds().map_or([0.0; 4], crate::Rect::values);
         let physical_origin = [
             f64::from(bx) * viewport.scale(),
             f64::from(by) * viewport.scale(),
@@ -121,88 +122,80 @@ impl Runtime {
         // composed, not the phase of their local text coverage.
         let origin_key = physical_origin.map(|value| (value - value.floor()).to_bits());
         let text_mode = self.shared.text_rendering.get();
+        let moved = entry.text_origin != Some(origin_key);
         // Drawing placed on the physical grid (including snapped LineMask
         // text and 1:1 icons) follows the origin's fractional pixel phase.
-        if presented && entry.grid_aligned && entry.text_origin != Some(origin_key) {
-            entry.paint_dirty.set(true);
-        }
-        if presented
-            && entry.text_drawn
-            && (entry.text_mode != text_mode || entry.text_origin != Some(origin_key))
+        if (moved && (entry.grid_aligned || entry.text_drawn))
+            || (entry.text_drawn && entry.text_mode != text_mode)
         {
             entry.paint_dirty.set(true);
         }
-        if presented && entry.paint_dirty.get() {
-            // Layout gives every presented component a size before a paint
-            // is admitted; an entry without one is work layout has not
-            // finished, never a guessed size.
-            let size = entry.node.size.get();
-            debug_assert!(size.is_some(), "a presented component has no allocation");
-            let Some(size) = size else {
-                return Err(crate::DrawError::PendingUpdates);
-            };
-            let _timing =
-                self.shared
-                    .profiler
-                    .span(crate::ProfileOperation::Paint, Some(serial), &entry.key);
-            let focus_within = self.window.focus.as_ref().is_some_and(|focus| {
-                focus
-                    .0
-                    .presentation_path()
-                    .any(|node| node.serial == serial)
-            });
-            let mut painter = crate::Painter {
-                text: self.text.clone(),
-                text_drawn: Cell::new(false),
-                grid_aligned: Cell::new(false),
-                text_rendering: text_mode,
-                physical_origin,
-                physical_scale: viewport.scale() * f64::from(entry.node.scale.get()),
-                profiler: self.shared.profiler.clone(),
-                focus_within,
-                reads: PaintReads::default(),
-                look: look.clone(),
-                size,
-                clip: None,
-                child_clip: None,
-                in_foreground: false,
-                view_scale: entry.node.prepared_scale.get(),
-                window_scale: viewport.scale(),
-                list: crate::DisplayList::new(
-                    viewport.with_scale(entry.node.raster_scale()),
-                    crate::Color::BACKGROUND,
-                ),
-            };
-            let painted = entry.component.paint(&mut painter).and_then(|()| {
-                let foreground = painter.list.len();
-                painter.in_foreground = true;
-                entry
-                    .component
-                    .paint_foreground(&mut painter)
-                    .map(|()| foreground)
-            });
-            let foreground = match painted {
-                Ok(foreground) => foreground,
-                Err(error) => {
-                    self.note_failure(serial, crate::FailurePhase::Paint);
-                    return Err(error);
-                }
-            };
-            entry.node.reads.paint.replace(painter.reads);
-            entry.text_drawn = painter.text_drawn.get();
-            entry.grid_aligned = painter.grid_aligned.get();
-            entry.text_origin = Some(origin_key);
-            entry.text_mode = text_mode;
-            entry.foreground = foreground;
-            let parts = painter.list.into_parts();
-            entry.drawing = parts.commands;
-            entry.child_clip = painter.child_clip;
-            entry.masks = parts.masks;
-            entry.images = parts.images;
-            entry.gradients = parts.gradients;
-            entry.vectors = parts.vectors;
-            entry.paint_dirty.set(false);
+        if !entry.paint_dirty.get() {
+            return Ok(());
         }
+        // Layout gives every presented component a size before a paint
+        // is admitted; an entry without one is work layout has not
+        // finished, never a guessed size.
+        let size = entry.node.size();
+        debug_assert!(size.is_some(), "a presented component has no allocation");
+        let Some(size) = size else {
+            return Err(crate::DrawError::PendingUpdates);
+        };
+        let _timing =
+            self.shared
+                .profiler
+                .span(crate::ProfileOperation::Paint, Some(serial), &entry.key);
+        let mut painter = crate::Painter {
+            text: self.text.clone(),
+            text_drawn: Cell::new(false),
+            grid_aligned: Cell::new(false),
+            text_rendering: text_mode,
+            physical_origin,
+            physical_scale: viewport.scale() * f64::from(entry.node.scale.get()),
+            profiler: self.shared.profiler.clone(),
+            focus_within: entry.node.focus_within(),
+            reads: PaintReads::default(),
+            look: look.clone(),
+            size,
+            clip: None,
+            child_clip: None,
+            in_foreground: false,
+            view_scale: entry.node.prepared_scale.get(),
+            window_scale: viewport.scale(),
+            list: crate::DisplayList::new(
+                viewport.with_scale(entry.node.raster_scale()),
+                crate::Color::BACKGROUND,
+            ),
+        };
+        let painted = entry.component.paint(&mut painter).and_then(|()| {
+            let foreground = painter.list.len();
+            painter.in_foreground = true;
+            entry
+                .component
+                .paint_foreground(&mut painter)
+                .map(|()| foreground)
+        });
+        let foreground = match painted {
+            Ok(foreground) => foreground,
+            Err(error) => {
+                self.note_failure(serial, crate::FailurePhase::Paint);
+                return Err(error);
+            }
+        };
+        entry.node.reads.paint.replace(painter.reads);
+        entry.text_drawn = painter.text_drawn.get();
+        entry.grid_aligned = painter.grid_aligned.get();
+        entry.text_origin = Some(origin_key);
+        entry.text_mode = text_mode;
+        entry.foreground = foreground;
+        let parts = painter.list.into_parts();
+        entry.drawing = parts.commands;
+        entry.child_clip = painter.child_clip;
+        entry.masks = parts.masks;
+        entry.images = parts.images;
+        entry.gradients = parts.gradients;
+        entry.vectors = parts.vectors;
+        entry.paint_dirty.set(false);
         Ok(())
     }
 
@@ -240,14 +233,11 @@ impl Runtime {
     // Documented on `crate::host::HostIntegration::needs_paint`.
     #[must_use]
     pub(crate) fn needs_paint(&self) -> bool {
-        !self.window.focus_errors.is_empty()
+        self.settlement_pending()
             || self.window.shared.scene_dirty.get()
             || self.shared.captures.borrow().iter().any(|capture| {
                 !capture.handle.is_cancelled() && capture.window == self.window.shared.serial
             })
-            || self.window.restore_focus
-            || self.window.shared.presentation_pending()
-            || self.shared.component_requests_pending()
             || self.entries.values().any(|entry| {
                 entry.node.in_window(&self.window.shared)
                     && entry.node.is_presented()

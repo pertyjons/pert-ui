@@ -3,8 +3,7 @@ use super::*;
 fn node() -> NodeData {
     NodeData {
         collection: None,
-        measured_height: None,
-        measured_width: None,
+        measured: None,
         slot: None,
         window: 1,
         parent: None,
@@ -376,7 +375,7 @@ fn a_summary_marks_every_participant_logs_once_and_returns_after_a_fix() {
 fn a_slot_is_checked_only_with_committed_geometry_in_a_measured_window() {
     let mut row = peer(Some(100), 1, [0.0, 0.0, 200.0, 24.0]);
     row.slot = Some((crate::Orientation::Vertical, 24.0));
-    row.measured_height = Some(32.0);
+    row.measured = Some([200.0, 32.0]);
     let mut validator = Validator::default();
     validator.set_measured(BTreeSet::from([1]));
     validator.update(1, row.clone());

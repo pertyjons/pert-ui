@@ -381,9 +381,7 @@ macro_rules! combine_inputs {
                 );
                 let shared = $first.inner.shared.clone();
                 $(
-                    if !Rc::ptr_eq(&shared, &$value.inner.shared) {
-                        return Err(RuntimeError::ForeignRuntime);
-                    }
+                    shared.check_same(&$value.inner.shared)?;
                 )+
                 derived(
                     shared,

@@ -25,9 +25,16 @@ impl NotificationRequest {
     }
 }
 pub(super) struct InputNotificationState {
-    pub(super) error_from_current_input: Cell<Option<bool>>,
+    pub(super) fault: Cell<InputFault>,
     pub(super) dispatched: Cell<bool>,
-    pub(super) command_cleanup: Cell<bool>,
+}
+/// What is known of the error that a dispatch is about to return.
+#[derive(Clone, Copy, Default)]
+pub(super) struct InputFault {
+    /// Whether a failed delivery came from this input; `None` for other errors.
+    pub(super) from_current_input: Option<bool>,
+    /// Whether a failed command already cancelled the input.
+    pub(super) cleaned_up: bool,
 }
 /// Associates requests with their dispatch, without retaining past input scopes.
 pub(super) struct InputNotificationGuard {
@@ -35,36 +42,25 @@ pub(super) struct InputNotificationGuard {
     state: Rc<InputNotificationState>,
     previous: Option<Rc<InputNotificationState>>,
     _origin: NotificationOriginGuard,
-    previous_error: Option<bool>,
+    previous_fault: InputFault,
     previous_dispatch: bool,
-    previous_cleanup: bool,
 }
 impl InputNotificationGuard {
     pub(super) fn new(shared: Rc<Shared>) -> Self {
-        let state = shared
-            .notification_input
-            .borrow()
-            .clone()
-            .unwrap_or_else(|| {
-                Rc::new(InputNotificationState {
-                    error_from_current_input: Cell::new(None),
-                    dispatched: Cell::new(false),
-                    command_cleanup: Cell::new(false),
-                })
-            });
-        let previous_error = state.error_from_current_input.replace(None);
-        let previous_dispatch = state.dispatched.replace(false);
-        let previous_cleanup = state.command_cleanup.replace(false);
-        let previous = shared.notification_input.replace(Some(state.clone()));
-        let origin = NotificationOriginGuard::new(shared.clone(), None);
+        let state = shared.notification_input.borrow().clone();
+        let state = state.unwrap_or_else(|| {
+            Rc::new(InputNotificationState {
+                fault: Cell::default(),
+                dispatched: Cell::new(false),
+            })
+        });
         Self {
+            previous_fault: state.fault.take(),
+            previous_dispatch: state.dispatched.take(),
+            previous: shared.notification_input.replace(Some(state.clone())),
+            _origin: NotificationOriginGuard::new(shared.clone(), None),
             shared,
             state,
-            previous,
-            _origin: origin,
-            previous_error,
-            previous_dispatch,
-            previous_cleanup,
         }
     }
     pub(super) fn activate(&self) {
@@ -78,41 +74,18 @@ impl InputNotificationGuard {
 }
 impl Drop for InputNotificationGuard {
     fn drop(&mut self) {
-        self.state.error_from_current_input.set(self.previous_error);
+        self.state.fault.set(self.previous_fault);
         self.state.dispatched.set(self.previous_dispatch);
-        self.state.command_cleanup.set(self.previous_cleanup);
         self.shared.notification_input.replace(self.previous.take());
     }
 }
 
-/// Application callbacks have an explicit returned-error boundary. A caught
-/// nested flush failure must not classify work performed after the callback.
-pub(super) struct InputErrorGuard {
-    state: Option<Rc<InputNotificationState>>,
-    previous: Option<bool>,
-    previous_cleanup: bool,
-}
-impl InputErrorGuard {
-    pub(super) fn new(shared: &Shared) -> Self {
-        let state = shared.notification_input.borrow().clone();
-        let previous = state
-            .as_ref()
-            .and_then(|state| state.error_from_current_input.replace(None));
-        let previous_cleanup = state
-            .as_ref()
-            .is_some_and(|state| state.command_cleanup.replace(false));
-        Self {
-            state,
-            previous,
-            previous_cleanup,
-        }
-    }
-}
+/// Restores what was known of an input's error when an application callback ends.
+struct InputErrorGuard(Option<(Rc<InputNotificationState>, InputFault)>);
 impl Drop for InputErrorGuard {
     fn drop(&mut self) {
-        if let Some(state) = &self.state {
-            state.error_from_current_input.set(self.previous);
-            state.command_cleanup.set(self.previous_cleanup);
+        if let Some((state, previous)) = &self.0 {
+            state.fault.set(*previous);
         }
     }
 }
@@ -309,15 +282,28 @@ impl Shared {
             input.dispatched.set(true);
         }
     }
+    /// Changes what is known of the error that the current input is about to return.
+    pub(super) fn note_input_fault(&self, change: impl FnOnce(&mut InputFault)) {
+        if let Some(input) = self.notification_input.borrow().as_ref() {
+            let mut fault = input.fault.get();
+            change(&mut fault);
+            input.fault.set(fault);
+        }
+    }
     pub(super) fn notification_error_cancels_input(&self, terminal: bool) -> bool {
         self.notification_input
             .borrow()
             .as_ref()
             .is_none_or(|state| {
-                !state.command_cleanup.get()
-                    && (state.error_from_current_input.get().unwrap_or(true)
+                let fault = state.fault.get();
+                !fault.cleaned_up
+                    && (fault.from_current_input.unwrap_or(true)
                         || (terminal && !state.dispatched.get()))
             })
+    }
+    /// Puts requests that were not delivered back, ahead of newer ones.
+    fn requeue_notifications(&self, requests: Vec<NotificationRequest>) {
+        self.notifications.borrow_mut().splice(0..0, requests);
     }
     /// Whether a mounted component in a visible window waits for delivery,
     /// dropping requests of removed components.
@@ -337,6 +323,17 @@ impl Shared {
 }
 
 impl Runtime {
+    /// Calls the application. Its callbacks have an explicit returned-error
+    /// boundary: a caught nested flush failure must not classify work performed
+    /// after the callback.
+    pub(super) fn call_application<T>(&mut self, callback: impl FnOnce(&mut Self) -> T) -> T {
+        let state = self.shared.notification_input.borrow().clone();
+        let _errors = InputErrorGuard(state.map(|state| {
+            let previous = state.fault.take();
+            (state, previous)
+        }));
+        callback(self)
+    }
     /// Settles any visible pending frontier before returning from input.
     /// Provenance distinguishes this dispatch from older and external requests;
     /// a failed unrelated request must not cancel the current gesture.
@@ -378,10 +375,7 @@ impl Runtime {
         })();
         let result = match prepared {
             Err(error) => {
-                let mut pending = self.shared.notifications.borrow_mut();
-                let mut retained = queued;
-                retained.append(&mut pending);
-                *pending = retained;
+                self.shared.requeue_notifications(queued);
                 Err(error)
             }
             Ok(()) => self.deliver_notification_frontier(queued, count, changed),
@@ -430,7 +424,8 @@ impl Runtime {
         let mut first_error = None;
         let mut error_from_current_input = false;
         let mut preparation_failed = false;
-        for (index, request) in queued.iter().enumerate() {
+        let mut queued = queued.into_iter();
+        while let Some(request) = queued.next() {
             let _origin = NotificationOriginGuard::new(self.shared.clone(), request.input.clone());
             let Some(node) = request.node.upgrade().filter(|node| node.mounted.get()) else {
                 continue;
@@ -439,13 +434,14 @@ impl Runtime {
                 Ok(true) => {}
                 Ok(false) => {
                     if node.mounted.get() {
-                        retained.push(index);
+                        retained.push(request);
                     }
                     continue;
                 }
                 Err(error) => {
-                    retained.extend(index..queued.len());
                     error_from_current_input |= request.belongs_to_current_input(&self.shared);
+                    retained.push(request);
+                    retained.extend(queued);
                     first_error.get_or_insert(error);
                     preparation_failed = true;
                     break;
@@ -469,25 +465,7 @@ impl Runtime {
                 first_error.get_or_insert(error);
             }
         }
-        retained.sort_unstable();
-        let mut retained_indices = retained.into_iter().peekable();
-        let mut retained: Vec<_> = queued
-            .into_iter()
-            .enumerate()
-            .filter_map(|(index, request)| {
-                if retained_indices.peek() == Some(&index) {
-                    retained_indices.next();
-                    Some(request)
-                } else {
-                    None
-                }
-            })
-            .collect();
-        {
-            let mut pending = self.shared.notifications.borrow_mut();
-            retained.append(&mut pending);
-            *pending = retained;
-        }
+        self.shared.requeue_notifications(retained);
         // Callback writes in any visible root settle before returning. Hidden
         // roots retain presentation work and their notification requests.
         let _origin = NotificationOriginGuard::new(self.shared.clone(), None);

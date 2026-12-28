@@ -398,9 +398,7 @@ impl<T: ParameterValue> Parameter<T> {
     ) -> Result<EditSession<T>, RuntimeError> {
         let _timing = self.inner.time(ProfileOperation::EditBegin);
         let preflight = (|| {
-            if !Rc::ptr_eq(&self.inner.shared, &context.node.shared) {
-                return Err(RuntimeError::ForeignRuntime);
-            }
+            self.inner.shared.check_same(&context.node.shared)?;
             self.inner.shared.writable()?;
             self.inner.dispatch_deferred();
             if self.inner.disconnected() {

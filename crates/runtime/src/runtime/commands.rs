@@ -482,15 +482,11 @@ impl Runtime {
         let mut action = action
             .try_borrow_mut()
             .map_err(|_| RuntimeError::BorrowConflict)?;
-        let result = {
-            let _errors = super::notify::InputErrorGuard::new(&self.shared);
-            action(self, &context)
-        };
+        let result = self.call_application(|ui| action(ui, &context));
         if result.is_err() {
             self.cancel_failed_input()?;
-            if let Some(input) = self.shared.notification_input.borrow().as_ref() {
-                input.command_cleanup.set(true);
-            }
+            self.shared
+                .note_input_fault(|fault| fault.cleaned_up = true);
         }
         result?;
         Ok(CommandOutcome::Invoked)
@@ -567,7 +563,7 @@ impl Runtime {
     pub(super) fn select_content_target(&mut self, serial: u64) {
         let target = self.presented_in(serial).find(|entry| {
             let serial = entry.node.serial;
-            self.surface_kind(serial).is_some_and(crate::SurfaceKind::modal)
+            self.is_modal_surface(serial)
                 || entry.component.command_target()
                 || self.commands.values().any(|command| {
                     matches!(&command.scope, CommandScope::View(view) if view.0.serial == serial)

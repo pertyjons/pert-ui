@@ -135,13 +135,7 @@ impl Runtime {
     /// when its owner reports no semantics of its own, so the label an
     /// application puts on a composite reaches the part that represents it.
     pub(super) fn element_label_name(&self, entry: &Entry) -> Option<String> {
-        let named = |entry: &Entry| {
-            entry
-                .label
-                .as_ref()
-                .filter(|label| !label.trim().is_empty())
-                .cloned()
-        };
+        let named = |entry: &Entry| entry.metadata.label.text.name().cloned();
         if let Some(label) = named(entry) {
             return Some(label);
         }
@@ -213,22 +207,17 @@ impl Runtime {
         // and only while that layout was of the window the component is in.
         let committed = entry.node.committed_geometry();
         if detail >= crate::Detail::Geometry {
-            details.box_model.border_box =
-                committed.and_then(|_| entry.node.bounds.get().map(crate::Rect::values));
-            details.validation.clip =
-                committed.and_then(|_| entry.node.clip.get().map(crate::Rect::values));
+            details.box_model.border_box = committed.map(|geometry| geometry.bounds.values());
+            details.validation.clip = committed.map(|geometry| geometry.clip.values());
         }
         if let Some(semantics) = details.semantics.as_mut() {
             let geometry = committed
-                .filter(|_| entry.node.is_presented() && !entry.node.arranged_uncommitted.get())
-                .and_then(|scale| Some((entry.node.bounds.get()?, scale, entry.node.clip.get()?)));
+                .filter(|_| entry.node.is_presented() && !entry.node.arranged_uncommitted.get());
             for item in &mut semantics.items {
                 let local = item.take_local();
-                item.bounds = local
-                    .zip(geometry)
-                    .and_then(|(local, (bounds, scale, clip))| {
-                        item_bounds(local, bounds, scale, clip)
-                    });
+                item.bounds = local.zip(geometry).and_then(|(local, geometry)| {
+                    item_bounds(local, geometry.bounds, geometry.scale, geometry.clip)
+                });
             }
         }
         crate::ComponentInspection {
@@ -236,20 +225,19 @@ impl Runtime {
             help_owner: None,
             id: serial,
             key: entry.key.clone(),
-            exposed_part: entry.exposed_part.clone(),
+            exposed_part: entry.metadata.exposed_part.clone(),
             path: self.workspace_segments(serial),
             parent: entry.node.logical_parent_serial(),
             visible: entry.node.visible.get(),
             focused: entry.node.window().focused_serial() == Some(serial),
             window: entry.node.window().serial,
             presentation_parent: entry.node.presentation_parent_serial(),
-            view_scale: committed.unwrap_or_else(|| entry.node.scale.get()),
+            view_scale: committed.map_or(entry.node.scale.get(), |geometry| geometry.scale),
             dirty: entry.node.dirty.get(),
             subscriptions: entry.subscriptions.len(),
-            next_deadline: match (entry.node.deadline.get(), entry.node.timer.get()) {
-                (Some(update), Some(timer)) => Some(update.min(timer)),
-                (value, None) | (None, value) => value,
-            },
+            next_deadline: (entry.node.deadline.get().into_iter())
+                .chain(entry.node.timer.get())
+                .min(),
             details,
         }
     }

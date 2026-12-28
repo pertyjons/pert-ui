@@ -14,15 +14,20 @@ use std::rc::Rc;
 /// after shutdown the binding reads [`RuntimeError::Closed`](crate::RuntimeError::Closed) while
 /// [`Self::get`] keeps giving the last status.
 pub struct ReceiptStatus<S>(Signal<S>);
+/// Shows the current status alone, as a receipt that derives `Debug` names it.
 impl<S: std::fmt::Debug> std::fmt::Debug for ReceiptStatus<S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.with(|status| {
-            f.debug_struct("ReceiptStatus")
-                .field("status", status)
-                .finish_non_exhaustive()
-        })
+        self.with(|status| status.fmt(f))
     }
 }
+/// Handles are equal when they refer to the same receipt instance, as
+/// [`Self::same`] tells, so a receipt can derive its equality.
+impl<S> PartialEq for ReceiptStatus<S> {
+    fn eq(&self, other: &Self) -> bool {
+        self.same(other)
+    }
+}
+impl<S> Eq for ReceiptStatus<S> {}
 impl<S> Clone for ReceiptStatus<S> {
     fn clone(&self) -> Self {
         Self(self.0.clone())

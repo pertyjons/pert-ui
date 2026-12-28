@@ -4,6 +4,7 @@ use super::{
     component::{Component, Invalidation},
     context::EventContext,
     error::RuntimeError,
+    geometry::Geometry,
     measurements, native_windows,
     reads::Reads,
     settings,
@@ -97,10 +98,8 @@ impl WeakWidgetId {
     /// another runtime.
     pub fn check_runtime(&self, cx: &EventContext) -> Result<(), RuntimeError> {
         match self.0.upgrade() {
-            Some(node) if !Rc::ptr_eq(&node.shared, &cx.node.shared) => {
-                Err(RuntimeError::ForeignRuntime)
-            }
-            _ => Ok(()),
+            Some(node) => cx.node.shared.check_same(&node.shared),
+            None => Ok(()),
         }
     }
 }
@@ -198,10 +197,7 @@ pub(crate) struct Node {
     pub(super) limits: Cell<Option<crate::SizeLimits>>,
     /// What the subtree has to show, kept until its layout is invalidated.
     pub(super) presence: Cell<Option<crate::Presence>>,
-    pub(super) bounds: Cell<Option<crate::Rect>>,
-    /// Allocated size in this component's own local pixels. `bounds` is the same
-    /// allocation in the window, so the two differ by `scale`.
-    pub(super) size: Cell<Option<crate::Size>>,
+    pub(super) geometry: Cell<Option<Geometry>>,
     /// Accumulated view scale of this component's local space: the product of its
     /// presentation ancestors' `child_transform` scales, 1 for a surface or root.
     pub(super) scale: Cell<f32>,
@@ -218,27 +214,11 @@ pub(crate) struct Node {
     /// `scale` times this component's own `child_transform` scale, as last
     /// propagated to its children.
     pub(super) content_scale: Cell<f32>,
-    /// This component's `child_transform` offset as of its last arrangement.
-    pub(super) view_offset: Cell<crate::Point>,
-    /// Where the presentation parent's last `arrange` placed this component, in
-    /// the parent's content space, with the local clip it gave.
-    pub(super) placement: Cell<Option<crate::runtime::tree::Placement>>,
+    /// Where the presentation parent's last `arrange` placed this component.
+    pub(super) placement: Cell<Option<crate::layout::Placement>>,
     /// The visible children this component's last `arrange` placed, in order;
     /// their placements are reused while it is only moved.
     pub(super) arranged_children: RefCell<Vec<u64>>,
-    pub(super) clip: Cell<Option<crate::Rect>>,
-    pub(super) inherited_clip: Cell<Option<crate::Rect>>,
-    pub(super) children_clip: Cell<Option<crate::Rect>>,
-    /// The accumulated view scale `bounds` and `clip` were computed at, from
-    /// the same successful layout; `None` before the first. Inspection
-    /// reports geometry at this scale, not at `scale`, which can change
-    /// before a layout commits.
-    pub(super) committed_scale: Cell<Option<f32>>,
-    /// The serial of the window this node was in when a layout last committed
-    /// its geometry; `None` before the first. A move to another window
-    /// changes `window` at once, and the geometry stays the source's until
-    /// the destination's layout commits it.
-    pub(super) committed_window: Cell<Option<u64>>,
     /// Set immediately before a layout calls the component's `arrange` and
     /// cleared when that layout commits the node, so a failed layout's
     /// arrangement, which already replaced the component's retained geometry,
@@ -258,6 +238,55 @@ pub(crate) struct Node {
 }
 
 impl Node {
+    /// A mounted component of `window` that has not been laid out.
+    pub(super) fn new(
+        serial: u64,
+        shared: Rc<Shared>,
+        window: Rc<native_windows::WindowShared>,
+        parent: Option<&Rc<Self>>,
+        visible: bool,
+        detachable: crate::Permission,
+        initial_children_owned: bool,
+    ) -> Self {
+        Self {
+            window: RefCell::new(window),
+            detached: Cell::new(false),
+            detachable: RefCell::new(detachable),
+            reads: Reads::default(),
+            self_managed: Cell::new(false),
+            initial_children_owned,
+            children_current: Cell::new(true),
+            hover_within: Cell::new(false),
+            input_cancelled: Cell::new(false),
+            serial,
+            shared,
+            mounted: Cell::new(true),
+            visible: Cell::new(visible),
+            local_visible: Cell::new(true),
+            parent_serial: Cell::new(parent.map(|parent| parent.serial)),
+            parent: RefCell::new(parent.map(Rc::downgrade)),
+            layout_dirty: Cell::new(true),
+            measured: Cell::new(measurements::Measurements::default()),
+            limits: Cell::new(None),
+            presence: Cell::new(None),
+            geometry: Cell::new(None),
+            scale: Cell::new(1.0),
+            prepared_scale: Cell::new(1.0),
+            scale_changed: Cell::new(None),
+            stretched: Cell::new(false),
+            content_scale: Cell::new(1.0),
+            placement: Cell::new(None),
+            arranged_children: RefCell::new(Vec::new()),
+            arranged_uncommitted: Cell::new(false),
+            help_anchor: Cell::new(None),
+            dirty: Cell::new(None),
+            deadline: Cell::new(None),
+            presentation_suspended: Cell::new(false),
+            animated: Cell::new(false),
+            timer: Cell::new(None),
+            gestures: WeakList::default(),
+        }
+    }
     /// Whether the runtime applied this component's latest child request
     /// ([`UpdateContext::request_children`]); true before any request.
     pub(crate) fn children_adopted(&self) -> bool {
@@ -267,46 +296,6 @@ impl Node {
     pub(crate) fn is_visible(&self) -> bool {
         self.visible.get()
     }
-    pub(crate) fn is_presented(&self) -> bool {
-        self.visible.get()
-            && self.window().visible.get()
-            && !self.clip.get().is_some_and(crate::Rect::is_empty)
-    }
-    /// The scale of the geometry the last successful layout committed, when
-    /// that layout committed it in the window this node is now in; `None`
-    /// before the first layout and after a move to another window until a
-    /// layout there commits the node.
-    pub(crate) fn committed_geometry(&self) -> Option<f32> {
-        (self.committed_window.get() == Some(self.window().serial))
-            .then(|| self.committed_scale.get())
-            .flatten()
-    }
-    /// The height this node was last measured at, in window pixels at its
-    /// committed scale, for development validation's fixed-height check. It
-    /// is multiplied in `f64`, so a valid measurement times a valid scale
-    /// stays finite.
-    #[cfg(debug_assertions)]
-    pub(crate) fn measured_height(&self) -> Option<f64> {
-        let height = f64::from(self.measured.get().latest()?.height());
-        Some(height * f64::from(self.committed_scale.get().unwrap_or(self.scale.get())))
-    }
-    /// The width this node was last measured at, in window pixels, as
-    /// [`Self::measured_height`] gives its height.
-    #[cfg(debug_assertions)]
-    pub(crate) fn measured_width(&self) -> Option<f64> {
-        let width = f64::from(self.measured.get().latest()?.width());
-        Some(width * f64::from(self.committed_scale.get().unwrap_or(self.scale.get())))
-    }
-    /// The fixed slot its parent last placed it into with
-    /// [`ArrangeContext::place_fixed_slot`](crate::ArrangeContext::place_fixed_slot):
-    /// the fixed axis and its extent, in window pixels like
-    /// [`Self::measured_height`].
-    #[cfg(debug_assertions)]
-    pub(crate) fn slot_extent(&self) -> Option<(crate::Orientation, f64)> {
-        let (axis, extent) = self.placement.get()?.2?;
-        let scale = f64::from(self.committed_scale.get().unwrap_or(self.scale.get()));
-        Some((axis, f64::from(extent) * scale))
-    }
     /// The constraints this node was last measured under.
     #[cfg(debug_assertions)]
     pub(crate) fn measured_constraints(&self) -> Option<crate::Constraints> {
@@ -315,43 +304,11 @@ impl Node {
     pub(crate) fn presentation_interval(&self) -> Duration {
         self.window().presentation_interval.get()
     }
-    /// Physical pixels per local logical pixel at which this component's
-    /// coverage is prepared: the window's effective scale times the accumulated
-    /// view scale. When a view magnifies, the cap is the greater of the window
-    /// scale and [`Viewport::MAX_VIEW_RASTER_SCALE`](crate::Viewport::MAX_VIEW_RASTER_SCALE), preserving a denser window.
-    pub(crate) fn raster_scale(&self) -> f64 {
-        crate::Viewport::raster_scale(
-            self.window().viewport.get().scale(),
-            self.prepared_scale.get(),
-        )
-    }
-    /// Maps a window-logical point into this component's local space.
-    pub(super) fn window_to_local(&self, point: crate::Point) -> Option<crate::Point> {
-        let [x, y, _, _] = self.bounds.get()?.values();
-        let scale = f64::from(self.scale.get());
-        crate::Point::new(
-            ((f64::from(point.x()) - f64::from(x)) / scale) as f32,
-            ((f64::from(point.y()) - f64::from(y)) / scale) as f32,
-        )
-        .ok()
-    }
-    /// Maps a window-logical point into this component's local space using its
-    /// last committed layout scale in its current window, or `None` if no
-    /// layout has committed this node in its current window yet.
-    pub(super) fn committed_window_to_local(&self, point: crate::Point) -> Option<crate::Point> {
-        let scale = f64::from(self.committed_geometry()?);
-        let [x, y, _, _] = self.bounds.get()?.values();
-        crate::Point::new(
-            ((f64::from(point.x()) - f64::from(x)) / scale) as f32,
-            ((f64::from(point.y()) - f64::from(y)) / scale) as f32,
-        )
-        .ok()
-    }
     pub(super) fn window(&self) -> Rc<native_windows::WindowShared> {
         self.window.borrow().clone()
     }
-    pub(super) fn in_window(&self, window: &Rc<native_windows::WindowShared>) -> bool {
-        Rc::ptr_eq(&self.window.borrow(), window)
+    pub(super) fn in_window(&self, window: &native_windows::WindowShared) -> bool {
+        std::ptr::eq(&**self.window.borrow(), window)
     }
     /// Lifetime owner, which presentation movement does not change.
     pub(crate) fn logical_parent(&self) -> Option<Rc<Node>> {
@@ -417,28 +374,25 @@ impl Node {
         self.invalidate(Invalidation::Paint);
     }
     pub(super) fn stop_deadline(&self) {
-        if let Some(deadline) = self.deadline.take() {
-            self.window()
-                .deadlines
-                .borrow_mut()
-                .remove(&(deadline, self.serial));
+        self.window().deadlines.clear(self);
+    }
+    /// Whether its window's focus is on this component or inside it on screen.
+    pub(super) fn focus_within(&self) -> bool {
+        self.window().focused.get().is_some_and(|focused| {
+            let mut path = focused.presentation_path();
+            path.any(|node| node.serial == self.serial)
+        })
+    }
+    /// The time `delay` from now.
+    pub(super) fn deadline_after(&self, delay: Duration) -> Result<Duration, RuntimeError> {
+        if delay.is_zero() {
+            return Err(RuntimeError::ZeroDelay);
         }
+        let now = self.shared.now.get();
+        now.checked_add(delay).ok_or(RuntimeError::Exhausted)
     }
     pub(super) fn stop_timer(&self) {
-        if let Some(timer) = self.timer.take() {
-            self.window()
-                .timers
-                .borrow_mut()
-                .remove(&(timer, self.serial));
-        }
-    }
-    pub(super) fn start_timer(self: &Rc<Self>, deadline: Duration) {
-        self.stop_timer();
-        self.timer.set(Some(deadline));
-        self.window()
-            .timers
-            .borrow_mut()
-            .insert((deadline, self.serial), Rc::downgrade(self));
+        self.window().timers.clear(self);
     }
     /// Releases the pointer capture this component holds, as context loss
     /// does, leaving its timer and other input state alone.
@@ -460,6 +414,47 @@ impl Node {
 }
 
 impl Entry {
+    /// The entry of a component described by `element`, whose children are
+    /// mounted after it. `home` is the parent that describes it.
+    pub(super) fn new(
+        element: crate::Element,
+        node: Rc<Node>,
+        home: Option<u64>,
+        text_mode: settings::TextRenderingMode,
+    ) -> Self {
+        Self {
+            key: element.key,
+            addressing: element.addressing,
+            metadata: element.metadata,
+            node,
+            component: element.component,
+            drawing: Vec::new(),
+            child_clip: None,
+            last_opacity: Cell::new(crate::Opacity::OPAQUE),
+            masks: Vec::new(),
+            images: Vec::new(),
+            gradients: Vec::new(),
+            vectors: Vec::new(),
+            foreground: 0,
+            paint_dirty: Cell::new(true),
+            text_drawn: false,
+            grid_aligned: false,
+            text_origin: None,
+            text_mode,
+            subscriptions: Vec::new(),
+            series: Vec::new(),
+            children: Vec::new(),
+            raised_children: Vec::new(),
+            kind: element.kind,
+            home,
+        }
+    }
+    /// Lets the child `serial` go, which another owner takes or teardown ends.
+    pub(super) fn release_child(&mut self, serial: u64) {
+        self.children.retain(|id| *id != serial);
+        self.raised_children.retain(|id| *id != serial);
+        self.node.invalidate(Invalidation::Layout);
+    }
     /// Ends the input this component takes part in: its capture, timer and
     /// gestures, then its own state through
     /// [`Component::cancel_input`](crate::Component::cancel_input).
@@ -480,27 +475,12 @@ impl Entry {
     }
 }
 
-/// A child's serial with the label and rich label a parent's read replaced.
-pub(super) type PreviousLabel = (u64, Option<String>, Option<crate::RichText>);
-
 pub(super) struct Entry {
     pub(super) key: String,
     pub(super) addressing: crate::layout::Addressing,
-    pub(super) exposed_part: Option<String>,
-    pub(super) label: Option<String>,
-    pub(super) rich_label: Option<crate::RichText>,
-    /// A bound label the parent's update reads into `label` and `rich_label`.
-    pub(super) label_source: Option<crate::TextSource>,
-    /// An icon composed before a bound label when it is read.
-    pub(super) label_leading: Option<crate::IconSource>,
-    /// Whether the element takes part in content search (`Element::with_searchable`).
-    pub(super) searchable: bool,
-    /// Whether pointer hit testing skips this element's body (`Element::with_pass_through`).
-    pub(super) pass_through: bool,
-    /// The share of spare main-axis space (`Element::with_grow`).
-    pub(super) grow: u16,
-    /// The grid columns the element takes (`Element::with_column_span`).
-    pub(super) column_span: std::num::NonZeroU16,
+    /// What the last description said beside the component. The text of a bound
+    /// label is what the parent's update read last.
+    pub(super) metadata: crate::layout::Metadata,
     pub(super) node: Rc<Node>,
     pub(super) component: Box<dyn Component>,
     pub(super) drawing: Vec<crate::DrawCommand>,

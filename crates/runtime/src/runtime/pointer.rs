@@ -194,11 +194,7 @@ impl Runtime {
             .find_map(|(serial, foreground)| {
                 let entry = &self.entries[&serial];
                 let local = entry.node.committed_window_to_local(point)?;
-                if !entry
-                    .node
-                    .clip
-                    .get()
-                    .is_some_and(|clip| clip.contains(point))
+                if !entry.node.covers(point)
                     || self.tooltip_node(serial)
                     || !self.modal_allows_among(serial, &window.surfaces)
                     || self.in_drag_preview(serial)
@@ -207,7 +203,7 @@ impl Runtime {
                 }
                 let hits = if foreground {
                     entry.component.hit_test_foreground(local)
-                } else if entry.pass_through {
+                } else if entry.metadata.pass_through {
                     false
                 } else {
                     entry.component.hit_test(local)

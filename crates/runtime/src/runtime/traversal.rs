@@ -15,7 +15,7 @@ impl Runtime {
             if !id.0.mounted.get() || !id.0.visible.get() {
                 break;
             }
-            let Some(bounds) = id.0.bounds.get() else {
+            let Some(bounds) = id.0.bounds() else {
                 break;
             };
             let surface = self.surface_kind(serial).is_some();
@@ -75,8 +75,7 @@ impl Runtime {
                 && self.modal_navigation_allows(serial)
                 && entry.component.focusable()
                 && entry.component.tab_stop()
-                && (self.revealable(serial)
-                    || entry.node.clip.get().is_some_and(|clip| !clip.is_empty()));
+                && (self.revealable(serial) || entry.node.has_area());
             // A scope's descendants are no stops, but the focused one keeps
             // its place, so traversal from it continues after the scope.
             let stop = stop && !self.outside_tab_scope(serial);
@@ -117,7 +116,7 @@ impl Runtime {
             if !id.0.mounted.get() || !id.0.visible.get() || self.outside_tab_scope(id.0.serial) {
                 continue;
             }
-            if id.0.clip.get().is_some_and(|clip| !clip.is_empty()) {
+            if id.0.has_area() {
                 return self.focus(&id);
             }
         }

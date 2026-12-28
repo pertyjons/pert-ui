@@ -143,3 +143,35 @@ Rules for each step:
   surface from getting focus back once the view is gone, the native key router also
   notes whom a key reached, and what a host sees after it caught a panic from a
   callback may differ.
+
+**5. The mounted tree.**
+
+- A component's place was kept in eight cells that a layout pass compared and wrote one
+  by one: `Geometry` is one value, set once per pass.
+- What a description says beside its component (label, growth, span and more) was copied
+  field by field from the element, to the entry and to what a failed update restores:
+  `Metadata`, `Label` and `LabelText`.
+- Deadlines and timers were two maps with the same operations, and each had a loop that
+  took out what was due: `Schedule`.
+- Hiding and unmounting took a component out of focus, hover, help and scheduled work in
+  two copies: `withdraw`. Losing focus did so in four: `drop_focus`.
+- Mounting checked the same description twice, so every mount could fail halfway.
+  `admit` checks it once, and the only thing left to undo is a callback that panics:
+  `or_unmount`.
+- A path of keys to a refused description was threaded through six functions:
+  `Refusal` carries it.
+- The three searches for a component walked the tree in their own way: `walk_below`.
+- The drawing, composition and navigation orders were one function with two flags:
+  `Purpose`.
+- Eight places selected a window, did their work and selected the first one again:
+  `in_window`. Five told an application callback's error apart from an input's:
+  `call_application`.
+- Three queues of requests kept the rest after a failure: `apply_requests`. A frontier
+  of notifications did it by index.
+- A step of a content search was one loop of two hundred lines: each stage has a
+  function, and `Step` holds the budget.
+- Six receipts wrote their own `Debug` and equality: `ReceiptStatus` has them.
+- Split: `tree` into lookup, mounting, reconciliation, moving, visibility, drawing order,
+  view scale and arrangement, and `context` into update and event.
+- Accepted difference: children described for a component that manages its own are refused
+  before anything is mounted.

@@ -10,12 +10,10 @@ use crate::{BoxModelInspection, KeyCode, Modifiers};
 pub(crate) struct NodeData {
     /// A virtualized collection's extent, for `UnboundedCollection`.
     pub(crate) collection: Option<CollectionExtent>,
-    /// The height the component was last measured at, by the parent that
-    /// laid it out, in window pixels; for `ExceedsFixedHeight`.
-    pub(crate) measured_height: Option<f64>,
-    /// The width the component was last measured at, in window pixels; for
-    /// `ExceedsFixedWidth`.
-    pub(crate) measured_width: Option<f64>,
+    /// The width and height the component was last measured at, by the parent
+    /// that laid it out, in window pixels; for `ExceedsFixedWidth` and
+    /// `ExceedsFixedHeight`.
+    pub(crate) measured: Option<[f64; 2]>,
     /// The fixed slot its parent placed it into with
     /// `ArrangeContext::place_fixed_slot`: the fixed axis's extent, in window
     /// pixels; for `ExceedsFixedHeight` and `ExceedsFixedWidth`.
@@ -80,12 +78,8 @@ impl Validator {
         if let Some(node) = self.nodes.get_mut(&id) {
             node.window = window;
             node.parent = parent;
-            node.box_model.border_box = None;
-            node.hints.clip = None;
-            node.measured_height = None;
-            node.measured_width = None;
-            self.dirty = true;
         }
+        self.unmeasured(id);
     }
 
     pub(crate) fn update(&mut self, id: u64, data: NodeData) {
@@ -102,8 +96,7 @@ impl Validator {
         if let Some(node) = self.nodes.get_mut(&id) {
             node.box_model.border_box = None;
             node.hints.clip = None;
-            node.measured_height = None;
-            node.measured_width = None;
+            node.measured = None;
             self.dirty = true;
         }
     }
@@ -116,23 +109,20 @@ impl Validator {
         id: u64,
         bounds: [f32; 4],
         clip: [f32; 4],
-        measured_height: Option<f64>,
-        measured_width: Option<f64>,
+        measured: Option<[f64; 2]>,
         collection: Option<CollectionExtent>,
     ) {
         if let Some(node) = self.nodes.get_mut(&id) {
             if node.box_model.border_box == Some(bounds)
                 && node.hints.clip == Some(clip)
-                && same_height(node.measured_height, measured_height)
-                && same_height(node.measured_width, measured_width)
+                && same_extents(node.measured, measured)
                 && same_collection(node.collection, collection)
             {
                 return;
             }
             node.box_model.border_box = Some(bounds);
             node.hints.clip = Some(clip);
-            node.measured_height = measured_height;
-            node.measured_width = measured_width;
+            node.measured = measured;
             node.collection = collection;
             self.dirty = true;
         }
@@ -140,13 +130,11 @@ impl Validator {
     /// Records a measurement that changed without the node being arranged or
     /// updated again: a parent measured it under new constraints and placed
     /// it where it was.
-    pub(crate) fn measured(&mut self, id: u64, height: Option<f64>, width: Option<f64>) {
+    pub(crate) fn measured(&mut self, id: u64, measured: Option<[f64; 2]>) {
         if let Some(node) = self.nodes.get_mut(&id)
-            && (!same_height(node.measured_height, height)
-                || !same_height(node.measured_width, width))
+            && !same_extents(node.measured, measured)
         {
-            node.measured_height = height;
-            node.measured_width = width;
+            node.measured = measured;
             self.dirty = true;
         }
     }
@@ -470,13 +458,13 @@ fn same_collection(a: Option<CollectionExtent>, b: Option<CollectionExtent>) -> 
     }
 }
 
-fn same_height(a: Option<f64>, b: Option<f64>) -> bool {
-    a.map(f64::to_bits) == b.map(f64::to_bits)
+fn same_extents<const N: usize>(a: Option<[f64; N]>, b: Option<[f64; N]>) -> bool {
+    a.map(|a| a.map(f64::to_bits)) == b.map(|b| b.map(f64::to_bits))
 }
 
 fn same_slot(a: Option<(crate::Orientation, f64)>, b: Option<(crate::Orientation, f64)>) -> bool {
     match (a, b) {
-        (Some((axis, a)), Some((other, b))) => axis == other && same_height(Some(a), Some(b)),
+        (Some((axis, a)), Some((other, b))) => axis == other && same_extents(Some([a]), Some([b])),
         (None, None) => true,
         _ => false,
     }
@@ -503,8 +491,7 @@ fn same_border(a: Option<&crate::BorderInspection>, b: Option<&crate::BorderInsp
 
 fn same_node(a: &NodeData, b: &NodeData) -> bool {
     same_collection(a.collection, b.collection)
-        && same_height(a.measured_height, b.measured_height)
-        && same_height(a.measured_width, b.measured_width)
+        && same_extents(a.measured, b.measured)
         && same_slot(a.slot, b.slot)
         && a.window == b.window
         && a.parent == b.parent
@@ -942,7 +929,8 @@ fn check(nodes: &BTreeMap<u64, NodeData>) -> Vec<ValidationIssue> {
             // The parent compresses or cuts its children to its height, so
             // the child's own measurement tells what it needed.
             let height = node
-                .measured_height
+                .measured
+                .map(|[_, height]| height)
                 .filter(|height| height.is_finite())
                 .map_or(inner.h, |measured| inner.h.max(measured));
             if inner.y + height > outer.y + outer.h + GEOMETRY_TOLERANCE
@@ -971,13 +959,13 @@ fn check(nodes: &BTreeMap<u64, NodeData>) -> Vec<ValidationIssue> {
         {
             let (measured, code, extent, advice) = match axis {
                 crate::Orientation::Vertical => (
-                    node.measured_height,
+                    node.measured.map(|[_, height]| height),
                     ValidationCode::ExceedsFixedHeight,
                     "tall",
                     "give the rows more height, such as a larger list row extent",
                 ),
                 crate::Orientation::Horizontal => (
-                    node.measured_width,
+                    node.measured.map(|[width, _]| width),
                     ValidationCode::ExceedsFixedWidth,
                     "wide",
                     "give the items more width, such as a larger list item extent",

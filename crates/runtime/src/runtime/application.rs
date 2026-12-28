@@ -444,16 +444,10 @@ impl Runtime {
             // One value per call, so each handler invocation starts in the
             // window selected before delivery.
             for _ in 0..count {
-                let previous = self.current_window();
-                let result = {
-                    let _errors = notify::InputErrorGuard::new(&self.shared);
-                    mailbox.deliver_next(self)
-                };
                 // A handler may select, or retire, another window.
-                if previous.0.mounted.get() && self.current_window() != previous {
-                    self.select_window(&previous)?;
-                }
-                result?;
+                self.in_window(&self.current_window(), |ui| {
+                    ui.call_application(|ui| mailbox.deliver_next(ui))
+                })?;
             }
         }
         Ok(())
@@ -487,12 +481,11 @@ impl Runtime {
                 continue;
             }
             let ticking = self.shared.intervals_ticking.get() + 1;
-            let result = {
+            let mut result = {
                 let _ticking = self
                     .shared
                     .hold(|shared| &shared.intervals_ticking, ticking);
-                let _errors = notify::InputErrorGuard::new(&self.shared);
-                (interval.tick)(self)
+                self.call_application(|ui| (interval.tick)(ui))
             };
             // A tick that flushed at a later time moved the runtime there.
             let now = now.max(self.shared.now.get());
@@ -501,19 +494,15 @@ impl Runtime {
                 .checked_add(interval.period)
                 .filter(|&scheduled| scheduled > now)
                 .or_else(|| now.checked_add(interval.period));
-            let mut overflowed = false;
             if !interval.cancelled.get() && !self.shared.closed.get() {
                 if let Some(due) = next_due {
                     interval.due = due;
                     self.intervals.insert(id, interval);
                 } else {
-                    overflowed = true;
+                    result = result.and(Err(RuntimeError::Exhausted));
                 }
             }
             result?;
-            if overflowed {
-                return Err(RuntimeError::Exhausted);
-            }
         }
         Ok(())
     }

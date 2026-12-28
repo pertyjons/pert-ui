@@ -431,20 +431,31 @@ impl MeasureContext<'_> {
 /// error leaves layout pending for retry; no partial layout is presented.
 pub struct ArrangeContext<'a> {
     pub(crate) measure: MeasureContext<'a>,
-    pub(crate) placements: Vec<Option<Rect>>,
-    pub(crate) clips: Vec<Option<Rect>>,
-    /// The fixed slot a child was placed into with
-    /// [`ArrangeContext::place_fixed_slot`]: its fixed axis and that axis's
-    /// extent, in this component's local pixels.
-    pub(crate) slots: Vec<Option<(crate::Orientation, f32)>>,
+    pub(crate) placements: Vec<Option<Placement>>,
+}
+
+/// Where a container placed a child, in its content space.
+#[derive(Clone, Copy)]
+pub(crate) struct Placement {
+    pub(crate) rect: Rect,
+    /// The clip given with [`ArrangeContext::place_clipped`].
+    pub(crate) clip: Option<Rect>,
+    /// The fixed slot declared with [`ArrangeContext::place_fixed_slot`]: its
+    /// fixed axis and that axis's extent.
+    pub(crate) slot: Option<(crate::Orientation, f32)>,
 }
 
 /// Shows the number of visible children and the rectangles placed so far.
 impl std::fmt::Debug for ArrangeContext<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let rects: Vec<_> = self
+            .placements
+            .iter()
+            .map(|placed| placed.map(|placed| placed.rect))
+            .collect();
         f.debug_struct("ArrangeContext")
             .field("children", &self.measure.children.len())
-            .field("placements", &self.placements)
+            .field("placements", &rects)
             .finish_non_exhaustive()
     }
 }
@@ -576,9 +587,14 @@ impl ArrangeContext<'_> {
         bounds: Rect,
         clip: Rect,
     ) -> Result<(), RuntimeError> {
-        self.place(index, bounds)?;
-        self.clips[index] = Some(clip);
-        Ok(())
+        self.assign(
+            index,
+            Placement {
+                rect: bounds,
+                clip: Some(clip),
+                slot: None,
+            },
+        )
     }
     /// Places a child into a slot that is fixed along `axis`, as
     /// [`Self::place_clipped`] does, and declares that the child must fit
@@ -664,9 +680,14 @@ impl ArrangeContext<'_> {
             }
         };
         self.measure(index, constraints)?;
-        self.place_clipped(index, slot, clip)?;
-        self.slots[index] = Some((axis, extent));
-        Ok(())
+        self.assign(
+            index,
+            Placement {
+                rect: slot,
+                clip: Some(clip),
+                slot: Some((axis, extent)),
+            },
+        )
     }
     /// Whether the runtime applied this component's latest child request, as
     /// [`UpdateContext::children_adopted`](crate::UpdateContext::children_adopted) reports it, so an arrangement can
@@ -775,14 +796,22 @@ impl ArrangeContext<'_> {
     /// Returns [`RuntimeError::Layout`] with [`LayoutError::InvalidChild`] for an index
     /// outside the visible children or a child placed before.
     pub fn place(&mut self, index: usize, rect: Rect) -> Result<(), RuntimeError> {
-        let slot = self
-            .placements
-            .get_mut(index)
-            .ok_or(LayoutError::InvalidChild)?;
-        if slot.is_some() {
-            return Err(LayoutError::InvalidChild.into());
+        self.assign(
+            index,
+            Placement {
+                rect,
+                clip: None,
+                slot: None,
+            },
+        )
+    }
+    fn assign(&mut self, index: usize, placement: Placement) -> Result<(), RuntimeError> {
+        match self.placements.get_mut(index) {
+            Some(placed @ None) => {
+                *placed = Some(placement);
+                Ok(())
+            }
+            _ => Err(LayoutError::InvalidChild.into()),
         }
-        *slot = Some(rect);
-        Ok(())
     }
 }

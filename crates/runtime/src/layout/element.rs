@@ -1,5 +1,6 @@
 //! Component descriptions a parent mounts.
 
+use super::metadata::{Addressing, LabelText, Metadata};
 use crate::{Component, RuntimeError};
 
 /// One row a collection builds: a component or a described [`Element`],
@@ -131,23 +132,8 @@ mod each_sealed {
 pub struct Element {
     pub(crate) key: String,
     pub(crate) addressing: Addressing,
-    pub(crate) exposed_part: Option<String>,
-    pub(crate) label: Option<String>,
-    pub(crate) rich_label: Option<crate::RichText>,
-    /// A label from [`Self::with_label`], kept so a binding can be read.
-    pub(crate) label_source: Option<crate::TextSource>,
-    /// An icon a container composes before a bound label, such as a tab's
-    /// leading icon slot.
-    pub(crate) label_leading: Option<crate::IconSource>,
+    pub(crate) metadata: Metadata,
     pub(crate) detachable: crate::Permission,
-    pub(crate) searchable: bool,
-    pub(crate) pass_through: bool,
-    /// The share of a row's or column's spare main-axis space; see
-    /// [`Self::with_grow`].
-    pub(crate) grow: u16,
-    /// The columns an equal-column grid gives the element; see
-    /// [`Self::with_column_span`].
-    pub(crate) column_span: std::num::NonZeroU16,
     pub(crate) component: Box<dyn Component>,
     pub(crate) reconcile: Reconcile,
     pub(crate) kind: std::any::TypeId,
@@ -160,7 +146,7 @@ impl std::fmt::Debug for Element {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Element")
             .field("key", &self.key)
-            .field("label", &self.label)
+            .field("label", &self.metadata.label.text.plain)
             .field("children", &self.children)
             .finish_non_exhaustive()
     }
@@ -221,16 +207,8 @@ impl Element {
         Self {
             key: key.into(),
             addressing: Addressing::Own,
-            exposed_part: None,
-            label: None,
-            rich_label: None,
-            label_source: None,
-            label_leading: None,
+            metadata: Metadata::default(),
             detachable: crate::Permission::allowed(),
-            searchable: true,
-            pass_through: false,
-            grow: 0,
-            column_span: std::num::NonZeroU16::MIN,
             kind: std::any::TypeId::of::<C>(),
             component: Box::new(component),
             reconcile: |current, next| {
@@ -305,9 +283,10 @@ impl Element {
         // the installed table's, which hidden content is searched by.
         let content = Some(source.initial_content())
             .filter(|content| !source.is_bound() || !content.plain_text().is_empty());
-        self.label = content.as_ref().map(crate::RichText::plain_text);
-        self.rich_label = content.filter(|content| content.as_plain().is_none());
-        self.label_source = source.is_bound().then_some(source);
+        self.metadata.label.text = content
+            .map(|content| LabelText::new(content, None))
+            .unwrap_or_default();
+        self.metadata.label.source = source.is_bound().then_some(source);
         self
     }
     /// The bound label given to [`Self::with_label`], or `None` for fixed or
@@ -316,12 +295,12 @@ impl Element {
     /// when it is read.
     #[must_use]
     pub fn label_source(&self) -> Option<&crate::TextSource> {
-        self.label_source.as_ref()
+        self.metadata.label.source.as_ref()
     }
     /// Composes `icon` before a bound label when it is read, for a container
     /// descriptor's leading icon slot.
     pub fn with_label_leading(mut self, icon: Option<crate::IconSource>) -> Self {
-        self.label_leading = icon;
+        self.metadata.label.leading = icon;
         self
     }
     /// Replaces each described direct child with the result of `map`.
@@ -427,13 +406,13 @@ impl Element {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn with_searchable(mut self, searchable: bool) -> Self {
-        self.searchable = searchable;
+        self.metadata.searchable = searchable;
         self
     }
     /// Whether this description takes part in content search; true by default.
     #[must_use]
     pub fn searchable(&self) -> bool {
-        self.searchable
+        self.metadata.searchable
     }
     /// Controls whether pointer hit testing skips this element's own body.
     ///
@@ -466,13 +445,13 @@ impl Element {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn with_pass_through(mut self, pass_through: bool) -> Self {
-        self.pass_through = pass_through;
+        self.metadata.pass_through = pass_through;
         self
     }
     /// Whether pointer hit testing skips this element's own body; false by default.
     #[must_use]
     pub fn pass_through(&self) -> bool {
-        self.pass_through
+        self.metadata.pass_through
     }
     /// Gives this element a share of the spare main-axis space of the
     /// `Row` or `Column` it is in: after every
@@ -614,13 +593,13 @@ impl Element {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn with_grow(mut self, weight: u16) -> Self {
-        self.grow = weight;
+        self.metadata.grow = weight;
         self
     }
     /// This description's growth weight; `0`, natural size, by default.
     #[must_use]
     pub fn grow(&self) -> u16 {
-        self.grow
+        self.metadata.grow
     }
     /// Sets how many columns of an equal-column `Grid` the
     /// element takes; one by default.
@@ -696,14 +675,14 @@ impl Element {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn with_column_span(mut self, span: std::num::NonZeroU16) -> Self {
-        self.column_span = span;
+        self.metadata.column_span = span;
         self
     }
     /// The columns this description takes in an equal-column grid; one by
     /// default.
     #[must_use]
     pub fn column_span(&self) -> std::num::NonZeroU16 {
-        self.column_span
+        self.metadata.column_span
     }
     /// An empty element that takes a row's or column's spare space with
     /// weight 1, pushing the elements after it to the far end.
@@ -739,17 +718,18 @@ impl Element {
     /// For icon-only metadata, call `with_label("Name")` before this method.
     /// Keys remain independent.
     pub fn with_rich_label(mut self, label: crate::RichText) -> Self {
-        self.label_source = None;
+        let mine = &mut self.metadata.label;
+        mine.source = None;
         let plain = label.plain_text();
         if !plain.trim().is_empty() {
-            self.label = Some(plain);
+            mine.text.plain = Some(plain);
         }
-        self.rich_label = Some(label);
+        mine.text.rich = Some(label);
         self
     }
     /// Optional styled label metadata. Ordinary `with_label` leaves this absent.
     pub fn rich_label(&self) -> Option<&crate::RichText> {
-        self.rich_label.as_ref()
+        self.metadata.label.text.rich.as_ref()
     }
     /// Stable sibling key; mounting validates it independently of display labels.
     pub fn key(&self) -> &str {
@@ -759,7 +739,7 @@ impl Element {
     /// `None` for an application's binding, which the runtime reads after
     /// mounting. A library text gives the text it shows until then.
     pub fn label(&self) -> Option<&str> {
-        self.label.as_deref()
+        self.metadata.label.text.plain.as_deref()
     }
     /// Supplies ordered children; built-in containers do this automatically.
     pub fn children(mut self, children: impl IntoIterator<Item = Self>) -> Self {
@@ -874,7 +854,7 @@ impl Element {
     /// # Ok::<(), RuntimeError>(())
     /// ```
     pub fn expose_part(mut self, name: impl Into<String>) -> Self {
-        self.exposed_part = Some(name.into());
+        self.metadata.exposed_part = Some(name.into());
         self
     }
     /// Names a structural element's position, for [workspace
@@ -902,29 +882,5 @@ impl Element {
     pub fn part(mut self, name: impl Into<String>) -> Self {
         self.addressing = Addressing::Part(name.into());
         self
-    }
-}
-
-/// How a mounted element contributes to [`WorkspacePath`](crate::WorkspacePath)
-/// addressing.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) enum Addressing {
-    /// The element's key is its path segment. The default for every description.
-    #[default]
-    Own,
-    /// Contributes nothing and never participates.
-    Structural {
-        /// Whether the wrapper's key tells apart two components that would
-        /// otherwise have one workspace path.
-        collision_slot: bool,
-    },
-    /// Contributes `name` for itself and its descendants.
-    Slot(String),
-    /// Contributes `name` for itself only.
-    Part(String),
-}
-impl Addressing {
-    pub(crate) const fn is_structural(&self) -> bool {
-        matches!(self, Self::Structural { .. })
     }
 }

@@ -457,10 +457,10 @@ impl Runtime {
             return None;
         }
         let state = entry.component.text_input_state()?;
-        let [x, y, _, _] = id.0.bounds.get()?.values();
+        let [x, y, _, _] = id.0.bounds()?.values();
         let caret =
             pert_ui_scene::map_rect(state.caret, (f64::from(x), f64::from(y)), id.0.scale.get())?
-                .intersection(id.0.clip.get()?);
+                .intersection(id.0.clip()?);
         let [_, _, w, h] = caret.values();
         if w <= 0.0 || h <= 0.0 {
             return None;

@@ -535,8 +535,7 @@ impl Runtime {
                     && self
                         .entries
                         .get(&surface.owner)
-                        .and_then(|entry| entry.node.clip.get())
-                        .is_some_and(|clip| clip.contains(point))
+                        .is_some_and(|entry| entry.node.covers(point))
             }),
             crate::ModalScope::None => false,
         }
@@ -592,6 +591,9 @@ impl Runtime {
             .entries
             .get(&entry.node.presentation_parent_serial()?)?;
         parent.component.child_surface(&entry.key)
+    }
+    pub(super) fn is_modal_surface(&self, serial: u64) -> bool {
+        self.surface_kind(serial).is_some_and(SurfaceKind::modal)
     }
     pub(super) fn tooltip_node(&self, serial: u64) -> bool {
         self.presented_in(serial)
@@ -657,8 +659,7 @@ impl Runtime {
             .iter()
             .rev()
             .filter(|s| {
-                reason != SurfaceDismissal::WindowFocusLost
-                    || !self.surface_kind(s.root).is_some_and(SurfaceKind::modal)
+                reason != SurfaceDismissal::WindowFocusLost || !self.is_modal_surface(s.root)
             })
             .map(|s| s.owner)
             .collect();
@@ -760,7 +761,7 @@ impl Runtime {
         self.active_application_modals().find(|root| {
             self.entries
                 .get(root)
-                .is_some_and(|entry| !std::ptr::eq(Rc::as_ptr(&entry.node.window()), window))
+                .is_some_and(|entry| !entry.node.in_window(window))
         })
     }
     pub(super) fn blocking_modal_in(
@@ -785,13 +786,8 @@ impl Runtime {
                         && self
                             .entries
                             .get(&surface.owner)
-                            .and_then(|entry| {
-                                entry
-                                    .node
-                                    .committed_geometry()
-                                    .and_then(|_| entry.node.clip.get())
-                            })
-                            .is_some_and(|clip| clip.contains(point)) =>
+                            .and_then(|entry| entry.node.committed_geometry())
+                            .is_some_and(|geometry| geometry.clip.contains(point)) =>
                 {
                     view_match = Some((surface.root, crate::ModalScope::View));
                 }
@@ -807,12 +803,9 @@ impl Runtime {
         outside: bool,
     ) -> SurfacePress {
         let committed_clip = |serial| {
-            self.entries.get(&serial).and_then(|entry| {
-                entry
-                    .node
-                    .committed_geometry()
-                    .and_then(|_| entry.node.clip.get())
-            })
+            self.entries
+                .get(&serial)
+                .and_then(|entry| Some(entry.node.committed_geometry()?.clip))
         };
         let Some(top) = surfaces.iter().rev().find(|s| {
             s.kind.interactive()
@@ -1052,7 +1045,7 @@ impl Runtime {
                         e.node.visible.get()
                             && e.node.in_window(&self.window.shared)
                             && e.component.focusable()
-                            && e.node.clip.get().is_some_and(|clip| !clip.is_empty())
+                            && e.node.has_area()
                     })
             };
             let target = previous
@@ -1109,16 +1102,8 @@ impl Runtime {
             .cloned()
             .collect();
         for (root, owner, kind) in candidates {
-            let valid_anchor = self.entries[&owner]
-                .node
-                .clip
-                .get()
-                .is_some_and(|clip| !clip.is_empty());
-            let has_space = self.entries[&root]
-                .node
-                .clip
-                .get()
-                .is_some_and(|clip| !clip.is_empty());
+            let valid_anchor = self.entries[&owner].node.has_area();
+            let has_space = self.entries[&root].node.has_area();
             if kind == SurfaceKind::Notification {
                 self.window.surfaces.push(ActiveSurface {
                     root,
@@ -1327,11 +1312,7 @@ impl Runtime {
                 self.descendant(*id, root)
                     && !self.tooltip_node(*id)
                     && self.entries[id].component.focusable()
-                    && self.entries[id]
-                        .node
-                        .clip
-                        .get()
-                        .is_some_and(|clip| !clip.is_empty())
+                    && self.entries[id].node.has_area()
             })
             .collect();
         let target = eligible
