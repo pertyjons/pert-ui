@@ -571,7 +571,8 @@ impl Runtime {
             claimed_by_ui,
         })
     }
-    /// Delivers a transition to its target, which a first press focuses.
+    /// Delivers a transition to its target. A press without capture first moves
+    /// focus as [`Self::focus_pressed`] decides.
     fn deliver_transition(
         &mut self,
         serial: u64,

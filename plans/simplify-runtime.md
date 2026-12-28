@@ -24,7 +24,7 @@ Rules for each step:
 | 1. State and live data | `signal`, `serde_float`, `strings`, `permission`, `transition`, `error`, `live_data/`, `parameter_binding/`, `runtime/shared` | done |
 | 2. Look and layout | `theme/`, `layout/`, `painting/`, `runtime/theme`, `runtime/settings`, `runtime/fonts` | done |
 | 3. Text | `text/`, `text` | done |
-| 4. Input | `input/`, `runtime/input`, `pointer`, `drag`, `held`, `focus`, `commands` | |
+| 4. Input | `input/`, `runtime/input`, `pointer`, `drag`, `held`, `focus`, `commands` | done |
 | 5. The mounted tree | `runtime/tree`, `component`, `context`, `node`, `flush`, `notify`, `tasks`, `reveal`, `compose`, `application`, `content_search` | |
 | 6. Windows, surfaces and the workspace | `runtime/surfaces`, `overlay`, `native_windows`, `presentation`, `workspace/`, `runtime/workspace` | |
 | 7. Hosts and tests | `host/`, `testing` | |
@@ -139,3 +139,7 @@ Rules for each step:
   two: `leave_drag` and `end_drag_source`.
 - Split: `commands` into chords, registry, routing and queue, and `traversal` out of
   `pointer`.
+- Accepted differences: focus that a view had asked for does not keep the opener of a
+  surface from getting focus back once the view is gone, the native key router also
+  notes whom a key reached, and what a host sees after it caught a panic from a
+  callback may differ.

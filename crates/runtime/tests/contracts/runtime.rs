@@ -1018,3 +1018,32 @@ fn a_same_scale_resize_reaches_only_the_readers_of_the_window_extent() -> TestRe
     }
     Ok(())
 }
+
+/// Reads nothing and refuses every composition.
+struct NoPreedit;
+impl Component for NoPreedit {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn text_preedit(&mut self, _: &mut EventContext, _: &TextPreedit) -> Result<(), RuntimeError> {
+        Err(RuntimeError::Hidden)
+    }
+}
+
+#[test]
+fn a_refused_preedit_schedules_nothing() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let editor = ui.mount_tree(Element::new("editor", NoPreedit))?;
+    ui.focus(&editor)?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(ui.next_deadline(), None);
+    assert_eq!(
+        ui.text_preedit(&TextPreedit::new("x", None)?),
+        Err(RuntimeError::Hidden)
+    );
+    assert_eq!(ui.next_deadline(), None);
+    Ok(())
+}

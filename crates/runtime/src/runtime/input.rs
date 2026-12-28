@@ -136,6 +136,9 @@ impl Runtime {
             if let Some(owner) = &self.window.focus {
                 owner.0.input_cancelled.set(false);
             }
+            if modifiers_changed && self.drag_in_window() {
+                self.prepare_input(true)?;
+            }
             if self.drag_key(event, modifiers_changed)? {
                 return Ok(());
             }
@@ -533,6 +536,7 @@ impl Runtime {
             entry
                 .component
                 .text_preedit(&mut EventContext::new(&entry.node), preedit)?;
+            entry.node.invalidate(Invalidation::Paint);
         }
         self.deliver_input_notifications()
     }
@@ -541,7 +545,6 @@ impl Runtime {
         let serial = self.window.focus.as_ref()?.0.serial;
         let entry = self.entries.get_mut(&serial)?;
         entry.node.input_cancelled.set(false);
-        entry.node.invalidate(Invalidation::Paint);
         Some(entry)
     }
 
@@ -572,6 +575,7 @@ impl Runtime {
         let operation = crate::ProfileOperation::TextInput;
         let _timing = shared.profiler.span(operation, None, "");
         if let Some(entry) = self.text_recipient() {
+            entry.node.invalidate(Invalidation::Paint);
             let serial = Some(entry.node.serial);
             let _timing = shared.profiler.span(operation, serial, &entry.key);
             let result = entry
@@ -619,19 +623,19 @@ impl Runtime {
     }
 
     pub(super) fn input_recipients(&self) -> Vec<u64> {
-        let window = &self.window.shared;
-        let mut recipients = Vec::new();
-        for start in [window.focused_serial(), window.capture.get()] {
-            for entry in start
+        let path = |start: Option<u64>| {
+            start
                 .into_iter()
                 .flat_map(|serial| self.presented_in(serial))
-            {
-                if recipients.contains(&entry.node.serial) {
-                    break;
-                }
-                recipients.push(entry.node.serial);
-            }
-        }
+                .map(|entry| entry.node.serial)
+        };
+        let window = &self.window.shared;
+        let mut recipients: Vec<_> = path(window.focused_serial()).collect();
+        // Both paths are the same from the first component they share.
+        let captured: Vec<_> = path(window.capture.get())
+            .take_while(|serial| !recipients.contains(serial))
+            .collect();
+        recipients.extend(captured);
         recipients
     }
 

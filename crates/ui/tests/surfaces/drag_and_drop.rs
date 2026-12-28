@@ -2245,3 +2245,42 @@ fn failed_derived_drop_update_still_cleans_up_release() {
             .any(|entry| entry == "source: finished Cancelled")
     );
 }
+
+/// An application error that counts how often its message is asked for.
+#[derive(Debug)]
+struct Counted(std::sync::Arc<std::sync::atomic::AtomicU32>);
+impl std::fmt::Display for Counted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        f.write_str("counted")
+    }
+}
+impl std::error::Error for Counted {}
+
+#[test]
+fn a_failed_end_formats_its_error_only_for_the_history() {
+    for (mode, formatted) in [(DebugMode::Off, 0), (DebugMode::Inspect, 1)] {
+        let count = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let asked = count.clone();
+        let mut stage = Stage::new(
+            |mut source| {
+                source.finish = Some(Box::new(move |_| {
+                    Err(ApplicationError::new(Counted(asked.clone())).into())
+                }));
+                source
+            },
+            one_target(Answer::Accept),
+        );
+        stage.ui.set_debug_mode(mode);
+        stage.start();
+        let end = PointerEvent::new(
+            point(60.0, 10.0),
+            PointerKind::Release(PointerButton::Primary),
+        );
+        assert!(matches!(
+            stage.ui.pointer_input(end),
+            Err(RuntimeError::Application(_))
+        ));
+        assert_eq!(count.load(std::sync::atomic::Ordering::Relaxed), formatted);
+    }
+}

@@ -1,6 +1,5 @@
 //! Key chords and the native key events that match them.
 
-use super::*;
 use crate::{KeyAction, KeyCode, KeyEvent, KeyTransition, Modifiers};
 
 /// Layout-aware command identity, independent of committed text.
@@ -347,7 +346,7 @@ pub struct CommandKeyInput {
     /// is not a control character. Routing and modifiers may suppress its
     /// delivery. A held native named control also suppresses text when its
     /// current logical meaning changes; unchanged named Space retains text.
-    /// See [`KeyDispatch`].
+    /// See [`KeyDispatch`](super::KeyDispatch).
     pub has_text: bool,
     /// AltGr or dead-key/IME composition requiring text precedence over commands.
     /// The native `App` sets it while its IME composes, for a dead key, and
@@ -421,8 +420,6 @@ pub enum TextKeyOutcome {
     /// The editor claims associated native text; commands must not intercept it.
     InsertText,
 }
-
-impl Runtime {}
 
 #[cfg(test)]
 mod tests;

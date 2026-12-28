@@ -125,11 +125,11 @@ impl Runtime {
     /// modal surfaces of its window.
     fn takes_focus(&self, node: &Node) -> bool {
         node.visible.get()
+            && self.modal_allows_in_own_window(node.serial)
             && self
                 .entries
                 .get(&node.serial)
                 .is_some_and(|entry| entry.component.focusable())
-            && self.modal_allows_in_own_window(node.serial)
     }
 
     /// The refusals of input to a component, checked in its own window before
@@ -415,7 +415,7 @@ impl Runtime {
         }
         self.navigation_order()
             .into_iter()
-            .filter(|serial| self.descendant(*serial, target.serial))
+            .filter(|serial| *serial != target.serial && self.descendant(*serial, target.serial))
             .map(|serial| &self.entries[&serial].node)
             .find(|&node| self.takes_focus(node))
             .cloned()

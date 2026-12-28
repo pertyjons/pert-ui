@@ -938,9 +938,7 @@ impl EventContext {
     }
     /// Releases this recipient's pointer capture, if any.
     pub fn release_pointer(&self) {
-        if self.node.window().capture.get() == Some(self.node.serial) {
-            self.node.window().capture.set(None);
-        }
+        self.node.release_capture();
     }
 
     /// Invalidates retained local component data changed directly in an event.

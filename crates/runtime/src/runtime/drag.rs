@@ -524,7 +524,7 @@ impl Runtime {
             return Ok(true);
         }
         if modifiers_changed {
-            self.refresh_drag_modifiers()?;
+            self.resolve_drag()?;
         }
         Ok(false)
     }
@@ -559,8 +559,8 @@ impl Runtime {
             session.resolved_at = position;
         }
         let mut claimed = None;
-        let mut candidate = hit.and_then(|serial| self.id_of(serial));
-        while let Some(WidgetId(node)) = candidate {
+        let hit = hit.and_then(|serial| self.id_of(serial));
+        for node in hit.iter().flat_map(|id| id.0.presentation_path()) {
             if !self.modal_allows(node.serial) {
                 break;
             }
@@ -576,7 +576,6 @@ impl Runtime {
                 claimed = Some((node, response));
                 break;
             }
-            candidate = node.presentation_parent().map(WidgetId);
         }
         let target = claimed.as_ref().map(|(node, _)| node.serial);
         let path: Vec<_> = claimed
@@ -724,13 +723,15 @@ impl Runtime {
         if let Err(error) = self.end_drag_source(&source, outcome) {
             failure.get_or_insert(error);
         }
-        // The error that ended the session, when cleanup itself succeeded.
-        let failure_text = failure.as_ref().map(ToString::to_string).or(initiating);
         self.shared.record(
             crate::EventKind::DragEnd,
             Some(source.serial),
             None,
-            || match (failure_text, outcome) {
+            // The error that ended the session, when cleanup itself succeeded.
+            || match (
+                failure.as_ref().map(ToString::to_string).or(initiating),
+                outcome,
+            ) {
                 (Some(error), _) => crate::EventStatus::Failed(error),
                 (None, DragOutcome::Dropped(_)) => crate::EventStatus::Succeeded,
                 (None, DragOutcome::Refused) => {
