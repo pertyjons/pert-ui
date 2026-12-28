@@ -450,23 +450,20 @@ fn channel_strip(ui: &mut Runtime, ids: [ParameterId; 3]) -> Result<Element, cra
                 "strip-help",
                 "Inline sliders for pan and send, inline toggles for mute and solo, and an inline level slider with a decibel format supplied by the gallery.",
             ),
-            Element::new(
-                "strip-row",
-                Wrap::new([
-                    Element::new("pan", InlineSlider::new(pan).label("Pan")),
-                    Element::new("send", InlineSlider::new(send).label("Send")),
-                    Element::new("mute", InlineToggle::new(muted.clone(), "Mute").glyph("M")),
-                    Element::new("solo", InlineToggle::new(solo.clone(), "Solo").glyph("S")),
-                    Element::new(
-                        "level",
-                        InlineSlider::new(level).label("Level").format(decibels),
-                    ),
-                ]),
-            ),
-            Element::new(
-                "strip-mirror",
-                Label::new(muted.map(|v| format!("Muted: {v}"))?),
-            ),
+            Wrap::new([
+                InlineSlider::new(pan).label("Pan").key("pan"),
+                InlineSlider::new(send).label("Send").key("send"),
+                InlineToggle::new(muted.clone(), "Mute")
+                    .glyph("M")
+                    .key("mute"),
+                InlineToggle::new(solo, "Solo").glyph("S").key("solo"),
+                InlineSlider::new(level)
+                    .label("Level")
+                    .format(decibels)
+                    .key("level"),
+            ])
+            .key("strip-row"),
+            Label::new(muted.map(|v| format!("Muted: {v}"))?).key("strip-mirror"),
         ],
     ))
 }
@@ -1258,18 +1255,17 @@ fn fader_row(ui: &mut Runtime, shared: Parameter<f32>) -> Result<Element, crate:
             .markers([zero, spec.normalize(&50.0)?])
             .show_value(true)
             .format(format.clone());
-        columns.push(Element::new(
-            name,
+        columns.push(
             Column::new([
-                Element::new("fader", fader),
-                Element::new(
-                    "caption",
-                    Label::new(name.to_owned()).style(TextStyle::Micro),
-                ),
+                fader.key("fader"),
+                Label::new(name.to_owned())
+                    .style(TextStyle::Micro)
+                    .key("caption"),
             ])
             .align(Align::Center)
-            .gap(MetricRole::IconGap),
-        ));
+            .gap(MetricRole::IconGap)
+            .key(name),
+        );
         Ok(())
     };
     add("A", shared)?;
@@ -1287,7 +1283,7 @@ fn fader_row(ui: &mut Runtime, shared: Parameter<f32>) -> Result<Element, crate:
         ui.keep_alive(host);
         add(name, parameter)?;
     }
-    Ok(Element::new("fader-row", Row::new(columns)))
+    Ok(Row::new(columns).key("fader-row"))
 }
 
 /// Knobs over whole-number parameters: a voice count beside a field that
