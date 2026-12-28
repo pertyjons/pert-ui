@@ -3,10 +3,10 @@ use super::*;
 #[test]
 fn cache_identity_and_phase_independent_admission() {
     use skrifa::MetadataProvider;
-    let mut raster = GlyphRasterizer::new();
+    let mut raster = GlyphRasterizer::default();
     let mut cache = Outlines(LruCache::new(8, 1024 * 1024));
     for bytes in [pert_ui_noto::SANS, pert_ui_noto::SANS_MONO] {
-        let data = Blob::new(Arc::new(bytes));
+        let data = parley::fontique::Blob::new(Arc::new(bytes));
         let glyph = skrifa::FontRef::from_index(bytes, 0)
             .unwrap()
             .charmap()
@@ -14,10 +14,9 @@ fn cache_identity_and_phase_independent_admission() {
             .unwrap()
             .to_u32() as u16;
         for coords in [&[0i16][..], &[8192][..]] {
+            let font = FontInstance::new(&data, 0, 28., coords, 0.0);
             let mut fetch = || {
-                let Some(Shape::Ink(outline)) =
-                    cache.get(&mut raster, &data, 0, 28., coords, 0.0, glyph)
-                else {
+                let Some(Shape::Ink(outline)) = cache.get(&mut raster, &font, glyph) else {
                     panic!("expected ink")
                 };
                 outline
@@ -87,7 +86,7 @@ fn cropped_counter_keeps_winding_across_all_phases() {
 
 #[test]
 fn hinted_curves_have_no_tile_seams() {
-    let mut raster = super::GlyphRasterizer::new();
+    let mut raster = super::GlyphRasterizer::default();
     use skrifa::MetadataProvider;
     let check_outline = |outline: &Outline| {
         for phase in [0., 0.25, 0.5, 0.75, 0.37] {
@@ -114,10 +113,12 @@ fn hinted_curves_have_no_tile_seams() {
             &['\u{e8b8}', '\u{e5cd}', '\u{e161}'][..],
         ),
     ] {
-        let data = super::Blob::new(std::sync::Arc::new(bytes));
+        let data = parley::fontique::Blob::new(Arc::new(bytes));
         let font = skrifa::FontRef::from_index(bytes, 0).unwrap();
         for size in [14., 17.5, 28.] {
-            let mut run = raster.run(&data, 0, size, &[], 0.0).unwrap();
+            let mut run = raster
+                .run(&FontInstance::new(&data, 0, size, &[], 0.0))
+                .unwrap();
             for &c in chars {
                 let id = font.charmap().map(c).unwrap().to_u32() as u16;
                 assert!(run.extract_outline(id));

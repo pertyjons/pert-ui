@@ -6,8 +6,7 @@ use crate::{Color, Rect};
 impl Painter {
     /// Text of the theme's size for `format` at the drawing's scale, which
     /// subscribes to what it reads.
-    fn request(&self, format: impl Into<crate::TextFormat>) -> crate::text::TextRequest<'_> {
-        let format = format.into();
+    fn request(&self, format: crate::TextFormat) -> crate::text::TextRequest<'_> {
         let size = self.metric(format.metric());
         crate::text::TextRequest::new(format, size, &self.reads.fonts).scale(
             crate::Viewport::raster_scale(self.window_scale, self.view_scale),
@@ -46,6 +45,7 @@ impl Painter {
         width: Option<f32>,
         format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, DrawError> {
+        let format = format.into();
         let _timing = self.time(crate::ProfileOperation::Text);
         let request = self.request(format).width(width);
         Ok(self.text.prepare(text, request)?)
@@ -115,6 +115,7 @@ impl Painter {
         format: impl Into<crate::TextFormat>,
         overflow: crate::TextOverflow,
     ) -> Result<crate::FittedText, DrawError> {
+        let format = format.into();
         let _timing = self.time(crate::ProfileOperation::Text);
         Ok(self.text.fit(text, self.request(format), width, overflow)?)
     }
@@ -132,6 +133,7 @@ impl Painter {
         width: Option<f32>,
         format: impl Into<crate::TextFormat>,
     ) -> Result<crate::TextLayout, DrawError> {
+        let format = format.into();
         let _timing = self.time(crate::ProfileOperation::Text);
         let (icon_size, gap, sizes) = text.metrics(|role| self.metric(role));
         let request = self.request(format).width(width);
@@ -189,5 +191,75 @@ impl Painter {
                 .inline(raster_size, 0.0),
         )?;
         text.paint_icon(self, rect, color, size / raster_size, turn)
+    }
+}
+
+/// Where text prepared at the window's physical scale is drawn so that its
+/// horizontal stems stay crisp: its rows on whole physical pixels, and its
+/// columns too when a phase makes up for the rest.
+pub(crate) struct TextSnap {
+    /// The physical position of the masks.
+    pub(crate) pixel: [f64; 2],
+    /// The same position in local coordinates.
+    pub(crate) origin: [f32; 2],
+    /// The local position of the text itself, for its decorations.
+    pub(crate) lines: [f32; 2],
+    /// The quarter pixels from the masks' column to the text, or `None` for
+    /// masks at the text's exact horizontal position.
+    pub(crate) phase: Option<u8>,
+}
+
+/// The nearest whole number, the greater of two.
+pub(crate) fn nearest(value: f64) -> f64 {
+    (value + 0.5).floor()
+}
+
+impl Painter {
+    /// The physical position of a local one.
+    pub(crate) fn to_physical(&self, [x, y]: [f32; 2]) -> [f64; 2] {
+        let [left, top] = self.physical_origin;
+        [
+            left + f64::from(x) * self.physical_scale,
+            top + f64::from(y) * self.physical_scale,
+        ]
+    }
+    /// The local position of a physical one.
+    pub(crate) fn to_local(&self, [x, y]: [f64; 2]) -> [f32; 2] {
+        let [left, top] = self.physical_origin;
+        [
+            ((x - left) / self.physical_scale) as f32,
+            ((y - top) / self.physical_scale) as f32,
+        ]
+    }
+    /// Whether a mask rasterized at `scale` is drawn pixel for pixel.
+    pub(crate) fn at_raster_scale(&self, scale: f32) -> bool {
+        (self.physical_scale - f64::from(scale)).abs() < 0.001
+    }
+    /// Snaps upright text at the local `origin`, across to a quarter pixel when
+    /// `phased`. Vertical baselines take whole pixels, so that phase caches hold
+    /// 4 phases instead of 16.
+    pub(crate) fn snap_text(&self, origin: crate::Point, phased: bool) -> TextSnap {
+        let [x, y] = self.to_physical([origin.x(), origin.y()]);
+        let row = nearest(y);
+        if phased {
+            let quarter = nearest(x * 4.0) * 0.25;
+            let pixel = [quarter.floor(), row];
+            TextSnap {
+                pixel,
+                origin: self.to_local(pixel),
+                lines: self.to_local([quarter, row]),
+                phase: Some(((quarter - pixel[0]) * 4.0) as u8),
+            }
+        } else {
+            // The exact horizontal alignment stays, for example of
+            // right-aligned monospace readouts.
+            let [_, top] = self.to_local([x, row]);
+            TextSnap {
+                pixel: [x, row],
+                origin: [origin.x(), top],
+                lines: [origin.x(), top],
+                phase: None,
+            }
+        }
     }
 }

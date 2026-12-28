@@ -86,7 +86,7 @@ fn phase_cache_scroll_profile() -> Result<(), Box<dyn std::error::Error>> {
                             phase,
                             canvas_origin: [layout.canvas[0], layout.canvas[1]],
                         };
-                        let hit = service.phase_lines.contains_key(&key);
+                        let hit = service.phase_lines.peek(&key).is_some();
                         let before = service.phase_lines.len();
                         let parts = service.phase_parts(layout, phase)?;
                         std::hint::black_box(parts);
@@ -95,7 +95,7 @@ fn phase_cache_scroll_profile() -> Result<(), Box<dyn std::error::Error>> {
                                 hits += 1;
                             } else {
                                 misses += 1;
-                                if service.phase_lines.contains_key(&key) {
+                                if service.phase_lines.peek(&key).is_some() {
                                     evictions += before + 1 - service.phase_lines.len();
                                 }
                             }
@@ -266,12 +266,12 @@ fn a_working_set_above_the_old_entry_limit_keeps_hitting() {
                 .unwrap();
         }
     }
-    assert_eq!(service.shapings.get(), labels.len());
+    assert_eq!(service.probe.shapings.get(), labels.len());
 }
 #[test]
 fn measured_text_renders_its_coverage_only_when_painted() {
     let mut lazy = TextService::new().unwrap();
-    lazy.eager_coverage = false;
+    lazy.probe.eager_coverage = false;
     let mut eager = TextService::new().unwrap();
     for scale in [1.0, 1.5] {
         let layout = lazy
@@ -288,7 +288,7 @@ fn measured_text_renders_its_coverage_only_when_painted() {
         assert_eq!(parts.len(), expected.parts.len());
         for (part, expected) in parts.iter().zip(expected.parts.iter()) {
             assert_eq!(part.image, expected.image);
-            assert_eq!(part.offset, expected.offset);
+            assert_eq!(part.offset_px, expected.offset_px);
         }
         let again = lazy
             .prepare("Lazy coverage", Some(180.0), scale, TextStyle::Body)
@@ -330,7 +330,10 @@ fn measured_placements_equal_rendered_placements() {
                         fallback_generation: service.registry.fallback_generation(),
                     };
                     let mut budget = fallback::FallbackBudget::new();
-                    let (layout, _) = service.build_layout(&key, &mut budget).unwrap();
+                    let shaped = service
+                        .shape(&key, parley::BaseDirection::Auto, &mut budget)
+                        .unwrap();
+                    let layout = shaped.layout;
                     let canvas = [layout.width().ceil() as i64, layout.height().ceil() as i64];
                     let signature = raster_signature(&key.resolved, &layout, canvas);
                     let (measured, measured_bounds) = service

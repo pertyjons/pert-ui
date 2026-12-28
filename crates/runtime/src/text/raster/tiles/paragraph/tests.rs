@@ -8,7 +8,7 @@ impl Component for Empty {
 }
 #[test]
 fn visible_clusters_follow_wrapping_and_bidi_selection() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::with_fonts(TextService::noto_source());
+    let mut ui = Runtime::with_fonts(crate::text::fonts::test_noto_fonts());
     let id = ui.mount_tree(Element::new("root", Empty))?;
     ui.event(&id, |cx| -> Result<(), RuntimeError> {
         let text = "abc אבג abc אבג abc אבג";
@@ -40,7 +40,7 @@ fn visible_clusters_follow_wrapping_and_bidi_selection() -> Result<(), RuntimeEr
 
 #[test]
 fn oversized_paragraph_is_selectable_and_tiles_are_cropped() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::with_fonts(TextService::noto_source());
+    let mut ui = Runtime::with_fonts(crate::text::fonts::test_noto_fonts());
     let id = ui.mount_tree(Element::new("root", Empty))?;
     ui.event(&id, |cx| -> Result<(), RuntimeError> {
         let content = "H".repeat(TextEditError::MAX_TEXT_BYTES);
@@ -62,7 +62,8 @@ fn oversized_paragraph_is_selectable_and_tiles_are_cropped() -> Result<(), Runti
         let end = line.selection(content.len(), content.len())?;
         assert!(line.caret(end)?.x() > 8192.);
         assert_eq!(
-            line.tile([0, 0, 320, 24], Some(0), &mut Masks::new(64, 1 << 20))?
+            InkCache::default()
+                .tile(&line.ink, [0, 0, 320, 24], Some(0))?
                 .width(),
             320
         );

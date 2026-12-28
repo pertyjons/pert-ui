@@ -26,11 +26,13 @@
 
 pub(super) mod tiles;
 
+use super::tabs::TextBrush;
 use parley::fontique::Blob;
 use skrifa::{
     DrawMemory, Font, GlyphId, HintOptions, OutlineSource, PathSink, RasterTarget, ScalerFont,
     instance::NormalizedCoord, raw::TableProvider,
 };
+use std::sync::Arc;
 use swash::zeno::{Command, Format, Mask, Origin, Placement, Scratch, Style, Vector};
 
 /// The number of scalers kept for reuse. A scaler holds the hinting state of
@@ -43,11 +45,68 @@ const MAX_CACHED_SCALERS: usize = 32;
 /// autohinter's per-font data, shared by all of its scalers.
 const MAX_CACHED_FONTS: usize = 64;
 
+/// What tells one font instance's glyphs from another's.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(super) struct InstanceKey {
+    /// The identity of the font data and the face's index in it.
+    pub(super) font: (u64, u32),
+    /// The bits of the size in physical pixels per em.
+    pub(super) size: u32,
+    /// The normalized variation coordinates.
+    pub(super) coordinates: Arc<[i16]>,
+    /// The bits of the synthesized slant in degrees: zero for upright.
+    pub(super) skew: u32,
+}
+
+/// One face at a size, variation and slant.
+pub(super) struct FontInstance<'a> {
+    data: &'a Blob<u8>,
+    pub(super) key: InstanceKey,
+}
+impl<'a> FontInstance<'a> {
+    pub(super) fn new(
+        data: &'a Blob<u8>,
+        index: u32,
+        size: f32,
+        coordinates: &[i16],
+        skew_degrees: f32,
+    ) -> Self {
+        let slanted = skew_degrees.is_finite() && skew_degrees != 0.0;
+        Self {
+            data,
+            key: InstanceKey {
+                font: (data.id(), index),
+                size: size.to_bits(),
+                coordinates: coordinates.into(),
+                skew: if slanted { skew_degrees.to_bits() } else { 0 },
+            },
+        }
+    }
+    /// The instance that shaped `run`.
+    pub(super) fn of(run: &'a parley::Run<'_, TextBrush>) -> Self {
+        let font = run.font();
+        let coordinates: Vec<_> = run
+            .normalized_coords()
+            .iter()
+            .map(|coordinate| coordinate.to_bits())
+            .collect();
+        let skew = run.synthesis().skew().unwrap_or_default();
+        Self::new(&font.data, font.index, run.font_size(), &coordinates, skew)
+    }
+}
+
 /// One rasterized (or bounds-only) glyph coverage bitmap.
 #[derive(Clone, Debug)]
 pub(super) struct GlyphRaster {
     pub(super) placement: Placement,
     pub(super) data: Vec<u8>,
+}
+
+impl GlyphRaster {
+    /// The pixels the glyph covers, rendered or not.
+    pub(super) fn pixels(&self) -> u64 {
+        u64::from(self.placement.width) * u64::from(self.placement.height)
+    }
 }
 
 /// Whether `font` draws `glyf` outlines and lacks both `fpgm` and `cvt `
@@ -243,8 +302,8 @@ impl HintingCache {
 
 /// Converts a clockwise skew angle in degrees into `tan(angle)` for baseline
 /// x-shear (`x' = x + y * tan(angle)` in y-up outline coordinates).
-pub(super) fn skew_tan(skew_degrees: f32) -> f32 {
-    if !skew_degrees.is_finite() || skew_degrees == 0.0 || skew_degrees.abs() >= 89.0 {
+fn skew_tan(skew_degrees: f32) -> f32 {
+    if skew_degrees.abs() >= 89.0 {
         0.0
     } else {
         skew_degrees.to_radians().tan()
@@ -262,11 +321,7 @@ struct ZenoPen {
 impl ZenoPen {
     #[inline]
     fn point(&self, x: f32, y: f32) -> Vector {
-        if self.skew_tan == 0.0 {
-            Vector::new(x, y)
-        } else {
-            Vector::new(x + y * self.skew_tan, y)
-        }
+        Vector::new(x + y * self.skew_tan, y)
     }
 }
 
@@ -295,6 +350,7 @@ impl PathSink for ZenoPen {
 
 /// Reusable hinting cache and outline/mask scratch buffers owned by one
 /// `TextService`.
+#[derive(Default)]
 pub(super) struct GlyphRasterizer {
     hinters: HintingCache,
     pen: ZenoPen,
@@ -302,48 +358,25 @@ pub(super) struct GlyphRasterizer {
     coords: Vec<NormalizedCoord>,
 }
 
-impl Default for GlyphRasterizer {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl GlyphRasterizer {
-    pub(super) fn new() -> Self {
-        Self {
-            hinters: HintingCache::default(),
-            pen: ZenoPen::default(),
-            scratch: Scratch::new(),
-            coords: Vec::new(),
-        }
-    }
-
-    /// Prepares one font run for repeated glyph placement or rasterization.
-    ///
-    /// `data` and `index` are Parley's font data and collection index; the
-    /// data's id identifies the font in the caches. `normalized_coords` is
-    /// the run's variation location, and `skew_degrees` is the clockwise
-    /// synthetic oblique angle in degrees (`0.0` for upright or true italic).
-    /// Returns `None` for a font without outlines.
-    pub(super) fn run<'a>(
-        &'a mut self,
-        data: &Blob<u8>,
-        index: u32,
-        size: f32,
-        normalized_coords: &[i16],
-        skew_degrees: f32,
-    ) -> Option<RunRasterizer<'a>> {
+    /// Prepares a font instance for repeated glyph placement or rasterization,
+    /// or returns `None` for a font without outlines.
+    pub(super) fn run(&mut self, instance: &FontInstance<'_>) -> Option<RunRasterizer<'_>> {
+        let key = &instance.key;
         self.coords.clear();
         self.coords.extend(
-            normalized_coords
+            key.coordinates
                 .iter()
                 .copied()
                 .map(NormalizedCoord::from_bits),
         );
-        let scaler = self
-            .hinters
-            .scaler((data.id(), index), data, size, &self.coords)?;
-        self.pen.skew_tan = skew_tan(skew_degrees);
+        let scaler = self.hinters.scaler(
+            key.font,
+            instance.data,
+            f32::from_bits(key.size),
+            &self.coords,
+        )?;
+        self.pen.skew_tan = skew_tan(f32::from_bits(key.skew));
         Some(RunRasterizer {
             scaler,
             pen: &mut self.pen,
@@ -351,22 +384,15 @@ impl GlyphRasterizer {
         })
     }
 
-    /// Returns `true` when `glyph_id` in `(data, index)` produces no drawable
-    /// outline commands in this rasterizer (including fonts without outlines or
-    /// glyphs whose `glyf`/`CFF` contour list is empty).
+    /// Whether `glyph_id` draws no outline commands (including fonts without
+    /// outlines or glyphs whose `glyf`/`CFF` contour list is empty).
     pub(super) fn is_glyph_outline_empty(
         &mut self,
-        data: &Blob<u8>,
-        index: u32,
-        size: f32,
-        normalized_coords: &[i16],
-        skew_degrees: f32,
+        instance: &FontInstance<'_>,
         glyph_id: u16,
     ) -> bool {
-        let Some(mut run) = self.run(data, index, size, normalized_coords, skew_degrees) else {
-            return true;
-        };
-        !run.extract_outline(glyph_id) || run.pen.commands.is_empty()
+        self.run(instance)
+            .is_none_or(|mut run| !run.extract_outline(glyph_id) || run.pen.commands.is_empty())
     }
 }
 

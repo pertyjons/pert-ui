@@ -1,16 +1,16 @@
-use super::service::FIT_MEMORY;
 use super::{
     MAX_SIDE,
     cache::LruCache,
     coverage::{MaskPart, RasterPass},
     error::{TextError, TextLimit},
     fallback,
-    fit::{FittedText, HighlightError, TextOverflow},
+    fit::{FIT_MEMORY, FittedText, TextOverflow},
     fonts::{self, FONT_ROLES, FontData, FontError, FontRole, FontSource},
     format::{FontStyle, FontWeight, TextFormat},
+    highlight::HighlightError,
     icons::{Icon, IconSource},
     layout::TextLayout,
-    raster::{self, tiles::ParagraphDirection},
+    raster::{self, FontInstance, tiles::ParagraphDirection},
     rich::{RichText, TextColor, TextSpan},
     service::{TextRequest, TextService},
     style::TextStyle,
@@ -44,7 +44,7 @@ fn ink_center(part: &MaskPart, scale: f32) -> f32 {
         .filter(|(_, row)| row.iter().any(|p| *p != 0))
         .map(|(y, _)| y)
         .collect();
-    part.offset[1] * scale + (rows[0] + rows[rows.len() - 1] + 1) as f32 * 0.5
+    part.offset(scale)[1] * scale + (rows[0] + rows[rows.len() - 1] + 1) as f32 * 0.5
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn plain_cache_hits_skip_resolution_and_recollect_current_font_roles() {
         let mut service = TextService::new().unwrap();
         let content = RichText::from(caption);
         let first = rich(&mut service, &content, None, 1.0);
-        let resolutions = service.resolutions.get();
+        let resolutions = service.probe.resolutions.get();
         let reads = crate::runtime::Roles::default();
         let second = service
             .prepare_rich(
@@ -62,13 +62,13 @@ fn plain_cache_hits_skip_resolution_and_recollect_current_font_roles() {
             )
             .unwrap();
         assert_eq!(reads.mask(), FontRole::Heading.mask());
-        assert_eq!(service.resolutions.get(), resolutions);
+        assert_eq!(service.probe.resolutions.get(), resolutions);
         assert!(Arc::ptr_eq(&first.parts, &second.parts));
         let plain = service
             .prepare(caption, None, 1.0, TextStyle::Body)
             .unwrap();
         assert!(Arc::ptr_eq(&first.parts, &plain.parts));
-        assert_eq!(service.resolutions.get(), resolutions);
+        assert_eq!(service.probe.resolutions.get(), resolutions);
         let mono = service
             .registry
             .default_family_id(&mut service.fonts, FontRole::Monospace)
@@ -132,9 +132,9 @@ fn named_span_style_replaces_both_slots_and_keeps_tint() {
         .registry
         .peek_default_family_index(FontRole::Monospace)
         .unwrap();
-    assert_eq!((runs.default_font, runs.default_size), (mono, 10.0));
+    assert_eq!((runs.default.font, runs.default.size), (mono, 10.0));
     assert_eq!(
-        (runs.spans[0].font, runs.spans[0].size),
+        (runs.spans[0].face.font, runs.spans[0].face.size),
         (
             service
                 .registry
@@ -147,7 +147,10 @@ fn named_span_style_replaces_both_slots_and_keeps_tint() {
         runs.colors[runs.spans[0].brush],
         TextColor::Role(crate::ColorRole::Muted)
     );
-    assert_eq!((runs.spans[1].font, runs.spans[1].size), (mono, 19.0));
+    assert_eq!(
+        (runs.spans[1].face.font, runs.spans[1].face.size),
+        (mono, 19.0)
+    );
     assert_eq!(
         reads.mask(),
         FontRole::Heading.mask() | FontRole::Monospace.mask()
@@ -204,7 +207,7 @@ fn bundled_fonts_are_embedded_once_and_registered_by_role() {
         (FontRole::Monospace, pert_ui_noto::SANS_MONO),
     ] {
         let family = service.registry.peek_default_family_index(role).unwrap();
-        let face = service.registry.families[family].faces[0];
+        let face = service.registry.families[family].faces.start;
         assert_eq!(
             service.registry.faces[face].data.bytes().as_ptr(),
             expected.as_ptr()
@@ -377,7 +380,7 @@ fn segment_boundaries_preserve_clusters_bidi_and_wrapping() {
                 let masks = |t: &TextLayout| {
                     t.parts
                         .iter()
-                        .map(|p| (p.offset, p.image.clone()))
+                        .map(|p| (p.offset_px, p.image.clone()))
                         .collect::<Vec<_>>()
                 };
                 assert_eq!(masks(&plain), masks(&split));
@@ -663,7 +666,7 @@ fn a_cut_line_is_fitted_with_its_ellipsis_and_never_shaped_whole() {
             assert!(shown.len() <= limit);
         }
     }
-    assert!(service.longest_shaped.get() <= limit);
+    assert!(service.probe.longest_shaped.get() <= limit);
     // A cut and an ordinary text of the same bytes keep separate entries,
     // warm or cold: the ordinary one fits whole at the same width.
     let (cut, _) = fit::bounded(&invisible, TextOverflow::Ellipsis).unwrap();
@@ -713,12 +716,12 @@ fn ellipsis_fits_the_width_keeps_whole_graphemes_and_is_remembered() {
     let whole = fit(&mut service, text, 2000.0, 1.0, TextOverflow::Ellipsis);
     assert!(!whole.is_truncated());
     // The same text, font, size, scale and width reuse the cut.
-    let searches = service.fit_searches.get();
+    let searches = service.probe.fit_searches.get();
     let again = fit(&mut service, text, 80.0, 1.0, TextOverflow::Ellipsis);
     assert_eq!(again.shown(), narrow.shown());
-    assert_eq!(service.fit_searches.get(), searches);
+    assert_eq!(service.probe.fit_searches.get(), searches);
     let _ = fit(&mut service, text, 81.0, 1.0, TextOverflow::Ellipsis);
-    assert_eq!(service.fit_searches.get(), searches + 1);
+    assert_eq!(service.probe.fit_searches.get(), searches + 1);
 }
 
 fn fit_at(
@@ -741,10 +744,14 @@ fn fit_at(
 fn a_fitting_ellipsis_text_is_shaped_once_and_then_not_at_all() {
     let mut service = TextService::new().unwrap();
     let text = "A short cell";
-    let before = service.shapings.get();
+    let before = service.probe.shapings.get();
     let first = fit(&mut service, text, 400.0, 1.0, TextOverflow::Ellipsis);
     assert!(!first.is_truncated());
-    assert_eq!(service.shapings.get(), before + 1, "cold: shaped once");
+    assert_eq!(
+        service.probe.shapings.get(),
+        before + 1,
+        "cold: shaped once"
+    );
     // Measure, arrange and repaint at the same width, and a narrower
     // width at which it still fits.
     for width in [400.0, 400.0, 400.0, 200.0] {
@@ -752,7 +759,7 @@ fn a_fitting_ellipsis_text_is_shaped_once_and_then_not_at_all() {
         assert!(!again.is_truncated());
         assert_eq!(again.layout().size(), first.layout().size());
     }
-    assert_eq!(service.shapings.get(), before + 1, "warm: not shaped");
+    assert_eq!(service.probe.shapings.get(), before + 1, "warm: not shaped");
 }
 
 #[test]
@@ -761,12 +768,16 @@ fn a_truncated_text_measures_the_whole_string_once() {
     let text = "A message far too long for its narrow table column";
     let first = fit(&mut service, text, 80.0, 1.0, TextOverflow::Ellipsis);
     assert!(first.is_truncated());
-    let shaped = service.shapings.get();
+    let shaped = service.probe.shapings.get();
     for _ in 0..3 {
         let again = fit(&mut service, text, 80.0, 1.0, TextOverflow::Ellipsis);
         assert_eq!(again.shown(), first.shown());
     }
-    assert_eq!(service.shapings.get(), shaped, "the remembered cut answers");
+    assert_eq!(
+        service.probe.shapings.get(),
+        shaped,
+        "the remembered cut answers"
+    );
 }
 
 #[test]
@@ -781,7 +792,7 @@ fn cold_and_warm_fits_agree_around_the_advance_width() {
         .into_iter()
         .find(|text| {
             let mut budget = fallback::FallbackBudget::new();
-            let advance = probe.plain_width(text, request, &mut budget).unwrap();
+            let advance = probe.plain_shape(text, request, &mut budget).unwrap().0;
             probe.prepare_plain(text, request).unwrap().size().width() > advance
         })
         .expect("a glyph that overhangs its advance");
@@ -790,8 +801,9 @@ fn cold_and_warm_fits_agree_around_the_advance_width() {
         let mut budget = fallback::FallbackBudget::new();
         let advance = TextService::new()
             .unwrap()
-            .plain_width(text, request, &mut budget)
-            .unwrap();
+            .plain_shape(text, request, &mut budget)
+            .unwrap()
+            .0;
         for width in [advance - 0.5, advance, advance + 0.5] {
             let cold = fit(
                 &mut TextService::new().unwrap(),
@@ -854,19 +866,19 @@ fn only_a_plain_unwrapped_entry_under_the_same_key_answers_the_width() {
             request.inline(16.0, 6.0),
         )
         .unwrap();
-    let before = service.shapings.get();
+    let before = service.probe.shapings.get();
     let _ = fit_at(&mut service, text, 14.0, 400.0, 1.0).unwrap();
-    assert_eq!(service.shapings.get(), before + 1);
+    assert_eq!(service.probe.shapings.get(), before + 1);
     // Another size or scale misses.
     let _ = fit_at(&mut service, text, 15.0, 400.0, 1.0).unwrap();
     let _ = fit_at(&mut service, text, 14.0, 400.0, 2.0).unwrap();
-    assert_eq!(service.shapings.get(), before + 3);
+    assert_eq!(service.probe.shapings.get(), before + 3);
     // Scales that reduce to the same effective scale hit: 200 px is
     // rasterized at 256 at both 2× and 3×.
     let _ = fit_at(&mut service, "Big", 200.0, 4000.0, 2.0).unwrap();
-    let shaped = service.shapings.get();
+    let shaped = service.probe.shapings.get();
     let _ = fit_at(&mut service, "Big", 200.0, 4000.0, 3.0).unwrap();
-    assert_eq!(service.shapings.get(), shaped);
+    assert_eq!(service.probe.shapings.get(), shaped);
 }
 
 #[test]
@@ -875,7 +887,7 @@ fn a_cache_hit_records_the_font_read_and_another_font_misses() {
     let text = "Read tracking";
     let _ = fit_at(&mut service, text, 14.0, 400.0, 1.0).unwrap();
     let reads = crate::runtime::Roles::default();
-    let before = service.shapings.get();
+    let before = service.probe.shapings.get();
     let hit = service
         .fit_plain(
             text,
@@ -885,7 +897,7 @@ fn a_cache_hit_records_the_font_read_and_another_font_misses() {
         )
         .unwrap();
     assert!(!hit.is_truncated());
-    assert_eq!(service.shapings.get(), before, "a hit");
+    assert_eq!(service.probe.shapings.get(), before, "a hit");
     assert_ne!(reads.mask() & FontRole::Body.mask(), 0);
     // The body role now resolves to the monospace font.
     let monospace = service
@@ -898,7 +910,7 @@ fn a_cache_hit_records_the_font_read_and_another_font_misses() {
         .set_default(&mut service.fonts, FontRole::Body, Some(&monospace))
         .unwrap();
     let _ = fit_at(&mut service, text, 14.0, 400.0, 1.0).unwrap();
-    assert_eq!(service.shapings.get(), before + 1);
+    assert_eq!(service.probe.shapings.get(), before + 1);
 }
 
 #[test]
@@ -906,7 +918,7 @@ fn evicting_the_layout_or_the_cut_keeps_the_result() {
     let mut service = TextService::new().unwrap();
     let text = "A message far too long for its narrow table column";
     let first = fit(&mut service, text, 80.0, 1.0, TextOverflow::Ellipsis);
-    let searches = service.fit_searches.get();
+    let searches = service.probe.fit_searches.get();
     // Preparing other texts evicts the prepared candidate from the
     // bounded layout cache; the cut is still remembered.
     let reads = crate::runtime::Roles::default();
@@ -918,11 +930,15 @@ fn evicting_the_layout_or_the_cut_keeps_the_result() {
             )
             .unwrap();
     }
-    let shaped = service.shapings.get();
+    let shaped = service.probe.shapings.get();
     let again = fit(&mut service, text, 80.0, 1.0, TextOverflow::Ellipsis);
     assert_eq!(again.shown(), first.shown());
-    assert_eq!(service.fit_searches.get(), searches, "no new search");
-    assert_eq!(service.shapings.get(), shaped + 1, "the candidate again");
+    assert_eq!(service.probe.fit_searches.get(), searches, "no new search");
+    assert_eq!(
+        service.probe.shapings.get(),
+        shaped + 1,
+        "the candidate again"
+    );
     // Fitting more texts than `FIT_MEMORY` forgets the cut; the search
     // finds it again.
     for index in 0..FIT_MEMORY {
@@ -934,10 +950,10 @@ fn evicting_the_layout_or_the_cut_keeps_the_result() {
             TextOverflow::Ellipsis,
         );
     }
-    let searches = service.fit_searches.get();
+    let searches = service.probe.fit_searches.get();
     let again = fit(&mut service, text, 80.0, 1.0, TextOverflow::Ellipsis);
     assert_eq!(again.shown(), first.shown());
-    assert_eq!(service.fit_searches.get(), searches + 1);
+    assert_eq!(service.probe.fit_searches.get(), searches + 1);
 }
 
 #[test]
@@ -947,7 +963,7 @@ fn a_text_beyond_the_raster_limit_truncates_unless_the_cut_is_too() {
     let reads = crate::runtime::Roles::default();
     let request = TextRequest::new(TextStyle::Body, 14.0, &reads);
     let mut budget = fallback::FallbackBudget::new();
-    assert!(service.plain_width(&text, request, &mut budget).unwrap() > MAX_SIDE as f32);
+    assert!(service.plain_shape(&text, request, &mut budget).unwrap().0 > MAX_SIDE as f32);
     let fitted = fit(&mut service, &text, 100.0, 1.0, TextOverflow::Ellipsis);
     assert!(fitted.is_truncated());
     assert_eq!(
@@ -1088,14 +1104,14 @@ fn bundled_noto_fonts_use_skrifa_autohinter() {
         // Compare autohinted raster from our rasterizer against raw swash
         // (which selects skrifa's no-op bytecode interpreter because of the
         // 7-byte prep stub): autohinting snaps stems and changes coverage.
-        let mut rasterizer = raster::GlyphRasterizer::new();
+        let mut rasterizer = raster::GlyphRasterizer::default();
         let gid = skrifa::MetadataProvider::charmap(&parsed)
             .map('H')
             .unwrap()
             .to_u32() as u16;
         let data = parley::fontique::Blob::new(std::sync::Arc::new(bytes));
         let hinted = rasterizer
-            .run(&data, 0, 14.0, &[], 0.0)
+            .run(&FontInstance::new(&data, 0, 14.0, &[], 0.0))
             .unwrap()
             .render(gid, swash::zeno::Vector::ZERO)
             .unwrap();
@@ -1119,11 +1135,11 @@ fn phase_lru_evicts_least_recently_used_entry() {
     cache.insert("a", 1usize, 10);
     cache.insert("b", 2usize, 10);
     // Touch "a" so "b" becomes least recently used.
-    assert_eq!(cache.get(&"a"), Some(1));
+    assert_eq!(cache.get(&"a"), Some(&1));
     cache.insert("c", 3usize, 10);
-    assert!(cache.contains_key(&"a"));
-    assert!(!cache.contains_key(&"b"));
-    assert!(cache.contains_key(&"c"));
+    assert!(cache.peek(&"a").is_some());
+    assert!(cache.peek(&"b").is_none());
+    assert!(cache.peek(&"c").is_some());
     assert_eq!(cache.bytes, 20);
 }
 
@@ -2034,12 +2050,12 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     );
     // 1000 clamps to Noto Sans's 900 wght extent.
     assert_eq!(
-        layouts[3].signature.runs[0].coordinates,
-        layouts[4].signature.runs[0].coordinates
+        layouts[3].signature.runs[0].font.coordinates,
+        layouts[4].signature.runs[0].font.coordinates
     );
     assert_eq!(sums[3], sums[4]);
     // Distinct keys for 400 vs 700 hit find_plain independently without aliasing.
-    let shapings_before = service.shapings.get();
+    let shapings_before = service.probe.shapings.get();
     let normal_again = service
         .prepare_plain(
             "Hello World",
@@ -2056,10 +2072,10 @@ fn variable_font_weights_clamping_and_cache_isolation() {
             ),
         )
         .unwrap();
-    assert_eq!(service.shapings.get(), shapings_before);
+    assert_eq!(service.probe.shapings.get(), shapings_before);
     assert_ne!(
-        normal_again.signature.runs[0].coordinates,
-        bold_again.signature.runs[0].coordinates
+        normal_again.signature.runs[0].font.coordinates,
+        bold_again.signature.runs[0].font.coordinates
     );
 
     // RichText::as_plain returns None whenever a span overrides weight (even NORMAL).
@@ -2098,7 +2114,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
         "bold should be wider than normal for {sample:?}"
     );
     let tight = normal_full.size().width();
-    let searches_before = service.fit_searches.get();
+    let searches_before = service.probe.fit_searches.get();
     let fit_bold = service
         .fit_plain(
             sample,
@@ -2109,7 +2125,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
         .unwrap();
     assert!(fit_bold.is_truncated());
     assert!(fit_bold.layout().size().width() <= tight);
-    assert_eq!(service.fit_searches.get(), searches_before + 1);
+    assert_eq!(service.probe.fit_searches.get(), searches_before + 1);
     // Normal must NOT reuse the cached bold cut at `tight`.
     let fit_normal = service
         .fit_plain(
@@ -2120,12 +2136,12 @@ fn variable_font_weights_clamping_and_cache_isolation() {
         )
         .unwrap();
     assert!(!fit_normal.is_truncated());
-    assert_eq!(service.fit_searches.get(), searches_before + 1);
+    assert_eq!(service.probe.fit_searches.get(), searches_before + 1);
 
     // At a narrower width where both weights truncate differently, each
     // weight searches independently and reuses its own warm cache entry.
     let narrow = normal_full.size().width() * 0.65;
-    let s0 = service.fit_searches.get();
+    let s0 = service.probe.fit_searches.get();
     let narrow_bold_1 = service
         .fit_plain(
             sample,
@@ -2134,7 +2150,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
             TextOverflow::Ellipsis,
         )
         .unwrap();
-    assert_eq!(service.fit_searches.get(), s0 + 1);
+    assert_eq!(service.probe.fit_searches.get(), s0 + 1);
     let narrow_bold_2 = service
         .fit_plain(
             sample,
@@ -2143,7 +2159,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
             TextOverflow::Ellipsis,
         )
         .unwrap();
-    assert_eq!(service.fit_searches.get(), s0 + 1);
+    assert_eq!(service.probe.fit_searches.get(), s0 + 1);
     assert_eq!(narrow_bold_1.shown(), narrow_bold_2.shown());
 
     let narrow_normal_1 = service
@@ -2154,7 +2170,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
             TextOverflow::Ellipsis,
         )
         .unwrap();
-    assert_eq!(service.fit_searches.get(), s0 + 2);
+    assert_eq!(service.probe.fit_searches.get(), s0 + 2);
     let narrow_normal_2 = service
         .fit_plain(
             sample,
@@ -2163,7 +2179,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
             TextOverflow::Ellipsis,
         )
         .unwrap();
-    assert_eq!(service.fit_searches.get(), s0 + 2);
+    assert_eq!(service.probe.fit_searches.get(), s0 + 2);
     assert_eq!(narrow_normal_1.shown(), narrow_normal_2.shown());
     assert!(narrow_normal_1.is_truncated() && narrow_bold_1.is_truncated());
     assert_ne!(narrow_normal_1.shown(), narrow_bold_1.shown());
@@ -2203,8 +2219,8 @@ fn variable_font_weights_clamping_and_cache_isolation() {
                 .inline(16.0, 4.0),
         )
         .unwrap();
-    assert_eq!(resolved_icon.default_weight, FontWeight::NORMAL);
-    assert_eq!(resolved_icon.spans[0].weight, FontWeight::NORMAL);
+    assert_eq!(resolved_icon.default.weight, FontWeight::NORMAL);
+    assert_eq!(resolved_icon.spans[0].face.weight, FontWeight::NORMAL);
     let icon_normal = service
         .prepare_rich(
             &icon_only,
@@ -2221,8 +2237,8 @@ fn variable_font_weights_clamping_and_cache_isolation() {
         .unwrap();
     assert_eq!(icon_normal.size(), icon_bold.size());
     assert_eq!(
-        icon_normal.signature.runs[0].coordinates,
-        icon_bold.signature.runs[0].coordinates
+        icon_normal.signature.runs[0].font.coordinates,
+        icon_bold.signature.runs[0].font.coordinates
     );
     assert_eq!(
         ink_sum(&mut service, &icon_normal),
@@ -2270,8 +2286,8 @@ fn static_multi_face_bold_and_single_face_no_faux_bold() {
         bold_layout.advance_width()
     );
     assert_ne!(
-        normal_layout.signature.runs[0].font,
-        bold_layout.signature.runs[0].font
+        normal_layout.signature.runs[0].font.font,
+        bold_layout.signature.runs[0].font.font
     );
 
     // Single-face static font renders at its native weight (no faux bold).
@@ -2297,8 +2313,8 @@ fn static_multi_face_bold_and_single_face_no_faux_bold() {
         .unwrap();
     assert_eq!(single_normal.advance_width(), single_bold.advance_width());
     assert_eq!(
-        single_normal.signature.runs[0].font,
-        single_bold.signature.runs[0].font
+        single_normal.signature.runs[0].font.font,
+        single_bold.signature.runs[0].font.font
     );
     assert_eq!(
         service.coverage(&single_normal).unwrap()[0].image.pixels(),
@@ -2340,13 +2356,13 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
     let l_bi = make(&mut static_service, FontWeight::BOLD, FontStyle::Italic);
     assert!(l_ital.advance_width() > l_reg.advance_width());
     assert!(l_bi.advance_width() > l_ital.advance_width());
-    assert_eq!(l_reg.signature.runs[0].skew, 0);
+    assert_eq!(l_reg.signature.runs[0].font.skew, 0);
     assert_eq!(
-        l_ital.signature.runs[0].skew, 0,
+        l_ital.signature.runs[0].font.skew, 0,
         "true italic face must not receive synthetic skew"
     );
     assert_eq!(
-        l_bi.signature.runs[0].skew, 0,
+        l_bi.signature.runs[0].font.skew, 0,
         "true bold-italic face must not receive synthetic skew"
     );
 
@@ -2382,10 +2398,10 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
             TextRequest::new(bold_italic_fmt, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
-    assert_eq!(upright.signature.runs[0].skew, 0);
-    assert_eq!(italic.signature.runs[0].skew, 14.0_f32.to_bits());
-    assert_eq!(oblique.signature.runs[0].skew, 14.0_f32.to_bits());
-    assert_eq!(bold_italic.signature.runs[0].skew, 14.0_f32.to_bits());
+    assert_eq!(upright.signature.runs[0].font.skew, 0);
+    assert_eq!(italic.signature.runs[0].font.skew, 14.0_f32.to_bits());
+    assert_eq!(oblique.signature.runs[0].font.skew, 14.0_f32.to_bits());
+    assert_eq!(bold_italic.signature.runs[0].font.skew, 14.0_f32.to_bits());
     assert!(
         italic.size().width() > upright.size().width(),
         "synthetic italic overhang should widen layout bounds"
@@ -2400,7 +2416,7 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
     );
 
     // Warm plain cache distinguishes Normal vs Italic without reshaping.
-    let shapings = service.shapings.get();
+    let shapings = service.probe.shapings.get();
     let u2 = service
         .prepare_plain(
             "Hello",
@@ -2413,9 +2429,9 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
             TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()),
         )
         .unwrap();
-    assert_eq!(service.shapings.get(), shapings);
-    assert_eq!(u2.signature.runs[0].skew, 0);
-    assert_eq!(i2.signature.runs[0].skew, 14.0_f32.to_bits());
+    assert_eq!(service.probe.shapings.get(), shapings);
+    assert_eq!(u2.signature.runs[0].font.skew, 0);
+    assert_eq!(i2.signature.runs[0].font.skew, 14.0_f32.to_bits());
 
     // FitKey isolates Italic vs Normal (fit Italic first so `self.fits` is populated).
     let sample = "HHHHHHHHHH";
@@ -2471,7 +2487,7 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
             TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()).inline(16.0, 4.0),
         )
         .unwrap();
-    assert_eq!(icon_italic.signature.runs[0].skew, 0);
+    assert_eq!(icon_italic.signature.runs[0].font.skew, 0);
 
     // RichText::as_plain returns None for font_style, underline, or strikethrough overrides.
     assert_eq!(
@@ -2645,8 +2661,8 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
             ParagraphDirection::Auto,
         )
         .unwrap();
-    assert!(para_plain.decorations.is_empty());
-    assert_eq!(para_dec.decorations.len(), 2);
+    assert!(para_plain.geometry.decorations.is_empty());
+    assert_eq!(para_dec.geometry.decorations.len(), 2);
 
     // RTL hanging trailing whitespace at a wrapped line break does not
     // extend the underline past the visible line content.
@@ -2710,8 +2726,8 @@ fn phase_line_cache_isolates_decoration_extended_canvas_origin() {
             "phase_parts must adjust mask offsets for each layout's canvas origin"
         );
         assert!(
-            ((plain_parts[0].offset[1] - plain.origin[1])
-                - (dec_parts[0].offset[1] - dec.origin[1]))
+            ((plain_parts[0].offset(1.0)[1] - plain.origin[1])
+                - (dec_parts[0].offset(1.0)[1] - dec.origin[1]))
                 .abs()
                 < 1e-4,
             "glyphs must land at identical layout-box coordinates in both orders"
@@ -2800,7 +2816,7 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
 
         // Truncating fit must populate distinct `FitKey` cache entries for
         // decorated vs undecorated requests in both orders.
-        let searches_before = service.fit_searches.get();
+        let searches_before = service.probe.fit_searches.get();
         let fits_before = service.fits.len();
         let narrow = exact_width * 2.0;
         let (trunc_first, trunc_second) = if decorated_first {
@@ -2854,7 +2870,7 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
             "FitKey must keep separate remembered-cut entries for decorated vs undecorated text"
         );
         assert_eq!(
-            service.fit_searches.get(),
+            service.probe.fit_searches.get(),
             searches_before + 2,
             "decorated and undecorated truncating fits must not reuse each other's FitKey"
         );

@@ -216,6 +216,15 @@ pub struct TextFormat {
     strikethrough: Option<TextColor>,
 }
 
+/// A line in the text's own color when `enabled`.
+const fn inherited(enabled: bool) -> Option<TextColor> {
+    if enabled {
+        Some(TextColor::Inherit)
+    } else {
+        None
+    }
+}
+
 impl TextFormat {
     /// Creates a format from `style` with [`FontWeight::NORMAL`],
     /// [`FontStyle::Normal`], and no decorations.
@@ -254,11 +263,7 @@ impl TextFormat {
     /// each span's resolved foreground color ([`TextColor::Inherit`]); use
     /// [`Self::with_underline_color`] for an explicit color or theme role.
     pub const fn with_underline(mut self, enabled: bool) -> Self {
-        self.underline = if enabled {
-            Some(TextColor::Inherit)
-        } else {
-            None
-        };
+        self.underline = inherited(enabled);
         self
     }
 
@@ -276,11 +281,7 @@ impl TextFormat {
     /// follows each span's resolved foreground color ([`TextColor::Inherit`]);
     /// use [`Self::with_strikethrough_color`] for an explicit color or role.
     pub const fn with_strikethrough(mut self, enabled: bool) -> Self {
-        self.strikethrough = if enabled {
-            Some(TextColor::Inherit)
-        } else {
-            None
-        };
+        self.strikethrough = inherited(enabled);
         self
     }
 

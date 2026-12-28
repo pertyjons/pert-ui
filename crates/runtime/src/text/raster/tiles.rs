@@ -1,8 +1,8 @@
 //! Per-paragraph coverage from cached outlines, in physical pixels.
+mod ink;
 mod paragraph;
-use super::super::LruCache;
-use super::{Blob, GlyphRasterizer};
-use super::{Command, Vector};
+use super::{Command, FontInstance, GlyphRasterizer, InstanceKey, Vector};
+use crate::text::{MAX_SIDE, cache::LruCache};
 pub(in crate::text) use paragraph::ParagraphCache;
 pub use paragraph::{ParagraphDirection, ParagraphLayout};
 use std::{collections::BTreeMap, sync::Arc};
@@ -11,6 +11,13 @@ const SIDE: i32 = 1024;
 const BUDGET: u64 = 16 * 1024 * 1024;
 type Bounds = [i32; 4]; // Half-open, already rounded outwards.
 type Edge = [Vector; 2];
+
+/// The cells of [`SIDE`] by [`SIDE`] pixels that `bounds` touches, row by row.
+fn cells([left, top, right, bottom]: Bounds) -> impl Iterator<Item = (i32, i32)> {
+    let columns = left.div_euclid(SIDE)..=(right - 1).div_euclid(SIDE);
+    let rows = top.div_euclid(SIDE)..=(bottom - 1).div_euclid(SIDE);
+    rows.flat_map(move |row| columns.clone().map(move |column| (column, row)))
+}
 
 #[derive(Default)]
 struct Admission(BTreeMap<(i32, i32), u64>);
@@ -21,26 +28,25 @@ impl Admission {
         let [l, t, r, b] = bounds;
         let width = i64::from(r) - i64::from(l);
         let height = i64::from(b) - i64::from(t);
-        if !(1..=super::super::MAX_SIDE).contains(&width)
-            || !(1..=super::super::MAX_SIDE).contains(&height)
+        if ![width, height]
+            .iter()
+            .all(|side| (1..=MAX_SIDE).contains(side))
         {
             return false;
         }
-        let xs = l.div_euclid(SIDE)..=(r - 1).div_euclid(SIDE);
-        let ys = t.div_euclid(SIDE)..=(b - 1).div_euclid(SIDE);
         // Every row visits every edge. Each crossing writes at most two
         // differences plus one fractional contribution per crossed column.
         let w = width.min(i64::from(SIDE)) as u64;
         let h = height.min(i64::from(SIDE)) as u64;
         let cost = w * h + h * (1 + outline.edges.len() as u64) + outline.crossings;
-        let cells = || ys.clone().flat_map(|y| xs.clone().map(move |x| (x, y)));
         if cost > BUDGET
-            || cells().any(|key| self.0.get(&key).copied().unwrap_or_default() > BUDGET - cost)
+            || cells(bounds)
+                .any(|cell| self.0.get(&cell).copied().unwrap_or_default() > BUDGET - cost)
         {
             return false;
         }
-        for key in cells() {
-            *self.0.entry(key).or_default() += cost;
+        for cell in cells(bounds) {
+            *self.0.entry(cell).or_default() += cost;
         }
         true
     }
@@ -202,12 +208,10 @@ impl Outline {
     }
 }
 
+/// An instance's glyph.
 #[derive(Clone, Hash, Eq, PartialEq)]
 struct Descriptor {
-    face: (u64, u32),
-    size: u32,
-    coords: Arc<[i16]>,
-    skew: u32,
+    font: InstanceKey,
     glyph: u16,
 }
 
@@ -221,39 +225,27 @@ enum Shape {
 struct Outlines(LruCache<Descriptor, Shape>);
 
 impl Outlines {
-    #[allow(clippy::too_many_arguments)]
     fn get(
         &mut self,
         raster: &mut GlyphRasterizer,
-        data: &Blob<u8>,
-        index: u32,
-        size: f32,
-        coords: &[i16],
-        skew_degrees: f32,
+        font: &FontInstance<'_>,
         glyph: u16,
     ) -> Option<Shape> {
-        let skew = if !skew_degrees.is_finite() || skew_degrees == 0.0 {
-            0
-        } else {
-            skew_degrees.to_bits()
-        };
         let key = Descriptor {
-            face: (data.id(), index),
-            size: size.to_bits(),
-            coords: coords.into(),
-            skew,
+            font: font.key.clone(),
             glyph,
         };
         if let Some(hit) = self.0.get(&key) {
-            return Some(hit);
+            return Some(hit.clone());
         }
-        let mut run = raster.run(data, index, size, coords, skew_degrees)?;
-        let mut bytes = 2 * size_of::<Descriptor>() + size_of_val(coords) + size_of::<Shape>();
+        let mut run = raster.run(font)?;
+        let mut bytes =
+            2 * size_of::<Descriptor>() + size_of_val(&*key.font.coordinates) + size_of::<Shape>();
         let shape = if run.extract_outline(glyph) {
             match Outline::flatten(&run.pen.commands) {
                 Some(path) if path.edges.is_empty() => Shape::Empty,
                 Some(path) => {
-                    bytes += size_of::<Outline>() + path.edges.capacity() * size_of::<Edge>();
+                    bytes += path.bytes();
                     Shape::Ink(Arc::new(path))
                 }
                 None => Shape::Excessive,
@@ -267,6 +259,9 @@ impl Outlines {
 }
 
 impl Outline {
+    fn bytes(&self) -> usize {
+        size_of::<Self>() + self.edges.capacity() * size_of::<Edge>()
+    }
     fn bounds(&self, pen: Vector) -> Bounds {
         let [l, t, r, b] = self.limits;
         let (x, y) = (f64::from(pen.x), f64::from(pen.y));

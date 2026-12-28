@@ -1,159 +1,12 @@
 //! Font sources and stable local identities; registration remains in the text service.
 use super::discovery::{DiscoveryFactory, FontDiscovery, FontDiscoveryError};
-use std::{collections::HashSet, fmt, rc::Rc, sync::Arc};
+use super::faces::{HeldBuffers, check_family_faces};
+use std::{fmt, rc::Rc, sync::Arc};
 
 // Built-in standard icon roles subset; optional Noto text fonts live in the
 // separate `pert-ui-noto` crate.
 pub(crate) static MATERIAL_ICONS: &[u8] =
     include_bytes!("../../assets/MaterialIconsOutlined-Builtin.otf");
-
-/// Matching attributes extracted from one face by `fontique`.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct FaceAttributes {
-    weight: parley::fontique::FontWeight,
-    width: parley::fontique::FontWidth,
-    style: parley::fontique::FontStyle,
-}
-
-impl PartialEq for FaceAttributes {
-    fn eq(&self, other: &Self) -> bool {
-        self.weight == other.weight && self.width == other.width && self.style == other.style
-    }
-}
-
-/// Validates that `data` is a single-face outline font within `max_bytes`
-/// whose outline collection the rasterizer can open. When `reject_bitmap_color`
-/// is set (for discovered faces), fonts carrying `sbix`, `CBDT` or `CBLC`
-/// bitmap tables are rejected so color-only emoji fonts are skipped.
-pub(crate) fn validate_single_face_with_limit(
-    data: &FontData,
-    max_bytes: usize,
-    reject_bitmap_color: bool,
-) -> Result<(), FontError> {
-    let bytes = data.bytes();
-    if bytes.len() > max_bytes {
-        return Err(FontError::TooLarge);
-    }
-    // A collection needs an explicit face-selection API; never silently select one.
-    if bytes.starts_with(b"ttcf") {
-        return Err(FontError::InvalidData);
-    }
-    use swash::TableProvider;
-    let face = swash::FontRef::from_index(bytes, 0).ok_or(FontError::InvalidData)?;
-    if ![b"glyf", b"CFF ", b"CFF2"]
-        .iter()
-        .any(|tag| face.table_by_tag(u32::from_be_bytes(**tag)).is_some())
-    {
-        return Err(FontError::InvalidData);
-    }
-    if reject_bitmap_color
-        && [b"sbix", b"CBDT", b"CBLC"]
-            .iter()
-            .any(|tag| face.table_by_tag(u32::from_be_bytes(**tag)).is_some())
-    {
-        return Err(FontError::InvalidData);
-    }
-    let skrifa_font = skrifa::Font::new(data.0.clone(), 0).ok_or(FontError::InvalidData)?;
-    if skrifa_font.outline_glyphs().source().is_none() {
-        return Err(FontError::InvalidData);
-    }
-    Ok(())
-}
-
-/// Validates that `data` is a single-face outline font within [`FontData::MAX_BYTES`]
-/// whose outline collection the rasterizer can open.
-pub(crate) fn validate_single_face(data: &FontData) -> Result<(), FontError> {
-    validate_single_face_with_limit(data, FontData::MAX_BYTES, false)
-}
-
-/// Validates every face of a discovered family (up to
-/// [`FontSource::MAX_DISCOVERED_FACE_BYTES`], rejecting bitmap-color tables),
-/// keeping only valid drawable faces and deterministically keeping the first
-/// face for each distinct `(weight, width, style)` attribute triple. Does not
-/// touch any live runtime collection.
-pub(crate) fn validate_discovered_family_faces(faces: &[FontData]) -> Vec<FontData> {
-    if faces.is_empty() {
-        return Vec::new();
-    }
-    let mut collection = parley::fontique::Collection::new(parley::fontique::CollectionOptions {
-        shared: false,
-        system_fonts: false,
-    });
-    let mut seen = Vec::new();
-    let mut accepted = Vec::with_capacity(faces.len());
-    for (index, data) in faces.iter().enumerate() {
-        if validate_single_face_with_limit(data, FontSource::MAX_DISCOVERED_FACE_BYTES, true)
-            .is_err()
-        {
-            continue;
-        }
-        let temp_name = format!("pert-ui-validate-{index}");
-        let registered = collection.register_fonts(
-            parley::fontique::Blob::new(data.0.clone()),
-            Some(parley::fontique::FontInfoOverride {
-                family_name: Some(&temp_name),
-                ..Default::default()
-            }),
-        );
-        if registered.len() != 1 || registered[0].1.len() != 1 {
-            continue;
-        }
-        let info = &registered[0].1[0];
-        let attrs = FaceAttributes {
-            weight: info.weight(),
-            width: info.width(),
-            style: info.style(),
-        };
-        if !seen.contains(&attrs) {
-            seen.push(attrs);
-            accepted.push(data.clone());
-        }
-    }
-    accepted
-}
-
-/// Validates that every face in `faces` is a readable single-face outline font
-/// accepted by `fontique` and that no two faces share equal `(weight, width, style)`
-/// attributes. Does not touch any live runtime collection.
-pub(crate) fn validate_family_faces(faces: &[FontData]) -> Result<(), FontError> {
-    if faces.is_empty() {
-        return Err(FontError::EmptyFamily);
-    }
-    let mut collection = parley::fontique::Collection::new(parley::fontique::CollectionOptions {
-        shared: false,
-        system_fonts: false,
-    });
-    let mut attributes = Vec::with_capacity(faces.len());
-    for (index, data) in faces.iter().enumerate() {
-        validate_single_face(data)?;
-        let temp_name = format!("pert-ui-validate-{index}");
-        let registered = collection.register_fonts(
-            parley::fontique::Blob::new(data.0.clone()),
-            Some(parley::fontique::FontInfoOverride {
-                family_name: Some(&temp_name),
-                ..Default::default()
-            }),
-        );
-        if registered.len() != 1 || registered[0].1.len() != 1 {
-            return Err(FontError::InvalidData);
-        }
-        let info = &registered[0].1[0];
-        attributes.push(FaceAttributes {
-            weight: info.weight(),
-            width: info.width(),
-            style: info.style(),
-        });
-    }
-    for second in 1..attributes.len() {
-        if let Some(first) = attributes[..second]
-            .iter()
-            .position(|existing| *existing == attributes[second])
-        {
-            return Err(FontError::DuplicateFace { first, second });
-        }
-    }
-    Ok(())
-}
 
 /// Font source selected once for the lifetime of a [`Runtime`](crate::Runtime) or `App`.
 ///
@@ -282,23 +135,17 @@ impl FontSource {
         if body.len() > max_faces || monospace.len() > max_faces {
             return Err(FontError::TooLarge);
         }
-        let mut blobs = HashSet::new();
-        blobs.insert((MATERIAL_ICONS.as_ptr() as usize, MATERIAL_ICONS.len()));
-        let mut total = MATERIAL_ICONS.len();
-        for data in body.iter().chain(&monospace) {
-            let bytes = data.bytes();
-            if bytes.len() > FontData::MAX_BYTES {
-                return Err(FontError::TooLarge);
-            }
-            if blobs.insert(data.blob_key()) {
-                total = total.checked_add(bytes.len()).ok_or(FontError::TooLarge)?;
-                if total > crate::FontManager::MAX_TOTAL_BYTES {
-                    return Err(FontError::TooLarge);
-                }
-            }
-        }
-        validate_family_faces(&body)?;
-        validate_family_faces(&monospace)?;
+        // The icon font is always held.
+        let icons = FontData::from_static(MATERIAL_ICONS);
+        HeldBuffers::default()
+            .adding(
+                [&icons].into_iter().chain(&body).chain(&monospace),
+                FontData::MAX_BYTES,
+                crate::FontManager::MAX_TOTAL_BYTES,
+            )
+            .ok_or(FontError::TooLarge)?;
+        check_family_faces(&body)?;
+        check_family_faces(&monospace)?;
         Ok(Self(FontSourceKind::Fixed { body, monospace }))
     }
 

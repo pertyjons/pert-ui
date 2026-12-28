@@ -10,7 +10,7 @@ pub(crate) mod painter;
 pub(crate) mod paths;
 mod scopes;
 pub(crate) mod shapes;
-mod text;
+pub(crate) mod text;
 
 /// Crate-internal validated `const` color helper backed by [`Color::from_linear`].
 pub(crate) const fn const_linear_rgb(red: f32, green: f32, blue: f32) -> Color {

@@ -3,6 +3,9 @@ use crate::{
     Color, ColorRole, FontFamilyId, FontId, FontRole, FontStyle, FontWeight, IconSource, Length,
 };
 
+/// The character that holds an inline gap's place in the text.
+pub(super) const OBJECT_REPLACEMENT: char = '\u{FFFC}';
+
 /// Text or icon tint. Inherited tint is supplied when painting the complete layout.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum TextColor {
@@ -35,6 +38,14 @@ pub(crate) enum SpanDecoration {
 }
 
 impl SpanDecoration {
+    /// A line in the span's own color when `enabled`, and otherwise none.
+    const fn inherited(enabled: bool) -> Self {
+        if enabled {
+            Self::Enabled(TextColor::Inherit)
+        } else {
+            Self::None
+        }
+    }
     pub(crate) fn resolve(
         self,
         inherited: Option<TextColor>,
@@ -135,11 +146,7 @@ impl TextSpan {
     /// color) or disables (`false`, turning off an inherited underline) the
     /// underline decoration on this span.
     pub fn underline(mut self, enabled: bool) -> Self {
-        self.underline = if enabled {
-            SpanDecoration::Enabled(TextColor::Inherit)
-        } else {
-            SpanDecoration::None
-        };
+        self.underline = SpanDecoration::inherited(enabled);
         self
     }
     /// Enables an underline on this span with a fixed linear color.
@@ -156,11 +163,7 @@ impl TextSpan {
     /// color) or disables (`false`, turning off an inherited strikethrough) the
     /// strikethrough decoration on this span.
     pub fn strikethrough(mut self, enabled: bool) -> Self {
-        self.strikethrough = if enabled {
-            SpanDecoration::Enabled(TextColor::Inherit)
-        } else {
-            SpanDecoration::None
-        };
+        self.strikethrough = SpanDecoration::inherited(enabled);
         self
     }
     /// Enables a strikethrough on this span with a fixed linear color.
@@ -251,11 +254,7 @@ impl RichText {
     }
     /// Prepends an icon and themed gap. An empty label receives no gap.
     pub fn leading_icon(mut self, icon: impl Into<IconSource>) -> Self {
-        if self.parts.iter().any(|part| match part {
-            Inline::Text(span) => !span.text.is_empty(),
-            Inline::Icon(..) => true,
-            Inline::Gap => false,
-        }) {
+        if self.has_content() {
             self.parts.insert(0, Inline::Gap);
         }
         self.parts
@@ -264,11 +263,7 @@ impl RichText {
     }
     /// Appends an icon and themed gap. An empty label receives no gap.
     pub fn trailing_icon(mut self, icon: impl Into<IconSource>) -> Self {
-        if self.parts.iter().any(|part| match part {
-            Inline::Text(span) => !span.text.is_empty(),
-            Inline::Icon(..) => true,
-            Inline::Gap => false,
-        }) {
+        if self.has_content() {
             self.parts.push(Inline::Gap);
         }
         self.icon(icon)
@@ -326,21 +321,19 @@ impl RichText {
     pub fn first_line(&self) -> (Self, bool) {
         let mut parts = Vec::with_capacity(self.parts.len());
         for part in &self.parts {
-            match part {
-                Inline::Text(span) => {
-                    if let Some(at) = span.text.find(['\n', '\r', '\u{2028}', '\u{2029}']) {
-                        let mut head = span.clone();
-                        head.text.truncate(at);
-                        if !head.text.is_empty() {
-                            parts.push(Inline::Text(head));
-                        }
-                        return (Self { parts }, true);
-                    }
-                    parts.push(Inline::Text(span.clone()));
+            if let Inline::Text(span) = part
+                && let Some(at) = span.text.find(['\n', '\r', '\u{2028}', '\u{2029}'])
+            {
+                if at > 0 {
+                    let text = span.text[..at].to_owned();
+                    parts.push(Inline::Text(TextSpan {
+                        text,
+                        ..span.clone()
+                    }));
                 }
-                Inline::Icon(icon, color) => parts.push(Inline::Icon(icon.clone(), *color)),
-                Inline::Gap => parts.push(Inline::Gap),
+                return (Self { parts }, true);
             }
+            parts.push(part.clone());
         }
         (Self { parts }, false)
     }
@@ -367,7 +360,7 @@ impl RichText {
         for part in &self.parts {
             let add = match part {
                 Inline::Text(span) => span.text.len(),
-                Inline::Gap => '\u{fffc}'.len_utf8(),
+                Inline::Gap => OBJECT_REPLACEMENT.len_utf8(),
                 Inline::Icon(IconSource::Custom(glyph), _) => glyph.character.len_utf8(),
                 Inline::Icon(IconSource::Standard(_), _) => 4,
             };
@@ -383,16 +376,9 @@ impl RichText {
         &self,
         mut metric: impl FnMut(crate::MetricRole) -> f32,
     ) -> (f32, f32, Vec<(crate::MetricRole, f32)>) {
-        let size = if self.has_icons() {
-            metric(crate::MetricRole::IconSize)
-        } else {
-            0.0
-        };
-        let gap = if self.has_gaps() {
-            metric(crate::MetricRole::IconGap)
-        } else {
-            0.0
-        };
+        let mut used = |used, role| if used { metric(role) } else { 0.0 };
+        let size = used(self.has_icons(), crate::MetricRole::IconSize);
+        let gap = used(self.has_gaps(), crate::MetricRole::IconGap);
         let mut sizes = Vec::new();
         for part in &self.parts {
             if let Inline::Text(span) = part
@@ -409,18 +395,33 @@ impl RichText {
     pub fn has_icons(&self) -> bool {
         self.parts.iter().any(|p| matches!(p, Inline::Icon(..)))
     }
+    /// Whether anything but gaps and empty spans shows.
+    fn has_content(&self) -> bool {
+        self.parts.iter().any(|part| match part {
+            Inline::Text(span) => !span.text.is_empty(),
+            Inline::Icon(..) => true,
+            Inline::Gap => false,
+        })
+    }
     pub(crate) fn has_gaps(&self) -> bool {
         self.parts.iter().any(|p| matches!(p, Inline::Gap))
     }
 }
 fn is_plain_span(span: &TextSpan) -> bool {
-    span.font.is_none()
-        && span.size.is_none()
-        && span.weight.is_none()
-        && span.font_style.is_none()
-        && span.underline == SpanDecoration::Inherit
-        && span.strikethrough == SpanDecoration::Inherit
-        && span.color == TextColor::Inherit
+    let TextSpan {
+        text: _,
+        font: None,
+        size: None,
+        weight: None,
+        font_style: None,
+        underline: SpanDecoration::Inherit,
+        strikethrough: SpanDecoration::Inherit,
+        color: TextColor::Inherit,
+    } = span
+    else {
+        return false;
+    };
+    true
 }
 
 impl From<String> for RichText {

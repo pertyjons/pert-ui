@@ -92,7 +92,7 @@ impl TextEditError {
     /// [`Self::InvalidText`] when `text` contains a disallowed control
     /// character or Unicode line/paragraph separator.
     pub fn check_single_line(text: &str) -> Result<(), Self> {
-        check_text_rules(text, false)
+        check_text_rules(text, &[])
     }
 
     /// Validates `text` against the byte and character rules of a multiline
@@ -123,18 +123,19 @@ impl TextEditError {
     /// [`Self::InvalidText`] when `text` contains a disallowed control
     /// character or Unicode line/paragraph separator.
     pub fn check_multiline(text: &str) -> Result<(), Self> {
-        check_text_rules(text, true)
+        check_text_rules(text, &['\n', '\t'])
     }
 }
 
-fn check_text_rules(text: &str, multi: bool) -> Result<(), TextEditError> {
+/// Checks the byte limit and that `text` has no line or paragraph separator and
+/// no control character but those `allowed`.
+pub(super) fn check_text_rules(text: &str, allowed: &[char]) -> Result<(), TextEditError> {
     if text.len() > TextEditError::MAX_TEXT_BYTES {
         return Err(TextEditError::TooLarge);
     }
-    if text.chars().any(|c| {
-        (c.is_control() && !(multi && matches!(c, '\n' | '\t')))
-            || matches!(c, '\u{2028}' | '\u{2029}')
-    }) {
+    let refused =
+        |c: char| (c.is_control() && !allowed.contains(&c)) || matches!(c, '\u{2028}' | '\u{2029}');
+    if text.contains(refused) {
         return Err(TextEditError::InvalidText);
     }
     Ok(())

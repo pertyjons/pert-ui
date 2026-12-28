@@ -27,9 +27,9 @@ const FIXTURE_SPACE: u32 = 1;
 /// A service hiding tabs, and the pre-fix reference that shapes through
 /// the same boundary without the overrides, explicitly pinned to Noto.
 fn services() -> (TextService, TextService) {
-    let source = TextService::noto_source();
+    let source = super::super::fonts::test_noto_fonts();
     let mut reference = TextService::with_test_source(&source).unwrap();
-    reference.hide_tabs = false;
+    reference.probe.hide_tabs = false;
     (TextService::with_test_source(&source).unwrap(), reference)
 }
 fn rich(
@@ -134,8 +134,8 @@ fn coverage(layout: &TextLayout, parts: &[MaskPart]) -> BTreeMap<usize, Coverage
     let mut canvases: BTreeMap<usize, Coverage> = BTreeMap::new();
     for part in parts {
         let canvas = canvases.entry(part.brush).or_default();
-        let left = (part.offset[0] * layout.scale).round() as i64 - x;
-        let top = (part.offset[1] * layout.scale).round() as i64 - y;
+        let left = (part.offset(layout.scale)[0] * layout.scale).round() as i64 - x;
+        let top = (part.offset(layout.scale)[1] * layout.scale).round() as i64 - y;
         let w = part.image.width() as usize;
         for (index, value) in part.image.pixels().iter().enumerate() {
             if *value != 0 {
@@ -238,7 +238,7 @@ fn expected_placements(reference: &TextLayout, text: &str, tab_ink: bool) -> Vec
         .map(|run| run.brush)
         .collect();
     let mut placed = Vec::new();
-    let mut rasterizer = super::super::raster::GlyphRasterizer::new();
+    let mut rasterizer = super::super::raster::GlyphRasterizer::default();
     for line in shaped.lines() {
         // Pen positions of the glyphs of atoms of tabs alone on this line.
         let mut tabs = Vec::new();
@@ -277,14 +277,8 @@ fn expected_placements(reference: &TextLayout, text: &str, tab_ink: bool) -> Vec
             };
             let icon = icons.contains(&brush);
             let run = glyph_run.run();
-            let font = run.font();
-            let coords: Vec<i16> = run
-                .normalized_coords()
-                .iter()
-                .map(|c| c.to_bits())
-                .collect();
             let mut run_rasterizer = rasterizer
-                .run(&font.data, font.index, run.font_size(), &coords, 0.0)
+                .run(&crate::text::raster::FontInstance::of(run))
                 .unwrap();
             for glyph in glyph_run.positioned_glyphs() {
                 if tabs.iter().any(|x| (x - glyph.x).abs() < 0.01) {
@@ -377,7 +371,7 @@ fn positioned(layout: &TextLayout) -> impl PartialEq + std::fmt::Debug {
         signature
             .runs
             .iter()
-            .map(|run| (run.size, run.glyphs.clone(), run.brush, run.alignment))
+            .map(|run| (run.font.size, run.glyphs.clone(), run.brush, run.alignment))
             .collect::<Vec<_>>(),
     )
 }
@@ -755,13 +749,13 @@ fn tabs_keep_the_reference_geometry_and_unicode_analysis_without_their_ink() {
             let (mut fixed, mut reference) = services();
             for text in texts {
                 for width in [None, Some(220.0), Some(60.0), Some(12.0)] {
-                    let shapings = fixed.shapings.get();
-                    let builds = fixed.parley_builds.get();
+                    let shapings = fixed.probe.shapings.get();
+                    let builds = fixed.probe.parley_builds.get();
                     let actual = fixed.prepare(text, width, scale, style).unwrap();
                     let expected = reference.prepare(text, width, scale, style).unwrap();
                     // Bundled fonts never ligate a tab: one build per shaping.
-                    assert_eq!(fixed.shapings.get() - shapings, 1);
-                    assert_eq!(fixed.parley_builds.get() - builds, 1);
+                    assert_eq!(fixed.probe.shapings.get() - shapings, 1);
+                    assert_eq!(fixed.probe.parley_builds.get() - builds, 1);
                     assert_eq!(mixed_tabs(&expected.shaped, text), []);
                     assert_matches_reference(&actual, &expected, text);
                     let regions = tab_regions(&actual);
@@ -1460,10 +1454,8 @@ fn zero_area_phase_glyphs_stay_cached_and_serve_later_line_misses() {
         service
             .phase_glyphs
             .iter()
-            .filter(|(_, glyph)| {
-                glyph.image.placement.width == 0 || glyph.image.placement.height == 0
-            })
-            .map(|(key, glyph)| (key.glyph, key.phase, glyph.image.data.len()))
+            .filter(|(_, glyph)| glyph.placement.width == 0 || glyph.placement.height == 0)
+            .map(|(key, glyph)| (key.glyph, key.phase, glyph.data.len()))
             .collect::<std::collections::BTreeSet<_>>()
     };
     // Without a vertical phase the space's raster has no area.
@@ -1517,8 +1509,8 @@ fn phase_spaces_with_a_vertical_offset_place_one_blank_pixel() {
                 .phase_glyphs
                 .values()
                 .filter(|glyph| {
-                    let p = glyph.image.placement;
-                    (p.width, p.height, &glyph.image.data[..]) == (1, 1, &[0][..])
+                    let p = glyph.placement;
+                    (p.width, p.height, &glyph.data[..]) == (1, 1, &[0][..])
                 })
                 .count();
             assert!(blank > 0, "scale {scale} phase {phase:?}");
@@ -1721,11 +1713,15 @@ fn a_registered_font_ligating_a_tab_keeps_that_glyph_and_hides_pure_tab_atoms() 
         let ids: Vec<u32> = glyphs(&expected).iter().map(|g| g.0).collect();
         assert_eq!(ids, shaped, "{text:?}");
         assert_eq!(mixed_tabs(&expected.shaped, text), mixed, "{text:?}");
-        let (shapings, builds) = (fixed.shapings.get(), fixed.parley_builds.get());
+        let (shapings, builds) = (fixed.probe.shapings.get(), fixed.probe.parley_builds.get());
         let actual = rich(&mut fixed, &content, None, 1.0);
-        assert_eq!(fixed.shapings.get() - shapings, 1);
+        assert_eq!(fixed.probe.shapings.get() - shapings, 1);
         let fallback = usize::from(!mixed.is_empty());
-        assert_eq!(fixed.parley_builds.get() - builds, 1 + fallback, "{text:?}");
+        assert_eq!(
+            fixed.probe.parley_builds.get() - builds,
+            1 + fallback,
+            "{text:?}"
+        );
         assert_eq!(drawn(&actual), shown, "{text:?}");
         assert_eq!(actual.ink.is_none(), shown.is_empty(), "{text:?}");
         assert_final_purity(&actual, text);
@@ -1737,10 +1733,10 @@ fn a_registered_font_ligating_a_tab_keeps_that_glyph_and_hides_pure_tab_atoms() 
             );
         }
         // A cache hit reaches neither build.
-        let builds = fixed.parley_builds.get();
+        let builds = fixed.probe.parley_builds.get();
         let again = rich(&mut fixed, &content, None, 1.0);
         assert!(Arc::ptr_eq(&again.parts, &actual.parts));
-        assert_eq!(fixed.parley_builds.get(), builds);
+        assert_eq!(fixed.probe.parley_builds.get(), builds);
     }
 
     // A mixed atom across a color boundary keeps the color of its first
@@ -1763,7 +1759,7 @@ fn a_registered_font_ligating_a_tab_keeps_that_glyph_and_hides_pure_tab_atoms() 
         layout
             .parts
             .iter()
-            .map(|part| (part.brush, part.offset, part.image.clone()))
+            .map(|part| (part.brush, part.offset_px, part.image.clone()))
             .collect::<Vec<_>>()
     };
     assert_eq!(parts(&actual), parts(&expected));
@@ -2149,15 +2145,15 @@ fn cached_measured_and_ellipsized_tabs_stay_hidden() {
     // The plain cache answers before resolution: no marker in its key.
     let first = fixed.prepare_plain("A\tB", request).unwrap();
     let (resolutions, shapings, builds) = (
-        fixed.resolutions.get(),
-        fixed.shapings.get(),
-        fixed.parley_builds.get(),
+        fixed.probe.resolutions.get(),
+        fixed.probe.shapings.get(),
+        fixed.probe.parley_builds.get(),
     );
     let again = fixed.prepare_plain("A\tB", request).unwrap();
     assert!(Arc::ptr_eq(&first.parts, &again.parts));
-    assert_eq!(fixed.resolutions.get(), resolutions);
-    assert_eq!(fixed.shapings.get(), shapings);
-    assert_eq!(fixed.parley_builds.get(), builds);
+    assert_eq!(fixed.probe.resolutions.get(), resolutions);
+    assert_eq!(fixed.probe.shapings.get(), shapings);
+    assert_eq!(fixed.probe.parley_builds.get(), builds);
     assert_eq!(
         fixed.cache.newest().unwrap().key.resolved.spans[0].brush,
         0,
@@ -2171,11 +2167,11 @@ fn cached_measured_and_ellipsized_tabs_stay_hidden() {
             .unwrap()
     };
     let text = "Name\tValue";
-    let (shapings, builds) = (fixed.shapings.get(), fixed.parley_builds.get());
+    let (shapings, builds) = (fixed.probe.shapings.get(), fixed.probe.parley_builds.get());
     let whole = fit(&mut fixed, text, 400.0);
     assert!(!whole.is_truncated());
-    assert_eq!(fixed.shapings.get() - shapings, 1);
-    assert_eq!(fixed.parley_builds.get() - builds, 1);
+    assert_eq!(fixed.probe.shapings.get() - shapings, 1);
+    assert_eq!(fixed.probe.parley_builds.get() - builds, 1);
     let expected = fit(&mut reference, text, 400.0);
     assert_matches_reference(whole.layout(), expected.layout(), text);
     let regions = tab_regions(whole.layout());
@@ -2267,7 +2263,7 @@ fn the_worst_admitted_alternating_tabs_stay_within_the_style_bound() {
         let time = start.elapsed();
         let styles = actual.shaped.styles().len();
         assert!(styles <= MAX_STYLES, "{styles}");
-        assert_eq!(fixed.parley_builds.get(), 1);
+        assert_eq!(fixed.probe.parley_builds.get(), 1);
         assert!(actual.size().width() <= expected.size().width());
         assert_eq!(actual.shaped.width(), expected.shaped.width());
         assert_eq!(actual.shaped.height(), expected.shaped.height());

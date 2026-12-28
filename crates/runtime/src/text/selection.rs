@@ -50,6 +50,14 @@ pub enum CaretAffinity {
     Downstream,
 }
 
+/// The side of a caret in the shaper's terms.
+fn affinity(cursor: Cursor) -> CaretAffinity {
+    match cursor.affinity() {
+        parley::Affinity::Upstream => CaretAffinity::Upstream,
+        parley::Affinity::Downstream => CaretAffinity::Downstream,
+    }
+}
+
 /// Retained selection with UTF-8 byte offsets and visual caret affinity.
 ///
 /// Create and operate on this with the layout for the current text. Recreate it
@@ -125,31 +133,19 @@ impl TextSelection {
     }
     /// Side of the fixed endpoint at a soft wrap or change of direction.
     pub fn anchor_affinity(self) -> CaretAffinity {
-        match self.0.anchor().affinity() {
-            parley::Affinity::Upstream => CaretAffinity::Upstream,
-            parley::Affinity::Downstream => CaretAffinity::Downstream,
-        }
+        affinity(self.0.anchor())
     }
     /// Side of the moving endpoint, preserved across visual movement.
     #[must_use]
     pub fn affinity(self) -> CaretAffinity {
-        match self.0.focus().affinity() {
-            parley::Affinity::Upstream => CaretAffinity::Upstream,
-            parley::Affinity::Downstream => CaretAffinity::Downstream,
-        }
+        affinity(self.0.focus())
     }
     pub(crate) fn at_stop(layout: &TextLayout, byte: usize, affinity: CaretAffinity) -> Self {
-        Self(
-            Cursor::from_byte_index(
-                &layout.shaped,
-                byte,
-                match affinity {
-                    CaretAffinity::Upstream => parley::Affinity::Upstream,
-                    CaretAffinity::Downstream => parley::Affinity::Downstream,
-                },
-            )
-            .into(),
-        )
+        let affinity = match affinity {
+            CaretAffinity::Upstream => parley::Affinity::Upstream,
+            CaretAffinity::Downstream => parley::Affinity::Downstream,
+        };
+        Self(Cursor::from_byte_index(&layout.shaped, byte, affinity).into())
     }
     /// UTF-8 byte offset of the fixed end of this selection.
     pub fn anchor_byte(self) -> usize {
@@ -173,6 +169,14 @@ impl TextSelection {
         let extend = extension == SelectionExtension::Extend;
         let s = self.0.refresh(&layout.shaped);
         let l = &layout.shaped;
+        let at = |byte| {
+            let cursor = Cursor::from_byte_index(l, byte, parley::Affinity::Downstream);
+            if extend {
+                s.extend(cursor)
+            } else {
+                cursor.into()
+            }
+        };
         Self(match movement {
             TextMovement::Left => s.previous_visual(l, extend),
             TextMovement::Right => s.next_visual(l, extend),
@@ -182,15 +186,8 @@ impl TextSelection {
             TextMovement::Down => s.next_line(l, extend),
             TextMovement::LineStart => s.line_start(l, extend),
             TextMovement::LineEnd => s.line_end(l, extend),
-            TextMovement::Start | TextMovement::End => {
-                let index = if movement == TextMovement::Start {
-                    0
-                } else {
-                    usize::MAX
-                };
-                let c = Cursor::from_byte_index(l, index, parley::Affinity::Downstream);
-                if extend { s.extend(c) } else { c.into() }
-            }
+            TextMovement::Start => at(0),
+            TextMovement::End => at(usize::MAX),
         })
     }
     /// Places the caret at a logical point relative to the painted text origin.
@@ -207,8 +204,7 @@ impl TextSelection {
         point: Point,
         extension: SelectionExtension,
     ) -> Self {
-        let x = (point.x() - layout.origin[0]) * layout.scale;
-        let y = (point.y() - layout.origin[1]) * layout.scale;
+        let [x, y] = shaped_point(layout, point);
         Self(if extension == SelectionExtension::Extend {
             self.0.extend_to_point(&layout.shaped, x, y)
         } else {
@@ -219,11 +215,8 @@ impl TextSelection {
     /// boundaries. Whitespace/punctuation follow the engine's Unicode segmentation.
     /// Points map to text as for [`Self::at_point`].
     pub fn word_at_point(layout: &TextLayout, point: Point) -> Self {
-        Self(Selection::word_from_point(
-            &layout.shaped,
-            (point.x() - layout.origin[0]) * layout.scale,
-            (point.y() - layout.origin[1]) * layout.scale,
-        ))
+        let [x, y] = shaped_point(layout, point);
+        Self(Selection::word_from_point(&layout.shaped, x, y))
     }
     /// Caret rectangle in logical coordinates relative to painted text origin.
     /// Width is one logical pixel.
@@ -240,8 +233,10 @@ impl TextSelection {
     /// [`GeometryError::Negative`](crate::GeometryError::Negative) when the layout's
     /// prepared geometry does not convert to a valid rectangle.
     pub fn caret(self, layout: &TextLayout) -> Result<Rect, crate::GeometryError> {
-        let r = self.0.focus().geometry(&layout.shaped, layout.scale);
-        convert(layout, r.x0, r.y0, r.x1, r.y1)
+        convert(
+            layout,
+            self.0.focus().geometry(&layout.shaped, layout.scale),
+        )
     }
     /// Selection rectangles in logical coordinates relative to painted text origin.
     /// Allocates per selected run. A selection that includes hanging whitespace
@@ -253,22 +248,24 @@ impl TextSelection {
         self.0
             .geometry(&layout.shaped)
             .into_iter()
-            .map(|(r, _)| convert(layout, r.x0, r.y0, r.x1, r.y1))
+            .map(|(r, _)| convert(layout, r))
             .collect()
     }
 }
-fn convert(
-    l: &TextLayout,
-    x0: f64,
-    y0: f64,
-    x1: f64,
-    y1: f64,
-) -> Result<Rect, crate::GeometryError> {
+/// A local logical point in the shaped text's physical coordinates.
+fn shaped_point(layout: &TextLayout, point: Point) -> [f32; 2] {
+    [
+        (point.x() - layout.origin[0]) * layout.scale,
+        (point.y() - layout.origin[1]) * layout.scale,
+    ]
+}
+/// A box of the shaped text in local logical coordinates.
+fn convert(l: &TextLayout, r: parley::BoundingBox) -> Result<Rect, crate::GeometryError> {
     Rect::new(
-        x0 as f32 / l.scale + l.origin[0],
-        y0 as f32 / l.scale + l.origin[1],
-        (x1 - x0) as f32 / l.scale,
-        (y1 - y0) as f32 / l.scale,
+        r.x0 as f32 / l.scale + l.origin[0],
+        r.y0 as f32 / l.scale + l.origin[1],
+        (r.x1 - r.x0) as f32 / l.scale,
+        (r.y1 - r.y0) as f32 / l.scale,
     )
 }
 

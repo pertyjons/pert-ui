@@ -22,8 +22,8 @@ Rules for each step:
 | Step | Files | State |
 |---|---|---|
 | 1. State and live data | `signal`, `serde_float`, `strings`, `permission`, `transition`, `error`, `live_data/`, `parameter_binding/`, `runtime/shared` | done |
-| 2. Look and layout | `theme/`, `layout/`, `painting/`, `runtime/theme`, `runtime/settings`, `runtime/fonts` | in progress |
-| 3. Text | `text/`, `text` | |
+| 2. Look and layout | `theme/`, `layout/`, `painting/`, `runtime/theme`, `runtime/settings`, `runtime/fonts` | done |
+| 3. Text | `text/`, `text` | in progress |
 | 4. Input | `input/`, `runtime/input`, `pointer`, `drag`, `held`, `focus`, `commands` | |
 | 5. The mounted tree | `runtime/tree`, `component`, `context`, `node`, `flush`, `notify`, `tasks`, `reveal`, `compose`, `application`, `content_search` | |
 | 6. Windows, surfaces and the workspace | `runtime/surfaces`, `overlay`, `native_windows`, `presentation`, `workspace/`, `runtime/workspace` | |
@@ -84,5 +84,33 @@ Rules for each step:
   holds it.
 - Split: `painting/painter` into the painter, its errors, scopes, fills, images and
   text.
-- Accepted differences: a color that follows another may differ in its last bits, and
-  a control frame that is not disabled no longer depends on the border width.
+- Accepted differences: a color toned from a base role may differ in its last
+  bits, and a control frame that is not disabled no longer depends on the border
+  width.
+
+**3. Text.**
+
+- What decides how a run looks (font, size, weight, style and lines) was copied field
+  by field through resolving, caching, fitting and shaping: `Typeface`.
+- Plain text, fitted text and paragraphs each had a key and a check of the request of
+  their own: `TextService::plain_key`, `PlainKey` and `TextRequest::checked_scale`.
+- A font at a size, with its variation and skew, was passed as five arguments and
+  hashed in four ways: `FontInstance` and its `InstanceKey`.
+- Two entry points shaped text and repaired missing glyphs. `TextService::shape` does
+  both for a layout and a paragraph, and `Repairs` holds what it tried.
+- Four places joined masks pixel by pixel, and rounded their bounds: `Canvas`,
+  `MaskPart` and `bounds`. A mask's place is in whole pixels until it is drawn.
+- `TextLayout` and `ParagraphLayout` snapped text to pixels and drew its lines in their
+  own way: `Painter::snap_text` and `DecorationLine::paint`.
+- The registry treated each role and each kind of family apart. Headings follow Body in
+  one place, `add_family` adds every family, and `HeldBuffers` counts bytes for all
+  three limits.
+- The two checks of a family's faces were the same code twice: `faces`.
+- A fallback family that was already the source's was handled in a branch that could not
+  run.
+- Split: resolving, repair, highlighting, bounds, faces and a paragraph's ink have
+  files of their own.
+- Accepted differences: an invalid scale, width or gap is reported before other errors,
+  a mask or a line may move in the last bits of its position, and a paragraph on an
+  exact half pixel rounds as other text does. Text with lines under or through it also
+  uses the plain cache.

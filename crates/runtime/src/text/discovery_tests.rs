@@ -515,7 +515,7 @@ fn covered_blank_glyph_repairs_via_range_override_and_bitmap_color_is_rejected()
         .registry
         .peek_default_family_index(FontRole::Body)
         .unwrap();
-    let body_blob_ptr = svc2.registry.faces[svc2.registry.families[body_idx].faces[0]]
+    let body_blob_ptr = svc2.registry.faces[svc2.registry.families[body_idx].faces.start]
         .data
         .bytes()
         .as_ptr();
@@ -534,11 +534,7 @@ fn covered_blank_glyph_repairs_via_range_override_and_bitmap_color_is_rejected()
                         for g in cluster.glyphs() {
                             assert_ne!(g.id, 0);
                             assert!(!svc.rasterizer.is_glyph_outline_empty(
-                                &run.font().data,
-                                run.font().index,
-                                run.font_size(),
-                                &[],
-                                0.0,
+                                &raster::FontInstance::of(&run),
                                 g.id as u16,
                             ));
                         }

@@ -20,14 +20,14 @@ fn render(
     gid: u16,
 ) -> GlyphRaster {
     rasterizer
-        .run(data, 0, size, coords, 0.0)
+        .run(&FontInstance::new(data, 0, size, coords, 0.0))
         .and_then(|mut run| run.render(gid, Vector::ZERO))
         .expect("glyph must rasterize")
 }
 
 #[test]
 fn hinting_cache_opens_a_font_once_and_evicts_scalers_cleanly() {
-    let mut rasterizer = GlyphRasterizer::new();
+    let mut rasterizer = GlyphRasterizer::default();
     let (data, gid) = bundled_body();
     // Cycle through more distinct sizes than MAX_CACHED_SCALERS to force
     // LRU eviction and reconfiguration.
@@ -43,13 +43,13 @@ fn hinting_cache_opens_a_font_once_and_evicts_scalers_cleanly() {
     // A reconfigured scaler draws as a new one does.
     let size = 10.0 + MAX_CACHED_SCALERS as f32 + 5.0;
     let reused = render(&mut rasterizer, &data, size, &[], gid);
-    let fresh = render(&mut GlyphRasterizer::new(), &data, size, &[], gid);
+    let fresh = render(&mut GlyphRasterizer::default(), &data, size, &[], gid);
     assert_eq!(reused.data, fresh.data);
 }
 
 #[test]
 fn a_used_scaler_keeps_its_font_opened() {
-    let mut rasterizer = GlyphRasterizer::new();
+    let mut rasterizer = GlyphRasterizer::default();
     let (data, gid) = bundled_body();
     render(&mut rasterizer, &data, 14.0, &[], gid);
     // Fill the font cache with other data while the scaler stays in use.
@@ -72,7 +72,7 @@ fn a_used_scaler_keeps_its_font_opened() {
 
 #[test]
 fn a_font_evicted_under_a_live_scaler_is_not_opened_twice() {
-    let mut rasterizer = GlyphRasterizer::new();
+    let mut rasterizer = GlyphRasterizer::default();
     let (data, gid) = bundled_body();
     render(&mut rasterizer, &data, 14.0, &[], gid);
     // Outline-less data fills the font cache without taking scalers, so
@@ -80,7 +80,11 @@ fn a_font_evicted_under_a_live_scaler_is_not_opened_twice() {
     let empty: &'static [u8] = &[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     for _ in 0..MAX_CACHED_FONTS {
         let other = Blob::new(std::sync::Arc::new(empty));
-        assert!(rasterizer.run(&other, 0, 14.0, &[], 0.0).is_none());
+        assert!(
+            rasterizer
+                .run(&FontInstance::new(&other, 0, 14.0, &[], 0.0))
+                .is_none()
+        );
     }
     let key = (data.id(), 0);
     assert!(
@@ -113,7 +117,7 @@ fn a_font_evicted_under_a_live_scaler_is_not_opened_twice() {
 
 #[test]
 fn sizes_at_one_variation_location_share_its_font_instance() {
-    let mut rasterizer = GlyphRasterizer::new();
+    let mut rasterizer = GlyphRasterizer::default();
     let (data, gid) = bundled_body();
     let bold = [8192_i16];
     let default = render(&mut rasterizer, &data, 14.0, &[], gid);
@@ -133,7 +137,7 @@ fn sizes_at_one_variation_location_share_its_font_instance() {
         second.scaler.font().metrics()
     ));
     // The shared instance draws as a separately built one does.
-    let fresh = render(&mut GlyphRasterizer::new(), &data, 18.0, &bold, gid);
+    let fresh = render(&mut GlyphRasterizer::default(), &data, 18.0, &bold, gid);
     assert_eq!(
         render(&mut rasterizer, &data, 18.0, &bold, gid).data,
         fresh.data
@@ -155,9 +159,13 @@ fn data_without_outlines_is_remembered_and_takes_no_scaler() {
     // An SFNT header with no tables: it opens, but has no outlines.
     let empty: &'static [u8] = &[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     let data = Blob::new(std::sync::Arc::new(empty));
-    let mut rasterizer = GlyphRasterizer::new();
+    let mut rasterizer = GlyphRasterizer::default();
     for _ in 0..2 {
-        assert!(rasterizer.run(&data, 0, 14.0, &[], 0.0).is_none());
+        assert!(
+            rasterizer
+                .run(&FontInstance::new(&data, 0, 14.0, &[], 0.0))
+                .is_none()
+        );
     }
     assert_eq!(rasterizer.hinters.fonts.len(), 1);
     assert!(rasterizer.hinters.fonts[0].font.is_none());
@@ -185,7 +193,7 @@ fn extract_outline_draws_with_an_unhinted_scaler() {
 
 #[test]
 fn synthetic_skew_placement_matches_render_and_slants_clockwise() {
-    let mut rasterizer = GlyphRasterizer::new();
+    let mut rasterizer = GlyphRasterizer::default();
     let (noto, gid_h) = bundled_body();
     let icons = Blob::new(std::sync::Arc::new(crate::text::fonts::MATERIAL_ICONS));
     let icon_font = skrifa::FontRef::from_index(crate::text::fonts::MATERIAL_ICONS, 0).unwrap();
@@ -207,12 +215,12 @@ fn synthetic_skew_placement_matches_render_and_slants_clockwise() {
             Vector::new(0.5, -0.25),
         ] {
             let placed = rasterizer
-                .run(data, 0, 24.0, coords, 14.0)
+                .run(&FontInstance::new(data, 0, 24.0, coords, 14.0))
                 .unwrap()
                 .placement(gid, offset)
                 .unwrap();
             let rendered = rasterizer
-                .run(data, 0, 24.0, coords, 14.0)
+                .run(&FontInstance::new(data, 0, 24.0, coords, 14.0))
                 .unwrap()
                 .render(gid, offset)
                 .unwrap();
@@ -240,12 +248,12 @@ fn synthetic_skew_placement_matches_render_and_slants_clockwise() {
     // Verify clockwise lean: top rows of sheared 'H' shift strictly right
     // compared to its bottom rows (and further right than upright 'H').
     let upright = rasterizer
-        .run(&noto, 0, 32.0, &[], 0.0)
+        .run(&FontInstance::new(&noto, 0, 32.0, &[], 0.0))
         .unwrap()
         .render(gid_h, Vector::ZERO)
         .unwrap();
     let skewed = rasterizer
-        .run(&noto, 0, 32.0, &[], 14.0)
+        .run(&FontInstance::new(&noto, 0, 32.0, &[], 14.0))
         .unwrap()
         .render(gid_h, Vector::ZERO)
         .unwrap();

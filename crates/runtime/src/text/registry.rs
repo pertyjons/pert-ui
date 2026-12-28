@@ -3,19 +3,18 @@
 use super::discovery::{
     DiscoveryFactory, FallbackDiscovery, FontDiscovery, FontDiscoveryError, FontDiscoveryRequest,
 };
+use super::faces::{HeldBuffers, check_family_faces, drawable_faces, register_faces};
 use super::fallback::{MAX_NEGATIVE_CACHE_BYTES, MAX_NEGATIVE_CACHE_ENTRIES};
-use super::fonts::{
-    FONT_ROLES, FontSourceKind, MATERIAL_ICONS, validate_discovered_family_faces,
-    validate_family_faces,
-};
+use super::fonts::{FONT_ROLES, FontSourceKind, MATERIAL_ICONS};
 use super::{cache::LruCache, error::TextError};
 use crate::{
     DiscoveredFamily, FontData, FontError, FontFamilyId, FontId, FontRole, FontSource, FontStyle,
     FontWeight, Icon, IconGlyph, IconSource,
 };
-use std::collections::BTreeMap;
+use parley::{FontContext, fontique::Blob};
 use std::{
     collections::{HashMap, HashSet},
+    ops::Range,
     rc::Rc,
 };
 use swash::text::Codepoint as _;
@@ -26,11 +25,12 @@ pub(crate) struct RegisteredFace {
 }
 pub(crate) struct RegisteredFamily {
     pub(super) name: String,
-    pub(super) provider_id: Option<u64>,
-    #[cfg(test)]
-    pub(super) faces: Vec<usize>,
+    /// The discovery session's identity of a family it found.
+    provider_id: Option<u64>,
+    pub(super) faces: Range<usize>,
 }
-/// Explicit default family overrides by role; `None` follows the source's defaults.
+
+/// Explicit default families by role; `None` follows the source's defaults.
 #[derive(Clone, Copy, Default)]
 struct Defaults {
     body: Option<usize>,
@@ -38,30 +38,39 @@ struct Defaults {
     monospace: Option<usize>,
 }
 impl Defaults {
-    fn slot(&mut self, role: FontRole) -> &mut Option<usize> {
+    const fn set(&mut self, role: FontRole, family: Option<usize>) {
         match role {
-            FontRole::Body => &mut self.body,
-            FontRole::Heading => &mut self.heading,
-            FontRole::Monospace => &mut self.monospace,
+            FontRole::Body => self.body = family,
+            FontRole::Heading => self.heading = family,
+            FontRole::Monospace => self.monospace = family,
         }
     }
-    fn get(mut self, role: FontRole) -> Option<usize> {
-        *self.slot(role)
+    /// The family that replaces the source's default. Headings inherit Body's.
+    fn get(self, role: FontRole) -> Option<usize> {
+        match role {
+            FontRole::Body => self.body,
+            FontRole::Heading => self.heading.or(self.body),
+            FontRole::Monospace => self.monospace,
+        }
     }
 }
 
-#[derive(Clone, Eq, PartialEq)]
-enum SourceRoleState {
+/// The roles a font source supplies. It supplies headings with Body.
+const SOURCE_ROLES: [FontRole; 2] = [FontRole::Body, FontRole::Monospace];
+
+/// The family a font source has for one of [`SOURCE_ROLES`].
+#[derive(Clone)]
+enum SourceFamily {
     Unresolved,
     Unavailable,
     Resolved(usize),
     Failed(FontDiscoveryError),
 }
 
-impl SourceRoleState {
+impl SourceFamily {
     const fn resolved(&self) -> Option<usize> {
         match self {
-            Self::Resolved(idx) => Some(*idx),
+            Self::Resolved(family) => Some(*family),
             Self::Unresolved | Self::Unavailable | Self::Failed(_) => None,
         }
     }
@@ -99,25 +108,23 @@ pub(crate) struct Registry {
     pub(super) families: Vec<RegisteredFamily>,
     custom_families: usize,
     custom_faces: usize,
-    icon_face: usize,
-    icon_family: usize,
-    source_body: SourceRoleState,
-    source_monospace: SourceRoleState,
+    /// Buffers of the source's fixed fonts and the application's own.
+    held: HeldBuffers,
+    icon_font: FontId,
+    icons: HashMap<Icon, IconGlyph>,
+    source_body: SourceFamily,
+    source_monospace: SourceFamily,
     defaults: Defaults,
-    icons: BTreeMap<u64, IconGlyph>,
-    retained_blobs: HashSet<(usize, usize)>,
-    bytes: usize,
-    /// Stable `Blob<u8>` cache keyed by `FontData::blob_key()` so identical
-    /// retained buffers keep one immutable `Blob::id()`.
-    cached_blobs: HashMap<(usize, usize), parley::fontique::Blob<u8>>,
     discovery: DiscoveryState,
-    discovered_fallback_families: usize,
     discovered_faces: usize,
-    discovered_blobs: HashSet<(usize, usize)>,
-    discovered_bytes: usize,
-    discovered_by_id: HashMap<u64, usize>,
-    discovered_fallback_indices: Vec<usize>,
+    discovered: HeldBuffers,
+    /// One blob for each discovered buffer, by [`FontData::blob_key`], so
+    /// families that share a buffer share its [`Blob::id`].
+    discovered_blobs: HashMap<(usize, usize), Blob<u8>>,
     discovered_blob_ids: HashSet<u64>,
+    discovered_by_id: HashMap<u64, usize>,
+    /// The families found for fallback, in order.
+    fallback_families: Vec<usize>,
     rejected_admission_ids: HashSet<u64>,
     /// Distinct failures of fallback fonts that were skipped, in order.
     unreadable: Vec<FontDiscoveryError>,
@@ -129,74 +136,60 @@ pub(crate) struct Registry {
 impl Registry {
     pub(crate) fn new(
         owner: Rc<()>,
-        context: &mut parley::FontContext,
+        context: &mut FontContext,
         source: &FontSource,
     ) -> Result<Self, TextError> {
         let mut registry = Self {
-            owner,
             faces: Vec::new(),
             families: Vec::new(),
             custom_families: 0,
             custom_faces: 0,
-            icon_face: 0,
-            icon_family: 0,
-            source_body: SourceRoleState::Unavailable,
-            source_monospace: SourceRoleState::Unavailable,
+            held: HeldBuffers::default(),
+            // The first family, which is registered below.
+            icon_font: FontId {
+                owner: owner.clone(),
+                index: 0,
+                family: 0,
+            },
+            owner,
+            icons: HashMap::new(),
+            source_body: SourceFamily::Unavailable,
+            source_monospace: SourceFamily::Unavailable,
             defaults: Defaults::default(),
-            icons: BTreeMap::new(),
-            retained_blobs: HashSet::new(),
-            bytes: 0,
-            cached_blobs: HashMap::new(),
             discovery: DiscoveryState::None,
-            discovered_fallback_families: 0,
             discovered_faces: 0,
-            discovered_blobs: HashSet::new(),
-            discovered_bytes: 0,
-            discovered_by_id: HashMap::new(),
-            discovered_fallback_indices: Vec::new(),
+            discovered: HeldBuffers::default(),
+            discovered_blobs: HashMap::new(),
             discovered_blob_ids: HashSet::new(),
+            discovered_by_id: HashMap::new(),
+            fallback_families: Vec::new(),
             rejected_admission_ids: HashSet::new(),
             unreadable: Vec::new(),
             fallback_generation: 0,
             negative_cache: LruCache::new(MAX_NEGATIVE_CACHE_ENTRIES, MAX_NEGATIVE_CACHE_BYTES),
             override_repairs: LruCache::new(MAX_NEGATIVE_CACHE_ENTRIES, MAX_NEGATIVE_CACHE_BYTES),
         };
-        let (icon_family, icon_face) = registry
-            .register_family_inner(context, vec![FontData::from_static(MATERIAL_ICONS)], false)
-            .map_err(|_| TextError::Font)?;
-        registry.icon_family = icon_family;
-        registry.icon_face = icon_face;
+        let mut fixed = |faces| {
+            registry
+                .add_fixed_family(context, faces)
+                .map_err(|_| TextError::Font)
+        };
+        fixed(vec![FontData::from_static(MATERIAL_ICONS)])?;
         match &source.0 {
             FontSourceKind::Fixed { body, monospace } => {
-                registry.source_body = SourceRoleState::Resolved(
-                    registry
-                        .register_family_inner(context, body.clone(), false)
-                        .map_err(|_| TextError::Font)?
-                        .0,
-                );
-                registry.source_monospace = SourceRoleState::Resolved(
-                    registry
-                        .register_family_inner(context, monospace.clone(), false)
-                        .map_err(|_| TextError::Font)?
-                        .0,
-                );
+                let body = fixed(body.clone())?;
+                let monospace = fixed(monospace.clone())?;
+                registry.source_body = SourceFamily::Resolved(body);
+                registry.source_monospace = SourceFamily::Resolved(monospace);
             }
             FontSourceKind::Empty => {}
             FontSourceKind::Discovery(factory) => {
-                registry.source_body = SourceRoleState::Unresolved;
-                registry.source_monospace = SourceRoleState::Unresolved;
+                registry.source_body = SourceFamily::Unresolved;
+                registry.source_monospace = SourceFamily::Unresolved;
                 registry.discovery = DiscoveryState::Pending(factory.clone());
             }
         }
         Ok(registry)
-    }
-
-    fn cached_blob(&mut self, data: &FontData) -> parley::fontique::Blob<u8> {
-        let key = data.blob_key();
-        self.cached_blobs
-            .entry(key)
-            .or_insert_with(|| parley::fontique::Blob::new(data.0.clone()))
-            .clone()
     }
 
     pub(crate) fn has_discovery(&self) -> bool {
@@ -215,133 +208,99 @@ impl Registry {
         self.families.get(family_index).and_then(|f| f.provider_id)
     }
 
-    pub(crate) fn has_unresolved_source_roles(&self) -> bool {
-        (self.defaults.get(FontRole::Body).is_none()
-            && matches!(self.source_body, SourceRoleState::Unresolved))
-            || (self.defaults.get(FontRole::Monospace).is_none()
-                && matches!(self.source_monospace, SourceRoleState::Unresolved))
-    }
-
     pub(crate) fn rejected_admission_ids(&self) -> impl Iterator<Item = u64> + '_ {
         self.rejected_admission_ids.iter().copied()
     }
 
     pub(crate) fn override_repair(&mut self, key: &NegativeKey) -> Option<usize> {
-        self.override_repairs.get(key)
+        self.override_repairs.get(key).copied()
     }
 
     pub(crate) fn record_override_repair(&mut self, key: NegativeKey, family: usize) {
-        let bytes = size_of::<NegativeKey>() + key.text.capacity() + size_of::<usize>();
+        let bytes = key.bytes() + size_of::<usize>();
         self.override_repairs.insert(key, family, bytes);
     }
 
-    fn ensure_discovery(&mut self) -> Result<Option<&mut dyn FontDiscovery>, FontDiscoveryError> {
-        match &self.discovery {
-            DiscoveryState::None => return Ok(None),
-            DiscoveryState::Failed(err) => return Err(err.clone()),
-            DiscoveryState::Active(_) => {}
-            DiscoveryState::Pending(factory) => {
-                let factory = factory.clone();
-                match factory() {
-                    Ok(session) => self.discovery = DiscoveryState::Active(session),
-                    Err(err) => {
-                        self.discovery = DiscoveryState::Failed(err.clone());
-                        return Err(err);
-                    }
-                }
-            }
+    /// The discovery session, which the first call starts, or `None` when the
+    /// source has none.
+    fn session(&mut self) -> Result<Option<&mut dyn FontDiscovery>, FontDiscoveryError> {
+        if let DiscoveryState::Pending(factory) = &self.discovery {
+            let factory = factory.clone();
+            self.discovery = match factory() {
+                Ok(session) => DiscoveryState::Active(session),
+                Err(error) => DiscoveryState::Failed(error),
+            };
         }
         match &mut self.discovery {
+            DiscoveryState::None | DiscoveryState::Pending(_) => Ok(None),
             DiscoveryState::Active(session) => Ok(Some(session.as_mut())),
-            _ => Ok(None),
+            DiscoveryState::Failed(error) => Err(error.clone()),
         }
     }
 
-    /// Resolves a base source role (`Body` or `Monospace`) on demand, never
-    /// resolving `Monospace` for `Heading`/`Body` or vice versa.
-    fn resolve_source_role(
+    /// The source's family for `role`.
+    const fn source(&self, role: FontRole) -> &SourceFamily {
+        match role {
+            FontRole::Body | FontRole::Heading => &self.source_body,
+            FontRole::Monospace => &self.source_monospace,
+        }
+    }
+
+    /// Resolves the source's family for `role` on demand, and no other role's.
+    /// The session is asked at most once for each role, whatever it answers.
+    fn resolve_source(
         &mut self,
-        context: &mut parley::FontContext,
+        context: &mut FontContext,
         role: FontRole,
     ) -> Result<Option<usize>, FontDiscoveryError> {
-        let base = match role {
-            FontRole::Body | FontRole::Heading => FontRole::Body,
-            FontRole::Monospace => FontRole::Monospace,
-        };
-        let state = match base {
-            FontRole::Body => &self.source_body,
-            FontRole::Monospace => &self.source_monospace,
-            FontRole::Heading => unreachable!(),
-        };
-        match state {
-            SourceRoleState::Resolved(idx) => return Ok(Some(*idx)),
-            SourceRoleState::Unavailable => return Ok(None),
-            SourceRoleState::Failed(err) => return Err(err.clone()),
-            SourceRoleState::Unresolved => {}
-        }
-        let discovered = {
-            let Some(session) = self.ensure_discovery()? else {
-                match base {
-                    FontRole::Body => self.source_body = SourceRoleState::Unavailable,
-                    FontRole::Monospace => self.source_monospace = SourceRoleState::Unavailable,
-                    FontRole::Heading => unreachable!(),
-                }
-                return Ok(None);
+        if let SourceFamily::Unresolved = self.source(role) {
+            let asked = match role {
+                FontRole::Body | FontRole::Heading => FontRole::Body,
+                FontRole::Monospace => FontRole::Monospace,
             };
-            match session.role(base) {
-                Ok(found) => found,
-                Err(err) => {
-                    // Latch role failure so `FontDiscovery::role` is called at
-                    // most once per distinct role, matching its contract.
-                    match base {
-                        FontRole::Body => self.source_body = SourceRoleState::Failed(err.clone()),
-                        FontRole::Monospace => {
-                            self.source_monospace = SourceRoleState::Failed(err.clone())
-                        }
-                        FontRole::Heading => unreachable!(),
-                    }
-                    return Err(err);
-                }
+            let found = match self.session()? {
+                Some(session) => session.role(asked),
+                None => Ok(None),
+            };
+            let family = match found {
+                Ok(family) => family
+                    .and_then(|family| self.admit_discovered_family(context, family, false))
+                    .map_or(SourceFamily::Unavailable, SourceFamily::Resolved),
+                Err(error) => SourceFamily::Failed(error),
+            };
+            if family.resolved().is_some() {
+                self.advance_generation();
             }
-        };
-        let resolved = discovered
-            .and_then(|family| self.admit_discovered_family(context, family, false))
-            .map(SourceRoleState::Resolved)
-            .unwrap_or(SourceRoleState::Unavailable);
-        let resolved_idx = resolved.resolved();
-        match base {
-            FontRole::Body => self.source_body = resolved,
-            FontRole::Monospace => self.source_monospace = resolved,
-            FontRole::Heading => unreachable!(),
+            match role {
+                FontRole::Body | FontRole::Heading => self.source_body = family,
+                FontRole::Monospace => self.source_monospace = family,
+            }
         }
-        if resolved_idx.is_some() {
-            self.fallback_generation = self.fallback_generation.wrapping_add(1);
+        match self.source(role) {
+            SourceFamily::Failed(error) => Err(error.clone()),
+            family => Ok(family.resolved()),
         }
-        Ok(resolved_idx)
     }
 
-    /// Resolves any still-unresolved unoverridden source roles (`Body`,
-    /// `Monospace`) so they can participate in text fallback when a cluster
-    /// hits `.notdef`. Returns `true` if at least one new source role family
-    /// became available.
+    /// Text that lacked a font before may have one now.
+    const fn advance_generation(&mut self) {
+        self.fallback_generation = self.fallback_generation.wrapping_add(1);
+    }
+
+    /// Resolves the source's families that no override replaces and that are
+    /// still unresolved, so they can take part in text fallback when a cluster
+    /// hits `.notdef`. Returns `true` if at least one became available.
     pub(crate) fn resolve_source_fallbacks(
         &mut self,
-        context: &mut parley::FontContext,
+        context: &mut FontContext,
     ) -> Result<bool, FontDiscoveryError> {
         let mut added = false;
-        if self.defaults.get(FontRole::Body).is_none()
-            && matches!(self.source_body, SourceRoleState::Unresolved)
-            && self.resolve_source_role(context, FontRole::Body)?.is_some()
-        {
-            added = true;
-        }
-        if self.defaults.get(FontRole::Monospace).is_none()
-            && matches!(self.source_monospace, SourceRoleState::Unresolved)
-            && self
-                .resolve_source_role(context, FontRole::Monospace)?
-                .is_some()
-        {
-            added = true;
+        for role in SOURCE_ROLES {
+            if self.defaults.get(role).is_none()
+                && matches!(self.source(role), SourceFamily::Unresolved)
+            {
+                added |= self.resolve_source(context, role)?.is_some();
+            }
         }
         Ok(added)
     }
@@ -350,7 +309,7 @@ impl Registry {
         &mut self,
         request: &FontDiscoveryRequest<'_>,
     ) -> Result<FallbackDiscovery, FontDiscoveryError> {
-        let Some(session) = self.ensure_discovery()? else {
+        let Some(session) = self.session()? else {
             return Ok(FallbackDiscovery::not_found(0));
         };
         let mut outcome = session.fallback(request)?;
@@ -383,216 +342,141 @@ impl Registry {
     /// is not asked for again: faces stay invalid and the budgets only shrink.
     pub(crate) fn admit_discovered_family(
         &mut self,
-        context: &mut parley::FontContext,
+        context: &mut FontContext,
         family: DiscoveredFamily,
         is_fallback: bool,
     ) -> Option<usize> {
         let (provider_id, raw_faces) = family.into_parts();
         if let Some(&existing) = self.discovered_by_id.get(&provider_id) {
-            if is_fallback
-                && !self.discovered_fallback_indices.contains(&existing)
-                && self.source_body.resolved() != Some(existing)
-                && self.source_monospace.resolved() != Some(existing)
-            {
-                self.discovered_fallback_indices.push(existing);
-                self.fallback_generation = self.fallback_generation.wrapping_add(1);
-            }
             return Some(existing);
         }
-        let faces = validate_discovered_family_faces(&raw_faces);
-        let Some((projected_bytes, batch_blobs)) = self.admissible(&faces, is_fallback) else {
+        let faces = drawable_faces(&raw_faces);
+        let count = self.discovered_faces + faces.len();
+        let admissible = !faces.is_empty()
+            && count <= FontSource::MAX_DISCOVERED_FACES
+            && !(is_fallback && self.fallback_families_full());
+        let added = admissible.then(|| {
+            self.discovered.adding(
+                &faces,
+                FontSource::MAX_DISCOVERED_FACE_BYTES,
+                FontSource::MAX_DISCOVERED_TOTAL_BYTES,
+            )
+        });
+        let Some(added) = added.flatten() else {
             self.rejected_admission_ids.insert(provider_id);
             return None;
         };
-        let family_index = self.families.len();
-        let family_name = format!("pert-ui-sys-family-{family_index}");
-        let mut blobs = Vec::with_capacity(faces.len());
-        for data in &faces {
-            blobs.push(self.cached_blob(data));
-        }
-        for blob in blobs.iter().rev() {
-            let registered = context.collection.register_fonts(
-                blob.clone(),
-                Some(parley::fontique::FontInfoOverride {
-                    family_name: Some(&family_name),
-                    ..Default::default()
-                }),
-            );
-            debug_assert!(registered.len() == 1 && registered[0].1.len() == 1);
-            self.discovered_blob_ids.insert(blob.id());
-        }
-        #[cfg(test)]
-        let mut face_indices = Vec::with_capacity(faces.len());
-        let face_count = faces.len();
-        for data in faces {
-            #[cfg(test)]
-            face_indices.push(self.faces.len());
-            self.faces.push(RegisteredFace {
-                data,
-                family: family_index,
-            });
-        }
-        self.families.push(RegisteredFamily {
-            name: family_name,
-            provider_id: Some(provider_id),
-            #[cfg(test)]
-            faces: face_indices,
-        });
+        self.discovered.add(added);
+        self.discovered_faces = count;
+        let family = self.add_family(context, faces, Some(provider_id));
+        self.discovered_by_id.insert(provider_id, family);
         if is_fallback {
-            self.discovered_fallback_families += 1;
-            self.discovered_fallback_indices.push(family_index);
-            self.fallback_generation = self.fallback_generation.wrapping_add(1);
+            self.fallback_families.push(family);
+            self.advance_generation();
         }
-        self.discovered_faces += face_count;
-        self.discovered_blobs.extend(batch_blobs);
-        self.discovered_bytes = projected_bytes;
-        self.discovered_by_id.insert(provider_id, family_index);
-        Some(family_index)
+        Some(family)
     }
 
-    /// The discovered bytes after admitting `faces` and their new blobs, or
-    /// `None` when there are none or a session budget would be exceeded.
-    fn admissible(
-        &self,
-        faces: &[FontData],
-        is_fallback: bool,
-    ) -> Option<(usize, HashSet<(usize, usize)>)> {
-        let count = self.discovered_faces.checked_add(faces.len())?;
-        if faces.is_empty()
-            || count > FontSource::MAX_DISCOVERED_FACES
-            || (is_fallback
-                && self.discovered_fallback_families >= FontSource::MAX_DISCOVERED_FAMILIES)
-        {
-            return None;
-        }
-        let mut bytes = self.discovered_bytes;
-        let mut blobs = HashSet::new();
-        for data in faces {
-            let len = data.bytes().len();
-            if len > FontSource::MAX_DISCOVERED_FACE_BYTES {
-                return None;
-            }
-            let key = data.blob_key();
-            if !self.discovered_blobs.contains(&key) && blobs.insert(key) {
-                bytes = bytes.checked_add(len)?;
-            }
-        }
-        (bytes <= FontSource::MAX_DISCOVERED_TOTAL_BYTES).then_some((bytes, blobs))
+    fn fallback_families_full(&self) -> bool {
+        self.fallback_families.len() >= FontSource::MAX_DISCOVERED_FAMILIES
     }
 
     /// Whether no further fallback family can be admitted, whatever its size.
     pub(crate) fn discovery_full(&self) -> bool {
-        self.discovered_fallback_families >= FontSource::MAX_DISCOVERED_FAMILIES
+        self.fallback_families_full()
             || self.discovered_faces >= FontSource::MAX_DISCOVERED_FACES
-            || self.discovered_bytes >= FontSource::MAX_DISCOVERED_TOTAL_BYTES
+            || self.discovered.bytes >= FontSource::MAX_DISCOVERED_TOTAL_BYTES
+    }
+
+    /// Adds validated faces under one immutable family name.
+    fn add_family(
+        &mut self,
+        context: &mut FontContext,
+        faces: Vec<FontData>,
+        provider_id: Option<u64>,
+    ) -> usize {
+        let family = self.families.len();
+        let kind = if provider_id.is_some() { "sys-" } else { "" };
+        let name = format!("pert-ui-{kind}family-{family}");
+        let blobs = faces.iter().map(|data| {
+            let blob = || Blob::new(data.0.clone());
+            if provider_id.is_none() {
+                return blob();
+            }
+            let shared = self.discovered_blobs.entry(data.blob_key());
+            let shared = shared.or_insert_with(blob).clone();
+            self.discovered_blob_ids.insert(shared.id());
+            shared
+        });
+        register_faces(&mut context.collection, blobs, &name);
+        let first = self.faces.len();
+        self.faces.extend(
+            faces
+                .into_iter()
+                .map(|data| RegisteredFace { data, family }),
+        );
+        self.families.push(RegisteredFamily {
+            name,
+            provider_id,
+            faces: first..self.faces.len(),
+        });
+        family
     }
 
     pub(crate) fn register(
         &mut self,
-        context: &mut parley::FontContext,
+        context: &mut FontContext,
         data: FontData,
     ) -> Result<FontId, FontError> {
-        let (family, index) = self.register_family_inner(context, vec![data], true)?;
+        let family = self.add_custom_family(context, vec![data])?;
         Ok(FontId {
             owner: self.owner.clone(),
-            index,
+            index: self.families[family].faces.start,
             family,
         })
     }
     pub(crate) fn register_family(
         &mut self,
-        context: &mut parley::FontContext,
+        context: &mut FontContext,
         faces: Vec<FontData>,
     ) -> Result<FontFamilyId, FontError> {
-        let (index, _) = self.register_family_inner(context, faces, true)?;
-        Ok(FontFamilyId {
-            owner: self.owner.clone(),
-            index,
-        })
+        let family = self.add_custom_family(context, faces)?;
+        Ok(self.family_id(family))
     }
-    /// Atomically validates and registers all `faces` under one immutable
-    /// `fontique` family. Returns `(family_index, first_face_index)`.
-    fn register_family_inner(
+    /// Adds a family within the limits on an application's own fonts.
+    fn add_custom_family(
         &mut self,
-        context: &mut parley::FontContext,
+        context: &mut FontContext,
         faces: Vec<FontData>,
-        enforce_custom_limits: bool,
-    ) -> Result<(usize, usize), FontError> {
+    ) -> Result<usize, FontError> {
         if faces.is_empty() {
             return Err(FontError::EmptyFamily);
         }
-        if enforce_custom_limits {
-            if self.custom_families >= crate::FontManager::MAX_CUSTOM_FAMILIES {
-                return Err(FontError::TooLarge);
-            }
-            if self
-                .custom_faces
-                .checked_add(faces.len())
-                .is_none_or(|total| total > crate::FontManager::MAX_CUSTOM_FACES)
-            {
-                return Err(FontError::TooLarge);
-            }
+        let count = self.custom_faces + faces.len();
+        if self.custom_families >= crate::FontManager::MAX_CUSTOM_FAMILIES
+            || count > crate::FontManager::MAX_CUSTOM_FACES
+        {
+            return Err(FontError::TooLarge);
         }
-        let mut projected_bytes = self.bytes;
-        let mut batch_blobs = HashSet::new();
-        for data in &faces {
-            let bytes = data.bytes();
-            if bytes.len() > FontData::MAX_BYTES {
-                return Err(FontError::TooLarge);
-            }
-            let key = data.blob_key();
-            if !self.retained_blobs.contains(&key) && batch_blobs.insert(key) {
-                projected_bytes = projected_bytes
-                    .checked_add(bytes.len())
-                    .ok_or(FontError::TooLarge)?;
-                if projected_bytes > crate::FontManager::MAX_TOTAL_BYTES {
-                    return Err(FontError::TooLarge);
-                }
-            }
-        }
-        // Validate every face (outline tables, fontique acceptance, duplicate
-        // attributes) before mutating either `self` or `context.collection`.
-        validate_family_faces(&faces)?;
-
-        let family_index = self.families.len();
-        let family_name = format!("pert-ui-family-{family_index}");
-        // `fontique::Collection::register_fonts` prepends new faces into an
-        // existing family; iterating in reverse preserves the caller's order.
-        for data in faces.iter().rev() {
-            let registered = context.collection.register_fonts(
-                parley::fontique::Blob::new(data.0.clone()),
-                Some(parley::fontique::FontInfoOverride {
-                    family_name: Some(&family_name),
-                    ..Default::default()
-                }),
-            );
-            debug_assert!(registered.len() == 1 && registered[0].1.len() == 1);
-        }
-        let first_face = self.faces.len();
-        #[cfg(test)]
-        let mut face_indices = Vec::with_capacity(faces.len());
-        let face_count = faces.len();
-        for data in faces {
-            #[cfg(test)]
-            face_indices.push(self.faces.len());
-            self.faces.push(RegisteredFace {
-                data,
-                family: family_index,
-            });
-        }
-        self.families.push(RegisteredFamily {
-            name: family_name,
-            provider_id: None,
-            #[cfg(test)]
-            faces: face_indices,
-        });
-        if enforce_custom_limits {
-            self.custom_families += 1;
-            self.custom_faces += face_count;
-        }
-        self.retained_blobs.extend(batch_blobs);
-        self.bytes = projected_bytes;
-        Ok((family_index, first_face))
+        let family = self.add_fixed_family(context, faces)?;
+        self.custom_families += 1;
+        self.custom_faces = count;
+        Ok(family)
+    }
+    /// Checks every face before it adds any of them.
+    fn add_fixed_family(
+        &mut self,
+        context: &mut FontContext,
+        faces: Vec<FontData>,
+    ) -> Result<usize, FontError> {
+        let max_total = crate::FontManager::MAX_TOTAL_BYTES;
+        let added = self
+            .held
+            .adding(&faces, FontData::MAX_BYTES, max_total)
+            .ok_or(FontError::TooLarge)?;
+        check_family_faces(&faces)?;
+        self.held.add(added);
+        Ok(self.add_family(context, faces, None))
     }
     pub(crate) fn validate_face(&self, id: &FontId) -> Result<usize, FontError> {
         if !Rc::ptr_eq(&id.owner, &self.owner)
@@ -618,54 +502,44 @@ impl Registry {
     /// Non-resolving inspection of the currently active default family for
     /// `role`. Does not trigger lazy font discovery.
     pub(crate) fn peek_default_family_index(&self, role: FontRole) -> Option<usize> {
-        self.defaults.get(role).or_else(|| match role {
-            FontRole::Body => self.source_body.resolved(),
-            FontRole::Heading => self.peek_default_family_index(FontRole::Body),
-            FontRole::Monospace => self.source_monospace.resolved(),
-        })
+        self.defaults
+            .get(role)
+            .or_else(|| self.source(role).resolved())
     }
     /// Resolves the effective default family for `role`, triggering lazy
     /// discovery only if `role` is unoverridden and its source default has not
     /// been resolved yet.
     pub(crate) fn default_family_index(
         &mut self,
-        context: &mut parley::FontContext,
+        context: &mut FontContext,
         role: FontRole,
     ) -> Result<Option<usize>, FontDiscoveryError> {
-        if let Some(index) = self.defaults.get(role) {
-            return Ok(Some(index));
-        }
-        match role {
-            FontRole::Body => self.resolve_source_role(context, FontRole::Body),
-            FontRole::Heading => self.default_family_index(context, FontRole::Body),
-            FontRole::Monospace => self.resolve_source_role(context, FontRole::Monospace),
+        match self.defaults.get(role) {
+            Some(family) => Ok(Some(family)),
+            None => self.resolve_source(context, role),
         }
     }
     /// Non-resolving list of already-available fallback family indices (resolved
     /// source roles followed by admitted discovered fallback families).
     pub(crate) fn fallback_family_indices(&self) -> Vec<usize> {
-        let mut indices = Vec::with_capacity(2 + self.discovered_fallback_indices.len());
-        if let Some(body) = self.source_body.resolved() {
-            indices.push(body);
-        }
-        if let Some(mono) = self.source_monospace.resolved()
-            && !indices.contains(&mono)
+        let sources = SOURCE_ROLES.map(|role| self.source(role).resolved());
+        let mut families = Vec::with_capacity(sources.len() + self.fallback_families.len());
+        for family in sources
+            .into_iter()
+            .flatten()
+            .chain(self.fallback_families.iter().copied())
         {
-            indices.push(mono);
-        }
-        for &idx in &self.discovered_fallback_indices {
-            if !indices.contains(&idx) {
-                indices.push(idx);
+            if !families.contains(&family) {
+                families.push(family);
             }
         }
-        indices
+        families
     }
     /// Whether one face of `family` has a glyph for every character of `text`
     /// that needs one.
     pub(crate) fn family_maps(&self, family: usize, text: &str) -> bool {
-        self.faces
+        self.faces[self.families[family].faces.clone()]
             .iter()
-            .filter(|face| face.family == family)
             .filter_map(|face| swash::FontRef::from_index(face.data.bytes(), 0))
             .any(|face| {
                 let map = face.charmap();
@@ -687,21 +561,17 @@ impl Registry {
     }
     #[cfg(test)]
     pub(crate) fn icon_face_id(&self) -> FontId {
-        FontId {
-            owner: self.owner.clone(),
-            index: self.icon_face,
-            family: self.icon_family,
-        }
+        self.icon_font.clone()
     }
     #[cfg(test)]
     pub(crate) fn retained_bytes(&self) -> usize {
-        self.bytes
+        self.held.bytes
     }
     #[cfg(test)]
     pub(crate) fn discovered_bytes(&self) -> usize {
-        self.discovered_bytes
+        self.discovered.bytes
     }
-    fn family_id_from_index(&self, index: usize) -> FontFamilyId {
+    fn family_id(&self, index: usize) -> FontFamilyId {
         FontFamilyId {
             owner: self.owner.clone(),
             index,
@@ -709,49 +579,38 @@ impl Registry {
     }
     pub(crate) fn default_family_id(
         &mut self,
-        context: &mut parley::FontContext,
+        context: &mut FontContext,
         role: FontRole,
     ) -> Result<Option<FontFamilyId>, FontDiscoveryError> {
         Ok(self
             .default_family_index(context, role)?
-            .map(|index| self.family_id_from_index(index)))
+            .map(|index| self.family_id(index)))
     }
     pub(crate) fn set_default(
         &mut self,
-        context: &mut parley::FontContext,
+        context: &mut FontContext,
         role: FontRole,
         id: Option<&FontFamilyId>,
     ) -> Result<(u64, [Option<FontFamilyId>; FONT_ROLES.len()]), FontError> {
         let index = id.map(|id| self.validate_family(id)).transpose()?;
-        // Preflight lazy resolution ONLY when resetting a role back to an
-        // unresolved source default, before mutating `self.defaults`, so
-        // setting overrides never triggers discovery and failures stay atomic.
-        if index.is_none() {
-            match role {
-                FontRole::Body => {
-                    let _ = self.resolve_source_role(context, FontRole::Body)?;
-                }
-                FontRole::Heading if self.defaults.get(FontRole::Body).is_none() => {
-                    let _ = self.resolve_source_role(context, FontRole::Body)?;
-                }
-                FontRole::Monospace => {
-                    let _ = self.resolve_source_role(context, FontRole::Monospace)?;
-                }
-                FontRole::Heading => {}
-            }
+        let mut defaults = self.defaults;
+        defaults.set(role, index);
+        // A role that follows the source again needs its family. Find it before
+        // anything changes, so a failure leaves the defaults as they were, and
+        // never for an override.
+        if defaults.get(role).is_none() {
+            let _available = self.resolve_source(context, role)?;
         }
-        let before = FONT_ROLES.map(|r| self.peek_default_family_index(r));
-        *self.defaults.slot(role) = index;
-        let changed = FONT_ROLES.iter().zip(before).fold(0, |mask, (r, before)| {
-            mask | if before != self.peek_default_family_index(*r) {
-                r.mask()
-            } else {
-                0
-            }
-        });
+        let before = FONT_ROLES.map(|role| self.peek_default_family_index(role));
+        self.defaults = defaults;
+        let changed = FONT_ROLES
+            .into_iter()
+            .zip(before)
+            .filter(|&(role, before)| self.peek_default_family_index(role) != before)
+            .fold(0, |mask, (role, _)| mask | role.mask());
         let resolved = FONT_ROLES.map(|r| {
             self.peek_default_family_index(r)
-                .map(|idx| self.family_id_from_index(idx))
+                .map(|idx| self.family_id(idx))
         });
         Ok((changed, resolved))
     }
@@ -774,51 +633,52 @@ impl Registry {
                 Ok((self.validate_face_family(&glyph.font)?, glyph.character, 0))
             }
             IconSource::Standard(role) => {
-                let (family, ch) = self
-                    .icons
-                    .get(&role.mask())
-                    .map_or((self.icon_family, role.character()), |g| {
-                        (g.font.family, g.character)
-                    });
-                Ok((family, ch, role.mask()))
+                let (family, character) = self.standard_icon(&self.icons, *role);
+                Ok((family, character, role.mask()))
             }
         }
+    }
+    /// The family and character that `icons` give `role`.
+    fn standard_icon(&self, icons: &HashMap<Icon, IconGlyph>, role: Icon) -> (usize, char) {
+        icons
+            .get(&role)
+            .map_or((self.icon_font.family, role.character()), |glyph| {
+                (glyph.font.family, glyph.character)
+            })
+    }
+    /// Replaces the glyphs of all roles and returns the roles that changed.
+    fn replace_icons(&mut self, icons: HashMap<Icon, IconGlyph>) -> u64 {
+        let before = std::mem::replace(&mut self.icons, icons);
+        before
+            .keys()
+            .chain(self.icons.keys())
+            .filter(|&&role| {
+                self.standard_icon(&before, role) != self.standard_icon(&self.icons, role)
+            })
+            .fold(0, |mask, role| mask | role.mask())
     }
     pub(crate) fn set_icon(
         &mut self,
         role: Icon,
         glyph: Option<IconGlyph>,
     ) -> Result<u64, FontError> {
-        if let Some(g) = &glyph {
-            self.validate_face(&g.font)?;
-        }
-        let before = self.icon(&role.into())?;
-        if let Some(g) = glyph {
-            self.icons.insert(role.mask(), g);
+        let mut icons = self.icons.clone();
+        if let Some(glyph) = glyph {
+            self.validate_face(&glyph.font)?;
+            icons.insert(role, glyph);
         } else {
-            self.icons.remove(&role.mask());
+            icons.remove(&role);
         }
-        Ok(if self.icon(&role.into())? != before {
-            role.mask()
-        } else {
-            0
-        })
+        Ok(self.replace_icons(icons))
     }
     pub(crate) fn set_icons(&mut self, icons: Vec<(Icon, IconGlyph)>) -> Result<u64, FontError> {
-        let mut next = BTreeMap::new();
+        let mut next = HashMap::new();
         for (role, glyph) in icons {
             self.validate_face(&glyph.font)?;
-            if next.insert(role.mask(), glyph).is_some() {
+            if next.insert(role, glyph).is_some() {
                 return Err(FontError::DuplicateIcon);
             }
         }
-        let mut changed = 0;
-        for key in self.icons.keys().chain(next.keys()) {
-            if self.icons.get(key) != next.get(key) {
-                changed |= key;
-            }
-        }
-        self.icons = next;
-        Ok(changed)
+        Ok(self.replace_icons(next))
     }
 }
