@@ -35,7 +35,7 @@ The questions guide the review. They do not assume a defect.
 | Step | Scope | What to check | State |
 |---|---|---|---|
 | 1. Core values | `core` — `choice`, `normalized`, `parameter_id`, `parameter`, `family`, `erased` | Do typed and erased values enforce the same identity, range and mapping rules? | done |
-| 2. Edits | `core` — `edit`, snapshots and outcomes | Trace begin, preview, commit, cancellation and conflicts. Keep stale tokens distinct from current edits and preserve terminal outcomes. | open |
+| 2. Edits | `core` — `edit`, snapshots and outcomes | Trace begin, preview, commit, cancellation and conflicts. Keep stale tokens distinct from current edits and preserve terminal outcomes. | done |
 | 3. Live data | `core` — `live`, including item, series, sync and wake | Trace ownership through publish, overflow, drain, removal and shutdown. Preserve bounded producer work, gaps, wake ordering and reclamation. | open |
 | 4. Geometry and paint | `scene` — `primitives`, `transform`, `viewport`, `color`, `gradient`, `shapes`, `path` | Compare validation, clipping, projection and rounding across fills, strokes and shadows. Check fractional scales and empty bounds. | open |
 | 5. Scene and frame | `scene` — `display_list`, `vector_scene`, `layers`, `resources`, `render_limits`, `error`, `frame` and PNG | Trace resource identity, nesting, limits and failure order. Check that capture preserves target, crop, scale and frame identity. | open |
@@ -92,3 +92,5 @@ differences left in place, review findings, checks and missing evidence.
 Mark the row done when reviewed and account for any files left unchanged.
 
 **1.** Snapshot construction and serde share field checks. Choice groups normalize blank headings once. Both reviewers caught sealed bounds exposed by trait derives, so the manual implementations stay. Added error order and field tests and clarified overlays. Core tests with and without serde, Clippy, rustdoc and the core API comparison passed.
+
+**2.** Cancellation and both rejection paths share one transition. Both reviewers suggested using the same receipt lookup on commit. Tested stale replies during a newer edit and active delivery failure. Core Clippy and tests with serde passed.

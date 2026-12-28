@@ -223,3 +223,26 @@ fn failed_host_changes_are_atomic_and_valid_metadata_changes_cancel() -> TestRes
     assert_eq!(state.spec().name(), "Renamed");
     Ok(())
 }
+
+#[test]
+fn a_repeated_rejection_cannot_end_a_later_edit() -> TestResult {
+    let mut state = state()?;
+    let first = begin(&mut state)?;
+    let rejected = EditOutcome::Rejected(EditError::RejectedByHost);
+    assert_eq!(state.reject_authority(&first)?, rejected);
+
+    let second = begin(&mut state)?;
+    state.update(&second, EditSequence::new(1), 4.0)?;
+    assert_eq!(state.reject_delivery(&first)?, rejected);
+    assert_eq!(state.cancel(&first)?, rejected);
+    state.acknowledge(&first)?;
+    assert_eq!(state.reject_authority(&first), Err(EditError::UnknownEdit));
+    assert_eq!(state.snapshot().preview, Some(4.0));
+    assert_eq!(state.outcome(&second)?, None);
+    assert_eq!(
+        state.reject_delivery(&second)?,
+        EditOutcome::Rejected(EditError::DeliveryFailed)
+    );
+    assert_eq!(state.snapshot().preview, None);
+    Ok(())
+}
