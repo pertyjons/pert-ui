@@ -1,5 +1,6 @@
 //! Step buttons, formats and units on the ordinary (framed) number fields.
 use crate::support;
+use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::time::Duration;
 use support::{frame, key};
@@ -227,4 +228,45 @@ fn a_field_without_a_format_or_unit_always_shows_its_editing_text() {
     let count = ui.signal(3_i64);
     mount(&mut ui, IntegerInput::new(count));
     assert_eq!(property(&ui, "shows_display"), InspectValue::Bool(false));
+}
+
+/// Whatever takes the held button away, a new binding or a description without
+/// step buttons, ends the hold: it saves no more steps and gives up the
+/// pointer and its timer.
+#[test]
+fn a_description_that_ends_a_held_step_releases_the_pointer_and_the_timer() {
+    for rebinds in [false, true] {
+        let mut ui = crate::support::noto_runtime();
+        let count = ui.signal(10_i64);
+        let next = if rebinds {
+            ui.signal(50_i64)
+        } else {
+            count.clone()
+        };
+        ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
+            .unwrap();
+        let field = IntegerInput::new(count.clone()).stepper(true);
+        let root = ui
+            .mount_tree(Element::new(
+                "root",
+                Column::new([Element::new("field", field)]),
+            ))
+            .unwrap();
+        frame(&mut ui);
+        let id = ui.children(&root).unwrap()[0].clone();
+        let (_, plus) = buttons(&ui, &id);
+        support::pointer_at(&mut ui, plus, PointerKind::Press(PointerButton::Primary));
+        frame(&mut ui);
+        assert_eq!(count.get().unwrap(), 11);
+        assert!(ui.interaction_state().pointer_captured);
+        let field = IntegerInput::new(next.clone()).stepper(rebinds);
+        ui.reconcile_children(&root, vec![Element::new("field", field)])
+            .unwrap();
+        frame(&mut ui);
+        assert!(!ui.interaction_state().pointer_captured, "{rebinds}");
+        let shown = next.get().unwrap();
+        ui.flush(ui.now() + Duration::from_millis(900)).unwrap();
+        assert_eq!(next.get().unwrap(), shown, "{rebinds}");
+        assert_eq!(count.get().unwrap(), 11);
+    }
 }

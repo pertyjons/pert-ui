@@ -3,11 +3,10 @@ use super::draft::DraftSlot;
 use super::{
     draft::DraftAlign,
     editor::{Editor, check_text},
-    keys::unhandled_text_key,
     normalize::EntryError,
 };
 use crate::shared::caption::offered_width;
-use crate::shared::chrome::control_shape;
+use crate::shared::chrome::{LineAlign, control_shape, paint_line};
 use crate::shared::{chrome::field_frame, support::rect};
 use crate::*;
 use std::cell::{Cell, RefCell};
@@ -29,14 +28,20 @@ struct Placed {
     unit: Option<(TextLayout, Point)>,
     value: Option<(TextLayout, Point, Rect)>,
 }
+/// How a row in text mode answers a pointer event its editor left to it.
+pub(crate) fn text_pointer(event: PointerEvent) -> InputOutcome {
+    if matches!(event.kind(), PointerKind::Scroll(_)) {
+        InputOutcome::Ignored
+    } else {
+        InputOutcome::Handled
+    }
+}
 pub(crate) struct InlineField<T> {
     /// The resting draft store, and for a plain field its framed editor.
     pub(super) editor: Editor<Option<T>>,
     /// An inline row's text mode: a child `DraftEditor`, mounted through the
     /// public contract. Absent for a plain field.
     draft_slot: Option<DraftSlot<T>>,
-    pub(crate) inline: bool,
-    pub(crate) editing: bool,
     /// The caption before the value, from the owner's `label` builder.
     pub(crate) caption: crate::Caption,
     pub(crate) unit: String,
@@ -61,11 +66,30 @@ pub(crate) struct InlineField<T> {
     press: Option<Press>,
     pub(crate) stepper: bool,
     buttons: Cell<Option<(Rect, Rect)>>,
+    /// The direction of the step button held down.
     pub(crate) pressed_button: Option<bool>,
     hovered: bool,
     hovered_button: Option<bool>,
 }
 impl<T: Copy + PartialEq + 'static> InlineField<T> {
+    /// Whether this is a row whose value turns into an editor, rather than a
+    /// field that always is one.
+    pub(crate) fn inline(&self) -> bool {
+        self.draft_slot.is_some()
+    }
+    /// Whether a row's text mode is open. It can also end inside the editor,
+    /// such as on unmount.
+    pub(crate) fn editing(&self) -> bool {
+        self.draft_slot.as_ref().is_some_and(DraftSlot::is_active)
+    }
+    /// Whether a step button is held down.
+    pub(crate) fn stepping(&self) -> bool {
+        self.pressed_button.is_some()
+    }
+    /// Whether this is a row outside text mode, which has no editor.
+    pub(crate) fn at_rest(&self) -> bool {
+        self.inline() && !self.editing()
+    }
     pub(crate) fn set_hover(&mut self, cx: &mut EventContext, hovered: bool) {
         let hovered = hovered && self.editor.enabled;
         if self.hovered != hovered {
@@ -95,8 +119,6 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         Self {
             editor,
             draft_slot: inline.then(|| DraftSlot::new(TextStyle::Monospace, DraftAlign::End)),
-            inline,
-            editing: false,
             caption: crate::Caption::new(""),
             unit: String::new(),
             format: None,
@@ -148,14 +170,10 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             slot.set_style(style);
         }
     }
-    /// Whether text mode runs in the child editor right now.
-    pub(crate) fn drafting(&self) -> bool {
-        self.editing && self.draft_slot.is_some()
-    }
     /// The exact value the current draft stands for, if it still does.
     pub(crate) fn payload(&self) -> Option<T> {
         match &self.draft_slot {
-            Some(slot) if self.editing => slot.draft.payload(),
+            Some(slot) if self.editing() => slot.draft.payload(),
             _ => self.editor.payload,
         }
     }
@@ -163,7 +181,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     /// resting store's.
     pub(crate) fn draft_text(&self) -> String {
         match &self.draft_slot {
-            Some(slot) if self.editing => slot.draft.text(),
+            Some(slot) if self.editing() => slot.draft.text(),
             _ => self.editor.text.clone(),
         }
     }
@@ -217,7 +235,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         Ok(())
     }
     fn unit_text(&self) -> &str {
-        if self.editing
+        if self.editing()
             && let Some(unit) = self.format.as_ref().and_then(|f| f.edit_unit.as_deref())
         {
             return unit;
@@ -281,17 +299,17 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             return Ok(false);
         }
         self.begin_text(cx, value, fallback)?;
-        let result = if let Some(slot) = &self.draft_slot {
+        let result = self.draft_slot.as_ref().map_or(Ok(()), |slot| {
             slot.draft.replace(cx, typed, None).map(|_| ())
-        } else {
-            self.editor.insert(cx, typed).map(|_| ())
-        };
+        });
         if let Err(error) = result {
             self.stop_text();
             return Err(error);
         }
         Ok(true)
     }
+    /// Starts text mode in the row's child editor. A plain field has none: it
+    /// is always edited in place.
     pub(crate) fn begin_text(
         &mut self,
         cx: &mut EventContext,
@@ -300,7 +318,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     ) -> Result<(), RuntimeError> {
         let text = self.editing_text(value, fallback);
         self.editor.validate(&text)?;
-        let layout = cx.text(&text, None, self.editor.style)?;
+        cx.text(&text, None, self.editor.style)?;
         let edit_unit = self
             .format
             .as_ref()
@@ -310,30 +328,15 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         cx.text(edit_unit, None, self.editor.style)?;
         if let Some(slot) = &self.draft_slot {
             slot.begin(cx, &text, Some(value), self.editor.read_only)?;
-            self.editing = true;
             self.error = None;
             self.press = None;
-            return Ok(());
         }
-        self.editor.sync_text(text);
-        self.editor.payload = Some(value);
-        self.editor
-            .selection
-            .set(TextSelection::snapped(&layout, 0, self.editor.text.len()));
-        self.editor.active = true;
-        self.editor.focused = cx.focused();
-        self.editing = true;
-        self.error = None;
-        self.press = None;
-        self.editor.changed(cx);
         Ok(())
     }
     pub(crate) fn stop_text(&mut self) {
         if let Some(slot) = &self.draft_slot {
             slot.end(None);
         }
-        self.editing = false;
-        self.editor.active = !self.inline;
         self.editor.reset();
         self.press = None;
         self.error = None;
@@ -349,10 +352,6 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         }
         if let Some(slot) = &mut self.draft_slot {
             slot.update(cx);
-            // The session can end inside the editor, such as on unmount.
-            if self.editing && !slot.is_active() {
-                self.editing = false;
-            }
             self.focused = cx.focus_within();
             if self.outdated() {
                 cx.request_layout();
@@ -375,33 +374,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         self.settled.borrow().as_ref().is_some_and(|settled| {
             !digits_only(&settled.display, &self.display)
                 || settled.unit != self.unit_text()
-                || settled.editing != self.editing
+                || settled.editing != self.editing()
         })
     }
     pub(crate) fn enabled(&mut self, enabled: bool) {
         self.editor.enabled = enabled;
-    }
-    pub(crate) fn input_state(&self) -> Option<TextInputState> {
-        if self.draft_slot.is_some() {
-            return None;
-        }
-        self.editor.input_state()
-    }
-    pub(crate) fn text(&mut self, cx: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
-        if self.editing && self.draft_slot.is_none() {
-            self.editor.insert(cx, text)?;
-        }
-        Ok(())
-    }
-    pub(crate) fn preedit(
-        &mut self,
-        cx: &mut EventContext,
-        text: &TextPreedit,
-    ) -> Result<(), RuntimeError> {
-        if self.editing && self.draft_slot.is_none() {
-            self.editor.compose(cx, text)?;
-        }
-        Ok(())
     }
     pub(crate) fn can_step_text(&self) -> bool {
         match &self.draft_slot {
@@ -416,7 +393,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         value: T,
         fallback: String,
     ) -> Result<(), RuntimeError> {
-        if let Some(slot) = self.draft_slot.as_ref().filter(|_| self.editing) {
+        if let Some(slot) = self.draft_slot.as_ref().filter(|_| self.editing()) {
             let text = self.editing_text(value, fallback);
             return slot.draft.replace(cx, &text, Some(value)).map(|_| ());
         }
@@ -440,65 +417,6 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         cx.text(&self.display, None, self.editor.style)?;
         cx.text(&self.suffix, None, self.editor.style)?;
         Ok(())
-    }
-    pub(crate) fn composing(&self) -> bool {
-        self.draft_slot.is_none() && self.editor.preedit.is_some()
-    }
-    pub(crate) fn key(
-        &mut self,
-        cx: &mut EventContext,
-        e: KeyEvent,
-    ) -> Result<InputOutcome, RuntimeError> {
-        if self.draft_slot.is_some() {
-            return Ok(InputOutcome::Ignored);
-        }
-        self.editor.key(cx, e)
-    }
-    /// A clipboard command on the text-mode draft; outside text mode the field
-    /// is not an editor.
-    pub(crate) fn command(
-        &mut self,
-        cx: &mut EventContext,
-        command: TextCommand,
-    ) -> Result<TextCommandOutcome, RuntimeError> {
-        // The child editor answers for itself; the runtime passes a command
-        // sent to the row on to it while it holds focus.
-        if !self.editing || self.draft_slot.is_some() {
-            return Ok(TextCommandOutcome::NotAnEditor);
-        }
-        self.editor.command(cx, command)
-    }
-    /// Answers a text-phase key while in text mode, as the standard editors
-    /// do: `handled` is whether the row consumed the key, and an unconsumed
-    /// character key without a command modifier is left for text insertion.
-    /// Outside text mode the field is not an editor.
-    pub(crate) fn text_key(
-        &self,
-        cx: &EventContext,
-        input: CommandKeyInput,
-        transition: KeyTransition,
-        handled: bool,
-    ) -> TextKeyOutcome {
-        if handled {
-            return TextKeyOutcome::Handled;
-        }
-        unhandled_text_key(cx, input, transition)
-    }
-    pub(crate) fn text_pointer(
-        &mut self,
-        cx: &mut EventContext,
-        e: PointerEvent,
-    ) -> Result<InputOutcome, RuntimeError> {
-        if self.draft_slot.is_some() {
-            // The child editor takes presses on the value itself; a press on
-            // the caption, unit or padding stops at the row while it types.
-            return Ok(if matches!(e.kind(), PointerKind::Scroll(_)) {
-                InputOutcome::Ignored
-            } else {
-                InputOutcome::Handled
-            });
-        }
-        self.editor.pointer(cx, e)
     }
     pub(crate) fn hint(&self, fallback: &str) -> String {
         self.format.as_ref().map_or_else(
@@ -635,12 +553,9 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         self.settled.replace(Some(Settled {
             display: self.display.clone(),
             unit: self.unit_text().to_owned(),
-            editing: self.editing,
+            editing: self.editing(),
         }));
-        if self.draft_slot.is_some() {
-            return Ok(());
-        }
-        self.editor.arrange(cx, size)
+        Ok(())
     }
     /// The width reserved for a value whose example text is `hint` wide. An
     /// example without the unit leaves no room for one that is as wide itself,
@@ -692,7 +607,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
                 placed.unit = Some((unit, Point::new(left, top)?));
             }
         }
-        if self.drafting() {
+        if self.editing() {
             let (line, _) = text("Mg", None)?;
             let (above, below) = line.first_line_box().unwrap_or((0.0, 0.0));
             self.editor_area(unit_size, gap, above + below, above)?;
@@ -814,12 +729,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         if let (Some((unit, origin)), Some(slot)) = (placed.unit, self.slot.get()) {
             p.with_clip(slot, |p| unit.paint(p, origin, color))?;
         }
-        if self.editing {
-            // A child editor draws its own draft inside the value slot.
-            if self.draft_slot.is_none() {
-                self.editor.paint(p)?;
-            }
-        } else if let Some((value, origin, area)) = placed.value {
+        if let Some((value, origin, area)) = placed.value.filter(|_| !self.editing()) {
             p.with_clip(area, |p| value.paint(p, origin, color))?;
         }
         self.paint_buttons(p)
@@ -895,11 +805,10 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         } else {
             format!("{} {}", self.display, self.suffix)
         };
-        let [x, y, w, h] = area.values();
         let layout = crate::shared::caption::fit_painted_line(
             p,
             &RichText::from(text),
-            w,
+            area.width(),
             self.editor.style,
         )?;
         let color = p.color(if self.editor.enabled {
@@ -907,13 +816,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         } else {
             ColorRole::Muted
         });
-        p.with_clip(area, |p| {
-            layout.paint(
-                p,
-                crate::Point::new(x, y + (h - layout.size().height()).max(0.0) / 2.0)?,
-                color,
-            )
-        })?;
+        paint_line(p, &layout, area, LineAlign::Left, color)?;
         self.paint_buttons(p)
     }
     /// Whether a local point lies on a step button.
@@ -1001,18 +904,18 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     /// Gives the editor of an open text mode, which takes the focus, the name of
     /// its field.
     pub(crate) fn name_editor(&self, details: &mut ComponentDetails) {
-        if self.drafting() {
+        if self.editing() {
             details.semantics = details.semantics.take().map(Semantics::names_children);
         }
     }
     pub(crate) fn inspect(&self, details: &mut ComponentDetails) {
         details
             .properties
-            .insert("inline".into(), InspectValue::Bool(self.inline));
+            .insert("inline".into(), InspectValue::Bool(self.inline()));
         details
             .properties
-            .insert("text_editing".into(), InspectValue::Bool(self.editing));
-        if self.inline {
+            .insert("text_editing".into(), InspectValue::Bool(self.editing()));
+        if self.inline() {
             crate::shared::caption::report_fit(self.value_shown.borrow().as_deref(), details);
         }
         // Without room for even an ellipsis the label is not drawn at all.

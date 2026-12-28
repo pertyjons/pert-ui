@@ -1,5 +1,6 @@
 //! A color editor: a saturation/value area, hue and alpha strips and text entry.
 
+use crate::shared::keys::{ValueKey, value_key};
 use crate::*;
 use crate::{
     controls::color_swatch::paint_checkerboard,
@@ -1018,55 +1019,45 @@ impl ColorPart {
     }
     /// One keyboard edit of this part.
     fn stepped(&self, base: Hsva, code: KeyCode, shift: bool) -> Option<Hsva> {
-        let step = if shift { FINE_STEP } else { STEP };
-        let (delta, edge) = match code {
-            KeyCode::ArrowLeft | KeyCode::ArrowDown => (-step, None),
-            KeyCode::ArrowRight | KeyCode::ArrowUp => (step, None),
-            KeyCode::PageDown => (-PAGE_STEP, None),
-            KeyCode::PageUp => (PAGE_STEP, None),
-            KeyCode::Home => (0.0, Some(0.0)),
-            KeyCode::End => (0.0, Some(1.0)),
-            _ => return None,
+        // Hue steps whole degrees; its pages use the shared fraction of the
+        // range.
+        let (range, normal, fine) = match self.part {
+            Part::Hue => (360.0, HUE_STEP, HUE_FINE_STEP),
+            Part::Area | Part::Alpha => (1.0, STEP, FINE_STEP),
         };
-        let moved = |current: f32| edge.unwrap_or(current + delta).clamp(0.0, 1.0);
+        let step = if shift { fine } else { normal };
+        let page = PAGE_STEP * range;
+        // Up and down move a hue or an alpha along its bar as well.
+        let sideways = matches!(code, KeyCode::ArrowLeft | KeyCode::ArrowRight);
+        let current = match self.part {
+            Part::Area if sideways => base.saturation,
+            Part::Area => base.value,
+            Part::Hue => base.hue,
+            Part::Alpha => base.alpha,
+        };
+        let moved = match value_key(code)? {
+            ValueKey::Step { forward: false } => current - step,
+            ValueKey::Step { forward: true } => current + step,
+            ValueKey::Page { forward: false } => current - page,
+            ValueKey::Page { forward: true } => current + page,
+            // The area has two axes and no single start or end.
+            ValueKey::Start | ValueKey::End if self.part == Part::Area => return None,
+            ValueKey::Start => 0.0,
+            ValueKey::End => range,
+        }
+        .clamp(0.0, range);
         Some(match self.part {
-            Part::Area => match code {
-                KeyCode::ArrowLeft | KeyCode::ArrowRight => Hsva {
-                    saturation: moved(base.saturation),
-                    ..base
-                },
-                KeyCode::ArrowUp | KeyCode::ArrowDown | KeyCode::PageUp | KeyCode::PageDown => {
-                    Hsva {
-                        value: moved(base.value),
-                        ..base
-                    }
-                }
-                _ => return None,
+            Part::Area if sideways => Hsva {
+                saturation: moved,
+                ..base
             },
-            Part::Hue => {
-                // Arrows step whole degrees; pages and the ends use the
-                // shared fraction of the range.
-                let degrees = match code {
-                    KeyCode::ArrowLeft | KeyCode::ArrowDown => {
-                        -(if shift { HUE_FINE_STEP } else { HUE_STEP })
-                    }
-                    KeyCode::ArrowRight | KeyCode::ArrowUp => {
-                        if shift {
-                            HUE_FINE_STEP
-                        } else {
-                            HUE_STEP
-                        }
-                    }
-                    _ => delta * 360.0,
-                };
-                let hue = match edge {
-                    Some(edge) => edge * 360.0,
-                    None => (base.hue + degrees).clamp(0.0, 360.0),
-                };
-                Hsva { hue, ..base }
-            }
+            Part::Area => Hsva {
+                value: moved,
+                ..base
+            },
+            Part::Hue => Hsva { hue: moved, ..base },
             Part::Alpha => Hsva {
-                alpha: moved(base.alpha),
+                alpha: moved,
                 ..base
             },
         })

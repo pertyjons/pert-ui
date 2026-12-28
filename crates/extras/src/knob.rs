@@ -182,10 +182,8 @@ impl DragFace for Dial {
                     p.color(overlay(ColorRole::Info)),
                 )?;
             }
-            if self.show_effective
-                && let Some(n) = state.effective_position
-            {
-                let effective = p.color(overlay(ColorRole::Secondary));
+            if let Some((n, role)) = crate::effective_mark(self.show_effective, &state) {
+                let effective = p.color(role);
                 disc(p, at(n.get(), 0.39)?, stroke.min(radius * 0.12), effective)?;
             }
             for mark in &self.markers {

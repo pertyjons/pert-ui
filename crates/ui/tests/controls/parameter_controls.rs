@@ -1337,3 +1337,59 @@ fn numeric_monitor_cannot_override_disconnected_authority() -> TestResult {
     assert!(state.disabled && !state.read_only && state.actions.is_empty());
     Ok(())
 }
+
+/// A press between a delivery failure and the update that shows it finds a
+/// control that takes no edits, as that update does, instead of an edit that
+/// is refused.
+#[test]
+fn a_press_before_the_update_of_a_delivery_failure_begins_no_edit() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    let (gain, host) = ui.parameter(
+        ParameterId::new(1, 1, "gain")?,
+        ParameterSpec::new("Gain", 0.0, 1.0, 0.0)?,
+    )?;
+    let _monitor = host.on_outcome(|_| Err(SinkError::new(SinkErrorKind::Closed, "gone")))?;
+    let slider = mount(&mut ui, Slider::new(gain.clone()))?;
+    ui.focus(&slider)?;
+    key(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(gain.delivery_status().get()?, DeliveryStatus::Faulted);
+    let value = gain.snapshot().get()?.base;
+    key(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(gain.snapshot().get()?.base, value);
+    assert!(
+        ui.inspect()
+            .components
+            .iter()
+            .all(|c| !c.details.properties.contains_key("edit_error"))
+    );
+    Ok(())
+}
+
+/// A pressed slider bound to a parameter it cannot read gives up the pointer
+/// of the edit it ended.
+#[test]
+fn a_slider_rebound_to_another_runtime_releases_the_pointer() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    let mut foreign = crate::support::noto_runtime();
+    let spec = ParameterSpec::new("Gain", 0.0, 1.0, 0.0)?;
+    let (gain, _host) = ui.parameter(ParameterId::new(1, 1, "gain")?, spec.clone())?;
+    let (other, _other) = foreign.parameter(ParameterId::new(1, 1, "gain")?, spec)?;
+    ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Column::new([Element::new("control", Slider::new(gain))]),
+    ))?;
+    frame(&mut ui);
+    let slider = ui.children(&root)?[0].clone();
+    let [x, y, w, h] = ui.bounds(&slider)?.ok_or("bounds")?.values();
+    support::pointer_at(
+        &mut ui,
+        Point::new(x + w / 2.0, y + h / 2.0)?,
+        PointerKind::Press(PointerButton::Primary),
+    );
+    assert!(ui.interaction_state().pointer_captured);
+    ui.reconcile_children(&root, vec![Element::new("control", Slider::new(other))])?;
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
+    assert!(!ui.interaction_state().pointer_captured);
+    Ok(())
+}

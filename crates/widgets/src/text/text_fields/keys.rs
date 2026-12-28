@@ -67,6 +67,15 @@ pub(crate) fn key_movement(code: KeyCode, m: crate::Modifiers) -> Option<TextMov
     }
 }
 
+/// The text-phase answer to a key an owner handled as `outcome`.
+pub(crate) fn text_key_outcome(outcome: InputOutcome) -> TextKeyOutcome {
+    if outcome == InputOutcome::Handled {
+        TextKeyOutcome::Handled
+    } else {
+        TextKeyOutcome::Ignored
+    }
+}
+
 /// What an editor answers for a key its editing did not handle: a key that
 /// types text claims that text, whether or not the editor accepts it (read
 /// only, refused binding), so a command bound to the same key never runs while

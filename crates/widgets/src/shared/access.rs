@@ -106,6 +106,10 @@ impl Access {
         self.apply_fixed();
         !same
     }
+    /// Takes over what the binding allows before the next read.
+    pub(crate) fn bind(&mut self, binding: Mode) {
+        self.binding = binding;
+    }
     /// Reads the permissions of a control without a binding.
     pub(crate) fn read(&mut self, cx: &mut UpdateContext) -> Result<Mode, RuntimeError> {
         self.read_with(cx, Mode::Editable)

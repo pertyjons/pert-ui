@@ -37,6 +37,23 @@ fn reference_marks(
     marks
 }
 
+/// Where a face marks the effective value, and how: quiet when the control does
+/// not take edits.
+fn effective_mark(
+    show: bool,
+    state: &pert_ui::DragFaceState,
+) -> Option<(pert_ui::parameter::NormalizedValue, pert_ui::ColorRole)> {
+    let role = if state.editable {
+        pert_ui::ColorRole::Secondary
+    } else {
+        pert_ui::ColorRole::Muted
+    };
+    state
+        .effective_position
+        .filter(|_| show)
+        .map(|place| (place, role))
+}
+
 // Keep parameter builders and lifecycle forwarding identical for both faces.
 macro_rules! drag_widget {
     ($name:ident, $readout:literal) => {

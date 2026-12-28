@@ -1,13 +1,16 @@
 //! Numeric parameter controls with shared edit sessions and readouts.
-use crate::shared::adopt::SameSource;
+use crate::shared::adopt::{SameSource, adopt, adopt_source};
 use crate::shared::support::leaf;
 use crate::*;
 use crate::{
     shared::{
-        chrome::{control_shape, focus_ring},
-        support::rect,
+        access::{Access, Mode},
+        chrome::{control_shape, focus_ring, mark_role, text_role},
+        control_binding::{parameter_now, read_parameter},
+        keys::{ValueKey, opens_text, value_key},
+        support::{centered, invalidation, rect},
     },
-    text::text_fields::InlineField,
+    text::text_fields::{InlineField, text_key_outcome, text_pointer},
 };
 use std::cell::Cell;
 
@@ -250,16 +253,8 @@ struct NumericControl<T: DragValue = f32, F: DragFace = Linear> {
     /// The value's position in normalized travel; during a drag the pointer's
     /// unsnapped position, which a stepped value paints rounded.
     normalized: f32,
-    available: bool,
-    /// A retained host delivery fault refuses edits until the host recovers.
-    faulted: bool,
-    authority_blocked: bool,
-    /// The application's restriction of edits and focus; `enabled` holds its
-    /// last read value.
-    enablement: Permission,
-    edit_permission: Permission,
-    edit_allowed: bool,
-    enabled: bool,
+    /// Unavailable until the parameter's specification is read.
+    access: Access,
     focused: bool,
     hovered: bool,
     orientation: Orientation,
@@ -270,7 +265,6 @@ struct NumericControl<T: DragValue = f32, F: DragFace = Linear> {
     clicks: crate::ClickCounter,
     show_value: bool,
     decimal_places: u8,
-    unit: String,
     control: Cell<Option<Rect>>,
     readout: Cell<Option<Rect>>,
     reserved_columns: Cell<usize>,
@@ -294,13 +288,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             value: T::default(),
             effective_position: None,
             normalized: 0.0,
-            available: false,
-            faulted: false,
-            authority_blocked: false,
-            enablement: Permission::allowed(),
-            edit_permission: Permission::allowed(),
-            edit_allowed: true,
-            enabled: true,
+            access: Access::default(),
             focused: false,
             hovered: false,
             orientation: Orientation::Horizontal,
@@ -316,7 +304,6 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             clicks: crate::ClickCounter::new(),
             show_value: false,
             decimal_places: 2,
-            unit: String::new(),
             control: Cell::new(None),
             readout: Cell::new(None),
             reserved_columns: Cell::new(0),
@@ -346,30 +333,22 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         }
         Ok(())
     }
-    fn typed_begin(&mut self, cx: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
-        if !self.field.inline
-            || self.field.editing
+    fn typed_begin(&mut self, cx: &mut EventContext, typed: &str) -> Result<(), RuntimeError> {
+        if !self.field.at_rest()
             || !self.editable()
             || self.busy()
-            || !self.field.accepts_typed_start(text, true)
+            || !self.field.accepts_typed_start(typed, true)
+            || !self.field.validate_typed_text(cx, typed)?
         {
             return Ok(());
         }
-        if !self.field.validate_typed_text(cx, text)? {
-            return Ok(());
-        }
         if self.begin(cx)? {
-            match self
-                .field
-                .begin_typed_text(cx, self.value, self.value.to_string(), text)
-            {
-                Ok(true) => {}
-                Ok(false) => self.edit = None,
-                Err(error) => {
-                    self.edit = None;
-                    return Err(error);
-                }
+            let text = self.value.to_string();
+            let begun = self.field.begin_typed_text(cx, self.value, text, typed);
+            if !matches!(begun, Ok(true)) {
+                self.edit = None;
             }
+            begun?;
         }
         Ok(())
     }
@@ -394,30 +373,26 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         }
         Ok(())
     }
+    /// The typed number, checked against the specification.
+    fn typed(&self) -> Result<T, NumberInputError> {
+        let value = self.field.parse(T::parse)?;
+        if !T::finite(value) {
+            return Err(NumberInputError::NonFinite);
+        }
+        match &self.spec {
+            Some(spec) if spec.validate(&value).is_ok() => Ok(value),
+            _ => Err(NumberInputError::OutOfRange),
+        }
+    }
     fn commit_text(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        let candidate = self.field.parse(T::parse);
-        let value = match candidate {
-            Ok(value) if T::finite(value) => value,
-            Ok(_) => {
-                self.field.error = Some(NumberInputError::NonFinite.into());
-                cx.invalidate(Invalidation::Paint);
-                return Ok(());
-            }
+        let value = match self.typed() {
+            Ok(value) => value,
             Err(error) => {
                 self.field.error = Some(error.into());
                 cx.invalidate(Invalidation::Paint);
                 return Ok(());
             }
         };
-        if self
-            .spec
-            .as_ref()
-            .is_none_or(|s| s.validate(&value).is_err())
-        {
-            self.field.error = Some(NumberInputError::OutOfRange.into());
-            cx.invalidate(Invalidation::Paint);
-            return Ok(());
-        }
         self.field.prepare_display(cx, value, self.number(value))?;
         if let Some(edit) = &self.edit {
             let result = edit.update(value);
@@ -467,13 +442,13 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
     /// Inspection keeps the fixed-decimal value padded to the wider endpoint.
     fn value_text(&self, padded: bool) -> String {
         if let Some(format) = &self.field.format {
-            return format.display_with_unit(self.value, &self.unit);
+            return format.display_with_unit(self.value, &self.field.unit);
         }
         let width = if padded { self.columns() } else { 0 };
         let mut text = format!("{:>width$}", self.number(self.value));
-        if !self.unit.is_empty() {
+        if !self.field.unit.is_empty() {
             text.push(' ');
-            text.push_str(&self.unit);
+            text.push_str(&self.field.unit);
         }
         text
     }
@@ -502,9 +477,9 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             height = height.max(glyph.size().height());
         }
         let mut width = advance * self.columns() as f32 + overhang;
-        if !self.unit.is_empty() {
+        if !self.field.unit.is_empty() {
             let suffix = cx
-                .text(&format!(" {}", self.unit), None, self.value_style)?
+                .text(&format!(" {}", self.field.unit), None, self.value_style)?
                 .size();
             width += suffix.width();
             height = height.max(suffix.height());
@@ -512,7 +487,53 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         self.fixed_cell_slot.set(fixed_cells.then_some(width));
         Ok(Size::new(width, height)?)
     }
-    fn paint_value(&self, p: &mut Painter, enabled: bool) -> Result<(), DrawError> {
+    /// Whether the track runs from bottom to top.
+    fn is_vertical(&self) -> bool {
+        !self.field.inline() && self.orientation == Orientation::Vertical
+    }
+    /// Whether the readout stands beside a horizontal track, rather than above
+    /// or below the control.
+    fn is_level(&self) -> bool {
+        self.face.is_none() && !self.is_vertical()
+    }
+    /// The areas of the control and its readout. The readout gets its natural
+    /// size and the control what is left.
+    fn areas(&self, cx: &MeasureContext<'_>, size: Size) -> Result<(Rect, Rect), RuntimeError> {
+        let value = self.value_size(cx)?;
+        let (w, h) = (size.width(), size.height());
+        let (value_w, value_h) = (value.width().min(w), value.height().min(h));
+        let gap = cx.metric(MetricRole::IconGap);
+        let taken = |extent: f32| if self.show_value { extent + gap } else { 0.0 };
+        if self.is_level() {
+            let left = (w - taken(value.width())).max(0.0);
+            let x = (left + gap).min(w);
+            return Ok((
+                rect(0.0, 0.0, left, h)?,
+                rect(x, centered(h, value_h), (w - x).min(value.width()), value_h)?,
+            ));
+        }
+        let left = (h - taken(value.height())).max(0.0);
+        // A square face is centered in what is left.
+        let square = self
+            .face
+            .as_ref()
+            .is_some_and(|face| face.rectangular_height(cx.density()).is_none());
+        let (width, height) = if square {
+            (left.min(w), left.min(w))
+        } else {
+            (w, left)
+        };
+        let (top, y) = if self.face.as_ref().is_some_and(F::readout_above) {
+            (h - left, 0.0)
+        } else {
+            (0.0, (left + gap).min(h))
+        };
+        Ok((
+            rect((w - width) / 2.0, top, width, height)?,
+            rect((w - value_w) / 2.0, y, value_w, (h - y).min(value.height()))?,
+        ))
+    }
+    fn paint_value(&self, p: &mut Painter) -> Result<(), DrawError> {
         if let Some(rect) = self.readout.get() {
             // Keep the shaped digits on the same raster phase when the font
             // has invisible, digit-width spaces and the full slot fits.
@@ -532,43 +553,21 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             } else {
                 rect.x() + (rect.width() - text.size().width()).max(0.0)
             };
-            let color = p.color(if enabled {
-                ColorRole::OnSurface
-            } else {
-                ColorRole::Muted
-            });
+            let color = p.color(text_role(self.mode()));
             p.with_clip(rect, |p| text.paint(p, Point::new(x, rect.y())?, color))?;
         }
         Ok(())
     }
-    fn reachable(&self) -> bool {
-        self.enabled
-            && self.available
-            && !self.faulted
-            && !self.authority_blocked
-            && self.spec.is_some()
-    }
-    fn editable(&self) -> bool {
-        self.reachable()
-            && self.edit_allowed
-            && self.spec.as_ref().is_some_and(ParameterSpec::is_editable)
-    }
-    fn shows_read_only(&self) -> bool {
-        self.reachable() && !self.editable()
-    }
-    /// The role of the filled track, the thumb and the relative control: the
-    /// accent only while the value can be edited.
-    fn accent(&self) -> ColorRole {
-        if self.editable() {
-            ColorRole::Primary
-        } else if self.shows_read_only() {
-            ColorRole::OnSurface
+    fn mode(&self) -> Mode {
+        if self.spec.is_some() {
+            self.access.mode()
         } else {
-            ColorRole::Muted
+            Mode::Unavailable
         }
     }
-    /// A binding refusal is reported by the control; any other runtime error
-    /// is the component's failure.
+    fn editable(&self) -> bool {
+        self.mode().is_editable()
+    }
     fn result<R>(&mut self, result: Result<R, RuntimeError>) -> Result<Option<R>, RuntimeError> {
         match result {
             Ok(value) => Ok(Some(value)),
@@ -588,17 +587,14 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             Err(error) => Err(error),
         }
     }
+    /// Begins an edit, unless the parameter takes none now. A parameter that
+    /// stopped taking edits since the last update, such as one whose delivery
+    /// failed, leaves the control as that update will show it, without an edit
+    /// that is refused.
     fn begin(&mut self, cx: &mut EventContext) -> Result<bool, RuntimeError> {
-        let snapshot = self.parameter.snapshot().get()?;
-        let authority = self
-            .parameter
-            .authority_status()
-            .map(|status| status.get())
-            .transpose()?;
-        self.authority_blocked =
-            !crate::shared::control_binding::authority_allows_edit(authority.as_ref());
-        self.spec = Some(self.parameter.spec()?);
-        self.available = snapshot.available;
+        let (snapshot, spec, binding) = parameter_now(&self.parameter)?;
+        self.access.bind(binding);
+        self.spec = Some(spec);
         if !self.editable() {
             return Ok(false);
         }
@@ -687,7 +683,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         }
     }
     fn coordinate(&self, point: Point) -> f32 {
-        if self.face.is_some() || !self.field.inline && self.orientation == Orientation::Vertical {
+        if self.face.is_some() || self.is_vertical() {
             -point.y()
         } else {
             point.x()
@@ -778,14 +774,14 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
                         .as_ref()
                         .and_then(|s| s.normalize(&s.default_value()).ok())
                         .map_or(0.0, NormalizedValue::get),
-                    accent: self.accent(),
+                    accent: mark_role(self.mode(), true),
                     editable: enabled,
                     dragging: enabled && self.drag.is_some(),
                     hovered: enabled && self.hovered,
                 },
             )?;
         }
-        self.paint_value(p, enabled || self.shows_read_only())?;
+        self.paint_value(p)?;
         self.paint_outline(p, control)
     }
 
@@ -821,22 +817,23 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         cx: &mut EventContext,
         command: TextCommand,
     ) -> Result<TextCommandOutcome, RuntimeError> {
-        if command == TextCommand::BeginEdit && self.field.inline {
+        if command == TextCommand::BeginEdit && self.field.inline() {
             return self.begin_command(cx);
         }
-        if command == TextCommand::DiscardDraft && self.field.inline {
+        if command == TextCommand::DiscardDraft && self.field.inline() {
             return Ok(self.discard_command(cx));
         }
-        self.field.command(cx, command)
+        // The row's editor answers the others in text mode.
+        Ok(TextCommandOutcome::NotAnEditor)
     }
     /// [`TextCommand::DiscardDraft`]: cancels an open text mode and its edit
     /// as Escape does, whether or not the row's editor holds focus; one that
     /// holds focus returns it to the row. A resting row has no draft.
     fn discard_command(&mut self, cx: &mut EventContext) -> TextCommandOutcome {
-        if !self.field.editing {
+        if !self.field.editing() {
             return TextCommandOutcome::Unavailable;
         }
-        let refocus = self.field.drafting() && self.field.focused;
+        let refocus = self.field.focused;
         self.input_reset();
         cx.release_pointer();
         if refocus {
@@ -851,11 +848,11 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
     /// takes no edit, so the command answers `Unavailable` there, as it does
     /// in text mode.
     fn begin_command(&mut self, cx: &mut EventContext) -> Result<TextCommandOutcome, RuntimeError> {
-        if self.field.editing || self.busy() {
+        if self.field.editing() || self.busy() {
             return Ok(TextCommandOutcome::Unavailable);
         }
         self.begin_text(cx)?;
-        Ok(if self.field.editing {
+        Ok(if self.field.editing() {
             TextCommandOutcome::Handled
         } else {
             TextCommandOutcome::Unavailable
@@ -867,14 +864,10 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         let Self {
             field,
             parameter,
-            enablement,
-            edit_permission,
-            edit_allowed: _,
-            enabled,
+            access,
             orientation,
             show_value,
             decimal_places,
-            unit,
             face,
             density: _,
             value_style,
@@ -883,9 +876,6 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             value: _,
             normalized: _,
             effective_position: _,
-            available: _,
-            faulted: _,
-            authority_blocked: _,
             focused: _,
             control: _,
             readout: _,
@@ -901,59 +891,38 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             outcome: _,
             hovered: _,
         } = next;
-        let mut invalidation = None;
-        if !parameter.snapshot().same_source(&self.parameter.snapshot()) {
-            // Cancel the old parameter's edit before rebinding, so no pending
-            // gesture or typed value can commit to either parameter.
-            if self.busy() {
-                self.cancel_pending = true;
-            }
+        let rebound = !self.parameter.is_same(&parameter);
+        let access_changed = self.access.reconcile(access);
+        if rebound || (access_changed && !self.editable()) {
+            // Cancel the edit here, so no pending gesture or typed value can
+            // commit to either parameter; the update releases its pointer. A
+            // click before the change is not half of a double-click after it.
+            self.cancel_pending |= self.busy();
             self.abandon();
-            // A click on the old parameter is not half of a double-click on
-            // the new one.
             self.clicks.reset();
+        }
+        if rebound {
             self.error = None;
             self.outcome = None;
             self.parameter = parameter;
             self.spec = None;
-            invalidation = Some(Invalidation::Layout);
         }
-        if !self.edit_permission.same_as(&edit_permission) {
-            self.edit_permission = edit_permission;
-            if let Some(allowed) = self.edit_permission.fixed() {
-                if !allowed {
-                    self.cancel_pending |= self.busy();
-                    self.abandon();
-                    self.clicks.reset();
-                }
-                self.edit_allowed = allowed;
-            }
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        if !self.enablement.same_as(&enablement) {
-            self.enablement = enablement;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        if let Some(enabled) = self.enablement.fixed().filter(|_| enabled != self.enabled) {
-            // A fixed denial applies at once; a binding is read at update.
-            if !enabled {
-                if self.busy() {
-                    self.cancel_pending = true;
-                }
-                self.abandon();
-            }
-            self.enabled = enabled;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
-        }
-        if value_style != self.value_style {
-            self.value_style = value_style;
-            if self.field.inline {
+        // An equal clone of a format keeps its identity; another one, or new
+        // metadata, is measured again.
+        let mut layout = rebound
+            | adopt(&mut self.orientation, orientation)
+            | adopt(&mut self.show_value, show_value)
+            | adopt(&mut self.decimal_places, decimal_places)
+            | adopt(&mut self.field.unit, field.unit)
+            | adopt_source(&mut self.field.format, field.format)
+            | self.field.caption.reconcile(field.caption);
+        if adopt(&mut self.value_style, value_style) {
+            if self.field.inline() {
                 self.field.set_style(value_style);
             }
-            if self.field.inline || show_value {
-                invalidation = Some(Invalidation::Layout);
-            }
+            layout |= self.field.inline() || self.show_value;
         }
+        let mut paint = access_changed;
         if self.face != face {
             let density = self.density.get();
             let geometry = |f: &F| {
@@ -964,82 +933,54 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                     f.travel(density),
                 )
             };
-            let kind = if self.face.as_ref().map(geometry) != face.as_ref().map(geometry) {
-                Invalidation::Layout
-            } else {
-                Invalidation::Paint
-            };
+            layout |= self.face.as_ref().map(geometry) != face.as_ref().map(geometry);
+            paint = true;
             if self.face.as_ref().is_some_and(F::reset_on_double_click)
                 != face.as_ref().is_some_and(F::reset_on_double_click)
             {
                 self.clicks.reset();
             }
             self.face = face;
-            invalidation = invalidation.max(Some(kind));
         }
-        let caption_changed = self.field.caption.reconcile(field.caption);
-        if caption_changed
-            || orientation != self.orientation
-            || show_value != self.show_value
-            || decimal_places != self.decimal_places
-            || unit != self.unit
-            || field.unit != self.field.unit
-            || !field.format.is_same(&self.field.format)
-        {
-            // Cloned formats share identity; new callbacks or metadata remeasure.
-            self.orientation = orientation;
-            self.show_value = show_value;
-            self.decimal_places = decimal_places;
-            self.unit = unit;
-            self.field.unit = field.unit;
-            self.field.format = field.format;
-            invalidation = Some(Invalidation::Layout);
-        }
-        invalidation
+        invalidation(layout, paint)
     }
     fn focusable(&self) -> bool {
         // In text mode focus belongs to the row's child editor.
-        self.reachable() && !self.field.drafting()
+        self.mode().is_available() && !self.field.editing()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let enabled = self.enablement.read_paint(cx)?;
-        let edit_allowed = self.edit_permission.read_paint(cx)?;
-        if self.edit_allowed && !edit_allowed {
-            self.clicks.reset();
-        }
-        if std::mem::take(&mut self.cancel_pending) || ((!enabled || !edit_allowed) && self.busy())
-        {
-            // Revocation or reconciliation rebind/denial ends any gesture, held
-            // key or pointer capture without committing.
+        // Released before anything is read, so a parameter that cannot be read
+        // does not keep the capture of the edit it replaced.
+        if std::mem::take(&mut self.cancel_pending) {
             self.input_reset();
             cx.cancel_input();
         }
-        self.enabled = enabled;
-        self.edit_allowed = edit_allowed;
-        let snapshot = cx.read_paint(&self.parameter.snapshot())?;
-        self.faulted = cx.read_paint(&self.parameter.delivery_status())? == DeliveryStatus::Faulted;
-        let authority = self
-            .parameter
-            .authority_status()
-            .map(|status| cx.read_paint(&status))
-            .transpose()?;
-        self.authority_blocked =
-            !crate::shared::control_binding::authority_allows_edit(authority.as_ref());
-        self.spec = Some(self.parameter.spec()?);
+        let was_editable = self.editable();
+        let (snapshot, spec, binding) = read_parameter(&self.parameter, cx)?;
+        self.access.read_with(cx, binding)?;
+        self.spec = Some(spec);
+        if was_editable && !self.editable() {
+            self.clicks.reset();
+        }
+        if !self.editable() && self.busy() {
+            // Whatever refuses edits now ends any gesture, held key or pointer
+            // capture without committing.
+            self.input_reset();
+            cx.cancel_input();
+        }
         // An installed format reserves its own width hint, so only the
         // default fixed-decimal presentation follows the endpoints' digits.
         if self.field.format.is_none()
-            && (self.field.inline || self.show_value)
+            && (self.field.inline() || self.show_value)
             && self.columns() != self.reserved_columns.get()
         {
             cx.request_layout();
         }
-        self.available = snapshot.available;
         self.value = snapshot.preview.unwrap_or(snapshot.base);
         if let Some(spec) = &self.spec {
             self.normalized = spec.normalize(&self.value)?.get();
             self.effective_position =
-                if self.face.is_some() && self.available && snapshot.effective != self.value {
+                if self.face.is_some() && snapshot.available && snapshot.effective != self.value {
                     spec.normalize(&snapshot.effective)
                         .ok()
                         .filter(|n| n.get() != self.normalized)
@@ -1051,25 +992,17 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             && let Some(outcome) = edit.outcome()?
         {
             self.outcome = Some(outcome);
-            self.field.stop_text();
-            self.edit = None;
-            self.drag = None;
-            self.key = None;
+            self.abandon();
             cx.cancel_input();
         }
         self.focused = cx.focused();
-        if self.field.inline {
-            if self.edit.is_none() && self.field.editing {
+        if self.field.inline() {
+            if self.edit.is_none() && self.field.editing() {
                 self.field.stop_text();
             }
             // A read-only value keeps the text's contrast; the control gates
             // every gesture on editability itself.
-            self.field.enabled(self.reachable());
-            if !self.editable() && self.field.pressed() {
-                // A press armed before the parameter stopped being editable.
-                self.input_reset();
-                cx.cancel_input();
-            }
+            self.field.enabled(self.mode().is_available());
             self.field
                 .display_value(self.value, self.number(self.value))?;
             self.field.update(cx)?;
@@ -1081,48 +1014,35 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        if self.field.inline {
+        if self.field.inline() {
             return self.field.measure(cx, available, &self.inline_hint(), true);
         }
         let short = cx.metric(MetricRole::ControlHeight);
         let long = cx.metric(MetricRole::ControlWidth) * 3.0;
         let gap = cx.metric(MetricRole::IconGap);
         let value = self.value_size(cx)?;
-        if let Some(face) = &self.face {
-            let width = face.side(cx.density());
-            let height = face.rectangular_height(cx.density()).unwrap_or(width);
+        let beside = |extent: f32| if self.show_value { gap + extent } else { 0.0 };
+        if self.is_level() {
             return Ok(Size::new(
-                width.get().max(value.width()),
-                height.get()
-                    + if self.show_value {
-                        gap + value.height()
-                    } else {
-                        0.0
-                    },
+                long + beside(value.width()),
+                short.max(value.height()),
             )?);
         }
-        Ok(if self.orientation == Orientation::Vertical {
-            Size::new(
-                short.max(value.width()),
-                long + if self.show_value {
-                    gap + value.height()
-                } else {
-                    0.0
-                },
-            )?
-        } else {
-            Size::new(
-                long + if self.show_value {
-                    gap + value.width()
-                } else {
-                    0.0
-                },
-                short.max(value.height()),
-            )?
-        })
+        let (width, height) = match &self.face {
+            Some(face) => {
+                let side = face.side(cx.density());
+                let height = face.rectangular_height(cx.density()).unwrap_or(side);
+                (side.get(), height.get())
+            }
+            None => (short, long),
+        };
+        Ok(Size::new(
+            width.max(value.width()),
+            height + beside(value.height()),
+        )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if self.field.inline {
+        if self.field.inline() {
             self.field
                 .arrange(cx.measurement(), size, &self.inline_hint(), true)?;
             self.field.place(cx)?;
@@ -1130,110 +1050,32 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             leaf(cx)?;
         }
         let cx = cx.measurement();
-        if self.field.inline {
+        if self.field.inline() || self.show_value {
             self.reserved_columns.set(self.columns());
-            self.control.set(self.field.track.get());
-            if let Some(rect) = self.control.get() {
-                let [_, _, w, h] = rect.values();
-                let inset = cx.metric(MetricRole::IconSize).min(w).min(h) / 2.0;
-                self.inset.set(inset);
-                self.extent.set((w - 2.0 * inset).max(1.0));
-            }
-            return Ok(());
         }
-        let value_size = self.value_size(cx)?;
-        let gap = cx.metric(MetricRole::IconGap);
-        let (w, h) = (size.width(), size.height());
+        let control = if self.field.inline() {
+            self.control.set(self.field.track.get());
+            let Some(track) = self.field.track.get() else {
+                return Ok(());
+            };
+            track
+        } else {
+            let (control, readout) = self.areas(cx, size)?;
+            self.control.set(Some(control));
+            self.readout.set(self.show_value.then_some(readout));
+            control
+        };
         if let Some(face) = &self.face {
             self.density.set(cx.density());
-            let above = face.readout_above();
-            let slot = if self.show_value {
-                (value_size.height() + gap).min(h)
-            } else {
-                0.0
-            };
-            let remaining = h - slot;
-            let (face_width, face_height) = if face.rectangular_height(cx.density()).is_some() {
-                (w, remaining)
-            } else {
-                let side = remaining.min(w);
-                (side, side)
-            };
-            self.control.set(Some(rect(
-                (w - face_width) / 2.0,
-                if above { slot } else { 0.0 },
-                face_width,
-                face_height,
-            )?));
-            let width = value_size.width().min(w);
-            let y = if above { 0.0 } else { (remaining + gap).min(h) };
-            self.readout.set(self.show_value.then_some(rect(
-                (w - width) / 2.0,
-                y,
-                width,
-                (h - y).min(value_size.height()),
-            )?));
-            if self.show_value {
-                self.reserved_columns.set(self.columns());
-            }
             self.inset.set(0.0);
-            self.extent
-                .set(face.travel(self.density.get()).get().max(1.0));
+            self.extent.set(face.travel(cx.density()).get().max(1.0));
             return Ok(());
         }
-        let (control, value_rect) = if self.orientation == Orientation::Vertical {
-            // The readout sits centered below the track.
-            let remaining = (h - if self.show_value {
-                value_size.height() + gap
-            } else {
-                0.0
-            })
-            .max(0.0);
-            let y = (remaining + gap).min(h);
-            let width = value_size.width().min(w);
-            (
-                rect(0.0, 0.0, w, remaining)?,
-                rect(
-                    (w - width) / 2.0,
-                    y,
-                    width,
-                    (h - y).min(value_size.height()),
-                )?,
-            )
-        } else {
-            // The readout sits at the right of the track.
-            let remaining = (w - if self.show_value {
-                value_size.width() + gap
-            } else {
-                0.0
-            })
-            .max(0.0);
-            let x = (remaining + gap).min(w);
-            let height = value_size.height().min(h);
-            (
-                rect(0.0, 0.0, remaining, h)?,
-                rect(
-                    x,
-                    (h - height) / 2.0,
-                    (w - x).min(value_size.width()),
-                    height,
-                )?,
-            )
-        };
-        self.readout.set(self.show_value.then_some(value_rect));
-        if self.show_value {
-            self.reserved_columns.set(self.columns());
-        }
-        self.control.set(Some(control));
-        let [_, _, width, height] = control.values();
+        let (width, height) = (control.width(), control.height());
         let inset = cx.metric(MetricRole::IconSize).min(width).min(height) / 2.0;
+        let long = if self.is_vertical() { height } else { width };
         self.inset.set(inset);
-        self.extent
-            .set(if self.orientation == Orientation::Vertical {
-                (height - 2.0 * inset).max(1.0)
-            } else {
-                (width - 2.0 * inset).max(1.0)
-            });
+        self.extent.set((long - 2.0 * inset).max(1.0));
         Ok(())
     }
     fn pointer_input(
@@ -1248,15 +1090,15 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                 self.hovered = track;
                 cx.invalidate(Invalidation::Paint);
             }
-            if self.field.inline {
+            if self.field.inline() {
                 self.field.set_hover(
                     cx,
                     over && (track || self.field.hit_value(cx, e.position())),
                 );
             }
         }
-        if self.field.inline {
-            if self.field.editing {
+        if self.field.inline() {
+            if self.field.editing() {
                 if let PointerKind::Scroll(delta) = e.kind()
                     && delta.y() != 0.0
                     && (cx.focused() || self.field.focused)
@@ -1265,7 +1107,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                     self.step_text(cx, delta.y() < 0.0)?;
                     return Ok(InputOutcome::Handled);
                 }
-                return self.field.text_pointer(cx, e);
+                return Ok(text_pointer(e));
             }
             if self.field.pressed() {
                 match e.kind() {
@@ -1329,7 +1171,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                     && let Some(control) = self.control.get()
                 {
                     let [left, top, _, h] = control.values();
-                    let value = if !self.field.inline && self.orientation == Orientation::Vertical {
+                    let value = if self.is_vertical() {
                         (top + h - self.inset.get() - local.y()) / self.extent.get()
                     } else {
                         (local.x() - left - self.inset.get()) / self.extent.get()
@@ -1347,7 +1189,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             }
             PointerKind::Scroll(delta) if delta.y() != 0.0 && cx.focused() && self.editable() => {
                 if !self.hit_control(cx, e.position())
-                    && !(self.field.inline && self.field.hit_value(cx, e.position()))
+                    && !(self.field.inline() && self.field.hit_value(cx, e.position()))
                 {
                     return Ok(InputOutcome::Ignored);
                 }
@@ -1399,26 +1241,20 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         let control = k.control_key(e);
         // A read-only control is focused to be read; its keys stay with the
         // enclosing commands.
-        if self.shows_read_only() {
+        if self.mode().is_read_only() {
             return Ok(InputOutcome::Ignored);
         }
-        if self.field.inline && self.field.editing {
-            let drafting = self.field.drafting();
+        if self.field.editing() {
             if control == KeyCode::Escape && e.transition == KeyTransition::Pressed {
                 self.input_reset();
                 cx.release_pointer();
-                if drafting {
-                    cx.request_focus();
-                }
+                cx.request_focus();
                 cx.invalidate(Invalidation::Paint);
                 return Ok(InputOutcome::Handled);
             }
-            if control == KeyCode::Enter
-                && e.transition == KeyTransition::Pressed
-                && !self.field.composing()
-            {
+            if control == KeyCode::Enter && e.transition == KeyTransition::Pressed {
                 self.commit_text(cx)?;
-                if drafting && !self.field.editing {
+                if !self.field.editing() {
                     cx.request_focus();
                 }
                 return Ok(InputOutcome::Handled);
@@ -1435,14 +1271,9 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                 self.step_text(cx, control == KeyCode::ArrowUp)?;
                 return Ok(InputOutcome::Handled);
             }
-            return self.field.key(cx, KeyEvent { code: control, ..e });
+            return Ok(InputOutcome::Ignored);
         }
-        if self.field.inline
-            && !self.field.pressed()
-            && k.chord_modifiers(e) == Modifiers::default()
-            && matches!(control, KeyCode::Enter | KeyCode::F2)
-            && e.transition == KeyTransition::Pressed
-        {
+        if self.field.inline() && !self.field.pressed() && opens_text(k, e) {
             self.begin_text(cx)?;
             return Ok(InputOutcome::Handled);
         }
@@ -1459,18 +1290,8 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             cx.invalidate(Invalidation::Paint);
             return Ok(InputOutcome::Handled);
         }
-        if !matches!(
-            control,
-            KeyCode::ArrowLeft
-                | KeyCode::ArrowRight
-                | KeyCode::ArrowUp
-                | KeyCode::ArrowDown
-                | KeyCode::PageUp
-                | KeyCode::PageDown
-                | KeyCode::Home
-                | KeyCode::End
-                | KeyCode::Backspace
-        ) {
+        let action = value_key(control);
+        if action.is_none() && control != KeyCode::Backspace {
             return Ok(InputOutcome::Ignored);
         }
         if self.drag.is_some() {
@@ -1497,14 +1318,12 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             _ => return Ok(InputOutcome::Handled),
         }
         let fine = k.modifiers().shift;
-        match control {
-            KeyCode::Home => self.preview(cx, 0.0)?,
-            KeyCode::End => self.preview(cx, 1.0)?,
-            KeyCode::Backspace => self.preview_default(cx)?,
-            KeyCode::PageUp => self.preview_step(cx, true, true, fine)?,
-            KeyCode::PageDown => self.preview_step(cx, false, true, fine)?,
-            KeyCode::ArrowLeft | KeyCode::ArrowDown => self.preview_step(cx, false, false, fine)?,
-            _ => self.preview_step(cx, true, false, fine)?,
+        match action {
+            Some(ValueKey::Step { forward }) => self.preview_step(cx, forward, false, fine)?,
+            Some(ValueKey::Page { forward }) => self.preview_step(cx, forward, true, fine)?,
+            Some(ValueKey::Start) => self.preview(cx, 0.0)?,
+            Some(ValueKey::End) => self.preview(cx, 1.0)?,
+            None => self.preview_default(cx)?,
         }
         Ok(InputOutcome::Handled)
     }
@@ -1533,11 +1352,11 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
         let enabled = self.editable();
-        if self.field.inline {
+        if self.field.inline() {
             // Permission can change without another pointer event.
             self.field.paint_with_hover(p, enabled)?;
         }
-        let active = p.color(self.accent());
+        let active = p.color(mark_role(self.mode(), true));
         let neutral = p.color(ColorRole::Outline);
         let n = self.position();
         let Some(control) = self.control.get() else {
@@ -1547,49 +1366,33 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             return self.paint_face(p, control, enabled);
         }
         let [x, y, width, height] = control.values();
-        let vertical = !self.field.inline && self.orientation == Orientation::Vertical;
+        let vertical = self.is_vertical();
         let (short, long) = if vertical {
             (width, height)
         } else {
             (height, width)
         };
-        let diameter = p.metric(MetricRole::IconSize).min(short).min(long);
-        if enabled && self.hovered && !self.field.inline {
-            let hover = if vertical {
-                Rect::new(x + (width - diameter) / 2.0, y, diameter, height)?
+        // A part of the track: from `start` along it, and centered across it.
+        let part = |start: f32, length: f32, breadth: f32| {
+            if vertical {
+                Rect::new(x + (width - breadth) / 2.0, y + start, breadth, length)
             } else {
-                Rect::new(x, y + (height - diameter) / 2.0, width, diameter)?
-            };
-            p.fill_shape(hover, control_shape(p)?, p.color(ColorRole::SurfaceHover))?;
+                Rect::new(x + start, y + (height - breadth) / 2.0, length, breadth)
+            }
+        };
+        let shape = control_shape(p)?;
+        let diameter = p.metric(MetricRole::IconSize).min(short).min(long);
+        if enabled && self.hovered && !self.field.inline() {
+            let hover = part(0.0, long, diameter)?;
+            p.fill_shape(hover, shape, p.color(ColorRole::SurfaceHover))?;
         }
         let inset = diameter / 2.0;
         let extent = (long - diameter).max(0.0);
         let pos = inset + extent * if vertical { 1.0 - n } else { n };
         let thickness = (p.metric(MetricRole::BorderWidth) * 2.0).min(short);
-        let rect = if vertical {
-            Rect::new(x + (short - thickness) / 2.0, y + inset, thickness, extent)?
-        } else {
-            Rect::new(x + inset, y + (short - thickness) / 2.0, extent, thickness)?
-        };
-        let shape = control_shape(p)?;
-        p.fill_shape(rect, shape, neutral)?;
-        let fill = if vertical {
-            Rect::new(
-                x + (short - thickness) / 2.0,
-                y + pos,
-                thickness,
-                extent * n,
-            )?
-        } else {
-            Rect::new(
-                x + inset,
-                y + (short - thickness) / 2.0,
-                extent * n,
-                thickness,
-            )?
-        };
-        p.fill_shape(fill, shape, active)?;
-        let breadth = diameter * 0.65;
+        p.fill_shape(part(inset, extent, thickness)?, shape, neutral)?;
+        let low = if vertical { pos } else { inset };
+        p.fill_shape(part(low, extent * n, thickness)?, shape, active)?;
         // Keep the full drag span and the same thumb center at both endpoints.
         // Reserve the outline even at rest. Tiny tracks keep half the thumb.
         let focus = p.metric(MetricRole::FocusWidth);
@@ -1599,26 +1402,12 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             0.0
         };
         let radius = (inset - clearance).max(inset * 0.5);
-        let thumb = if vertical {
-            Rect::new(
-                x + (short - breadth) / 2.0,
-                y + pos - radius,
-                breadth,
-                2.0 * radius,
-            )?
-        } else {
-            Rect::new(
-                x + pos - radius,
-                y + (short - breadth) / 2.0,
-                2.0 * radius,
-                breadth,
-            )?
-        };
+        let thumb = part(pos - radius, 2.0 * radius, diameter * 0.65)?;
         p.fill_shape(thumb, shape, active)?;
-        self.paint_value(p, enabled || self.shows_read_only())?;
+        self.paint_value(p)?;
         // A separate readout is outside the slider's pointer target. Keep
         // both focus and validation strokes off its text, as for drag faces.
-        let rect = if self.field.inline {
+        let rect = if self.field.inline() {
             Rect::from_size(size)
         } else {
             control
@@ -1627,29 +1416,24 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
-        if self.field.inline {
+        if self.field.inline() {
             self.field.inspect(&mut d);
         }
-        d.validation.interactive = self.editable();
+        let mode = self.mode();
+        mode.report(&mut d);
         d.properties.insert("value".into(), T::inspect(self.value));
         d.properties.insert(
             "normalized".into(),
             InspectValue::Number(self.position().into()),
         );
-        if !self.field.inline && self.show_value {
+        if !self.field.inline() && self.show_value {
             d.properties
                 .insert("readout".into(), InspectValue::Text(self.value_text(true)));
         }
         d.properties
             .insert("editing".into(), InspectValue::Bool(self.edit.is_some()));
         d.properties
-            .insert("enabled".into(), InspectValue::Bool(self.reachable()));
-        d.properties
-            .insert("editable".into(), InspectValue::Bool(self.editable()));
-        d.properties.insert(
-            "read_only".into(),
-            InspectValue::Bool(self.shows_read_only()),
-        );
+            .insert("editable".into(), InspectValue::Bool(mode.is_editable()));
         if let Some(error) = &self.error {
             d.properties
                 .insert("edit_error".into(), InspectValue::Text(error.clone()));
@@ -1682,12 +1466,12 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                 })
                 .invalid(
                     self.error.is_some()
-                        || (self.field.inline && self.field.error.is_some())
+                        || (self.field.inline() && self.field.error.is_some())
                         || matches!(self.outcome, Some(EditOutcome::Rejected(_))),
                 )
-                .read_only(self.shows_read_only())
-                .disabled(!self.reachable())
-                .actions(self.editable().then_some(()).into_iter().flat_map(|()| {
+                .read_only(mode.is_read_only())
+                .disabled(!mode.is_available())
+                .actions(mode.is_editable().then_some(()).into_iter().flat_map(|()| {
                     [
                         SemanticAction::SetValue,
                         SemanticAction::Increment,
@@ -1756,9 +1540,7 @@ macro_rules! numeric_widget {
             /// enabled readout; inline rows show it after the value.
             /// For a separate readout use `show_value(true)`.
             pub fn unit(mut self, unit: impl Into<String>) -> Self {
-                let unit = unit.into();
-                self.0.field.unit = unit.clone();
-                self.0.unit = unit;
+                self.0.field.unit = unit.into();
                 self
             }
             /// Keeps a reachable control focusable at full text contrast but
@@ -1775,10 +1557,7 @@ macro_rules! numeric_widget {
             /// at update, without committing. A foreign binding fails update
             /// with [`RuntimeError::ForeignRuntime`].
             pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
-                self.0.edit_permission = self.0.edit_permission.and(permission);
-                if let Some(allowed) = self.0.edit_permission.fixed() {
-                    self.0.edit_allowed = allowed;
-                }
+                self.0.access.permit_editing(permission);
                 self
             }
             /// Disables user editing and automatic focus; incoming values still
@@ -1801,10 +1580,7 @@ macro_rules! numeric_widget {
             /// Granting it again replays nothing. A binding from another
             /// runtime fails the update with [`RuntimeError::ForeignRuntime`].
             pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
-                self.0.enablement = self.0.enablement.clone().and(permission);
-                if let Some(enabled) = self.0.enablement.fixed() {
-                    self.0.enabled = enabled;
-                }
+                self.0.access.enable(permission);
                 self
             }
         }
@@ -1813,44 +1589,25 @@ macro_rules! numeric_widget {
                 self.0.reconcile(next.0)
             }
             fn cursor(&self, point: Point) -> Option<CursorIcon> {
-                if self.0.field.drafting() {
-                    return None;
-                }
-                if self.0.face.is_some()
-                    && self.0.editable()
-                    && self.0.control.get().is_none_or(|c| c.contains(point))
-                {
-                    return Some(CursorIcon::ResizeVertical);
-                }
-                if self.0.field.inline && self.0.editable() && self.0.field.local_value(point) {
-                    Some(if self.0.field.editing {
-                        CursorIcon::Text
-                    } else {
-                        CursorIcon::ResizeHorizontal
-                    })
-                } else {
+                let control = &self.0;
+                if control.field.editing() || !control.editable() {
                     None
+                } else if control.face.is_some() {
+                    let face = control.control.get();
+                    face.is_none_or(|face| face.contains(point))
+                        .then_some(CursorIcon::ResizeVertical)
+                } else {
+                    (control.field.inline() && control.field.local_value(point))
+                        .then_some(CursorIcon::ResizeHorizontal)
                 }
-            }
-            fn text_input_state(&self) -> Option<TextInputState> {
-                self.0.field.input_state()
             }
             fn text_input(
                 &mut self,
                 cx: &mut EventContext,
                 text: &str,
             ) -> Result<(), RuntimeError> {
-                if self.0.field.inline && !self.0.field.editing {
-                    return self.0.typed_begin(cx, text);
-                }
-                self.0.field.text(cx, text)
-            }
-            fn text_preedit(
-                &mut self,
-                cx: &mut EventContext,
-                text: &TextPreedit,
-            ) -> Result<(), RuntimeError> {
-                self.0.field.preedit(cx, text)
+                // In text mode the row's editor receives it.
+                self.0.typed_begin(cx, text)
             }
             fn focusable(&self) -> bool {
                 self.0.focusable()
@@ -1892,27 +1649,13 @@ macro_rules! numeric_widget {
             ) -> Result<TextKeyOutcome, RuntimeError> {
                 // Only a typed value is text; the track and value gestures keep
                 // the ordinary command routing.
-                if self.0.field.drafting() {
-                    // The keys the row's editor leaves to it, answered in the
-                    // text phase so capture bindings never take them.
-                    let handled = self
-                        .0
-                        .keyboard_event(cx, input.editing_event(transition), k)?
-                        == InputOutcome::Handled;
-                    return Ok(if handled {
-                        TextKeyOutcome::Handled
-                    } else {
-                        TextKeyOutcome::Ignored
-                    });
-                }
-                if !self.0.field.editing {
+                if !self.0.field.editing() {
                     return Ok(TextKeyOutcome::NotAnEditor);
                 }
-                let handled = self
-                    .0
-                    .keyboard_event(cx, input.editing_event(transition), k)?
-                    == InputOutcome::Handled;
-                Ok(self.0.field.text_key(cx, input, transition, handled))
+                // The keys the row's editor leaves to it, answered in the
+                // text phase so capture bindings never take them.
+                let event = input.editing_event(transition);
+                Ok(text_key_outcome(self.0.keyboard_event(cx, event, k)?))
             }
             fn text_command(
                 &mut self,
@@ -1928,7 +1671,7 @@ macro_rules! numeric_widget {
                 self.0.field.child_visible(key)
             }
             fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-                if self.0.field.drafting() {
+                if self.0.field.editing() {
                     // Focus moved into the row's own editor.
                     return Ok(());
                 }
@@ -1942,7 +1685,7 @@ macro_rules! numeric_widget {
             ) -> Result<(), RuntimeError> {
                 // Focus left the row while typing: a parameter's typed value
                 // is cancelled, as on any focus loss.
-                if !within && self.0.field.drafting() {
+                if !within && self.0.field.editing() {
                     self.cancel_input(cx);
                 }
                 Ok(())

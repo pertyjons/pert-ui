@@ -5,6 +5,7 @@
 //! Parameter bindings use only public API (`snapshot`, `spec`, `delivery_status`,
 //! `authority_status`, `begin_edit`), so a custom control can reproduce what the built-ins do.
 use crate::shared::access::Mode;
+use crate::shared::adopt::is_same_any;
 use crate::*;
 use std::rc::Rc;
 
@@ -70,13 +71,6 @@ pub(crate) fn same_binding<T: 'static>(
     a.same_target(&**b)
 }
 
-/// Whether `other` is a parameter handle for the same parameter as `parameter`.
-fn same_parameter<T: ParameterValue>(parameter: &Parameter<T>, other: &dyn std::any::Any) -> bool {
-    other
-        .downcast_ref::<Parameter<T>>()
-        .is_some_and(|other| other.snapshot().same_source(&parameter.snapshot()))
-}
-
 impl<T: Clone + PartialEq + 'static> ValueBinding<T> for Signal<T> {
     fn read(&self, cx: &mut UpdateContext) -> Result<Reading<T>, RuntimeError> {
         Ok(Reading::open(cx.read_paint(self)?))
@@ -88,10 +82,7 @@ impl<T: Clone + PartialEq + 'static> ValueBinding<T> for Signal<T> {
         self.set_changed(value)
     }
     fn same_target(&self, other: &dyn ValueBinding<T>) -> bool {
-        let other: &dyn std::any::Any = other;
-        other
-            .downcast_ref::<Self>()
-            .is_some_and(|other| other.read_only().same_source(&self.read_only()))
+        is_same_any(self, other)
     }
 }
 
@@ -131,22 +122,37 @@ impl ValueBinding<bool> for Controlled {
 }
 
 /// Local bindings and connected remote bindings with no pending proposal allow edits.
-pub(crate) fn authority_allows_edit<T>(status: Option<&AuthorityStatus<T>>) -> bool {
+fn authority_allows_edit<T>(status: Option<&AuthorityStatus<T>>) -> bool {
     matches!(
         status,
         None | Some(AuthorityStatus::Ready | AuthorityStatus::Resolved { .. })
     )
 }
 
-/// Reads a parameter's snapshot, delivery status and specification
-/// together, with whether edits may begin and whether the parameter is
-/// read-only: reachable, with a specification that refuses edits.
+/// What a parameter lets a control do. A dropped host, a faulted delivery and
+/// a remote authority that is not ready make it unavailable, which is not
+/// read-only.
+fn mode_of<T: ParameterValue>(
+    available: bool,
+    delivery: DeliveryStatus,
+    authority: Option<&AuthorityStatus<T>>,
+    spec: &ParameterSpec<T>,
+) -> Mode {
+    if available && delivery != DeliveryStatus::Faulted && authority_allows_edit(authority) {
+        Mode::Editable.restricted(spec.is_editable())
+    } else {
+        Mode::Unavailable
+    }
+}
+
+/// Reads a parameter's snapshot and specification with what it lets the
+/// control do.
 pub(crate) fn read_parameter<T: ParameterValue>(
     parameter: &Parameter<T>,
     cx: &mut UpdateContext,
 ) -> Result<(ParameterSnapshot<T>, ParameterSpec<T>, Mode), RuntimeError> {
     let snapshot = cx.read_paint(&parameter.snapshot())?;
-    let status = cx.read_paint(&parameter.delivery_status())?;
+    let delivery = cx.read_paint(&parameter.delivery_status())?;
     // Metadata replacement advances the revision, so the snapshot subscription
     // also covers the specification.
     let spec = parameter.spec()?;
@@ -154,16 +160,36 @@ pub(crate) fn read_parameter<T: ParameterValue>(
         .authority_status()
         .map(|status| cx.read_paint(&status))
         .transpose()?;
-    let authority_ready = authority_allows_edit(authority.as_ref());
-    // A dropped host, a faulted delivery and a remote authority that is not
-    // ready make the parameter unavailable, which is not read-only.
-    let reachable = snapshot.available && status != DeliveryStatus::Faulted && authority_ready;
-    let mode = if reachable {
-        Mode::Editable.restricted(spec.is_editable())
-    } else {
-        Mode::Unavailable
-    };
+    let mode = mode_of(snapshot.available, delivery, authority.as_ref(), &spec);
     Ok((snapshot, spec, mode))
+}
+
+/// What [`read_parameter`] reads, without subscribing, for an event that comes
+/// before the update of a change.
+pub(crate) fn parameter_now<T: ParameterValue>(
+    parameter: &Parameter<T>,
+) -> Result<(ParameterSnapshot<T>, ParameterSpec<T>, Mode), RuntimeError> {
+    let snapshot = parameter.snapshot().get()?;
+    let delivery = parameter.delivery_status().get()?;
+    let spec = parameter.spec()?;
+    let authority = parameter
+        .authority_status()
+        .map(|status| status.get())
+        .transpose()?;
+    let mode = mode_of(snapshot.available, delivery, authority.as_ref(), &spec);
+    Ok((snapshot, spec, mode))
+}
+
+/// Ends an edit with `value`, and returns whether it was committed or
+/// submitted.
+pub(crate) fn committed<T: ParameterValue>(
+    session: &EditSession<T>,
+    value: T,
+) -> Result<bool, RuntimeError> {
+    Ok(matches!(
+        refused(session.commit(value))?,
+        Some(EditOutcome::Committed { .. } | EditOutcome::Submitted { .. })
+    ))
 }
 
 /// Maps a binding failure to the control contract: runtime errors propagate,
@@ -189,10 +215,7 @@ pub(crate) fn choose_parameter<T: ParameterValue>(
     let Some(session) = refused(parameter.begin_edit(cx, observed))? else {
         return Ok(false);
     };
-    Ok(matches!(
-        refused(session.commit(value))?,
-        Some(EditOutcome::Committed { .. } | EditOutcome::Submitted { .. })
-    ))
+    committed(&session, value)
 }
 
 fn displayed<T: Clone>(snapshot: &ParameterSnapshot<T>) -> T {
@@ -225,7 +248,7 @@ impl ValueBinding<bool> for Parameter<bool> {
         choose_parameter(self, cx, value, observed)
     }
     fn same_target(&self, other: &dyn ValueBinding<bool>) -> bool {
-        same_parameter(self, other)
+        is_same_any(self, other)
     }
 }
 
@@ -261,7 +284,7 @@ impl ValueBinding<ChoiceId> for Parameter<ChoiceId> {
         choose_parameter(self, cx, value, observed)
     }
     fn same_target(&self, other: &dyn ValueBinding<ChoiceId>) -> bool {
-        same_parameter(self, other)
+        is_same_any(self, other)
     }
     fn supplies_options(&self) -> bool {
         true

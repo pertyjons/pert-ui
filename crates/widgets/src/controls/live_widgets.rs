@@ -282,26 +282,6 @@ impl LevelMeter {
             .filter(|_| self.available)
             .unwrap_or_else(|| self.scale.default_value())
     }
-    /// The rectangle from the scale's start to `position`, `thickness` across.
-    fn bar(&self, size: Size, position: f32, thickness: f32) -> Result<Rect, crate::GeometryError> {
-        match self.axis {
-            Orientation::Horizontal => Rect::new(
-                0.0,
-                (size.height() - thickness) / 2.0,
-                size.width() * position,
-                thickness,
-            ),
-            Orientation::Vertical => {
-                let length = size.height() * position;
-                Rect::new(
-                    (size.width() - thickness) / 2.0,
-                    size.height() - length,
-                    thickness,
-                    length,
-                )
-            }
-        }
-    }
 }
 impl Component for LevelMeter {
     /// Applies every property of the new description. A new source starts the
@@ -438,33 +418,16 @@ impl Component for LevelMeter {
             0.0
         };
         if remainder > gap {
-            let full = self.bar(size, 1.0, thickness)?;
-            let track = match self.axis {
-                Orientation::Horizontal => Rect::new(
-                    full.x() + filled + gap,
-                    full.y(),
-                    remainder - gap,
-                    thickness,
-                )?,
-                Orientation::Vertical => Rect::new(full.x(), full.y(), thickness, remainder - gap)?,
-            };
+            let track = self.part(size, thickness, [filled + gap, length])?;
             painter.fill_rect(track, painter.color(ColorRole::Outline));
         }
         self.paint_zones(painter, level, thickness)?;
         if let Some(held) = held {
             let stroke = painter.metric(MetricRole::BorderWidth);
-            let full = self.bar(size, held, thickness)?;
-            let marker = match self.axis {
-                Orientation::Horizontal => Rect::new(
-                    (full.width() - stroke).max(0.0),
-                    full.y(),
-                    stroke.min(size.width()),
-                    thickness,
-                )?,
-                Orientation::Vertical => {
-                    Rect::new(full.x(), full.y(), thickness, stroke.min(size.height()))?
-                }
-            };
+            // The marker ends at the peak, and stays inside at the scale's start.
+            let from = (length * held - stroke).max(0.0);
+            let to = from + stroke.min(length);
+            let marker = self.part(size, thickness, [from, to])?;
             painter.fill_rect(marker, painter.color(ColorRole::OnSurface));
         }
         Ok(())

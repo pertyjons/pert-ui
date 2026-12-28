@@ -16,6 +16,7 @@ use crate::shared::{
     chrome::focus_ring,
     support::{centered, rect},
 };
+use crate::text::text_fields::text_key_outcome;
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
@@ -1041,13 +1042,8 @@ impl Component for InlineText {
         }
         // The keys the editor leaves to the label, answered in the text phase
         // so capture bindings never take them.
-        let handled = self.keyboard_event(cx, input.editing_event(transition), keys)?
-            == InputOutcome::Handled;
-        Ok(if handled {
-            TextKeyOutcome::Handled
-        } else {
-            TextKeyOutcome::Ignored
-        })
+        let outcome = self.keyboard_event(cx, input.editing_event(transition), keys)?;
+        Ok(text_key_outcome(outcome))
     }
     fn text_command(
         &mut self,

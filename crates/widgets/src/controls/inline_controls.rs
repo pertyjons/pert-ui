@@ -2,6 +2,7 @@
 //! accessible name and delayed help.
 
 use crate::shared::caption::offered_width;
+use crate::shared::keys::opens_text;
 use crate::*;
 use crate::{
     controls::boolean_value::BooleanValue,
@@ -12,7 +13,7 @@ use crate::{
         support::{centered, invalidation},
         surface::{HelpTimer, arrange_help, shared_help_child},
     },
-    text::text_fields::{InlineField, unhandled_text_key},
+    text::text_fields::{InlineField, text_key_outcome, text_pointer},
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -645,7 +646,6 @@ pub struct InlineReadout {
     hint: Option<String>,
     /// The value typography chosen with [`Self::style`], if any.
     style: Option<TextStyle>,
-    focused: bool,
 }
 description_debug!(InlineReadout);
 impl InlineReadout {
@@ -661,7 +661,6 @@ impl InlineReadout {
             end_text: false,
             hint: None,
             style: None,
-            focused: false,
         };
         readout.adopt(source);
         readout
@@ -757,7 +756,7 @@ impl InlineReadout {
         if text == self.text {
             return false;
         }
-        self.end_text |= self.field.editing;
+        self.end_text |= self.field.editing();
         self.text = text;
         true
     }
@@ -846,7 +845,7 @@ impl InlineReadout {
         self.hint.clone().unwrap_or_else(|| self.text.clone())
     }
     fn begin(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if !self.field.editing {
+        if !self.field.editing() {
             let text = self.text.clone();
             self.field.begin_text(cx, (), text)?;
         }
@@ -864,7 +863,6 @@ impl Component for InlineReadout {
             text: _,
             refused: _,
             end_text: _,
-            focused: _,
         } = next;
         let unit_changed = adopt(&mut self.literal_unit, literal_unit);
         let restyled = adopt(&mut self.style, style);
@@ -896,13 +894,13 @@ impl Component for InlineReadout {
     }
     fn focusable(&self) -> bool {
         // In text mode focus belongs to the row's child editor.
-        !self.field.drafting()
+        !self.field.editing()
     }
     fn child_visible(&self, key: &str) -> bool {
         self.field.child_visible(key)
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
-        (!self.field.drafting() && self.field.local_value(point)).then_some(CursorIcon::Text)
+        (!self.field.editing() && self.field.local_value(point)).then_some(CursorIcon::Text)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if let Some(error) = self.refused {
@@ -923,7 +921,7 @@ impl Component for InlineReadout {
             cx.request_layout();
         }
         if text != self.text || self.end_text {
-            if self.field.editing {
+            if self.field.editing() {
                 self.field.stop_text();
             }
             if text != self.text && self.hint.is_none() {
@@ -933,7 +931,6 @@ impl Component for InlineReadout {
             self.text = text;
         }
         self.field.display_value((), self.text.clone())?;
-        self.focused = cx.focused();
         self.field.update(cx)
     }
     fn measure(
@@ -954,8 +951,8 @@ impl Component for InlineReadout {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if self.field.editing {
-            return self.field.text_pointer(cx, e);
+        if self.field.editing() {
+            return Ok(text_pointer(e));
         }
         if e.kind() == PointerKind::Press(PointerButton::Primary)
             && self.field.hit_value(cx, e.position())
@@ -978,7 +975,7 @@ impl Component for InlineReadout {
         if control == KeyCode::Escape && e.transition == KeyTransition::Pressed {
             // Only text mode has something to cancel; an idle readout leaves
             // Escape to View, Window and Application commands.
-            if !self.field.editing {
+            if !self.field.editing() {
                 return Ok(InputOutcome::Ignored);
             }
             self.field.stop_text();
@@ -987,7 +984,7 @@ impl Component for InlineReadout {
             cx.invalidate(Invalidation::Paint);
             return Ok(InputOutcome::Handled);
         }
-        if self.field.editing {
+        if self.field.editing() {
             // The read-only editor leaves Enter and the vertical keys here;
             // there is nothing to confirm or step, so the unmodified keys stop
             // at the row and modified chords go on to command bindings.
@@ -1008,10 +1005,7 @@ impl Component for InlineReadout {
                 },
             );
         }
-        if e.transition == KeyTransition::Pressed
-            && keys.chord_modifiers(e) == Modifiers::default()
-            && matches!(control, KeyCode::Enter | KeyCode::F2)
-        {
+        if opens_text(keys, e) {
             self.begin(cx)?;
             return Ok(InputOutcome::Handled);
         }
@@ -1024,27 +1018,13 @@ impl Component for InlineReadout {
         transition: KeyTransition,
         keys: &KeyboardState,
     ) -> Result<TextKeyOutcome, RuntimeError> {
-        if self.field.drafting() {
+        if self.field.editing() {
             // The keys the row's editor leaves to it, answered in the text
             // phase so capture bindings never take them.
-            let handled = self.keyboard_event(cx, input.editing_event(transition), keys)?
-                == InputOutcome::Handled;
-            return Ok(if handled {
-                TextKeyOutcome::Handled
-            } else {
-                TextKeyOutcome::Ignored
-            });
+            let outcome = self.keyboard_event(cx, input.editing_event(transition), keys)?;
+            return Ok(text_key_outcome(outcome));
         }
-        if !self.field.editing {
-            return Ok(TextKeyOutcome::NotAnEditor);
-        }
-        if self.keyboard_event(cx, input.editing_event(transition), keys)? == InputOutcome::Handled
-        {
-            Ok(TextKeyOutcome::Handled)
-        } else {
-            // Read-only text mode claims typed keys as a read-only TextField does.
-            Ok(unhandled_text_key(cx, input, transition))
-        }
+        Ok(TextKeyOutcome::NotAnEditor)
     }
     fn text_command(
         &mut self,
@@ -1053,19 +1033,18 @@ impl Component for InlineReadout {
     ) -> Result<TextCommandOutcome, RuntimeError> {
         if command == TextCommand::BeginEdit {
             // As Enter and F2: a resting readout enters read-only text mode.
-            if self.field.editing {
+            if self.field.editing() {
                 return Ok(TextCommandOutcome::Unavailable);
             }
             self.begin(cx)?;
             return Ok(TextCommandOutcome::Handled);
         }
-        self.field.command(cx, command)
+        // The row's editor answers the others in text mode.
+        Ok(TextCommandOutcome::NotAnEditor)
     }
-    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if !self.field.drafting() {
-            self.field.stop_text();
-            cx.invalidate(Invalidation::Paint);
-        }
+    fn focus_lost(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        // Text mode has its own editor, which focus moves into; it ends when
+        // focus leaves the row.
         Ok(())
     }
     fn focus_within_changed(
@@ -1073,7 +1052,7 @@ impl Component for InlineReadout {
         cx: &mut EventContext,
         within: bool,
     ) -> Result<(), RuntimeError> {
-        if !within && self.field.drafting() {
+        if !within && self.field.editing() {
             self.field.stop_text();
             cx.invalidate(Invalidation::Paint);
         }

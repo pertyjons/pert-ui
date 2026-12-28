@@ -71,7 +71,7 @@ impl LevelMeter {
     }
 
     /// The part of the meter between two places along it.
-    fn part(
+    pub(super) fn part(
         &self,
         size: Size,
         thickness: f32,

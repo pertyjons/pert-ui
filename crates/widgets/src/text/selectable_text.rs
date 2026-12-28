@@ -1,5 +1,6 @@
 //! Display text a reader can select and copy, without editing it.
 
+use crate::text::text_fields::text_key_outcome;
 use crate::*;
 use crate::{
     shared::caption::{Caption, refused},
@@ -653,10 +654,8 @@ impl Component for SelectableText {
         // Keys are read by their layout identity here, before capture
         // bindings; what is not handled bubbles from the parent, so the
         // ordinary phase never reads the same key again by its physical code.
-        Ok(match self.key(cx, input.editing_event(transition))? {
-            InputOutcome::Handled => TextKeyOutcome::Handled,
-            _ => TextKeyOutcome::Ignored,
-        })
+        let outcome = self.key(cx, input.editing_event(transition))?;
+        Ok(text_key_outcome(outcome))
     }
     fn keyboard_event(
         &mut self,

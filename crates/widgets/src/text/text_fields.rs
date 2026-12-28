@@ -11,12 +11,12 @@ mod view;
 use crate::*;
 use editor::Editor;
 use editor::check_text;
-pub(crate) use keys::{command_modifier, key_movement, unhandled_text_key};
+pub(crate) use keys::{command_modifier, key_movement, text_key_outcome, unhandled_text_key};
 pub(crate) use menu::{FieldMenu, place_menu};
 use std::{rc::Rc, time::Duration};
 
 mod inline;
-pub(crate) use inline::InlineField;
+pub(crate) use inline::{InlineField, text_pointer};
 mod draft;
 pub use draft::{DraftAlign, DraftEditor, DraftEditorController, DraftSelection};
 mod inline_text;

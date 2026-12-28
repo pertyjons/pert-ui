@@ -12,6 +12,13 @@ on crates.io.
   of the pointer.
 - A `Chip::remove_name` binding that reads empty gives the default name of the
   string table instead of no name, as an empty fixed name does.
+- A vertical `LevelMeter` draws the held peak at the start of its scale, which
+  fell below the meter.
+- A slider, `RangeSlider` or number input that is bound to another source, or
+  loses its step buttons, while the pointer is pressed on it lets go of the
+  pointer and its timer. A step button that went away kept stepping.
+- A slider whose parameter's delivery failed since the last update takes no edit
+  instead of beginning one that is refused.
 
 ## 0.3.221 (2026-12-28): Shortened captions, hidden content and dialog fixes
 

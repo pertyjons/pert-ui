@@ -271,6 +271,15 @@ impl Gauge {
         let place = self.scale.normalize(&value).ok()?;
         Some((place.get(), quiet))
     }
+    /// The scale from start to end as `(from, to, role)`: quiet up to the first
+    /// band, and each band up to the next.
+    fn zones(&self) -> impl Iterator<Item = (f32, f32, ColorRole)> + '_ {
+        let ends = self.bands.iter().map(|(start, _)| start.get()).chain([1.]);
+        std::iter::once((0., ColorRole::Outline))
+            .chain(self.bands.iter().map(|&(start, role)| (start.get(), role)))
+            .zip(ends)
+            .map(|((from, role), to)| (from, to, role))
+    }
     /// Where the main (0) or second (1) pointer is and whether it is quiet.
     fn pointer(&self, index: usize) -> Option<(f32, bool)> {
         let reading = if index == 0 { self.main } else { self.other };
@@ -295,19 +304,18 @@ impl Gauge {
         Ok(())
     }
 }
+/// Whether two optional sources are the same one or both missing.
+fn same<S>(a: &Option<S>, b: &Option<S>, same_source: fn(&S, &S) -> bool) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => same_source(a, b),
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
 impl Component for Gauge {
     fn reconcile(&mut self, mut next: Self) -> Option<Invalidation> {
         let primary = self.source.same_source(&next.source);
-        let secondary = match (&self.secondary, &next.secondary) {
-            (Some(a), Some(b)) => a.same_source(b),
-            (None, None) => true,
-            _ => false,
-        };
-        let running = match (&self.running, &next.running) {
-            (Some(a), Some(b)) => a.same_source(b),
-            (None, None) => true,
-            _ => false,
-        };
+        let secondary = same(&self.secondary, &next.secondary, SeriesSource::same_source);
+        let running = same(&self.running, &next.running, ReadSignal::same_source);
         if primary
             && secondary
             && running
@@ -414,23 +422,14 @@ impl Component for Gauge {
                 p.fill_rect(track, Gradient::linear(ends[0], ends[1], stops)?);
             }
         } else {
-            let mut left = x(0.);
-            let mut role = ColorRole::Outline;
-            for (start, color) in self
-                .bands
-                .iter()
-                .copied()
-                .chain([(NormalizedValue::MAX, ColorRole::Outline)])
-            {
-                let right = x(start.get());
+            for (from, to, role) in self.zones() {
+                let (left, right) = (x(from), x(to));
                 if right > left {
                     p.fill_rect(
                         Rect::new(left, y - d / 4., right - left, d / 2.)?,
                         p.color(role),
                     );
                 }
-                left = right;
-                role = color;
             }
         }
         if !self.marks.is_empty() {

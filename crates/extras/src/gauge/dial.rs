@@ -42,10 +42,7 @@ impl Gauge {
         } else {
             // A narrow opening separates neighboring bands.
             let opening = 1.5 / (std::f32::consts::PI * radius);
-            let mut from = 0.;
-            let mut role = ColorRole::Outline;
-            let bands = self.bands.iter().map(|&(start, role)| (start.get(), role));
-            for (to, next) in bands.chain([(1., ColorRole::Outline)]) {
+            for (from, to, role) in self.zones() {
                 let end = if to < 1. { to - opening } else { to };
                 if end > from {
                     let arc = PathBuilder::new()
@@ -58,8 +55,6 @@ impl Gauge {
                         .build()?;
                     p.stroke_path(&arc, ring, p.color(role))?;
                 }
-                from = to;
-                role = next;
             }
         }
         let ink = p.color(ColorRole::OnSurface);

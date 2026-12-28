@@ -22,7 +22,7 @@ Rules for each step:
 |---|---|---|
 | 1. Shared layer and plain controls | Button, Link, Chip, ColorSwatch, Checkbox, Toggle, Badged, Label, Image, ProgressBar, Spinner, LevelMeter, Trace, SharedText | done |
 | 2. Choices | RadioGroup, SegmentedControl, InlineChoice, InlineToggle, InlineReadout, Select, InlineSelect, SelectAnchor, OptionList, MultiSelect (Trigger, Panel, ChoiceRow), ColorPicker (ColorPart, ChannelFields) | done |
-| 3. Numbers | NumericControl (Slider and its inline form), RangeSlider, Knob, Fader, Gauge, number inputs and their inline forms | open |
+| 3. Numbers | NumericControl (Slider and its inline form), RangeSlider, Knob, Fader, Gauge, number inputs and their inline forms | done |
 | 4. Text | TextInput, TextArea, SearchField, InlineText, DraftEditor, SelectableText, Field, Form | open |
 | 5. Layout | Container, Row, Column, Wrap, Grid, SplitPane, RegionLayout, LoneRegion, Tabs, Toolbar, OverflowColumn, Collapsible, Accordion, ScrollArea, Group, Divider, View, ZoomView, Each, Dynamic, Show | open |
 | 6. Collections | VirtualList, Tree, TreeRow, Table (TableRow, TableCell, CellContent, EditHost, EditEndReporter), PropertyGrid, CollectionFilter, FilterField | open |
@@ -47,3 +47,15 @@ controls that take a fixed list, a signal's list or a parameter's share
 `Options`, which also keeps the last valid list and access when a new list is
 refused. Review by Codex and agy found one capture leak that was there before
 (a multi-select row disabled under a press) and led to `Options`.
+
+**3.** An inline row always edits in its own child editor, so every branch for a
+row that edits in place was dead; whether a field is a row now follows from
+having that editor. The sliders use `Access`, and what a parameter allows is
+decided in one function for updates and one for events. The number inputs had a
+parameter source per number type and share one. The slider's geometry was
+written out per face and orientation, and the meter's bar, track and marker per
+orientation; the meter's marker had drifted between them.
+The reviews found that a control bound to something it could not read kept the
+pointer of the edit it had ended: what an edit leaves behind is now released
+before anything is read. Text mode and a held step button each had two fields
+for one state, and arrows, pages, Home and End are read in one place.

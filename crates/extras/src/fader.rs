@@ -124,8 +124,7 @@ impl DragFace for TrackFace {
         } else {
             width.min(22.)
         };
-        if self.show_effective
-            && let Some(n) = state.effective_position
+        if let Some((n, role)) = crate::effective_mark(self.show_effective, &state)
             && width > handle_w
             && span > 0.0
         {
@@ -133,11 +132,7 @@ impl DragFace for TrackFace {
             let h = handle_h.min(3.);
             p.fill_rect(
                 Rect::new(center + handle_w * 0.5, at(n.get()) - h * 0.5, mark, h)?,
-                p.color(if state.editable {
-                    ColorRole::Secondary
-                } else {
-                    ColorRole::Muted
-                }),
+                p.color(role),
             );
         }
         let handle = if state.editable && !state.hovered && !state.dragging {

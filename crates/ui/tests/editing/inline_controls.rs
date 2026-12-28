@@ -20,6 +20,17 @@ fn mount(ui: &mut Runtime, control: impl Component + 'static) -> WidgetId {
     frame(ui);
     ui.children(&root).unwrap()[0].clone()
 }
+#[derive(Clone, Default)]
+struct Memory(std::rc::Rc<std::cell::RefCell<String>>);
+impl Clipboard for Memory {
+    fn read_text(&mut self) -> Result<String, ClipboardError> {
+        Ok(self.0.borrow().clone())
+    }
+    fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
+        *self.0.borrow_mut() = text.to_owned();
+        Ok(())
+    }
+}
 fn click(ui: &mut Runtime, point: Point) {
     support::click_at(ui, point);
     frame(ui);
@@ -671,17 +682,6 @@ fn inline_readout_reserves_width_and_allows_read_only_text_mode() {
     assert_eq!(position.get().unwrap(), "128:04:240");
     // Text commands act on the selected value as the chords do: copy works,
     // and nothing can be written.
-    #[derive(Clone, Default)]
-    struct Memory(std::rc::Rc<std::cell::RefCell<String>>);
-    impl Clipboard for Memory {
-        fn read_text(&mut self) -> Result<String, ClipboardError> {
-            Ok(self.0.borrow().clone())
-        }
-        fn write_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-            *self.0.borrow_mut() = text.to_owned();
-            Ok(())
-        }
-    }
     let clipboard = Memory::default();
     ui.set_clipboard(clipboard.clone()).unwrap();
     assert_eq!(
@@ -916,4 +916,32 @@ fn a_clicked_toggle_shows_help_again_after_focus_left_and_returned() {
     wait(&mut ui, 0);
     wait(&mut ui, 600);
     assert_eq!(visible(&ui, "help"), vec![true]);
+}
+
+/// A clipboard command that reaches an open row before the update of a write
+/// to its source finds the write: the draft it ended is not copied.
+#[test]
+fn a_command_after_a_write_does_not_reach_the_ended_draft() {
+    let mut ui = crate::support::noto_runtime();
+    let count = ui.signal(10_i64);
+    let id = mount(&mut ui, InlineInteger::new(count.clone()).label("Voices"));
+    let clipboard = Memory::default();
+    ui.set_clipboard(clipboard.clone()).unwrap();
+    for command in [TextCommand::Copy, TextCommand::Cut] {
+        ui.focus(&id).unwrap();
+        frame(&mut ui);
+        key(&mut ui, KeyCode::Enter);
+        frame(&mut ui);
+        assert_eq!(
+            property(&ui, "field", "text_editing"),
+            InspectValue::Bool(true)
+        );
+        count.set(count.get().unwrap() + 1).unwrap();
+        assert_eq!(
+            ui.text_command(&id, command).unwrap(),
+            TextCommandOutcome::NotAnEditor
+        );
+        assert_eq!(&*clipboard.0.borrow(), "");
+        frame(&mut ui);
+    }
 }

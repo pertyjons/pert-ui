@@ -530,6 +530,13 @@ impl RangeSlider {
             && self.source.revision() == self.revision
             && !self.rebound)
     }
+    fn cancel_drag(&mut self, cx: &mut UpdateContext) {
+        if self.drag.is_some() {
+            self.input_reset();
+            cx.cancel_input();
+            cx.request_layout();
+        }
+    }
 }
 impl Component for RangeSlider {
     fn retain_initial_children(&self) -> bool {
@@ -594,18 +601,18 @@ impl Component for RangeSlider {
         Some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        // Ended before anything is read, so a binding that cannot be read does
+        // not keep the capture of the drag it replaced.
+        if std::mem::take(&mut self.rebound) {
+            self.cancel_drag(cx);
+        }
         let enabled = self.permission.read_paint(cx)?;
         let editable = self.editability.read_paint(cx)?;
         let value = cx.read_paint(&self.source.read_only())?;
         let revision = self.source.revision();
-        if self.drag.is_some()
-            && (!enabled || !editable || self.rebound || revision != self.revision)
-        {
-            self.input_reset();
-            cx.cancel_input();
-            cx.request_layout();
+        if !enabled || !editable || revision != self.revision {
+            self.cancel_drag(cx);
         }
-        self.rebound = false;
         // After the cancellation, which a refused name must not postpone.
         if self.name.is_bound() {
             let name = self.name.read_paint(cx)?.plain_text();

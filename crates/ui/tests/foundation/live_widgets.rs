@@ -255,6 +255,24 @@ fn the_peak_marker_is_released_by_one_deadline_and_nothing_else_is_scheduled() {
 }
 
 #[test]
+fn a_peak_at_the_scale_start_keeps_its_whole_marker_in_both_axes() {
+    for axis in [Orientation::Horizontal, Orientation::Vertical] {
+        let mut rig = Rig::new(8, |_, source| {
+            let meter = LevelMeter::new(source, unit("Level")).peak_hold(Duration::from_secs(1));
+            Element::new("meter", meter.orientation(axis))
+        });
+        rig.publish(&[0.0]);
+        rig.frame();
+        let meter = rig.ui.children(&rig.root).unwrap()[0].clone();
+        let bounds = rig.ui.bounds(&meter).unwrap().unwrap();
+        let [x, y, width, height] = rig.rects(ColorRole::OnSurface)[0];
+        assert!(width > 0.0 && height > 0.0, "{axis:?}");
+        assert!(x >= bounds.x() && x + width <= bounds.x() + bounds.width());
+        assert!(y >= bounds.y() && y + height <= bounds.y() + bounds.height());
+    }
+}
+
+#[test]
 fn a_dropped_endpoint_mutes_the_meter_and_ends_scheduling() {
     let mut rig = Rig::new(8, |_, source| {
         Element::new("meter", LevelMeter::new(source, unit("Level")))
