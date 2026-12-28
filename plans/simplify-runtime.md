@@ -247,8 +247,9 @@ Rules for each step:
   on a copy of every component when a window was not measured. A `Subject` holds what a
   check may see of a component, and each rule is a function.
 - Rows and components normalized names and actions in copies.
-- Split: `service` into queries and replies, `inspect` into selectors and wrappers, and
-  `validation/development` into nodes, subjects, checks, overlap and log.
+- Split: `service` into queries and replies, `inspect` into selectors and wrappers,
+  `validation/development` into nodes, subjects, checks, overlap and log,
+  `compose/placement` into the placer and bounds, and four long test files by subject.
 - Accepted differences: a query asks fewer parents for their reports; the application
   provider may install its successor while it runs; a component whose geometry was
   already withheld starts no new validation pass.
