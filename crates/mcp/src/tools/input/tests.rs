@@ -44,6 +44,46 @@ fn steps_are_read_with_their_defaults() -> Result<(), ToolError> {
     Ok(())
 }
 
+#[test]
+fn held_steps_are_read() -> Result<(), ToolError> {
+    use pert_ui::{CommandKey, KeyCode};
+    let named = |code| (code, CommandKey::Named(code));
+    let aim = |place| Aim { id: 7, place };
+    let steps = read(json!([
+        { "do": "press", "id": 7, "button": "secondary" },
+        { "do": "move", "by": [1, -2] },
+        { "do": "move", "id": 7, "at": [1, 0] },
+        { "do": "release" },
+        { "do": "key_down", "key": "Ctrl+Shift", "window": 1 },
+        { "do": "key_down", "key": "s", "id": 7 },
+        { "do": "key_up", "key": "Space" },
+        { "do": "cancel" },
+    ]))?;
+    let expected = [
+        Action::Press {
+            aim: aim(Place::Middle),
+            button: PointerButton::Secondary,
+        },
+        Action::Move(Destination::By([1.0, -2.0])),
+        Action::Move(Destination::Place(aim(Place::At([1.0, 0.0])))),
+        Action::Release,
+        Action::KeyDown {
+            keys: vec![named(KeyCode::ControlLeft), named(KeyCode::ShiftLeft)],
+            focus: None,
+            window: Some(1),
+        },
+        Action::KeyDown {
+            keys: vec![(KeyCode::KeyS, CommandKey::Character('s'))],
+            focus: Some(7),
+            window: None,
+        },
+        Action::KeyUp(vec![named(KeyCode::Space)]),
+        Action::Cancel,
+    ];
+    assert_eq!(steps, expected);
+    Ok(())
+}
+
 /// One wrong step refuses the whole call, and its value is not repeated.
 #[test]
 fn wrong_steps_are_refused_by_number() {
@@ -58,6 +98,11 @@ fn wrong_steps_are_refused_by_number() {
         json!({ "do": "click", "id": 1, "at": [1e300, 0] }),
         json!({ "do": "click", "id": 1, "modifiers": "S" }),
         json!({ "do": "drag", "id": 1 }),
+        json!({ "do": "move" }),
+        json!({ "do": "move", "id": 1, "by": [1, 1] }),
+        json!({ "do": "release", "id": 1 }),
+        json!({ "do": "key_down", "key": "Ctrl+S" }),
+        json!({ "do": "key_up" }),
         json!({ "do": "drag", "id": 1, "by": [1, 1], "to_id": 2 }),
         json!({ "do": "scroll", "id": 1 }),
         json!({ "do": "key", "key": secret }),

@@ -232,7 +232,10 @@ On 2026-12-28, a scripted MCP client started the release build of
 the gallery closed when the client left. The client also dragged a slider and
 hovered over a button with `ui_input`, and with GPU presentation filled in and
 cleared a search field. That input goes through the runtime and not through the
-window system.
+window system. With both, the client later held a slider over several calls and
+captured it meanwhile; cancelling restored the value and releasing kept it.
+Another window that opened and took the focus ended the gesture and restored the
+value. No native window was detached or hidden.
 
 On 2026-12-21, the injected native drag check passed on Fedora 45 Workstation,
 GNOME/Wayland, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770,

@@ -11,7 +11,14 @@ use rmcp::{
     transport::io::stdio_pipes,
 };
 use serde_json::Value;
-use std::{fmt, thread::JoinHandle};
+use std::{
+    fmt,
+    pin::Pin,
+    task::{Context, Poll},
+    thread::JoinHandle,
+    time::Duration,
+};
+use tokio::io::{AsyncRead, ReadBuf};
 
 const INSTRUCTIONS: &str = "\
 These tools look at the running application's user interface, and operate it if \
@@ -152,10 +159,26 @@ async fn serve_on<R, W>(
     transport: (R, W),
 ) -> Result<(), StdioError>
 where
-    R: tokio::io::AsyncRead + Send + Unpin + 'static,
+    R: AsyncRead + Send + Unpin + 'static,
     W: tokio::io::AsyncWrite + Send + Unpin + 'static,
 {
     let closed = session.closed();
+    let (reader, writer) = transport;
+    let (left, ended) = tokio::sync::oneshot::channel();
+    let transport = (
+        Watched {
+            reader,
+            left: Some(left),
+        },
+        writer,
+    );
+    // The SDK waits longer for answers on their way, such as that of a
+    // `ui_wait`, and meanwhile the session would keep what it holds.
+    let gone = async {
+        // An error means that the reader is gone, which is the same.
+        let _ = ended.await;
+        tokio::time::sleep(LAST_ANSWERS).await;
+    };
     let server = Server {
         application: application.to_owned(),
         session,
@@ -175,6 +198,38 @@ where
     tokio::select! {
         ended = serve => ended,
         () = closed => Ok(()),
+        () = gone => Ok(()),
+    }
+}
+
+/// How long calls may still be answered after the client has closed its end,
+/// as a script does that pipes its requests in.
+const LAST_ANSWERS: Duration = Duration::from_secs(1);
+
+/// Tells when the client has closed its end.
+struct Watched<R> {
+    reader: R,
+    left: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for Watched<R> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let before = (buffer.filled().len(), buffer.remaining());
+        let read = Pin::new(&mut self.reader).poll_read(cx, buffer);
+        // Nothing read into a buffer with room is the end.
+        if matches!(read, Poll::Ready(Ok(())))
+            && before.1 > 0
+            && buffer.filled().len() == before.0
+            && let Some(left) = self.left.take()
+        {
+            // Nobody listens once the server has ended.
+            let _ = left.send(());
+        }
+        read
     }
 }
 

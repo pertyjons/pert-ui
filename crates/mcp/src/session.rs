@@ -65,9 +65,15 @@ impl SessionShared {
         for call in ended.calls.iter().filter_map(Weak::upgrade) {
             call.settle(Err(ToolError::Closed));
         }
+        // After `closed` is set, which is what the UI thread looks at.
+        self.host.watch.hasten();
         for waker in ended.closed_wakers {
             waker.wake();
         }
+    }
+
+    pub(crate) fn is_closed(&self) -> bool {
+        self.state().closed
     }
 
     /// The number of a new observation.

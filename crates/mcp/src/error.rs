@@ -74,9 +74,18 @@ pub enum InputRefusal {
         /// The component.
         id: u64,
     },
-    /// Somebody holds a key or a button, or drags something.
-    #[error("a key or button is held by somebody else")]
+    /// A key or a button is held, by a person, another session or, for a step
+    /// that needs it free, by this one.
+    #[error("a key or button is already held")]
     InputHeld,
+    /// The step continues what the session holds, and it does not hold that.
+    #[error("nothing is held that this step could continue; press first")]
+    NothingHeld,
+    /// Something else ended what the session held, or joined in: the window
+    /// lost the focus or was hidden, or a person used the keyboard or the
+    /// mouse. The rest was let go of too, without completing anything.
+    #[error("what was held was interrupted and let go of; inspect and start again")]
+    Interrupted,
     /// The drag would end outside the window it starts in.
     #[error("the drag would end outside its window")]
     OutsideWindow,
@@ -115,6 +124,8 @@ impl InputRefusal {
             Self::NotFocused { .. } => "not_focused",
             Self::NotAnEditor { .. } => "not_an_editor",
             Self::InputHeld => "input_held",
+            Self::NothingHeld => "nothing_held",
+            Self::Interrupted => "interrupted",
             Self::OutsideWindow => "outside_window",
             Self::OutsideRoot { .. } => "outside_root",
             Self::NotRevealed { .. } => "not_revealed",

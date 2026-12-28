@@ -5,7 +5,10 @@ use crate::{
     InputRefusal, ToolError, ToolOutput,
     call::Slot,
     host::HostShared,
-    input::{Action, Aim, Command, Destination, Done, Key, Place, Progress, Stop, modifiers},
+    input::{
+        Action, Aim, Command, Destination, Done, Holding, Key, Message, Place, Progress, Stop,
+        held_keys, modifiers,
+    },
     session::SessionShared,
 };
 use pert_ui::{Modifiers, PointerButton, SendError, inspection::ComponentInspection};
@@ -22,7 +25,11 @@ drag, scroll, key, text or reveal. Every step checks its target first and is \
 refused, with nothing sent, when the target is gone, disabled, out of view or \
 covered. The steps before it stay done; `completed_steps` tells how many. \
 To fill in a text field: click it, press `Primary+A`, then send `text` and \
-`Enter`. Use `reveal` for a component that is out of view. The answer describes \
+`Enter`. Use `reveal` for a component that is out of view. To look at the \
+interface in the middle of a gesture, `press`, `move` and `release`, or \
+`key_down` and `key_up`, in as many calls as you need. What you hold is let go \
+of without completing it by `cancel`, by an error, after `lets_go_after_ms` \
+without a step, or when a person takes over. The answer describes \
 the last step's target afterwards. `handled` is false when nothing reacted. When \
 `pending` is true the interface has more to do; inspect again. After the error \
 `outcome_unknown` or `input_failed`, inspect before you try again.";
@@ -37,6 +44,7 @@ const TEXT: usize = 20_000;
 const KEY: &str = "a key such as Enter, Tab, Escape, Backspace, ArrowDown, PageUp, F2 or S, with \
      modifiers as in Ctrl+Shift+S; Primary is Ctrl, or Cmd on macOS";
 const MODIFIERS: &str = "modifiers such as Ctrl or Ctrl+Shift";
+const HELD: &str = "one key, or modifiers such as Shift or Ctrl+Shift";
 const PAIR: &str = "[x, y]";
 
 pub(super) fn schema() -> Value {
@@ -57,20 +65,25 @@ pub(super) fn schema() -> Value {
         "properties": {
             "do": {
                 "type": "string",
-                "enum": ["click", "hover", "drag", "scroll", "key", "text", "reveal"]
+                "enum": [
+                    "click", "hover", "drag", "scroll", "key", "text", "reveal",
+                    "press", "move", "release", "cancel", "key_down", "key_up"
+                ]
             },
             "id": id("The component, by its id from `ui_inspect`. For a key: the component that \
-                      must have the focus, or nothing for a shortcut. Otherwise required."),
+                      must have the focus, or nothing for a shortcut. For move: where to go, \
+                      instead of `by`. Otherwise required, except for release, cancel and \
+                      key_up."),
             "at": pair("Where in the component, as fractions of its width and height: [0, 0] is \
                         the top left. The middle of what is in view when missing. For click, \
-                        hover, scroll and the start of a drag."),
-            "item": id("For click, hover, scroll and drag: a row that the component draws itself, \
+                        hover, scroll, press, move and the start of a drag."),
+            "item": id("For click, hover, scroll, drag, press and move: a row that the component draws itself, \
                         by its index in `items`."),
             "item_name": text("The row, by its name. Together with `item` both must fit.".into()),
             "button": {
                 "type": "string",
                 "enum": ["primary", "secondary", "middle"],
-                "description": "For click; primary when missing."
+                "description": "For click and press; primary when missing."
             },
             "count": {
                 "type": "integer",
@@ -80,12 +93,12 @@ pub(super) fn schema() -> Value {
                                 a key, how often to press it."
             },
             "modifiers": text(format!("For click, drag and scroll: {MODIFIERS}.")),
-            "by": pair("For drag and scroll: how far, in logical pixels. A positive scroll shows \
+            "by": pair("For drag, move and scroll: how far, in logical pixels. A positive scroll shows \
                         later content."),
             "to": pair("For drag: where to end, as fractions of the component, or of `to_id`."),
             "to_id": id("For drag: another component to end on, in its middle without `to`."),
-            "key": text(format!("For key: {KEY}.")),
-            "window": id("For key without `id`: the window. The main window when missing."),
+            "key": text(format!("For key: {KEY}. For key_down and key_up: {HELD}.")),
+            "window": id("For key and key_down without `id`: the window. The main window when missing."),
             "text": text("For text: what to type where the caret is.".into())
         },
         "required": ["do"],
@@ -128,6 +141,20 @@ pub(super) fn read_aim(step: &mut Arguments) -> Result<Aim, ToolError> {
     Ok(Aim { id, place })
 }
 
+fn read_button(step: &mut Arguments) -> Result<PointerButton, ToolError> {
+    let button = step.parsed(
+        "button",
+        "primary, secondary or middle",
+        |name| match name {
+            "primary" => Some(PointerButton::Primary),
+            "secondary" => Some(PointerButton::Secondary),
+            "middle" => Some(PointerButton::Middle),
+            _ => None,
+        },
+    )?;
+    Ok(button.unwrap_or(PointerButton::Primary))
+}
+
 fn read_modifiers(step: &mut Arguments) -> Result<Modifiers, ToolError> {
     let held = step.parsed("modifiers", MODIFIERS, modifiers)?;
     Ok(held.unwrap_or_default())
@@ -147,18 +174,7 @@ fn read_step(step: Value) -> Result<Action, ToolError> {
     let action = match kind.as_str() {
         "click" => Action::Click {
             aim: read_aim(&mut step)?,
-            button: step
-                .parsed(
-                    "button",
-                    "primary, secondary or middle",
-                    |name| match name {
-                        "primary" => Some(PointerButton::Primary),
-                        "secondary" => Some(PointerButton::Secondary),
-                        "middle" => Some(PointerButton::Middle),
-                        _ => None,
-                    },
-                )?
-                .unwrap_or(PointerButton::Primary),
+            button: read_button(&mut step)?,
             count: read_count(&mut step, 3)?,
             modifiers: read_modifiers(&mut step)?,
         },
@@ -210,9 +226,31 @@ fn read_step(step: Value) -> Result<Action, ToolError> {
             }
         }
         "reveal" => Action::Reveal(required(step.number("id")?, "id")?),
+        "press" => Action::Press {
+            aim: read_aim(&mut step)?,
+            button: read_button(&mut step)?,
+        },
+        "move" => match step.numbers("by", PAIR)? {
+            Some(by) => Action::Move(Destination::By(by)),
+            None => Action::Move(Destination::Place(read_aim(&mut step)?)),
+        },
+        "release" => Action::Release,
+        "cancel" => Action::Cancel,
+        "key_down" => {
+            let focus = step.number("id")?;
+            let window = step.number("window")?;
+            exclusive(&[("id", focus.is_some()), ("window", window.is_some())])?;
+            Action::KeyDown {
+                keys: required(step.parsed("key", HELD, held_keys)?, "key")?,
+                focus,
+                window,
+            }
+        }
+        "key_up" => Action::KeyUp(required(step.parsed("key", HELD, held_keys)?, "key")?),
         _ => {
             return Err(invalid(
-                "`do` must be click, hover, drag, scroll, key, text or reveal",
+                "`do` must be click, hover, drag, scroll, key, text, reveal, press, move, \
+                 release, cancel, key_down or key_up",
             ));
         }
     };
@@ -258,12 +296,16 @@ impl Drop for Lease<'_> {
 
 /// Has the UI thread carry out one step.
 fn send(
-    host: &HostShared,
+    session: &Arc<SessionShared>,
     call: &Arc<Slot>,
     action: &Action,
     completed: usize,
     deadline: Deadline,
 ) -> Result<Done, ToolError> {
+    let host = &session.host;
+    if action.holds() {
+        host.watch.start()?;
+    }
     let refused = |refusal| ToolError::InputRefused { completed, refusal };
     loop {
         // A cancelled call has its outcome already.
@@ -273,16 +315,19 @@ fn send(
         let (reply, answer) = channel();
         let progress = Progress::default();
         let command = Command {
+            session: session.clone(),
             action: action.clone(),
             call: call.clone(),
             progress: progress.clone(),
             reply,
         };
-        host.input.send(command).map_err(|error| match error {
-            // Steps that expired still wait for the interface to drop them.
-            SendError::Full(_) => refused(InputRefusal::Expired),
-            SendError::Closed(_) => ToolError::Closed,
-        })?;
+        host.input
+            .send(Message::Step(command))
+            .map_err(|error| match error {
+                // Steps that expired still wait for the interface to drop them.
+                SendError::Full(_) => refused(InputRefusal::Expired),
+                SendError::Closed(_) => ToolError::Closed,
+            })?;
         let outcome = match answer.recv_timeout(deadline.left()) {
             Ok(outcome) => outcome,
             Err(RecvTimeoutError::Timeout) if progress.expire() => {
@@ -350,6 +395,12 @@ fn report(action: &Action, done: &Done) -> Value {
         Action::Key { .. } => "key",
         Action::Text { .. } => "text",
         Action::Reveal(_) => "reveal",
+        Action::Press { .. } => "press",
+        Action::Move(_) => "move",
+        Action::Release => "release",
+        Action::Cancel => "cancel",
+        Action::KeyDown { .. } => "key_down",
+        Action::KeyUp(_) => "key_up",
     };
     fields.insert("do".into(), kind.into());
     if let Some(recipient) = &done.recipient {
@@ -362,15 +413,35 @@ fn report(action: &Action, done: &Done) -> Value {
     if let Some(handled) = done.handled {
         fields.insert("handled".into(), handled.into());
     }
-    if action.target().is_some() {
+    if done.target.is_some() {
         let changed = state(done.before.as_ref()) != state(done.after.as_ref());
         fields.insert("target_changed".into(), changed.into());
     }
     fields.into()
 }
 
+fn held(holding: &Holding) -> Value {
+    let mut fields = Map::new();
+    fields.insert("window".into(), holding.window.into());
+    if let Some(button) = holding.button {
+        let button = match button {
+            PointerButton::Primary => "primary",
+            PointerButton::Secondary => "secondary",
+            _ => "middle",
+        };
+        fields.insert("button".into(), button.into());
+    }
+    if !holding.keys.is_empty() {
+        let keys: Vec<_> = holding.keys.iter().map(values::name).collect();
+        fields.insert("keys".into(), keys.into());
+    }
+    let time = values::milliseconds(holding.time);
+    fields.insert("lets_go_after_ms".into(), time);
+    fields.into()
+}
+
 pub(super) fn run(
-    session: &SessionShared,
+    session: &Arc<SessionShared>,
     arguments: Arguments,
     deadline: Deadline,
     call: &Arc<Slot>,
@@ -380,14 +451,14 @@ pub(super) fn run(
     let mut reports = Vec::new();
     let mut last = Done::default();
     for action in &steps {
-        last = send(&session.host, call, action, reports.len(), deadline)?;
+        last = send(session, call, action, reports.len(), deadline)?;
         reports.push(report(action, &last));
     }
     let mut answer = Map::new();
     answer.insert("observation".into(), session.observe().into());
     answer.insert("completed_steps".into(), reports.len().into());
     answer.insert("steps".into(), reports.into());
-    if steps.last().and_then(Action::target).is_some() {
+    if last.target.is_some() {
         // `null` when the step removed it.
         let target = last.after.as_ref().map_or(Value::Null, inspect::summary);
         answer.insert("target".into(), target);
@@ -395,6 +466,9 @@ pub(super) fn run(
     let focused = last.focused.as_ref().map_or(Value::Null, brief);
     answer.insert("focused".into(), focused);
     answer.insert("pending".into(), last.pending.into());
+    if let Some(holding) = &last.holding {
+        answer.insert("holding".into(), held(holding));
+    }
     Ok(ToolOutput::new(answer.into()))
 }
 

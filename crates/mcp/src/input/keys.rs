@@ -35,6 +35,48 @@ pub(crate) fn modifiers(names: &str) -> Option<Modifiers> {
     Some(modifiers)
 }
 
+/// A key that stays down, and what it means.
+pub(crate) type HeldKey = (KeyCode, CommandKey);
+
+pub(super) fn modifiers_of(keys: impl Iterator<Item = KeyCode>) -> Modifiers {
+    let mut held = Modifiers::default();
+    for key in keys {
+        match key {
+            KeyCode::ControlLeft | KeyCode::ControlRight => held.control = true,
+            KeyCode::AltLeft | KeyCode::AltRight => held.alt = true,
+            KeyCode::ShiftLeft | KeyCode::ShiftRight => held.shift = true,
+            KeyCode::SuperLeft | KeyCode::SuperRight => held.super_key = true,
+            _ => {}
+        }
+    }
+    held
+}
+
+pub(super) fn is_modifier(key: KeyCode) -> bool {
+    modifiers_of(std::iter::once(key)) != Modifiers::default()
+}
+
+/// The keys that are pressed for `modifiers`.
+pub(super) fn modifier_keys(modifiers: Modifiers) -> impl Iterator<Item = HeldKey> {
+    let keys = [
+        (modifiers.control, KeyCode::ControlLeft),
+        (modifiers.alt, KeyCode::AltLeft),
+        (modifiers.shift, KeyCode::ShiftLeft),
+        (modifiers.super_key, KeyCode::SuperLeft),
+    ];
+    let wanted = keys.into_iter().filter(|(wanted, _)| *wanted);
+    wanted.map(|(_, code)| (code, CommandKey::Named(code)))
+}
+
+/// Reads what to hold: modifiers such as `Ctrl+Shift`, or one key.
+pub(crate) fn held_keys(names: &str) -> Option<Vec<HeldKey>> {
+    if let Some(modifiers) = modifiers(names) {
+        return Some(modifier_keys(modifiers).collect());
+    }
+    let key = Key::read(names).filter(|key| key.modifiers == Modifiers::default())?;
+    Some(vec![(key.code, key.key)])
+}
+
 impl Key {
     /// Reads a key such as `Enter`, `Ctrl+S` or `Shift+ArrowUp`.
     pub(crate) fn read(chord: &str) -> Option<Self> {

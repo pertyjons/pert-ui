@@ -2,8 +2,9 @@
 
 Status: Active
 
-Steps [0](#results-of-step-0), [1A](#results-of-step-1a) and
-[1B](#results-of-step-1b) are done on 2026-12-28. Step 2 is next.
+Steps [0](#results-of-step-0), [1A](#results-of-step-1a),
+[1B](#results-of-step-1b) and [2](#results-of-step-2) are done on 2026-12-28,
+except for what step 2 lists as left. Step 3 is next.
 
 An AI client should be able to start a test application, find a control by
 name, drag it, read the resulting value and inspect the rendered pixels.
@@ -282,6 +283,33 @@ input methods and gestures that stay held between calls are left out.
   `Driver::settle` advances it. Keep native time under host control.
   Test a timer, a background result, a hidden window and disconnect during
   a wait. A live meter elsewhere must not prevent a scoped wait from ending.
+
+### Results of step 2
+
+`ui_wait` and `ui_hit_test` read the interface and need no grant.
+[`tests/waiting.rs`](../crates/mcp/tests/waiting.rs) and
+[`tests/holding.rs`](../crates/mcp/tests/holding.rs) cover the cases above.
+
+- **Waiting.** The call's own thread looks at the interface every 16 to 100 ms.
+  `until` is `present`, optionally with a value or enabled, `absent` or
+  `settled`. Time running out is an answer with `met: false`. A wait can take 50
+  seconds, whatever the call timeout. Something that shows for less than the
+  pause between two looks can be missed.
+- **Hit tests.** They use a mailbox of their own, press nothing and select the
+  previous window again.
+- **Holding.** The UI thread owns what is held, for one session and one window. A
+  thread that starts with the first hold reminds it when the time is up or a
+  session has closed. Letting go cancels the input first and then releases the
+  button outside the window.
+- **Conflicts.** Before each step the held keys, the modifiers and the component
+  that has the pointer must be as the last step left them. Otherwise the rest is
+  let go of and the step is refused as `interrupted`. Mouse movement cannot be
+  told apart, since the runtime does not report it.
+- **Leaving.** The SDK keeps a connection for five seconds while an answer is
+  due. The server now ends one second after the client has closed its end.
+
+Left: a detached and a hidden window on a native desktop. Both are tested
+without one.
 
 ## 3. Efficient AI verification
 

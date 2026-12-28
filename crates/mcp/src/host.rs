@@ -2,7 +2,7 @@
 
 use crate::{
     ToolError, ToolSession,
-    input::{Command, Operator, Probe},
+    input::{Message, Operator, Probe, Watch},
     session::SessionShared,
 };
 use pert_ui::{
@@ -112,6 +112,7 @@ pub struct ToolOptions {
     kind: HostKind,
     grants: ToolGrants,
     timeout: Duration,
+    hold_timeout: Duration,
 }
 
 impl ToolOptions {
@@ -123,6 +124,7 @@ impl ToolOptions {
             kind,
             grants: ToolGrants::new(),
             timeout: Duration::from_secs(10),
+            hold_timeout: Duration::from_secs(30),
         }
     }
 
@@ -137,6 +139,15 @@ impl ToolOptions {
     /// first window is shown.
     pub const fn call_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    /// How long a key or button that a client holds between its calls stays
+    /// down after the client's last step, at most a day. Then it is let go of
+    /// without completing what it began. Thirty seconds when not set, since an
+    /// AI client may think for a while.
+    pub const fn hold_timeout(mut self, timeout: Duration) -> Self {
+        self.hold_timeout = timeout;
         self
     }
 }
@@ -158,9 +169,11 @@ pub(crate) struct HostShared {
     /// Calls whose thread has not finished.
     pub(crate) active: AtomicUsize,
     /// Takes the steps of `ui_input` to the UI thread.
-    pub(crate) input: UiSender<Command>,
+    pub(crate) input: UiSender<Message>,
     /// Takes the questions of `ui_hit_test` to the UI thread.
     pub(crate) probe: UiSender<Probe>,
+    /// Has the UI thread let go of what no session holds any more.
+    pub(crate) watch: Arc<Watch>,
     /// Whether a call is sending input.
     pub(crate) input_in_use: AtomicBool,
     grants: ToolGrants,
@@ -182,6 +195,7 @@ impl HostShared {
         for session in open.iter().filter_map(Weak::upgrade) {
             session.close();
         }
+        self.watch.end();
     }
 }
 
@@ -193,7 +207,9 @@ struct CloseRequest;
 /// Keep it for as long as tools may be used, for example in the application
 /// state that an [`App`](https://docs.rs/pert-ui/latest/pert_ui/struct.App.html)
 /// initializer returns, or with [`Runtime::keep_alive`]. Dropping it closes
-/// every session. It starts no thread and opens nothing: a client reaches it
+/// every session, but cannot let go of a key or button that one holds; call
+/// [`HostIntegration::cancel_input`](pert_ui::host::HostIntegration::cancel_input)
+/// if the interface goes on without tools. It starts no thread and opens nothing: a client reaches it
 /// through a transport that the application starts, such as
 /// `serve_stdio` or its own.
 ///
@@ -232,7 +248,7 @@ pub struct ToolHost {
     shared: Arc<HostShared>,
     service: InspectionService,
     _close: Mailbox<CloseRequest>,
-    _input: Mailbox<Command>,
+    _input: Mailbox<Message>,
     _probe: Mailbox<Probe>,
 }
 
@@ -266,9 +282,10 @@ impl ToolHost {
         // One call sends input at a time, one step at a time. The rest is for
         // steps that were given up and wait to be dropped.
         let mut operator = Operator::new(root.clone());
-        let input = ui.mailbox(Capacity::new(Self::MAX_CALLS)?, move |ui, command| {
-            operator.run(ui, command)
+        let input = ui.mailbox(Capacity::new(Self::MAX_CALLS)?, move |ui, message| {
+            operator.run(ui, message)
         })?;
+        let watch = Arc::new(Watch::new(input.sender(), options.hold_timeout));
         let probe = ui.mailbox(Capacity::new(Self::MAX_CALLS)?, |ui, probe: Probe| {
             probe.answer(ui)
         })?;
@@ -280,6 +297,7 @@ impl ToolHost {
             primary_window: ui.primary_window().id(),
             active: AtomicUsize::new(0),
             input: input.sender(),
+            watch,
             probe: probe.sender(),
             input_in_use: AtomicBool::new(false),
             grants: options.grants,

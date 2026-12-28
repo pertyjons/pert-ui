@@ -1,11 +1,34 @@
-//! Presses keys and buttons, and always lets go of them.
+//! Presses keys and buttons, and knows which are down.
 
-use super::{Key, Stop};
+use super::{
+    Key, Stop,
+    hold::without,
+    keys::{HeldKey, is_modifier, modifier_keys, modifiers_of},
+};
 use pert_ui::{
     CommandKey, InputOutcome, KeyAction, KeyCode, Modifiers, Point, PointerButton, PointerEvent,
     PointerKind, Runtime, RuntimeError,
     host::{CommandKeyInput, HostIntegration},
 };
+
+/// The keys and the button that are down.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Grasp {
+    /// The button, and the pointer's last place.
+    pub(super) button: Option<(PointerButton, Point)>,
+    /// In the order they were pressed.
+    pub(super) keys: Vec<HeldKey>,
+}
+
+impl Grasp {
+    pub(super) fn is_empty(&self) -> bool {
+        self.button.is_none() && self.keys.is_empty()
+    }
+
+    pub(super) fn modifiers(&self) -> Modifiers {
+        modifiers_of(self.keys.iter().map(|key| key.0))
+    }
+}
 
 /// Input to the selected window, each event followed by what it leads to.
 pub(super) struct Hand<'a> {
@@ -13,17 +36,16 @@ pub(super) struct Hand<'a> {
     /// Whether anything has been sent.
     pub(super) sent: bool,
     pub(super) handled: Option<bool>,
-    /// The button that is down, and the pointer's last place.
-    held: Option<(PointerButton, Point)>,
+    pub(super) grasp: Grasp,
 }
 
 impl<'a> Hand<'a> {
-    pub(super) const fn new(ui: &'a mut Runtime) -> Self {
+    pub(super) const fn new(ui: &'a mut Runtime, grasp: Grasp) -> Self {
         Self {
             ui,
             sent: false,
             handled: None,
-            held: None,
+            grasp,
         }
     }
 
@@ -59,7 +81,7 @@ impl<'a> Hand<'a> {
     }
 
     pub(super) fn move_to(&mut self, at: Point) -> Result<(), RuntimeError> {
-        if let Some((_, last)) = &mut self.held {
+        if let Some((_, last)) = &mut self.grasp.button {
             *last = at;
         }
         self.pointer(at, PointerKind::Move)
@@ -67,13 +89,16 @@ impl<'a> Hand<'a> {
 
     pub(super) fn press(&mut self, at: Point, button: PointerButton) -> Result<(), RuntimeError> {
         // Before the press: one that fails can still have been admitted.
-        self.held = Some((button, at));
+        self.grasp.button = Some((button, at));
         self.pointer(at, PointerKind::Press(button))
     }
 
-    pub(super) fn release(&mut self, at: Point, button: PointerButton) -> Result<(), RuntimeError> {
-        self.pointer(at, PointerKind::Release(button))?;
-        self.held = None;
+    /// Releases the button where the pointer is.
+    pub(super) fn release(&mut self) -> Result<(), RuntimeError> {
+        if let Some((button, at)) = self.grasp.button {
+            self.pointer(at, PointerKind::Release(button))?;
+            self.grasp.button = None;
+        }
         Ok(())
     }
 
@@ -108,71 +133,78 @@ impl<'a> Hand<'a> {
         Ok(())
     }
 
-    /// Runs `act` with `modifiers` held. Afterwards nothing is held, whatever
-    /// happened.
+    /// Presses a key and keeps it down.
+    pub(super) fn key_down(&mut self, key: HeldKey) -> Result<(), RuntimeError> {
+        // Before the press: one that fails can still have been admitted.
+        self.grasp.keys.push(key);
+        let handled = self.key(key.0, key.1, KeyAction::Press);
+        let told = self.tell_modifiers(key.0);
+        let handled = handled?;
+        told?;
+        if !is_modifier(key.0) {
+            self.note(handled);
+        }
+        Ok(())
+    }
+
+    pub(super) fn key_up(&mut self, key: HeldKey) -> Result<(), RuntimeError> {
+        let handled = self.key(key.0, key.1, KeyAction::Release)?;
+        self.grasp.keys.retain(|held| held.0 != key.0);
+        self.tell_modifiers(key.0)?;
+        if !is_modifier(key.0) {
+            self.note(handled);
+        }
+        Ok(())
+    }
+
+    /// Reports the modifiers as an operating system does when `changed` is one.
+    fn tell_modifiers(&mut self, changed: KeyCode) -> Result<(), RuntimeError> {
+        if !is_modifier(changed) {
+            return Ok(());
+        }
+        self.ui.native_modifiers(self.grasp.modifiers()).map(drop)
+    }
+
+    /// Runs `act` with `modifiers` held, and then releases those that were not
+    /// held before. After an error, whoever asked calls [`Self::abandon`].
     pub(super) fn holding(
         &mut self,
         modifiers: Modifiers,
         act: impl FnOnce(&mut Self) -> Result<(), RuntimeError>,
     ) -> Result<(), Stop> {
-        let keys = [
-            (modifiers.control, KeyCode::ControlLeft),
-            (modifiers.alt, KeyCode::AltLeft),
-            (modifiers.shift, KeyCode::ShiftLeft),
-            (modifiers.super_key, KeyCode::SuperLeft),
-        ];
-        let wanted: Vec<_> = keys
-            .into_iter()
-            .filter_map(|(wanted, code)| wanted.then_some(code))
-            .collect();
-        let mut pressed = 0;
-        let mut result = Ok(());
-        for &code in &wanted {
-            pressed += 1;
-            result = self.modifier(code, KeyAction::Press, &wanted[..pressed]);
-            if result.is_err() {
-                break;
+        let wanted: Vec<_> = modifier_keys(without(modifiers, self.grasp.modifiers())).collect();
+        let run = || {
+            for &key in &wanted {
+                self.key_down(key)?;
             }
-        }
-        let mut result = result.and_then(|()| act(self));
-        if self.held.is_some() {
-            // The error that left the button down is the one to report.
-            let abandoned = self.abandon();
-            result = result.and(abandoned);
-        }
-        for count in (0..pressed).rev() {
-            let released = self.modifier(wanted[count], KeyAction::Release, &wanted[..count]);
-            result = result.and(released);
-        }
+            act(self)?;
+            for &key in wanted.iter().rev() {
+                self.key_up(key)?;
+            }
+            Ok(())
+        };
+        let result = run();
         result.map_err(|error| self.failed(error))
     }
 
-    /// Presses or releases a modifier key, after which `held` are down.
-    fn modifier(
-        &mut self,
-        code: KeyCode,
-        action: KeyAction,
-        held: &[KeyCode],
-    ) -> Result<(), RuntimeError> {
-        let key = self.key(code, CommandKey::Named(code), action).map(drop);
-        let modifiers = self.ui.native_modifiers(Modifiers {
-            control: held.contains(&KeyCode::ControlLeft),
-            alt: held.contains(&KeyCode::AltLeft),
-            shift: held.contains(&KeyCode::ShiftLeft),
-            super_key: held.contains(&KeyCode::SuperLeft),
-        });
-        key.and(modifiers)
-    }
-
-    /// Ends a gesture without completing it. The release is outside the window,
-    /// where no control takes it for a click.
-    fn abandon(&mut self) -> Result<(), RuntimeError> {
-        let Some((button, at)) = self.held.take() else {
-            return Ok(());
-        };
-        let cancelled = self.ui.cancel_input();
-        let release = PointerEvent::new(at, PointerKind::Release(button)).outside();
-        let released = self.ui.pointer_input(release).map(drop);
-        cancelled.and(released)
+    /// Lets go of everything without completing anything. The button is
+    /// released outside the window, where no control takes it for a click, and
+    /// a key after its press has been forgotten.
+    pub(super) fn abandon(&mut self) -> Result<(), RuntimeError> {
+        let grasp = std::mem::take(&mut self.grasp);
+        // Cancelling forgets the modifiers that a person holds as well.
+        let others = without(self.ui.keyboard().modifiers(), grasp.modifiers());
+        let mut result = self.ui.cancel_input();
+        if let Some((button, at)) = grasp.button {
+            let release = PointerEvent::new(at, PointerKind::Release(button)).outside();
+            result = result.and(self.ui.pointer_input(release).map(drop));
+        }
+        for (code, key) in grasp.keys.into_iter().rev() {
+            result = result.and(self.key(code, key, KeyAction::Release).map(drop));
+        }
+        if others != Modifiers::default() {
+            result = result.and(self.ui.native_modifiers(others).map(drop));
+        }
+        result
     }
 }

@@ -1,17 +1,21 @@
 //! Carries out input on the UI thread, one step at a time.
 //!
 //! A step looks at the interface as it is now, checks that the input would
-//! reach its target, and only then sends anything. It lets go of every key and
-//! button it pressed before it returns, also after an error, so nothing is held
-//! while the interface waits for the next step.
+//! reach its target, and only then sends anything. Between two steps nothing is
+//! held, except what a session holds on purpose with `press` and `key_down`. The
+//! [`Operator`] owns that and lets go of it after an error, when its time is up
+//! or when the session closes.
 
 mod hand;
+mod hold;
 mod keys;
 mod probe;
 
-use crate::{InputRefusal, call::Slot};
-use hand::Hand;
-pub(crate) use keys::{Key, modifiers};
+use crate::{InputRefusal, call::Slot, session::SessionShared};
+use hand::{Grasp, Hand};
+use hold::{Grip, Held};
+pub(crate) use hold::{Holding, Watch};
+pub(crate) use keys::{HeldKey, Key, held_keys, modifiers};
 use pert_ui::{
     ClickCounter, GeometryError, Modifiers, NativeWindowId, Point, PointerButton, PressTarget,
     RevealOutcome, Runtime, RuntimeError, WidgetId,
@@ -27,7 +31,7 @@ use std::{
         atomic::{AtomicU8, Ordering},
         mpsc::Sender,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// How many moves a drag makes on its way.
@@ -91,18 +95,68 @@ pub(crate) enum Action {
         text: String,
     },
     Reveal(u64),
+    /// Presses a button and keeps it down, for the steps that follow.
+    Press {
+        aim: Aim,
+        button: PointerButton,
+    },
+    Move(Destination),
+    Release,
+    /// Lets go of everything without completing it.
+    Cancel,
+    KeyDown {
+        keys: Vec<HeldKey>,
+        focus: Option<u64>,
+        window: Option<u64>,
+    },
+    KeyUp(Vec<HeldKey>),
 }
 
 impl Action {
-    /// The component whose state the step is about.
+    /// The component that the step names.
     pub(crate) const fn target(&self) -> Option<u64> {
         match self {
             Self::Click { aim, .. }
             | Self::Hover(aim)
             | Self::Drag { aim, .. }
-            | Self::Scroll { aim, .. } => Some(aim.id),
-            Self::Key { focus, .. } => *focus,
+            | Self::Scroll { aim, .. }
+            | Self::Press { aim, .. } => Some(aim.id),
+            Self::Key { focus, .. } | Self::KeyDown { focus, .. } => *focus,
             Self::Text { id, .. } | Self::Reveal(id) => Some(*id),
+            Self::Move(_) | Self::Release | Self::Cancel | Self::KeyUp(_) => None,
+        }
+    }
+
+    /// Whether the step continues what is held, wherever that is.
+    const fn continues(&self) -> bool {
+        matches!(
+            self,
+            Self::Move(_) | Self::Release | Self::Cancel | Self::KeyUp(_)
+        )
+    }
+
+    /// Whether the step leaves something held.
+    pub(crate) const fn holds(&self) -> bool {
+        matches!(self, Self::Press { .. } | Self::KeyDown { .. })
+    }
+
+    /// Whether the step needs the pointer for itself.
+    const fn points(&self) -> bool {
+        matches!(
+            self,
+            Self::Click { .. }
+                | Self::Hover(_)
+                | Self::Drag { .. }
+                | Self::Scroll { .. }
+                | Self::Press { .. }
+        )
+    }
+
+    /// The window of a step that names no component.
+    const fn window(&self) -> Option<u64> {
+        match self {
+            Self::Key { window, .. } | Self::KeyDown { window, .. } => *window,
+            _ => None,
         }
     }
 }
@@ -117,11 +171,14 @@ pub(crate) struct Done {
     /// Whether a component or a command took any of the input; `None` for
     /// what does not report it.
     pub(crate) handled: Option<bool>,
+    /// The component that the step is about.
+    pub(crate) target: Option<u64>,
     pub(crate) before: Option<ComponentInspection>,
     pub(crate) after: Option<ComponentInspection>,
     pub(crate) focused: Option<ComponentInspection>,
     /// Whether the interface has more work to do at once.
     pub(crate) pending: bool,
+    pub(crate) holding: Option<Holding>,
 }
 
 /// Why a step did not finish.
@@ -178,8 +235,16 @@ impl Progress {
     }
 }
 
+/// What the UI thread is told.
+pub(crate) enum Message {
+    Step(Command),
+    /// Something may have been held for too long, or by a session that closed.
+    LetGo,
+}
+
 /// A step on its way to the UI thread.
 pub(crate) struct Command {
+    pub(crate) session: Arc<SessionShared>,
     pub(crate) action: Action,
     /// Settled when the call was cancelled or its session closed.
     pub(crate) call: Arc<Slot>,
@@ -199,6 +264,8 @@ pub(crate) struct Operator {
     root: WidgetId,
     /// The latest press, which a later one must not join.
     pressed: Option<Press>,
+    /// What a session holds between its calls; one session at a time.
+    held: Option<Held>,
 }
 
 impl Operator {
@@ -206,46 +273,130 @@ impl Operator {
         Self {
             root,
             pressed: None,
+            held: None,
         }
     }
 
     /// Carries out a step unless it was cancelled or has expired. The caller
     /// hears of a refusal. The host hears of an error too, as it would if a
     /// person had caused it.
-    pub(crate) fn run(&mut self, ui: &mut Runtime, command: Command) -> Result<(), RuntimeError> {
+    pub(crate) fn run(&mut self, ui: &mut Runtime, message: Message) -> Result<(), RuntimeError> {
+        let Message::Step(command) = message else {
+            return self.let_go(ui);
+        };
         if command.call.is_settled() || !command.progress.start() {
             return Ok(());
         }
-        let (outcome, failure) = visit(ui, |ui| self.perform(ui, &command.action));
+        let watch = &command.session.host.watch;
+        let (outcome, failure) = visit(ui, |ui| {
+            let mut outcome = self.perform(ui, &command.session, &command.action);
+            if self.renew(watch, &command.session) && !matches!(outcome, Err(Stop::Failed { .. })) {
+                if let Ok(done) = &mut outcome {
+                    done.holding = self.held.as_ref().map(Held::describe);
+                }
+                return outcome;
+            }
+            // The error of the step is the one to report.
+            let ended = self
+                .end(ui)
+                .map_err(|error| Stop::Failed { sent: true, error });
+            outcome.and_then(|done| ended.map(|()| done))
+        });
         // Without a receiver, the caller has given up.
         let _ = command.reply.send(outcome);
         failure
     }
 
-    fn perform(&mut self, ui: &mut Runtime, action: &Action) -> Result<Done, Stop> {
-        let before = match action.target() {
-            Some(id) => {
-                let Some(found) = record(ui, id) else {
-                    return Err(InputRefusal::Gone.into());
-                };
-                select(ui, found.window)?;
-                // Pending changes are part of what the step meets.
-                ui.flush(ui.now()).map_err(unsent)?;
-                record(ui, id)
-            }
-            None => {
-                let window = match action {
-                    Action::Key {
-                        window: Some(window),
-                        ..
-                    } => *window,
-                    _ => ui.primary_window().id(),
-                };
-                select(ui, window)?;
-                ui.flush(ui.now()).map_err(unsent)?;
-                None
-            }
+    /// Gives what the session holds its full time again. Returns `false` when
+    /// it is to be let go of, since the session has closed.
+    fn renew(&mut self, watch: &Arc<Watch>, session: &Arc<SessionShared>) -> bool {
+        let Some(held) = &mut self.held else {
+            watch.set(None);
+            return true;
         };
+        if held.belongs_to(session) {
+            held.until = Instant::now() + watch.timeout;
+        }
+        watch.set(Some(held.until));
+        // After the reminder is set: a session that closes later sees it.
+        !(held.belongs_to(session) && session.is_closed())
+    }
+
+    fn let_go(&mut self, ui: &mut Runtime) -> Result<(), RuntimeError> {
+        match &self.held {
+            Some(held) if !held.is_over() => {
+                // Another session closed; this one has its time left.
+                if let Some(session) = held.session.upgrade() {
+                    session.host.watch.set(Some(held.until));
+                }
+                Ok(())
+            }
+            _ => visit(ui, |ui| self.end(ui).map_err(unsent)).1,
+        }
+    }
+
+    /// Lets go of what is held, without completing it.
+    fn end(&mut self, ui: &mut Runtime) -> Result<(), RuntimeError> {
+        let Some(mut held) = self.held.take() else {
+            return Ok(());
+        };
+        if select(ui, held.window).is_err() {
+            // The button went with its window. Keys belong to no window.
+            held.grasp.button = None;
+        }
+        if held.remains(ui) {
+            Hand::new(ui, held.grasp).abandon()?;
+            ui.flush(ui.now())?;
+        }
+        Ok(())
+    }
+
+    fn perform(
+        &mut self,
+        ui: &mut Runtime,
+        session: &Arc<SessionShared>,
+        action: &Action,
+    ) -> Result<Done, Stop> {
+        if self.held.as_ref().is_some_and(Held::is_over) {
+            self.end(ui).map_err(unsent)?;
+        }
+        let held = self.held.as_ref();
+        if held.is_some_and(|held| !held.belongs_to(session)) {
+            return Err(InputRefusal::InputHeld.into());
+        }
+        if action.continues() && held.is_none() && *action != Action::Cancel {
+            return Err(InputRefusal::NothingHeld.into());
+        }
+        let continued = held.filter(|_| action.continues());
+        let target = action.target().or(continued.and_then(|held| held.target));
+        let window = match (action.target(), continued) {
+            (Some(id), _) => record(ui, id).ok_or(InputRefusal::Gone)?.window,
+            (None, Some(held)) => held.window,
+            (None, None) => action.window().unwrap_or_else(|| ui.primary_window().id()),
+        };
+        if held.is_some_and(|held| held.window != window) {
+            return Err(InputRefusal::InputHeld.into());
+        }
+        let selected = select(ui, window);
+        if selected.is_ok() {
+            // Pending changes are part of what the step meets.
+            ui.flush(ui.now()).map_err(unsent)?;
+        }
+        if let Some(held) = &self.held {
+            let intact = selected.is_ok() && held.is_intact(ui);
+            if *action == Action::Cancel || !intact {
+                self.end(ui).map_err(unsent)?;
+                if *action != Action::Cancel {
+                    return Err(InputRefusal::Interrupted.into());
+                }
+            }
+        } else {
+            selected?;
+            if *action != Action::Cancel {
+                neutral(ui)?;
+            }
+        }
+        let before = target.and_then(|id| record(ui, id));
         if let Some(id) = action.target() {
             let Some(found) = &before else {
                 return Err(InputRefusal::Gone.into());
@@ -254,33 +405,119 @@ impl Operator {
                 return Err(InputRefusal::Disabled { id }.into());
             }
         }
-        neutral(ui)?;
-        let mut hand = Hand::new(ui);
-        let sent = match action {
-            Action::Click {
-                aim,
-                button,
-                count,
-                modifiers,
-            } => self.click(&mut hand, aim, *button, *count, *modifiers),
-            Action::Hover(aim) => approach(&mut hand, aim, Contact::Pass).map(Some),
-            Action::Drag { aim, to, modifiers } => self.drag(&mut hand, aim, to, *modifiers),
-            Action::Scroll { aim, by, modifiers } => scroll(&mut hand, aim, *by, *modifiers),
-            Action::Key {
-                key, count, focus, ..
-            } => type_key(&mut hand, *key, *count, *focus),
-            Action::Text { id, text } => type_text(&mut hand, *id, text),
-            Action::Reveal(id) => return self.reveal(ui, *id, before),
-        };
-        let (recipient, at) = sent?.map_or((None, None), |hit| (hit.recipient, hit.point));
+        if let Action::Reveal(id) = action {
+            return self.reveal(ui, *id, before);
+        }
+        let grasp = self.held.as_ref().map(|held| held.grasp.clone());
+        let mut hand = Hand::new(ui, grasp.unwrap_or_default());
+        let sent = self.act(&mut hand, action);
         let handled = hand.handled;
-        observe(ui, action.target()).map(|seen| Done {
+        let grasp = hand.grasp;
+        self.hold(session, window, action, grasp);
+        let (recipient, at) = sent?.map_or((None, None), |hit| (hit.recipient, hit.point));
+        let seen = observe(ui, target)?;
+        if let Some(held) = &mut self.held {
+            held.grip = Grip::read(ui);
+        }
+        Ok(Done {
             recipient,
             at,
             handled,
             before,
             ..seen
         })
+    }
+
+    /// Remembers what is down after a step.
+    fn hold(&mut self, session: &Arc<SessionShared>, window: u64, action: &Action, grasp: Grasp) {
+        if grasp.is_empty() {
+            self.held = None;
+            return;
+        }
+        let held = self.held.get_or_insert_with(|| Held {
+            session: Arc::downgrade(session),
+            window,
+            target: None,
+            grasp: Grasp::default(),
+            grip: Grip::default(),
+            until: Instant::now(),
+        });
+        held.grasp = grasp;
+        // The keys are often for what is pressed, so that counts first.
+        if matches!(action, Action::Press { .. }) || held.target.is_none() {
+            held.target = action.target();
+        }
+    }
+
+    fn act(&mut self, hand: &mut Hand<'_>, action: &Action) -> Result<Option<Hit>, Stop> {
+        let down = |code| hand.grasp.keys.iter().any(|held| held.0 == code);
+        let taken = match action {
+            Action::Key { key, .. } => down(key.code),
+            Action::KeyDown { keys, .. } => keys.iter().any(|key| down(key.0)),
+            _ => action.points() && hand.grasp.button.is_some(),
+        };
+        if taken {
+            return Err(InputRefusal::InputHeld.into());
+        }
+        match action {
+            Action::Click {
+                aim,
+                button,
+                count,
+                modifiers,
+            } => self.click(hand, aim, *button, *count, *modifiers),
+            Action::Hover(aim) => approach(hand, aim, Contact::Pass).map(Some),
+            Action::Drag { aim, to, modifiers } => self.drag(hand, aim, to, *modifiers),
+            Action::Scroll { aim, by, modifiers } => scroll(hand, aim, *by, *modifiers),
+            Action::Key {
+                key, count, focus, ..
+            } => type_key(hand, *key, *count, *focus),
+            Action::Text { id, text } => type_text(hand, *id, text),
+            Action::Press { aim, button } => {
+                let hit = self.reach(hand, aim)?;
+                hand.press(hit.at, *button)
+                    .map_err(|error| hand.failed(error))?;
+                Ok(Some(hit))
+            }
+            Action::Move(to) => {
+                let (_, from) = hand.grasp.button.ok_or(InputRefusal::NothingHeld)?;
+                let end = onward(hand.ui, from, to)?;
+                glide(hand, from, end).map_err(|error| hand.failed(error))?;
+                Ok(Some(Hit {
+                    at: end,
+                    point: Some(end),
+                    recipient: None,
+                }))
+            }
+            Action::Release => {
+                let (_, at) = hand.grasp.button.ok_or(InputRefusal::NothingHeld)?;
+                hand.release().map_err(|error| hand.failed(error))?;
+                Ok(Some(Hit {
+                    at,
+                    point: Some(at),
+                    recipient: None,
+                }))
+            }
+            Action::KeyDown { keys, focus, .. } => {
+                let recipient = key_recipient(hand.ui, *focus)?;
+                for &key in keys {
+                    hand.key_down(key).map_err(|error| hand.failed(error))?;
+                }
+                Ok(Some(keyed(recipient)))
+            }
+            Action::KeyUp(keys) => {
+                if !keys.iter().all(|key| down(key.0)) {
+                    return Err(InputRefusal::NothingHeld.into());
+                }
+                let recipient = key_recipient(hand.ui, None)?;
+                for &key in keys.iter().rev() {
+                    hand.key_up(key).map_err(|error| hand.failed(error))?;
+                }
+                Ok(Some(keyed(recipient)))
+            }
+            // Both are done before anything is sent.
+            Action::Cancel | Action::Reveal(_) => Ok(None),
+        }
     }
 
     /// Refuses a press that a component would count together with the previous
@@ -310,6 +547,15 @@ impl Operator {
         });
     }
 
+    /// Moves the pointer to where a press is due that joins no earlier one.
+    fn reach(&mut self, hand: &mut Hand<'_>, aim: &Aim) -> Result<Hit, Stop> {
+        let planned = find(hand.ui, aim, Contact::Press)?;
+        self.wait_for_single(hand.ui, planned.at)?;
+        let hit = approach(hand, aim, Contact::Press)?;
+        self.pressed(hand.ui, hit.at);
+        Ok(hit)
+    }
+
     fn click(
         &mut self,
         hand: &mut Hand<'_>,
@@ -318,14 +564,11 @@ impl Operator {
         count: u8,
         modifiers: Modifiers,
     ) -> Result<Option<Hit>, Stop> {
-        let planned = find(hand.ui, aim, Contact::Press)?;
-        self.wait_for_single(hand.ui, planned.at)?;
-        let hit = approach(hand, aim, Contact::Press)?;
-        self.pressed(hand.ui, hit.at);
+        let hit = self.reach(hand, aim)?;
         hand.holding(modifiers, |hand| {
             for _ in 0..count {
                 hand.press(hit.at, button)?;
-                hand.release(hit.at, button)?;
+                hand.release()?;
             }
             Ok(())
         })?;
@@ -342,20 +585,12 @@ impl Operator {
         let planned = find(hand.ui, aim, Contact::Press)?;
         // Before anything is sent, so that a wrong end refuses the whole drag.
         destination(hand.ui, aim, planned.at, to)?;
-        self.wait_for_single(hand.ui, planned.at)?;
-        let hit = approach(hand, aim, Contact::Press)?;
+        let hit = self.reach(hand, aim)?;
         let end = destination(hand.ui, aim, hit.at, to).map_err(|stop| hand.moved(stop))?;
-        self.pressed(hand.ui, hit.at);
         hand.holding(modifiers, |hand| {
-            let button = PointerButton::Primary;
-            hand.press(hit.at, button)?;
-            for step in 1..=DRAG_MOVES {
-                let part = f32::from(step) / f32::from(DRAG_MOVES);
-                let between = |from: f32, to: f32| from + (to - from) * part;
-                let point = Point::new(between(hit.at.x(), end.x()), between(hit.at.y(), end.y()))?;
-                hand.move_to(if step == DRAG_MOVES { end } else { point })?;
-            }
-            hand.release(end, button)
+            hand.press(hit.at, PointerButton::Primary)?;
+            glide(hand, hit.at, end)?;
+            hand.release()
         })?;
         Ok(Some(hit))
     }
@@ -615,6 +850,43 @@ fn approach(hand: &mut Hand<'_>, aim: &Aim, contact: Contact) -> Result<Hit, Sto
     Ok(hit)
 }
 
+/// Moves the pointer in small steps, as a hand does.
+fn glide(hand: &mut Hand<'_>, from: Point, to: Point) -> Result<(), RuntimeError> {
+    for step in 1..=DRAG_MOVES {
+        let part = f32::from(step) / f32::from(DRAG_MOVES);
+        let between = |from: f32, to: f32| from + (to - from) * part;
+        let point = Point::new(between(from.x(), to.x()), between(from.y(), to.y()))?;
+        hand.move_to(if step == DRAG_MOVES { to } else { point })?;
+    }
+    Ok(())
+}
+
+/// Where the pointer goes from `from` while a button is down. What is held has
+/// the pointer, so what covers the place does not matter.
+fn onward(ui: &Runtime, from: Point, to: &Destination) -> Result<Point, Stop> {
+    let end = match to {
+        Destination::By([x, y]) => Point::new(from.x() + x, from.y() + y).map_err(unsent)?,
+        Destination::Place(to) => {
+            let target = record(ui, to.id).ok_or(InputRefusal::Gone)?;
+            if target.window != ui.current_window().id() {
+                return Err(InputRefusal::OutsideWindow.into());
+            }
+            locate(&target, &to.place)?
+        }
+    };
+    within_window(ui, end)
+}
+
+fn within_window(ui: &Runtime, end: Point) -> Result<Point, Stop> {
+    let window = ui.viewport();
+    let inside =
+        (0.0..window.width()).contains(&end.x()) && (0.0..window.height()).contains(&end.y());
+    if !inside {
+        return Err(InputRefusal::OutsideWindow.into());
+    }
+    Ok(end)
+}
+
 /// Where a drag that starts at `from` ends.
 fn destination(ui: &Runtime, aim: &Aim, from: Point, to: &Destination) -> Result<Point, Stop> {
     let end = match to {
@@ -632,13 +904,7 @@ fn destination(ui: &Runtime, aim: &Aim, from: Point, to: &Destination) -> Result
             find(ui, to, Contact::Pass)?.at
         }
     };
-    let window = ui.viewport();
-    let inside =
-        (0.0..window.width()).contains(&end.x()) && (0.0..window.height()).contains(&end.y());
-    if !inside {
-        return Err(InputRefusal::OutsideWindow.into());
-    }
-    Ok(end)
+    within_window(ui, end)
 }
 
 fn scroll(
@@ -672,16 +938,21 @@ fn keyed(recipient: Option<ComponentInspection>) -> Hit {
     }
 }
 
+/// The component that a key goes to first, which must be in `focus` if given.
+fn key_recipient(ui: &Runtime, focus: Option<u64>) -> Result<Option<ComponentInspection>, Stop> {
+    match focus {
+        Some(id) => focus_in(ui, id).map(Some),
+        None => focused(ui).map_err(unsent),
+    }
+}
+
 fn type_key(
     hand: &mut Hand<'_>,
     key: Key,
     count: u8,
     focus: Option<u64>,
 ) -> Result<Option<Hit>, Stop> {
-    let recipient = match focus {
-        Some(id) => Some(focus_in(hand.ui, id)?),
-        None => focused(hand.ui).map_err(unsent)?,
-    };
+    let recipient = key_recipient(hand.ui, focus)?;
     hand.holding(key.modifiers, |hand| {
         for _ in 0..count {
             hand.tap(key)?;
@@ -714,6 +985,7 @@ fn observe(ui: &mut Runtime, target: Option<u64>) -> Result<Done, Stop> {
     let failed = |error| Stop::Failed { sent: true, error };
     ui.flush(ui.now()).map_err(failed)?;
     Ok(Done {
+        target,
         after: target.and_then(|id| record(ui, id)),
         focused: focused(ui).map_err(failed)?,
         pending: ui.has_command_requests() || ui.next_deadline().is_some_and(|due| due <= ui.now()),

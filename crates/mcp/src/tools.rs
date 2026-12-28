@@ -121,7 +121,7 @@ impl Tool {
     /// when nobody waits for the answer.
     pub(crate) fn run(
         self,
-        session: &SessionShared,
+        session: &Arc<SessionShared>,
         arguments: Value,
         deadline: Deadline,
         call: &Arc<Slot>,

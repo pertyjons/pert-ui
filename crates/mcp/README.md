@@ -32,13 +32,20 @@ The gallery closes when its client leaves.
 | `ui_check` | Reports what validation has found. A release build has none, and says so. |
 | `ui_hit_test` | Tells what a press would reach at a place, and so what covers a control. |
 | `ui_wait` | Waits up to 50 seconds until a component is there, has a value, is gone or has come to rest. |
-| `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text and reveals what is out of view, in up to 20 steps. Only when the application grants input. |
+| `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text and reveals what is out of view, in up to 20 steps. Can hold a button or a key from one call to the next. Only when the application grants input. |
 
 Each step of `ui_input` names its component by the id that `ui_inspect` gave. It
 is refused, and nothing is sent, when the component is gone, disabled, out of
 view, covered or blocked by a dialog. The answer describes the component
 afterwards. Input can do whatever a user can, including deleting things, and the
 application cannot tell the two apart, so grant it only to clients you trust.
+
+With `press`, `move` and `release`, or `key_down` and `key_up`, a client can
+look at the interface in the middle of a gesture. What it holds is let go of,
+without completing anything, when the client cancels or leaves, after an error,
+and after 30 seconds without a step. A person who presses a key or a button
+takes over. A person who moves the mouse over the window moves what is held, so
+leave the mouse alone meanwhile.
 
 ## In your application
 

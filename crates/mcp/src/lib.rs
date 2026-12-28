@@ -41,10 +41,15 @@
 //! `ui_input` sends the same events as a keyboard and a pointer. Each step names
 //! its component by the number that `ui_inspect` gave, and is refused, before
 //! anything is sent, when that component is gone, disabled, out of view, covered
-//! or blocked by a dialog. One call sends input at a time, and no key or button
-//! stays down between steps, so a call that times out or a client that leaves
-//! cannot leave the interface in the middle of a drag. A step that has not
+//! or blocked by a dialog. One call sends input at a time. A step that has not
 //! started when its call ends never runs. Steps that are done are not undone.
+//!
+//! A session can hold a key or a button over several calls, to look at the
+//! interface in the middle of a gesture. It is let go of, without completing
+//! the gesture, after an error, when the session closes, and when no step has
+//! come for [`ToolOptions::hold_timeout`]. The same happens at the session's next
+//! step if the window has lost the focus or a person has pressed something. A
+//! person who only moves the mouse over the window moves what is held.
 //!
 //! # Privacy
 //!

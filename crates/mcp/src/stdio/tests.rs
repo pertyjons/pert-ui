@@ -6,7 +6,7 @@ use pert_ui::prelude::*;
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, duplex, split};
 
-type Checked = Result<(), Box<dyn std::error::Error>>;
+type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 fn host() -> Result<(Runtime, ToolHost), RuntimeError> {
     let mut ui = Runtime::with_fonts(FontSource::fixed(
@@ -104,6 +104,36 @@ fn a_client_that_leaves_at_once_is_told_from_one_that_starts_with_nonsense() -> 
         let (served, talked) = tokio::join!(serve_on(session, "Test", split(far)), talk);
         talked?;
         assert_eq!(served, Ok(()));
+        Ok(())
+    })
+}
+
+/// A wait that would go on for long does not keep a client's session open.
+#[test]
+fn a_client_that_leaves_during_a_wait_is_not_waited_for() -> Checked {
+    let (mut ui, host) = host()?;
+    let session = host.client().open_session(ToolGrants::new())?;
+    on_a_runtime(async {
+        let (near, far) = duplex(4096);
+        let mut client = BufReader::new(near);
+        let talk = async {
+            initialize(&mut client).await?;
+            let arguments = json!({ "name": "Never", "timeout_ms": 50_000 });
+            let call = json!({ "name": "ui_wait", "arguments": arguments });
+            let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call });
+            send(&mut client, call).await?;
+            for _ in 0..20 {
+                ui.flush(ui.now())?;
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            // Only its writing end: it could still read answers.
+            client.shutdown().await?;
+            Checked::Ok(std::time::Instant::now())
+        };
+        let (served, left) = tokio::join!(serve_on(session, "Test", split(far)), talk);
+        assert_eq!(served, Ok(()));
+        let waited = left?.elapsed();
+        assert!(waited < LAST_ANSWERS + Duration::from_secs(2), "{waited:?}");
         Ok(())
     })
 }

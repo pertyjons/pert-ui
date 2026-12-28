@@ -18,6 +18,9 @@ on crates.io.
 - `pert-ui-mcp` has `ui_wait`, which waits for components to appear, change
   value, disappear or come to rest, and `ui_hit_test`, which tells what a press
   would reach. `ToolError` has `Unreachable`.
+- `ui_input` can hold a button or a key over several calls, with `press`, `move`,
+  `release`, `key_down`, `key_up` and `cancel`. `ToolOptions::hold_timeout` says
+  for how long. `InputRefusal` has `NothingHeld` and `Interrupted`.
 
 ## 0.3.225 (2026-12-28): Tools for AI clients
 
