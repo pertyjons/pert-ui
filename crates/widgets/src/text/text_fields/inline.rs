@@ -95,7 +95,9 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     pub(crate) fn set_hover(&mut self, cx: &mut EventContext, hovered: bool) {
         if self.hovered != hovered {
             self.hovered = hovered;
-            cx.invalidate(Invalidation::Paint);
+            if self.editor.enabled() {
+                cx.invalidate(Invalidation::Paint);
+            }
         }
         if !hovered {
             self.set_button_hover(cx, None);

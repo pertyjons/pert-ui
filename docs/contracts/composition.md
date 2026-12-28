@@ -115,8 +115,11 @@ messages, `Group` headings, table and tree cells an application builds from
 labels) inherit this. Controls that prepare their own captions (buttons,
 chips, links, menu rows, tab and window titles, property-grid labels) show
 content that they cannot prepare whole from its first line that is not blank, as
-plain text that ends in an ellipsis where something is left out. Labels and titles
-that wrap still fail on content beyond the byte or segment limit, or too tall. `Toast` checks its composed message (with any
+plain text that ends in an ellipsis where something is left out. Property-grid
+labels in the ellipsis modes show the first line, also when it is blank. Labels
+and titles that wrap still fail on content beyond the byte or segment limit, on a
+layout that is too tall, and on a single word wider than the raster limit.
+`Toast` checks its composed message (with any
 `Toast::leading_icon`) against the byte and segment limits at admission for
 fixed messages and at update for bound messages, retaining the last shown text
 on refusal.

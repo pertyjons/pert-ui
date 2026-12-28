@@ -346,7 +346,7 @@ impl Component for Chip {
             return Ok(InputOutcome::Ignored);
         }
         let over = match (cx.size(), cx.to_local(event.position())) {
-            (Some(_), Some(point)) if event.kind() != PointerKind::Leave && !event.is_outside() => {
+            (Some(_), Some(point)) if !event.is_outside() => {
                 self.remove_area().is_some_and(|rect| rect.contains(point))
             }
             _ => false,

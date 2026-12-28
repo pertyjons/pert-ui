@@ -190,9 +190,6 @@ impl Component for VirtualList {
                 self.drag_scroll.stop_in_update(cx);
             }
         }
-        if !self.rows_answer() {
-            self.hovered_point = None;
-        }
         // Reading focus subscribes the list to focus moving into, out of or
         // within it, so a row that loses focus stops being pinned promptly.
         let _ = cx.focus_within();
@@ -643,7 +640,7 @@ impl Component for VirtualList {
         }
         if let Some(rested) = rested(cx, event) {
             let row = rested
-                .filter(|_| self.rows_answer() && !self.thumb.is_active(()))
+                .filter(|_| !self.thumb.is_active(()))
                 .filter(|point| self.item_at(*point).is_some());
             self.set_row_hover(cx, row);
         }
@@ -1028,15 +1025,16 @@ impl Component for VirtualList {
     }
 
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        let hovered_point = self.hovered_point.filter(|_| self.rows_answer());
         if self.ranges.is_none()
             && self.selected.is_empty()
-            && self.hovered_point.is_none()
+            && hovered_point.is_none()
             && self.markers.is_none()
         {
             return Ok(());
         }
         let bounds = Rect::from_size(painter.size());
-        let hovered_index = self.hovered_point.and_then(|point| self.item_at(point));
+        let hovered_index = hovered_point.and_then(|point| self.item_at(point));
         let thickness = 2. * painter.metric(MetricRole::FocusWidth);
         for (index, key) in &self.mounted {
             let selected = self.selected.contains(key);

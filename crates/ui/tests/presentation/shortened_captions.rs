@@ -672,3 +672,31 @@ fn a_short_first_line_of_a_refused_caption_ends_in_an_ellipsis() -> TestResult {
     assert!(width < 100.0, "{width}");
     Ok(())
 }
+
+/// A stripe button shows a title of two lines whole, and cuts one that is too
+/// wide to prepare. So does the header of an open tool window.
+#[test]
+fn a_tool_window_shortens_only_a_title_that_cannot_be_prepared() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
+    let height = |ui: &mut Runtime, title: &str| -> TestResult<f32> {
+        let content = Label::new("Files").key("files-body");
+        let window = ToolWindow::new("files", title, content)
+            .edge(ToolEdge::Bottom)
+            .expanded(true);
+        let layout = ToolWindowLayout::new(Label::new("Main").key("main"))
+            .edge(ToolEdge::Bottom, EdgeMode::Stripe)
+            .window(window);
+        let root = ui.mount_tree(layout.key("frame"))?;
+        ui.flush(ui.now())?;
+        ui.paint()?;
+        let stripe = crate::support::widget(ui, &root, "stripe-bottom");
+        let height = ui.bounds(&stripe)?.ok_or("no bounds")?.height();
+        ui.unmount(&root)?;
+        Ok(height)
+    };
+    let one = height(&mut ui, "Build")?;
+    assert!(height(&mut ui, "Build\nOutput\nLog\nTests")? > one);
+    assert_eq!(height(&mut ui, &"W".repeat(2000))?, one);
+    Ok(())
+}

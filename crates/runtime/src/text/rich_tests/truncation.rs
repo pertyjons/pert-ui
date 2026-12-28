@@ -479,6 +479,10 @@ fn a_text_beyond_the_raster_limit_truncates_at_any_width() {
         assert!(fitted.is_truncated());
         let side = f64::from(fitted.layout().size().width()) * scale;
         assert!(side > 0.95 * MAX_SIDE as f64 && side <= MAX_SIDE as f64);
+        let shaped = service.probe.shapings.get();
+        let again = fit_at(&mut service, &text, 14.0, width, scale).unwrap();
+        assert_eq!(again.shown(), fitted.shown());
+        assert_eq!(service.probe.shapings.get(), shaped, "remembered");
     }
 }
 

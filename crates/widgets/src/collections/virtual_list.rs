@@ -16,7 +16,6 @@ use crate::{
         axis::Axis,
         change_queue::ChangeQueue,
         drag_scroll::DragScroll,
-        hover::set_hovered,
         scrollbar::{self, ScrollbarGeometry},
         thumb_drag::ThumbDrag,
     },
@@ -1317,7 +1316,10 @@ impl VirtualList {
     }
 
     fn set_row_hover(&mut self, cx: &mut EventContext, point: Option<Point>) {
-        set_hovered(cx, &mut self.hovered_point, point);
+        // Kept also while the rows do not answer, for when they do.
+        if std::mem::replace(&mut self.hovered_point, point) != point && self.rows_answer() {
+            cx.invalidate(Invalidation::Paint);
+        }
     }
 
     fn end_drop_indication(&mut self, cx: &mut EventContext) {

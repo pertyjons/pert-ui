@@ -587,7 +587,7 @@ pub trait Component: std::any::Any {
     /// Captured events keep their owner even outside its clipped bounds.
     ///
     /// A move can arrive more than once at one position: after every layout or
-    /// stacking change the runtime repeats the last position
+    /// stacking change, or the end of a pointer capture, the runtime repeats the last position
     /// ([`PointerEvent::is_refresh`](crate::PointerEvent::is_refresh)), so that
     /// geometry that changed under a stationary pointer is followed. A handler
     /// must therefore converge: invalidate only when the state it derives from

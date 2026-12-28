@@ -423,15 +423,17 @@ fn lay_out(
     let mut named = shows_name;
     let mut text = None;
     if shows_name {
-        let width = if axis == Axis::Vertical {
-            metrics.control * 3.0
+        let (title, style) = (&button.title, TextStyle::Caption);
+        let (layout, shortened) = if axis == Axis::Vertical {
+            let width = metrics.control * 3.0;
+            let fitted = cx.fitted_text(title, width, style, TextOverflow::Ellipsis)?;
+            let shortened = fitted.is_truncated();
+            (fitted.into_layout(), shortened)
         } else {
-            f32::MAX
+            crate::shared::caption::natural_plain(cx, title, style)?
         };
-        let overflow = TextOverflow::Ellipsis;
-        let fitted = cx.fitted_text(&button.title, width, TextStyle::Caption, overflow)?;
-        named = !fitted.is_truncated();
-        text = Some(fitted.into_layout());
+        named = !shortened;
+        text = Some(layout);
     }
     let name = text.as_ref().map_or(Size::ZERO, TextLayout::size);
     let Metrics {

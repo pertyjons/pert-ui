@@ -549,12 +549,8 @@ impl Component for Panel {
         let readable_title = if title.is_empty() {
             0.0
         } else {
-            let natural = m
-                .fitted_text(title, f32::MAX, TextStyle::Body, TextOverflow::Ellipsis)?
-                .layout()
-                .size()
-                .width();
-            natural.min(2.0 * control)
+            let (natural, _) = crate::shared::caption::natural_plain(m, title, TextStyle::Body)?;
+            natural.size().width().min(2.0 * control)
         };
         let mut dropped = Vec::new();
         let mut drop_unless = |fits: bool, key: &str, kept: &mut Vec<HeaderControl>| {

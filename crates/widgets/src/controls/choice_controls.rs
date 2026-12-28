@@ -473,7 +473,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         Ok(())
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hovered.take().is_some() {
+        if !hovered && self.hovered.take().is_some() && self.mode().is_editable() {
             cx.invalidate(Invalidation::Paint);
         }
     }
@@ -652,7 +652,9 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             self.hovered.clone_from(&over);
             // A refresh after layout is not the pointer moving.
             self.help_moved |= e.kind() == PointerKind::Move && !e.is_refresh();
-            cx.invalidate(Invalidation::Paint);
+            if usable {
+                cx.invalidate(Invalidation::Paint);
+            }
         }
         let (chosen, outcome) = self.value.press.pointer_on(cx, e, usable, over)?;
         if let Some(value) = chosen {

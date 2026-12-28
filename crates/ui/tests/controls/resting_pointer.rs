@@ -8,7 +8,7 @@ use pert_ui::*;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-const CONTROLS: [&str; 24] = [
+const CONTROLS: [&str; 25] = [
     "button",
     "frameless button",
     "link",
@@ -33,6 +33,7 @@ const CONTROLS: [&str; 24] = [
     "number input",
     "concealed field",
     "split",
+    "list",
 ];
 
 /// A slider is usable while the returned host of its parameter lives.
@@ -123,8 +124,29 @@ fn control(ui: &Runtime, name: &str, usable: Permission) -> TestResult<Element> 
                 .resizable(usable)
                 .key("control")
         }
+        "list" => {
+            let source = ui.signal(ListSource::new(Row));
+            let list = VirtualList::new(source.read_only(), 24.0)?
+                .reorderable(|_, _| Ok(false))
+                .reorder_permission(usable);
+            list.key("control")
+        }
         _ => panic!("{name}"),
     })
+}
+
+struct Row;
+impl ListItems for Row {
+    fn len(&self) -> usize {
+        1
+    }
+    fn key(&self, index: usize) -> Option<String> {
+        (index == 0).then(|| "row".to_owned())
+    }
+    fn build(&self, index: usize) -> Option<RowItem> {
+        let key = self.key(index)?;
+        Some(Label::new("Row").key(key).into())
+    }
 }
 
 /// Where the control shows its hover: at the button inside it, if it has one.
@@ -341,5 +363,33 @@ fn a_control_that_a_drag_is_released_over_shows_its_hover() -> TestResult {
         case.allow(true)?;
         assert_eq!(case.picture()?, hovered, "allowed {allowed}, {end}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_scrollbar_keeps_its_hover_only_under_the_pointer_when_input_is_cancelled() -> TestResult {
+    let mut ui = noto_runtime();
+    ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
+    let tall = Column::new((0..40).map(|row| Label::new("Row").key(format!("r{row}"))));
+    ui.mount_tree(ScrollArea::new(tall.key("rows")).key("area"))?;
+    ui.flush(ui.now())?;
+    let picture = |ui: &mut Runtime| -> TestResult<Vec<DrawCommand>> {
+        ui.flush(ui.now())?;
+        Ok(ui.paint()?.commands().to_vec())
+    };
+    let (bar, text) = (Point::new(197.0, 10.0)?, Point::new(50.0, 10.0)?);
+    let primary = PointerButton::Primary;
+    pointer_at(&mut ui, text, PointerKind::Move);
+    let away = picture(&mut ui)?;
+    pointer_at(&mut ui, bar, PointerKind::Move);
+    let over = picture(&mut ui)?;
+    assert_ne!(over, away);
+    ui.cancel_input()?;
+    assert_eq!(picture(&mut ui)?, over, "the pointer rests on it");
+    // Pressed where it is, moved away at the same height, and cancelled there.
+    pointer_at(&mut ui, bar, PointerKind::Press(primary));
+    pointer_at(&mut ui, text, PointerKind::Move);
+    ui.cancel_input()?;
+    assert_eq!(picture(&mut ui)?, away, "the pointer left it");
     Ok(())
 }

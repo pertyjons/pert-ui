@@ -42,7 +42,8 @@ pub enum LinkUnderline {
 /// reserves [`MetricRole::FocusWidth`] plus twice [`Painter::FOCUS_CONTRAST_WIDTH`]
 /// for the single outline and clear space. Zero focus width removes this inset.
 /// In a narrow allocation a plain caption ends in an ellipsis inside this inset,
-/// and styled text clips there; the name keeps the full text.
+/// and styled text clips there, or shows its first line plain when it is too large
+/// to prepare whole; the name keeps the full text.
 /// The text uses
 /// [`ColorRole::Link`] and is underlined while hovered, or always with
 /// [`LinkUnderline::Always`]. A press shows a [`ColorRole::SurfaceHover`]

@@ -35,8 +35,8 @@ pub enum PointerKind {
     /// must not depend on receiving every physical sample or crossed hover target.
     /// Direct `Runtime::pointer_input` calls are dispatched individually.
     ///
-    /// After a layout or stacking change the runtime also delivers a move at
-    /// the last position, marked by [`PointerEvent::is_refresh`], so a handler
+    /// After a layout or stacking change, or the end of a pointer capture, the
+    /// runtime also delivers a move at the last position, marked by [`PointerEvent::is_refresh`], so a handler
     /// can receive the same position more than once and must not invalidate
     /// again when nothing it derives from the event changed.
     Move,

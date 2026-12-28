@@ -268,6 +268,17 @@ pub(super) struct FitKey {
     cut: bool,
     overflow: TextOverflow,
 }
+/// The prepared layout, or `None` for a line beyond the raster limit.
+fn unless_too_wide(
+    layout: Result<TextLayout, RuntimeError>,
+) -> Result<Option<TextLayout>, RuntimeError> {
+    match layout {
+        Err(RuntimeError::Text(crate::TextError::TooLarge(crate::TextLimit::RasterSide))) => {
+            Ok(None)
+        }
+        layout => layout.map(Some),
+    }
+}
 /// The most truncation results the service remembers: enough for a canvas that
 /// fits a name in each of many items every time it paints.
 pub(super) const FIT_MEMORY: usize = 1024;
@@ -282,27 +293,8 @@ impl TextService {
     /// search shapes candidates without rasterizing them, and the cut is
     /// remembered so later layout passes prepare only the shown text.
     ///
-    /// A line that fits a `width` wider than text can be prepared is fitted to
-    /// what can.
+    /// A line too wide to prepare does not fit, whatever `width` is.
     pub(crate) fn fit_plain(
-        &mut self,
-        text: &str,
-        request: TextRequest<'_>,
-        width: f32,
-        overflow: TextOverflow,
-    ) -> Result<FittedText, RuntimeError> {
-        let too_wide = RuntimeError::Text(crate::TextError::TooLarge(crate::TextLimit::RasterSide));
-        match self.fit_within(text, request, width, overflow) {
-            Err(error) if overflow != TextOverflow::Wrap && error == too_wide => {
-                // Ink may reach a little outside its line.
-                let scale = request.checked_scale([request.font_size])?;
-                let widest = f64::from(crate::TextLimit::MAX_RASTER_SIDE) * 0.98 / scale;
-                self.fit_within(text, request, width.min(widest as f32), overflow)
-            }
-            fitted => fitted,
-        }
-    }
-    fn fit_within(
         &mut self,
         text: &str,
         request: TextRequest<'_>,
@@ -363,6 +355,9 @@ impl TextService {
         if self.registry.fallback_generation() != generation {
             return Ok(None);
         }
+        // The widest line that can be prepared: ink may reach a little outside it.
+        let scale = request.checked_scale([request.font_size])?;
+        let widest = f64::from(crate::TextLimit::MAX_RASTER_SIDE) * 0.98 / scale;
         let mut kept = match remembered {
             Some(kept) => kept,
             None => {
@@ -374,7 +369,10 @@ impl TextService {
                 while low < high {
                     let middle = (low + high).div_ceil(2);
                     let fits = match line.candidate(middle, overflow) {
-                        Some(shown) => self.plain_shape(&shown, request, budget)?.0 <= width,
+                        Some(shown) => {
+                            let advance = self.plain_shape(&shown, request, budget)?.0;
+                            advance <= width.min(widest as f32)
+                        }
                         None => false,
                     };
                     if self.registry.fallback_generation() != generation {
@@ -393,11 +391,16 @@ impl TextService {
         // overhangs, so step back while the result is still too wide.
         loop {
             if let Some(shown) = line.candidate(kept, overflow) {
-                let layout = self.prepare_plain_with_budget(&shown, request, budget)?;
+                let layout = self.prepare_plain_with_budget(&shown, request, budget);
                 if self.registry.fallback_generation() != generation {
                     return Ok(None);
                 }
-                if layout.size().width() <= width || kept == 0 {
+                let layout = if kept == 0 {
+                    Some(layout?)
+                } else {
+                    unless_too_wide(layout)?.filter(|layout| layout.size().width() <= width)
+                };
+                if let Some(layout) = layout {
                     if !budget.hit_limit && remembered != Some(kept) {
                         // The cache holds the line as the key and in its order.
                         let bytes = 2 * (size_of::<FitKey>() + key.line.text.capacity());
@@ -452,7 +455,11 @@ impl TextService {
             if advance > width {
                 return Ok(None);
             }
-            self.prepare_resolved(resolved, request, Some(shaped), budget)?
+            let layout = self.prepare_resolved(resolved, request, Some(shaped), budget);
+            let Some(layout) = unless_too_wide(layout)? else {
+                return Ok(None);
+            };
+            layout
         };
         Ok((layout.size().width() <= width).then_some(layout))
     }

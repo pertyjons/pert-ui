@@ -1488,9 +1488,14 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         }
         Ok(())
     }
+    fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
+        if !hovered {
+            self.thumb.leave(cx);
+        }
+    }
     fn input_reset(&mut self) {
         self.press.reset();
-        self.thumb.reset();
+        self.thumb.drop_held();
         self.pointer_owns = false;
         // The runtime dropped the timer with the rest of the input.
         self.resting = false;

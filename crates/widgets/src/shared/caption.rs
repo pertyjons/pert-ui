@@ -259,6 +259,23 @@ pub(crate) fn natural_line(
     }
 }
 
+/// [`natural_line`] for plain text, and whether it is shortened.
+pub(crate) fn natural_plain(
+    cx: &MeasureContext<'_>,
+    text: &str,
+    format: impl Into<TextFormat>,
+) -> Result<(TextLayout, bool), RuntimeError> {
+    let format = format.into();
+    match cx.text(text, None, format) {
+        Err(error) if refused(&error) => {
+            let fitted = cx.fitted_text(text, f32::MAX, format, TextOverflow::Ellipsis)?;
+            let shortened = fitted.is_truncated();
+            Ok((fitted.into_layout(), shortened))
+        }
+        whole => Ok((whole?, false)),
+    }
+}
+
 /// Content that wraps at `width`, or at the widest line that can be prepared
 /// where that is less or none is given.
 pub(crate) fn wrapped_lines(
@@ -268,11 +285,10 @@ pub(crate) fn wrapped_lines(
     format: impl Into<TextFormat>,
 ) -> Result<TextLayout, RuntimeError> {
     let format = format.into();
+    let widest = preparable_width(cx);
     match cx.rich_text(content, width, format) {
-        Err(error) if refused(&error) => {
-            let widest = preparable_width(cx);
-            let width = width.map_or(widest, |width| width.min(widest));
-            cx.rich_text(content, Some(width), format)
+        Err(error) if refused(&error) && width.is_none_or(|width| width > widest) => {
+            cx.rich_text(content, Some(widest), format)
         }
         lines => lines,
     }
@@ -422,12 +438,26 @@ pub(crate) fn fit_adorned_plain(
     format: TextFormat,
     overflow: TextOverflow,
 ) -> Result<(TextLayout, Option<String>), RuntimeError> {
+    let fit = |width| fit_adorned_within(cx, plain, leading, trailing, width, format, overflow);
+    match fit(width) {
+        Err(error) if refused(&error) && width > preparable_width(cx) => fit(preparable_width(cx)),
+        fitted => fitted,
+    }
+}
+fn fit_adorned_within(
+    cx: &MeasureContext<'_>,
+    plain: &str,
+    leading: Option<&IconSource>,
+    trailing: Option<&IconSource>,
+    width: f32,
+    format: TextFormat,
+    overflow: TextOverflow,
+) -> Result<(TextLayout, Option<String>), RuntimeError> {
     if leading.is_none() && trailing.is_none() {
         let fitted = cx.fitted_text(plain, width, format, overflow)?;
         let shown = fitted.shown().map(str::to_owned);
         return Ok((fitted.into_layout(), shown));
     }
-    let width = width.min(preparable_width(cx));
     // Measure actual glyphs (including custom icons) and both gaps.
     let mut slots = RichText::new();
     if let Some(icon) = leading {

@@ -4,7 +4,7 @@ use crate::shared::{
     access::Access,
     adopt::{adopt, adopt_source},
     axis::Axis,
-    caption::fit_adorned_plain,
+    caption::{fit_adorned_plain, wrapped_lines},
     divider::{KeyResize, ResizeKeys, divider_line},
     ended::Ended,
     geometry_report::GeometryReport,
@@ -460,7 +460,8 @@ impl PropertyGrid {
     /// label stays on one line: plain labels (including those with
     /// [`Property::leading_icon`]) reserve any icon and gap before replacing
     /// grapheme clusters that do not fit with "…", while general [`RichText`]
-    /// labels keep only their first line and clip at the column's edge. The
+    /// labels keep only their first line and clip at the column's edge, or show
+    /// it plain and shortened when it is too large to prepare whole. The
     /// full label's plain text stays the editor's name, so inspection and
     /// assistive technology read it whole, and inspection lists truncated or
     /// clipped rows under `truncated_rows`. The label column's natural width
@@ -501,7 +502,7 @@ impl PropertyGrid {
     ) -> Result<(TextLayout, bool), RuntimeError> {
         let (style, overflow) = (TextStyle::Body, self.label_overflow);
         if overflow == TextOverflow::Wrap {
-            return Ok((cx.rich_text(label, Some(width), style)?, false));
+            return Ok((wrapped_lines(cx, label, Some(width), style)?, false));
         }
         if let Some(plain) = label.as_plain() {
             let fitted = cx.fitted_text(plain, width, style, overflow)?;
