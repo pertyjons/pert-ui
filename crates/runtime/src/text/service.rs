@@ -173,14 +173,19 @@ impl<'a> TextRequest<'a> {
     /// The scale text of the given logical sizes is prepared at.
     ///
     /// # Errors
-    /// Returns [`TextError::Geometry`] when the scale or the width is invalid.
+    /// Returns [`TextError::Geometry`] when a size, the scale or the width is
+    /// invalid.
     pub(super) fn checked_scale(
         &self,
         sizes: impl IntoIterator<Item = f32>,
     ) -> Result<f64, TextError> {
+        let mut sized = true;
+        let sizes = sizes.into_iter();
+        let sizes = sizes.inspect(|size| sized &= size.is_finite() && *size > 0.0);
         let scale = effective_scale(self.scale, sizes);
         let physical = scale as f32;
-        if physical.is_finite()
+        if sized
+            && physical.is_finite()
             && physical > 0.0
             && self
                 .width
@@ -335,13 +340,12 @@ impl TextService {
         request: TextRequest<'_>,
     ) -> Result<PlainKey<&'t str>, RuntimeError> {
         // Invalid geometry asks no font source.
-        request.checked_scale([])?;
-        let face = self.default_typeface(request)?;
+        let scale = request.checked_scale([request.font_size])?;
         Ok(PlainKey {
             text,
-            face,
+            face: self.default_typeface(request)?,
             width: request.width,
-            scale: request.checked_scale([face.size])?,
+            scale,
             fallback_generation: self.registry.fallback_generation(),
         })
     }

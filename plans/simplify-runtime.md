@@ -23,7 +23,7 @@ Rules for each step:
 |---|---|---|
 | 1. State and live data | `signal`, `serde_float`, `strings`, `permission`, `transition`, `error`, `live_data/`, `parameter_binding/`, `runtime/shared` | done |
 | 2. Look and layout | `theme/`, `layout/`, `painting/`, `runtime/theme`, `runtime/settings`, `runtime/fonts` | done |
-| 3. Text | `text/`, `text` | in progress |
+| 3. Text | `text/`, `text` | done |
 | 4. Input | `input/`, `runtime/input`, `pointer`, `drag`, `held`, `focus`, `commands` | |
 | 5. The mounted tree | `runtime/tree`, `component`, `context`, `node`, `flush`, `notify`, `tasks`, `reveal`, `compose`, `application`, `content_search` | |
 | 6. Windows, surfaces and the workspace | `runtime/surfaces`, `overlay`, `native_windows`, `presentation`, `workspace/`, `runtime/workspace` | |

@@ -69,8 +69,7 @@ impl Canvas {
             pixels: vec![0; size[0] as usize * size[1] as usize],
         })
     }
-    /// Lays rows of `width` pixels over what is there, from the pixel at
-    /// `[x, y]` down.
+    /// Lays rows of pixels over what is there, from the pixel at `[x, y]` down.
     pub(super) fn lay<'a>(
         &mut self,
         [x, y]: [i64; 2],

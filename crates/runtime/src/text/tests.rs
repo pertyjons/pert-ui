@@ -397,13 +397,18 @@ fn invalid_geometry_asks_no_font_source() {
         service
             .prepare_plain("x", request.width(Some(-1.0)))
             .unwrap_err(),
-        geometry.clone().into()
+        geometry.into()
     );
     assert_eq!(
         service
             .fit_plain("x", request, -1.0, crate::TextOverflow::Ellipsis)
             .unwrap_err(),
-        geometry.clone().into()
+        geometry.into()
+    );
+    let sizeless = TextRequest::new(TextStyle::Body, f32::NAN, &reads);
+    assert_eq!(
+        service.prepare_plain("x", sizeless).unwrap_err(),
+        geometry.into()
     );
     let direction = crate::ParagraphDirection::Auto;
     assert_eq!(
