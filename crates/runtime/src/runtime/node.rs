@@ -398,7 +398,7 @@ impl Node {
     /// does, leaving its timer and other input state alone.
     pub(crate) fn release_capture(&self) {
         if self.window().capture.get() == Some(self.serial) {
-            self.window().capture.set(None);
+            self.window().end_capture();
         }
     }
     pub(super) fn lose_context(&self) {

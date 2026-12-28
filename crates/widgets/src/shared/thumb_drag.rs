@@ -63,7 +63,10 @@ impl<B: Copy + PartialEq> ThumbDrag<B> {
                     return Ok(self.target(cx, event, bars));
                 }
             }
-            PointerKind::Move if self.is_held() => return Ok(self.target(cx, event, bars)),
+            PointerKind::Move if self.is_held() => {
+                self.point(cx, bars.clone());
+                return Ok(self.target(cx, event, bars));
+            }
             PointerKind::Release(PointerButton::Primary) if self.is_held() => {
                 let target = self.target(cx, event, bars.clone());
                 self.end(cx, bars);

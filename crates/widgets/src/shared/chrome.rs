@@ -13,6 +13,14 @@ pub(crate) fn control_shape(metrics: &impl MetricSource) -> Result<Shape, DrawEr
     rounded(metrics.metric(MetricRole::CornerRadius))
 }
 
+/// How thick a line that tells something is drawn, `width` of the theme's
+/// border widths: a slider's track, the ring of
+/// a choice or the underline of a link. Such a line stays
+/// visible in a theme without borders.
+pub(crate) fn mark_thickness(metrics: &impl MetricSource, width: f32) -> f32 {
+    (metrics.metric(MetricRole::BorderWidth) * width).max(1.0)
+}
+
 /// The color of a value's text.
 pub(crate) fn text_role(mode: Mode) -> ColorRole {
     if mode.is_available() {

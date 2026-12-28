@@ -39,9 +39,10 @@ crate::tables::roles! {
         /// Text and icons on Secondary.
         OnSecondary = fixed(Color::BACKGROUND, c(1.0, 1.0, 1.0)),
         /// Error indication. Built-in controls also paint error messages in this
-        /// role directly on neutral backgrounds, so the built-in palettes keep it
-        /// at 4.5:1 against Background, Surface and SurfaceContainer.
-        Error = fixed(c(0.95, 0.30, 0.26), c(0.55, 0.025, 0.035)),
+        /// role directly on neutral backgrounds and selected rows, so the
+        /// built-in palettes keep it at 4.5:1 against Background, Surface,
+        /// SurfaceHover, SurfaceContainer, Selection and SelectionFocused.
+        Error = fixed(c(0.98, 0.43, 0.38), c(0.51, 0.022, 0.03)),
         /// Text and icons on Error.
         OnError = fixed(Color::BACKGROUND, c(1.0, 1.0, 1.0)),
         /// Warning indication. Built-in controls also paint warning messages in
@@ -125,7 +126,7 @@ crate::tables::roles! {
         /// would act on, and separate from `TabSelected`, which marks the chosen
         /// segment or expanded tool window. A list, tree, table or file browser uses
         /// it while keyboard focus is elsewhere.
-        Selection = accent(c(0.045, 0.095, 0.17), c(0.64, 0.77, 0.95)),
+        Selection = accent(c(0.040, 0.0845, 0.152), c(0.64, 0.77, 0.95)),
         /// Fill behind the selected rows of a list, a tree, a table or a file
         /// browser while it has keyboard focus, and behind the highlighted row
         /// of a quick pick, which the keyboard acts on. While focused, the
@@ -136,7 +137,7 @@ crate::tables::roles! {
         /// on the other. The role does not follow `Selection`: a
         /// custom palette that overrides `Selection` alone keeps the built-in
         /// or seeded accent here, so it normally overrides both.
-        SelectionFocused = accent(c(0.024, 0.096, 0.255), c(0.55, 0.79, 1.0)),
+        SelectionFocused = accent(c(0.0208, 0.0834, 0.2215), c(0.55, 0.79, 1.0)),
         /// Text and icons on `Selection` and `SelectionFocused`. Follows
         /// `OnSurface` by default, so a selected row keeps the color of the rows
         /// around it. Also the band around the active row or cell of a selection.
@@ -195,7 +196,7 @@ crate::tables::roles! {
         /// Selected text keeps the surrounding foreground weight instead of inverting
         /// to an accent fill, so a selection inside a paragraph stays as readable as
         /// the text around it. Distinct from `Primary`, which marks an active control.
-        TextSelection = accent(c(0.03, 0.10, 0.34), c(0.55, 0.72, 0.98)),
+        TextSelection = accent(c(0.03, 0.103, 0.345), c(0.45, 0.63, 0.95)),
         /// Text and icons on TextSelection. Follows `OnSurface` by default, so
         /// selected text keeps the color of the text around it.
         OnTextSelection = follows(ColorRole::OnSurface),

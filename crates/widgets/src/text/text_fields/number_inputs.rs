@@ -2516,6 +2516,9 @@ macro_rules! number_shared {
                     self.0.field.set_hover(cx, hovered);
                 } else {
                     self.0.field.editor.set_hover(cx, hovered);
+                    if !hovered {
+                        self.0.field.set_button_hover(cx, None);
+                    }
                 }
             }
             fn text_key_event(

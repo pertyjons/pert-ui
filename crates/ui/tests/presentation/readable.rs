@@ -57,6 +57,10 @@ pub(crate) fn assert_readable(mode: &str, palette: &Palette) -> Result {
         (Background, Error),
         (Surface, Error),
         (SurfaceContainer, Error),
+        // A file browser names the error of a row, hovered or selected.
+        (SurfaceHover, Error),
+        (Selection, Error),
+        (SelectionFocused, Error),
         // A Field paints its warning message in Warning on these.
         (Background, Warning),
         (Surface, Warning),
@@ -108,10 +112,14 @@ pub(crate) fn assert_readable(mode: &str, palette: &Palette) -> Result {
         contrast(palette.color(TextSelection), palette.color(OnTextSelection))? >= 6.0,
         "{mode} selected text must stay as readable as the text around it"
     );
-    assert!(
-        contrast(palette.color(TextSelection), palette.color(Surface))? > 1.2,
-        "{mode} a selection must be visible against the field it sits in"
-    );
+    // The field may be hovered.
+    for field in [Surface, SurfaceHover] {
+        let ratio = contrast(palette.color(TextSelection), palette.color(field))?;
+        assert!(
+            ratio >= 1.2,
+            "{mode} a selection must be visible in a field on {field:?}: {ratio:.3}"
+        );
+    }
     // A link stands beside ordinary text and must not read as it.
     assert!(
         contrast(palette.color(Link), palette.color(OnSurface))? > 1.5,

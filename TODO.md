@@ -35,41 +35,7 @@ without instruction.
 
 ## Open on the development platform
 
-- [ ] 2026-12-23 `crates/widgets/src/collections/virtual_list/behavior.rs`
-  `VirtualList::arrange` — Layout of estimated lists: without overscan, an
-  estimate far above the real extents mounts only a few more lines in each
-  pass, so a flush can fail with `UpdateLimit` after `MAX_FLUSH_WAVES`. With
-  3000 rows of 10 in a 1000-pixel viewport, mounting, `reveal` and the wheel
-  fail at an estimate of 200, and also End at 1000. An estimate of 100, or the
-  default overscan with any of these, settles. Size the next window from the
-  lines measured so far, or document the bound on `VirtualList::estimated`.
-- [ ] 2026-12-24 `crates/extras/src/range_slider.rs` `RangeSlider::paint` —
-  Look of the controls: the track and the selected band are twice
-  `MetricRole::BorderWidth` thick, so a theme with border width 0 shows only the
-  handles. Give both a minimum thickness, and check the other sliders alike.
-
-- [ ] 2026-12-24 `crates/widgets/src/controls` `Button`, `InlineToggle`,
-  `Checkbox` — State feedback: a control that becomes enabled while the pointer
-  rests on it keeps its resting look until the pointer moves, since it ignored
-  the move while disabled. Set the hover state from `UpdateContext::hovered`
-  when a control becomes interactive, and test it with a bound permission.
-- [ ] 2026-12-24 `crates/runtime/src/theme/palette.rs` `COLOR_SOURCES` —
-  Readability of the built-in palettes: in the dark one, `TextSelection` is only
-  1.06:1 against `SurfaceHover`, so selected text in a hovered field is marked by
-  hue alone, and a file browser's `Error` text on a selected row reaches only
-  3.4:1 (4.3:1 in the light palette). Adjust the values and add both pairs to
-  `assert_readable` in `crates/ui/tests/presentation/readable.rs`.
-- [ ] 2026-12-24 `crates/widgets/src/controls/choice.rs` and `select` —
-  Readability: a closed grouped `Select` draws its group prefix in `Muted` on its
-  button fill, which under the pointer is `ButtonHover`: 3.2:1 in the built-in dark
-  palette, below 4.5:1 for text. Use the button's own foreground for the prefix
-  while hovered, or change the fills, and add the pair to `assert_readable`.
-- [ ] 2026-12-28 `crates/widgets/src/shared/caption.rs` `fit_line`, and the
-  `measure` of `Button`, `OptionList` and the other controls with a caption —
-  Error handling: a caption is measured whole before it is shortened, so one
-  wider than the raster limit fails the flush with `TextLimit::RasterSide`
-  although its shortened form fits: 2000 letters "W" in a `Button` in a 120-pixel
-  `Wrap`. Measure plain captions with `fitted_text` at the offered width first.
+None known.
 
 ## Needs another platform
 

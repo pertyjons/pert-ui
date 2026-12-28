@@ -8,8 +8,8 @@ type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const LONG: &str = "Combined Note and Modulation";
 const OTHER: &str = "Another long choice here";
 
-fn choices() -> [Choice<u8>; 2] {
-    [Choice::new(1, LONG), Choice::new(2, OTHER)]
+fn choices(text: &str) -> [Choice<u8>; 2] {
+    [Choice::new(1, text), Choice::new(2, OTHER)]
 }
 /// The controls that draw their text on one line in a width they are given.
 const CONTROLS: [&str; 17] = [
@@ -31,46 +31,46 @@ const CONTROLS: [&str; 17] = [
     "breadcrumb",
     "label",
 ];
-fn control(ui: &mut Runtime, name: &str) -> TestResult<Element> {
+fn control(ui: &mut Runtime, name: &str, text: &str) -> TestResult<Element> {
     if name == "inline slider" {
         let id = ParameterId::new(1, 1, "amount")?;
         let spec = ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?;
         let (parameter, _host) = ui.parameter(id, spec)?;
-        return Ok(InlineSlider::new(parameter).label(LONG).key("control"));
+        return Ok(InlineSlider::new(parameter).label(text).key("control"));
     }
     let ui = &*ui;
     let press = |_: &mut EventContext| Ok(());
     let on = || ui.signal(true);
     let chosen = || ui.signal(1_u8);
     Ok(match name {
-        "button" => Button::new(LONG, press).key("control"),
-        "button with icons" => Button::new(LONG, press)
+        "button" => Button::new(text, press).key("control"),
+        "button with icons" => Button::new(text, press)
             .leading_icon(Icon::Check)
             .trailing_icon(Icon::Undo)
             .key("control"),
         "button with a rich icon" => {
-            Button::new(RichText::from(LONG).leading_icon(Icon::Check), press).key("control")
+            Button::new(RichText::from(text).leading_icon(Icon::Check), press).key("control")
         }
-        "link" => Link::new(LONG, press).key("control"),
-        "toggle" => Toggle::new(on(), LONG).key("control"),
-        "checkbox" => Checkbox::new(on(), LONG).key("control"),
-        "radio" => RadioGroup::new(chosen(), choices())?.key("control"),
-        "segmented" => SegmentedControl::new(chosen(), choices())?.key("control"),
-        "inline choice" => InlineChoice::new(chosen(), choices())?.key("control"),
-        "chip" => Chip::new(LONG).key("control"),
-        "removable chip" => Chip::removable(LONG, press).key("control"),
-        "menu" => Menu::new(ui, LONG, vec![MenuItem::new("a", "A", press)])?.key("control"),
-        "select" => Select::new(ui, chosen(), choices())?.key("control"),
-        "inline select" => InlineSelect::new(ui, chosen(), choices())?.key("control"),
-        "inline text" => InlineText::new(ui.signal(LONG.to_owned())).key("control"),
+        "link" => Link::new(text, press).key("control"),
+        "toggle" => Toggle::new(on(), text).key("control"),
+        "checkbox" => Checkbox::new(on(), text).key("control"),
+        "radio" => RadioGroup::new(chosen(), choices(text))?.key("control"),
+        "segmented" => SegmentedControl::new(chosen(), choices(text))?.key("control"),
+        "inline choice" => InlineChoice::new(chosen(), choices(text))?.key("control"),
+        "chip" => Chip::new(text).key("control"),
+        "removable chip" => Chip::removable(text, press).key("control"),
+        "menu" => Menu::new(ui, text, vec![MenuItem::new("a", "A", press)])?.key("control"),
+        "select" => Select::new(ui, chosen(), choices(text))?.key("control"),
+        "inline select" => InlineSelect::new(ui, chosen(), choices(text))?.key("control"),
+        "inline text" => InlineText::new(ui.signal(text.to_owned())).key("control"),
         "inline number" => InlineInteger::new(ui.signal(5_i64))
-            .label(LONG)
+            .label(text)
             .key("control"),
-        "inline readout" => InlineReadout::new("5").label(LONG).key("control"),
+        "inline readout" => InlineReadout::new("5").label(text).key("control"),
         "breadcrumb" => {
-            Breadcrumb::new([BreadcrumbSegment::new("a", LONG)], |_, _| Ok(()))?.key("control")
+            Breadcrumb::new([BreadcrumbSegment::new("a", text)], |_, _| Ok(()))?.key("control")
         }
-        _ => Label::new(LONG)
+        _ => Label::new(text)
             .overflow(TextOverflow::Ellipsis)
             .key("control"),
     })
@@ -79,7 +79,7 @@ fn control(ui: &mut Runtime, name: &str) -> TestResult<Element> {
 fn mount(name: &str, width: Option<f32>, scale: f64) -> TestResult<Runtime> {
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width.unwrap_or(900.0), 400.0, scale)?)?;
-    let control = control(&mut ui, name)?;
+    let control = control(&mut ui, name, LONG)?;
     let host = match width {
         Some(_) => Column::new([control]).align(Align::Stretch).key("host"),
         None => Row::new([control]).key("host"),
@@ -194,7 +194,7 @@ fn a_wrap_shortens_a_caption_wider_than_itself() -> TestResult {
     ] {
         let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(120.0, 200.0, 1.0)?)?;
-        let control = control(&mut ui, name)?;
+        let control = control(&mut ui, name, LONG)?;
         ui.mount_tree(Wrap::new([control]).key("host"))?;
         Driver::new(&mut ui).settle()?;
         let cut = ui
@@ -284,7 +284,7 @@ fn a_segment_keeps_its_label_whole_under_a_wide_icon_gap() -> TestResult {
         let mut ui = crate::support::noto_runtime();
         ui.theme().set_metrics(Density::Standard, metrics)?;
         ui.set_viewport(Viewport::new(900.0, 200.0, 1.0)?)?;
-        let control = control(&mut ui, name)?;
+        let control = control(&mut ui, name, LONG)?;
         ui.mount_tree(Row::new([control]).key("host"))?;
         Driver::new(&mut ui).settle()?;
         assert_eq!(reports(&ui).0, [false], "{name}");
@@ -370,7 +370,7 @@ fn a_table_and_a_list_of_options_report_their_shortened_texts() -> TestResult {
 
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(120.0, 200.0, 1.0)?)?;
-    let select = control(&mut ui, "select")?;
+    let select = control(&mut ui, "select", LONG)?;
     let host = Column::new([select]).align(Align::Stretch).key("host");
     let root = ui.mount_tree(host)?;
     Driver::new(&mut ui).settle()?;
@@ -505,5 +505,198 @@ fn a_wider_value_with_as_many_characters_is_measured_before_it_is_painted() -> T
         ui.flush(ui.now())?;
         assert_eq!(reports(&ui).0, [true], "{hint}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_caption_beyond_the_raster_limit_is_shortened_without_failing_the_flush() -> TestResult {
+    let long = "W".repeat(2000);
+    let inline = ["inline slider", "inline number", "inline readout"];
+    for name in CONTROLS.into_iter().chain(inline) {
+        for parent in ["wrap", "column", "row"] {
+            let mut ui = crate::support::noto_runtime();
+            ui.set_viewport(Viewport::new(120.0, 400.0, 1.0)?)?;
+            let control = control(&mut ui, name, &long)?;
+            let host = match parent {
+                "wrap" => Wrap::new([control]).key("host"),
+                "row" => Row::new([control.with_grow(1)]).key("host"),
+                _ => Column::new([control]).align(Align::Stretch).key("host"),
+            };
+            let host = ui.mount_tree(host)?;
+            let case = format!("{name} in a {parent}");
+            Driver::new(&mut ui)
+                .settle()
+                .map_err(|error| format!("{case}: {error}"))?;
+            let shown = reports(&ui).1;
+            let cut = shown.iter().any(|text| text.starts_with('W'));
+            // A row that keeps its value leaves a caption no room at all.
+            assert!(cut || inline.contains(&name), "{case}: {shown:?}");
+            let bounds = ui
+                .bounds(&crate::support::widget(&ui, &host, "control"))?
+                .unwrap();
+            assert!(bounds.x() + bounds.width() <= 120.5, "{case}: {bounds:?}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn lists_with_a_text_beyond_the_raster_limit_open_with_it_shortened() -> TestResult {
+    let long = "W".repeat(2000);
+    let opened = |name: &str, element: Element, mut ui: Runtime| -> TestResult {
+        let host = ui.mount_tree(Column::new([element]).key("host"))?;
+        let anchor = crate::support::widget(&ui, &host, "control");
+        let mut driver = Driver::new(&mut ui);
+        driver.settle()?;
+        driver
+            .click(&anchor)
+            .and_then(|()| driver.settle())
+            .map_err(|error| format!("{name}: {error}"))?;
+        let list = ui.inspect().components.into_iter().any(|component| {
+            let shown = component.details.properties.get("shown");
+            matches!(shown, Some(InspectValue::List(texts)) if !texts.is_empty())
+        });
+        assert!(list, "{name}");
+        Ok(())
+    };
+    let runtime = || -> TestResult<Runtime> {
+        let ui = crate::support::noto_runtime();
+        ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+        Ok(ui)
+    };
+    let ui = runtime()?;
+    let item = MenuItem::new("a", &*long, |_| Ok(()));
+    let menu = Menu::new(&ui, "Menu", vec![item])?.key("control");
+    opened("menu", menu, ui)?;
+    let ui = runtime()?;
+    let choices = [Choice::new(1_u8, "One"), Choice::new(2, &*long)];
+    let select = Select::new(&ui, ui.signal(1), choices)?.key("control");
+    opened("select", select, ui)?;
+    let ui = runtime()?;
+    let choices = [Choice::new(1_u8, "One"), Choice::new(2, &*long)];
+    let select = InlineSelect::new(&ui, ui.signal(1), choices)?.key("control");
+    opened("inline select", select, ui)?;
+    let ui = runtime()?;
+    let icon = Choice::new(2, &*long).trailing_icon(Icon::Undo);
+    let choices = [Choice::new(1_u8, "One"), icon];
+    let select = Select::new(&ui, ui.signal(1), choices)?.key("control");
+    opened("select with an icon", select, ui)
+}
+
+/// Content that keeps its layout otherwise, and titles that are never shortened.
+#[test]
+fn other_lines_beyond_the_raster_limit_do_not_fail_the_flush() -> TestResult {
+    let long = "W".repeat(2000);
+    let press = |_: &mut EventContext| Ok(());
+    let button = |text: RichText| Button::new(text, press).key("button");
+    let styled = TextSpan::new(&*long).color_role(ColorRole::Error);
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+    let item = MenuItem::submenu("a", &*long, vec![MenuItem::new("b", "B", press)]);
+    let bar = MenuBar::new(&ui, vec![item])?.key("bar");
+    let tab = Tab::new("tab", &*long, Label::new("Content").key("content"));
+    let suffix = TextField::new(ui.signal(String::new())).suffix(&*long);
+    let grid = |label: RichText, overflow| {
+        let row = Label::new("Value").key("value");
+        let grid = PropertyGrid::new([Property::new("row", label, row)]);
+        grid.label_overflow(overflow).key("grid")
+    };
+    let ellipsis = TextOverflow::Ellipsis;
+    let icon = RichText::from(&*long).leading_icon(Icon::Undo);
+    let words = "Wide ".repeat(400);
+    let section = Section::new("section", &*words, Label::new("In").key("in"));
+    let cases = [
+        ("styled", button(RichText::new().span(styled.clone()))),
+        (
+            "two lines",
+            button(RichText::from(format!("\n{long}\nmore"))),
+        ),
+        ("tabs", Tabs::new([tab]).key("tabs")),
+        ("suffix", suffix.key("field")),
+        (
+            "wrapped label",
+            grid(RichText::from(&*words), TextOverflow::Wrap),
+        ),
+        ("plain label", grid(RichText::from(&*long), ellipsis)),
+        (
+            "styled label",
+            grid(RichText::new().span(styled.clone()), ellipsis),
+        ),
+        ("icon label", grid(icon, ellipsis)),
+        ("collapsible", Accordion::new([section]).key("sections")),
+        ("menu bar", bar),
+    ];
+    for (name, element) in cases {
+        let root = ui.mount_tree(Row::new([element]).key("host"))?;
+        ui.flush(ui.now())
+            .map_err(|error| format!("{name}: {error}"))?;
+        ui.paint()?;
+        ui.unmount(&root)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_placeholder_beyond_the_raster_limit_is_painted_shortened() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
+    let field = TextField::new(ui.signal(String::new())).placeholder("W".repeat(2000));
+    ui.mount_tree(field.key("field"))?;
+    ui.flush(ui.now())?;
+    ui.paint()?;
+    Ok(())
+}
+
+/// The lines that are left out show in an ellipsis, also when the first fits.
+#[test]
+fn a_short_first_line_of_a_refused_caption_ends_in_an_ellipsis() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+    let caption = format!("\n OK\n{}", "W".repeat(2000));
+    let button = Button::new(caption, |_: &mut EventContext| Ok(())).key("button");
+    let host = Column::new([button]).align(Align::Start).key("host");
+    let root = ui.mount_tree(host)?;
+    ui.flush(ui.now())?;
+    let mut shown = ui.inspect().components.into_iter();
+    let node = shown.find(|node| node.key == "button").ok_or("no button")?;
+    let shown = InspectValue::Text(" OK\u{2026}".into());
+    assert_eq!(
+        node.details.properties["truncated"],
+        InspectValue::Bool(true)
+    );
+    assert_eq!(node.details.properties["shown"], shown);
+    let width = ui
+        .bounds(&crate::support::widget(&ui, &root, "button"))?
+        .ok_or("no bounds")?
+        .width();
+    assert!(width < 100.0, "{width}");
+    Ok(())
+}
+
+/// A stripe button shows a title of two lines whole, and cuts one that is too
+/// wide to prepare. So does the header of an open tool window.
+#[test]
+fn a_tool_window_shortens_only_a_title_that_cannot_be_prepared() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
+    let height = |ui: &mut Runtime, title: &str| -> TestResult<f32> {
+        let content = Label::new("Files").key("files-body");
+        let window = ToolWindow::new("files", title, content)
+            .edge(ToolEdge::Bottom)
+            .expanded(true);
+        let layout = ToolWindowLayout::new(Label::new("Main").key("main"))
+            .edge(ToolEdge::Bottom, EdgeMode::Stripe)
+            .window(window);
+        let root = ui.mount_tree(layout.key("frame"))?;
+        ui.flush(ui.now())?;
+        ui.paint()?;
+        let stripe = crate::support::widget(ui, &root, "stripe-bottom");
+        let height = ui.bounds(&stripe)?.ok_or("no bounds")?.height();
+        ui.unmount(&root)?;
+        Ok(height)
+    };
+    let one = height(&mut ui, "Build")?;
+    assert!(height(&mut ui, "Build\nOutput\nLog\nTests")? > one);
+    assert_eq!(height(&mut ui, &"W".repeat(2000))?, one);
     Ok(())
 }

@@ -9,6 +9,7 @@ use crate::{
     shared::{
         access::Access,
         axis::Axis,
+        caption::natural_line,
         chrome::{control_shape, focus_ring},
         hover::Motion,
         keys::{SetKey, activation_key},
@@ -265,20 +266,15 @@ impl Component for MenuTitle {
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        let text = cx
-            .rich_text(&self.caption.display(), None, TextStyle::Body)?
-            .size();
+        let text = natural_line(cx, &self.caption.display(), TextStyle::Body)?.size();
         Ok(Size::new(
             text.width() + 2.0 * cx.metric(MetricRole::ControlPaddingX),
             crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.height()),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        *self.text.borrow_mut() = Some(cx.measurement().rich_text(
-            &self.caption.display(),
-            None,
-            TextStyle::Body,
-        )?);
+        let title = self.caption.display();
+        *self.text.borrow_mut() = Some(natural_line(cx.measurement(), &title, TextStyle::Body)?);
         if cx.len() == 1 {
             // The runtime places a popover below or above its owner; this only
             // supplies the size.

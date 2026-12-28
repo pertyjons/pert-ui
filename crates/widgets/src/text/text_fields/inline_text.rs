@@ -11,7 +11,7 @@ use super::{
 };
 use crate::shared::access::Access;
 use crate::shared::adopt::{SameSource, adopt};
-use crate::shared::caption::offered_width;
+use crate::shared::caption::{fit_line, measure_line, offered_width};
 use crate::shared::chrome::{LineAlign, control_shape, field_frame, focus_ring, paint_line};
 use crate::shared::keys::opens_text;
 use crate::shared::support::{centered, invalidation, rect};
@@ -881,8 +881,12 @@ impl Component for InlineText {
     ) -> Result<Size, RuntimeError> {
         let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline);
         let style = self.slot.style();
-        let text = cx.text(&self.text, None, style)?.size();
-        let placeholder = cx.text(self.placeholder.text(), None, style)?.size();
+        let line = |text: &str| {
+            let content = RichText::from(text);
+            measure_line(cx, &content, None, None, available.width(), style)
+        };
+        let text = line(&self.text)?;
+        let placeholder = line(self.placeholder.text())?;
         Ok(Size::new(
             offered_width(
                 control.width(
@@ -899,7 +903,7 @@ impl Component for InlineText {
         let measure = cx.measurement();
         let pad = (measure.metric(MetricRole::ControlPaddingX) * 0.5).min(size.width() / 2.0);
         let (rest, _) = self.rest_text();
-        let (layout, shown) = crate::shared::caption::fit_line(
+        let (layout, shown) = fit_line(
             measure,
             &RichText::from(rest),
             None,

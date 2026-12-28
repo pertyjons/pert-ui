@@ -1198,6 +1198,67 @@ fn long_jumps_in_estimated_lists_end_with_the_row_in_view() -> TestResult {
     Ok(())
 }
 
+/// Rows of 10, however tall the list expects them to be.
+struct Low(usize);
+impl ListItems for Low {
+    fn len(&self) -> usize {
+        self.0
+    }
+    fn key(&self, index: usize) -> Option<String> {
+        Mixed(self.0).key(index)
+    }
+    fn build(&self, index: usize) -> Option<RowItem> {
+        Some(Element::new(self.key(index)?, Tall(10.)).into())
+    }
+    fn index_of(&self, key: &str) -> Option<usize> {
+        Mixed(self.0).index_of(key)
+    }
+}
+
+#[test]
+fn an_estimate_far_above_the_real_heights_settles_in_one_flush() -> TestResult {
+    for overscan in [0, 4] {
+        for estimate in [100., 200., 1000., 10_000.] {
+            let mut ui = crate::support::noto_runtime();
+            ui.set_viewport(Viewport::new(300., 1000., 1.)?)?;
+            let items = ui.signal(ListSource::new(Low(3000)));
+            let controller = ListController::new(&ui);
+            let list = VirtualList::estimated(items.read_only(), estimate)?
+                .overscan(overscan)
+                .controller(controller.clone());
+            let list = ui.mount_tree(Element::new("list", list))?;
+            let case = format!("overscan {overscan}, estimate {estimate}");
+            // The rows in view, and no more than the overscan around them.
+            let settled = |ui: &mut Runtime, step: &str| -> TestResult {
+                ui.flush(ui.now())
+                    .map_err(|error| format!("{case}, {step}: {error}"))?;
+                let mounted = ui.children(&list)?.len();
+                let expected = 100..=101 + 2 * overscan;
+                assert!(expected.contains(&mounted), "{case}, {step}: {mounted}");
+                Ok(())
+            };
+            settled(&mut ui, "mount")?;
+            for index in [1500, 2999, 700, 0] {
+                let key = format!("row-{index}");
+                drop(controller.reveal(key.clone())?);
+                settled(&mut ui, &key)?;
+                assert_shown(&ui, &list, &key, false, 1000., &case);
+            }
+            for _ in 0..3 {
+                wheel(&mut ui, 5000.);
+                settled(&mut ui, "wheel")?;
+            }
+            ui.focus(&list)?;
+            for (code, row) in [(KeyCode::End, "row-2999"), (KeyCode::Home, "row-0")] {
+                press(&mut ui, code);
+                settled(&mut ui, row)?;
+                assert_shown(&ui, &list, row, false, 1000., &case);
+            }
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_row_activated_with_a_new_source_is_shown_at_its_measured_place() -> TestResult {
     let mut ui = crate::support::noto_runtime();

@@ -854,3 +854,39 @@ fn a_slider_with_an_unreadable_name_releases_the_pointer() {
     assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
     assert!(!ui.interaction_state().pointer_captured);
 }
+
+#[test]
+fn the_track_and_a_gauges_marks_stay_visible_without_borders() {
+    let drawn = |width: f32, gauge: Option<GaugeStyle>| {
+        let mut ui = crate::noto_runtime();
+        ui.set_viewport(Viewport::new(216., 216., 1.).unwrap())
+            .unwrap();
+        let theme = ui.theme();
+        let density = theme.density().unwrap();
+        let metrics = theme.metrics(density).unwrap();
+        let metrics = metrics.with_metric(MetricRole::BorderWidth, Length::new(width).unwrap());
+        theme.set_metrics(density, metrics.unwrap()).unwrap();
+        let control = if let Some(style) = gauge {
+            let config = SeriesConfig::new(Capacity::new(8).unwrap());
+            let (_output, input) = series_bridge(config);
+            let source = ui.series_source(input, Delivery::Polled);
+            let scale = ParameterSpec::new("Level", 0., 100., 20.).unwrap();
+            let mark = scale.normalize(&70.).unwrap();
+            let gauge = Gauge::new(source, scale).markers([mark]).style(style);
+            gauge.key("gauge")
+        } else {
+            let value = ui.signal(prices(20, 60));
+            RangeSlider::new(&ui, value, "Prices")
+                .unwrap()
+                .key("prices")
+        };
+        ui.mount_tree(control).unwrap();
+        ui.flush(Duration::ZERO).unwrap();
+        ui.paint().unwrap().commands().to_vec()
+    };
+    // The track is twice the border's width, a mark as wide as it.
+    assert_eq!(drawn(0., None), drawn(0.5, None));
+    for style in [GaugeStyle::Linear, GaugeStyle::Dial] {
+        assert_eq!(drawn(0., Some(style)), drawn(1., Some(style)));
+    }
+}

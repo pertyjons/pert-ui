@@ -603,7 +603,7 @@ impl Runtime {
         self.window.shared.requested_focus.take();
         self.window.restore_focus = false;
         let recipients = self.input_recipients();
-        self.window.shared.capture.set(None);
+        self.window.shared.end_capture();
         self.cancel_recipients(recipients);
         Ok(())
     }

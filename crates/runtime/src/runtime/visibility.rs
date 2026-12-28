@@ -77,6 +77,7 @@ impl Runtime {
                 self.defer_surface_dismissal(serial, crate::SurfaceDismissal::OwnerHidden);
             }
         }
+        let hovered = node.hover_within.get();
         node.visible.set(visible);
         self.shared.source_visibility_dirty.set(true);
         if visible {
@@ -87,6 +88,11 @@ impl Runtime {
         }
         if let Some(entry) = self.entries.get_mut(&serial) {
             if !visible {
+                // First, so that cancelling also ends a delay that this starts.
+                if hovered {
+                    let mut cx = crate::EventContext::new(&entry.node);
+                    entry.component.hover_changed(&mut cx, false);
+                }
                 entry.cancel_input();
             }
             entry.component.visibility_changed(visible);

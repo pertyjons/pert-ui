@@ -79,16 +79,33 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     }
 
     pub(crate) fn set_hover(&mut self, cx: &mut EventContext, hovered: bool) {
-        let hovered = hovered && self.enabled() && !self.embedded;
+        let hovered = hovered && !self.embedded;
         if self.hovered != hovered {
             self.hovered = hovered;
-            cx.invalidate(Invalidation::Paint);
+            if self.enabled() {
+                cx.invalidate(Invalidation::Paint);
+            }
         }
         if !hovered {
-            self.clear_button.pointer(cx, PointerKind::Leave, None);
-            self.reveal_button.pointer(cx, PointerKind::Leave, None);
+            self.point_at_buttons(cx, PointerKind::Leave, None);
             self.thumb.leave(cx);
         }
+    }
+
+    /// Whether a pointer event at the local `point` presses the reveal button,
+    /// and whether the clear button.
+    fn point_at_buttons(
+        &mut self,
+        cx: &mut EventContext,
+        kind: PointerKind,
+        point: Option<Point>,
+    ) -> (bool, bool) {
+        let reveal = self.enabled() && self.reveal_shown();
+        let clear = self.enabled() && self.clear_shown();
+        (
+            self.reveal_button.pointer(cx, kind, point, reveal),
+            self.clear_button.pointer(cx, kind, point, clear),
+        )
     }
 
     // Local pointer position relative to this editor's own bounds. An unarranged
@@ -314,26 +331,19 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
+        let inside = (!e.is_outside()).then(|| Self::local(cx, e));
+        let (reveal, clear) = self.point_at_buttons(cx, e.kind(), inside);
         if !self.enabled() {
             return Ok(InputOutcome::Ignored);
         }
-        let inside = (!e.is_outside()).then(|| Self::local(cx, e));
-        let shown = self.reveal_shown();
-        if self
-            .reveal_button
-            .pointer(cx, e.kind(), inside.filter(|_| shown))
-        {
+        if reveal {
             // The button toggles without moving the caret or starting a
             // selection drag.
             self.presses.reset();
             self.set_revealed(cx, !self.revealed)?;
             return Ok(InputOutcome::Handled);
         }
-        let shown = self.clear_shown();
-        if self
-            .clear_button
-            .pointer(cx, e.kind(), inside.filter(|_| shown))
-        {
+        if clear {
             self.clear_text(cx)?;
             return Ok(InputOutcome::Handled);
         }

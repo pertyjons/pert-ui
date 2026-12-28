@@ -5,6 +5,11 @@ use std::time::Duration;
 mod dial;
 mod readout;
 
+/// How wide a mark is drawn. It is visible also in a theme without borders.
+fn mark_width(p: &Painter) -> f32 {
+    p.metric(MetricRole::BorderWidth).max(1.0)
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 enum Reading {
     #[default]
@@ -438,7 +443,7 @@ impl Component for Gauge {
                 }
             }
         }
-        let width = d.min(p.metric(MetricRole::BorderWidth));
+        let width = d.min(mark_width(p));
         for mark in &self.marks {
             p.fill_rect(
                 Rect::new(x(mark.get()) - width / 2., y - d * 0.4, width, d * 0.8)?,

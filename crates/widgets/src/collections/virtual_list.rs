@@ -16,7 +16,6 @@ use crate::{
         axis::Axis,
         change_queue::ChangeQueue,
         drag_scroll::DragScroll,
-        hover::set_hovered,
         scrollbar::{self, ScrollbarGeometry},
         thumb_drag::ThumbDrag,
     },
@@ -53,6 +52,28 @@ impl core::fmt::Debug for ListSource {
         f.debug_struct("ListSource")
             .field("len", &self.len())
             .finish()
+    }
+}
+
+/// How an estimated list widens its range until it covers the view.
+#[derive(Clone, Copy, Debug, Default)]
+struct Search {
+    misses: usize,
+    extra: usize,
+}
+impl Search {
+    /// Misses that an ordinary correction of the estimate may take.
+    const PATIENCE: usize = 2;
+    const FIRST: usize = 4;
+
+    fn missed(self) -> Self {
+        let misses = self.misses.saturating_add(1);
+        let extra = if misses > Self::PATIENCE {
+            self.extra.saturating_mul(2).max(Self::FIRST)
+        } else {
+            0
+        };
+        Self { misses, extra }
     }
 }
 
@@ -223,6 +244,9 @@ pub struct VirtualList {
     /// What the list scrolls along.
     direction: Axis,
     overscan: usize,
+    /// Lines mounted beyond `overscan` on each side while an estimated window
+    /// is being found, and the arrangements in a row that missed it.
+    search: Cell<Search>,
     controller: Option<ListController>,
     selection: Option<ListSelection>,
     activate: Option<RowHandler>,
@@ -409,8 +433,11 @@ impl VirtualList {
     /// keeps what is on screen where it was while scrolling upwards. A line of a
     /// grid is as tall as its tallest item. Replacing the source forgets every
     /// measurement, since a position may then hold another row. Measuring adds
-    /// one measurement per mounted row to each arrangement, and a changed height
-    /// may cost one more update wave inside the same flush.
+    /// one measurement per mounted row to each arrangement, and changed heights
+    /// may cost more update waves inside the same flush. Rows much shorter than
+    /// the estimate take several, in which up to about three times the rows in view
+    /// are mounted for a moment, so an estimate near the real heights is
+    /// cheapest.
     ///
     /// # Errors
     /// Returns [`GeometryError::NonFinite`](crate::GeometryError::NonFinite)
@@ -457,6 +484,7 @@ impl VirtualList {
             axis: RefCell::new(axis),
             direction: Axis::Vertical,
             overscan: Self::DEFAULT_OVERSCAN,
+            search: Cell::default(),
             controller: None,
             selection: None,
             on_selection: None,
@@ -1288,7 +1316,10 @@ impl VirtualList {
     }
 
     fn set_row_hover(&mut self, cx: &mut EventContext, point: Option<Point>) {
-        set_hovered(cx, &mut self.hovered_point, point);
+        // Kept also while the rows do not answer, for when they do.
+        if std::mem::replace(&mut self.hovered_point, point) != point && self.rows_answer() {
+            cx.invalidate(Invalidation::Paint);
+        }
     }
 
     fn end_drop_indication(&mut self, cx: &mut EventContext) {
@@ -1334,10 +1365,33 @@ impl VirtualList {
     }
 
     fn wanted(&self) -> (usize, usize) {
-        let window = self
-            .axis()
-            .window(self.offset.get(), self.main(), self.overscan);
+        self.window(self.overscan.saturating_add(self.search.get().extra))
+    }
+
+    fn window(&self, overscan: usize) -> (usize, usize) {
+        let window = self.axis().window(self.offset.get(), self.main(), overscan);
         (window.start, window.end)
+    }
+
+    /// Notes whether the mounted range covers the lines in view, and returns
+    /// the range to mount.
+    ///
+    /// Lines far shorter than their estimate bring only a few more into view
+    /// each time some are measured. After a few misses the next ranges
+    /// therefore grow by doubling, and shrink again once they cover the view.
+    fn note_search(&self) -> (usize, usize) {
+        let (start, end) = self.window(self.overscan);
+        let search = if self.range.0 <= start && end <= self.range.1 {
+            Search::default()
+        } else {
+            self.search.get().missed()
+        };
+        self.search.set(search);
+        if search.extra == 0 {
+            (start, end)
+        } else {
+            self.wanted()
+        }
     }
 
     /// The items [`Self::report_items`] reports: one per row of the adopted

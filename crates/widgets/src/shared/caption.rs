@@ -58,6 +58,16 @@ impl Caption {
             self.trailing.as_ref(),
         )
     }
+    /// The size [`measure_line`] gives the caption with its icon slots.
+    pub(crate) fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        offered: Option<f32>,
+        format: impl Into<TextFormat>,
+    ) -> Result<Size, RuntimeError> {
+        let (leading, trailing) = (self.leading.as_ref(), self.trailing.as_ref());
+        measure_line(cx, &self.content, leading, trailing, offered, format)
+    }
     /// The caption with its icon slots, prepared by [`fit_line`]; what it
     /// shows is kept for [`Self::report_fit`].
     pub(crate) fn fit(
@@ -208,13 +218,137 @@ pub(crate) fn report_fits(shown: &[String], details: &mut ComponentDetails) {
     }
 }
 
+/// The size of content that [`fit_line`] will prepare in at most the `offered`
+/// width: its own size, whatever is offered, for the control to add its padding
+/// to and limit with [`offered_width`]. Content too large to prepare whole has the
+/// size of what is shown of it.
+pub(crate) fn measure_line(
+    cx: &MeasureContext<'_>,
+    content: &RichText,
+    leading: Option<&IconSource>,
+    trailing: Option<&IconSource>,
+    offered: Option<f32>,
+    format: impl Into<TextFormat>,
+) -> Result<Size, RuntimeError> {
+    let format = format.into();
+    match cx.rich_text(&adorned_content(content, leading, trailing), None, format) {
+        Err(error) if refused(&error) => {
+            let width = offered.unwrap_or(f32::MAX);
+            let icons = [leading, trailing];
+            Ok(fit_refused(cx, error, content, icons, width, format)?
+                .0
+                .size())
+        }
+        whole => Ok(whole?.size()),
+    }
+}
+
+/// A line that its control never shortens, such as a tab's title, unless it is
+/// too large to prepare whole.
+pub(crate) fn natural_line(
+    cx: &MeasureContext<'_>,
+    content: &RichText,
+    format: impl Into<TextFormat>,
+) -> Result<TextLayout, RuntimeError> {
+    let format = format.into();
+    match cx.rich_text(content, None, format) {
+        Err(error) if refused(&error) => {
+            Ok(fit_refused(cx, error, content, [None, None], f32::MAX, format)?.0)
+        }
+        whole => whole,
+    }
+}
+
+/// [`natural_line`] for plain text, and whether it is shortened.
+pub(crate) fn natural_plain(
+    cx: &MeasureContext<'_>,
+    text: &str,
+    format: impl Into<TextFormat>,
+) -> Result<(TextLayout, bool), RuntimeError> {
+    let format = format.into();
+    match cx.text(text, None, format) {
+        Err(error) if refused(&error) => {
+            let fitted = cx.fitted_text(text, f32::MAX, format, TextOverflow::Ellipsis)?;
+            let shortened = fitted.is_truncated();
+            Ok((fitted.into_layout(), shortened))
+        }
+        whole => Ok((whole?, false)),
+    }
+}
+
+/// Content that wraps at `width`, or at the widest line that can be prepared
+/// where that is less or none is given.
+pub(crate) fn wrapped_lines(
+    cx: &MeasureContext<'_>,
+    content: &RichText,
+    width: Option<f32>,
+    format: impl Into<TextFormat>,
+) -> Result<TextLayout, RuntimeError> {
+    let format = format.into();
+    let widest = preparable_width(cx);
+    match cx.rich_text(content, width, format) {
+        Err(error) if refused(&error) && width.is_none_or(|width| width > widest) => {
+            cx.rich_text(content, Some(widest), format)
+        }
+        lines => lines,
+    }
+}
+
+/// The widest line that prepared text surely holds.
+fn preparable_width(cx: &MeasureContext<'_>) -> f32 {
+    // Ink may reach a little outside its line.
+    (f64::from(TextLimit::MAX_RASTER_SIDE) * 0.98 / cx.raster_scale()) as f32
+}
+
+/// Content that cannot be prepared whole, from its first line with something in
+/// it and without its styles and inline icons. Only that line is shown, with an
+/// ellipsis where more follows.
+fn refused_text(content: &RichText) -> Option<std::borrow::Cow<'_, str>> {
+    use std::borrow::Cow;
+    let text = content
+        .as_plain()
+        .map_or_else(|| Cow::Owned(content.plain_text()), Cow::Borrowed);
+    let blank = text.len() - text.trim_start().len();
+    let start = text[..blank]
+        .rfind(crate::shared::support::HARD_BREAKS)
+        .map_or(0, |at| {
+            at + text[at..].chars().next().map_or(0, char::len_utf8)
+        });
+    match text {
+        _ if text.is_empty() => None,
+        Cow::Borrowed(text) => Some(Cow::Borrowed(&text[start..])),
+        Cow::Owned(mut text) => {
+            text.drain(..start);
+            Some(Cow::Owned(text))
+        }
+    }
+}
+
+/// A line of content that was refused whole with `error`, shortened to `width`
+/// between its `[leading, trailing]` icon slots. Content without text keeps
+/// the error.
+fn fit_refused(
+    cx: &MeasureContext<'_>,
+    error: RuntimeError,
+    content: &RichText,
+    [leading, trailing]: [Option<&IconSource>; 2],
+    width: f32,
+    format: TextFormat,
+) -> Result<(TextLayout, Option<String>), RuntimeError> {
+    let leading = leading.or_else(|| Some(content.leading_icon_plain()?.0));
+    let text = refused_text(content).ok_or(error)?;
+    let overflow = TextOverflow::Ellipsis;
+    fit_adorned_plain(cx, &text, leading, trailing, width, format, overflow)
+}
+
 /// A control's caption with its icon slots, prepared on its own lines and
 /// shortened with an ellipsis when it is one plain line wider than `width`.
 ///
 /// Content that fits is prepared as it was measured, so a control at its
 /// preferred size shows the measured layout. Styled spans, inline icons other
 /// than one leading icon, and text of several lines keep their layout, for the
-/// control to clip at its edge ([`TextOverflow`]).
+/// control to clip at its edge ([`TextOverflow`]). Content beyond the limits of
+/// prepared text cannot keep it: its first line of text is shortened instead.
 ///
 /// Returns the layout and `Some(shown)` when the text was shortened.
 pub(crate) fn fit_line(
@@ -226,13 +360,17 @@ pub(crate) fn fit_line(
     format: impl Into<TextFormat>,
 ) -> Result<(TextLayout, Option<String>), RuntimeError> {
     let format = format.into();
-    let whole = cx.rich_text(&adorned_content(content, leading, trailing), None, format)?;
+    let whole = cx.rich_text(&adorned_content(content, leading, trailing), None, format);
     // An allocation computed from the measured width can be a rounding error
     // or less than half a physical pixel narrower than the text.
     let tolerance = (0.5 / cx.raster_scale()) as f32;
-    if whole.size().width() <= width + tolerance {
-        return Ok((whole, None));
-    }
+    let whole = match whole {
+        Ok(whole) if whole.size().width() > width + tolerance => whole,
+        Err(error) if refused(&error) => {
+            return fit_refused(cx, error, content, [leading, trailing], width, format);
+        }
+        whole => return Ok((whole?, None)),
+    };
     // Content built with its own leading icon, such as an option's, is fitted
     // like a caption with an icon slot.
     let (leading, plain) = match content.leading_icon_plain() {
@@ -240,21 +378,22 @@ pub(crate) fn fit_line(
         _ => (leading, content.as_plain()),
     };
     match plain {
-        Some(plain)
-            if !plain.trim().is_empty() && !plain.contains(crate::shared::support::HARD_BREAKS) =>
-        {
-            fit_adorned_plain(
-                cx,
-                plain,
-                leading,
-                trailing,
-                width,
-                format,
-                TextOverflow::Ellipsis,
-            )
-        }
+        Some(plain) if can_shorten(plain) => fit_adorned_plain(
+            cx,
+            plain,
+            leading,
+            trailing,
+            width,
+            format,
+            TextOverflow::Ellipsis,
+        ),
         _ => Ok((whole, None)),
     }
+}
+
+/// Whether `plain` is one line with something to show before an ellipsis.
+fn can_shorten(plain: &str) -> bool {
+    !plain.trim().is_empty() && !plain.contains(crate::shared::support::HARD_BREAKS)
 }
 
 /// [`fit_line`] while painting, for content without icon slots whose width
@@ -266,17 +405,21 @@ pub(crate) fn fit_painted_line(
     format: impl Into<TextFormat>,
 ) -> Result<TextLayout, DrawError> {
     let format = format.into();
-    let whole = p.rich_text(content, None, format)?;
+    let whole = p.rich_text(content, None, format);
     let tolerance = (0.5 / p.pixel_scale()) as f32;
-    match content.as_plain() {
-        Some(plain)
-            if whole.size().width() > width + tolerance
-                && !plain.trim().is_empty()
-                && !plain.contains(crate::shared::support::HARD_BREAKS) =>
-        {
-            Ok(p.fitted_text(plain, width, format, TextOverflow::Ellipsis)?
-                .into_layout())
+    let fitted = |line: &str| {
+        let fitted = p.fitted_text(line, width, format, TextOverflow::Ellipsis)?;
+        Ok(fitted.into_layout())
+    };
+    let whole = match whole {
+        Ok(whole) if whole.size().width() > width + tolerance => whole,
+        Err(DrawError::Runtime(error)) if refused(&error) => {
+            return fitted(&refused_text(content).ok_or(error)?);
         }
+        whole => return whole,
+    };
+    match content.as_plain() {
+        Some(plain) if can_shorten(plain) => fitted(plain),
         _ => Ok(whole),
     }
 }
@@ -287,6 +430,21 @@ pub(crate) fn fit_painted_line(
 /// Returns the prepared combined layout and `Some(shown)` when the text was
 /// shortened with an ellipsis.
 pub(crate) fn fit_adorned_plain(
+    cx: &MeasureContext<'_>,
+    plain: &str,
+    leading: Option<&IconSource>,
+    trailing: Option<&IconSource>,
+    width: f32,
+    format: TextFormat,
+    overflow: TextOverflow,
+) -> Result<(TextLayout, Option<String>), RuntimeError> {
+    let fit = |width| fit_adorned_within(cx, plain, leading, trailing, width, format, overflow);
+    match fit(width) {
+        Err(error) if refused(&error) && width > preparable_width(cx) => fit(preparable_width(cx)),
+        fitted => fitted,
+    }
+}
+fn fit_adorned_within(
     cx: &MeasureContext<'_>,
     plain: &str,
     leading: Option<&IconSource>,

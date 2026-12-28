@@ -465,7 +465,7 @@ fn evicting_the_layout_or_the_cut_keeps_the_result() {
 }
 
 #[test]
-fn a_text_beyond_the_raster_limit_truncates_unless_the_cut_is_too() {
+fn a_text_beyond_the_raster_limit_truncates_at_any_width() {
     let mut service = TextService::new().unwrap();
     let text = "W".repeat(1000);
     let reads = crate::runtime::Roles::default();
@@ -474,12 +474,16 @@ fn a_text_beyond_the_raster_limit_truncates_unless_the_cut_is_too() {
     assert!(service.plain_shape(&text, request, &mut budget).unwrap().0 > MAX_SIDE as f32);
     let fitted = fit(&mut service, &text, 100.0, 1.0, TextOverflow::Ellipsis);
     assert!(fitted.is_truncated());
-    assert_eq!(
-        fit_at(&mut service, &text, 14.0, 9000.0, 1.0).err(),
-        Some(RuntimeError::Text(TextError::TooLarge(
-            TextLimit::RasterSide
-        )))
-    );
+    for (width, scale) in [(9000.0, 1.0), (f32::MAX, 1.0), (4500.0, 2.0)] {
+        let fitted = fit_at(&mut service, &text, 14.0, width, scale).unwrap();
+        assert!(fitted.is_truncated());
+        let side = f64::from(fitted.layout().size().width()) * scale;
+        assert!(side > 0.95 * MAX_SIDE as f64 && side <= MAX_SIDE as f64);
+        let shaped = service.probe.shapings.get();
+        let again = fit_at(&mut service, &text, 14.0, width, scale).unwrap();
+        assert_eq!(again.shown(), fitted.shown());
+        assert_eq!(service.probe.shapings.get(), shaped, "remembered");
+    }
 }
 
 #[test]

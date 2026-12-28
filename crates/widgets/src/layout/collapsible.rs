@@ -4,6 +4,7 @@ use crate::shared::{
     access::Access,
     adopt::{adopt, adopt_source},
     axis::Axis,
+    caption::wrapped_lines,
     change_queue::ChangeQueue,
     keys::SetKey,
     labeled::{Title, check_labeled, with_leading_icon},
@@ -94,7 +95,6 @@ impl Headers {
         let changed = self.access.reconcile(next);
         if !self.is_enabled() {
             self.press.end();
-            self.hovered = None;
         }
         changed
     }
@@ -103,18 +103,14 @@ impl Headers {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.press.release_ended(cx);
         self.access.read(cx)?;
-        if !self.is_enabled() {
-            self.hovered = None;
-        }
         self.press.settle(cx, self.is_enabled());
         Ok(())
     }
     fn reset(&mut self) {
         self.press.reset();
-        self.hovered = None;
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hovered.take().is_some() {
+        if !hovered && self.hovered.take().is_some() && self.is_enabled() {
             cx.invalidate(Invalidation::Paint);
         }
     }
@@ -152,7 +148,8 @@ impl Headers {
         let mut width: f32 = 0.0;
         let mut height = 0.0;
         for row in &self.rows {
-            let text = cx.rich_text(
+            let text = wrapped_lines(
+                cx,
                 &row.title.content,
                 metrics.text_width(available.width()),
                 TextStyle::Body,
@@ -172,7 +169,8 @@ impl Headers {
         let mut placed = Vec::with_capacity(self.rows.len());
         let mut y = 0.0;
         for row in &self.rows {
-            let text = cx.measurement().rich_text(
+            let text = wrapped_lines(
+                cx.measurement(),
                 &row.title.content,
                 metrics.text_width(Some(size.width())),
                 TextStyle::Body,
@@ -254,18 +252,15 @@ impl Headers {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<(Option<String>, InputOutcome), RuntimeError> {
-        if !self.is_enabled() {
-            return Ok((None, InputOutcome::Ignored));
-        }
         let over = (event.kind() != PointerKind::Leave && cx.pointer_inside())
             .then(|| cx.to_local(event.position()))
             .flatten()
             .and_then(|point| self.header_at(point));
-        if adopt(&mut self.hovered, over.clone()) {
+        if adopt(&mut self.hovered, over.clone()) && self.is_enabled() {
             cx.invalidate(Invalidation::Paint);
         }
         let pressed = self.press.pressed();
-        if over.is_none() && !pressed {
+        if !self.is_enabled() || over.is_none() && !pressed {
             // The content below a header takes its own input.
             return Ok((None, InputOutcome::Ignored));
         }

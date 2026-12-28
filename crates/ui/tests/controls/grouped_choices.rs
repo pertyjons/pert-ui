@@ -544,8 +544,7 @@ fn a_narrow_dropdown_with_a_wrapped_group_shows_one_chevron() -> TestResult {
     let anchor = ui.find_exposed_part(&select, "control")?.ok_or("anchor")?;
     let bounds = ui.bounds(&anchor)?.ok_or("anchor laid out")?;
     let scene = ui.paint()?;
-    // Text and icons in the anchor, with their paint: the group in muted
-    // text, the label and the chevron in the anchor's foreground.
+    // Text and icons in the anchor, with their paint.
     let masks: Vec<_> = scene
         .commands()
         .iter()
@@ -567,11 +566,69 @@ fn a_narrow_dropdown_with_a_wrapped_group_shows_one_chevron() -> TestResult {
         .cloned()
         .ok_or("the trailing chevron")?;
     assert!(chevron.x() + chevron.width() > bounds.x() + bounds.width() - 20.0);
-    // The caption's own chevron after "x" would be a third.
+    // The caption is one text; a chevron of its own would be a third.
     let shown = masks
         .iter()
         .filter(|(_, paint)| *paint == foreground)
         .count();
-    assert_eq!(shown, 2, "the label and one chevron among {masks:?}");
+    assert_eq!(shown, 2, "the caption and one chevron among {masks:?}");
+    Ok(())
+}
+
+/// Muted text is too faint on the fill of a button, more so under the pointer.
+#[test]
+fn a_framed_dropdown_names_the_group_in_the_color_of_its_value() -> TestResult {
+    for inline in [false, true] {
+        let mut ui = crate::support::noto_runtime();
+        ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+        let choices = ChoiceGroup::new("Oscillator", [Choice::new(1, "Out")]);
+        let value = ui.signal(1);
+        let control = if inline {
+            InlineSelect::new(&ui, value, choices)?.key("control")
+        } else {
+            Select::new(&ui, value, choices)?.key("control")
+        };
+        ui.mount_tree(Column::new([control]).align(Align::Start).key("root"))?;
+        ui.flush(ui.now())?;
+        let palette = ui.theme().palette(ui.theme().mode()?)?;
+        let muted = RecordedPaint::Solid(palette.color(ColorRole::Muted));
+        let text = RecordedPaint::Solid(palette.color(ColorRole::OnButton));
+        for at in [Point::new(300.0, 300.0)?, Point::new(20.0, 12.0)?] {
+            crate::support::pointer_at(&mut ui, at, PointerKind::Move);
+            ui.flush(ui.now())?;
+            let scene = ui.paint()?;
+            let texts = scene.commands().iter().filter_map(|command| match command {
+                DrawCommand::DrawMask { paint, .. } => Some(*paint),
+                _ => None,
+            });
+            let texts: Vec<_> = texts.collect();
+            assert!(!texts.is_empty());
+            assert_eq!(texts.contains(&muted), inline, "{texts:?}");
+            let framed = texts.iter().all(|paint| *paint == text);
+            assert!(inline || framed, "{texts:?}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_framed_dropdown_ends_a_long_group_in_an_ellipsis() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(160.0, 100.0, 1.0)?)?;
+    let choices = ChoiceGroup::new("Low-frequency oscillator", [Choice::new(1, "Out")]);
+    let control = Select::new(&ui, ui.signal(1), choices)?.key("control");
+    ui.mount_tree(Column::new([control]).align(Align::Stretch).key("root"))?;
+    ui.flush(ui.now())?;
+    let components = ui.inspect().components.into_iter();
+    let shown: Vec<_> = components
+        .filter_map(|component| component.details.properties.get("shown").cloned())
+        .collect();
+    let [InspectValue::Text(shown)] = &*shown else {
+        panic!("{shown:?}");
+    };
+    assert!(
+        shown.starts_with("Low-") && shown.ends_with('\u{2026}'),
+        "{shown}"
+    );
     Ok(())
 }

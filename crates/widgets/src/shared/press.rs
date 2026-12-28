@@ -147,6 +147,10 @@ impl<P> Press<P> {
         usable: bool,
     ) -> Result<(bool, InputOutcome), RuntimeError> {
         if !usable {
+            // It shows no hover, but does once it becomes usable under a
+            // pointer that rests.
+            let hovered = event.kind() != PointerKind::Leave && cx.pointer_inside();
+            self.input.set_hovered(hovered);
             return Ok((false, InputOutcome::Ignored));
         }
         let activated = self.input.pointer(cx, event)?;
@@ -171,8 +175,12 @@ impl<P> Press<P> {
         }
         (activated, outcome)
     }
+    /// Ends a press and focus when the control's input context is lost. The
+    /// pointer may still rest on it; [`Self::hover_changed`] tells when not.
     pub(crate) fn reset(&mut self) {
+        let hovered = self.input.hovered();
         self.input.reset();
+        self.input.set_hovered(hovered);
         self.part = None;
     }
 }

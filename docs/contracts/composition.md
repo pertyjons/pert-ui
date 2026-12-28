@@ -100,7 +100,8 @@ is too narrow, keeps the full text as its name and value, and reports
 radio group, a list of options or a table, reports in `shown` a list of what the
 shortened ones show; the placeholder of a text field or `MultiSelect`
 reports nothing. Tab and menu-bar titles keep their
-natural width, since their strips scroll or clip. A `Label` refuses what it
+natural width, since their strips scroll or clip. A line that fits the offered
+width but not the raster limit ends in an ellipsis at about that limit. A `Label` refuses what it
 still cannot prepare (wrapped or rich text over the byte limit, a layout beyond a raster
 limit, rich content beyond its segment limit). It keeps its last prepared
 text and size, reports `text_error` with invalid semantics, and recovers
@@ -112,10 +113,13 @@ refused rather than stale text. An ellipsis label offers no help for text
 over the byte limit. Components built on `Label` (`AlertDialog` titles and
 messages, `Group` headings, table and tree cells an application builds from
 labels) inherit this. Controls that prepare their own captions (buttons,
-chips, links, menu rows, tab and window titles, property-grid labels and
-toasts) still fail on content beyond their limits; plain property-grid labels
-(including with `Property::leading_icon`) cut over-limit text in ellipsis
-modes like `Label`, and `Toast` checks its composed message (with any
+chips, links, menu rows, tab and window titles, property-grid labels) show
+content that they cannot prepare whole from its first line that is not blank, as
+plain text that ends in an ellipsis where something is left out. Property-grid
+labels in the ellipsis modes show the first line, also when it is blank. Labels
+and titles that wrap still fail on content beyond the byte or segment limit, on a
+layout that is too tall, and on a single word wider than the raster limit.
+`Toast` checks its composed message (with any
 `Toast::leading_icon`) against the byte and segment limits at admission for
 fixed messages and at update for bound messages, retaining the last shown text
 on refusal.

@@ -4,11 +4,10 @@ use crate::shared::{
     access::Access,
     adopt::{adopt, adopt_source},
     axis::Axis,
-    caption::fit_adorned_plain,
+    caption::{fit_adorned_plain, wrapped_lines},
     divider::{KeyResize, ResizeKeys, divider_line},
     ended::Ended,
     geometry_report::GeometryReport,
-    hover::set_hovered,
     labeled::{Title, check_labeled, with_leading_icon},
     support::{self, Gaps},
 };
@@ -461,7 +460,8 @@ impl PropertyGrid {
     /// label stays on one line: plain labels (including those with
     /// [`Property::leading_icon`]) reserve any icon and gap before replacing
     /// grapheme clusters that do not fit with "…", while general [`RichText`]
-    /// labels keep only their first line and clip at the column's edge. The
+    /// labels keep only their first line and clip at the column's edge, or show
+    /// it plain and shortened when it is too large to prepare whole. The
     /// full label's plain text stays the editor's name, so inspection and
     /// assistive technology read it whole, and inspection lists truncated or
     /// clipped rows under `truncated_rows`. The label column's natural width
@@ -487,7 +487,10 @@ impl PropertyGrid {
         }
     }
     fn hover(&mut self, cx: &mut EventContext, hovered: bool) {
-        set_hovered(cx, &mut self.hovered, hovered);
+        // Kept also while the width is fixed, for when it no longer is.
+        if std::mem::replace(&mut self.hovered, hovered) != hovered && self.can_resize() {
+            cx.invalidate(Invalidation::Paint);
+        }
     }
     /// A label on one line of the label column, or wrapped in it, and whether
     /// something of it is left out.
@@ -499,7 +502,7 @@ impl PropertyGrid {
     ) -> Result<(TextLayout, bool), RuntimeError> {
         let (style, overflow) = (TextStyle::Body, self.label_overflow);
         if overflow == TextOverflow::Wrap {
-            return Ok((cx.rich_text(label, Some(width), style)?, false));
+            return Ok((wrapped_lines(cx, label, Some(width), style)?, false));
         }
         if let Some(plain) = label.as_plain() {
             let fitted = cx.fitted_text(plain, width, style, overflow)?;
@@ -514,7 +517,9 @@ impl PropertyGrid {
             }
             None => {
                 let (first, had_break) = label.first_line();
-                (cx.rich_text(&first, None, style)?, had_break)
+                let (layout, shown) =
+                    crate::shared::caption::fit_line(cx, &first, None, None, width, style)?;
+                (layout, had_break || shown.is_some())
             }
         };
         let clipped = layout.size().width() > width;
@@ -557,7 +562,7 @@ impl PropertyGrid {
             if measure_natural && let Some(row) = self.row_of(cx.key(index)?) {
                 let label = &row.title.content;
                 let layout = if self.label_overflow == TextOverflow::Wrap {
-                    cx.rich_text(label, None, TextStyle::Body)?
+                    crate::shared::caption::natural_line(cx, label, TextStyle::Body)?
                 } else {
                     self.fit_label(cx, label, natural_cap)?.0
                 };
@@ -863,12 +868,14 @@ impl Component for PropertyGrid {
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         let point = cx.to_local(event.position());
-        let geometry = self.geometry.get().filter(|_| self.can_resize());
         let over = !event.is_outside()
-            && geometry
+            && self
+                .geometry
+                .get()
                 .zip(point)
                 .is_some_and(|(geometry, point)| geometry.on_divider(point));
         self.hover(cx, over);
+        let geometry = self.geometry.get().filter(|_| self.can_resize());
         let Some(geometry) = geometry else {
             return Ok(InputOutcome::Ignored);
         };
@@ -943,7 +950,6 @@ impl Component for PropertyGrid {
     fn cancel_input(&mut self, cx: &mut EventContext) {
         self.input_reset();
         self.focused = false;
-        self.hovered = false;
         cx.release_pointer();
         cx.invalidate(Invalidation::Layout);
     }

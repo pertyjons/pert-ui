@@ -160,7 +160,7 @@ theme.set_palette(ThemeMode::Light, light)?;
 Luminance contrast does not measure hue. A seed close to a status hue makes the
 accent resemble that status: a light red seed gives a light-mode `Primary` of
 about (0.57, 0.05, 0.01) in linear RGB beside the built-in `Error` of
-(0.55, 0.025, 0.035), so an action and an error look nearly alike, and a green
+(0.51, 0.022, 0.03), so an action and an error look nearly alike, and a green
 seed does the same beside `Success`. Choose a seed away from the status hues,
 or override `Primary` or the status role. Without a secondary seed,
 `Secondary` keeps the built-in hue distance from the accent, and a gray seed

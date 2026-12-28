@@ -4,7 +4,7 @@ mod boolean;
 mod inline;
 mod segmented;
 
-use crate::shared::caption::offered_width;
+use crate::shared::caption::{fit_line, measure_line, offered_width};
 use crate::*;
 use crate::{
     controls::choice::{Options, validate},
@@ -12,7 +12,10 @@ use crate::{
         access::Mode,
         axis::Axis,
         bound::Bound,
-        chrome::{LineAlign, control_shape, focus_ring, mark_role, paint_line, rounded, text_role},
+        chrome::{
+            LineAlign, control_shape, focus_ring, mark_role, mark_thickness, paint_line, rounded,
+            text_role,
+        },
         control_binding::ValueBinding,
         keys::{SetKey, activation_key},
         support::{invalidation, leaf},
@@ -291,17 +294,21 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
     }
     /// Preferred segment widths: inline squares for icon-only choices, padded
     /// text otherwise; ordinary segmented controls share the widest segment.
-    fn segment_widths(&self, cx: &MeasureContext<'_>) -> Result<Vec<f32>, RuntimeError> {
+    fn segment_widths(
+        &self,
+        cx: &MeasureContext<'_>,
+        offered: Option<f32>,
+    ) -> Result<Vec<f32>, RuntimeError> {
         let band = cx.metric(MetricRole::ControlHeight);
         let pad = self.segment_padding(cx);
         let mut widths = Vec::with_capacity(self.choices.len());
         let mut widest: f32 = 0.0;
         for c in self.choices.iter() {
-            let t = cx.rich_text(c.content(), None, TextStyle::Body)?;
+            let t = measure_line(cx, c.content(), None, None, offered, TextStyle::Body)?;
             let width = if self.look.is_inline() && c.content().plain_text().trim().is_empty() {
                 band
             } else {
-                t.size().width() + 2.0 * pad
+                t.width() + 2.0 * pad
             };
             widest = widest.max(width);
             widths.push(width);
@@ -422,7 +429,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         if layout {
             self.value.press.end();
         }
-        if layout || !self.value.mode().is_editable() {
+        if layout {
             self.hovered = None;
         }
         invalidation(layout, change.access)
@@ -466,7 +473,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         Ok(())
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hovered.take().is_some() {
+        if !hovered && self.hovered.take().is_some() && self.mode().is_editable() {
             cx.invalidate(Invalidation::Paint);
         }
     }
@@ -485,7 +492,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         self.value
             .press
             .settle(cx, editable && same_revision && same_choices);
-        if !editable || !same_choices {
+        if !same_choices {
             self.hovered = None;
         }
         self.name = reading.name;
@@ -539,12 +546,13 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
         let mut height = control.minimum_height();
         for c in self.choices.iter() {
-            let t = cx.rich_text(c.content(), None, TextStyle::Body)?;
-            width = width.max(t.size().width());
-            height = height.max(control.height(t.size().height()));
+            let offered = available.width();
+            let t = measure_line(cx, c.content(), None, None, offered, TextStyle::Body)?;
+            width = width.max(t.width());
+            height = height.max(control.height(t.height()));
         }
         if self.look.is_segmented() {
-            let widths = self.segment_widths(cx)?;
+            let widths = self.segment_widths(cx, available.width())?;
             return Ok(Size::new(
                 offered_width(widths.iter().sum::<f32>(), available),
                 height,
@@ -565,28 +573,23 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         if !self.look.is_inline() {
             leaf(cx)?;
         }
-        let mut text: Vec<_> = self
-            .choices
-            .iter()
-            .map(|c| {
-                cx.measurement()
-                    .rich_text(c.content(), None, TextStyle::Body)
-            })
-            .collect::<Result<_, _>>()?;
-        let control = crate::ControlBox::new(cx.measurement(), crate::ControlBoxKind::Framed);
-        self.row_height
-            .set(text.iter().fold(control.minimum_height(), |h, t| {
-                h.max(control.height(t.size().height()))
-            }));
+        let m = cx.measurement();
+        let offered = Some(size.width());
+        let control = crate::ControlBox::new(m, crate::ControlBoxKind::Framed);
+        let mut row = control.minimum_height();
+        for c in self.choices.iter() {
+            let line = measure_line(m, c.content(), None, None, offered, TextStyle::Body)?;
+            row = row.max(control.height(line.height()));
+        }
+        self.row_height.set(row);
         let widths = if self.look.is_inline() {
-            let mut widths = self.segment_widths(cx.measurement())?;
+            let mut widths = self.segment_widths(m, offered)?;
             share_width(&mut widths, size.width());
             widths
         } else {
             vec![size.width() / self.choices.len().max(1) as f32; self.choices.len()]
         };
         // What painting leaves each label.
-        let m = cx.measurement();
         let around = if self.look.is_segmented() {
             2.0 * self.segment_margin(m)
         } else {
@@ -595,13 +598,14 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                 + m.metric(MetricRole::IconGap)
         };
         let mut shortened = Vec::new();
-        for ((text, choice), width) in text.iter_mut().zip(self.choices.iter()).zip(&widths) {
+        let mut text = Vec::with_capacity(self.choices.len());
+        for (choice, width) in self.choices.iter().zip(&widths) {
             let room = if self.look.is_segmented() {
                 *width
             } else {
                 size.width()
             };
-            let (fitted, shown) = crate::shared::caption::fit_line(
+            let (fitted, shown) = fit_line(
                 m,
                 choice.content(),
                 None,
@@ -609,7 +613,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                 (room - around).max(0.0),
                 TextStyle::Body,
             )?;
-            *text = fitted;
+            text.push(fitted);
             shortened.extend(shown);
         }
         self.shortened.replace(shortened);
@@ -644,11 +648,13 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
     ) -> Result<InputOutcome, RuntimeError> {
         let usable = self.mode().is_editable();
         let over = self.hit(cx, e).filter(|_| e.kind() != PointerKind::Leave);
-        if usable && self.look.is_segmented() && self.hovered != over {
+        if self.look.is_segmented() && self.hovered != over {
             self.hovered.clone_from(&over);
             // A refresh after layout is not the pointer moving.
             self.help_moved |= e.kind() == PointerKind::Move && !e.is_refresh();
-            cx.invalidate(Invalidation::Paint);
+            if usable {
+                cx.invalidate(Invalidation::Paint);
+            }
         }
         let (chosen, outcome) = self.value.press.pointer_on(cx, e, usable, over)?;
         if let Some(value) = chosen {
@@ -693,7 +699,6 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
     }
     fn input_reset(&mut self) {
         self.value.press.reset();
-        self.hovered = None;
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
@@ -714,7 +719,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             let checked = self.selected.as_ref() == Some(&c.value);
             let rect = Rect::new(x, top + (h - side) / 2.0, side, side)?;
             let color = p.color(mark_role(mode, checked));
-            let stroke = (p.metric(MetricRole::BorderWidth) * 2.0).min(side / 2.0);
+            let stroke = mark_thickness(p, 2.0).min(side / 2.0);
             p.stroke_shape(rect, rounded(side / 2.0)?, Length::new(stroke)?, color)?;
             if checked {
                 let dot = side / 2.0;

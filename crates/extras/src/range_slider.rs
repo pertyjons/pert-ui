@@ -838,7 +838,10 @@ impl Component for RangeSlider {
         let [a, b] = t.positions(value);
         let y = size.height() / 2.;
         let breadth = t.diameter * 0.65;
-        let h = (2. * p.metric(MetricRole::BorderWidth)).min(breadth);
+        // Visible also in a theme without borders.
+        let h = (2. * p.metric(MetricRole::BorderWidth))
+            .max(1.)
+            .min(breadth);
         let shape = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
         if self.interactive() && (self.hovered || self.drag.is_some()) {
             p.fill_shape(

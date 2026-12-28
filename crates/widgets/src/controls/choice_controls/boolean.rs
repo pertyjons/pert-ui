@@ -6,7 +6,10 @@ use crate::{
     controls::boolean_value::BooleanValue,
     shared::{
         access::Mode,
-        chrome::{LineAlign, control_shape, focus_ring, mark_role, paint_line, rounded, text_role},
+        chrome::{
+            LineAlign, control_shape, focus_ring, mark_role, mark_thickness, paint_line, rounded,
+            text_role,
+        },
         support::{invalidation, leaf},
     },
 };
@@ -84,16 +87,18 @@ impl Component for BooleanControl {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = cx.rich_text(&self.caption.display(), None, TextStyle::Body)?;
+        let text = self
+            .caption
+            .measure(cx, available.width(), TextStyle::Body)?;
         let icon = self.mark_width(cx.metric(MetricRole::IconSize));
         Ok(Size::new(
             offered_width(
                 icon + cx.metric(MetricRole::IconGap)
-                    + text.size().width()
+                    + text.width()
                     + 2.0 * cx.metric(MetricRole::ControlPaddingX),
                 available,
             ),
-            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.size().height()),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.height()),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -145,7 +150,7 @@ impl Component for BooleanControl {
         } else {
             ColorRole::Surface
         });
-        let stroke = (p.metric(MetricRole::BorderWidth) * 2.0).min(side / 2.0);
+        let stroke = mark_thickness(p, 2.0).min(side / 2.0);
         if self.switch {
             p.fill_shape(Rect::new(x, y, width, side)?, rounded(side / 2.0)?, color)?;
             // The thumb reads as a raised knob on the accent and as a hole on the outline.

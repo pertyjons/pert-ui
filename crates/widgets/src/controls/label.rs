@@ -43,7 +43,7 @@ use std::cell::{Cell, RefCell};
 /// It reports the refusal as the `text_error` inspection property, marks its
 /// semantics invalid, and recovers once a later text, width, style or scale
 /// fits. Its `text` property and name stay the current text. Plain text with
-/// an ellipsis mode is never refused for its length: it is cut first (see
+/// an ellipsis mode is never refused for its length or width: it is cut (see
 /// [`TextOverflow`]). Other errors, such as a binding from another runtime,
 /// still fail the update or layout. Components built on a label, such as a
 /// [`Tooltip`], an [`AlertDialog`]'s title and message and a [`Group`]
@@ -191,7 +191,8 @@ impl Label {
     /// clips at the edge. Explicit rich spans and inline icons clip as a unit.
     /// Measured without a width limit, the label is as wide as its whole
     /// first line, or as its cut start when the
-    /// line is longer than [`TextEditError::MAX_TEXT_BYTES`] (see
+    /// line is longer than [`TextEditError::MAX_TEXT_BYTES`] or wider than
+    /// [`TextLimit::MAX_RASTER_SIDE`] (see
     /// [`TextOverflow`]). The full text stays the label's name in inspection,
     /// the `truncated` property says whether text was removed and `shown`
     /// holds what the label shows, and while the pointer rests on a truncated

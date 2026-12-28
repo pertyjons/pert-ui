@@ -42,7 +42,8 @@ pub enum LinkUnderline {
 /// reserves [`MetricRole::FocusWidth`] plus twice [`Painter::FOCUS_CONTRAST_WIDTH`]
 /// for the single outline and clear space. Zero focus width removes this inset.
 /// In a narrow allocation a plain caption ends in an ellipsis inside this inset,
-/// and styled text clips there; the name keeps the full text.
+/// and styled text clips there, or shows its first line plain when it is too large
+/// to prepare whole; the name keeps the full text.
 /// The text uses
 /// [`ColorRole::Link`] and is underlined while hovered, or always with
 /// [`LinkUnderline::Always`]. A press shows a [`ColorRole::SurfaceHover`]
@@ -201,8 +202,8 @@ impl Component for Link {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = cx.rich_text(&self.caption.display(), None, self.style)?;
-        let size = link_size(cx, text.size())?;
+        let text = self.caption.measure(cx, available.width(), self.style)?;
+        let size = link_size(cx, text)?;
         Ok(Size::new(
             offered_width(size.width(), available),
             size.height(),
@@ -368,7 +369,7 @@ pub(crate) fn paint_link(
             underline: true, ..
         } = state
         {
-            let thickness = painter.metric(MetricRole::BorderWidth);
+            let thickness = crate::shared::chrome::mark_thickness(painter, 1.0);
             // One stroke width below the baseline, kept inside the allocation.
             let below = text
                 .first_baseline()

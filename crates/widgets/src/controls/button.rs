@@ -18,7 +18,8 @@ pub(crate) type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), Runt
 /// Default is enabled, at least 64×32 logical pixels at Standard density, with body text and themed
 /// padding and a themed action surface distinct from panels/tabs while enabled.
 /// A plain caption wider than the button ends in an ellipsis beside its icons;
-/// styled text clips ([`TextOverflow`](crate::TextOverflow)). The name keeps the full text,
+/// styled text clips ([`TextOverflow`](crate::TextOverflow)), or shows its first
+/// line plain when it is too large to prepare whole. The name keeps the full text,
 /// and inspection reports `truncated` and the text `shown`.
 /// A disabled framed button uses the neutral inactive-control frame: `Surface`
 /// fill, `Muted` content and an inward `Outline` at `BorderWidth`, with the same
@@ -368,7 +369,13 @@ impl Component for Button {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = cx.rich_text(&self.display_content(), None, TextStyle::Body)?;
+        let text = if self.icon.is_some() {
+            let content = self.display_content();
+            cx.rich_text(&content, None, TextStyle::Body)?.size()
+        } else {
+            self.caption
+                .measure(cx, available.width(), TextStyle::Body)?
+        };
         // An icon alone needs no text padding: its box is the square the
         // minimum width states. An adorned icon button keeps the padding.
         let padding = if self.icon_alone() {
@@ -378,10 +385,10 @@ impl Component for Button {
         };
         Ok(Size::new(
             offered_width(
-                (text.size().width() + padding).max(self.minimum_width(cx)),
+                (text.width() + padding).max(self.minimum_width(cx)),
                 available,
             ),
-            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.size().height()),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.height()),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {

@@ -190,9 +190,6 @@ impl Component for VirtualList {
                 self.drag_scroll.stop_in_update(cx);
             }
         }
-        if !self.rows_answer() {
-            self.hovered_point = None;
-        }
         // Reading focus subscribes the list to focus moving into, out of or
         // within it, so a row that loses focus stops being pinned promptly.
         let _ = cx.focus_within();
@@ -216,6 +213,7 @@ impl Component for VirtualList {
             // no row keeps a rectangle placed for an earlier source.
             self.placed.get_mut().clear();
             self.placement.set(None);
+            self.search.take();
             self.replacement_pending.set(true);
         }
         let mut follows = false;
@@ -578,7 +576,11 @@ impl Component for VirtualList {
             // Hidden rows stay mounted but are absent from the layout context.
             self.observe_layout(self.mounted.len());
         }
-        let wanted = self.wanted();
+        let wanted = if self.axis().is_estimated() {
+            self.note_search()
+        } else {
+            self.wanted()
+        };
         if wanted != self.range {
             // Newly mounted lines before the target can shift its position
             // again. The index is valid only for this source and navigation
@@ -638,7 +640,7 @@ impl Component for VirtualList {
         }
         if let Some(rested) = rested(cx, event) {
             let row = rested
-                .filter(|_| self.rows_answer() && !self.thumb.is_active(()))
+                .filter(|_| !self.thumb.is_active(()))
                 .filter(|point| self.item_at(*point).is_some());
             self.set_row_hover(cx, row);
         }
@@ -927,9 +929,8 @@ impl Component for VirtualList {
 
     fn input_reset(&mut self) {
         self.range_drag = None;
-        self.thumb.reset();
+        self.thumb.drop_held();
         self.armed = None;
-        self.hovered_point = None;
         // Hiding ends a drop indication without a `Leave`.
         self.mark = None;
         self.drag_scroll.reset();
@@ -1024,15 +1025,16 @@ impl Component for VirtualList {
     }
 
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        let hovered_point = self.hovered_point.filter(|_| self.rows_answer());
         if self.ranges.is_none()
             && self.selected.is_empty()
-            && self.hovered_point.is_none()
+            && hovered_point.is_none()
             && self.markers.is_none()
         {
             return Ok(());
         }
         let bounds = Rect::from_size(painter.size());
-        let hovered_index = self.hovered_point.and_then(|point| self.item_at(point));
+        let hovered_index = hovered_point.and_then(|point| self.item_at(point));
         let thickness = 2. * painter.metric(MetricRole::FocusWidth);
         for (index, key) in &self.mounted {
             let selected = self.selected.contains(key);

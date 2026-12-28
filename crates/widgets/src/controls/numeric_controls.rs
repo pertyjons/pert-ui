@@ -5,7 +5,7 @@ use crate::*;
 use crate::{
     shared::{
         access::{Access, Mode},
-        chrome::{control_shape, focus_ring, mark_role, text_role},
+        chrome::{control_shape, focus_ring, mark_role, mark_thickness, text_role},
         control_binding::{parameter_now, read_parameter},
         keys::{ValueKey, opens_text, value_key},
         support::{centered, invalidation, rect},
@@ -1341,7 +1341,6 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         self.drag = None;
         self.key = None;
         self.focused = false;
-        self.hovered = false;
         self.clicks.reset();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
@@ -1384,7 +1383,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         let inset = diameter / 2.0;
         let extent = (long - diameter).max(0.0);
         let pos = inset + extent * if vertical { 1.0 - n } else { n };
-        let thickness = (p.metric(MetricRole::BorderWidth) * 2.0).min(short);
+        let thickness = mark_thickness(p, 2.0).min(short);
         p.fill_shape(part(inset, extent, thickness)?, shape, neutral)?;
         let low = if vertical { pos } else { inset };
         p.fill_shape(part(low, extent * n, thickness)?, shape, active)?;

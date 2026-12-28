@@ -93,10 +93,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         self.inline() && !self.editing()
     }
     pub(crate) fn set_hover(&mut self, cx: &mut EventContext, hovered: bool) {
-        let hovered = hovered && self.editor.enabled();
         if self.hovered != hovered {
             self.hovered = hovered;
-            cx.invalidate(Invalidation::Paint);
+            if self.editor.enabled() {
+                cx.invalidate(Invalidation::Paint);
+            }
         }
         if !hovered {
             self.set_button_hover(cx, None);
@@ -105,7 +106,9 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     pub(crate) fn set_button_hover(&mut self, cx: &mut EventContext, button: Option<bool>) {
         if self.hovered_button != button {
             self.hovered_button = button;
-            cx.invalidate(Invalidation::Paint);
+            if self.editor.accepts_edits() {
+                cx.invalidate(Invalidation::Paint);
+            }
         }
     }
     /// Creates the shared field. An inline field embeds its editor in the
@@ -451,9 +454,8 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     ) -> Result<Size, RuntimeError> {
         self.editor.validate(self.label())?;
         self.editor.validate(hint)?;
-        let label = cx
-            .rich_text(&self.caption.display(), None, TextStyle::Caption)?
-            .size();
+        let offered = available.width();
+        let label = self.caption.measure(cx, offered, TextStyle::Caption)?;
         let value = cx.text(hint, None, self.editor.style)?.size();
         let slot = self.slot_width(cx, value.width())?;
         let gap = cx.metric(MetricRole::IconGap);
@@ -488,9 +490,8 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
     ) -> Result<(), RuntimeError> {
         let pad = (cx.metric(MetricRole::ControlPaddingX) * 0.5).min(size.width() * 0.5);
         let gap = cx.metric(MetricRole::IconGap);
-        let label = cx
-            .rich_text(&self.caption.display(), None, TextStyle::Caption)?
-            .size();
+        let offered = Some(size.width());
+        let label = self.caption.measure(cx, offered, TextStyle::Caption)?;
         let has_caption = !self.label().is_empty() || label.width() > 0.0;
         let value = cx.text(hint, None, self.editor.style)?.size();
         let caption_line = cx.text("Mg", None, TextStyle::Caption)?;

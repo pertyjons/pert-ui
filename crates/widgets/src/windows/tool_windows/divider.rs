@@ -351,7 +351,6 @@ impl Component for EdgeDivider {
             Invalidation::Paint
         });
         self.focused = false;
-        self.hovered = false;
         cx.release_pointer();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {

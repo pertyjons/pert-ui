@@ -1,5 +1,5 @@
 //! The gauge as a half circle with needles.
-use super::{Gauge, Hand, colors};
+use super::{Gauge, Hand, colors, mark_width};
 use pert_ui::*;
 
 /// Degrees clockwise from the right to the lowest value, and over the scale.
@@ -58,7 +58,7 @@ impl Gauge {
             }
         }
         let ink = p.color(ColorRole::OnSurface);
-        let tick = StrokeStyle::new(Length::new(p.metric(MetricRole::BorderWidth))?);
+        let tick = StrokeStyle::new(Length::new(mark_width(p))?);
         for mark in &self.marks {
             let ends = [-0.8, 0.5].map(|out| at(center, radius + out * thickness, mark.get()));
             let [inner, outer] = ends;
