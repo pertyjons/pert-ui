@@ -25,7 +25,7 @@ Rules for each step:
 | 3. Numbers | NumericControl (Slider and its inline form), RangeSlider, Knob, Fader, Gauge, number inputs and their inline forms | done |
 | 4. Text | TextInput, TextArea, SearchField, InlineText, DraftEditor, SelectableText, Field, Form | done |
 | 5. Layout | Container, Row, Column, Wrap, Grid, SplitPane, RegionLayout, LoneRegion, Tabs, Toolbar, OverflowColumn, Collapsible, Accordion, ScrollArea, Group, Divider, View, ZoomView, Each, Dynamic, Show | done |
-| 6. Collections | VirtualList, Tree, TreeRow, Table (TableRow, TableCell, CellContent, EditHost, EditEndReporter), PropertyGrid, CollectionFilter, FilterField | open |
+| 6. Collections | VirtualList, Tree, TreeRow, Table (TableRow, TableCell, CellContent, EditHost, EditEndReporter), PropertyGrid, CollectionFilter, FilterField | done |
 | 7. Overlays | Menu, ContextMenu, MenuBranch, MenuBar, MenuTitle, Popover, Tooltip, Dialog, AlertDialog, DialogPanel, QuickPick (PickPanel, PickContent, PickRow), CommandPalette, Banner, ToastHost, ToastStack | open |
 | 8. Navigation and files | Breadcrumb, Crumb, HistoryNavigator, HistoryButtons, FileBrowser (EntryColumns, EntryRow, FolderRow, PathBar), FileDialog, Pass, Picker | open |
 | 9. Windows | WindowLayer, WindowFrame, WindowTitle, ToolWindowLayout, Panel, HideButton, Stripe, EdgeDivider, Options, ContextOptions | open |
@@ -80,3 +80,15 @@ tables by key beside its order and keeps one entry per tab; `Collapsible` and
 `Accordion` use the `Press` and `Access` of the plain controls. Reporting
 changes one delivery at a time is `ChangeQueue`, and children presented by their
 labels are checked and read in `labeled`.
+
+**6.** Dragging a scroll bar's thumb was written once per scrolling component,
+with its own hover and capture, and is `ThumbDrag`; scrolling near an edge
+during a drag is `DragScroll`, with one state where the list kept one per kind of
+drag. Who is outlined, and what the pointer rests on, are `active_outline` and
+`hover`. The table held a gesture, the
+width to restore and a flag for resizing beside each other; the gesture now
+carries what its cancellation needs, and permissions end a gesture by what they
+say rather than by what changed. Where a cell is drawn was computed in five
+places and is `Shared::cell`. The list, table and tree filters each worked out
+which row a change hid, now `Hidden`. The property grid fitted its labels twice,
+once to measure and once to draw.

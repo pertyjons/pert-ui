@@ -10,10 +10,19 @@ mod source;
 use crate::{
     Element, EventContext, InputOutcome, Invalidation, KeyCode, KeyEvent, KeyTransition,
     KeyboardState, Permission, Point, Rect, RuntimeError, Size, SortDirection, TextLayout,
-    VirtualList, WidgetId, shared::scrollbar,
+    VirtualList,
+    shared::{
+        access::Access,
+        axis::Axis,
+        drag_scroll::DragScroll,
+        hover::set_hovered,
+        scrollbar::{self, ScrollbarGeometry},
+        thumb_drag::ThumbDrag,
+    },
 };
 use columns::ColumnWidth;
 pub use columns::{EnterAdvance, TableColumn, TableSort};
+use columns_state::Shared;
 pub use controller::TableController;
 use editing::{CellEditorFn, EditEndFn};
 pub use source::{TableItems, TableSource};
@@ -42,14 +51,23 @@ enum HeaderGesture {
     /// Columns are named by key: a keyboard move during the press changes
     /// every index after it.
     Title(String, Point),
-    /// Dragging a column's trailing edge: the column, its width at the press and
-    /// where the press was. The width follows the pointer's movement since the
-    /// press, not an absolute position: narrowing the last column of a table
-    /// scrolled to its far end shortens the content and clamps the offset, which
-    /// would otherwise move the column under the pointer and collapse it.
-    Resize(String, f32, f32),
-    /// Dragging the horizontal scrollbar: where on the thumb it was grabbed.
-    Scroll(crate::ScrollbarGrab),
+    /// Dragging a column's trailing edge.
+    Resize(ColumnResize),
+}
+/// A column resized by its trailing edge.
+///
+/// The width follows the pointer's movement since the press, not an absolute
+/// position: narrowing the last column of a table scrolled to its far end
+/// shortens the content and clamps the offset, which would otherwise move the
+/// column under the pointer and collapse it.
+struct ColumnResize {
+    key: String,
+    /// The column's width on screen at the press, and where the press was.
+    width: f32,
+    pressed: f32,
+    /// What the column returns to when resizing is no longer allowed: its width
+    /// and whether the user had sized it.
+    original: (ColumnWidth, bool),
 }
 
 /// Rows of cells under a header that does not scroll.
@@ -354,11 +372,8 @@ enum HeaderGesture {
 /// ```
 #[must_use]
 pub struct Table {
-    resize_permission: Permission,
-    reorder_permission: Permission,
-    resize_allowed: bool,
-    reorder_allowed: bool,
-    resize_original: Option<(String, ColumnWidth, bool)>,
+    resize_access: Access,
+    reorder_access: Access,
     /// The body until it becomes the table's child, so builders can still
     /// configure it.
     body: Option<VirtualList>,
@@ -371,9 +386,6 @@ pub struct Table {
     /// Whether cell content is a Tab stop, installed by the mounted table.
     cell_stops: bool,
     enter_advance: EnterAdvance,
-    /// The mounted body, which a header press focuses so Escape reaches the
-    /// header gesture; retained from the last update.
-    body_id: Option<WidgetId>,
     state: TableController,
     on_sort: Option<SortHandler>,
     sort: Option<TableSort>,
@@ -401,7 +413,7 @@ pub struct Table {
     on_selection: Rc<RefCell<Option<SelectionHandler>>>,
     observe_selection: Rc<crate::collections::virtual_list::SelectionGate>,
     /// The pointer rests over the scrollbar, presented as draggable.
-    bar_hover: bool,
+    thumb: ThumbDrag,
     /// Local pointer position; horizontal scrolling can move another header
     /// under a stationary pointer.
     header_hover: Option<Point>,
@@ -413,7 +425,7 @@ pub struct Table {
     drop_x: Option<f32>,
     /// Logical pixels scrolled on each tick while a column drag rests near an
     /// edge: negative towards the first column.
-    autoscroll: f32,
+    drag_scroll: DragScroll,
 }
 description_debug!(Table);
 
@@ -460,7 +472,7 @@ impl Table {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn resize_permission(mut self, permission: impl Into<Permission>) -> Self {
-        self.resize_permission = self.resize_permission.and(permission);
+        self.resize_access.enable(permission);
         self
     }
     /// Restricts pointer and keyboard column movement, without making an
@@ -471,7 +483,7 @@ impl Table {
     /// again replaces the restriction with the new description's; a fixed
     /// denial there cancels like a revocation.
     pub fn reorder_permission(mut self, permission: impl Into<Permission>) -> Self {
-        self.reorder_permission = self.reorder_permission.and(permission);
+        self.reorder_access.enable(permission);
         self
     }
     /// Creates a table over a controller with one row height: a fixed number
@@ -554,12 +566,8 @@ impl Table {
         let observe_selection = Rc::new(crate::collections::virtual_list::SelectionGate::default());
         let (editor, typed) = (controller.clone(), controller.clone());
         Ok(Self {
-            resize_permission: Permission::allowed(),
-            reorder_permission: Permission::allowed(),
-            resize_allowed: true,
-            reorder_allowed: true,
-            resize_original: None,
-            body_id: None,
+            resize_access: Access::default(),
+            reorder_access: Access::default(),
             cell_editor: None,
             on_edit_end: None,
             frozen_columns: 0,
@@ -630,7 +638,7 @@ impl Table {
             titles: RefCell::new(Vec::new()),
             shortened: RefCell::default(),
             gesture: None,
-            bar_hover: false,
+            thumb: ThumbDrag::default(),
             header_hover: None,
             rows: std::cell::Cell::new(0),
             grip: std::cell::Cell::new(0.0),
@@ -644,7 +652,7 @@ impl Table {
             observe_selection,
             dragging: None,
             drop_x: None,
-            autoscroll: 0.0,
+            drag_scroll: DragScroll::default(),
         })
     }
     /// Runs after a sortable header set the sort indication.
@@ -870,11 +878,11 @@ impl Table {
         {
             return Ok(None);
         }
-        let editing = &self.state.0.shared.editing;
+        let editing = &self.shared().editing;
         match control {
             KeyCode::F2 => {
                 let row = self.state.0.selection.active().get()?;
-                let column = self.state.0.shared.active_column.get()?;
+                let column = self.shared().active_column.get()?;
                 let (Some(row), Some(column)) = (row, column) else {
                     return Ok(None);
                 };
@@ -901,46 +909,53 @@ impl Table {
                     None => Ok(None),
                 }
             }
-            KeyCode::Escape if self.gesture.is_none() => Ok(self
+            KeyCode::Escape if !self.gesturing() => Ok(self
                 .state
                 .cancel_unfocused()?
                 .then_some(InputOutcome::Handled)),
             _ => Ok(None),
         }
     }
-    /// Moves the keyboard focus to the body, where a press on a cell puts it, so
-    /// the Escape that ends a header gesture reaches the header by bubbling
-    /// from the body wherever the focus was before.
-    fn focus_body(&self, cx: &EventContext) -> Result<(), RuntimeError> {
-        match &self.body_id {
-            Some(body) => cx.request_focus_for(body),
-            None => Ok(()),
-        }
+    fn shared(&self) -> &Rc<Shared> {
+        &self.state.0.shared
     }
-    // The horizontal bar: track, thumb and maximum offset. It reserves the far
-    // end when the rows overflow too, so it never crosses the body's own bar.
-    fn set_bar_hover(&mut self, cx: &mut EventContext, hover: bool) {
-        if self.bar_hover != hover {
-            self.bar_hover = hover;
-            cx.invalidate(Invalidation::Paint);
-        }
+    /// Whether a header press or a drag of the scrollbar is in progress.
+    fn gesturing(&self) -> bool {
+        self.gesture.is_some() || self.thumb.is_held()
+    }
+    fn start_gesture(&mut self, gesture: HeaderGesture) {
+        let resizing = matches!(gesture, HeaderGesture::Resize(_));
+        self.shared().resizing.set(resizing);
+        self.gesture = Some(gesture);
+    }
+    fn end_gesture(&mut self) -> Option<HeaderGesture> {
+        self.shared().resizing.set(false);
+        self.gesture.take()
+    }
+    /// The column with this key now.
+    fn column(&self, key: &str) -> Option<TableColumn> {
+        let columns = self.shared().columns.borrow();
+        columns.iter().find(|column| column.key == key).cloned()
+    }
+    fn can_resize(&self, column: &TableColumn) -> bool {
+        column.resizable && self.resize_access.mode().is_available()
+    }
+    fn can_move(&self, column: &TableColumn) -> bool {
+        column.movable && self.reorder_access.mode().is_available()
     }
     fn set_header_hover(&mut self, cx: &mut EventContext, hover: Option<Point>) {
-        if self.header_hover != hover {
-            self.header_hover = hover;
-            cx.invalidate(Invalidation::Paint);
-        }
+        set_hovered(cx, &mut self.header_hover, hover);
     }
+    /// The column whose title takes a press at `point`, or whose trailing edge
+    /// does (`true`).
     fn header_target(&self, point: Point) -> Option<(usize, bool)> {
         (point.y() >= 0.0 && point.y() < self.header.get()).then_some(())?;
-        self.edge_at(point.x(), self.grip.get())
-            .map(|index| (index, true))
-            .or_else(|| {
-                let index = self.column_at(point.x())?;
-                (self.state.0.shared.columns.borrow()[index].sortable
-                    || self.reorder_allowed && self.state.0.shared.columns.borrow()[index].movable)
-                    .then_some((index, false))
-            })
+        if let Some(index) = self.edge_at(point.x(), self.grip.get()) {
+            return Some((index, true));
+        }
+        let index = self.shared().column_at(point.x())?;
+        let column = &self.shared().columns.borrow()[index];
+        (column.sortable || self.can_move(column)).then_some((index, false))
     }
     /// Keeps the row height the body list accepts: an invalid measurement
     /// fails the body's layout and leaves the last valid height here too.
@@ -949,13 +964,18 @@ impl Table {
             self.row_height.set(height);
         }
     }
-    fn bar(&self) -> Result<scrollbar::ScrollbarGeometry, crate::GeometryError> {
-        let shared = &self.state.0.shared;
+    /// The horizontal bar, while the columns overflow. It reserves the far end
+    /// when the rows overflow too, so it never crosses the body's own bar.
+    fn bar(&self) -> Result<Option<((), ScrollbarGeometry)>, crate::GeometryError> {
+        if !self.overflows() {
+            return Ok(None);
+        }
+        let shared = self.shared();
         let size = self.size.get();
         let extents = self.bar_extents.get();
         let body = (size.height() - self.header.get()).max(0.0);
         let crossing = self.rows.get() as f32 * self.row_height.get() > body;
-        scrollbar::geometry(
+        let bar = scrollbar::geometry(
             extents,
             Rect::new(
                 shared.split.get(),
@@ -963,36 +983,22 @@ impl Table {
                 size.width() - shared.split.get(),
                 size.height(),
             )?,
-            false,
+            Axis::Horizontal,
             shared.total.get() - shared.split.get(),
             shared.offset.get(),
             if crossing { extents.lane } else { 0.0 },
-        )
+        )?;
+        Ok(Some(((), bar)))
     }
     fn overflows(&self) -> bool {
-        self.state.0.shared.maximum_offset() > 0.0
+        self.shared().maximum_offset() > 0.0
     }
     fn scroll(&self, cx: &mut EventContext, offset: f32) -> Result<bool, RuntimeError> {
-        let changed = self.state.0.shared.scroll_to(offset)?;
+        let changed = self.shared().scroll_to(offset)?;
         if changed {
             cx.invalidate(Invalidation::Paint);
         }
         Ok(changed)
-    }
-    fn drag_bar(
-        &self,
-        cx: &mut EventContext,
-        point: Point,
-        grab: crate::ScrollbarGrab,
-    ) -> Result<(), RuntimeError> {
-        let bar = self.bar()?;
-        if let Some(next) = bar
-            .offset_for_pointer(point, grab)
-            .map(|offset| offset as f32)
-        {
-            self.scroll(cx, next)?;
-        }
-        Ok(())
     }
     // Left and Right: from no column to the first or last, then one at a time.
     fn move_column(
@@ -1001,12 +1007,9 @@ impl Table {
         right: bool,
         extend: bool,
     ) -> Result<(), RuntimeError> {
-        let shared = &self.state.0.shared;
+        let shared = self.shared();
         let count = shared.columns.borrow().len();
-        let current = shared
-            .active_column
-            .get()?
-            .and_then(|key| shared.column_index(&key));
+        let current = shared.active_index()?;
         let next = match (current, right) {
             (None, true) => 0,
             (None, false) => count - 1,
@@ -1031,7 +1034,7 @@ impl Table {
     // The column whose trailing edge is within the resize grip of `x`, a
     // position in the table's own coordinates.
     fn edge_at(&self, x: f32, grip: f32) -> Option<usize> {
-        let shared = &self.state.0.shared;
+        let shared = self.shared();
         let columns = shared.columns.borrow();
         shared
             .resolved
@@ -1043,15 +1046,9 @@ impl Table {
                 let visible = *index < shared.frozen.get()
                     || shared.split.get() == 0.
                     || (edge > shared.split.get() && x >= shared.split.get());
-                visible
-                    && self.resize_allowed
-                    && columns[*index].resizable
-                    && (x - edge).abs() <= grip / 2.
+                visible && self.can_resize(&columns[*index]) && (x - edge).abs() <= grip / 2.
             })
             .map(|(index, _)| index)
-    }
-    fn column_at(&self, x: f32) -> Option<usize> {
-        self.state.0.shared.column_at(x)
     }
     // Moves a column to a boundary and rebuilds the rows in the new order.
     fn move_column_to(
@@ -1060,7 +1057,7 @@ impl Table {
         column: usize,
         boundary: usize,
     ) -> Result<bool, RuntimeError> {
-        if !self.state.0.shared.move_to(column, boundary)? {
+        if !self.shared().move_to(column, boundary)? {
             return Ok(false);
         }
         self.state.republish()?;
@@ -1069,12 +1066,8 @@ impl Table {
     }
     // Alt with Left or Right: the active cell's column one place, within its run.
     fn move_active_column(&self, cx: &mut EventContext, right: bool) -> Result<(), RuntimeError> {
-        let shared = &self.state.0.shared;
-        let Some(column) = shared
-            .active_column
-            .get()?
-            .and_then(|key| shared.column_index(&key))
-        else {
+        let shared = self.shared();
+        let Some(column) = shared.active_index()? else {
             return Ok(());
         };
         let boundary = if right {
@@ -1095,7 +1088,7 @@ impl Table {
     }
     // Where the dragged column would go for the drag's current position.
     fn drop_boundary(&self) -> Option<(usize, usize)> {
-        let shared = &self.state.0.shared;
+        let shared = self.shared();
         let column = shared.column_index(self.dragging.as_deref()?)?;
         let x = shared.content_x(self.drop_x?);
         Some((column, shared.boundary_near(column, x)?))
@@ -1104,9 +1097,7 @@ impl Table {
         if self.drop_x.take().is_some() {
             cx.invalidate(Invalidation::Paint);
         }
-        if std::mem::take(&mut self.autoscroll) != 0.0 {
-            cx.cancel_timer();
-        }
+        self.drag_scroll.stop(cx);
     }
     // The column order a workspace entry asks for, resolved against the current
     // columns: the listed ones take the slots the listed ones hold now, in the
@@ -1117,7 +1108,7 @@ impl Table {
         state: &crate::ViewState,
     ) -> Result<Vec<String>, crate::RestoreRejection> {
         use crate::RestoreRejection;
-        let shared = &self.state.0.shared;
+        let shared = self.shared();
         let current: Vec<String> = shared
             .columns
             .borrow()
@@ -1209,8 +1200,18 @@ impl Table {
         }
         Ok(())
     }
-    fn resize(&self, cx: &mut EventContext, column: usize, width: f32) -> Result<(), RuntimeError> {
-        let shared = &self.state.0.shared;
+    /// Resizes a column to where its edge has been dragged.
+    fn resize(
+        &self,
+        cx: &mut EventContext,
+        resize: &ColumnResize,
+        x: f32,
+    ) -> Result<(), RuntimeError> {
+        let shared = self.shared();
+        let Some(column) = shared.column_index(&resize.key) else {
+            return Ok(());
+        };
+        let width = resize.width + x - resize.pressed;
         {
             let mut columns = shared.columns.borrow_mut();
             let next = ColumnWidth::Fixed(width.max(columns[column].minimum));
@@ -1226,8 +1227,7 @@ impl Table {
                 .borrow_mut()
                 .insert(columns[column].key.clone());
         }
-        let revision = shared.revision.get()?;
-        shared.revision.set(revision.wrapping_add(1))?;
+        shared.columns_changed()?;
         cx.invalidate(Invalidation::Layout);
         Ok(())
     }

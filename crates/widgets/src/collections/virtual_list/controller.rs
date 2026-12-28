@@ -56,7 +56,7 @@ impl ListScroll {
 }
 
 pub(super) enum Notice {
-    Selection(Option<crate::ListSelectionChange>),
+    Selection(crate::ListSelectionChange),
     Scroll,
     MountedCount,
 }

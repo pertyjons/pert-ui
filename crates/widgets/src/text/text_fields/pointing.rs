@@ -6,7 +6,7 @@ use super::{
     keys::{command_modifier, key_movement, word_modifier},
     selecting::extension,
 };
-use crate::shared::{keys::steps_with, support::centered};
+use crate::shared::{keys::plain_or_shift, support::centered, thumb_drag::ThumbInput};
 use crate::*;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -67,38 +67,13 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         [x, y]
     }
 
-    // Moves the scroll offset so the grabbed thumb position follows the pointer.
-    fn bar_drag_to(&self, cx: &mut EventContext, point: Point) -> Result<(), RuntimeError> {
-        let Some(grab) = self.bar_drag else {
-            return Ok(());
-        };
-        let Some(next) = self.bar()?.and_then(|bar| {
-            bar.offset_for_pointer(point, grab)
-                .map(|offset| offset as f32)
-        }) else {
-            return Ok(());
-        };
-        let old = self.scroll.get();
-        if next != old[1] {
-            self.scroll.set([old[0], next]);
+    /// Scrolls to where a held thumb was moved.
+    fn scroll_to_thumb(&self, cx: &mut EventContext, offset: f64) {
+        let [x, old] = self.scroll.get();
+        let next = offset as f32;
+        if next != old {
+            self.scroll.set([x, next]);
             self.reveal.set(false);
-            cx.invalidate(Invalidation::Paint);
-        }
-        Ok(())
-    }
-
-    /// Whether the pointer of `e` rests over this editor's scrollbar track.
-    fn over_bar(&self, cx: &EventContext, e: PointerEvent) -> Result<bool, RuntimeError> {
-        if e.is_outside() || !cx.pointer_inside() {
-            return Ok(false);
-        }
-        let point = Self::local(cx, e);
-        Ok(self.bar()?.is_some_and(|bar| bar.track.contains(point)))
-    }
-
-    fn set_bar_hover(&mut self, cx: &mut EventContext, hover: bool) {
-        if self.bar_hover != hover {
-            self.bar_hover = hover;
             cx.invalidate(Invalidation::Paint);
         }
     }
@@ -112,9 +87,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         if !hovered {
             self.clear_button.pointer(cx, PointerKind::Leave, None);
             self.reveal_button.pointer(cx, PointerKind::Leave, None);
-            if self.bar_drag.is_none() {
-                self.set_bar_hover(cx, false);
-            }
+            self.thumb.leave(cx);
         }
     }
 
@@ -137,7 +110,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             .bar()
             .ok()
             .flatten()
-            .is_some_and(|bar| self.bar_drag.is_some() || bar.track.contains(point));
+            .is_some_and(|bar| self.thumb.is_held() || bar.track.contains(point));
         Some(if over_bar {
             CursorIcon::Default
         } else {
@@ -163,18 +136,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         let command = command_modifier(m);
         let word = word_modifier(m);
         if e.code == KeyCode::Escape {
-            if self.bar_drag.take().is_some() {
-                // The drag's emphasis ends; as on release, the bar stays
-                // emphasized only if the stationary pointer is still over it.
-                cx.release_pointer();
-                let over = match cx.pointer_position() {
-                    Some(point) => {
-                        self.over_bar(cx, PointerEvent::new(point, PointerKind::Move))?
-                    }
-                    None => false,
-                };
-                self.set_bar_hover(cx, over);
-                cx.invalidate(Invalidation::Paint);
+            if self.thumb.end(cx, self.shown_bar()?) {
                 return Ok(InputOutcome::Handled);
             }
             if self.preedit.is_none()
@@ -332,7 +294,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 }
                 self.replace(cx, range, "", true)?;
             }
-            KeyCode::Enter if steps_with(m) => {
+            KeyCode::Enter if plain_or_shift(m) => {
                 if self.multi {
                     self.insert(cx, "\n")?;
                 } else if e.transition == KeyTransition::Pressed
@@ -375,11 +337,17 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             self.clear_text(cx)?;
             return Ok(InputOutcome::Handled);
         }
-        // The bar under the pointer shows that it can be dragged; leaving the
-        // field delivers `Leave`, which clears it.
-        if self.bar_drag.is_none() && matches!(e.kind(), PointerKind::Move | PointerKind::Leave) {
-            let over = e.kind() == PointerKind::Move && self.over_bar(cx, e)?;
-            self.set_bar_hover(cx, over);
+        let held = self.thumb.is_held();
+        let input = self.thumb.pointer(cx, e, self.shown_bar()?)?;
+        if let ThumbInput::Scroll((), offset) = input {
+            self.scroll_to_thumb(cx, offset);
+        }
+        if input != ThumbInput::Unused {
+            if !held {
+                // A scroll gesture must not extend a word/select-all click run.
+                self.presses.reset();
+            }
+            return Ok(InputOutcome::Handled);
         }
         if e.kind() == PointerKind::Press(PointerButton::Secondary) {
             // Right-clicking keeps the caret and any selection exactly as they are,
@@ -413,37 +381,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return Ok(InputOutcome::Handled);
         }
         if e.kind() == PointerKind::Release(PointerButton::Primary) {
-            if self.bar_drag.is_some() {
-                self.bar_drag_to(cx, Self::local(cx, e))?;
-                self.bar_drag = None;
-                // The drag's emphasis ends; the bar stays emphasized only if
-                // the pointer is still over it.
-                let over = self.over_bar(cx, e)?;
-                self.set_bar_hover(cx, over);
-                cx.invalidate(Invalidation::Paint);
-            }
             self.dragging = false;
             cx.release_pointer();
             return Ok(InputOutcome::Handled);
-        }
-        if e.kind() == PointerKind::Move && self.bar_drag.is_some() {
-            self.bar_drag_to(cx, Self::local(cx, e))?;
-            return Ok(InputOutcome::Handled);
-        }
-        if e.kind() == PointerKind::Press(PointerButton::Primary)
-            && !e.is_outside()
-            && let Some(bar) = self.bar()?
-        {
-            let point = Self::local(cx, e);
-            if bar.track.contains(point) {
-                let grab = bar.grab(point);
-                cx.capture_pointer()?;
-                self.bar_drag = Some(grab);
-                // A scroll gesture must not extend a word/select-all click run.
-                self.presses.reset();
-                self.bar_drag_to(cx, point)?;
-                return Ok(InputOutcome::Handled);
-            }
         }
         if !matches!(e.kind(), PointerKind::Press(PointerButton::Primary))
             && !(e.kind() == PointerKind::Move && self.dragging)

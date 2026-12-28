@@ -1438,6 +1438,12 @@ fn republishing_rows_cancels_a_captured_range_without_retargeting() -> TestResul
     assert_eq!(ui.next_deadline(), None);
     support::pointer(&mut ui, 200., 80., PointerKind::Move);
     assert_eq!(state.cell_range().get()?, None);
+    // The next drag scrolls at the edge again.
+    let primary = PointerButton::Primary;
+    support::pointer(&mut ui, 398., 198., PointerKind::Release(primary));
+    support::pointer(&mut ui, 60., 60., PointerKind::Press(primary));
+    support::pointer(&mut ui, 398., 198., PointerKind::Move);
+    assert!(ui.next_deadline().is_some());
     Ok(())
 }
 

@@ -7,12 +7,14 @@ use crate::{
     shared::{
         access::{Access, Mode},
         adopt::adopt_source,
+        axis::Axis,
         caption::{fit_line, report_fits},
         chrome::rounded,
         control_binding::ValueBinding,
         keys::activation_key,
         press::Press,
         support::{invalidation, leaf, rect},
+        thumb_drag::{ThumbDrag, ThumbInput},
     },
 };
 use std::{
@@ -438,10 +440,7 @@ pub(crate) struct OptionList<T> {
     viewport: Cell<Size>,
     /// The scrollbar's theme extents, read at arrangement.
     bar_extents: Cell<crate::shared::scrollbar::ScrollbarMetrics>,
-    /// Where a held press grabbed the scrollbar thumb, while it is dragged.
-    bar_drag: Option<crate::ScrollbarGrab>,
-    /// Whether the pointer is over the scrollbar's lane.
-    bar_hover: bool,
+    thumb: ThumbDrag,
 }
 impl<T: Clone + Eq + 'static> OptionList<T> {
     pub(crate) fn new(
@@ -489,8 +488,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             descriptions: RefCell::default(),
             viewport: Cell::new(Size::ZERO),
             bar_extents: Cell::new(crate::shared::scrollbar::ScrollbarMetrics::STANDARD),
-            bar_drag: None,
-            bar_hover: false,
+            thumb: ThumbDrag::default(),
         }
     }
     /// The overlay scrollbar over the rows, while they overflow their
@@ -504,37 +502,19 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
         crate::shared::scrollbar::geometry(
             self.bar_extents.get(),
             Rect::from_size(viewport),
-            true,
+            Axis::Vertical,
             self.geometry.top(self.options.len()),
             self.geometry.offset.get(),
             0.0,
         )
         .ok()
     }
-    /// Scrolls so the thumb position grabbed at `grab` follows `point`.
-    fn drag_bar(&self, cx: &mut EventContext, point: Point, grab: crate::ScrollbarGrab) {
-        if let Some(next) = self.bar().and_then(|bar| {
-            bar.offset_for_pointer(point, grab)
-                .map(|offset| offset as f32)
-        }) && self.geometry.offset.replace(next) != next
-        {
-            // A menu branch places an open submenu from the offset.
-            cx.invalidate(Invalidation::Layout);
-        }
-    }
-    /// Ends a scrollbar drag and its emphasis, as every cancellation of the
-    /// list's pending input does.
-    fn end_bar_drag(&mut self) {
-        self.bar_hover = false;
-        self.bar_drag = None;
-    }
     /// Ends a press on a row, a drag of the scrollbar and a pending rest,
     /// whose pointer and timer the next update releases.
     fn end_input(&mut self) {
         let resting = std::mem::take(&mut self.resting);
         self.rest_dropped |= resting;
-        self.press.end_with(resting || self.bar_drag.is_some());
-        self.end_bar_drag();
+        self.press.end_with(resting | self.thumb.drop_held());
     }
     /// Ends it in an update, where the pointer is released at once: what the
     /// update reads next can fail.
@@ -550,23 +530,14 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             .iter()
             .any(|option| option.value() == value && option.is_enabled())
     }
-    /// Whether the pointer, at `local`, is over the scrollbar's lane.
-    fn over_bar(&self, cx: &EventContext, local: Option<Point>) -> bool {
-        cx.pointer_inside()
-            && local
-                .zip(self.bar())
-                .is_some_and(|(point, bar)| bar.track.contains(point))
-    }
-    fn set_bar_hover(&mut self, cx: &mut EventContext, hover: bool) {
-        if self.bar_hover != hover {
-            self.bar_hover = hover;
-            cx.invalidate(Invalidation::Paint);
-        }
+    /// The scrollbar, which the pointer passes over while a row is pressed.
+    fn free_bar(&self) -> Option<((), crate::ScrollbarGeometry)> {
+        self.bar()
+            .filter(|_| !self.press.pressed())
+            .map(|bar| ((), bar))
     }
     fn paint_bar(&self, p: &mut Painter) {
-        if let Some(bar) = self.bar() {
-            bar.paint(p, self.bar_hover || self.bar_drag.is_some());
-        }
+        self.thumb.paint(p, self.bar().map(|bar| ((), bar)));
     }
     /// The bands a dropdown's list puts between its rows: a heading before
     /// each run of options whose group differs from the option before it,
@@ -1095,7 +1066,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         // A list shown under a stationary pointer keeps its first or selected
         // row until the pointer moves or acts on it.
         self.pointer_owns = false;
-        self.end_bar_drag();
+        self.thumb.reset();
         if visible {
             self.active = None;
             self.geometry.offset.set(0.0);
@@ -1275,46 +1246,22 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         }
         // The scrollbar takes the pointer before the rows under it: a press
         // in its lane drags the thumb and chooses nothing.
-        let local = cx.to_local(e.position());
-        if let (Some(grab), Some(point)) = (self.bar_drag, local) {
-            match e.kind() {
-                PointerKind::Move => {
-                    self.drag_bar(cx, point, grab);
-                    return Ok(InputOutcome::Handled);
-                }
-                PointerKind::Release(PointerButton::Primary) => {
-                    self.drag_bar(cx, point, grab);
-                    self.bar_drag = None;
-                    cx.release_pointer();
-                    self.bar_hover = self.over_bar(cx, local);
-                    cx.invalidate(Invalidation::Paint);
-                    return Ok(InputOutcome::Handled);
-                }
-                _ => {}
-            }
-        }
-        let over_bar = !matches!(e.kind(), PointerKind::Leave)
-            && !self.press.pressed()
-            && self.over_bar(cx, local);
-        if matches!(e.kind(), PointerKind::Move | PointerKind::Leave) {
-            self.set_bar_hover(cx, over_bar);
-        }
-        if over_bar {
+        let input = self.thumb.pointer(cx, e, self.free_bar())?;
+        if self.thumb.is_active(()) {
             // The pointer rests on no row while it is over the scrollbar.
             self.end_rest(cx);
-            match (e.kind(), local, self.bar()) {
-                (PointerKind::Press(PointerButton::Primary), Some(point), Some(bar)) => {
-                    let grab = bar.grab(point);
-                    cx.capture_pointer()?;
-                    self.bar_drag = Some(grab);
-                    self.drag_bar(cx, point, grab);
-                    cx.invalidate(Invalidation::Paint);
-                    return Ok(InputOutcome::Handled);
-                }
-                // Over the bar the pointer highlights no row.
-                (PointerKind::Move, ..) => return Ok(InputOutcome::Handled),
-                _ => {}
+        }
+        if let ThumbInput::Scroll((), offset) = input {
+            let offset = offset as f32;
+            if self.geometry.offset.replace(offset) != offset {
+                // A menu branch places an open submenu from the offset.
+                cx.invalidate(Invalidation::Layout);
             }
+        }
+        // Over the bar the pointer highlights no row.
+        if input != ThumbInput::Unused || e.kind() == PointerKind::Move && self.thumb.is_active(())
+        {
+            return Ok(InputOutcome::Handled);
         }
         // While an Enter or Space press has armed activation its release
         // chooses the active row, so the pointer only hovers until the key
@@ -1413,13 +1360,9 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         let control = keys.control_key(e);
         // A held scrollbar thumb owns the gesture: Escape ends the drag where
         // it is, as a scroll area's does, and no key chooses a row meanwhile.
-        if self.bar_drag.is_some() {
+        if self.thumb.is_held() {
             if control == KeyCode::Escape && e.transition == KeyTransition::Pressed {
-                self.end_bar_drag();
-                cx.release_pointer();
-                let local = cx.pointer_position().and_then(|point| cx.to_local(point));
-                self.bar_hover = self.over_bar(cx, local);
-                cx.invalidate(Invalidation::Paint);
+                self.thumb.end(cx, self.free_bar());
             }
             return Ok(InputOutcome::Handled);
         }
@@ -1557,7 +1500,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
     }
     fn input_reset(&mut self) {
         self.press.reset();
-        self.end_bar_drag();
+        self.thumb.reset();
         self.pointer_owns = false;
         // The runtime dropped the timer with the rest of the input.
         self.resting = false;

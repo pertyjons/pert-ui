@@ -45,7 +45,13 @@ impl<T> ChangeQueue<T> {
     }
     /// Drops the changes, as when nobody listens any longer.
     pub(crate) fn forget(&mut self) {
-        self.slots.iter_mut().for_each(|slot| *slot = None);
+        self.forget_if(|_| true);
+    }
+    /// Drops the changes that are `dropped`.
+    pub(crate) fn forget_if(&mut self, dropped: impl Fn(&T) -> bool) {
+        for slot in &mut self.slots {
+            slot.take_if(|change| dropped(change));
+        }
     }
     /// The change to report at a delivery.
     pub(crate) fn take(&mut self) -> Option<T> {

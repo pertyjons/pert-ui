@@ -174,6 +174,38 @@ pub(crate) fn control_frame(
     })
 }
 
+/// Outlines a row or a cell in `role`, unless nothing of it is in view.
+pub(crate) fn outline(
+    painter: &mut crate::Painter,
+    area: Rect,
+    role: crate::ColorRole,
+) -> Result<(), crate::DrawError> {
+    if area.is_empty() {
+        return Ok(());
+    }
+    let width = crate::Length::new(painter.metric(crate::MetricRole::FocusWidth))?;
+    painter.stroke_shape(area, crate::Shape::RECTANGLE, width, painter.color(role))
+}
+
+/// Outlines the row or cell the keyboard acts on.
+///
+/// The fill of a focused selection differs from the resting one mostly in hue
+/// and cannot tell which of several selected rows is active; one band in the
+/// row's text color shows both.
+pub(crate) fn active_outline(
+    painter: &mut crate::Painter,
+    area: Rect,
+    selected: bool,
+) -> Result<(), crate::DrawError> {
+    if selected {
+        outline(painter, area, crate::ColorRole::OnSelection)
+    } else if area.is_empty() {
+        Ok(())
+    } else {
+        painter.focus_ring(area, crate::Shape::RECTANGLE)
+    }
+}
+
 /// A shadow's color as a builder holds it: fixed, or following a theme role.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ShadowColor {

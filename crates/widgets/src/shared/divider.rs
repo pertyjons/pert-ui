@@ -1,6 +1,6 @@
 //! The line between two resizable parts: the keys that move it and its look.
 
-use crate::shared::{axis::Axis, chrome::control_shape, keys::steps_with};
+use crate::shared::{axis::Axis, chrome::control_shape, keys::plain_or_shift};
 use crate::{
     Color, DrawError, GeometryError, KeyCode, KeyEvent, KeyTransition, KeyboardState, MetricRole,
     Painter, Rect,
@@ -38,25 +38,21 @@ impl ResizeKeys {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> KeyResize {
-        let (start, end) = axis
-            .order(
-                (KeyCode::ArrowLeft, KeyCode::ArrowRight),
-                (KeyCode::ArrowUp, KeyCode::ArrowDown),
-            )
-            .0;
-        let (direction, coarse) = match keyboard.control_key(event) {
-            KeyCode::PageUp => (-1.0, true),
-            KeyCode::PageDown => (1.0, true),
-            key if key == start => (-1.0, false),
-            key if key == end => (1.0, false),
-            _ => return KeyResize::Ignored,
+        let (forward, coarse) = match keyboard.control_key(event) {
+            KeyCode::PageUp => (false, true),
+            KeyCode::PageDown => (true, true),
+            key => match axis.arrow(key) {
+                Some(forward) => (forward, false),
+                None => return KeyResize::Ignored,
+            },
         };
+        let direction = if forward { 1.0 } else { -1.0 };
         let modifiers = keyboard.modifiers();
         match event.transition {
             KeyTransition::Pressed if !self.0.contains(&event.code) => {
                 // A new Control, Alt or Super chord is left to command
                 // bindings; keys already held keep resizing.
-                if !steps_with(modifiers) || (coarse && modifiers.shift) {
+                if !plain_or_shift(modifiers) || (coarse && modifiers.shift) {
                     return KeyResize::Ignored;
                 }
                 self.0.insert(event.code);

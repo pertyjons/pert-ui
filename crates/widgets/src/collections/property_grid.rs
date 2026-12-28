@@ -1,12 +1,16 @@
 //! A property grid: labeled editors in two aligned columns with a resizable
 //! label column.
 use crate::shared::{
-    adopt::adopt_source,
+    access::Access,
+    adopt::{adopt, adopt_source},
     axis::Axis,
+    caption::fit_adorned_plain,
     divider::{KeyResize, ResizeKeys, divider_line},
     ended::Ended,
     geometry_report::GeometryReport,
-    labeled::{check_labeled, with_leading_icon},
+    hover::set_hovered,
+    labeled::{Title, check_labeled, with_leading_icon},
+    support::{self, Gaps},
 };
 use crate::*;
 use std::cell::{Cell, RefCell};
@@ -187,23 +191,20 @@ impl From<Property> for Element {
 }
 
 /// One row as the last update read it.
+#[derive(PartialEq)]
 struct Row {
     key: String,
-    label: String,
-    rich: Option<RichText>,
+    title: Title,
 }
 
-/// A row's arrangement: its prepared label and where it is drawn.
+/// Where a row's editor and label are, the label starting at `y`.
 struct Placed {
+    editor: Rect,
     text: TextLayout,
-    x: f32,
     y: f32,
     /// The row key, when the label was truncated.
     truncated: Option<String>,
 }
-
-/// One row's editor rectangle and its placed label.
-type Arranged = (Rect, Placed);
 
 /// Layout results the input handlers need.
 #[derive(Clone, Copy)]
@@ -215,6 +216,11 @@ struct Geometry {
     /// The narrowest and widest label column the current width permits.
     minimum: f32,
     maximum: f32,
+}
+impl Geometry {
+    fn on_divider(&self, point: Point) -> bool {
+        self.divider.contains(point)
+    }
 }
 
 /// The input session that owns a tentative label width.
@@ -338,10 +344,7 @@ pub struct PropertyGrid {
     session: Option<Session>,
     ended: Ended,
     keys: ResizeKeys,
-    /// Whether the label column may be resized, as last read.
-    resizable: bool,
-    /// The described restriction; bound conditions are read at each update.
-    permission: Permission,
+    access: Access,
     persist: bool,
     focused: bool,
     hovered: bool,
@@ -372,8 +375,7 @@ impl PropertyGrid {
             session: None,
             ended: Ended::default(),
             keys: ResizeKeys::default(),
-            resizable: true,
-            permission: Permission::allowed(),
+            access: Access::default(),
             persist: true,
             focused: false,
             hovered: false,
@@ -450,10 +452,7 @@ impl PropertyGrid {
     /// next press can resize. Disabling a mounted grid by description cancels
     /// the same way.
     pub fn resizable(mut self, permission: impl Into<Permission>) -> Self {
-        self.permission = self.permission.and(permission);
-        if let Some(fixed) = self.permission.fixed() {
-            self.resizable = fixed;
-        }
+        self.access.enable(permission);
         self
     }
     /// Chooses how a label wider than the label column is shown. Default
@@ -476,6 +475,50 @@ impl PropertyGrid {
     pub fn persist(mut self, persist: bool) -> Self {
         self.persist = persist;
         self
+    }
+    fn can_resize(&self) -> bool {
+        self.access.mode().is_available()
+    }
+    /// Where a drag of the divider was pressed and the label column's width then.
+    fn drag(&self) -> Option<(f32, f32)> {
+        match self.session {
+            Some(Session::Pointer { position, start }) => Some((position, start)),
+            Some(Session::Keys) | None => None,
+        }
+    }
+    fn hover(&mut self, cx: &mut EventContext, hovered: bool) {
+        set_hovered(cx, &mut self.hovered, hovered);
+    }
+    /// A label on one line of the label column, or wrapped in it, and whether
+    /// something of it is left out.
+    fn fit_label(
+        &self,
+        cx: &MeasureContext<'_>,
+        label: &RichText,
+        width: f32,
+    ) -> Result<(TextLayout, bool), RuntimeError> {
+        let (style, overflow) = (TextStyle::Body, self.label_overflow);
+        if overflow == TextOverflow::Wrap {
+            return Ok((cx.rich_text(label, Some(width), style)?, false));
+        }
+        if let Some(plain) = label.as_plain() {
+            let fitted = cx.fitted_text(plain, width, style, overflow)?;
+            let truncated = fitted.is_truncated();
+            return Ok((fitted.into_layout(), truncated));
+        }
+        let (layout, shortened) = match label.leading_icon_plain() {
+            Some((icon, plain)) => {
+                let (layout, shown) =
+                    fit_adorned_plain(cx, plain, Some(icon), None, width, style.into(), overflow)?;
+                (layout, shown.is_some())
+            }
+            None => {
+                let (first, had_break) = label.first_line();
+                (cx.rich_text(&first, None, style)?, had_break)
+            }
+        };
+        let clipped = layout.size().width() > width;
+        Ok((layout, shortened || clipped))
     }
     /// The committed width preference: the bound value, or the unbound
     /// grid's preference, ignoring a resize in progress.
@@ -511,46 +554,14 @@ impl PropertyGrid {
             if cx.presence(index)? == Presence::Hidden {
                 continue;
             }
-            if measure_natural {
-                let row_width = match self.row_of(cx.key(index)?) {
-                    Some(Row {
-                        rich: Some(rich), ..
-                    }) if self.label_overflow != TextOverflow::Wrap => {
-                        if let Some((icon, plain)) = rich.leading_icon_plain() {
-                            crate::shared::caption::fit_adorned_plain(
-                                cx,
-                                plain,
-                                Some(icon),
-                                None,
-                                natural_cap,
-                                TextStyle::Body.into(),
-                                self.label_overflow,
-                            )?
-                            .0
-                            .size()
-                            .width()
-                        } else {
-                            let (first, _) = rich.first_line();
-                            cx.rich_text(&first, None, TextStyle::Body)?.size().width()
-                        }
-                    }
-                    Some(Row {
-                        rich: Some(rich), ..
-                    }) => cx.rich_text(rich, None, TextStyle::Body)?.size().width(),
-                    Some(row) if self.label_overflow != TextOverflow::Wrap => cx
-                        .fitted_text(
-                            &row.label,
-                            natural_cap,
-                            TextStyle::Body,
-                            self.label_overflow,
-                        )?
-                        .layout()
-                        .size()
-                        .width(),
-                    Some(row) => cx.text(&row.label, None, TextStyle::Body)?.size().width(),
-                    None => cx.text("", None, TextStyle::Body)?.size().width(),
+            if measure_natural && let Some(row) = self.row_of(cx.key(index)?) {
+                let label = &row.title.content;
+                let layout = if self.label_overflow == TextOverflow::Wrap {
+                    cx.rich_text(label, None, TextStyle::Body)?
+                } else {
+                    self.fit_label(cx, label, natural_cap)?.0
                 };
-                natural = natural.max(row_width);
+                natural = natural.max(layout.size().width());
             }
             editor_minimum = editor_minimum.max(cx.limits(index)?.minimum().width());
         }
@@ -569,69 +580,27 @@ impl PropertyGrid {
         &self,
         cx: &MeasureContext<'_>,
         width: Option<f32>,
-    ) -> Result<(Size, Geometry, Vec<Arranged>), RuntimeError> {
+    ) -> Result<(Size, Geometry, Vec<Option<Placed>>), RuntimeError> {
         let (label, minimum, maximum) = self.resolve(cx, width)?;
         let divider = cx.metric(MetricRole::ResizeWidth);
-        let gap = cx.metric(MetricRole::ItemGap);
         let line = cx.metric(MetricRole::ControlHeight);
         let editor_x = label + divider;
         let editor_width = width.map(|width| (width - editor_x).max(0.0));
         let mut rows = Vec::with_capacity(cx.len());
         let mut y = 0.0_f32;
         let mut widest = 0.0_f32;
-        let mut started = false;
+        let mut gaps = Gaps::new(cx.metric(MetricRole::ItemGap));
         for index in 0..cx.len() {
-            let key = cx.key(index)?;
             // A hidden editor takes its label with it.
-            if cx.presence(index)? == Presence::Hidden {
-                rows.push((
-                    Rect::from_size(Size::ZERO),
-                    Placed {
-                        text: cx.text("", None, TextStyle::Body)?,
-                        x: 0.0,
-                        y,
-                        truncated: None,
-                    },
-                ));
-                continue;
-            }
-            let (text, truncated) = match self.row_of(key) {
-                Some(Row {
-                    rich: Some(rich), ..
-                }) if self.label_overflow == TextOverflow::Wrap => {
-                    (cx.rich_text(rich, Some(label), TextStyle::Body)?, None)
-                }
-                Some(Row {
-                    rich: Some(rich), ..
-                }) => {
-                    if let Some((icon, plain)) = rich.leading_icon_plain() {
-                        let (layout, shown) = crate::shared::caption::fit_adorned_plain(
-                            cx,
-                            plain,
-                            Some(icon),
-                            None,
-                            label,
-                            TextStyle::Body.into(),
-                            self.label_overflow,
-                        )?;
-                        let truncated = (shown.is_some() || layout.size().width() > label)
-                            .then(|| key.to_owned());
-                        (layout, truncated)
-                    } else {
-                        let (first, had_break) = rich.first_line();
-                        let layout = cx.rich_text(&first, None, TextStyle::Body)?;
-                        let clipped = had_break || layout.size().width() > label;
-                        (layout, clipped.then(|| key.to_owned()))
-                    }
-                }
-                row => {
-                    let plain = row.map_or("", |row| row.label.as_str());
-                    let fitted =
-                        cx.fitted_text(plain, label, TextStyle::Body, self.label_overflow)?;
-                    let truncated = fitted.is_truncated().then(|| key.to_owned());
-                    (fitted.into_layout(), truncated)
-                }
+            let row = match cx.presence(index)? {
+                Presence::Hidden => None,
+                Presence::Shown | Presence::Empty => self.row_of(cx.key(index)?),
             };
+            let Some(row) = row else {
+                rows.push(None);
+                continue;
+            };
+            let (text, truncated) = self.fit_label(cx, &row.title.content, label)?;
             let editor = cx.measure(
                 index,
                 Constraints::new(editor_width, None)?.with_stretched_width(true),
@@ -644,23 +613,18 @@ impl PropertyGrid {
                 0.0
             };
             let height = editor.height().max(text_height + offset);
-            if std::mem::replace(&mut started, true) {
-                y += gap;
-            }
-            rows.push((
-                Rect::new(
+            y += gaps.before(true);
+            rows.push(Some(Placed {
+                editor: Rect::new(
                     editor_x,
                     y,
                     editor_width.unwrap_or(editor.width()),
                     editor.height(),
                 )?,
-                Placed {
-                    text,
-                    x: 0.0,
-                    y: y + offset,
-                    truncated,
-                },
-            ));
+                text,
+                y: y + offset,
+                truncated: truncated.then(|| row.key.clone()),
+            }));
             y += height;
         }
         let total = width.unwrap_or(editor_x + widest);
@@ -737,21 +701,14 @@ impl Component for PropertyGrid {
             self.report.know(self.committed());
             invalidation = Some(Invalidation::Layout);
         }
-        if !self.permission.same_as(&next.permission) {
+        if self.access.reconcile(next.access) {
             // A fixed permission applies now; a bound one at the next update,
             // which cancels there.
-            if let Some(fixed) = next.permission.fixed() {
-                self.resizable = fixed;
-                if !fixed && self.abandon() {
-                    invalidation = Some(Invalidation::Layout);
-                }
-            }
-            self.permission = next.permission;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
+            let restored = !self.can_resize() && self.abandon();
+            invalidation = invalidation.max(support::invalidation(restored, true));
         }
         self.persist = next.persist;
-        if self.label_overflow != next.label_overflow {
-            self.label_overflow = next.label_overflow;
+        if adopt(&mut self.label_overflow, next.label_overflow) {
             invalidation = Some(Invalidation::Layout);
         }
         invalidation
@@ -770,21 +727,17 @@ impl Component for PropertyGrid {
         false
     }
     fn focusable(&self) -> bool {
-        self.resizable && self.geometry.get().is_some() && !self.rows.is_empty()
+        self.can_resize() && self.geometry.get().is_some()
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
-        (self.resizable
-            && self.geometry.get().is_some_and(|geometry| {
-                self.session
-                    .is_some_and(|session| matches!(session, Session::Pointer { .. }))
-                    || geometry.divider.contains(point)
-            }))
-        .then_some(CursorIcon::ResizeHorizontal)
+        let geometry = self.geometry.get().filter(|_| self.can_resize());
+        geometry
+            .is_some_and(|geometry| self.drag().is_some() || geometry.on_divider(point))
+            .then_some(CursorIcon::ResizeHorizontal)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hovered {
-            self.hovered = false;
-            cx.invalidate(Invalidation::Paint);
+        if !hovered {
+            self.hover(cx, false);
         }
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
@@ -797,24 +750,15 @@ impl Component for PropertyGrid {
             .children()
             .iter()
             .map(|child| {
-                let label = child
-                    .label()
-                    .filter(|label| !label.trim().is_empty())
-                    .ok_or(LayoutError::BlankLabel)?
-                    .to_owned();
                 Ok(Row {
                     key: child.key().to_owned(),
-                    label,
-                    rich: child.rich_label().cloned(),
+                    title: Title::of(child)?,
                 })
             })
             .collect::<Result<Vec<_>, RuntimeError>>()?;
-        let changed = rows.len() != self.rows.len()
-            || rows
-                .iter()
-                .zip(&self.rows)
-                .any(|(a, b)| a.key != b.key || a.label != b.label || a.rich != b.rich);
-        self.rows = rows;
+        if adopt(&mut self.rows, rows) {
+            cx.request_layout();
+        }
         if let Some(shared) = &self.shared {
             let value = cx.read(shared)?;
             if self.shared_value != Some(value) {
@@ -826,20 +770,11 @@ impl Component for PropertyGrid {
                 cx.request_layout();
             }
         }
-        if changed {
+        if !self.access.read(cx)?.is_available() && self.abandon() {
             cx.request_layout();
         }
-        let allowed = self.permission.read(cx)?;
-        if allowed != self.resizable {
-            if !allowed && self.abandon() {
-                cx.request_layout();
-            }
-            // Reading the permission subscribes this update to layout and
-            // paint, so the change is drawn.
-            self.resizable = allowed;
-        }
         self.ended.release(cx);
-        self.focused = cx.focused() && self.resizable;
+        self.focused = cx.focused() && self.can_resize();
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
@@ -873,43 +808,28 @@ impl Component for PropertyGrid {
         }
         let (_, geometry, rows) = self.layout(cx.measurement(), Some(size.width()))?;
         let mut placed = Vec::with_capacity(rows.len());
-        let mut shown = false;
-        for (index, (rect, label)) in rows.into_iter().enumerate() {
-            shown |= cx.measurement().presence(index)? != Presence::Hidden;
-            cx.place(index, rect)?;
-            placed.push(label);
+        for (index, row) in rows.into_iter().enumerate() {
+            let nothing = Rect::from_size(Size::ZERO);
+            cx.place(index, row.as_ref().map_or(nothing, |row| row.editor))?;
+            placed.extend(row);
         }
         // Without a row there is no divider to drag or focus.
-        self.geometry.set(shown.then_some(geometry));
+        self.geometry.set((!placed.is_empty()).then_some(geometry));
         *self.placed.borrow_mut() = placed;
         Ok(())
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let color = painter.color(ColorRole::OnSurface);
-        let column = self.geometry.get().map(|geometry| geometry.label);
-        for placed in self.placed.borrow().iter() {
-            match column {
-                // Keep every label, including an oversized icon or narrow ellipsis,
-                // inside the label column so it never paints over the editor.
-                Some(width) => {
-                    let height = placed.text.size().height();
-                    painter.with_clip(
-                        Rect::new(placed.x, placed.y, width, height)?,
-                        |painter| {
-                            placed.text.paint(
-                                painter,
-                                crate::Point::new(placed.x, placed.y)?,
-                                color,
-                            )
-                        },
-                    )?;
-                }
-                None => {
-                    placed
-                        .text
-                        .paint(painter, crate::Point::new(placed.x, placed.y)?, color)?
-                }
-            }
+        let Some(geometry) = self.geometry.get() else {
+            return Ok(());
+        };
+        for Placed { text, y, .. } in self.placed.borrow().iter() {
+            // Every label, including an oversized icon or narrow ellipsis,
+            // stays inside the label column and off the editor.
+            painter.with_clip(
+                Rect::new(0.0, *y, geometry.label, text.size().height())?,
+                |painter| text.paint(painter, Point::new(0.0, *y)?, color),
+            )?;
         }
         Ok(())
     }
@@ -918,7 +838,7 @@ impl Component for PropertyGrid {
             return Ok(());
         };
         let active = self.session.is_some() || self.focused;
-        if !self.resizable || !(active || self.hovered) {
+        if !self.can_resize() || !(active || self.hovered) {
             return Ok(());
         }
         let thickness = painter
@@ -943,26 +863,19 @@ impl Component for PropertyGrid {
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         let point = cx.to_local(event.position());
+        let geometry = self.geometry.get().filter(|_| self.can_resize());
         let over = !event.is_outside()
-            && self.resizable
-            && self
-                .geometry
-                .get()
+            && geometry
                 .zip(point)
-                .is_some_and(|(geometry, point)| geometry.divider.contains(point));
-        if self.hovered != over {
-            self.hovered = over;
-            cx.invalidate(Invalidation::Paint);
-        }
-        if !self.resizable {
+                .is_some_and(|(geometry, point)| geometry.on_divider(point));
+        self.hover(cx, over);
+        let Some(geometry) = geometry else {
             return Ok(InputOutcome::Ignored);
-        }
+        };
         match event.kind() {
             PointerKind::Press(PointerButton::Primary) => {
-                if !over || matches!(self.session, Some(Session::Keys)) {
-                    return Ok(InputOutcome::Ignored);
-                }
-                let (Some(geometry), Some(point)) = (self.geometry.get(), point) else {
+                let resizing_by_key = matches!(self.session, Some(Session::Keys));
+                let Some(point) = point.filter(|_| over && !resizing_by_key) else {
                     return Ok(InputOutcome::Ignored);
                 };
                 self.cancel();
@@ -974,16 +887,12 @@ impl Component for PropertyGrid {
                 cx.invalidate(Invalidation::Paint);
             }
             PointerKind::Move => {
-                let (Some(Session::Pointer { position, start }), Some(point)) =
-                    (self.session, point)
-                else {
+                let (Some((position, start)), Some(point)) = (self.drag(), point) else {
                     return Ok(InputOutcome::Ignored);
                 };
                 self.move_to(cx, start + point.x() - position)?;
             }
-            PointerKind::Release(PointerButton::Primary)
-                if matches!(self.session, Some(Session::Pointer { .. })) =>
-            {
+            PointerKind::Release(PointerButton::Primary) if self.drag().is_some() => {
                 cx.release_pointer();
                 self.commit()?;
                 cx.invalidate(Invalidation::Layout);
@@ -1009,10 +918,10 @@ impl Component for PropertyGrid {
             cx.invalidate(Invalidation::Layout);
             return Ok(InputOutcome::Handled);
         }
-        if !self.resizable || !cx.focused() {
+        if !self.can_resize() || !cx.focused() {
             return Ok(InputOutcome::Ignored);
         }
-        if matches!(self.session, Some(Session::Pointer { .. })) {
+        if self.drag().is_some() {
             return Ok(InputOutcome::Handled);
         }
         match self.keys.key(Axis::Horizontal, event, keyboard) {
@@ -1085,7 +994,7 @@ impl Component for PropertyGrid {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut semantics = Semantics::new(SemanticRole::Group);
-        if self.resizable {
+        if self.can_resize() {
             semantics = semantics.enabled_actions([SemanticAction::Resize]);
         }
         let mut details = ComponentDetails {
@@ -1100,7 +1009,7 @@ impl Component for PropertyGrid {
         }
         details
             .properties
-            .insert("resizable".into(), InspectValue::Bool(self.resizable));
+            .insert("resizable".into(), InspectValue::Bool(self.can_resize()));
         details
             .properties
             .insert("shared".into(), InspectValue::Bool(self.shared.is_some()));

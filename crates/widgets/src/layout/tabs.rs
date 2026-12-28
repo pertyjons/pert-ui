@@ -1,11 +1,14 @@
 //! Keyed retained views with a standard scrollable tab strip.
+use crate::collections::list_drag::OnReorder;
 use crate::shared::{
     adopt::{adopt, adopt_source},
+    axis::Axis,
     change_queue::ChangeQueue,
     chrome::control_shape,
+    drag_scroll::DragScroll,
     keys::alt_only,
     labeled::{Title, check_labeled, with_leading_icon},
-    manipulation::{AUTOSCROLL_INTERVAL, AUTOSCROLL_STEP},
+    manipulation::AUTOSCROLL_STEP,
     support::{centered, invalidation, rect},
 };
 use crate::*;
@@ -152,7 +155,6 @@ const DRAG_OUT_MARGIN: f32 = 8.0;
 /// target accepts it and a release anywhere but the strip is unclaimed.
 struct DraggedTab(String);
 
-type Reorder = Box<dyn FnMut(&mut EventContext, &ListDrop<'_>) -> Result<bool, RuntimeError>>;
 type OnSelect =
     Box<dyn FnMut(&mut EventContext, &crate::SelectionChange) -> Result<(), RuntimeError>>;
 
@@ -315,14 +317,14 @@ pub struct Tabs {
     dragging: Option<TabId>,
     /// What each detached tab's window shows, so a changed title retitles it.
     window_titles: crate::windows::titles::WindowTitles,
-    reorder: Option<Reorder>,
+    reorder: Option<OnReorder>,
     /// Local position of this strip's drag while it is over the strip and the
     /// strip is reorderable. The insertion line is derived from it at paint,
     /// so it follows the titles when the strip scrolls under a still pointer.
     drop_point: Option<Point>,
     /// Logical pixels scrolled on each tick while a reorder rests over an
     /// overflow arrow: negative towards the first title.
-    autoscroll: f32,
+    drag_scroll: DragScroll,
     /// Whether a release would detach the dragged tab: the session is not over
     /// the strip.
     detaching: bool,
@@ -366,7 +368,7 @@ impl Tabs {
             window_titles: crate::windows::titles::WindowTitles::default(),
             reorder: None,
             drop_point: None,
-            autoscroll: 0.0,
+            drag_scroll: DragScroll::default(),
             detaching: false,
             detachable: None,
             detach_allowed: false,
@@ -669,15 +671,6 @@ impl Tabs {
             })
             .unwrap_or(headers.len())
     }
-    fn position_for(&self, boundary: usize) -> ListDropPosition {
-        if let Some(tab) = self.tabs.get(boundary) {
-            ListDropPosition::Before(tab.id.key.clone())
-        } else if let Some(last) = self.tabs.last() {
-            ListDropPosition::After(last.id.key.clone())
-        } else {
-            ListDropPosition::End
-        }
-    }
     /// How fast a reorder at local `x` scrolls the titles: over an overflow
     /// arrow, towards that arrow's end.
     fn autoscroll_at(&self, x: f32) -> f32 {
@@ -692,13 +685,14 @@ impl Tabs {
             0.0
         }
     }
+    fn key_at(&self, index: usize) -> Option<String> {
+        Some(self.tabs.get(index)?.id.key.clone())
+    }
     fn end_drop_indication(&mut self, cx: &mut EventContext) {
         if self.drop_point.take().is_some() {
             cx.invalidate(Invalidation::Paint);
         }
-        if std::mem::take(&mut self.autoscroll) != 0.0 {
-            cx.cancel_timer();
-        }
+        self.drag_scroll.stop(cx);
     }
     /// Asks the application to move a tab, and returns whether it did.
     fn request_move(
@@ -722,18 +716,11 @@ impl Tabs {
     }
     /// Moves the selected tab one place through the application's callback.
     fn move_selected(&mut self, cx: &mut EventContext, forward: bool) -> Result<(), RuntimeError> {
-        let key = |index: usize| Some(self.tabs.get(index)?.id.key.clone());
         let Some(index) = self.selected_index() else {
             return Ok(());
         };
-        let position = if forward {
-            key(index + 1).map(ListDropPosition::After)
-        } else {
-            index
-                .checked_sub(1)
-                .and_then(key)
-                .map(ListDropPosition::Before)
-        };
+        let key = |index| self.key_at(index);
+        let position = ListDropPosition::beside(index, index, forward, key);
         if let (Some(moved), Some(position)) = (key(index), position) {
             self.request_move(cx, &moved, position)?;
             self.reveal.set(true);
@@ -973,10 +960,9 @@ impl Component for Tabs {
             self.changes.forget();
         }
         if !reorderable {
-            // No insertion line without a reorder; a pending autoscroll tick
-            // finds nothing to do and stops.
+            // No insertion line without a reorder.
             self.drop_point = None;
-            self.autoscroll = 0.0;
+            self.drag_scroll.reset();
         }
         invalidation(layout, paint)
     }
@@ -1322,13 +1308,14 @@ impl Component for Tabs {
             return Ok(InputOutcome::Handled);
         }
         let modifiers = keyboard.chord_modifiers(event);
+        let arrow = Axis::Horizontal.arrow(control);
         // The keyboard equivalent of dragging the selected title one place.
         if self.reorder.is_some()
             && cx.focused()
             && alt_only(modifiers)
-            && matches!(control, KeyCode::ArrowLeft | KeyCode::ArrowRight)
+            && let Some(forward) = arrow
         {
-            self.move_selected(cx, control == KeyCode::ArrowRight)?;
+            self.move_selected(cx, forward)?;
             return Ok(InputOutcome::Handled);
         }
         let forward = if control == KeyCode::Tab
@@ -1338,12 +1325,10 @@ impl Component for Tabs {
         {
             Some(!modifiers.shift)
         } else if cx.focused() && modifiers == Modifiers::default() {
-            match control {
-                KeyCode::ArrowLeft => Some(false),
-                KeyCode::ArrowRight => Some(true),
-                KeyCode::Home | KeyCode::End => None,
-                _ => return Ok(InputOutcome::Ignored),
+            if arrow.is_none() && !matches!(control, KeyCode::Home | KeyCode::End) {
+                return Ok(InputOutcome::Ignored);
             }
+            arrow
         } else {
             return Ok(InputOutcome::Ignored);
         };
@@ -1370,8 +1355,7 @@ impl Component for Tabs {
     }
     fn input_reset(&mut self) {
         self.drop_point = None;
-        // A pending autoscroll tick finds nothing to do and stops.
-        self.autoscroll = 0.0;
+        self.drag_scroll.reset();
         self.armed = None;
         self.detaching = false;
         self.hover = None;
@@ -1420,7 +1404,8 @@ impl Component for Tabs {
             let Some(id) = dragged.map(|tab| tab.id.clone()) else {
                 return Ok(DropResponse::Rejected);
             };
-            let position = self.position_for(self.boundary_at(point.x()));
+            let position =
+                ListDropPosition::at(self.boundary_at(point.x()), |index| self.key_at(index));
             let performed = self.request_move(cx, &id.key, position)?;
             return Ok(if performed {
                 DropResponse::Accepted(DropOperation::Move)
@@ -1431,26 +1416,17 @@ impl Component for Tabs {
         if self.drop_point.replace(point) != Some(point) {
             cx.invalidate(Invalidation::Paint);
         }
-        let speed = self.autoscroll_at(point.x());
-        if speed != 0.0 && self.autoscroll == 0.0 {
-            cx.set_timer(AUTOSCROLL_INTERVAL)?;
-        } else if speed == 0.0 && self.autoscroll != 0.0 {
-            cx.cancel_timer();
-        }
-        self.autoscroll = speed;
+        self.drag_scroll.aim(cx, self.autoscroll_at(point.x()))?;
         Ok(DropResponse::Accepted(DropOperation::Move))
     }
     fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if self.autoscroll == 0.0 || !cx.drag_active() {
-            self.autoscroll = 0.0;
+        let Some(step) = self.drag_scroll.due(cx.drag_active()) else {
             return Ok(());
-        }
-        if !self.scroll(cx, self.autoscroll) {
-            self.autoscroll = 0.0;
-        } else {
-            // The titles move under a still pointer; the insertion line is
-            // derived from them at paint, so it follows.
-            cx.set_timer(AUTOSCROLL_INTERVAL)?;
+        };
+        // The titles move under a still pointer; the insertion line is derived
+        // from them at paint, so it follows.
+        if self.scroll(cx, step) {
+            self.drag_scroll.repeat(cx, step)?;
         }
         Ok(())
     }

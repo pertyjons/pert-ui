@@ -1,13 +1,13 @@
 //! Filter fields for virtualized collections, driven by their sources' text.
 
-use crate::shared::adopt::adopt_source;
+use crate::shared::{adopt::adopt_source, surface::measure_anchor};
 use crate::{
     ArrangeContext, Component, ComponentDetails, Constraints, Element, EventContext, InspectValue,
-    Invalidation, LayoutError, ListSelection, ListSource, MeasureContext, MetricRole, Permission,
-    Presence, ReadSignal, Rect, RuntimeError, SearchField, SearchKey, SemanticRole, Semantics,
-    Signal, Size, SizeLimits, TableController, TextSource, TreeController, UpdateContext, WidgetId,
+    Invalidation, ListSelection, ListSource, MeasureContext, MetricRole, Permission, Presence,
+    ReadSignal, Rect, RuntimeError, SearchField, SearchKey, SemanticRole, Semantics, Signal, Size,
+    SizeLimits, TableController, TextSource, TreeController, UpdateContext, WidgetId,
     collections::filtering::{
-        FilterCounts, FilterMatcher, FilterOutcome, HiddenActive, Replacement, effective, nearest,
+        FilterCounts, FilterMatcher, FilterOutcome, Hidden, HiddenActive, Replacement, effective,
         restrict,
     },
 };
@@ -98,10 +98,7 @@ impl ListFilter {
         let total = rows.len();
         Ok(Self(Rc::new(ListFilterInner {
             items: ui.signal(rows),
-            counts: ui.signal(FilterCounts {
-                shown: total,
-                total,
-            }),
+            counts: ui.signal(FilterCounts::all(total)),
             source,
             applied: RefCell::new((String::new(), FilterMatcher::default())),
             selection: RefCell::new(None),
@@ -147,18 +144,14 @@ impl ListFilter {
         let source = self.0.source.get()?;
         let before = self.0.items.get()?;
         let (rows, counts) = restrict(&source, effective(query), matcher);
-        let active = match &*self.0.selection.borrow() {
-            Some(selection) => selection.active().get()?,
+        let hidden = match &*self.0.selection.borrow() {
+            Some(selection) => Hidden::by(&*before, &*rows, selection)?,
             None => None,
         };
-        let nearest_active = active.and_then(|key| nearest(&*before, &*rows, &key));
         self.0.items.set(rows)?;
         self.0.counts.set(counts)?;
         *self.0.applied.borrow_mut() = (query.to_owned(), matcher.clone());
-        Ok(FilterOutcome {
-            counts,
-            nearest_active,
-        })
+        Ok(FilterOutcome::new(counts, hidden))
     }
     /// Whether the filtered rows show `key`.
     fn shows(&self, key: &str) -> Result<bool, RuntimeError> {
@@ -442,7 +435,6 @@ impl CollectionFilter {
                 placeholder: self.placeholder.clone(),
                 debounce: self.debounce,
                 described: None,
-                children: Vec::new(),
             },
         )
         .slot(FIELD_SLOT)
@@ -553,33 +545,32 @@ impl CollectionFilter {
     fn gap(cx: &MeasureContext<'_>) -> f32 {
         cx.metric(MetricRole::ItemGap)
     }
-    /// Applies the hidden-active policy after a filter change evaluated
-    /// without focus in the collection. `hidden` is the active key the
-    /// change hid, with its nearest row still shown.
-    fn unfocused_hidden(
+    /// Applies `policy` to the active row after a filter change; `hidden` is
+    /// what the change hid.
+    fn follow_hidden(
         &self,
         selection: &ListSelection,
-        hidden: Option<(String, Option<String>)>,
+        policy: HiddenActive,
+        hidden: Option<Hidden>,
     ) -> Result<(), RuntimeError> {
-        if self.hidden_active == HiddenActive::Keep {
-            return Ok(());
-        }
+        let follows = match policy {
+            HiddenActive::Keep => return Ok(()),
+            // Only the transition this change made.
+            HiddenActive::Nearest => match hidden {
+                Some(hidden) => Some(hidden),
+                None => return Ok(()),
+            },
+            // A state rule: whenever it became hidden.
+            HiddenActive::Clear => None,
+        };
         let Some(active) = selection.active().get()? else {
             return Ok(());
         };
-        if self.target.shows(&active)? {
+        let moved_since = follows.as_ref().is_some_and(|hidden| hidden.key != active);
+        if moved_since || self.target.shows(&active)? {
             return Ok(());
         }
-        match self.hidden_active {
-            // A state rule: whenever it became hidden.
-            HiddenActive::Clear => selection.set_active(None),
-            // Only the transition this change made for this active key.
-            HiddenActive::Nearest => match hidden {
-                Some((key, Some(nearest))) if key == active => selection.set_active(Some(nearest)),
-                _ => Ok(()),
-            },
-            HiddenActive::Keep => Ok(()),
-        }
+        selection.set_active(follows.map(|hidden| hidden.nearest))
     }
 }
 
@@ -643,7 +634,10 @@ impl Component for CollectionFilter {
             Some(replaced) => Some(cx.read(&replaced)?),
             None => None,
         };
-        let replaced = self.replacement.as_ref().map(|(revision, _)| *revision);
+        let replaced = self
+            .replacement
+            .as_ref()
+            .map(|replacement| replacement.revision);
         if self.handled_replacement.is_none() {
             // Replacements before mounting are not this wrapper's to follow.
             self.handled_replacement = replaced;
@@ -658,14 +652,14 @@ impl Component for CollectionFilter {
         let replacement = self
             .replacement
             .clone()
-            .filter(|(revision, _)| Some(*revision) != self.handled_replacement);
-        if let Some((revision, _)) = &replacement {
-            self.handled_replacement = Some(*revision);
+            .filter(|replacement| Some(replacement.revision) != self.handled_replacement);
+        if let Some(replacement) = &replacement {
+            self.handled_replacement = Some(replacement.revision);
         }
         // The change and the active key it hid with its nearest row: a
         // query applied over the current source supplies its own transition,
         // which takes precedence over a replacement in the same delivery.
-        let (outcome, hidden) = if self.applied.as_ref() != Some(&self.wanted) {
+        let (counts, hidden) = if self.applied.as_ref() != Some(&self.wanted) {
             let active = match self.target.selection() {
                 Some(selection) => selection.active().get()?,
                 None => None,
@@ -673,38 +667,34 @@ impl Component for CollectionFilter {
             let outcome = self.target.apply(&self.wanted.0, &self.matcher)?;
             self.applied = Some(self.wanted.clone());
             let hidden = active
-                .zip(outcome.nearest_active.clone())
-                .map(|(key, nearest)| (key, Some(nearest)));
-            (outcome, hidden)
-        } else if let Some((_, hid)) = replacement {
+                .zip(outcome.nearest_active)
+                .map(|(key, nearest)| Hidden { key, nearest });
+            (outcome.counts, hidden)
+        } else if let Some(replacement) = replacement {
             // The controller reapplied the filter to its new source; follow
             // its counts and the active row it hid, as for a query change.
-            let outcome = FilterOutcome {
-                counts: self.target.counts()?.unwrap_or_default(),
-                nearest_active: hid.as_ref().and_then(|(_, nearest)| nearest.clone()),
-            };
-            (outcome, hid)
+            let counts = self.target.counts()?.unwrap_or_default();
+            (counts, replacement.hidden)
         } else {
             return Ok(());
         };
-        self.counts.set(outcome.counts);
+        self.counts.set(counts);
         cx.invalidate(Invalidation::Paint);
-        if self.collection_focused {
-            if let (Some(key), Some(selection)) = (&outcome.nearest_active, self.target.selection())
-            {
-                // The collection has focus, so the query or source changed
-                // elsewhere: an application write, reported as such.
-                selection.set_active(Some(key.clone()))?;
-            }
+        if let Some(selection) = self.target.selection() {
+            // While the collection has focus the query or source changed
+            // elsewhere, and the focus needs a row to be on.
+            let policy = if self.collection_focused {
+                HiddenActive::Nearest
+            } else {
+                self.hidden_active
+            };
+            self.follow_hidden(&selection, policy, hidden)?;
+        }
+        if self.collection_focused && counts.shown == 0 && effective(&self.wanted.0).is_some() {
             let field = self.parts.borrow().field.clone();
-            if outcome.counts.shown == 0
-                && effective(&self.wanted.0).is_some()
-                && let Some(field) = field
-            {
+            if let Some(field) = field {
                 cx.request_focus_within(&field)?;
             }
-        } else if let Some(selection) = self.target.selection() {
-            self.unfocused_hidden(&selection, hidden)?;
         }
         Ok(())
     }
@@ -726,39 +716,31 @@ impl Component for CollectionFilter {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        match cx.len() {
-            0 => Ok(Size::ZERO),
-            1 => cx.measure(0, available),
-            2 => {
-                let field = cx.measure(0, Constraints::new(available.width(), None)?)?;
-                let collection = cx.measure(1, available)?;
-                Ok(Size::new(
-                    field.width().max(collection.width()),
-                    field.height() + Self::gap_before_collection(cx)? + collection.height(),
-                )?)
-            }
-            _ => Err(LayoutError::InvalidChild.into()),
+        if cx.len() < 2 {
+            return measure_anchor(cx, available);
         }
+        let field = cx.measure(0, Constraints::new(available.width(), None)?)?;
+        let collection = cx.measure(1, available)?;
+        Ok(Size::new(
+            field.width().max(collection.width()),
+            field.height() + Self::gap_before_collection(cx)? + collection.height(),
+        )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        match cx.len() {
-            0 => Ok(()),
-            1 => cx.place(0, Rect::from_size(size)),
-            2 => {
-                let field = cx
-                    .measure(0, Constraints::new(Some(size.width()), None)?)?
-                    .height()
-                    .min(size.height());
-                cx.place(0, Rect::new(0.0, 0.0, size.width(), field)?)?;
-                let top =
-                    (field + Self::gap_before_collection(cx.measurement())?).min(size.height());
-                cx.place(
-                    1,
-                    Rect::new(0.0, top, size.width(), (size.height() - top).max(0.0))?,
-                )
+        if cx.len() < 2 {
+            // The field is hidden, and the collection has all the space.
+            if !cx.is_empty() {
+                cx.place(0, Rect::from_size(size))?;
             }
-            _ => Err(LayoutError::InvalidChild.into()),
+            return Ok(());
         }
+        let field = cx
+            .measure(0, Constraints::new(Some(size.width()), None)?)?
+            .height()
+            .min(size.height());
+        cx.place(0, Rect::new(0.0, 0.0, size.width(), field)?)?;
+        let top = (field + Self::gap_before_collection(cx.measurement())?).min(size.height());
+        cx.place(1, Rect::new(0.0, top, size.width(), size.height() - top)?)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
@@ -803,12 +785,8 @@ struct FilterField {
     debounce: Option<Duration>,
     /// The name and placeholder the field was last described with.
     described: Option<(String, String)>,
-    children: Vec<Element>,
 }
 impl Component for FilterField {
-    fn take_children(&mut self) -> Vec<Element> {
-        std::mem::take(&mut self.children)
-    }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let changed = adopt_source(&mut self.name, next.name)
             | adopt_source(&mut self.placeholder, next.placeholder);
@@ -844,21 +822,5 @@ impl Component for FilterField {
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
         crate::shared::support::only_child_limits(cx)
-    }
-    fn measure(
-        &self,
-        cx: &MeasureContext<'_>,
-        available: Constraints,
-    ) -> Result<Size, RuntimeError> {
-        if cx.is_empty() {
-            return Ok(Size::ZERO);
-        }
-        cx.measure(0, available)
-    }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            cx.place(0, Rect::new(0.0, 0.0, size.width(), size.height())?)?;
-        }
-        Ok(())
     }
 }

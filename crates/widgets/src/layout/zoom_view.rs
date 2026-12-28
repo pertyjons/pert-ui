@@ -2,7 +2,7 @@
 use crate::shared::adopt::{SameSource, adopt};
 use crate::shared::axis::Axis;
 use crate::shared::ended::Ended;
-use crate::shared::keys::steps_with;
+use crate::shared::keys::plain_or_shift;
 use crate::shared::scrollbar::reveal_deltas;
 use crate::shared::support::{invalidation, rect};
 use crate::*;
@@ -666,7 +666,7 @@ impl Component for ZoomView {
         // a key a focused item ignores does not move the canvas, and a chord
         // with a modifier stays free for application commands.
         let modifiers = cx.modifiers();
-        if !cx.focused() || !steps_with(modifiers) {
+        if !cx.focused() || !plain_or_shift(modifiers) {
             return Ok(InputOutcome::Ignored);
         }
         let center = self.center();

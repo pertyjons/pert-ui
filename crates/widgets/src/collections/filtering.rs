@@ -1,6 +1,6 @@
 //! Matching, counting and restoring what a filter hides.
 
-use crate::{ListItems, ListSource};
+use crate::{ListItems, ListSelection, ListSource, RuntimeError, Signal};
 use std::rc::Rc;
 
 /// Decides whether a row's text matches a filter query.
@@ -100,6 +100,15 @@ pub struct FilterCounts {
     /// Rows examined.
     pub total: usize,
 }
+impl FilterCounts {
+    /// The counts without a filter.
+    pub(crate) fn all(total: usize) -> Self {
+        Self {
+            shown: total,
+            total,
+        }
+    }
+}
 
 /// What applying a filter changed, returned by every filter's `filter` method.
 ///
@@ -118,6 +127,14 @@ pub struct FilterOutcome {
     /// before it. `None` when the active item is still shown, was not shown,
     /// or no row remains.
     pub nearest_active: Option<String>,
+}
+impl FilterOutcome {
+    pub(crate) fn new(counts: FilterCounts, hidden: Option<Hidden>) -> Self {
+        Self {
+            counts,
+            nearest_active: hidden.map(|hidden| hidden.nearest),
+        }
+    }
 }
 
 /// What a [`CollectionFilter`](crate::CollectionFilter) does with an active item that a filter change
@@ -173,22 +190,29 @@ impl HiddenActive {
     }
 }
 
-/// The active key a change hid and the nearest row still shown, if any:
-/// `Some` when `key` was a row of `before` and is not one of `after`.
-pub(crate) fn hid(
-    before: &dyn ListItems,
-    after: &dyn ListItems,
-    key: Option<String>,
-) -> Option<(String, Option<String>)> {
-    let key = key?;
-    if before.index_of(&key).is_none() || after.index_of(&key).is_some() {
-        return None;
+/// The active item a change hid, and the nearest one still shown.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Hidden {
+    pub(crate) key: String,
+    pub(crate) nearest: String,
+}
+impl Hidden {
+    /// What going from the rows `before` to `after` hid of `selection`:
+    /// nothing when its active item was not shown before or no row is left.
+    pub(crate) fn by(
+        before: &dyn ListItems,
+        after: &dyn ListItems,
+        selection: &ListSelection,
+    ) -> Result<Option<Self>, RuntimeError> {
+        let active = selection.active().get()?;
+        Ok(
+            active
+                .and_then(|key| nearest(before, after, &key).map(|nearest| Self { key, nearest })),
+        )
     }
-    let nearest = nearest(before, after, &key);
-    Some((key, nearest))
 }
 
-/// Rows of a source restricted to the positions a filter kept, in order.
+/// The rows of a source that a filter shows.
 struct FilteredRows {
     inner: ListSource,
     shown: Vec<usize>,
@@ -227,13 +251,7 @@ pub(crate) fn restrict(
 ) -> (ListSource, FilterCounts) {
     let total = source.len();
     let Some(query) = query else {
-        return (
-            source.clone(),
-            FilterCounts {
-                shown: total,
-                total,
-            },
-        );
+        return (source.clone(), FilterCounts::all(total));
     };
     let shown: Vec<usize> = (0..total)
         .filter(|&index| {
@@ -258,7 +276,7 @@ pub(crate) fn restrict(
 ///
 /// Linear in the rows: membership in `after` is collected once, so a source
 /// whose `index_of` is a linear search is not searched again per row.
-pub(crate) fn nearest(before: &dyn ListItems, after: &dyn ListItems, key: &str) -> Option<String> {
+fn nearest(before: &dyn ListItems, after: &dyn ListItems, key: &str) -> Option<String> {
     if after.is_empty() || after.index_of(key).is_some() {
         return None;
     }
@@ -272,7 +290,19 @@ pub(crate) fn nearest(before: &dyn ListItems, after: &dyn ListItems, key: &str) 
         .or_else(|| (0..at).rev().find_map(remaining))
 }
 
-/// A table's or tree's source replacement as its controller publishes it: a
-/// revision, and the active key the replacement hid with the nearest row
-/// still shown, if any.
-pub(crate) type Replacement = (u64, Option<(String, Option<String>)>);
+/// The latest replacement of a table's or tree's source.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Replacement {
+    /// Counts the replacements.
+    pub(crate) revision: u64,
+    pub(crate) hidden: Option<Hidden>,
+}
+impl Replacement {
+    pub(crate) fn publish(
+        replaced: &Signal<Self>,
+        hidden: Option<Hidden>,
+    ) -> Result<(), RuntimeError> {
+        let revision = replaced.get()?.revision.wrapping_add(1);
+        replaced.set(Self { revision, hidden })
+    }
+}

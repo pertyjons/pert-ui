@@ -1260,7 +1260,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                 return Ok(InputOutcome::Handled);
             }
             if matches!(control, KeyCode::ArrowUp | KeyCode::ArrowDown) && e.transition.is_down() {
-                if !crate::shared::keys::steps_with(k.chord_modifiers(e)) {
+                if !crate::shared::keys::plain_or_shift(k.chord_modifiers(e)) {
                     return Ok(InputOutcome::Ignored);
                 }
                 self.step_text(cx, control == KeyCode::ArrowUp)?;
@@ -1295,7 +1295,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         match e.transition {
             // Control, Alt and Super chords are left to command bindings.
             KeyTransition::Pressed
-                if self.key.is_none() && !crate::shared::keys::steps_with(k.modifiers()) =>
+                if self.key.is_none() && !crate::shared::keys::plain_or_shift(k.modifiers()) =>
             {
                 return Ok(InputOutcome::Ignored);
             }

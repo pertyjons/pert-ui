@@ -6,12 +6,20 @@ mod drop;
 mod row_height;
 
 use crate::{
-    ArrangeContext, ChangeOrigin, ColorRole, Constraints, DrawError, DropOperation, DropOperations,
+    ArrangeContext, ChangeOrigin, ColorRole, DrawError, DropOperation, DropOperations,
     EventContext, Invalidation, KeyCode, LayoutError, ListDrop, ListDropPosition, ListSelection,
     MeasureContext, Orientation, Painter, Permission, Point, ReadSignal, Rect, RevealAlignment,
     RuntimeError, SemanticRole, Size, UpdateContext, VirtualAxis,
-    collections::{list_selection::Gesture, list_source::ListSource},
-    shared::{manipulation::AUTOSCROLL_INTERVAL, scrollbar},
+    collections::{list_drag::OnReorder, list_selection::Gesture, list_source::ListSource},
+    shared::{
+        access::Access,
+        axis::Axis,
+        change_queue::ChangeQueue,
+        drag_scroll::DragScroll,
+        hover::set_hovered,
+        scrollbar::{self, ScrollbarGeometry},
+        thumb_drag::ThumbDrag,
+    },
 };
 use behavior::{Revealing, Unserved};
 pub use controller::{ListController, ListFollow, ListScroll};
@@ -20,7 +28,7 @@ pub use drop::{ListDropMark, ListDropPlacement, ListDropPoint};
 pub use row_height::RowHeight;
 use std::{
     cell::{Cell, Ref, RefCell},
-    collections::{BTreeSet, HashMap, VecDeque},
+    collections::{BTreeSet, HashMap},
     rc::Rc,
 };
 
@@ -36,8 +44,8 @@ pub(crate) trait RangeInteraction {
 
 struct RangeDrag {
     origin: Point,
+    /// Where the pointer is once it has moved far enough to extend the range.
     pointer: Option<Point>,
-    scheduled: bool,
 }
 
 impl core::fmt::Debug for ListSource {
@@ -212,7 +220,8 @@ pub struct VirtualList {
     row: RowHeight,
     /// Interior-mutable because arrangement records measured extents.
     axis: RefCell<VirtualAxis>,
-    horizontal: bool,
+    /// What the list scrolls along.
+    direction: Axis,
     overscan: usize,
     controller: Option<ListController>,
     selection: Option<ListSelection>,
@@ -230,12 +239,8 @@ pub struct VirtualList {
     /// The selection as last reported, or as first seen; `None` before the
     /// first update with a callback.
     selection_seen: Option<(Option<String>, Rc<BTreeSet<String>>)>,
-    /// Changes recorded for [`Self::on_selection_change`] and not yet
-    /// delivered, one per requested delivery. A removed callback empties the
-    /// slots but keeps them, so the requests already made stay matched.
-    notices: RefCell<VecDeque<Notice>>,
+    notices: RefCell<ChangeQueue<Notice>>,
     scroll_state: Option<ScrollState>,
-    notifier: Option<crate::Notifier>,
     outline: bool,
     /// A column marks the active item instead of the outline while it is set.
     marked_by: Option<ReadSignal<Option<String>>>,
@@ -276,7 +281,7 @@ pub struct VirtualList {
     placement: Cell<Option<Placement>>,
     /// Layout gave the rows another height since the last update.
     extent_changed: Cell<bool>,
-    drag: Option<crate::ScrollbarGrab>,
+    thumb: ThumbDrag,
     focused: bool,
     active: Option<String>,
     active_index: Option<usize>,
@@ -287,11 +292,8 @@ pub struct VirtualList {
     /// copying, and only mounted keys are looked up when painting.
     selected: Rc<BTreeSet<String>>,
     markers: Option<Rc<HashMap<String, ColorRole>>>,
-    reorder: Option<Reorder>,
-    reorder_permission: Permission,
-    /// Whether the permission allowed reordering at the last update while
-    /// the list had a reorder callback.
-    reorder_allowed: bool,
+    reorder: Option<OnReorder>,
+    reorder_access: Access,
     reordering: bool,
     drag_operations: DropOperations,
     /// A primary press on an item that may still become a drag.
@@ -301,10 +303,9 @@ pub struct VirtualList {
     mark: Option<ListDropMark>,
     /// An owner's rule for where a drop goes, in place of item boundaries.
     placer: Option<Placer>,
-    /// Logical pixels scrolled on each tick while a drag rests near an edge.
-    autoscroll: f32,
-    /// The pointer rests over the scrollbar, presented as draggable.
-    bar_hover: bool,
+    /// Logical pixels along and across the list scrolled on each tick while a
+    /// drag rests near an edge.
+    drag_scroll: DragScroll<(f32, f32)>,
     /// Local pointer position, so scrolling changes which row is highlighted
     /// even when the pointer does not move.
     hovered_point: Option<Point>,
@@ -315,7 +316,6 @@ pub(crate) type RowHandler = Box<dyn FnMut(&mut EventContext, &str) -> Result<()
 type OnText = Box<dyn FnMut(&mut EventContext, &str) -> Result<(), RuntimeError>>;
 type OnSelection =
     Box<dyn FnMut(&mut EventContext, &crate::ListSelectionChange) -> Result<(), RuntimeError>>;
-type Reorder = Box<dyn FnMut(&mut EventContext, &ListDrop<'_>) -> Result<bool, RuntimeError>>;
 /// Where layout puts a navigation's target once its line is measured.
 #[derive(Clone, Copy)]
 struct Placement {
@@ -455,7 +455,7 @@ impl VirtualList {
             items,
             row,
             axis: RefCell::new(axis),
-            horizontal: false,
+            direction: Axis::Vertical,
             overscan: Self::DEFAULT_OVERSCAN,
             controller: None,
             selection: None,
@@ -466,7 +466,6 @@ impl VirtualList {
             selection_seen: None,
             notices: RefCell::default(),
             scroll_state: None,
-            notifier: None,
             activate: None,
             row_press: None,
             ranges: None,
@@ -491,7 +490,7 @@ impl VirtualList {
             revealing: Revealing::default(),
             placement: Cell::new(None),
             extent_changed: Cell::new(false),
-            drag: None,
+            thumb: ThumbDrag::default(),
             focused: false,
             active: None,
             active_index: None,
@@ -499,16 +498,14 @@ impl VirtualList {
             selected: Rc::default(),
             markers: None,
             reorder: None,
-            reorder_permission: Permission::allowed(),
-            reorder_allowed: true,
+            reorder_access: Access::default(),
             reordering: false,
             drag_operations: DropOperations::MOVE,
             armed: None,
             mark: None,
             placer: None,
-            bar_hover: false,
             hovered_point: None,
-            autoscroll: 0.0,
+            drag_scroll: DragScroll::default(),
         }
     }
 
@@ -533,7 +530,7 @@ impl VirtualList {
     /// Selects the scrolling axis; vertical is the default. Horizontally, the
     /// extent given to [`VirtualList::new`] is each item's width.
     pub fn orientation(mut self, orientation: Orientation) -> Self {
-        self.horizontal = orientation == Orientation::Horizontal;
+        self.direction = orientation.into();
         self
     }
 
@@ -835,15 +832,12 @@ impl VirtualList {
                 .as_ref()
                 .is_none_or(|gate| gate.observe.get())
     }
-    /// Forgets the changes not yet delivered, for a removed callback: their
-    /// delivery requests stay, and find nothing. The next observation is a
-    /// first one again.
+    /// Forgets the changes not yet delivered, for a removed callback. The next
+    /// observation is a first one again.
     fn discard_selection_changes(&mut self) {
-        for notice in self.notices.get_mut() {
-            if let Notice::Selection(change) = notice {
-                *change = None;
-            }
-        }
+        self.notices
+            .get_mut()
+            .forget_if(|notice| matches!(notice, Notice::Selection(_)));
         self.selection_seen = None;
     }
     /// Applies a removal of an owner's callback that the gate records.
@@ -876,16 +870,13 @@ impl VirtualList {
         {
             self.notices
                 .get_mut()
-                .push_back(Notice::Selection(Some(crate::ListSelectionChange {
+                .record(Notice::Selection(crate::ListSelectionChange {
                     previous_active,
                     active: active.clone(),
                     previous_selected,
                     selected: selected.clone(),
                     origin: selection.last_origin(),
-                })));
-            if let Some(notifier) = &self.notifier {
-                notifier.request();
-            }
+                }));
         }
         self.selection_seen = Some((active, selected));
     }
@@ -1009,7 +1000,7 @@ impl VirtualList {
     /// again replaces the restriction with the new description's; a fixed
     /// denial there cancels like a revocation.
     pub fn reorder_permission(mut self, permission: impl Into<Permission>) -> Self {
-        self.reorder_permission = self.reorder_permission.and(permission);
+        self.reorder_access.enable(permission);
         self
     }
 
@@ -1107,13 +1098,7 @@ impl VirtualList {
         keys: &[String],
         position: ListDropPosition,
     ) -> Result<bool, RuntimeError> {
-        if !self.reorder_allowed {
-            return Ok(false);
-        }
-        let Some(reorder) = &mut self.reorder else {
-            return Ok(false);
-        };
-        reorder(
+        self.drop_items(
             cx,
             &ListDrop {
                 items: keys,
@@ -1123,10 +1108,43 @@ impl VirtualList {
             },
         )
     }
+    /// Hands a drop to the reorder callback; `false` when it is refused.
+    fn drop_items(
+        &mut self,
+        cx: &mut EventContext,
+        drop: &ListDrop<'_>,
+    ) -> Result<bool, RuntimeError> {
+        match &mut self.reorder {
+            Some(reorder) if self.reorder_access.mode().is_available() => reorder(cx, drop),
+            _ => Ok(false),
+        }
+    }
 
-    /// Whether the list was made [`Self::reorderable`].
+    /// Whether the list was made [`Self::reorderable`] and may be reordered.
     pub(crate) fn is_reorderable(&self) -> bool {
-        self.reorder.is_some() && self.reorder_allowed
+        self.reorder.is_some() && self.reorder_access.mode().is_available()
+    }
+    /// Whether a press on a row does something, so the row under the pointer
+    /// is highlighted.
+    fn rows_answer(&self) -> bool {
+        self.selection.is_some() || self.row_press.is_some() || self.is_reorderable()
+    }
+
+    fn key_at(&self, index: usize) -> Option<String> {
+        self.snapshot.as_ref()?.key(index)
+    }
+    fn index_of(&self, key: &str) -> Option<usize> {
+        self.snapshot.as_ref()?.index_of(key)
+    }
+    /// The key of the item at `index` while it is mounted.
+    fn mounted_key(&self, index: usize) -> Option<&str> {
+        let (_, key) = self.mounted.iter().find(|(mounted, _)| *mounted == index)?;
+        Some(key)
+    }
+    /// The position of a mounted item.
+    fn mounted_index(&self, key: &str) -> Option<usize> {
+        let (index, _) = self.mounted.iter().find(|(_, mounted)| mounted == key)?;
+        Some(*index)
     }
 
     // The keys a drag of the item at `index` carries: the selection when the
@@ -1151,11 +1169,21 @@ impl VirtualList {
         }
     }
 
+    /// The direction the items follow each other in: along the list in one
+    /// lane, across it in a grid.
+    fn item_direction(&self) -> Axis {
+        if self.axis().lanes() == 1 {
+            self.direction
+        } else {
+            self.direction.other()
+        }
+    }
+
     // The item boundary nearest a local point: `n` is before item `n`, and the
     // count is after the last item.
     fn boundary_at(&self, point: Point) -> usize {
         let count = self.axis().count();
-        let (along, across) = self.along(point);
+        let along = self.direction.coordinate(point);
         let position = (f64::from(along) + self.offset.get()).max(0.0);
         if count == 0 {
             return 0;
@@ -1169,57 +1197,23 @@ impl VirtualList {
         let Ok(slot) = self.slot(index) else {
             return index;
         };
-        // Items follow each other along the list in one lane and across it in a
-        // grid, so the half that decides before or after lies along that order.
-        let after = if self.axis().lanes() == 1 {
-            let (start, extent) = if self.horizontal {
-                (slot.x(), slot.width())
-            } else {
-                (slot.y(), slot.height())
-            };
-            along >= start + extent / 2.0
-        } else {
-            let (start, extent) = if self.horizontal {
-                (slot.y(), slot.height())
-            } else {
-                (slot.x(), slot.width())
-            };
-            across >= start + extent / 2.0
-        };
-        index + usize::from(after)
-    }
-
-    fn position_for(&self, boundary: usize) -> ListDropPosition {
-        let Some(items) = &self.snapshot else {
-            return ListDropPosition::End;
-        };
-        match items.key(boundary) {
-            Some(key) => ListDropPosition::Before(key),
-            None => match boundary.checked_sub(1).and_then(|last| items.key(last)) {
-                Some(key) => ListDropPosition::After(key),
-                None => ListDropPosition::End,
-            },
-        }
+        let direction = self.item_direction();
+        let (start, extent) = direction.span(slot);
+        index + usize::from(direction.coordinate(point) >= start + extent / 2.0)
     }
 
     // The pointer as an owner's placement sees it: the item under it, clamped
     // into the list, and how far along that item it is.
     fn drop_point(&self, point: Point) -> ListDropPoint {
-        let (along, across) = self.along(point);
+        let (along, across) = self.direction.order(point.x(), point.y());
         let count = self.axis().count();
         let viewport = self.viewport.get();
-        let (main, cross) = if self.horizontal {
-            (viewport.width(), viewport.height())
-        } else {
-            (viewport.height(), viewport.width())
-        };
         let past_end = f64::from(along) + self.offset.get() >= self.axis().extent();
         let clamped = |value: f32, extent: f32| value.clamp(0.0, (extent - 0.5).max(0.0));
-        let inside = if self.horizontal {
-            Point::new(clamped(along, main), clamped(across, cross))
-        } else {
-            Point::new(clamped(across, cross), clamped(along, main))
-        };
+        let inside = Point::new(
+            clamped(point.x(), viewport.width()),
+            clamped(point.y(), viewport.height()),
+        );
         let index = if count == 0 {
             None
         } else if past_end {
@@ -1230,11 +1224,7 @@ impl VirtualList {
         let fraction = match index {
             Some(_) if past_end => 1.0,
             Some(index) => self.slot(index).map_or(0.5, |slot| {
-                let (start, extent) = if self.horizontal {
-                    (slot.x(), slot.width())
-                } else {
-                    (slot.y(), slot.height())
-                };
+                let (start, extent) = self.direction.span(slot);
                 if extent > 0.0 {
                     ((along - start) / extent).clamp(0.0, 1.0)
                 } else {
@@ -1245,7 +1235,7 @@ impl VirtualList {
         };
         ListDropPoint {
             index,
-            key: index.and_then(|index| self.snapshot.as_ref()?.key(index)),
+            key: index.and_then(|index| self.key_at(index)),
             fraction,
             across,
         }
@@ -1259,7 +1249,7 @@ impl VirtualList {
             None => {
                 let boundary = self.boundary_at(point);
                 Some(ListDropPlacement {
-                    position: self.position_for(boundary),
+                    position: ListDropPosition::at(boundary, |index| self.key_at(index)),
                     mark: ListDropMark::Line {
                         boundary,
                         indent: 0.0,
@@ -1277,19 +1267,16 @@ impl VirtualList {
         } else {
             (count.checked_sub(1)?, true)
         };
-        let slot = self.slot(index).ok()?;
-        let [x, y, w, h] = slot.values();
-        let single = self.axis().lanes() == 1;
         // Across the lane in a single-lane list, along the item's leading or
         // trailing edge in a grid.
-        let vertical_line = single == self.horizontal;
-        if vertical_line {
-            let at = if trailing { x + w } else { x };
-            Rect::new(at - thickness / 2.0, y, thickness, h).ok()
-        } else {
-            let at = if trailing { y + h } else { y };
-            Rect::new(x, at - thickness / 2.0, w, thickness).ok()
-        }
+        let direction = self.item_direction();
+        let slot = self.slot(index).ok()?;
+        let (start, extent) = direction.span(slot);
+        let at = if trailing { start + extent } else { start };
+        let (across, length) = direction.other().span(slot);
+        direction
+            .rect((at - thickness / 2.0, across), (thickness, length))
+            .ok()
     }
 
     // How fast a drag at `point` scrolls the list: negative towards the start.
@@ -1297,89 +1284,42 @@ impl VirtualList {
         if !self.overflows() {
             return 0.0;
         }
-        let (along, _) = self.along(point);
-        let main = self.main();
-        crate::shared::manipulation::edge_step(along, main)
+        crate::shared::manipulation::edge_step(self.direction.coordinate(point), self.main())
     }
 
-    fn set_bar_hover(&mut self, cx: &mut EventContext, hover: bool) {
-        if self.bar_hover != hover {
-            self.bar_hover = hover;
-            cx.invalidate(Invalidation::Paint);
-        }
-    }
     fn set_row_hover(&mut self, cx: &mut EventContext, point: Option<Point>) {
-        if self.hovered_point != point {
-            self.hovered_point = point;
-            cx.invalidate(Invalidation::Paint);
-        }
+        set_hovered(cx, &mut self.hovered_point, point);
     }
 
     fn end_drop_indication(&mut self, cx: &mut EventContext) {
         if self.mark.take().is_some() {
             cx.invalidate(Invalidation::Paint);
         }
-        if std::mem::take(&mut self.autoscroll) != 0.0 {
-            cx.cancel_timer();
-        }
+        self.drag_scroll.stop(cx);
     }
 
     // Moves the active item, or the selection containing it, one place.
     fn move_by_key(&mut self, cx: &mut EventContext, forward: bool) -> Result<bool, RuntimeError> {
-        let (Some(index), Some(items)) = (self.active_index, self.snapshot.clone()) else {
+        let Some(index) = self.active_index else {
             return Ok(false);
         };
         let keys = self.dragged_keys(index);
-        let indices: Vec<_> = keys.iter().filter_map(|key| items.index_of(key)).collect();
-        let (Some(first), Some(last)) = (indices.iter().min(), indices.iter().max()) else {
-            return Ok(false);
-        };
-        let position = if forward {
-            match items.key(last + 1) {
-                Some(key) => ListDropPosition::After(key),
-                None => return Ok(false),
+        let indices: Vec<_> = keys.iter().filter_map(|key| self.index_of(key)).collect();
+        let position = match (indices.iter().min(), indices.iter().max()) {
+            (Some(first), Some(last)) => {
+                ListDropPosition::beside(*first, *last, forward, |index| self.key_at(index))
             }
-        } else {
-            match first
-                .checked_sub(1)
-                .and_then(|previous| items.key(previous))
-            {
-                Some(key) => ListDropPosition::Before(key),
-                None => return Ok(false),
-            }
+            _ => None,
         };
-        if !self.reorder_allowed {
-            return Ok(false);
+        match position {
+            Some(position) => self.reorder_keys(cx, &keys, position),
+            None => Ok(false),
         }
-        let Some(reorder) = &mut self.reorder else {
-            return Ok(false);
-        };
-        reorder(
-            cx,
-            &ListDrop {
-                items: &keys,
-                position,
-                operation: DropOperation::Move,
-                internal: true,
-            },
-        )
     }
 
-    // The viewport's extent along and across the scrolling axis.
+    // The viewport's extent along the list.
     fn main(&self) -> f32 {
-        let viewport = self.viewport.get();
-        if self.horizontal {
-            viewport.width()
-        } else {
-            viewport.height()
-        }
-    }
-    fn along(&self, point: Point) -> (f32, f32) {
-        if self.horizontal {
-            (point.x(), point.y())
-        } else {
-            (point.y(), point.x())
-        }
+        self.direction.along(self.viewport.get())
     }
 
     /// The list's rows and extents along its axis, for development
@@ -1389,7 +1329,7 @@ impl VirtualList {
             rows: self.axis().count(),
             content: self.axis().extent(),
             allocated: f64::from(self.main()),
-            horizontal: self.horizontal,
+            horizontal: self.direction == Axis::Horizontal,
         }
     }
 
@@ -1430,12 +1370,7 @@ impl VirtualList {
 
     // An item's slot in the list's own coordinates at the current offset.
     fn slot(&self, index: usize) -> Result<Rect, crate::GeometryError> {
-        let viewport = self.viewport.get();
-        let cross = if self.horizontal {
-            viewport.height()
-        } else {
-            viewport.width()
-        };
+        let cross = self.direction.across(self.viewport.get());
         // Both edges of a lane come from the same expression, so one lane's end is
         // exactly the next lane's start. Multiplying a rounded lane width instead
         // lets neighbors overlap by a fraction of a pixel. The width subtracts two
@@ -1449,22 +1384,13 @@ impl VirtualList {
         // viewport and exact in `f32` however far down the collection it is.
         let start = (self.axis().line_offset(index) - self.offset.get()) as f32;
         let extent = self.axis().line_extent(self.axis().line(index));
-        if self.horizontal {
-            Rect::new(start, across, extent, lane)
-        } else {
-            Rect::new(across, start, lane, extent)
-        }
+        self.direction.rect((start, across), (extent, lane))
     }
 
     // The item under a point in the list's own coordinates, if any.
     pub(crate) fn item_at(&self, point: Point) -> Option<usize> {
-        let (along, across) = self.along(point);
-        let viewport = self.viewport.get();
-        let cross = if self.horizontal {
-            viewport.height()
-        } else {
-            viewport.width()
-        };
+        let (along, across) = self.direction.order(point.x(), point.y());
+        let cross = self.direction.across(self.viewport.get());
         if along < 0.0 || across < 0.0 || across >= cross || cross <= 0.0 {
             return None;
         }
@@ -1541,13 +1467,12 @@ impl VirtualList {
     }
 
     fn observe_layout(&self, count: usize) {
-        let (Some(state), Some(notifier)) = (&self.scroll_state, &self.notifier) else {
+        let Some(state) = &self.scroll_state else {
             return;
         };
         // Focus or capture can release a retained row without any scrolling.
         if state.mounted.replace(Some(count)) != Some(count) && !state.count_pending.replace(true) {
-            self.notices.borrow_mut().push_back(Notice::MountedCount);
-            notifier.request();
+            self.notices.borrow_mut().record(Notice::MountedCount);
         }
         let old = state.last.get();
         let position = ListScroll {
@@ -1568,8 +1493,7 @@ impl VirtualList {
         }
         state.last.set(Some(position));
         if !state.pending.replace(true) {
-            self.notices.borrow_mut().push_back(Notice::Scroll);
-            notifier.request();
+            self.notices.borrow_mut().record(Notice::Scroll);
         }
     }
 
@@ -1598,72 +1522,44 @@ impl VirtualList {
         Ok(changed)
     }
 
-    fn bar(&self) -> Result<scrollbar::ScrollbarGeometry, crate::GeometryError> {
+    /// The scrollbar, while there is more than the viewport shows.
+    fn bar(&self) -> Result<Option<((), ScrollbarGeometry)>, crate::GeometryError> {
+        if !self.overflows() {
+            return Ok(None);
+        }
         let extents = self.bar_extents.get();
         let reserved = if self.crossing.as_ref().is_some_and(|crossing| crossing()) {
             extents.lane
         } else {
             0.0
         };
-        scrollbar::geometry(
+        let bar = scrollbar::geometry(
             extents,
             Rect::from_size(self.viewport.get()),
-            !self.horizontal,
+            self.direction,
             self.axis().extent(),
             self.offset.get(),
             reserved,
-        )
+        )?;
+        Ok(Some(((), bar)))
     }
 
     fn overflows(&self) -> bool {
         self.main() > 0.0 && self.axis().extent() > f64::from(self.main())
     }
 
-    fn drag_to(&self, cx: &mut EventContext, point: Point) -> Result<(), RuntimeError> {
-        let Some(grab) = self.drag else {
-            return Ok(());
-        };
-        if !self.overflows() {
-            return Ok(());
-        }
-        let bar = self.bar()?;
-        if let Some(next) = bar.offset_for_pointer(point, grab) {
-            self.scroll(cx, next, ChangeOrigin::User)?;
-        }
-        Ok(())
-    }
-
     // Measures every mounted item at its lane's cross extent and records each
     // line as its tallest item, correcting the offset for lines above the view.
     fn measure_lines(&self, cx: &ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let lanes = self.axis().lanes() as f32;
-        let cross = if self.horizontal {
-            size.height()
-        } else {
-            size.width()
-        } / lanes;
+        let cross = self.direction.across(size) / self.axis().lanes() as f32;
         let mut lines: std::collections::BTreeMap<usize, f32> = std::collections::BTreeMap::new();
         for child in 0..cx.len() {
             let key = cx.measurement().key(child)?;
-            let Some(index) = self
-                .mounted
-                .iter()
-                .find(|(_, mounted)| mounted == key)
-                .map(|(index, _)| *index)
-            else {
+            let Some(index) = self.mounted_index(key) else {
                 continue;
             };
-            let available = if self.horizontal {
-                Constraints::new(None, Some(cross))?
-            } else {
-                Constraints::new(Some(cross), None)?
-            };
-            let measured = cx.measure(child, available)?;
-            let extent = if self.horizontal {
-                measured.width()
-            } else {
-                measured.height()
-            };
+            let available = self.direction.constraints(None, Some(cross))?;
+            let extent = self.direction.along(cx.measure(child, available)?);
             let line = self.axis().line(index);
             let tallest = lines.entry(line).or_insert(0.0);
             *tallest = tallest.max(extent);
@@ -1688,95 +1584,50 @@ impl VirtualList {
         if count == 0 {
             return None;
         }
+        let last = count - 1;
         let lanes = self.axis().lanes();
-        let (next, previous, next_lane, previous_lane) = if self.horizontal {
-            (
-                KeyCode::ArrowRight,
-                KeyCode::ArrowLeft,
-                KeyCode::ArrowDown,
-                KeyCode::ArrowUp,
-            )
-        } else {
-            (
-                KeyCode::ArrowDown,
-                KeyCode::ArrowUp,
-                KeyCode::ArrowRight,
-                KeyCode::ArrowLeft,
-            )
-        };
         let page = self
             .axis()
             .lines_per_page(self.main())
             .saturating_mul(lanes);
-        let last = count - 1;
-        // With nothing active yet, forward keys start at the first item and
-        // backward keys at the last, so the first press always lands on an item.
-        let Some(current) = self.active_index else {
-            return if code == next || code == next_lane && lanes > 1 {
-                Some(0)
-            } else if code == previous || code == previous_lane && lanes > 1 {
-                Some(last)
-            } else {
-                match code {
-                    KeyCode::Home | KeyCode::PageDown => Some(0),
-                    KeyCode::End | KeyCode::PageUp => Some(last),
-                    _ => None,
-                }
-            };
+        let across = || self.direction.other().arrow(code).filter(|_| lanes > 1);
+        let (forward, items) = match code {
+            KeyCode::Home => return Some(0),
+            KeyCode::End => return Some(last),
+            KeyCode::PageDown => (true, page),
+            KeyCode::PageUp => (false, page),
+            code => match self.direction.arrow(code) {
+                Some(forward) => (forward, lanes),
+                None => (across()?, 1),
+            },
         };
-        let current = current.min(last);
-        Some(if code == next {
-            current.saturating_add(lanes).min(last)
-        } else if code == previous {
-            current.saturating_sub(lanes)
-        } else if code == next_lane && lanes > 1 {
-            current.saturating_add(1).min(last)
-        } else if code == previous_lane && lanes > 1 {
-            current.saturating_sub(1)
-        } else {
-            match code {
-                KeyCode::PageDown => current.saturating_add(page).min(last),
-                KeyCode::PageUp => current.saturating_sub(page),
-                KeyCode::Home => 0,
-                KeyCode::End => last,
-                _ => return None,
-            }
+        Some(match (self.active_index, forward) {
+            // With nothing active yet, forward keys start at the first item and
+            // backward keys at the last, so the first press lands on an item.
+            (None, true) => 0,
+            (None, false) => last,
+            (Some(current), true) => current.saturating_add(items).min(last),
+            (Some(current), false) => current.min(last).saturating_sub(items),
         })
     }
 
-    fn extend_drag(
-        &mut self,
-        cx: &mut EventContext,
-        point: Point,
-        tick: bool,
-    ) -> Result<(), RuntimeError> {
+    /// Extends the range to the pointer at `point`, and scrolls while it rests
+    /// near an edge.
+    fn drag_range(&mut self, cx: &mut EventContext, point: Point) -> Result<(), RuntimeError> {
+        if let Some(range) = &self.ranges {
+            let step = (self.autoscroll_at(point), range.across_step(point.x()));
+            self.drag_scroll.aim(cx, step)?;
+        }
+        self.extend_range(point)
+    }
+    /// Extends the range to the item nearest `point`.
+    fn extend_range(&mut self, point: Point) -> Result<(), RuntimeError> {
+        let size = self.viewport.get();
         let Some(range) = &self.ranges else {
             return Ok(());
         };
-        let size = self.viewport.get();
         if size.width() <= 0. || size.height() <= 0. {
             return Ok(());
-        }
-        if let Some(drag) = &self.range_drag {
-            let dy = self.autoscroll_at(point);
-            let dx = range.across_step(point.x());
-            let moving = if tick {
-                let across = range.scroll_across(dx)?;
-                let down =
-                    self.scroll(cx, self.offset.get() + f64::from(dy), ChangeOrigin::User)?;
-                across || down
-            } else {
-                dx != 0. || dy != 0.
-            };
-            // A stream of motion events must not postpone the pending step.
-            if moving && (tick || !drag.scheduled) {
-                cx.set_timer(AUTOSCROLL_INTERVAL)?;
-            } else if !moving && drag.scheduled {
-                cx.cancel_timer();
-            }
-            if let Some(drag) = &mut self.range_drag {
-                drag.scheduled = moving;
-            }
         }
         let x = point.x().clamp(0., size.width().next_down());
         let y = point.y().clamp(0., size.height().next_down());
@@ -1786,21 +1637,14 @@ impl VirtualList {
         else {
             return Ok(());
         };
-        if range.select(index, Some(x), true)?
-            && self.active_index != Some(index)
-            && let (Some(selection), Some(items)) = (&self.selection, &self.snapshot)
-        {
-            selection.with_origin(ChangeOrigin::User, || {
-                selection.apply(
-                    &**items,
-                    index,
-                    Gesture::Move {
-                        extend: false,
-                        keep: true,
-                    },
-                )
-            })?;
-            self.active_index = Some(index);
+        if range.select(index, Some(x), true)? && self.active_index != Some(index) {
+            self.apply(
+                index,
+                Gesture::Move {
+                    extend: false,
+                    keep: true,
+                },
+            )?;
         }
         Ok(())
     }
@@ -1808,8 +1652,21 @@ impl VirtualList {
     fn end_range_drag(&mut self, cx: &EventContext) {
         if self.range_drag.take().is_some() {
             cx.release_pointer();
-            cx.cancel_timer();
+            self.drag_scroll.stop(cx);
         }
+    }
+
+    /// Applies the user's selection gesture to an item, which becomes the
+    /// active one. `false` without a selection.
+    fn apply(&mut self, index: usize, gesture: Gesture) -> Result<bool, RuntimeError> {
+        let (Some(selection), Some(items)) = (&self.selection, &self.snapshot) else {
+            return Ok(false);
+        };
+        selection.with_origin(ChangeOrigin::User, || {
+            selection.apply(&**items, index, gesture)
+        })?;
+        self.active_index = Some(index);
+        Ok(true)
     }
 
     // Applies a selection gesture to an item and scrolls it into view.
@@ -1819,11 +1676,7 @@ impl VirtualList {
         index: usize,
         gesture: Gesture,
     ) -> Result<(), RuntimeError> {
-        if let (Some(selection), Some(items)) = (&self.selection, &self.snapshot) {
-            selection.with_origin(crate::ChangeOrigin::User, || {
-                selection.apply(&**items, index, gesture)
-            })?;
-            self.active_index = Some(index);
+        if self.apply(index, gesture)? {
             let offset = self.axis().reveal(index, self.offset.get(), self.main());
             if self.scroll(cx, offset, ChangeOrigin::User)? {
                 self.settle(Placement::nearest(index, ChangeOrigin::User));

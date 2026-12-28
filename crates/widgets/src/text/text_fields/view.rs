@@ -7,7 +7,7 @@ use super::{
 };
 use crate::shared::caption::offered_width;
 use crate::shared::chrome::{LineAlign, paint_line};
-use crate::shared::{chrome::field_frame, scrollbar, support::rect};
+use crate::shared::{axis::Axis, chrome::field_frame, scrollbar, support::rect};
 use crate::shared::{chrome::text_role, support::centered};
 use crate::*;
 use std::ops::Range;
@@ -415,7 +415,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         scrollbar::geometry(
             self.bar_extents.get(),
             inner,
-            true,
+            Axis::Vertical,
             extent,
             self.scroll.get()[1],
             0.0,
@@ -430,6 +430,13 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return Ok(None);
         };
         self.bar_geometry(p.inner, p.layout.size().height())
+    }
+
+    /// The bar as [`ThumbDrag`](crate::shared::thumb_drag::ThumbDrag) takes it.
+    pub(super) fn shown_bar(
+        &self,
+    ) -> Result<Option<((), scrollbar::ScrollbarGeometry)>, crate::GeometryError> {
+        Ok(self.bar()?.map(|bar| ((), bar)))
     }
 
     pub(crate) fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
@@ -518,8 +525,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             Ok(())
         })?;
         if let Some(bar) = self.bar_geometry(inner, layout.size().height())? {
-            let active = self.bar_hover || self.bar_drag.is_some();
-            bar.paint(p, active);
+            bar.paint(p, self.thumb.is_active(()));
         }
         if self.counter
             && let Some(area) = self.counter_rect.get()

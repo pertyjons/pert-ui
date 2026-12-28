@@ -1,5 +1,9 @@
 //! The payload and drop description shared by reorderable collections.
-use crate::DropOperation;
+use crate::{DropOperation, EventContext, RuntimeError};
+
+/// The application's answer to a requested move: whether it moved the items.
+pub(crate) type OnReorder =
+    Box<dyn FnMut(&mut EventContext, &ListDrop<'_>) -> Result<bool, RuntimeError>>;
 
 /// What a reorderable collection drags: the application's stable keys of the
 /// dragged items, in the collection's order.
@@ -92,5 +96,31 @@ impl ListDrop<'_> {
     #[must_use]
     pub const fn is_internal(&self) -> bool {
         self.internal
+    }
+}
+
+impl ListDropPosition {
+    /// The position of the boundary before item `boundary`, where the items
+    /// have the keys `key` gives; the boundary after the last item follows it.
+    pub(crate) fn at(boundary: usize, key: impl Fn(usize) -> Option<String>) -> Self {
+        let last = || boundary.checked_sub(1).and_then(&key);
+        key(boundary)
+            .map(Self::Before)
+            .or_else(|| last().map(Self::After))
+            .unwrap_or(Self::End)
+    }
+    /// The position one place on from the items `first..=last`; `None` at the
+    /// end of the list.
+    pub(crate) fn beside(
+        first: usize,
+        last: usize,
+        forward: bool,
+        key: impl Fn(usize) -> Option<String>,
+    ) -> Option<Self> {
+        if forward {
+            key(last.checked_add(1)?).map(Self::After)
+        } else {
+            key(first.checked_sub(1)?).map(Self::Before)
+        }
     }
 }

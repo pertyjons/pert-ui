@@ -1,6 +1,7 @@
 //! Mounted cells and rows.
 
 use super::columns_state::Shared;
+use crate::shared::{chrome::active_outline, keys::plain_or_shift, support::centered};
 use crate::{
     ArrangeContext, Component, ComponentDetails, Constraints, DrawError, Element, EventContext,
     InputOutcome, Invalidation, KeyCode, KeyEvent, KeyTransition, KeyboardState, MeasureContext,
@@ -23,18 +24,24 @@ impl Component for CellContent {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        cx.measure(0, space)
-    }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        cx.refresh_forwarded(0)?;
-        cx.place(0, Rect::from_size(size))
+        place_content(cx, size)
     }
     fn inspect(&self) -> ComponentDetails {
         // The innermost table component around the content gives the row's
         // fixed height, so development validation names the content once.
         fixed_height()
     }
+}
+
+/// Gives what a component around a cell's content holds, if anything, all of
+/// `size`.
+pub(super) fn place_content(cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+    if cx.is_empty() {
+        return Ok(());
+    }
+    cx.refresh_forwarded(0)?;
+    cx.place(0, Rect::from_size(size))
 }
 
 /// Inspection details with only [`ValidationHints::fixed_height`](crate::ValidationHints::fixed_height):
@@ -102,7 +109,7 @@ impl Component for TableCell {
         let height = content.height().min(size.height());
         cx.place(
             0,
-            Rect::new(padding, (size.height() - height) / 2.0, width, height)?,
+            Rect::new(padding, centered(size.height(), height), width, height)?,
         )
     }
     fn keyboard_event(
@@ -196,19 +203,22 @@ impl Component for TableRow {
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let resolved = self.shared.resolved.borrow();
         for child in 0..cx.len() {
             // By key rather than position: the cells are in the order the row
             // was built in, which a column move changes before the row is
             // built again.
             let column = self.shared.column_index(cx.measurement().key(child)?);
-            let (x, width) = column
-                .and_then(|column| resolved.get(column).copied())
-                .unwrap_or((0.0, 0.0));
-            let index = column.unwrap_or(0);
-            let cell = Rect::new(self.shared.screen_x(index, x), 0.0, width, size.height())?;
-            let clip = cell.intersection(self.shared.pane(index, size.height())?);
-            cx.place_clipped(child, cell, clip)?;
+            let area = match column {
+                Some(column) => self.shared.cell(column, 0.0, size.height())?,
+                None => None,
+            };
+            match area {
+                Some(area) => cx.place_clipped(child, area.cell, area.visible())?,
+                None => {
+                    let nothing = Rect::new(0.0, 0.0, 0.0, size.height())?;
+                    cx.place_clipped(child, nothing, nothing)?;
+                }
+            }
         }
         Ok(())
     }
@@ -253,12 +263,7 @@ impl Component for TableRow {
                 let key = self.shared.columns.borrow()[column].key.clone();
                 // Range gestures need the previous column until the body
                 // resolves both coordinates, including on Shift-click.
-                let modifiers = cx.modifiers();
-                if !self.shared.range_enabled.get()
-                    || modifiers.control
-                    || modifiers.alt
-                    || modifiers.super_key
-                {
+                if !self.shared.range_enabled.get() || !plain_or_shift(cx.modifiers()) {
                     self.shared.active_column.set(Some(key.clone()))?;
                 }
                 let unmodified = cx.modifiers() == crate::Modifiers::default();
@@ -279,34 +284,14 @@ impl Component for TableRow {
         Ok(InputOutcome::Ignored)
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let (Some(column), size) = (self.active, painter.size()) else {
-            return Ok(());
+        let height = painter.size().height();
+        let area = match self.active {
+            Some(column) => self.shared.cell(column, 0.0, height)?,
+            None => None,
         };
-        let Some((start, width)) = self.shared.resolved.borrow().get(column).copied() else {
-            return Ok(());
-        };
-        let cell = Rect::new(
-            self.shared.screen_x(column, start),
-            0.0,
-            width,
-            size.height(),
-        )?
-        .intersection(self.shared.pane(column, size.height())?);
-        if cell.is_empty() {
-            return Ok(());
+        match area {
+            Some(area) => active_outline(painter, area.visible(), self.selected),
+            None => Ok(()),
         }
-        if self.selected {
-            // The active cell uses the selection foreground on a selected row.
-            let width = crate::Length::new(painter.metric(crate::MetricRole::FocusWidth))?;
-            painter.stroke_shape(
-                cell,
-                crate::Shape::RECTANGLE,
-                width,
-                painter.color(crate::ColorRole::OnSelection),
-            )?;
-        } else {
-            painter.focus_ring(cell, crate::Shape::RECTANGLE)?;
-        }
-        Ok(())
     }
 }

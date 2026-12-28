@@ -42,6 +42,16 @@ on crates.io.
   tab's cannot be read.
 - A held arrow key whose release arrives after focus moved to an `Accordion` no
   longer moves its active header.
+- With focus in a filtered collection, a row that is made active just after the
+  source was replaced stays active; the filter moved the active row to the one
+  nearest to the hidden row.
+- A `CollectionFilter` over a tree that was empty at first counts the nodes it
+  gets later.
+- A double click on a tree's scroll bar no longer expands or collapses the row
+  under it.
+- A `PropertyGrid` ends a `RichText` label without formatting in "…" as it does a
+  plain one.
+- A pressed scroll bar thumb is highlighted at once, not at its first move.
 - Added `KeyTransition::is_down`, true for a press and a repeat.
 
 ## 0.3.221 (2026-12-28): Shortened captions, hidden content and dialog fixes

@@ -17,6 +17,7 @@ use crate::shared::ended::Ended;
 use crate::shared::keys::completes;
 use crate::shared::scrollbar;
 use crate::shared::support::invalidation;
+use crate::shared::thumb_drag::ThumbDrag;
 use crate::*;
 use std::{
     cell::{Cell, RefCell},
@@ -175,11 +176,9 @@ pub(super) struct Editor<M = ()> {
     pub(super) prepared: RefCell<Option<Prepared>>,
     pub(super) scroll: Cell<[f32; 2]>,
     pub(super) reveal: Cell<bool>,
-    pub(super) bar_drag: Option<crate::ScrollbarGrab>,
+    pub(super) thumb: ThumbDrag,
     /// A drag ended outside an event, whose pointer the next update releases.
     pub(super) ended: Ended,
-    /// The pointer rests over the scrollbar, presented as draggable.
-    pub(super) bar_hover: bool,
     pub(super) hovered: bool,
     pub(super) preedit: Option<(TextPreedit, Range<usize>)>,
     pub(super) ime_session: Option<u64>,
@@ -282,9 +281,8 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             active: true,
             scroll: Cell::new([0.0; 2]),
             reveal: Cell::new(true),
-            bar_drag: None,
+            thumb: ThumbDrag::default(),
             ended: Ended::default(),
-            bar_hover: false,
             hovered: false,
             preedit: None,
             ime_session: Some(0),
@@ -606,7 +604,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// Whether a composition or a drag is in progress, which Enter, Tab and
     /// Escape act on before the draft.
     pub(super) fn busy(&self) -> bool {
-        self.preedit.is_some() || self.dragging || self.bar_drag.is_some()
+        self.preedit.is_some() || self.dragging || self.thumb.is_held()
     }
     /// The keys an editor with a session keeps: Enter and Tab confirm, Escape
     /// cancels, each reported once. While the editor is [busy](Self::busy)

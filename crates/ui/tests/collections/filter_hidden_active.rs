@@ -489,6 +489,19 @@ fn clear_clears_an_item_the_application_made_active_before_delivery() -> TestRes
 }
 
 #[test]
+fn a_row_made_active_after_a_replacement_stays_active_with_focus_in_the_collection() -> TestResult {
+    let mut stage = stage(Kind::Table, HiddenActive::Keep)?;
+    stage.set_active("fern");
+    stage.query_in_collection("");
+    stage.controller().replace(Replacement::Hide)?;
+    // The hidden row's nearest is `moss`.
+    stage.selection.set_active(Some("oak".to_owned()))?;
+    settle(&mut stage.ui);
+    assert_eq!(stage.active().as_deref(), Some("oak"));
+    Ok(())
+}
+
+#[test]
 fn a_query_with_a_replacement_in_one_delivery_supplies_the_transition() -> TestResult {
     for kind in REPLACING {
         let case = kind.case();

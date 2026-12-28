@@ -124,8 +124,8 @@ impl RangeInteraction for Ranges {
                 }
                 None => return Ok(false),
             }
-        } else if let Some(key) = shared.active_column.get()? {
-            let Some(column) = shared.column_index(&key) else {
+        } else if let Some(active) = shared.active_column.get()? {
+            let Some(column) = shared.column_index(&active) else {
                 return Ok(false);
             };
             column
@@ -155,22 +155,13 @@ impl RangeInteraction for Ranges {
             return Ok(());
         }
         let shared = &self.state.0.shared;
-        let resolved = shared.resolved.borrow();
         let first = anchor.column_index.min(end.column_index);
         let last = anchor.column_index.max(end.column_index);
         let tint = painter.color(ColorRole::Primary).scale_alpha(0.22)?;
         for column in first..=last {
-            let Some(&(start, width)) = resolved.get(column) else {
-                continue;
-            };
-            let rect = Rect::new(
-                shared.screen_x(column, start),
-                slot.y(),
-                width,
-                slot.height(),
-            )?
-            .intersection(shared.pane(column, painter.size().height())?);
-            if !rect.is_empty() {
+            let area = shared.cell(column, slot.y(), slot.height())?;
+            let visible = area.map(|area| area.visible());
+            if let Some(rect) = visible.filter(|rect| !rect.is_empty()) {
                 painter.fill_rect(rect, tint);
             }
         }

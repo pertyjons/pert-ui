@@ -190,6 +190,10 @@ fn a_filter_not_offered_hides_its_field_and_shows_every_row() -> TestResult {
         property(&f.ui, "fruit", "offered"),
         InspectValue::Bool(false)
     );
+    // The collection has the space of the field.
+    let bounds = |key: &str| f.ui.bounds(&find(&f.ui, &f.root, key).unwrap());
+    let list = bounds("list")?.unwrap();
+    assert_eq!((list.y(), list.height()), (0.0, 400.0));
     // A bound permission offers it later, and the query then applies.
     let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
@@ -446,6 +450,48 @@ fn a_tree_filter_shows_matches_with_ancestors_through_a_temporary_layer() -> Tes
     settle(&mut ui);
     assert_eq!(shown_rows(&ui, &root), ["music", "jazz", "rock", "notes"]);
     assert_eq!(tree.expanded().get()?, BTreeSet::from(["music".to_owned()]));
+    Ok(())
+}
+
+/// A tree without nodes.
+struct Bare;
+impl TreeItems for Bare {
+    fn roots(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn children(&self, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn can_expand(&self, _: &str) -> bool {
+        false
+    }
+    fn build(&self, _: &str) -> Option<RowItem> {
+        None
+    }
+}
+
+#[test]
+fn a_filtered_tree_that_starts_empty_counts_the_nodes_it_gets() -> TestResult {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
+    let selection = ListSelection::new(&ui, SelectionMode::Single);
+    let tree = TreeController::new(&ui, selection, TreeSource::new(Bare))?;
+    ui.mount_tree(Element::new(
+        "library",
+        CollectionFilter::new(
+            &ui,
+            tree.clone(),
+            Element::new("tree", Tree::new(&tree, ROW)?),
+        ),
+    ))?;
+    settle(&mut ui);
+    assert_eq!(property(&ui, "library", "total"), InspectValue::Number(0.0));
+    tree.set_source(TreeSource::new(Library {
+        asked: Rc::default(),
+        lazy: false,
+    }))?;
+    settle(&mut ui);
+    assert_eq!(property(&ui, "library", "total"), InspectValue::Number(5.0));
     Ok(())
 }
 

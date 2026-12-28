@@ -3,7 +3,11 @@ use crate::shared::adopt::{SameSource, adopt, adopt_source};
 use crate::shared::axis::Axis;
 use crate::shared::ended::Ended;
 use crate::shared::geometry_report::GeometryReport;
-use crate::shared::{scrollbar, support::rect};
+use crate::shared::{
+    scrollbar,
+    support::rect,
+    thumb_drag::{Bars, ThumbDrag, ThumbInput, bar_at},
+};
 use crate::*;
 use std::cell::Cell;
 
@@ -374,9 +378,7 @@ pub struct ScrollArea {
     extent: Cell<Size>,
     viewport: Cell<Size>,
     bar_extents: Cell<scrollbar::ScrollbarMetrics>,
-    drag: Option<(Axis, crate::ScrollbarGrab)>,
-    /// The bar under the pointer, presented as draggable.
-    bar_hover: Option<Axis>,
+    thumb: ThumbDrag<Axis>,
     ended: Ended,
 }
 description_debug!(ScrollArea);
@@ -394,8 +396,7 @@ impl ScrollArea {
             extent: Cell::new(Size::ZERO),
             viewport: Cell::new(Size::ZERO),
             bar_extents: Cell::new(scrollbar::ScrollbarMetrics::STANDARD),
-            drag: None,
-            bar_hover: None,
+            thumb: ThumbDrag::default(),
             ended: Ended::default(),
             report: GeometryReport::new(Point::default()),
         }
@@ -560,47 +561,19 @@ impl ScrollArea {
         scrollbar::geometry(
             extents,
             Rect::from_size(self.viewport.get()),
-            axis == Axis::Vertical,
+            axis,
             axis.along(self.extent.get()),
             axis.coordinate(self.offset.get()),
             if crossing { extents.lane } else { 0.0 },
         )
     }
-    /// The bar whose track contains a local point.
-    fn bar_at(&self, point: Point) -> Option<Axis> {
-        self.bars()
-            .find(|axis| self.bar(*axis).is_ok_and(|bar| bar.track.contains(point)))
-    }
-    /// The bar under the pointer now, as after a drag that ended elsewhere.
-    fn pointed_bar(&self, cx: &EventContext) -> Option<Axis> {
-        cx.pointer_position()
-            .filter(|_| cx.pointer_inside())
-            .and_then(|point| self.bar_at(cx.to_local(point)?))
-    }
-    fn set_bar_hover(&mut self, cx: &mut EventContext, hover: Option<Axis>) {
-        if self.bar_hover != hover {
-            self.bar_hover = hover;
-            cx.invalidate(Invalidation::Paint);
+    /// The bars shown now with their geometry.
+    fn shown_bars(&self) -> Result<impl Bars<Axis> + use<>, crate::GeometryError> {
+        let mut shown = [None; 2];
+        for (slot, axis) in shown.iter_mut().zip(self.bars()) {
+            *slot = Some((axis, self.bar(axis)?));
         }
-    }
-    fn drag_to(
-        &mut self,
-        cx: &mut EventContext,
-        point: Point,
-        event: PointerEvent,
-    ) -> Result<(), RuntimeError> {
-        let Some((axis, grab)) = self.drag.filter(|(axis, _)| self.scrollable(*axis)) else {
-            return Ok(());
-        };
-        let along = axis.coordinate(event.position());
-        if self.binding(axis).signal.is_some() && self.last_drag.replace(along) == Some(along) {
-            return Ok(());
-        }
-        if let Some(next) = self.bar(axis)?.offset_for_pointer(point, grab) {
-            let (x, y) = axis.order(next as f32, axis.other().coordinate(self.offset.get()));
-            self.scroll(cx, x, y, ChangeOrigin::User)?;
-        }
-        Ok(())
+        Ok(shown.into_iter().flatten())
     }
     fn content(
         &self,
@@ -666,8 +639,7 @@ impl Component for ScrollArea {
             extent: _,
             viewport: _,
             bar_extents: _,
-            drag: _,
-            bar_hover: _,
+            thumb: _,
             ended: _,
             report,
         } = next;
@@ -682,8 +654,7 @@ impl Component for ScrollArea {
         // The scroll position is retained and arrangement clamps it to the new
         // axes. A thumb drag may belong to a bar the new axes remove, so it
         // ends; the rest of that press is ignored until release.
-        self.ended.note(self.drag.take().is_some());
-        self.bar_hover = None;
+        self.ended.note(self.thumb.drop_held());
         Some(Invalidation::Layout)
     }
     fn workspace_state(&self) -> Result<Option<crate::ViewState>, crate::WorkspaceError> {
@@ -699,7 +670,7 @@ impl Component for ScrollArea {
     ) -> Result<Invalidation, crate::RestoreRejection> {
         use crate::RestoreRejection;
         state.expect_only(&["x", "y"])?;
-        if self.drag.is_some() {
+        if self.thumb.is_held() {
             return Err(RestoreRejection::Busy);
         }
         let old = self.offset.get();
@@ -814,47 +785,24 @@ impl Component for ScrollArea {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        // An unarranged component has no origin to subtract, and nothing to hit.
-        let Some(point) = cx.to_local(event.position()) else {
-            return Ok(InputOutcome::Ignored);
-        };
-        // The bar under the pointer shows that it can be dragged. Moving into a
-        // child that takes the pointer delivers `Leave` here, which clears it.
-        if self.drag.is_none() {
-            match event.kind() {
-                PointerKind::Move => self.set_bar_hover(cx, self.pointed_bar(cx)),
-                PointerKind::Leave => self.set_bar_hover(cx, None),
-                _ => {}
-            }
+        if matches!(event.kind(), PointerKind::Press(_)) {
+            self.last_drag = None;
         }
-        match event.kind() {
-            PointerKind::Press(PointerButton::Primary)
-                if cx.pointer_inside() && !event.is_outside() =>
-            {
-                if let Some(axis) = self.bar_at(point) {
-                    let grab = self.bar(axis)?.grab(point);
-                    cx.capture_pointer()?;
-                    self.drag = Some((axis, grab));
-                    self.last_drag = None;
-                    self.drag_to(cx, point, event)?;
-                    return Ok(InputOutcome::Handled);
+        match self.thumb.pointer(cx, event, self.shown_bars()?)? {
+            ThumbInput::Unused => {}
+            ThumbInput::Held => return Ok(InputOutcome::Handled),
+            ThumbInput::Scroll(axis, offset) => {
+                // A refused proposal scrolls back under a resting pointer,
+                // which asks again only once it moves.
+                let along = Some(axis.coordinate(event.position()));
+                if self.binding(axis).signal.is_none() || self.last_drag != along {
+                    self.last_drag = along;
+                    let across = axis.other().coordinate(self.offset.get());
+                    let (x, y) = axis.order(offset as f32, across);
+                    self.scroll(cx, x, y, ChangeOrigin::User)?;
                 }
-            }
-            PointerKind::Move if self.drag.is_some() => {
-                self.drag_to(cx, point, event)?;
                 return Ok(InputOutcome::Handled);
             }
-            PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
-                self.drag_to(cx, point, event)?;
-                self.drag = None;
-                cx.release_pointer();
-                // The drag's emphasis ends; the bar stays emphasized only if the
-                // pointer is still over it.
-                self.set_bar_hover(cx, self.pointed_bar(cx));
-                cx.invalidate(Invalidation::Paint);
-                return Ok(InputOutcome::Handled);
-            }
-            _ => {}
         }
         if let PointerKind::Scroll(delta) = event.kind() {
             let old = self.offset.get();
@@ -879,12 +827,7 @@ impl Component for ScrollArea {
         if !event.transition.is_down() {
             return Ok(InputOutcome::Ignored);
         }
-        if control == KeyCode::Escape && self.drag.take().is_some() {
-            // The drag's emphasis ends; as on release, the bar stays emphasized
-            // only if the stationary pointer is still over it.
-            cx.release_pointer();
-            self.set_bar_hover(cx, self.pointed_bar(cx));
-            cx.invalidate(Invalidation::Paint);
+        if control == KeyCode::Escape && self.thumb.end(cx, self.shown_bars()?) {
             return Ok(InputOutcome::Handled);
         }
         // Modified navigation chords are left to command bindings.
@@ -925,23 +868,19 @@ impl Component for ScrollArea {
         self.scroll(cx, old.x() + dx, old.y() + dy, ChangeOrigin::Reveal)
     }
     fn hit_test_foreground(&self, point: Point) -> bool {
-        self.bar_at(point).is_some()
+        self.shown_bars()
+            .is_ok_and(|bars| bar_at(bars, point).is_some())
     }
     fn input_reset(&mut self) {
-        self.drag = None;
-        self.bar_hover = None;
+        self.thumb.reset();
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         if !hovered {
-            self.set_bar_hover(cx, None);
+            self.thumb.leave(cx);
         }
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        for axis in self.bars() {
-            let active = self.bar_hover == Some(axis)
-                || self.drag.is_some_and(|(dragged, _)| dragged == axis);
-            self.bar(axis)?.paint(painter, active);
-        }
+        self.thumb.paint(painter, self.shown_bars()?);
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {

@@ -1198,7 +1198,7 @@ impl Component for ColorPart {
         }
         if !event.transition.is_down() {
             return Ok(
-                if crate::shared::keys::steps_with(keyboard.chord_modifiers(event))
+                if crate::shared::keys::plain_or_shift(keyboard.chord_modifiers(event))
                     && self.stepped(self.hsva, control, false).is_some()
                 {
                     InputOutcome::Handled
@@ -1208,7 +1208,7 @@ impl Component for ColorPart {
             );
         }
         // Control, Alt and Super chords are left to command bindings.
-        if !crate::shared::keys::steps_with(keyboard.chord_modifiers(event)) {
+        if !crate::shared::keys::plain_or_shift(keyboard.chord_modifiers(event)) {
             return Ok(InputOutcome::Ignored);
         }
         let base = self.model.current()?;

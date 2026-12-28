@@ -6,6 +6,7 @@
 //! control extent.
 use crate::{
     Color, ColorRole, EventContext, MeasureContext, MetricRole, Painter, Point, Rect, ThemeMetrics,
+    shared::axis::Axis,
 };
 
 /// The thumb's color: translucent at rest, more opaque while the pointer is
@@ -70,7 +71,7 @@ pub struct ScrollbarGeometry {
     /// The largest scroll offset, nonpositive when the content fits.
     maximum: f64,
     offset: f64,
-    vertical: bool,
+    axis: Axis,
 }
 /// A held thumb, in the coordinate space of its [`ScrollbarGeometry`].
 /// Retain until release or capture loss. Recompute the bar as the view changes.
@@ -118,14 +119,7 @@ impl ScrollbarGeometry {
         if content < 0. || offset < 0. || reserved < 0. {
             return Err(crate::GeometryError::Negative);
         }
-        let bar = geometry(
-            metrics,
-            area,
-            orientation == crate::Orientation::Vertical,
-            content,
-            offset,
-            reserved,
-        )?;
+        let bar = geometry(metrics, area, orientation.into(), content, offset, reserved)?;
         Ok((bar.maximum > 0. && !bar.track.is_empty()).then_some(bar))
     }
 
@@ -143,23 +137,13 @@ impl ScrollbarGeometry {
     pub fn paint(&self, painter: &mut Painter, active: bool) {
         painter.fill_rect(self.thumb, thumb_color(painter, active));
     }
-    fn along(&self, point: Point) -> f32 {
-        if self.vertical { point.y() } else { point.x() }
-    }
-    fn axis(&self, rect: Rect) -> (f32, f32) {
-        if self.vertical {
-            (rect.y(), rect.height())
-        } else {
-            (rect.x(), rect.width())
-        }
-    }
     /// Starts a grab at a point in the track. Pressing beside the thumb
     /// centers it on the pointer when the offset is first evaluated.
     #[must_use]
     pub fn grab(&self, point: Point) -> ScrollbarGrab {
-        let along = self.along(point);
-        let (start, length) = self.axis(self.thumb);
-        let (origin, track) = self.axis(self.track);
+        let along = self.axis.coordinate(point);
+        let (start, length) = self.axis.span(self.thumb);
+        let (origin, track) = self.axis.span(self.track);
         let hit = (start..start + length).contains(&along);
         ScrollbarGrab {
             inset: if hit { along - start } else { length / 2. },
@@ -171,12 +155,12 @@ impl ScrollbarGeometry {
     /// offset even if the drawn position lost precision.
     #[must_use]
     pub fn offset_for_pointer(&self, point: Point, grab: ScrollbarGrab) -> Option<f64> {
-        let (start, length) = self.axis(self.track);
-        let travel = length - self.axis(self.thumb).1;
+        let (start, length) = self.axis.span(self.track);
+        let travel = length - self.axis.span(self.thumb).1;
         if travel <= 0. || self.maximum <= 0. {
             return None;
         }
-        let along = self.along(point);
+        let along = self.axis.coordinate(point);
         if let Some((at, origin, distance, max, offset)) = grab.original
             && (at, origin, distance, max) == (along, start, travel, self.maximum)
         {
@@ -198,18 +182,14 @@ impl ScrollbarGeometry {
 pub(crate) fn geometry(
     extents: ScrollbarMetrics,
     area: Rect,
-    vertical: bool,
+    axis: Axis,
     content: impl Into<f64>,
     offset: impl Into<f64>,
     reserved: f32,
 ) -> Result<ScrollbarGeometry, crate::GeometryError> {
     let (content, offset) = (content.into(), offset.into());
-    let [x, y, width, height] = area.values();
-    let (length, cross) = if vertical {
-        (height, width)
-    } else {
-        (width, height)
-    };
+    let (origin, length) = axis.span(area);
+    let (side, cross) = axis.other().span(area);
     let track = (length - reserved).max(0.0);
     let thumb = if content > 0.0 {
         (f64::from(track) * f64::from(length) / content) as f32
@@ -228,23 +208,12 @@ pub(crate) fn geometry(
     let lane = cross.min(extents.lane);
     let thickness = cross.min(extents.thumb);
     let near = (cross - extents.thumb).max(0.0);
-    let (track_rect, thumb_rect) = if vertical {
-        (
-            Rect::new(x + width - lane, y, lane, track)?,
-            Rect::new(x + near, y + start, thickness, thumb)?,
-        )
-    } else {
-        (
-            Rect::new(x, y + height - lane, track, lane)?,
-            Rect::new(x + start, y + near, thumb, thickness)?,
-        )
-    };
     Ok(ScrollbarGeometry {
-        track: track_rect,
-        thumb: thumb_rect,
+        track: axis.rect((origin, side + cross - lane), (track, lane))?,
+        thumb: axis.rect((origin + start, side + near), (thumb, thickness))?,
         maximum,
         offset: offset.clamp(0., maximum.max(0.)),
-        vertical,
+        axis,
     })
 }
 

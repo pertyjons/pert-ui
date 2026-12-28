@@ -9,15 +9,22 @@ use crate::{
     ArrangeContext, ChangeOrigin, ColorRole, Component, ComponentDetails, Constraints, DragEvent,
     DragOutcome, DragPayload, DragPhase, DragPreview, DragRole, DrawError, DropResponse, Element,
     EventContext, InputOutcome, InspectValue, Invalidation, KeyCode, KeyEvent, KeyTransition,
-    KeyboardState, Label, LayoutError, Length, ListDragItems, ListDrop, ListRevealReceipt,
-    ListRevealStatus, MeasureContext, MetricRole, Orientation, Painter, Point, PointerButton,
-    PointerEvent, PointerKind, Rect, RevealAlignment, RuntimeError, SemanticAction, SemanticRole,
-    SemanticValue, Semantics, Shape, Signal, Size, UpdateContext,
+    KeyboardState, Label, LayoutError, ListDragItems, ListDrop, ListRevealReceipt,
+    ListRevealStatus, MeasureContext, MetricRole, Painter, Point, PointerButton, PointerEvent,
+    PointerKind, Rect, RevealAlignment, RuntimeError, SemanticAction, SemanticRole, SemanticValue,
+    Semantics, Signal, Size, UpdateContext,
     collections::{
         list_selection::Gesture,
         list_source::{ListSource, keyed_row},
     },
-    shared::{manipulation::AUTOSCROLL_INTERVAL, scrollbar},
+    shared::{
+        axis::Axis,
+        chrome::{active_outline, outline},
+        hover::rested,
+        keys::plain_or_shift,
+        scrollbar,
+        thumb_drag::{ThumbInput, bar_at},
+    },
 };
 use std::{
     cell::Cell,
@@ -103,8 +110,8 @@ impl Component for VirtualList {
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         self.apply_gate();
-        match self.notices.get_mut().pop_front() {
-            Some(Notice::Selection(Some(change))) => {
+        match self.notices.get_mut().take() {
+            Some(Notice::Selection(change)) => {
                 if let Some(handler) = &mut self.on_selection {
                     handler(cx, &change)?;
                 }
@@ -128,7 +135,7 @@ impl Component for VirtualList {
                     }
                 }
             }
-            _ => {}
+            None => {}
         }
         Ok(())
     }
@@ -155,44 +162,37 @@ impl Component for VirtualList {
         // schedules sees.
         let mut update = !observed && self.on_selection.is_some();
         self.activate = next.activate;
-        if self.row_press.is_some()
-            && next.row_press.is_none()
-            && self.selection.is_none()
-            && !self.is_reorderable()
-            && self.hovered_point.take().is_some()
-        {
-            update = true;
-        }
+        // The update cancels an armed or active reorder that is no longer
+        // allowed, and the highlight of rows that no longer answer a press.
+        update |= self.row_press.is_some() != next.row_press.is_some()
+            || self.reorder.is_some() != next.reorder.is_some();
         self.row_press = next.row_press;
         self.on_text = next.on_text;
-        // The update re-reads whether the list is reorderable and cancels an
-        // armed or active reorder that no longer is.
-        update |= self.reorder.is_some() != next.reorder.is_some();
         self.reorder = next.reorder;
         self.placer = next.placer;
         self.drag_operations = next.drag_operations;
-        if !self.reorder_permission.same_as(&next.reorder_permission) {
-            self.reorder_permission = next.reorder_permission;
-            update = true;
-        }
+        update |= self.reorder_access.reconcile(next.reorder_access);
         update.then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.apply_gate();
+        self.notices.get_mut().connect(|| cx.notifier());
         // Reordering needs both the callback and the permission; losing
         // either ends an armed or active reorder.
-        let allowed = self.reorder_permission.read_paint(cx)? && self.reorder.is_some();
-        if self.reorder_allowed && !allowed {
-            if self.armed.is_some() || self.reordering {
-                cx.cancel_input();
-            } else if self.autoscroll != 0.0 {
-                cx.cancel_timer();
-            }
-            self.armed = None;
+        self.reorder_access.read(cx)?;
+        if !self.is_reorderable() {
             self.mark = None;
-            self.autoscroll = 0.0;
+            if self.armed.take().is_some() | std::mem::take(&mut self.reordering) {
+                self.drag_scroll.reset();
+                cx.cancel_input();
+            } else if self.range_drag.is_none() {
+                // A drag from elsewhere scrolls no list it cannot drop in.
+                self.drag_scroll.stop_in_update(cx);
+            }
         }
-        self.reorder_allowed = allowed;
+        if !self.rows_answer() {
+            self.hovered_point = None;
+        }
         // Reading focus subscribes the list to focus moving into, out of or
         // within it, so a row that loses focus stops being pinned promptly.
         let _ = cx.focus_within();
@@ -206,6 +206,7 @@ impl Component for VirtualList {
             range.update(cx)?;
             if self.range_drag.is_some() && (replaced || !self.focused) {
                 self.range_drag = None;
+                self.drag_scroll.reset();
                 cx.cancel_input();
             }
         }
@@ -219,7 +220,6 @@ impl Component for VirtualList {
         }
         let mut follows = false;
         if let (Some(state), Some(controller)) = (&mut self.scroll_state, &self.controller) {
-            self.notifier.get_or_insert_with(|| cx.notifier());
             let markers = cx.read_paint(&controller.markers)?;
             self.markers = (!markers.is_empty()).then_some(markers);
             let (serial, enabled) = cx.read(&controller.follow)?;
@@ -292,9 +292,6 @@ impl Component for VirtualList {
         if let Some(selection) = self.selection.clone() {
             let active = cx.read_paint(&selection.active())?;
             self.selected = cx.read_paint(&selection.selected())?;
-            if self.observes_selection() {
-                self.notifier.get_or_insert_with(|| cx.notifier());
-            }
             self.observe_selection(active.clone());
             // The position is resolved only when the key or the source changed,
             // since a source may answer `index_of` in linear time.
@@ -502,17 +499,9 @@ impl Component for VirtualList {
         // The natural size of an unconstrained list; a long list is given a
         // viewport, so the rounding of a huge extent never places anything.
         let extent = self.axis().extent() as f32;
-        Ok(if self.horizontal {
-            Size::new(
-                available.width().unwrap_or(extent),
-                available.height().unwrap_or(0.0),
-            )?
-        } else {
-            Size::new(
-                available.width().unwrap_or(0.0),
-                available.height().unwrap_or(extent),
-            )?
-        })
+        let along = self.direction.bound(available).unwrap_or(extent);
+        let across = self.direction.other().bound(available).unwrap_or(0.0);
+        Ok(self.direction.size(along, across)?)
     }
 
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -550,12 +539,7 @@ impl Component for VirtualList {
         let mut adopted = cx.children_adopted();
         for child in 0..cx.len() {
             let key = cx.measurement().key(child)?;
-            let Some(index) = self
-                .mounted
-                .iter()
-                .find(|(_, mounted)| mounted == key)
-                .map(|(index, _)| *index)
-            else {
+            let Some(index) = self.mounted_index(key) else {
                 // A row left mounted by a request the runtime rejected. It is
                 // no longer wanted, so it is laid out where it shows nothing,
                 // and the next update requests the rows again.
@@ -576,12 +560,7 @@ impl Component for VirtualList {
             if self.axis().is_estimated() {
                 cx.place_clipped(child, slot, slot)?;
             } else {
-                let axis = if self.horizontal {
-                    Orientation::Horizontal
-                } else {
-                    Orientation::Vertical
-                };
-                cx.place_fixed_slot(child, slot, slot, axis)?;
+                cx.place_fixed_slot(child, slot, slot, self.direction.into())?;
             }
         }
         if adopted {
@@ -630,79 +609,55 @@ impl Component for VirtualList {
         let Some(point) = cx.to_local(event.position()) else {
             return Ok(InputOutcome::Ignored);
         };
-        if let Some(drag) = &mut self.range_drag {
-            match event.kind() {
-                PointerKind::Move => {
-                    if drag.pointer.is_some()
-                        || point.distance(drag.origin) >= crate::DRAG_THRESHOLD
-                    {
-                        drag.pointer = Some(point);
-                        self.extend_drag(cx, point, false)?;
-                    }
-                    return Ok(InputOutcome::Handled);
+        if let Some(drag) = &mut self.range_drag
+            && matches!(
+                event.kind(),
+                PointerKind::Move | PointerKind::Release(PointerButton::Primary)
+            )
+        {
+            let moved =
+                drag.pointer.is_some() || point.distance(drag.origin) >= crate::DRAG_THRESHOLD;
+            drag.pointer = moved.then_some(point);
+            if event.kind() != PointerKind::Move {
+                self.end_range_drag(cx);
+                if moved {
+                    self.extend_range(point)?;
                 }
-                PointerKind::Release(PointerButton::Primary) => {
-                    let moved = drag.pointer.is_some()
-                        || point.distance(drag.origin) >= crate::DRAG_THRESHOLD;
-                    self.end_range_drag(cx);
-                    if moved {
-                        self.extend_drag(cx, point, false)?;
-                    }
-                    return Ok(InputOutcome::Handled);
-                }
-                _ => {}
+            } else if moved {
+                self.drag_range(cx, point)?;
+            }
+            return Ok(InputOutcome::Handled);
+        }
+        match self.thumb.pointer(cx, event, self.bar()?)? {
+            ThumbInput::Unused => {}
+            ThumbInput::Held => return Ok(InputOutcome::Handled),
+            ThumbInput::Scroll((), offset) => {
+                self.scroll(cx, offset, ChangeOrigin::User)?;
+                return Ok(InputOutcome::Handled);
             }
         }
-        // The bar under the pointer shows that it can be dragged. Moving onto an
-        // item that takes the pointer delivers `Leave` here, which clears it.
-        if self.drag.is_none() && matches!(event.kind(), PointerKind::Move | PointerKind::Leave) {
-            let over = event.kind() == PointerKind::Move
-                && !event.is_outside()
-                && cx.pointer_inside()
-                && self.hit_test_foreground(point);
-            self.set_bar_hover(cx, over);
-            let row = if !over
-                && event.kind() == PointerKind::Move
-                && !event.is_outside()
-                && cx.pointer_inside()
-                && (self.selection.is_some() || self.row_press.is_some() || self.is_reorderable())
-            {
-                self.item_at(point).map(|_| point)
-            } else {
-                None
-            };
+        if let Some(rested) = rested(cx, event) {
+            let row = rested
+                .filter(|_| self.rows_answer() && !self.thumb.is_active(()))
+                .filter(|point| self.item_at(*point).is_some());
             self.set_row_hover(cx, row);
         }
         match event.kind() {
             PointerKind::Press(PointerButton::Primary)
                 if cx.pointer_inside() && !event.is_outside() =>
             {
-                if self.overflows() {
-                    let bar = self.bar()?;
-                    if bar.track.contains(point) {
-                        let grab = bar.grab(point);
-                        cx.capture_pointer()?;
-                        self.drag = Some(grab);
-                        self.drag_to(cx, point)?;
-                        return Ok(InputOutcome::Handled);
-                    }
-                }
                 let item = self.item_at(point);
+                let key = item
+                    .filter(|_| self.is_reorderable())
+                    .and_then(|index| self.key_at(index));
                 let modifiers = cx.modifiers();
                 // Pressing one of several selected items keeps them all, so they
                 // can be dragged together; a plain release narrows it instead.
-                let deferred = self.reorder.is_some()
-                    && self.reorder_allowed
-                    && !modifiers.shift
+                let deferred = !modifiers.shift
                     && !modifiers.control
                     && self.selected.len() > 1
-                    && item
-                        .and_then(|index| self.snapshot.as_ref()?.key(index))
-                        .is_some_and(|key| self.selected.contains(&key));
-                if self.reorder.is_some()
-                    && self.reorder_allowed
-                    && let Some(key) = item.and_then(|index| self.snapshot.as_ref()?.key(index))
-                {
+                    && key.as_ref().is_some_and(|key| self.selected.contains(key));
+                if let Some(key) = key {
                     cx.capture_pointer()?;
                     self.armed = Some(Armed {
                         origin: event.position(),
@@ -716,9 +671,7 @@ impl Component for VirtualList {
                     cx.request_focus();
                     let mut extending = false;
                     if let Some(range) = &self.ranges
-                        && !modifiers.control
-                        && !modifiers.alt
-                        && !modifiers.super_key
+                        && plain_or_shift(modifiers)
                     {
                         extending = modifiers.shift;
                         if range.select(index, Some(point.x()), extending)? {
@@ -726,7 +679,6 @@ impl Component for VirtualList {
                             self.range_drag = Some(RangeDrag {
                                 origin: point,
                                 pointer: None,
-                                scheduled: false,
                             });
                         }
                     }
@@ -750,16 +702,16 @@ impl Component for VirtualList {
                         )?;
                     }
                 }
-                if let Some(press) = &mut self.row_press
-                    && let Some(index) = item
-                    && let Some((_, key)) = self.mounted.iter().find(|(row, _)| *row == index)
-                    && self
-                        .placed
-                        .borrow()
-                        .get(key)
-                        .is_some_and(|slot| slot.contains(point))
-                {
-                    press(cx, key)?;
+                let placed = item
+                    .filter(|_| self.row_press.is_some())
+                    .and_then(|index| self.mounted_key(index))
+                    .filter(|key| {
+                        let placed = self.placed.borrow();
+                        placed.get(*key).is_some_and(|slot| slot.contains(point))
+                    })
+                    .map(str::to_owned);
+                if let (Some(press), Some(key)) = (&mut self.row_press, placed) {
+                    press(cx, &key)?;
                     return Ok(InputOutcome::Handled);
                 }
                 if (item.is_some() && self.selection.is_some()) || self.armed.is_some() {
@@ -771,10 +723,7 @@ impl Component for VirtualList {
                     && event.position().distance(armed.origin) >= crate::DRAG_THRESHOLD
                 {
                     // The pressed item by key; it may have moved or gone.
-                    let index = self
-                        .snapshot
-                        .as_ref()
-                        .and_then(|items| items.index_of(&armed.key));
+                    let index = self.index_of(&armed.key);
                     self.armed = None;
                     let Some(index) = index else {
                         cx.release_pointer();
@@ -807,10 +756,7 @@ impl Component for VirtualList {
                 if let Some(armed) = self.armed.take() {
                     cx.release_pointer();
                     if armed.deferred
-                        && let Some(index) = self
-                            .snapshot
-                            .as_ref()
-                            .and_then(|items| items.index_of(&armed.key))
+                        && let Some(index) = self.index_of(&armed.key)
                     {
                         self.choose(
                             cx,
@@ -824,23 +770,9 @@ impl Component for VirtualList {
                 }
                 return Ok(InputOutcome::Handled);
             }
-            PointerKind::Move if self.drag.is_some() => {
-                self.drag_to(cx, point)?;
-                return Ok(InputOutcome::Handled);
-            }
-            PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
-                self.drag_to(cx, point)?;
-                self.drag = None;
-                cx.release_pointer();
-                let over =
-                    !event.is_outside() && cx.pointer_inside() && self.hit_test_foreground(point);
-                self.set_bar_hover(cx, over);
-                cx.invalidate(Invalidation::Paint);
-                return Ok(InputOutcome::Handled);
-            }
             PointerKind::Scroll(delta) => {
                 // A wheel with one axis still scrolls a horizontal list.
-                let amount = if self.horizontal && delta.x() != 0.0 {
+                let amount = if self.direction == Axis::Horizontal && delta.x() != 0.0 {
                     delta.x()
                 } else {
                     delta.y()
@@ -880,34 +812,20 @@ impl Component for VirtualList {
             // The owner handles Escape after any header or scrollbar gesture.
             return Ok(InputOutcome::Ignored);
         }
-        if control == KeyCode::Escape && self.drag.take().is_some() {
-            // The drag's emphasis ends; as on release, the bar stays emphasized
-            // only if the stationary pointer is still over it.
-            cx.release_pointer();
-            let over = cx
-                .pointer_position()
-                .filter(|_| cx.pointer_inside())
-                .and_then(|point| cx.to_local(point))
-                .is_some_and(|point| self.hit_test_foreground(point));
-            self.set_bar_hover(cx, over);
-            cx.invalidate(Invalidation::Paint);
+        if control == KeyCode::Escape && self.thumb.end(cx, self.bar()?) {
             return Ok(InputOutcome::Handled);
         }
         if self.selection.is_some() {
             let pressed = event.transition == KeyTransition::Pressed;
-            let (forward, backward) = if self.horizontal {
-                (KeyCode::ArrowRight, KeyCode::ArrowLeft)
-            } else {
-                (KeyCode::ArrowDown, KeyCode::ArrowUp)
-            };
             let modifiers = keys.chord_modifiers(event);
             // The keyboard equivalent of dragging the active item one place.
-            if self.reorder.is_some()
-                && self.reorder_allowed
-                && crate::shared::keys::alt_only(modifiers)
-                && (control == forward || control == backward)
-            {
-                self.move_by_key(cx, control == forward)?;
+            // Without permission it moves the active item instead.
+            let reorders = self
+                .direction
+                .arrow(control)
+                .filter(|_| self.reorder.is_some() && crate::shared::keys::alt_only(modifiers));
+            if let Some(forward) = reorders.filter(|_| self.is_reorderable()) {
+                self.move_by_key(cx, forward)?;
                 return Ok(InputOutcome::Handled);
             }
             match (control, self.active_index) {
@@ -931,13 +849,9 @@ impl Component for VirtualList {
                 }
                 _ => {}
             }
-            // Shift extends and Control keeps; Alt along the list belongs to
-            // reordering, which falls through here only when denied. Other
-            // chords are left to command bindings.
-            let reorder_key = self.reorder.is_some()
-                && (control == forward || control == backward)
-                && crate::shared::keys::alt_only(modifiers);
-            if modifiers.super_key || (modifiers.alt && !reorder_key) {
+            // Shift extends and Control keeps. Other chords are left to command
+            // bindings.
+            if modifiers.super_key || (modifiers.alt && reorders.is_none()) {
                 return Ok(InputOutcome::Ignored);
             }
             let Some(index) = self.destination(control) else {
@@ -967,23 +881,14 @@ impl Component for VirtualList {
         let old = self.offset.get();
         let page = f64::from(self.main() * scrollbar::PAGE_STEP_FRACTION);
         let step = f64::from(self.axis().item_extent());
-        let (forward, backward) = if self.horizontal {
-            (KeyCode::ArrowRight, KeyCode::ArrowLeft)
-        } else {
-            (KeyCode::ArrowDown, KeyCode::ArrowUp)
-        };
-        let next = if control == forward {
-            old + step
-        } else if control == backward {
-            old - step
-        } else {
-            match control {
-                KeyCode::PageDown => old + page,
-                KeyCode::PageUp => old - page,
-                KeyCode::Home => 0.0,
-                KeyCode::End => self.axis().extent(),
-                _ => return Ok(InputOutcome::Ignored),
-            }
+        let next = match (control, self.direction.arrow(control)) {
+            (_, Some(true)) => old + step,
+            (_, Some(false)) => old - step,
+            (KeyCode::PageDown, _) => old + page,
+            (KeyCode::PageUp, _) => old - page,
+            (KeyCode::Home, _) => 0.0,
+            (KeyCode::End, _) => self.axis().extent(),
+            _ => return Ok(InputOutcome::Ignored),
         };
         let moved = self.scroll(cx, next, ChangeOrigin::User)?;
         if moved
@@ -1005,16 +910,10 @@ impl Component for VirtualList {
     }
 
     fn reveal(&mut self, cx: &mut EventContext, rect: Rect) -> Result<bool, RuntimeError> {
-        // Compared in local pixels, where the scroll offset is measured.
-        let (Some(size), Some(rect)) = (cx.size(), cx.to_local_rect(rect)) else {
+        let Some((dx, dy)) = scrollbar::reveal_deltas(cx, rect) else {
             return Ok(false);
         };
-        let (start, extent, target, length) = if self.horizontal {
-            (0.0, size.width(), rect.x(), rect.width())
-        } else {
-            (0.0, size.height(), rect.y(), rect.height())
-        };
-        let delta = scrollbar::reveal_delta(start, extent, target, length);
+        let (delta, _) = self.direction.order(dx, dy);
         self.scroll(
             cx,
             self.offset.get() + f64::from(delta),
@@ -1023,24 +922,22 @@ impl Component for VirtualList {
     }
 
     fn hit_test_foreground(&self, point: Point) -> bool {
-        self.overflows() && self.bar().is_ok_and(|bar| bar.track.contains(point))
+        self.bar().is_ok_and(|bar| bar_at(bar, point).is_some())
     }
 
     fn input_reset(&mut self) {
         self.range_drag = None;
-        self.drag = None;
+        self.thumb.reset();
         self.armed = None;
-        self.bar_hover = false;
         self.hovered_point = None;
-        // Hiding ends a drop indication without a `Leave`. A pending
-        // autoscroll tick then finds nothing to do and stops.
+        // Hiding ends a drop indication without a `Leave`.
         self.mark = None;
-        self.autoscroll = 0.0;
+        self.drag_scroll.reset();
     }
 
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         if !hovered {
-            self.set_bar_hover(cx, false);
+            self.thumb.leave(cx);
             self.set_row_hover(cx, None);
         }
     }
@@ -1053,7 +950,7 @@ impl Component for VirtualList {
         let Some(items) = event.payload().downcast_ref::<ListDragItems>() else {
             return Ok(DropResponse::Rejected);
         };
-        if !self.reorder_allowed || self.reorder.is_none() || event.phase() == DragPhase::Leave {
+        if !self.is_reorderable() || event.phase() == DragPhase::Leave {
             self.end_drop_indication(cx);
             return Ok(DropResponse::Rejected);
         }
@@ -1070,21 +967,13 @@ impl Component for VirtualList {
             let Some(placement) = placement else {
                 return Ok(DropResponse::Forbidden);
             };
-            let position = placement.position;
-            let internal = *event.source() == cx.id();
-            let Some(reorder) = &mut self.reorder else {
-                return Ok(DropResponse::Rejected);
+            let drop = ListDrop {
+                items: items.keys(),
+                position: placement.position,
+                operation: event.preferred(),
+                internal: *event.source() == cx.id(),
             };
-            let performed = reorder(
-                cx,
-                &ListDrop {
-                    items: items.keys(),
-                    position,
-                    operation: event.preferred(),
-                    internal,
-                },
-            )?;
-            return Ok(if performed {
+            return Ok(if self.drop_items(cx, &drop)? {
                 DropResponse::Accepted(event.preferred())
             } else {
                 DropResponse::Rejected
@@ -1095,13 +984,7 @@ impl Component for VirtualList {
             self.mark = mark;
             cx.invalidate(Invalidation::Paint);
         }
-        let speed = self.autoscroll_at(point);
-        if speed != 0.0 && self.autoscroll == 0.0 {
-            cx.set_timer(AUTOSCROLL_INTERVAL)?;
-        } else if speed == 0.0 && self.autoscroll != 0.0 {
-            cx.cancel_timer();
-        }
-        self.autoscroll = speed;
+        self.drag_scroll.aim(cx, (self.autoscroll_at(point), 0.0))?;
         Ok(if candidate && placement.is_none() {
             DropResponse::Forbidden
         } else {
@@ -1117,25 +1000,27 @@ impl Component for VirtualList {
     }
 
     fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if let Some(point) = self.range_drag.as_ref().and_then(|d| d.pointer) {
-            return self.extend_drag(cx, point, true);
-        }
-        if self.autoscroll == 0.0 || !cx.drag_active() {
-            self.autoscroll = 0.0;
+        let range_end = self.range_drag.as_ref().and_then(|drag| drag.pointer);
+        let dragging = range_end.is_some() || cx.drag_active();
+        let Some(step) = self.drag_scroll.due(dragging) else {
             return Ok(());
-        }
+        };
+        let (along, across) = step;
+        let across = match &self.ranges {
+            Some(range) if across != 0.0 => range.scroll_across(across)?,
+            _ => false,
+        };
         // The rows move under a still pointer, so the runtime resolves the drag
         // again after this layout and the insertion line follows.
-        if self.scroll(
-            cx,
-            self.offset.get() + f64::from(self.autoscroll),
-            ChangeOrigin::User,
-        )? {
-            cx.set_timer(AUTOSCROLL_INTERVAL)?;
-        } else {
-            self.autoscroll = 0.0;
+        let offset = self.offset.get() + f64::from(along);
+        let along = self.scroll(cx, offset, ChangeOrigin::User)?;
+        if across || along {
+            self.drag_scroll.repeat(cx, step)?;
         }
-        Ok(())
+        match range_end {
+            Some(point) => self.extend_range(point),
+            None => Ok(()),
+        }
     }
 
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
@@ -1175,13 +1060,12 @@ impl Component for VirtualList {
             // Paint below children so an editor or a table cell always has
             // its whole focus outline, even at the edge of the viewport.
             if let Some(role) = marker {
-                let [x, y, w, h] = slot.values();
-                let stripe = if self.horizontal {
-                    Rect::new(x, y, w, thickness.min(h))?
-                } else {
-                    Rect::new(x, y, thickness.min(w), h)?
-                }
-                .intersection(bounds);
+                let (start, extent) = self.direction.span(slot);
+                let (edge, lane) = self.direction.other().span(slot);
+                let stripe = self
+                    .direction
+                    .rect((start, edge), (extent, thickness.min(lane)))?
+                    .intersection(bounds);
                 if !stripe.is_empty() {
                     painter.fill_rect(stripe, painter.color(*role));
                 }
@@ -1192,41 +1076,20 @@ impl Component for VirtualList {
 
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
+        let visible = |index: usize| -> Result<Rect, DrawError> {
+            Ok(self.slot(index)?.intersection(Rect::from_size(size)))
+        };
         // While a drop is indicated, it takes precedence over focus.
         if self.focused
             && self.outline
             && self.mark.is_none()
             && let Some(index) = self.active_index
-            && let Some((_, key)) = self.mounted.iter().find(|(mounted, _)| *mounted == index)
+            && let Some(key) = self.mounted_key(index)
         {
-            let slot = self.slot(index)?.intersection(Rect::from_size(size));
-            if slot.is_empty() {
-            } else if !self.selected.contains(key) {
-                painter.focus_ring(slot, Shape::RECTANGLE)?;
-            } else {
-                // The focused fill differs from the resting one mostly in hue
-                // and cannot tell which of several selected rows the keyboard
-                // acts on; one band in the row's text color shows both.
-                let width = Length::new(painter.metric(MetricRole::FocusWidth))?;
-                painter.stroke_shape(
-                    slot,
-                    Shape::RECTANGLE,
-                    width,
-                    painter.color(ColorRole::OnSelection),
-                )?;
-            }
+            active_outline(painter, visible(index)?, self.selected.contains(key))?;
         }
         if let Some(ListDropMark::Into(index)) = self.mark {
-            let slot = self.slot(index)?.intersection(Rect::from_size(size));
-            if !slot.is_empty() {
-                let width = Length::new(painter.metric(MetricRole::FocusWidth))?;
-                painter.stroke_shape(
-                    slot,
-                    Shape::RECTANGLE,
-                    width,
-                    painter.color(ColorRole::Primary),
-                )?;
-            }
+            outline(painter, visible(index)?, ColorRole::Primary)?;
         }
         if let Some(ListDropMark::Line { boundary, indent }) = self.mark
             && let Some(line) =
@@ -1234,13 +1097,14 @@ impl Component for VirtualList {
         {
             // An indent moves the start of a line across a single vertical
             // lane, which is where an owner such as a tree nests its items.
-            let line = if indent > 0.0 && !self.horizontal && self.axis().lanes() == 1 {
-                let [x, y, w, h] = line.values();
-                let indent = indent.min(w);
-                Rect::new(x + indent, y, w - indent, h)?
-            } else {
-                line
-            };
+            let line =
+                if indent > 0.0 && self.direction == Axis::Vertical && self.axis().lanes() == 1 {
+                    let [x, y, w, h] = line.values();
+                    let indent = indent.min(w);
+                    Rect::new(x + indent, y, w - indent, h)?
+                } else {
+                    line
+                };
             // Kept inside the list so the first and last boundaries stay visible.
             let [x, y, w, h] = line.values();
             let line = Rect::new(
@@ -1251,11 +1115,7 @@ impl Component for VirtualList {
             )?;
             painter.fill_rect(line, painter.color(ColorRole::Primary));
         }
-        if self.overflows() {
-            let bar = self.bar()?;
-            let active = self.bar_hover || self.drag.is_some();
-            bar.paint(painter, active);
-        }
+        self.thumb.paint(painter, self.bar()?);
         Ok(())
     }
 
@@ -1278,12 +1138,7 @@ impl Component for VirtualList {
             InspectValue::Number(self.range.1 as f64),
         );
         details.properties.insert(
-            if self.horizontal {
-                "scroll_x"
-            } else {
-                "scroll_y"
-            }
-            .into(),
+            self.direction.order("scroll_x", "scroll_y").0.into(),
             InspectValue::Number(self.offset.get()),
         );
         details.properties.insert(
@@ -1292,7 +1147,7 @@ impl Component for VirtualList {
         );
         details.properties.insert(
             "reorderable".into(),
-            InspectValue::Bool(self.reorder.is_some() && self.reorder_allowed),
+            InspectValue::Bool(self.is_reorderable()),
         );
         match self.mark {
             Some(ListDropMark::Line { boundary, .. }) => {
@@ -1316,10 +1171,7 @@ impl Component for VirtualList {
         // A reorderable list names the action, not the gesture: its items move
         // by drag and, with a selection, by Alt with an arrow.
         let mut semantics = Semantics::new(self.report.unwrap_or(SemanticRole::List))
-            .enabled_actions(
-                (self.reorder.is_some() && self.reorder_allowed && count > 0)
-                    .then_some(SemanticAction::Move),
-            );
+            .enabled_actions((self.is_reorderable() && count > 0).then_some(SemanticAction::Move));
         if self.report.is_some() {
             semantics = semantics.items(self.reported_items());
         }

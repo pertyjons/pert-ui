@@ -56,7 +56,25 @@ pub(crate) struct Shared {
     /// The open cell edit and what the table needs to run it.
     pub(crate) editing: Editing,
 }
+/// Where a column's cell is drawn in a header or row.
+pub(crate) struct CellArea {
+    pub(crate) cell: Rect,
+    /// The part of the header or row the column shows in: the frozen columns
+    /// or the scrolling ones.
+    pub(crate) pane: Rect,
+}
+impl CellArea {
+    pub(crate) fn visible(&self) -> Rect {
+        self.cell.intersection(self.pane)
+    }
+}
 impl Shared {
+    /// Has the rows arrange their cells again after a change of the columns'
+    /// geometry.
+    pub(crate) fn columns_changed(&self) -> Result<(), RuntimeError> {
+        let revision = self.revision.get()?;
+        self.revision.set(revision.wrapping_add(1))
+    }
     // Fixed columns take their width, the rest share what is left by weight, and
     // nothing goes below its minimum; an overfull table overflows to the right.
     // Starts and the total add up in f64 and saturate at the largest finite
@@ -120,13 +138,25 @@ impl Shared {
             start - self.offset.get()
         }
     }
-    pub(crate) fn pane(&self, index: usize, height: f32) -> Result<Rect, crate::GeometryError> {
+    /// The cell of the column at `index` in a header or row that starts at `y`
+    /// and is `height` tall; `None` for a column not laid out yet.
+    pub(crate) fn cell(
+        &self,
+        index: usize,
+        y: f32,
+        height: f32,
+    ) -> Result<Option<CellArea>, crate::GeometryError> {
+        let Some((start, width)) = self.resolved.borrow().get(index).copied() else {
+            return Ok(None);
+        };
         let split = self.split.get();
-        if index < self.frozen.get() {
-            Rect::new(0., 0., split, height)
+        let pane = if index < self.frozen.get() {
+            Rect::new(0., y, split, height)
         } else {
-            Rect::new(split, 0., self.width.get() - split, height)
-        }
+            Rect::new(split, y, self.width.get() - split, height)
+        }?;
+        let cell = Rect::new(self.screen_x(index, start), y, width, height)?;
+        Ok(Some(CellArea { cell, pane }))
     }
     pub(crate) fn content_x(&self, x: f32) -> f32 {
         if x < self.split.get() {
@@ -158,8 +188,7 @@ impl Shared {
         if self.offset.replace(next) == next {
             return Ok(false);
         }
-        let revision = self.revision.get()?;
-        self.revision.set(revision.wrapping_add(1))?;
+        self.columns_changed()?;
         Ok(true)
     }
     // The least scroll that brings a column fully into view.
@@ -181,6 +210,11 @@ impl Shared {
             offset
         };
         self.scroll_to(next)
+    }
+    /// The position of the active column among the current ones.
+    pub(crate) fn active_index(&self) -> Result<Option<usize>, RuntimeError> {
+        let active = self.active_column.get()?;
+        Ok(active.and_then(|key| self.column_index(&key)))
     }
     pub(crate) fn column_index(&self, key: &str) -> Option<usize> {
         self.columns
@@ -235,8 +269,7 @@ impl Shared {
             columns.insert(boundary - usize::from(column < boundary), moved);
         }
         self.resolve(self.width.get());
-        let revision = self.revision.get()?;
-        self.revision.set(revision.wrapping_add(1))?;
+        self.columns_changed()?;
         Ok(true)
     }
 }

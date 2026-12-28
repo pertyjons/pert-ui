@@ -1586,7 +1586,7 @@ impl<T: Number> NumberEditor<T> {
             if arrow
                 && event.transition != KeyTransition::Released
                 && self.held_key.is_none()
-                && !crate::shared::keys::steps_with(chord)
+                && !crate::shared::keys::plain_or_shift(chord)
             {
                 return Ok(InputOutcome::Ignored);
             }
@@ -1661,7 +1661,7 @@ impl<T: Number> NumberEditor<T> {
                 self.report.clear(cx)?;
                 Ok(InputOutcome::Handled)
             }
-            KeyCode::ArrowUp | KeyCode::ArrowDown if crate::shared::keys::steps_with(chord) => {
+            KeyCode::ArrowUp | KeyCode::ArrowDown if crate::shared::keys::plain_or_shift(chord) => {
                 self.increment(cx, control == KeyCode::ArrowUp, false)?;
                 Ok(InputOutcome::Handled)
             }
@@ -1704,7 +1704,7 @@ impl<T: Number> NumberEditor<T> {
                 self.report.clear(cx)?;
                 Ok(InputOutcome::Handled)
             }
-            KeyCode::ArrowUp | KeyCode::ArrowDown if crate::shared::keys::steps_with(chord) => {
+            KeyCode::ArrowUp | KeyCode::ArrowDown if crate::shared::keys::plain_or_shift(chord) => {
                 if self.writable() {
                     self.increment(cx, event.code == KeyCode::ArrowUp, false)?;
                 }

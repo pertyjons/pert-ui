@@ -35,12 +35,15 @@ Look there before writing a condition another control already has:
   press.
 - `press`: a pointer or key press, how it ends and how its events are answered.
   `ended`: a gesture that ends where its pointer cannot be released.
+  `thumb_drag`: the scroll bars' thumbs. `drag_scroll`: scrolling while a drag
+  rests near an edge.
 - `adopt`: taking over the fields and sources of a new description.
   `support::invalidation` turns what changed into the invalidation to return.
 - `caption`, `name`, `value_source`: text, names and values that are fixed or
   bound.
 - `axis`, `shares`, `divider`: layout along one direction, space distributed by
   weight, and the lines that resize it.
+- `hover`: where the pointer rests, and repainting when that changes.
 - `keys`: what a key means to a value, a list, a host's edit.
 - `labeled`: children presented by their labels. `change_queue`,
   `geometry_report`: changes reported once layout has settled.

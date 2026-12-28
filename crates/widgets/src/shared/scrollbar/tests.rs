@@ -12,7 +12,11 @@ fn bar(vertical: bool) -> ScrollbarGeometry {
     geometry(
         ScrollbarMetrics::STANDARD,
         area,
-        vertical,
+        if vertical {
+            Axis::Vertical
+        } else {
+            Axis::Horizontal
+        },
         400.0,
         150.0,
         0.0,
@@ -75,7 +79,15 @@ fn dragging_keeps_the_grabbed_point_under_the_pointer_and_clamps() {
 #[test]
 fn a_thumb_that_fills_its_track_does_not_travel() {
     let area = Rect::new(0.0, 0.0, 50.0, 100.0).unwrap();
-    let bar = geometry(ScrollbarMetrics::STANDARD, area, true, 100.0, 0.0, 0.0).unwrap();
+    let bar = geometry(
+        ScrollbarMetrics::STANDARD,
+        area,
+        Axis::Vertical,
+        100.0,
+        0.0,
+        0.0,
+    )
+    .unwrap();
     assert_eq!(
         bar.offset_for_pointer(Point::new(0.0, 50.0).unwrap(), bar.grab(Point::default())),
         None

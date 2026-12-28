@@ -2,13 +2,12 @@
 //! the edited cell and the rules that begin, end and move an edit.
 use super::{columns::EnterAdvance, columns_state::Shared, controller::TableController};
 use crate::{
-    ArrangeContext, Component, Constraints, EditorCompletion, EditorOutcome, EditorSession,
-    EditorStart, EditorTrigger, Element, EventContext, ListItems, MeasureContext, Notifier, Rect,
-    RuntimeError, Signal, Size, UpdateContext, WidgetId,
+    ArrangeContext, Component, EditorCompletion, EditorOutcome, EditorSession, EditorStart,
+    EditorTrigger, Element, EventContext, ListItems, Notifier, RuntimeError, Signal, Size,
+    UpdateContext, WidgetId, shared::change_queue::ChangeQueue,
 };
 use std::{
-    cell::{Cell, RefCell},
-    collections::VecDeque,
+    cell::{Cell, RefCell, RefMut},
     rc::Rc,
 };
 
@@ -74,92 +73,54 @@ pub enum CellEditEndReason {
 }
 
 /// The ends the table records for [`Table::on_edit_end`](super::Table::on_edit_end):
-/// one payload per notification request of the reporter child, delivered in
-/// order, one per delivery.
+/// one per notification request of the reporter child.
+#[derive(Default)]
 pub(super) struct EditEnds {
     /// The application's callback, taken out while it runs.
     callback: RefCell<Option<EditEndFn>>,
-    /// Whether a callback is installed; ends recorded without one get no
-    /// payload.
+    /// Whether a callback is installed; ends recorded without one are dropped.
     installed: Cell<bool>,
-    /// Advanced when the callback is removed, so payloads recorded for the
-    /// removed callback deliver nothing.
-    generation: Cell<u64>,
-    /// Recorded ends not yet delivered, each tagged with its generation.
-    queue: RefCell<VecDeque<(u64, CellEditEnd)>>,
-    /// The reporter child's notifier, registered by its update.
-    notifier: RefCell<Option<Notifier>>,
+    /// Connected by the reporter child's update.
+    queue: RefCell<ChangeQueue<CellEditEnd>>,
 }
 impl EditEnds {
-    fn new() -> Self {
-        Self {
-            callback: RefCell::new(None),
-            installed: Cell::new(false),
-            generation: Cell::new(0),
-            queue: RefCell::new(VecDeque::new()),
-            notifier: RefCell::new(None),
-        }
-    }
     /// Installs a description's callback: a new one replaces the current
     /// one, which keeps the payloads not yet delivered; none removes it and
     /// discards them.
     pub(super) fn describe(&self, callback: Option<EditEndFn>) {
-        match callback {
-            Some(callback) => {
-                *self.callback.borrow_mut() = Some(callback);
-                self.installed.set(true);
-            }
-            None if self.installed.get() => {
-                self.callback.borrow_mut().take();
-                self.installed.set(false);
-                self.generation.set(self.generation.get().wrapping_add(1));
-            }
-            None => {}
+        self.installed.set(callback.is_some());
+        if callback.is_none() {
+            self.queue.borrow_mut().forget();
         }
+        self.callback.replace(callback);
     }
-    /// Forgets everything on unmount: the callback, payloads not yet
-    /// delivered and the notifier.
+    /// Forgets everything on unmount.
     pub(super) fn clear(&self) {
-        self.callback.borrow_mut().take();
-        self.installed.set(false);
-        self.generation.set(self.generation.get().wrapping_add(1));
-        self.queue.borrow_mut().clear();
-        self.notifier.borrow_mut().take();
+        self.describe(None);
+        self.queue.take();
     }
-    /// Records an ended edit: one payload and one delivery request, from any
-    /// phase, when a callback is installed and the reporter is mounted.
+    /// Records an ended edit, from any phase.
     fn record(&self, row: &str, column: &str, reason: CellEditEndReason) {
-        if !self.installed.get() {
-            return;
-        }
-        let Some(notifier) = self.notifier.borrow().clone() else {
-            return;
-        };
-        self.queue.borrow_mut().push_back((
-            self.generation.get(),
-            CellEditEnd {
+        if self.installed.get() {
+            self.queue.borrow_mut().record(CellEditEnd {
                 row: row.to_owned(),
                 column: column.to_owned(),
                 reason,
-            },
-        ));
-        notifier.request();
+            });
+        }
     }
-    /// Delivers the payload the oldest request was made for, if its callback
-    /// is still the installed one.
+    /// Delivers the end the oldest request was made for.
     fn deliver(&self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        let Some((generation, end)) = self.queue.borrow_mut().pop_front() else {
+        let Some(end) = self.queue.borrow_mut().take() else {
             return Ok(());
         };
-        if generation != self.generation.get() {
-            return Ok(());
-        }
-        let Some(mut callback) = self.callback.borrow_mut().take() else {
+        let Some(mut callback) = self.callback.take() else {
             return Ok(());
         };
         let result = callback(cx, &end);
+        // The callback may have removed or replaced itself.
         let mut slot = self.callback.borrow_mut();
-        if slot.is_none() && self.installed.get() && generation == self.generation.get() {
+        if slot.is_none() && self.installed.get() {
             *slot = Some(callback);
         }
         result
@@ -279,7 +240,7 @@ impl Editing {
             cell_stops: Cell::new(true),
             active_cells: RefCell::new(Vec::new()),
             stale: Cell::new(false),
-            ends: EditEnds::new(),
+            ends: EditEnds::default(),
         }
     }
     /// The host for the cell of `row` and `column` while it is edited.
@@ -306,6 +267,10 @@ impl Editing {
     /// Asks the table to begin an edit at its next delivery.
     pub(super) fn request(&self, row: String, column: String, start: EditorStart) {
         *self.pending.borrow_mut() = Some((row, column, start));
+        self.request_delivery();
+    }
+    /// Asks the table for the event phase in which edits begin and end.
+    pub(super) fn request_delivery(&self) {
         if let Some(notifier) = &*self.notifier.borrow() {
             notifier.request();
         }
@@ -323,9 +288,7 @@ impl Editing {
             }
             self.row.publish_lifecycle(None);
             self.stale.set(true);
-            if let Some(notifier) = &*self.notifier.borrow() {
-                notifier.request();
-            }
+            self.request_delivery();
         }
     }
     /// Whether an edit is open whose editor does not hold focus.
@@ -383,10 +346,7 @@ impl TableController {
             .as_ref()
             .filter(|open| open.row == row && open.column == column && !open.failed)
         {
-            let _ = self.0.reveal.reveal(row.to_owned())?;
-            if let Some(index) = self.0.shared.column_index(column) {
-                let _ = self.0.shared.reveal_column(index)?;
-            }
+            self.show_cell(row, column)?;
             if let Some(host) = &open.host {
                 cx.request_focus_within(host)?;
             }
@@ -448,6 +408,9 @@ impl TableController {
         if self.0.shared.active_column.get()?.as_deref() != Some(column) {
             self.0.shared.active_column.set(Some(column.to_owned()))?;
         }
+        self.show_cell(row, column)
+    }
+    fn show_cell(&self, row: &str, column: &str) -> Result<(), RuntimeError> {
         let _ = self.0.reveal.reveal(row.to_owned())?;
         if let Some(index) = self.0.shared.column_index(column) {
             let _ = self.0.shared.reveal_column(index)?;
@@ -550,7 +513,7 @@ impl TableController {
         }
         Ok(())
     }
-    fn focus_body(&self, cx: &EventContext) -> Result<(), RuntimeError> {
+    pub(super) fn focus_body(&self, cx: &EventContext) -> Result<(), RuntimeError> {
         match &*self.0.shared.editing.body.borrow() {
             Some(body) => cx.request_focus_for(body),
             None => Ok(()),
@@ -652,42 +615,32 @@ struct EditHost {
     notifier: Option<Notifier>,
 }
 impl EditHost {
-    fn current(&self) -> bool {
-        self.shared
-            .editing
-            .open
-            .borrow()
-            .as_ref()
-            .is_some_and(|open| open.serial == self.serial)
+    /// The edit this hosts, unless it has ended.
+    fn open(&self) -> Option<RefMut<'_, OpenEdit>> {
+        RefMut::filter_map(self.shared.editing.open.borrow_mut(), |open| {
+            open.as_mut().filter(|open| open.serial == self.serial)
+        })
+        .ok()
     }
 }
 impl Component for EditHost {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let editing = &self.shared.editing;
-        if !self.current() {
+        let Some(mut open) = self.open() else {
             // The edit closed where the rows were not published again.
             if !cx.children().is_empty() {
                 cx.request_children(Vec::new());
             }
             self.child = None;
             return Ok(());
-        }
+        };
+        open.host = Some(cx.id());
         if !self.built {
+            let (row, column) = (open.row.clone(), open.column.clone());
+            let (start, session) = (open.start.clone(), open.session.clone());
+            drop(open);
             // One attempt per edit: a failure is not retried.
             self.built = true;
-            let (row, column, start, session) = {
-                let mut open = editing.open.borrow_mut();
-                let Some(open) = open.as_mut() else {
-                    return Ok(());
-                };
-                open.host = Some(cx.id());
-                (
-                    open.row.clone(),
-                    open.column.clone(),
-                    open.start.clone(),
-                    open.session.clone(),
-                )
-            };
             // Taken out while application code runs, so it cannot reenter.
             let editor = editing.editor.borrow_mut().take();
             let Some(mut editor) = editor else {
@@ -704,16 +657,17 @@ impl Component for EditHost {
             match built {
                 Ok(element) => cx.request_children(vec![element]),
                 Err(error) => {
-                    if let Some(open) = editing.open.borrow_mut().as_mut() {
+                    if let Some(mut open) = self.open() {
                         open.failed = true;
                     }
-                    if let Some(notifier) = &*editing.notifier.borrow() {
-                        notifier.request();
-                    }
+                    editing.request_delivery();
                     return Err(error);
                 }
             }
-        } else if !self.focus_requested
+            return Ok(());
+        }
+        drop(open);
+        if !self.focus_requested
             && let Some(child) = cx.children().first()
         {
             self.focus_requested = true;
@@ -724,7 +678,7 @@ impl Component for EditHost {
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         match &self.child {
-            Some(child) if self.current() => cx.request_focus_within(child),
+            Some(child) if self.open().is_some() => cx.request_focus_within(child),
             _ => Ok(()),
         }
     }
@@ -733,30 +687,13 @@ impl Component for EditHost {
         _: &mut EventContext,
         within: bool,
     ) -> Result<(), RuntimeError> {
-        if let Some(open) = self
-            .shared
-            .editing
-            .open
-            .borrow_mut()
-            .as_mut()
-            .filter(|open| open.serial == self.serial)
-        {
+        if let Some(mut open) = self.open() {
             open.focused = within;
         }
         Ok(())
     }
-    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        if cx.is_empty() {
-            return Ok(Size::new(0.0, 0.0)?);
-        }
-        cx.measure(0, space)
-    }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if !cx.is_empty() {
-            cx.refresh_forwarded(0)?;
-            cx.place(0, Rect::from_size(size))?;
-        }
-        Ok(())
+        super::cells::place_content(cx, size)
     }
     fn inspect(&self) -> crate::ComponentDetails {
         // The host gives the editor the row's fixed height in the cell's
@@ -774,17 +711,12 @@ pub(super) struct EditEndReporter {
 }
 impl Component for EditEndReporter {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let mut notifier = self.shared.editing.ends.notifier.borrow_mut();
-        if notifier.is_none() {
-            *notifier = Some(cx.notifier());
-        }
+        let ends = &self.shared.editing.ends;
+        ends.queue.borrow_mut().connect(|| cx.notifier());
         Ok(())
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         self.shared.editing.ends.deliver(cx)
-    }
-    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::ZERO)
     }
     fn hit_test(&self, _: crate::Point) -> bool {
         false

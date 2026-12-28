@@ -81,8 +81,8 @@ pub(crate) fn layout_event(keys: &KeyboardState, event: KeyEvent) -> KeyEvent {
 pub(crate) fn completes(code: KeyCode, modifiers: Modifiers) -> Option<EditorTrigger> {
     match code {
         KeyCode::Escape => Some(EditorTrigger::Escape),
-        KeyCode::Enter if steps_with(modifiers) => Some(EditorTrigger::Enter),
-        KeyCode::Tab if steps_with(modifiers) => Some(EditorTrigger::Tab {
+        KeyCode::Enter if plain_or_shift(modifiers) => Some(EditorTrigger::Enter),
+        KeyCode::Tab if plain_or_shift(modifiers) => Some(EditorTrigger::Tab {
             direction: if modifiers.shift {
                 FocusDirection::Backward
             } else {
@@ -93,10 +93,10 @@ pub(crate) fn completes(code: KeyCode, modifiers: Modifiers) -> Option<EditorTri
     }
 }
 
-/// Whether a navigation key with `modifiers` steps a value control: plain or
-/// with Shift, the fine step. Control, Alt and Super chords belong to command
-/// bindings.
-pub(crate) fn steps_with(modifiers: Modifiers) -> bool {
+/// Whether an input is plain or has Shift alone, which refines it: a finer
+/// step, a longer selection, the other direction. Control, Alt and Super
+/// chords have meanings of their own.
+pub(crate) fn plain_or_shift(modifiers: Modifiers) -> bool {
     !modifiers.control && !modifiers.alt && !modifiers.super_key
 }
 

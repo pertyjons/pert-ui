@@ -1,6 +1,6 @@
 //! Geometry along and across one direction, written once for both.
 
-use crate::{Constraints, CursorIcon, GeometryError, Orientation, Point, Rect, Size};
+use crate::{Constraints, CursorIcon, GeometryError, KeyCode, Orientation, Point, Rect, Size};
 
 /// The direction a control or container works along: a row's width, a
 /// column's height.
@@ -16,6 +16,12 @@ impl From<Orientation> for Axis {
             Orientation::Horizontal => Self::Horizontal,
             Orientation::Vertical => Self::Vertical,
         }
+    }
+}
+
+impl From<Axis> for Orientation {
+    fn from(axis: Axis) -> Self {
+        axis.order(Self::Horizontal, Self::Vertical).0
     }
 }
 
@@ -73,6 +79,14 @@ impl Axis {
     pub(crate) fn span(self, area: Rect) -> (f32, f32) {
         self.order((area.x(), area.width()), (area.y(), area.height()))
             .0
+    }
+    /// Whether an arrow key along the axis points forward, right or down;
+    /// `None` for any other key.
+    pub(crate) fn arrow(self, code: KeyCode) -> Option<bool> {
+        let horizontal = (KeyCode::ArrowLeft, KeyCode::ArrowRight);
+        let vertical = (KeyCode::ArrowUp, KeyCode::ArrowDown);
+        let (backward, forward) = self.order(horizontal, vertical).0;
+        (code == forward || code == backward).then_some(code == forward)
     }
     /// The cursor over something that is resized along the axis.
     pub(crate) fn resize_cursor(self) -> CursorIcon {

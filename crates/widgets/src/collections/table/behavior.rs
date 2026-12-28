@@ -1,7 +1,7 @@
 //! The mounted table: updates, layout, input and painting.
 
 use super::{
-    DraggedColumn, HeaderGesture, Table,
+    ColumnResize, DraggedColumn, HeaderGesture, Table,
     columns::ColumnWidth,
     editing::{self, EditEndReporter},
     ranges,
@@ -14,10 +14,68 @@ use crate::{
     Label, LayoutError, MeasureContext, MetricRole, MetricSource, Painter, Point, PointerButton,
     PointerEvent, PointerKind, Rect, RuntimeError, SemanticAction, SemanticItem, SemanticRole,
     SemanticValue, Semantics, Size, SortDirection, TextSource, TextStyle, UpdateContext,
-    shared::{manipulation::AUTOSCROLL_INTERVAL, scrollbar},
+    shared::{
+        axis::Axis,
+        hover::rested,
+        keys::{alt_only, plain_or_shift},
+        scrollbar,
+        support::centered,
+        thumb_drag::{ThumbInput, bar_at},
+    },
 };
 
 impl Table {
+    /// Ends what the permissions, as last read, no longer allow.
+    fn revoke_gestures(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let revoked = match &self.gesture {
+            Some(HeaderGesture::Resize(resize)) if !self.resize_access.mode().is_available() => {
+                self.undo_resize(cx, resize)?;
+                true
+            }
+            // A sortable title may still sort after movement is denied.
+            Some(HeaderGesture::Title(key, _)) if !self.reorder_access.mode().is_available() => {
+                let columns = self.shared().columns.borrow();
+                let column = columns.iter().find(|column| column.key == *key);
+                column.is_none_or(|column| !column.sortable)
+            }
+            _ => self.dragging.is_some() && !self.reorder_access.mode().is_available(),
+        };
+        if revoked {
+            self.end_gesture();
+            self.dragging = None;
+            self.drop_x = None;
+            self.drag_scroll.reset();
+            cx.cancel_input();
+        }
+        Ok(())
+    }
+    fn undo_resize(
+        &self,
+        cx: &mut UpdateContext,
+        resize: &ColumnResize,
+    ) -> Result<(), RuntimeError> {
+        let shared = self.shared();
+        let revision = shared.revision.get()?;
+        let (width, user_sized) = resize.original;
+        let mut changed = false;
+        if let Some(index) = shared.column_index(&resize.key) {
+            let column = &mut shared.columns.borrow_mut()[index];
+            changed = std::mem::replace(&mut column.width, width) != width;
+        }
+        let mut preferences = shared.user_sized.borrow_mut();
+        changed |= if user_sized {
+            preferences.insert(resize.key.clone())
+        } else {
+            preferences.remove(&resize.key)
+        };
+        if changed {
+            // The revision is library-owned; notify dependent cells without
+            // invoking application code during update.
+            shared.revision.publish_lifecycle(revision.wrapping_add(1));
+            cx.request_layout();
+        }
+        Ok(())
+    }
     /// Where the title of column `key` starts and ends inside its header,
     /// `width` wide: after the padding, and before the sort mark if it has one.
     fn title_span(&self, key: &str, width: f32, metrics: &impl MetricSource) -> (f32, f32) {
@@ -34,8 +92,8 @@ impl Table {
 }
 impl Component for Table {
     fn workspace_state(&self) -> Result<Option<crate::ViewState>, crate::WorkspaceError> {
-        let columns = self.state.0.shared.columns.borrow();
-        let user_sized = self.state.0.shared.user_sized.borrow();
+        let columns = self.shared().columns.borrow();
+        let user_sized = self.shared().user_sized.borrow();
         // Only a column the user sized, by dragging or through a restored
         // entry, carries a width. A flexible column is a share of whatever
         // width the table has, so persisting its measured extent would freeze
@@ -57,7 +115,7 @@ impl Component for Table {
         // The order is recorded only once the user moved a column, so a table
         // as the application described it captures as it always did.
         let order: Vec<_> = columns.iter().map(|column| column.key.clone()).collect();
-        if order == self.state.0.shared.described {
+        if order == self.shared().described {
             return Ok(Some(state));
         }
         let positions = order
@@ -74,11 +132,11 @@ impl Component for Table {
     ) -> Result<Invalidation, crate::RestoreRejection> {
         use crate::RestoreRejection;
         state.expect_only(&["widths", "order"])?;
-        if self.gesture.is_some() || self.dragging.is_some() {
+        if self.gesturing() || self.dragging.is_some() {
             return Err(RestoreRejection::Busy);
         }
         let widths = state.map("widths")?;
-        let shared = &self.state.0.shared;
+        let shared = self.shared();
         let order = self.restored_order(state)?;
         // Resolve everything before writing anything: a rejected entry must
         // leave the table exactly as it was, not half resized.
@@ -196,7 +254,7 @@ impl Component for Table {
             Element::new(
                 editing::REPORTER_KEY,
                 EditEndReporter {
-                    shared: self.state.0.shared.clone(),
+                    shared: self.shared().clone(),
                 },
             )
             .structural(),
@@ -217,31 +275,25 @@ impl Component for Table {
         // callback; an open edit keeps the editor it built. A first
         // description's callback not yet installed is replaced too.
         self.cell_editor = None;
-        *self.state.0.shared.editing.editor.borrow_mut() = next.cell_editor;
+        *self.shared().editing.editor.borrow_mut() = next.cell_editor;
         // A new edit-end callback receives the ends not yet delivered; none
         // removes the callback and discards them.
         self.on_edit_end = None;
-        self.state.0.shared.editing.ends.describe(next.on_edit_end);
+        self.shared().editing.ends.describe(next.on_edit_end);
         // The update this schedules reads the new restrictions and cancels a
         // gesture they deny.
-        let mut update = false;
-        if !self.resize_permission.same_as(&next.resize_permission) {
-            self.resize_permission = next.resize_permission;
-            update = true;
-        }
-        if !self.reorder_permission.same_as(&next.reorder_permission) {
-            self.reorder_permission = next.reorder_permission;
-            update = true;
-        }
+        let update = self.resize_access.reconcile(next.resize_access)
+            | self.reorder_access.reconcile(next.reorder_access);
         update.then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.state.0.shared.range_enabled.set(self.cell_ranges);
+        self.shared().range_enabled.set(self.cell_ranges);
         if self.frozen_columns > 0 || self.cell_ranges {
             // A descendant reveal can scroll from the row itself.
-            cx.read_paint(&self.state.0.shared.revision)?;
+            cx.read_paint(&self.shared().revision)?;
         }
-        let editing = &self.state.0.shared.editing;
+        let shared = self.state.0.shared.clone();
+        let editing = &shared.editing;
         // The mounted description's editing options; a redescription
         // installs its editor callback itself.
         if let Some(editor) = self.cell_editor.take() {
@@ -257,16 +309,12 @@ impl Component for Table {
         *editing.body.borrow_mut() = cx.children().first().map(|child| child.id().clone());
         // An edit whose row left the rows, or whose editor failed, closes at
         // the next delivery, where the rows can be published again.
-        if editing.row_gone(&*cx.read_paint(&self.state.0.items)?)
-            && let Some(notifier) = &*editing.notifier.borrow()
-        {
-            notifier.request();
+        if editing.row_gone(&*cx.read_paint(&self.state.0.items)?) {
+            editing.request_delivery();
         }
         // Bound titles are read here, which subscribes the table to them.
         let bound: Vec<(String, TextSource)> = self
-            .state
-            .0
-            .shared
+            .shared()
             .columns
             .borrow()
             .iter()
@@ -277,9 +325,7 @@ impl Component for Table {
         for (key, source) in bound {
             let content = source.read(cx)?;
             if let Some(column) = self
-                .state
-                .0
-                .shared
+                .shared()
                 .columns
                 .borrow_mut()
                 .iter_mut()
@@ -291,80 +337,16 @@ impl Component for Table {
         if retitled {
             cx.request_layout();
         }
-        let resize_allowed = self.resize_permission.read_paint(cx)?;
-        let reorder_allowed = self.reorder_permission.read_paint(cx)?;
-        if self.resize_allowed
-            && !resize_allowed
-            && matches!(self.gesture, Some(HeaderGesture::Resize(..)))
-        {
-            let revision = self.state.0.shared.revision.get()?;
-            if let Some((key, width, user_sized)) = self.resize_original.take() {
-                let shared = &self.state.0.shared;
-                let mut changed = false;
-                if let Some(column) = shared
-                    .columns
-                    .borrow_mut()
-                    .iter_mut()
-                    .find(|c| c.key == key)
-                {
-                    changed = column.width != width;
-                    column.width = width;
-                }
-                let mut preferences = shared.user_sized.borrow_mut();
-                changed |= if user_sized {
-                    preferences.insert(key)
-                } else {
-                    preferences.remove(&key)
-                };
-                drop(preferences);
-                if changed {
-                    // The revision is library-owned; notify dependent cells
-                    // without invoking application code during update.
-                    shared.revision.publish_lifecycle(revision.wrapping_add(1));
-                    cx.request_layout();
-                }
-            }
-            self.gesture = None;
-            self.state.0.shared.resizing.set(false);
-            cx.cancel_input();
-        }
-        // A title press may still sort after movement is denied. Only an
-        // exclusively movable title loses its armed press; a started drag is
-        // always cancelled, including one from a sortable column.
-        let movement_only_press = self.reorder_allowed
-            && !reorder_allowed
-            && match &self.gesture {
-                Some(HeaderGesture::Title(key, _)) => self
-                    .state
-                    .0
-                    .shared
-                    .columns
-                    .borrow()
-                    .iter()
-                    .find(|column| column.key == *key)
-                    .is_none_or(|column| !column.sortable),
-                _ => false,
-            };
-        if self.reorder_allowed
-            && !reorder_allowed
-            && (self.dragging.is_some() || movement_only_press)
-        {
-            self.gesture = None;
-            self.dragging = None;
-            self.drop_x = None;
-            self.autoscroll = 0.0;
-            cx.cancel_input();
-        }
-        self.resize_allowed = resize_allowed;
-        self.reorder_allowed = reorder_allowed;
+        self.resize_access.read(cx)?;
+        self.reorder_access.read(cx)?;
+        self.revoke_gestures(cx)?;
         // A controller width write changes the columns' extents, which only
         // an arrangement applies to the header and the rows.
-        let relayout = cx.read(&self.state.0.shared.relayout)?;
+        let relayout = cx.read(&self.shared().relayout)?;
         if relayout != self.relayout {
             self.relayout = relayout;
             cx.request_layout();
         }
-        self.body_id = cx.children().first().map(|child| child.id().clone());
         let sort = cx.read_paint(&self.state.sort())?;
         let column =
             |sort: &Option<crate::TableSort>| sort.as_ref().map(|sort| sort.column.clone());
@@ -377,36 +359,26 @@ impl Component for Table {
         Ok(())
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
-        (point.y() < self.header.get()).then_some(())?;
-        if self.edge_at(point.x(), self.grip.get()).is_some() {
-            return Some(CursorIcon::ResizeHorizontal);
+        match self.header_target(point)? {
+            (_, true) => Some(CursorIcon::ResizeHorizontal),
+            // Only a title that can be dragged offers to be.
+            (column, false) => self
+                .can_move(&self.shared().columns.borrow()[column])
+                .then_some(CursorIcon::Move),
         }
-        // Only a title that can be dragged offers to be.
-        let column = self.column_at(point.x())?;
-        (self.reorder_allowed && self.state.0.shared.columns.borrow()[column].movable)
-            .then_some(CursorIcon::Move)
     }
     fn can_reveal(&self) -> bool {
-        self.state.0.shared.maximum_offset() > 0.0
+        self.overflows()
     }
     fn reveal(&mut self, cx: &mut EventContext, rect: Rect) -> Result<bool, RuntimeError> {
-        let (Some(size), Some(rect)) = (cx.size(), cx.to_local_rect(rect)) else {
+        let Some((dx, _)) = scrollbar::reveal_deltas(cx, rect) else {
             return Ok(false);
         };
         // With overlapping columns the row resolves the target by column key.
-        if self.state.0.shared.frozen.get() > 0 {
+        if self.shared().frozen.get() > 0 {
             return Ok(false);
         }
-        let dx = scrollbar::reveal_delta(0.0, size.width(), rect.x(), rect.width());
-        if dx == 0.0 {
-            return Ok(false);
-        }
-        let shared = &self.state.0.shared;
-        let moved = shared.scroll_to(shared.offset.get() + dx)?;
-        if moved {
-            cx.invalidate(Invalidation::Paint);
-        }
-        Ok(moved)
+        self.scroll(cx, self.shared().offset.get() + dx)
     }
     fn measure(
         &self,
@@ -439,7 +411,7 @@ impl Component for Table {
         self.size.set(size);
         self.bar_extents
             .set(scrollbar::ScrollbarMetrics::read(cx.measurement()));
-        let shared = &self.state.0.shared;
+        let shared = self.shared();
         shared.requested.set(self.frozen_columns);
         shared.resolve(size.width());
         self.grip
@@ -487,23 +459,21 @@ impl Component for Table {
         let padding = painter.metric(MetricRole::ControlPaddingX);
         let icon = painter.metric(MetricRole::IconSize);
         let border = painter.metric(MetricRole::BorderWidth);
-        let columns = self.state.0.shared.columns.borrow();
-        let resolved = self.state.0.shared.resolved.borrow();
+        let columns = self.shared().columns.borrow();
         let titles = self.titles.borrow();
-        let shared = &self.state.0.shared;
+        let shared = self.shared();
         let header_hover = self
             .header_hover
             .and_then(|point| self.header_target(point));
-        for (index, (start, width)) in resolved.iter().copied().enumerate() {
-            let start = shared.screen_x(index, start);
-            let pane = shared.pane(index, header)?;
-            let Some(column) = Rect::new(start, 0.0, width, header)
-                .ok()
-                .map(|rect| rect.intersection(pane))
-                .filter(|rect| !rect.is_empty())
-            else {
+        for index in 0..columns.len() {
+            let Some(area) = shared.cell(index, 0.0, header)? else {
                 continue;
             };
+            let (start, width) = (area.cell.x(), area.cell.width());
+            let (pane, column) = (area.pane, area.visible());
+            if column.is_empty() {
+                continue;
+            }
             if header_hover == Some((index, false)) {
                 painter.fill_rect(column, painter.color(ColorRole::SurfaceHover));
             }
@@ -525,10 +495,7 @@ impl Component for Table {
                     painter.with_clip(Rect::new(left, 0.0, right - left, header)?, |painter| {
                         title.paint(
                             painter,
-                            crate::Point::new(
-                                left,
-                                ((header - title.size().height()) / 2.0).max(0.0),
-                            )?,
+                            crate::Point::new(left, centered(header, title.size().height()))?,
                             painter.color(ColorRole::OnSurface),
                         )
                     })?;
@@ -541,7 +508,7 @@ impl Component for Table {
                         },
                         Rect::new(
                             start + (width - icon - padding / 2.0).max(0.0),
-                            ((header - icon) / 2.0).max(0.0),
+                            centered(header, icon),
                             icon.min(width),
                             icon.min(header),
                         )?,
@@ -575,65 +542,48 @@ impl Component for Table {
         let Some(point) = cx.to_local(event.position()) else {
             return Ok(InputOutcome::Ignored);
         };
-        // The bar under the pointer shows that it can be dragged. Moving onto a
-        // cell that takes the pointer delivers `Leave` here, which clears it.
-        if !matches!(self.gesture, Some(HeaderGesture::Scroll(_)))
-            && matches!(event.kind(), PointerKind::Move | PointerKind::Leave)
-        {
-            let over = event.kind() == PointerKind::Move
-                && !event.is_outside()
-                && cx.pointer_inside()
-                && self.hit_test_foreground(point);
-            self.set_bar_hover(cx, over);
-            let header_hover = if event.kind() == PointerKind::Move
-                && !event.is_outside()
-                && cx.pointer_inside()
-            {
-                self.header_target(point).map(|_| point)
-            } else {
-                None
-            };
-            self.set_header_hover(cx, header_hover);
+        match self.thumb.pointer(cx, event, self.bar()?)? {
+            ThumbInput::Unused => {}
+            used => {
+                if event.kind() == PointerKind::Press(PointerButton::Primary) {
+                    // Escape then reaches the gesture by bubbling from the
+                    // body, wherever the focus was before.
+                    self.state.focus_body(cx)?;
+                }
+                if let ThumbInput::Scroll((), offset) = used {
+                    self.scroll(cx, offset as f32)?;
+                }
+                return Ok(InputOutcome::Handled);
+            }
+        }
+        if let Some(rested) = rested(cx, event) {
+            let hover = rested.filter(|point| self.header_target(*point).is_some());
+            self.set_header_hover(cx, hover);
         }
         match event.kind() {
             PointerKind::Press(PointerButton::Primary)
                 if !event.is_outside()
-                    && self.overflows()
-                    && self.bar().is_ok_and(|bar| bar.track.contains(point)) =>
+                    && let Some((index, edge)) = self.header_target(point) =>
             {
-                let grab = self.bar()?.grab(point);
                 cx.capture_pointer()?;
-                self.focus_body(cx)?;
-                self.gesture = Some(HeaderGesture::Scroll(grab));
-                self.drag_bar(cx, point, grab)?;
+                self.state.focus_body(cx)?;
+                let shared = self.shared();
+                let column = shared.columns.borrow()[index].clone();
+                let gesture = if edge {
+                    HeaderGesture::Resize(ColumnResize {
+                        width: shared.resolved.borrow()[index].1,
+                        pressed: point.x(),
+                        original: (
+                            column.width,
+                            shared.user_sized.borrow().contains(&column.key),
+                        ),
+                        key: column.key,
+                    })
+                } else {
+                    HeaderGesture::Title(column.key, event.position())
+                };
+                self.start_gesture(gesture);
                 return Ok(InputOutcome::Handled);
-            }
-            PointerKind::Press(PointerButton::Primary)
-                if point.y() >= 0.0 && point.y() < self.header.get() && !event.is_outside() =>
-            {
-                if let Some(column) = self.edge_at(point.x(), self.grip.get()) {
-                    let width = self.state.0.shared.resolved.borrow()[column].1;
-                    let key = self.state.0.shared.columns.borrow()[column].key.clone();
-                    cx.capture_pointer()?;
-                    self.focus_body(cx)?;
-                    let original = self.state.0.shared.columns.borrow()[column].width;
-                    let user_sized = self.state.0.shared.user_sized.borrow().contains(&key);
-                    self.resize_original = Some((key.clone(), original, user_sized));
-                    self.gesture = Some(HeaderGesture::Resize(key, width, point.x()));
-                    self.state.0.shared.resizing.set(true);
-                    return Ok(InputOutcome::Handled);
-                }
-                if let Some(column) = self.column_at(point.x())
-                    && (self.state.0.shared.columns.borrow()[column].sortable
-                        || self.reorder_allowed
-                            && self.state.0.shared.columns.borrow()[column].movable)
-                {
-                    let key = self.state.0.shared.columns.borrow()[column].key.clone();
-                    cx.capture_pointer()?;
-                    self.focus_body(cx)?;
-                    self.gesture = Some(HeaderGesture::Title(key, event.position()));
-                    return Ok(InputOutcome::Handled);
-                }
             }
             // A movable title becomes a drag once the press has moved far
             // enough; the distance is in window pixels, since it describes the
@@ -642,12 +592,10 @@ impl Component for Table {
                 if !cx.drag_active()
                     && let Some(HeaderGesture::Title(key, origin)) = &self.gesture
                     && event.position().distance(*origin) >= DRAG_THRESHOLD
-                    && let Some(column) = self.state.0.shared.column_index(key)
-                    && self.reorder_allowed
-                    && self.state.0.shared.movable_run(column).is_some() =>
+                    && let Some(column) = self.column(key)
+                    && self.can_move(&column) =>
             {
-                let column = self.state.0.shared.columns.borrow()[column].clone();
-                self.gesture = None;
+                self.end_gesture();
                 cx.start_drag(
                     DragPayload::new(DraggedColumn(column.key.clone())),
                     DropOperations::MOVE,
@@ -656,81 +604,52 @@ impl Component for Table {
                 self.dragging = Some(column.key);
                 return Ok(InputOutcome::Handled);
             }
-            PointerKind::Move => match &self.gesture {
-                Some(HeaderGesture::Resize(key, width, pressed)) => {
-                    if let Some(column) = self.state.0.shared.column_index(key) {
-                        self.resize(cx, column, *width + point.x() - *pressed)?;
-                    }
+            PointerKind::Move => {
+                if let Some(HeaderGesture::Resize(resize)) = &self.gesture {
+                    self.resize(cx, resize, point.x())?;
                     return Ok(InputOutcome::Handled);
                 }
-                Some(HeaderGesture::Scroll(grab)) => {
-                    self.drag_bar(cx, point, *grab)?;
-                    return Ok(InputOutcome::Handled);
-                }
-                _ => {}
-            },
+            }
             PointerKind::Scroll(delta)
                 if delta.x() != 0.0
-                    && self.scroll(cx, self.state.0.shared.offset.get() + delta.x())? =>
+                    && self.scroll(cx, self.shared().offset.get() + delta.x())? =>
             {
                 return Ok(InputOutcome::Handled);
             }
             PointerKind::Release(PointerButton::Primary) => {
-                self.resize_original = None;
-                self.state.0.shared.resizing.set(false);
-                match self.gesture.take() {
-                    Some(HeaderGesture::Resize(key, width, pressed)) => {
-                        if let Some(column) = self.state.0.shared.column_index(&key) {
-                            self.resize(cx, column, width + point.x() - pressed)?;
-                        }
-                        cx.release_pointer();
-                        return Ok(InputOutcome::Handled);
-                    }
-                    Some(HeaderGesture::Scroll(grab)) => {
-                        self.drag_bar(cx, point, grab)?;
-                        cx.release_pointer();
-                        let over = !event.is_outside()
-                            && cx.pointer_inside()
-                            && self.hit_test_foreground(point);
-                        self.set_bar_hover(cx, over);
-                        cx.invalidate(Invalidation::Paint);
-                        return Ok(InputOutcome::Handled);
-                    }
-                    Some(HeaderGesture::Title(key, _)) => {
-                        cx.release_pointer();
-                        let Some(column) = self.state.0.shared.column_index(&key) else {
-                            return Ok(InputOutcome::Handled);
-                        };
-                        if self.state.0.shared.columns.borrow()[column].sortable
-                            && point.y() >= 0.0
+                let Some(gesture) = self.end_gesture() else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                cx.release_pointer();
+                match gesture {
+                    HeaderGesture::Resize(resize) => self.resize(cx, &resize, point.x())?,
+                    HeaderGesture::Title(key, _) => {
+                        let shared = self.shared();
+                        if point.y() >= 0.0
                             && point.y() < self.header.get()
-                            && self.column_at(point.x()) == Some(column)
+                            && shared.column_at(point.x()) == shared.column_index(&key)
+                            && self.column(&key).is_some_and(|column| column.sortable)
                         {
-                            let key = self.state.0.shared.columns.borrow()[column].key.clone();
                             let direction = match &self.sort {
                                 Some(sort) if sort.column == key => sort.direction.reversed(),
                                 _ => SortDirection::Ascending,
                             };
                             self.request_sort(cx, key, direction)?;
                         }
-                        return Ok(InputOutcome::Handled);
                     }
-                    None => {}
                 }
+                return Ok(InputOutcome::Handled);
             }
             _ => {}
         }
         Ok(InputOutcome::Ignored)
     }
     fn input_reset(&mut self) {
-        self.gesture = None;
-        self.state.0.shared.resizing.set(false);
-        self.resize_original = None;
-        self.bar_hover = false;
+        self.end_gesture();
+        self.thumb.reset();
         self.header_hover = None;
         self.drop_x = None;
-        // A pending autoscroll tick finds nothing to do and stops.
-        self.autoscroll = 0.0;
+        self.drag_scroll.reset();
     }
     fn drag_event(
         &mut self,
@@ -738,7 +657,7 @@ impl Component for Table {
         event: &DragEvent<'_>,
     ) -> Result<DropResponse, RuntimeError> {
         // Only this table's own column drag concerns it.
-        if !self.reorder_allowed
+        if !self.reorder_access.mode().is_available()
             || event.role() != DragRole::Candidate
             || event.source() != &cx.id()
             || event
@@ -770,13 +689,8 @@ impl Component for Table {
             self.move_column_to(cx, column, boundary)?;
             return Ok(DropResponse::Accepted(DropOperation::Move));
         }
-        let speed = self.state.0.shared.autoscroll_at(point.x());
-        if speed != 0.0 && self.autoscroll == 0.0 {
-            cx.set_timer(AUTOSCROLL_INTERVAL)?;
-        } else if speed == 0.0 && self.autoscroll != 0.0 {
-            cx.cancel_timer();
-        }
-        self.autoscroll = speed;
+        let step = self.shared().autoscroll_at(point.x());
+        self.drag_scroll.aim(cx, step)?;
         Ok(DropResponse::Accepted(DropOperation::Move))
     }
     fn drag_finished(&mut self, cx: &mut EventContext, _: DragOutcome) -> Result<(), RuntimeError> {
@@ -785,32 +699,28 @@ impl Component for Table {
         Ok(())
     }
     fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if self.autoscroll == 0.0 || !cx.drag_active() {
-            self.autoscroll = 0.0;
-            return Ok(());
-        }
-        // The columns move under a still pointer; the line is derived from
-        // them at paint, so it follows.
-        if self.scroll(cx, self.state.0.shared.offset.get() + self.autoscroll)? {
-            cx.set_timer(AUTOSCROLL_INTERVAL)?;
-        } else {
-            self.autoscroll = 0.0;
+        if let Some(step) = self.drag_scroll.due(cx.drag_active()) {
+            // The columns move under a still pointer; the line is derived from
+            // them at paint, so it follows.
+            if self.scroll(cx, self.shared().offset.get() + step)? {
+                self.drag_scroll.repeat(cx, step)?;
+            }
         }
         Ok(())
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         if !hovered {
-            self.set_bar_hover(cx, false);
+            self.thumb.leave(cx);
             self.set_header_hover(cx, None);
         }
     }
     fn hit_test_foreground(&self, point: Point) -> bool {
-        self.overflows() && self.bar().is_ok_and(|bar| bar.track.contains(point))
+        self.bar().is_ok_and(|bar| bar_at(bar, point).is_some())
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         if let Some((_, boundary)) = self.drop_boundary() {
-            let shared = &self.state.0.shared;
+            let shared = self.shared();
             let resolved = shared.resolved.borrow();
             let edge = match resolved.get(boundary) {
                 Some((start, _)) => Some(*start),
@@ -831,11 +741,7 @@ impl Component for Table {
                 );
             }
         }
-        if self.overflows() {
-            let bar = self.bar()?;
-            let active = self.bar_hover || matches!(self.gesture, Some(HeaderGesture::Scroll(_)));
-            bar.paint(painter, active);
-        }
+        self.thumb.paint(painter, self.bar()?);
         Ok(())
     }
     // The body is the Tab stop. With one lane it leaves the cross arrows
@@ -846,14 +752,14 @@ impl Component for Table {
     fn visibility_changed(&mut self, visible: bool) {
         // No edit survives hiding; the plain cell returns at the next delivery.
         if !visible {
-            self.state.0.shared.editing.close_quietly(true);
+            self.shared().editing.close_quietly(true);
         }
     }
     fn unmounted(&mut self) {
         // The controller may outlive the table and serve another one, which
         // brings its own options; the callback goes, so a capture of the
         // controller in it cannot keep the controller alive.
-        let editing = &self.state.0.shared.editing;
+        let editing = &self.shared().editing;
         editing.close_quietly(false);
         editing.ends.clear();
         editing.stale.set(false);
@@ -880,86 +786,62 @@ impl Component for Table {
         // focus, and so the context Escape cancels, is the body's.
         if control == KeyCode::Escape
             && event.transition == KeyTransition::Pressed
-            && let Some(gesture) = self.gesture.take()
+            && self.gesturing()
         {
             // A resized column keeps the width it has; a pressed title neither
             // sorts nor becomes a drag.
-            self.resize_original = None;
-            self.state.0.shared.resizing.set(false);
-            cx.release_pointer();
-            if matches!(gesture, HeaderGesture::Scroll(_)) {
-                // The drag's emphasis ends; as on release, the bar stays
-                // emphasized only if the stationary pointer is still over it.
-                let over = cx
-                    .pointer_position()
-                    .filter(|_| cx.pointer_inside())
-                    .and_then(|point| cx.to_local(point))
-                    .is_some_and(|point| self.hit_test_foreground(point));
-                self.set_bar_hover(cx, over);
-                cx.invalidate(Invalidation::Paint);
+            if !self.thumb.end(cx, self.bar()?) {
+                self.end_gesture();
+                cx.release_pointer();
             }
             return Ok(InputOutcome::Handled);
         }
         if self.cell_ranges
             && control == KeyCode::Escape
             && event.transition == KeyTransition::Pressed
-            && self.state.0.shared.range.set_changed(None)?
+            && self.shared().range.set_changed(None)?
         {
             return Ok(InputOutcome::Handled);
         }
         // The keyboard equivalent of pressing the active cell's title: Alt
         // with Up or Down asks for that direction. A repeat asks nothing again.
-        let direction = match control {
-            KeyCode::ArrowUp => Some(SortDirection::Ascending),
-            KeyCode::ArrowDown => Some(SortDirection::Descending),
-            _ => None,
-        };
-        if let Some(direction) = direction {
-            if !crate::shared::keys::alt_only(keys.chord_modifiers(event)) {
+        if let Some(down) = Axis::Vertical.arrow(control) {
+            if !alt_only(keys.chord_modifiers(event)) {
                 return Ok(InputOutcome::Ignored);
             }
-            let Some(key) = self.state.0.shared.active_column.get()? else {
+            let active = self.shared().active_column.get()?;
+            let column = active.and_then(|key| self.column(&key));
+            let Some(column) = column.filter(|column| column.sortable) else {
                 return Ok(InputOutcome::Ignored);
             };
-            let sortable = self
-                .state
-                .0
-                .shared
-                .column_index(&key)
-                .is_some_and(|column| self.state.0.shared.columns.borrow()[column].sortable);
-            if !sortable {
-                return Ok(InputOutcome::Ignored);
-            }
+            let (key, direction) = if down {
+                (column.key, SortDirection::Descending)
+            } else {
+                (column.key, SortDirection::Ascending)
+            };
             if event.transition == KeyTransition::Pressed {
                 self.request_sort(cx, key, direction)?;
             }
             return Ok(InputOutcome::Handled);
         }
-        let right = match control {
-            KeyCode::ArrowRight => true,
-            KeyCode::ArrowLeft => false,
-            _ => return Ok(InputOutcome::Ignored),
+        let Some(right) = Axis::Horizontal.arrow(control) else {
+            return Ok(InputOutcome::Ignored);
         };
         if !event.transition.is_down() {
             return Ok(InputOutcome::Ignored);
         }
         // The keyboard equivalent of dragging the active cell's column.
-        if crate::shared::keys::alt_only(keys.chord_modifiers(event)) {
-            if !self.reorder_allowed {
+        let modifiers = keys.chord_modifiers(event);
+        if alt_only(modifiers) {
+            if !self.reorder_access.mode().is_available() {
                 return Ok(InputOutcome::Ignored);
             }
             self.move_active_column(cx, right)?;
             return Ok(InputOutcome::Handled);
         }
-        // Other modified chords are left to command bindings.
-        let modifiers = keys.chord_modifiers(event);
-        let extend = self.cell_ranges
-            && modifiers
-                == (crate::Modifiers {
-                    shift: true,
-                    ..Default::default()
-                });
-        if !extend && modifiers != crate::Modifiers::default() {
+        // Shift extends a range. Other chords are left to command bindings.
+        let extend = modifiers.shift;
+        if !plain_or_shift(modifiers) || (extend && !self.cell_ranges) {
             return Ok(InputOutcome::Ignored);
         }
         self.move_column(cx, right, extend)?;
@@ -967,22 +849,22 @@ impl Component for Table {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
-        let columns = self.state.0.shared.columns.borrow();
+        let columns = self.shared().columns.borrow();
         details
             .properties
             .insert("columns".into(), InspectValue::Number(columns.len() as f64));
         crate::shared::caption::report_fits(&self.shortened.borrow(), &mut details);
         details.properties.insert(
             "resize_allowed".into(),
-            InspectValue::Bool(self.resize_allowed),
+            InspectValue::Bool(self.resize_access.mode().is_available()),
         );
         details.properties.insert(
             "reorder_allowed".into(),
-            InspectValue::Bool(self.reorder_allowed),
+            InspectValue::Bool(self.reorder_access.mode().is_available()),
         );
         details.properties.insert(
             "scroll_x".into(),
-            InspectValue::Number(f64::from(self.state.0.shared.offset.get())),
+            InspectValue::Number(f64::from(self.shared().offset.get())),
         );
         if let Some((_, boundary)) = self.drop_boundary() {
             details.properties.insert(
@@ -990,7 +872,7 @@ impl Component for Table {
                 InspectValue::Number(boundary as f64),
             );
         }
-        if let Ok(Some(column)) = self.state.0.shared.active_column.get() {
+        if let Ok(Some(column)) = self.shared().active_column.get() {
             details
                 .properties
                 .insert("active_column".into(), InspectValue::Text(column));
@@ -1013,8 +895,7 @@ impl Component for Table {
         // and the body, which has no label of its own, takes the table's name.
         // Each title's rectangle is the one painting fills and `column_at`
         // finds it in.
-        let resolved = self.state.0.shared.resolved.borrow();
-        let shared = &self.state.0.shared;
+        let shared = self.shared();
         details.properties.insert(
             "frozen_columns".into(),
             InspectValue::Number(shared.frozen.get() as f64),
@@ -1034,32 +915,18 @@ impl Component for Table {
                             .as_ref()
                             .is_some_and(|sort| sort.column == column.key),
                     );
-                    let item = if column.sortable {
-                        item.action(SemanticAction::Select)
-                    } else {
-                        item
-                    };
-                    let item = if self.reorder_allowed && column.movable {
-                        item.action(SemanticAction::Move)
-                    } else {
-                        item
-                    };
-                    let item = if self.resize_allowed && column.resizable {
-                        item.action(SemanticAction::Resize)
-                    } else {
-                        item
-                    };
-                    match resolved.get(index).and_then(|(start, width)| {
-                        let rect =
-                            Rect::new(shared.screen_x(index, *start), 0., *width, header).ok()?;
-                        Some(if shared.frozen.get() > 0 {
-                            rect.intersection(shared.pane(index, header).ok()?)
-                        } else {
-                            rect
-                        })
-                    }) {
-                        Some(rect) => item.local_bounds(rect),
-                        None => item,
+                    let actions = [
+                        (column.sortable, SemanticAction::Select),
+                        (self.can_move(column), SemanticAction::Move),
+                        (self.can_resize(column), SemanticAction::Resize),
+                    ];
+                    let item = actions
+                        .into_iter()
+                        .filter(|(offered, _)| *offered)
+                        .fold(item, |item, (_, action)| item.action(action));
+                    match shared.cell(index, 0.0, header) {
+                        Ok(Some(area)) => item.local_bounds(area.visible()),
+                        _ => item,
                     }
                 }))
                 .enabled_actions(self.overflows().then_some(SemanticAction::Scroll)),

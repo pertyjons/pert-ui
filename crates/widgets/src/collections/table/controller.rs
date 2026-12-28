@@ -8,8 +8,12 @@ use super::{
     source::TableSource,
 };
 use crate::{
-    Element, LayoutError, Length, ListItems, ListSelection, ListSource, ReadSignal, RuntimeError,
-    Signal, collections::virtual_list::ListController,
+    Element, FilterCounts, FilterOutcome, LayoutError, Length, ListItems, ListSelection,
+    ListSource, ReadSignal, RuntimeError, Signal,
+    collections::{
+        filtering::{Hidden, Replacement, effective, restrict},
+        virtual_list::ListController,
+    },
 };
 use std::{
     cell::{Cell, RefCell},
@@ -52,23 +56,22 @@ impl ListItems for Rows {
                 // keyed like the host sits in a wrapper of the table's, so
                 // the two never meet under one key.
                 let host = Editing::host(&self.shared, &key, &column.key);
-                let wrapped = host.is_some();
-                let mut content_wrapped = false;
-                let content = host.or_else(|| {
-                    self.source.0.cell(index, &column.key).map(|content| {
-                        if content.key() == editing::HOST_KEY {
-                            content_wrapped = true;
-                            Element::new(CONTENT_KEY, CellContent(Some(content))).structural()
-                        } else {
-                            content
+                let (content, wrapped) = if host.is_some() {
+                    (host, true)
+                } else {
+                    match self.source.0.cell(index, &column.key) {
+                        Some(content) if content.key() == editing::HOST_KEY => {
+                            let content = CellContent(Some(content));
+                            (Some(Element::new(CONTENT_KEY, content).structural()), true)
                         }
-                    })
-                });
+                        content => (content, false),
+                    }
+                };
                 Element::new(
                     column.key.clone(),
                     TableCell {
                         content,
-                        wrapped: wrapped || content_wrapped,
+                        wrapped,
                         column: column.key.clone(),
                         shared: self.shared.clone(),
                     },
@@ -105,11 +108,11 @@ pub(crate) struct StateInner {
     /// The query and matcher of [`TableController::filter`], applied again
     /// whenever the rows are published.
     filter: RefCell<(String, crate::FilterMatcher)>,
-    counts: Signal<crate::FilterCounts>,
+    counts: Signal<FilterCounts>,
     /// Source replacements: a revision and, when the replacement hid the
     /// active row, its key and the nearest remaining row, which a filter
     /// wrapper applies.
-    replaced: Signal<crate::collections::filtering::Replacement>,
+    replaced: Signal<Replacement>,
 }
 
 /// Application-owned controller of a [`Table`](crate::Table): its columns, rows, sort indication and
@@ -197,11 +200,8 @@ impl TableController {
                 shared: shared.clone(),
             })),
             filter: RefCell::new((String::new(), crate::FilterMatcher::default())),
-            counts: ui.signal(crate::FilterCounts {
-                shown: total,
-                total,
-            }),
-            replaced: ui.signal((0, None)),
+            counts: ui.signal(FilterCounts::all(total)),
+            replaced: ui.signal(Replacement::default()),
             source: RefCell::new(source),
             shared,
             sort: ui.signal(None),
@@ -233,14 +233,12 @@ impl TableController {
         // by a column move that publishes the rows again.
         *self.0.source.borrow_mut() = source;
         let after = self.0.items.get()?;
-        let active = self.0.selection.active().get()?;
-        let hidden = crate::collections::filtering::hid(&*before, &*after, active);
-        let revision = self.0.replaced.get()?.0.wrapping_add(1);
-        self.0.replaced.set((revision, hidden))
+        let hidden = Hidden::by(&*before, &*after, &self.0.selection)?;
+        Replacement::publish(&self.0.replaced, hidden)
     }
     /// Source replacements with the active key they hid and its nearest
     /// remaining row, for [`CollectionFilter`](crate::CollectionFilter).
-    pub(crate) fn replaced(&self) -> ReadSignal<crate::collections::filtering::Replacement> {
+    pub(crate) fn replaced(&self) -> ReadSignal<Replacement> {
         self.0.replaced.read_only()
     }
     /// Whether the table shows the row `key` now, for
@@ -268,16 +266,12 @@ impl TableController {
         source: TableSource,
         query: &str,
         matcher: &crate::FilterMatcher,
-    ) -> Result<crate::FilterCounts, RuntimeError> {
+    ) -> Result<FilterCounts, RuntimeError> {
         let rows = ListSource::new(Rows {
             source,
             shared: self.0.shared.clone(),
         });
-        let (rows, counts) = crate::collections::filtering::restrict(
-            &rows,
-            crate::collections::filtering::effective(query),
-            matcher,
-        );
+        let (rows, counts) = restrict(&rows, effective(query), matcher);
         self.0.items.set(rows)?;
         self.0.shared.range.set_changed(None)?;
         self.0.counts.set(counts)?;
@@ -306,26 +300,18 @@ impl TableController {
         &self,
         query: &str,
         matcher: &crate::FilterMatcher,
-    ) -> Result<crate::FilterOutcome, RuntimeError> {
+    ) -> Result<FilterOutcome, RuntimeError> {
         let before = self.0.items.get()?;
         let source = self.0.source.borrow().clone();
         let counts = self.publish_filtered(source, query, matcher)?;
         *self.0.filter.borrow_mut() = (query.to_owned(), matcher.clone());
         let after = self.0.items.get()?;
-        let nearest_active = self
-            .0
-            .selection
-            .active()
-            .get()?
-            .and_then(|key| crate::collections::filtering::nearest(&*before, &*after, &key));
-        Ok(crate::FilterOutcome {
-            counts,
-            nearest_active,
-        })
+        let hidden = Hidden::by(&*before, &*after, &self.0.selection)?;
+        Ok(FilterOutcome::new(counts, hidden))
     }
     /// The counts of the current filter, or the full row count without one.
     #[must_use]
-    pub fn filter_counts(&self) -> ReadSignal<crate::FilterCounts> {
+    pub fn filter_counts(&self) -> ReadSignal<FilterCounts> {
         self.0.counts.read_only()
     }
     /// The sort indication the header draws, if any.

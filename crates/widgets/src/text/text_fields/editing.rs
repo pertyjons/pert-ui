@@ -50,9 +50,8 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     /// and the drags in progress.
     pub(crate) fn lock_edits(&mut self) {
         self.cancel_composition();
-        self.ended.note(self.dragging || self.bar_drag.is_some());
-        self.dragging = false;
-        self.bar_drag = None;
+        let dragging = std::mem::take(&mut self.dragging);
+        self.ended.note(dragging | self.thumb.drop_held());
     }
 
     pub(crate) fn cancel_composition(&mut self) {
@@ -63,9 +62,8 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     pub(crate) fn reset(&mut self) {
         self.cancel_composition();
         self.dragging = false;
-        self.bar_drag = None;
+        self.thumb.reset();
         self.ended.reset();
-        self.bar_hover = false;
         self.hovered = false;
         self.reveal_button.reset();
         self.clear_button.reset();

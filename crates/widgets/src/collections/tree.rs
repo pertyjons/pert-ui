@@ -1,12 +1,21 @@
 //! An expandable hierarchy presented through the virtualized list.
-use crate::shared::chrome::control_shape;
+use crate::shared::{
+    adopt::adopt,
+    axis::Axis,
+    chrome::control_shape,
+    hover::{rested, set_hovered},
+    keys::alt_only,
+    support::{centered, invalidation},
+};
 use crate::{
     ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, DropOperations,
-    Element, EventContext, Icon, InputOutcome, Invalidation, KeyCode, KeyEvent, KeyboardState,
-    LayoutError, ListDrop, ListDropPosition, ListItems, ListSelection, ListSource, MeasureContext,
-    MetricRole, Painter, Permission, Point, PointerButton, PointerEvent, PointerKind, ReadSignal,
-    Rect, RuntimeError, SemanticAction, SemanticRole, Signal, Size, UpdateContext, VirtualList,
+    Element, EventContext, FilterCounts, FilterOutcome, Icon, InputOutcome, Invalidation, KeyCode,
+    KeyEvent, KeyboardState, LayoutError, ListDrop, ListDropPosition, ListItems, ListSelection,
+    ListSource, MeasureContext, MetricRole, Painter, Permission, Point, PointerButton,
+    PointerEvent, PointerKind, ReadSignal, Rect, RuntimeError, SemanticAction, SemanticRole,
+    Signal, Size, UpdateContext, VirtualList,
     collections::{
+        filtering::{Hidden, Replacement, effective},
         list_selection::Gesture,
         virtual_list::{
             ListController, ListDropMark as DropMark, ListDropPlacement, ListDropPoint,
@@ -165,11 +174,14 @@ struct StateInner {
     reveal: ListController,
     /// The active filter, if any; see [`TreeController::filter`].
     filter: RefCell<Option<Filtering>>,
-    counts: Signal<crate::FilterCounts>,
+    counts: Signal<FilterCounts>,
+    /// Whether a filter was ever applied, so that `counts` is kept current. A
+    /// tree never filtered pays no walk for it.
+    counted: Cell<bool>,
     /// Source replacements: a revision and, when the replacement hid the
     /// active node, its key and the nearest remaining row, which a filter
     /// wrapper applies.
-    replaced: Signal<crate::collections::filtering::Replacement>,
+    replaced: Signal<Replacement>,
 }
 
 /// A tree's filter: the query, what it found and the temporary expansion
@@ -196,6 +208,14 @@ struct Found {
     opened: BTreeSet<String>,
     /// Nodes examined.
     total: usize,
+}
+impl Found {
+    fn counts(&self) -> FilterCounts {
+        FilterCounts {
+            shown: self.matches,
+            total: self.total,
+        }
+    }
 }
 
 /// Walks the hierarchy `source` already knows, matching `query` when given.
@@ -333,8 +353,9 @@ impl TreeController {
                 selection,
                 reveal: ListController::new(ui),
                 filter: RefCell::new(None),
-                counts: ui.signal(crate::FilterCounts::default()),
-                replaced: ui.signal((0, None)),
+                counts: ui.signal(FilterCounts::default()),
+                counted: Cell::new(false),
+                replaced: ui.signal(Replacement::default()),
             }
         })))
     }
@@ -370,33 +391,22 @@ impl TreeController {
     /// from inside that phase; or `BorrowConflict`.
     pub fn set_expanded(&self, key: &str, expanded: bool) -> Result<bool, RuntimeError> {
         self.0.items.check_writable()?;
-        let layered = self.0.filter.borrow_mut().as_mut().map(|filter| {
-            if expanded {
-                filter.layer.insert(key.to_owned())
-            } else {
-                filter.layer.remove(key)
-            }
-        });
-        if let Some(changed) = layered {
+        // While a filter applies its own layer is changed; a refused write
+        // leaves the layer as it was.
+        let layer = |expanded| {
+            let mut filter = self.0.filter.borrow_mut();
+            let filter = filter.as_mut()?;
+            Some(set_member(&mut filter.layer, key, expanded))
+        };
+        if let Some(changed) = layer(expanded) {
             if changed && let Err(error) = self.publish_with(true) {
-                // A refused write leaves the layer as it was.
-                if let Some(filter) = self.0.filter.borrow_mut().as_mut() {
-                    if expanded {
-                        filter.layer.remove(key);
-                    } else {
-                        filter.layer.insert(key.to_owned());
-                    }
-                }
+                layer(!expanded);
                 return Err(error);
             }
             return Ok(changed);
         }
         let mut keys = self.0.expanded.get()?;
-        let changed = if expanded {
-            keys.insert(key.to_owned())
-        } else {
-            keys.remove(key)
-        };
+        let changed = set_member(&mut keys, key, expanded);
         if changed {
             self.0.expanded.set(keys)?;
             self.publish_with(true)?;
@@ -430,12 +440,10 @@ impl TreeController {
                 .filter(|key| !filter.opened.contains(*key) || filter.layer.contains(*key))
                 .cloned()
                 .collect();
+            let counts = found.counts();
             filter.visible = found.visible;
             filter.opened = found.opened;
-            crate::FilterCounts {
-                shown: found.matches,
-                total: found.total,
-            }
+            counts
         });
         if let Err(error) = self.publish() {
             // A refused write keeps the previous hierarchy and filter, which
@@ -446,24 +454,17 @@ impl TreeController {
         }
         if let Some(counts) = counts {
             self.0.counts.set(counts)?;
-        } else if self.0.counts.get()?.total != 0 {
-            // Counted before by a cleared filter: keep the total current. A
-            // tree never filtered pays no walk.
+        } else if self.0.counted.get() {
             let total = search(&source, None).total;
-            self.0.counts.set(crate::FilterCounts {
-                shown: total,
-                total,
-            })?;
+            self.0.counts.set(FilterCounts::all(total))?;
         }
         let after = self.flat();
-        let active = self.0.selection.active().get()?;
-        let hidden = crate::collections::filtering::hid(&*before, &*after, active);
-        let revision = self.0.replaced.get()?.0.wrapping_add(1);
-        self.0.replaced.set((revision, hidden))
+        let hidden = Hidden::by(&*before, &*after, &self.0.selection)?;
+        Replacement::publish(&self.0.replaced, hidden)
     }
     /// Source replacements with the active key they hid and its nearest
     /// remaining row, for [`CollectionFilter`](crate::CollectionFilter).
-    pub(crate) fn replaced(&self) -> ReadSignal<crate::collections::filtering::Replacement> {
+    pub(crate) fn replaced(&self) -> ReadSignal<Replacement> {
         self.0.replaced.read_only()
     }
     /// Whether the tree shows the node `key` now, by its flattened rows with
@@ -494,7 +495,7 @@ impl TreeController {
     /// filter had opened keep the layer's choice and ancestors of new matches
     /// open. The returned outcome names the nearest remaining row when the
     /// active node disappeared; this method does not move it.
-    /// [`FilterCounts::shown`](crate::FilterCounts) counts the matches, not
+    /// [`FilterCounts::shown`](FilterCounts) counts the matches, not
     /// their ancestors.
     ///
     /// # Errors
@@ -503,21 +504,15 @@ impl TreeController {
         &self,
         query: &str,
         matcher: &crate::FilterMatcher,
-    ) -> Result<crate::FilterOutcome, RuntimeError> {
+    ) -> Result<FilterOutcome, RuntimeError> {
         self.0.items.check_writable()?;
         let before = self.flat();
         let source = self.0.source.borrow().clone();
-        let trimmed = crate::collections::filtering::effective(query);
+        let trimmed = effective(query);
         let found = search(&source, trimmed.map(|query| (query, matcher)));
         let counts = match trimmed {
-            Some(_) => crate::FilterCounts {
-                shown: found.matches,
-                total: found.total,
-            },
-            None => crate::FilterCounts {
-                shown: found.total,
-                total: found.total,
-            },
+            Some(_) => found.counts(),
+            None => FilterCounts::all(found.total),
         };
         let next = trimmed.map(|query| Filtering {
             query: query.to_owned(),
@@ -532,21 +527,14 @@ impl TreeController {
             return Err(error);
         }
         self.0.counts.set(counts)?;
+        self.0.counted.set(true);
         let after = self.flat();
-        let nearest_active = self
-            .0
-            .selection
-            .active()
-            .get()?
-            .and_then(|key| crate::collections::filtering::nearest(&*before, &*after, &key));
-        Ok(crate::FilterOutcome {
-            counts,
-            nearest_active,
-        })
+        let hidden = Hidden::by(&*before, &*after, &self.0.selection)?;
+        Ok(FilterOutcome::new(counts, hidden))
     }
     /// The counts of the last [filter](Self::filter); zero before the first.
     #[must_use]
-    pub fn filter_counts(&self) -> ReadSignal<crate::FilterCounts> {
+    pub fn filter_counts(&self) -> ReadSignal<FilterCounts> {
         self.0.counts.read_only()
     }
     /// Replaces the visible row accents by stable key without changing
@@ -611,6 +599,21 @@ impl TreeController {
     }
     fn flat(&self) -> Rc<Flat> {
         self.0.flat.borrow().clone()
+    }
+    /// The active node's row in `flat`, if it is shown.
+    fn active_in(&self, flat: &Flat) -> Result<Option<usize>, RuntimeError> {
+        let active = self.0.selection.active().get()?;
+        Ok(active.and_then(|key| flat.index_of(&key)))
+    }
+    /// Runs what the user did in the tree. Moving or collapsing over the active
+    /// node is then reported as the user's choice.
+    fn as_user<T>(
+        &self,
+        action: impl FnOnce(&Self) -> Result<T, RuntimeError>,
+    ) -> Result<T, RuntimeError> {
+        self.0
+            .selection
+            .with_origin(crate::ChangeOrigin::User, || action(self))
     }
     // Flattens the expanded nodes and publishes them as the list's rows.
     /// Publishes the flattening without moving the active row for a change
@@ -730,6 +733,15 @@ impl TreeController {
     }
 }
 
+/// Puts `key` in the set or takes it out, and returns whether that changed it.
+fn set_member(keys: &mut BTreeSet<String>, key: &str, member: bool) -> bool {
+    if member {
+        keys.insert(key.to_owned())
+    } else {
+        keys.remove(key)
+    }
+}
+
 /// One tree row: a depth indent, an expander slot and the node's content.
 ///
 /// The expander is drawn and hit-tested by the row rather than being a button, so
@@ -752,22 +764,19 @@ impl TreeRow {
         let step = cx.metric(MetricRole::IconSize);
         (self.depth as f32 * step, step)
     }
+    fn on_expander(&self, point: Option<Point>) -> bool {
+        let slot = self.slot.get().filter(|_| self.expandable);
+        slot.zip(point)
+            .is_some_and(|(slot, point)| slot.contains(point))
+    }
 }
 impl Component for TreeRow {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        let layout = self.depth != next.depth;
-        let paint = self.expandable != next.expandable || self.expanded != next.expanded;
-        self.depth = next.depth;
-        self.expandable = next.expandable;
-        self.expanded = next.expanded;
         self.state = next.state;
-        if layout {
-            Some(Invalidation::Layout)
-        } else if paint {
-            Some(Invalidation::Paint)
-        } else {
-            None
-        }
+        invalidation(
+            adopt(&mut self.depth, next.depth),
+            adopt(&mut self.expandable, next.expandable) | adopt(&mut self.expanded, next.expanded),
+        )
     }
     fn take_children(&mut self) -> Vec<Element> {
         self.content.take().into_iter().collect()
@@ -810,22 +819,20 @@ impl Component for TreeRow {
             0,
             Constraints::new(Some(size.width() - lead), Some(size.height()))?,
         )?;
-        let top = ((size.height() - step) / 2.0).max(0.0);
-        self.slot.set(
-            Rect::new(
-                indent.min(size.width()),
-                top,
-                step.min(size.width() - indent.min(size.width())),
-                step.min(size.height()),
-            )
-            .ok(),
-        );
+        let left = indent.min(size.width());
+        let slot = Rect::new(
+            left,
+            centered(size.height(), step),
+            step.min(size.width() - left),
+            step.min(size.height()),
+        )?;
+        self.slot.set(Some(slot));
         let content_height = content.height().min(size.height());
         cx.place(
             0,
             Rect::new(
                 lead,
-                (size.height() - content_height) / 2.0,
+                centered(size.height(), content_height),
                 size.width() - lead,
                 content_height,
             )?,
@@ -859,37 +866,22 @@ impl Component for TreeRow {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if matches!(event.kind(), PointerKind::Move | PointerKind::Leave) {
-            let hovered = self.expandable
-                && event.kind() == PointerKind::Move
-                && !event.is_outside()
-                && cx.pointer_inside()
-                && cx
-                    .to_local(event.position())
-                    .is_some_and(|point| self.slot.get().is_some_and(|slot| slot.contains(point)));
-            if self.hovered_expander != hovered {
-                self.hovered_expander = hovered;
-                cx.invalidate(Invalidation::Paint);
-            }
+        if let Some(rested) = rested(cx, event) {
+            let hovered = self.on_expander(rested);
+            set_hovered(cx, &mut self.hovered_expander, hovered);
         }
-        if self.expandable
-            && event.kind() == PointerKind::Press(PointerButton::Primary)
-            && let Some(point) = cx.to_local(event.position())
-            && self.slot.get().is_some_and(|slot| slot.contains(point))
+        if event.kind() == PointerKind::Press(PointerButton::Primary)
+            && self.on_expander(cx.to_local(event.position()))
             && let Some(state) = self.state.upgrade()
         {
-            // A collapse can move the active node to this one: the user's choice.
-            let controller = TreeController(state);
-            let selection = controller.selection();
-            selection.with_origin(crate::ChangeOrigin::User, || controller.toggle(&self.key))?;
+            TreeController(state).as_user(|tree| tree.toggle(&self.key))?;
             return Ok(InputOutcome::Handled);
         }
         Ok(InputOutcome::Ignored)
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hovered_expander {
-            self.hovered_expander = false;
-            cx.invalidate(Invalidation::Paint);
+        if !hovered {
+            set_hovered(cx, &mut self.hovered_expander, false);
         }
     }
 }
@@ -1179,14 +1171,7 @@ impl Tree {
     // Left and Right on the active node, as `true` when the key had an effect.
     fn cross(&self, right: bool) -> Result<bool, RuntimeError> {
         let flat = self.state.flat();
-        let Some(index) = self
-            .state
-            .0
-            .selection
-            .active()
-            .get()?
-            .and_then(|key| flat.index_of(&key))
-        else {
+        let Some(index) = self.state.active_in(&flat)? else {
             return Ok(false);
         };
         let row = &flat.rows[index];
@@ -1216,7 +1201,7 @@ impl Tree {
         Ok(true)
     }
     // Alt with an arrow: the keyboard equivalent of dragging the active node
-    // one place in the outline. `false` when there is nowhere to go.
+    // one place in the outline, `code` being one of the arrow keys. `false` when there is nowhere to go.
     fn move_by_key(&mut self, cx: &mut EventContext, code: KeyCode) -> Result<bool, RuntimeError> {
         let flat = self.state.flat();
         let Some(index) = self.list.active_index() else {
@@ -1225,7 +1210,6 @@ impl Tree {
         let Some(row) = flat.rows.get(index) else {
             return Ok(false);
         };
-        let parent_key = row.parent.map(|parent| flat.rows[parent].key.clone());
         // The shown siblings, as a pointer drag sees them: every child of an
         // expanded node unfiltered, only matches and their ancestors while a
         // filter applies, so a move never lands beside a hidden node.
@@ -1238,31 +1222,24 @@ impl Tree {
         let Some(at) = siblings.iter().position(|key| *key == row.key) else {
             return Ok(false);
         };
-        let previous = at.checked_sub(1).map(|previous| siblings[previous].clone());
         // Each position with the row whose subtree would receive the nodes.
-        let (position, parent) = match code {
-            KeyCode::ArrowUp => match previous {
-                Some(key) => (ListDropPosition::Before(key), row.parent),
+        let (position, parent) = if let Some(down) = Axis::Vertical.arrow(code) {
+            let beside = ListDropPosition::beside(at, at, down, |at| siblings.get(at).cloned());
+            let Some(position) = beside else {
+                return Ok(false);
+            };
+            (position, row.parent)
+        } else if code == KeyCode::ArrowLeft {
+            let Some(parent) = row.parent.and_then(|parent| flat.rows.get(parent)) else {
+                return Ok(false);
+            };
+            (ListDropPosition::After(parent.key.clone()), parent.parent)
+        } else {
+            let previous = at.checked_sub(1).map(|previous| &siblings[previous]);
+            match previous.filter(|key| flat.source.0.can_drop_into(key)) {
+                Some(key) => (ListDropPosition::Into(key.clone()), flat.index_of(key)),
                 None => return Ok(false),
-            },
-            KeyCode::ArrowDown => match siblings.get(at + 1) {
-                Some(key) => (ListDropPosition::After(key.clone()), row.parent),
-                None => return Ok(false),
-            },
-            KeyCode::ArrowLeft => match (row.parent, parent_key) {
-                (Some(parent), Some(key)) => {
-                    (ListDropPosition::After(key), flat.rows[parent].parent)
-                }
-                _ => return Ok(false),
-            },
-            KeyCode::ArrowRight => match previous {
-                Some(key) if flat.source.0.can_drop_into(&key) => {
-                    let parent = flat.index_of(&key);
-                    (ListDropPosition::Into(key), parent)
-                }
-                _ => return Ok(false),
-            },
-            _ => return Ok(false),
+            }
         };
         let keys = self.list.dragged_keys(index);
         if encloses(&flat, parent, &keys) {
@@ -1298,14 +1275,12 @@ fn place(
     at: &ListDropPoint,
 ) -> Option<ListDropPlacement> {
     let flat = state.flat();
+    let line = |position, boundary, depth: usize| {
+        let indent = depth as f32 * step;
+        ListDropPlacement::new(position, DropMark::Line { boundary, indent })
+    };
     let (Some(shown), Some(key)) = (at.index(), at.key()) else {
-        return Some(ListDropPlacement::new(
-            ListDropPosition::End,
-            DropMark::Line {
-                boundary: 0,
-                indent: 0.0,
-            },
-        ));
+        return Some(line(ListDropPosition::End, 0, 0));
     };
     // The row's place in the current flattening decides the position; the
     // mark is drawn where the list shows the row.
@@ -1313,16 +1288,9 @@ fn place(
     let row = &flat.rows[index];
     let into = flat.source.0.can_drop_into(&row.key);
     let (before, after) = if into { (0.25, 0.75) } else { (0.5, 0.5) };
-    let indent = |depth: usize| depth as f32 * step;
     let (placement, parent) = if at.fraction() < before {
         (
-            ListDropPlacement::new(
-                ListDropPosition::Before(row.key.clone()),
-                DropMark::Line {
-                    boundary: shown,
-                    indent: indent(row.depth),
-                },
-            ),
+            line(ListDropPosition::Before(row.key.clone()), shown, row.depth),
             row.parent,
         )
     } else if at.fraction() < after {
@@ -1341,12 +1309,10 @@ fn place(
         // Below an expanded node its first child follows, so the boundary is
         // the start of its children rather than the end of its subtree.
         (
-            ListDropPlacement::new(
+            line(
                 ListDropPosition::Before(child.key.clone()),
-                DropMark::Line {
-                    boundary: shown + 1,
-                    indent: indent(child.depth),
-                },
+                shown + 1,
+                child.depth,
             ),
             Some(index),
         )
@@ -1369,12 +1335,10 @@ fn place(
         }
         let anchor = &flat.rows[anchor];
         (
-            ListDropPlacement::new(
+            line(
                 ListDropPosition::After(anchor.key.clone()),
-                DropMark::Line {
-                    boundary: shown + 1,
-                    indent: indent(anchor.depth),
-                },
+                shown + 1,
+                anchor.depth,
             ),
             anchor.parent,
         )
@@ -1438,10 +1402,15 @@ impl Component for Tree {
     ) -> Result<InputOutcome, RuntimeError> {
         let primary = PointerButton::Primary;
         // An expander press and a press the row's content handled never get
-        // here, so only presses the list takes are counted.
+        // here, so only presses the list takes are counted, and not those on
+        // its scrollbar.
+        let on_bar = cx
+            .to_local(event.position())
+            .is_some_and(|point| self.list.hit_test_foreground(point));
         let second = match event.kind() {
             PointerKind::Press(button)
                 if button == primary
+                    && !on_bar
                     && !event.is_outside()
                     && cx.modifiers() == crate::Modifiers::default() =>
             {
@@ -1488,9 +1457,7 @@ impl Component for Tree {
                 && (at.x() - pressed.x()).abs() <= slack
                 && (at.y() - pressed.y()).abs() <= slack
             {
-                // A collapse can move the active node to this one: the user's choice.
-                let selection = self.state.selection();
-                selection.with_origin(crate::ChangeOrigin::User, || self.state.toggle(&key))?;
+                self.state.as_user(|tree| tree.toggle(&key))?;
             }
         }
         Ok(outcome)
@@ -1505,22 +1472,15 @@ impl Component for Tree {
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keyboard.control_key(event);
+        let cross = Axis::Horizontal.arrow(control);
         if self.list.is_reorderable()
-            && crate::shared::keys::alt_only(keyboard.chord_modifiers(event))
-            && matches!(
-                control,
-                KeyCode::ArrowUp | KeyCode::ArrowDown | KeyCode::ArrowLeft | KeyCode::ArrowRight
-            )
+            && alt_only(keyboard.chord_modifiers(event))
+            && (cross.is_some() || Axis::Vertical.arrow(control).is_some())
             && event.transition.is_down()
         {
             self.move_by_key(cx, control)?;
             return Ok(InputOutcome::Handled);
         }
-        let cross = match control {
-            KeyCode::ArrowRight => Some(true),
-            KeyCode::ArrowLeft => Some(false),
-            _ => None,
-        };
         if let Some(right) = cross
             && event.transition.is_down()
         {
@@ -1528,9 +1488,7 @@ impl Component for Tree {
             if keyboard.chord_modifiers(event) != crate::Modifiers::default() {
                 return Ok(InputOutcome::Ignored);
             }
-            // Moving or collapsing over the active node is the user's choice.
-            let selection = self.state.0.selection.clone();
-            let crossed = selection.with_origin(crate::ChangeOrigin::User, || self.cross(right))?;
+            let crossed = self.state.as_user(|_| self.cross(right))?;
             return Ok(if crossed {
                 InputOutcome::Handled
             } else {
@@ -1579,16 +1537,8 @@ impl Component for Tree {
     fn inspect(&self) -> ComponentDetails {
         let mut details = self.list.inspect();
         let flat = self.state.flat();
-        let active = self
-            .state
-            .0
-            .selection
-            .active()
-            .get()
-            .ok()
-            .flatten()
-            .and_then(|key| flat.index_of(&key))
-            .map(|index| &flat.rows[index]);
+        let active = self.state.active_in(&flat).ok().flatten();
+        let active = active.map(|index| &flat.rows[index]);
         if let Some(semantics) = details.semantics.take() {
             // The expanded state and the expand or collapse action describe the
             // active node, which is the one the cross arrows act on.

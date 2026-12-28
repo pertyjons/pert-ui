@@ -402,6 +402,22 @@ fn a_double_click_on_an_expandable_row_toggles_it() -> TestResult {
 }
 
 #[test]
+fn a_double_click_on_the_scrollbar_toggles_no_row() -> TestResult {
+    let mut f = fixture()?;
+    f.state.set_expanded("a", true)?;
+    f.ui.set_viewport(Viewport::new(300.0, ROW * 3.0, 1.0)?)?;
+    f.ui.flush(f.ui.now())?;
+    f.selection.set_active(Some("a".to_owned()))?;
+    f.ui.flush(f.ui.now())?;
+    for _ in 0..2 {
+        support::click_at(&mut f.ui, Point::new(297.0, ROW / 2.0)?);
+        f.ui.flush(f.ui.now() + Duration::from_millis(50))?;
+    }
+    assert!(f.state.is_expanded("a")?);
+    Ok(())
+}
+
+#[test]
 fn dropping_the_state_and_the_tree_releases_the_source() -> TestResult {
     let mut f = fixture()?;
     f.state.set_expanded("a", true)?;
