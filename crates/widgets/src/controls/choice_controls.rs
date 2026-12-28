@@ -426,7 +426,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         if layout {
             self.value.press.end();
         }
-        if layout || !self.value.mode().is_editable() {
+        if layout {
             self.hovered = None;
         }
         invalidation(layout, change.access)
@@ -489,7 +489,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         self.value
             .press
             .settle(cx, editable && same_revision && same_choices);
-        if !editable || !same_choices {
+        if !same_choices {
             self.hovered = None;
         }
         self.name = reading.name;
@@ -645,7 +645,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
     ) -> Result<InputOutcome, RuntimeError> {
         let usable = self.mode().is_editable();
         let over = self.hit(cx, e).filter(|_| e.kind() != PointerKind::Leave);
-        if usable && self.look.is_segmented() && self.hovered != over {
+        if self.look.is_segmented() && self.hovered != over {
             self.hovered.clone_from(&over);
             // A refresh after layout is not the pointer moving.
             self.help_moved |= e.kind() == PointerKind::Move && !e.is_refresh();
@@ -694,7 +694,6 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
     }
     fn input_reset(&mut self) {
         self.value.press.reset();
-        self.hovered = None;
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();

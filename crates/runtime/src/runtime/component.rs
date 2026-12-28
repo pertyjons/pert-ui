@@ -1666,8 +1666,9 @@ pub trait Component: std::any::Any {
     /// Reports when the frontmost pointer enters/leaves this logical subtree,
     /// including native focus loss. Default does nothing. Called at the runtime's
     /// delivered event time, independently of pressed-button gestures and pointer
-    /// bubbling; use it for local hover timing, not host actions or I/O. Hiding
-    /// and removal cancel context through `cancel_input` instead.
+    /// bubbling; use it for local hover timing, not host actions or I/O. A
+    /// component that is hidden under the pointer is told that it left, before
+    /// its [`Self::cancel_input`]. Removal only calls `cancel_input`.
     fn hover_changed(&mut self, _cx: &mut EventContext, _hovered: bool) {}
 
     /// Receives focus after the runtime has installed this recipient, at the

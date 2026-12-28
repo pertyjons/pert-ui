@@ -79,7 +79,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     }
 
     pub(crate) fn set_hover(&mut self, cx: &mut EventContext, hovered: bool) {
-        let hovered = hovered && self.enabled() && !self.embedded;
+        let hovered = hovered && !self.embedded;
         if self.hovered != hovered {
             self.hovered = hovered;
             cx.invalidate(Invalidation::Paint);

@@ -94,7 +94,6 @@ impl Headers {
         let changed = self.access.reconcile(next);
         if !self.is_enabled() {
             self.press.end();
-            self.hovered = None;
         }
         changed
     }
@@ -103,15 +102,11 @@ impl Headers {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.press.release_ended(cx);
         self.access.read(cx)?;
-        if !self.is_enabled() {
-            self.hovered = None;
-        }
         self.press.settle(cx, self.is_enabled());
         Ok(())
     }
     fn reset(&mut self) {
         self.press.reset();
-        self.hovered = None;
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         if !hovered && self.hovered.take().is_some() {
@@ -254,9 +249,6 @@ impl Headers {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<(Option<String>, InputOutcome), RuntimeError> {
-        if !self.is_enabled() {
-            return Ok((None, InputOutcome::Ignored));
-        }
         let over = (event.kind() != PointerKind::Leave && cx.pointer_inside())
             .then(|| cx.to_local(event.position()))
             .flatten()
@@ -265,7 +257,7 @@ impl Headers {
             cx.invalidate(Invalidation::Paint);
         }
         let pressed = self.press.pressed();
-        if over.is_none() && !pressed {
+        if !self.is_enabled() || over.is_none() && !pressed {
             // The content below a header takes its own input.
             return Ok((None, InputOutcome::Ignored));
         }

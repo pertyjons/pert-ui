@@ -1341,7 +1341,6 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         self.drag = None;
         self.key = None;
         self.focused = false;
-        self.hovered = false;
         self.clicks.reset();
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {

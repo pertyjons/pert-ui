@@ -43,6 +43,7 @@ mod numeric_controls;
 mod numeric_presentation;
 mod parameter_controls;
 mod readout_formats;
+mod resting_pointer;
 mod segmented_control;
 mod tab_traversal;
 mod toolbar;
