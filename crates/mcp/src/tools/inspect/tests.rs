@@ -1,10 +1,28 @@
 use super::*;
 
+fn seen(value: Value) -> Seen {
+    Seen {
+        id: 0,
+        value,
+        cut: Vec::new(),
+    }
+}
+
 fn observation(records: Vec<Value>) -> Observation {
     Observation {
         id: 7,
         header: Map::new(),
-        records,
+        seeing: Arc::new(Seeing {
+            filter: Filter::default(),
+            sections: Sections {
+                geometry: false,
+                items: false,
+                properties: false,
+            },
+        }),
+        seen: records.into_iter().map(seen).collect(),
+        complete: true,
+        changes: None,
     }
 }
 
@@ -17,8 +35,7 @@ fn a_page_is_bounded_in_size_and_makes_progress() {
     let observation = observation(vec![half.clone(), large, half]);
     let mut start = 0;
     for expected in ["7-1", "7-2"] {
-        let (page, more) = observation.page(start, PAGE);
-        assert!(more);
+        let page = observation.page(start, PAGE);
         assert_eq!(
             page.structured["components"].as_array().map(Vec::len),
             Some(1)
@@ -29,8 +46,10 @@ fn a_page_is_bounded_in_size_and_makes_progress() {
             .and_then(parse_cursor);
         (_, start) = cursor.expect("it is a cursor");
     }
-    assert!(!observation.page(start, PAGE).1);
+    let last = observation.page(start, PAGE).structured;
+    assert!(last.get("next_cursor").is_none());
     // A cursor that was made up finds nothing.
-    let (page, more) = observation.page(usize::MAX, PAGE);
-    assert_eq!((&page.structured["components"], more), (&json!([]), false));
+    let page = observation.page(usize::MAX, PAGE).structured;
+    assert_eq!(page["components"], json!([]));
+    assert!(page.get("next_cursor").is_none());
 }

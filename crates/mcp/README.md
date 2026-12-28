@@ -28,8 +28,9 @@ The gallery closes when its client leaves.
 |---|---|
 | `ui_info` | Reports the application, its windows, the state it exposes, and what the session may do. |
 | `ui_inspect` | Lists components that match a role, name, key, path, window or parent, with value and state, page by page. |
+| `ui_diff` | Compares with an earlier `ui_inspect` answer: what changed, appeared, went away, was replaced or was hidden. |
 | `ui_capture` | Returns a PNG image of a component, a region or a window. Only when the application grants images. |
-| `ui_check` | Reports what validation has found. A release build has none, and says so. |
+| `ui_check` | Reports what validation has found, in the whole interface or in one part, and what is new or resolved since an earlier check. A release build has none, and says so. |
 | `ui_hit_test` | Tells what a press would reach at a place, and so what covers a control. |
 | `ui_wait` | Waits up to 50 seconds until a component is there, has a value, is gone or has come to rest. |
 | `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text and reveals what is out of view, in up to 20 steps. Can hold a button or a key from one call to the next. Only when the application grants input. |

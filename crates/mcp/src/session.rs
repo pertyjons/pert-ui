@@ -4,7 +4,7 @@ use crate::{
     ToolCall, ToolDescription, ToolError, ToolGrants, ToolHost, ToolOutput,
     call::Slot,
     host::HostShared,
-    tools::{self, Deadline, Observation},
+    tools::{self, Checked, Deadline, Observation},
 };
 use serde_json::Value;
 use std::{
@@ -15,8 +15,8 @@ use std::{
     task::{Poll, Waker},
 };
 
-/// How many answers with further pages a session keeps.
-const KEPT_OBSERVATIONS: usize = 4;
+/// How many answers of each kind a session keeps.
+const KEPT_OBSERVATIONS: usize = 8;
 
 #[derive(Default)]
 struct State {
@@ -26,6 +26,14 @@ struct State {
     /// The number of the latest observation; the first is 1.
     observations: u64,
     kept: VecDeque<Arc<Observation>>,
+    checks: VecDeque<Arc<Checked>>,
+}
+
+fn keep<T>(kept: &mut VecDeque<T>, new: T) {
+    if kept.len() == KEPT_OBSERVATIONS {
+        kept.pop_front();
+    }
+    kept.push_back(new);
 }
 
 /// What a session's handle and its running calls share.
@@ -83,17 +91,25 @@ impl SessionShared {
         state.observations
     }
 
-    /// Keeps an observation whose later pages can be asked for, in place of
-    /// the oldest one.
+    /// Keeps an observation, in place of the oldest one.
     pub(crate) fn keep(&self, observation: Arc<Observation>) {
         let mut state = self.state();
-        if state.closed {
-            return;
+        if !state.closed {
+            keep(&mut state.kept, observation);
         }
-        if state.kept.len() == KEPT_OBSERVATIONS {
-            state.kept.pop_front();
+    }
+
+    /// Keeps the findings of a check, in place of the oldest ones.
+    pub(crate) fn keep_check(&self, checked: Arc<Checked>) {
+        let mut state = self.state();
+        if !state.closed {
+            keep(&mut state.checks, checked);
         }
-        state.kept.push_back(observation);
+    }
+
+    pub(crate) fn kept_check(&self, id: u64) -> Option<Arc<Checked>> {
+        let state = self.state();
+        state.checks.iter().find(|kept| kept.id == id).cloned()
     }
 
     pub(crate) fn kept(&self, id: u64) -> Option<Arc<Observation>> {

@@ -21,6 +21,10 @@ on crates.io.
 - `ui_input` can hold a button or a key over several calls, with `press`, `move`,
   `release`, `key_down`, `key_up` and `cancel`. `ToolOptions::hold_timeout` says
   for how long. `InputRefusal` has `NothingHeld` and `Interrupted`.
+- `ui_diff` tells what has changed since an earlier `ui_inspect` answer, and
+  `ui_check` what is new or resolved since an earlier check, in one part of the
+  interface if wanted. `ToolError` has `ExpiredObservation` and
+  `IncompleteObservation`.
 
 ## 0.3.225 (2026-12-28): Tools for AI clients
 

@@ -155,6 +155,14 @@ pub enum ToolError {
     /// A page of an earlier `ui_inspect` answer is no longer kept.
     #[error("the cursor has expired; inspect again")]
     ExpiredCursor,
+    /// The answer to compare with is no longer kept, or its number never was
+    /// that of such an answer.
+    #[error("no such answer is kept to compare with; look again and compare with that")]
+    ExpiredObservation,
+    /// The answer to compare with, or the present state, is not complete, so a
+    /// comparison could miss changes.
+    #[error("there is too much to compare, or it was not complete; use narrower filters")]
+    IncompleteObservation,
     /// Too many calls are unanswered. Wait for one, then try again.
     #[error("too many calls are waiting; wait for one to finish")]
     Busy,
@@ -236,6 +244,8 @@ impl ToolError {
             Self::NotGranted => "not_granted",
             Self::InvalidArguments(_) => "invalid_arguments",
             Self::ExpiredCursor => "expired_cursor",
+            Self::ExpiredObservation => "expired_observation",
+            Self::IncompleteObservation => "incomplete_observation",
             Self::Busy => "busy",
             Self::TimedOut => "timed_out",
             Self::Cancelled => "cancelled",

@@ -145,6 +145,7 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
     let expected = [
         "ui_info",
         "ui_inspect",
+        "ui_diff",
         "ui_capture",
         "ui_check",
         "ui_hit_test",
@@ -152,7 +153,7 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
         "ui_input",
     ];
     assert_eq!(names, expected);
-    assert_eq!(tools[6]["annotations"]["readOnlyHint"], false);
+    assert_eq!(tools[7]["annotations"]["readOnlyHint"], false);
 
     let info = client.call("ui_info", json!({}))?["structuredContent"].take();
     assert_eq!(info["host"], "headless");

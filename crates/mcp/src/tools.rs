@@ -3,6 +3,7 @@
 mod arguments;
 mod capture;
 mod check;
+mod diff;
 mod hit_test;
 mod info;
 mod input;
@@ -14,6 +15,7 @@ use crate::{
     ToolDescription, ToolError, ToolGrants, ToolOutput, call::Slot, session::SessionShared,
 };
 use arguments::Arguments;
+pub(crate) use check::Checked;
 pub(crate) use inspect::Observation;
 use pert_ui::inspection::{InspectionReply, Pending};
 use serde_json::{Map, Value};
@@ -52,6 +54,7 @@ impl Deadline {
 pub(crate) enum Tool {
     Info,
     Inspect,
+    Diff,
     Capture,
     Check,
     HitTest,
@@ -59,9 +62,10 @@ pub(crate) enum Tool {
     Input,
 }
 
-const TOOLS: [Tool; 7] = [
+const TOOLS: [Tool; 8] = [
     Tool::Info,
     Tool::Inspect,
+    Tool::Diff,
     Tool::Capture,
     Tool::Check,
     Tool::HitTest,
@@ -81,6 +85,7 @@ impl Tool {
         match self {
             Self::Info => "ui_info",
             Self::Inspect => "ui_inspect",
+            Self::Diff => "ui_diff",
             Self::Capture => "ui_capture",
             Self::Check => "ui_check",
             Self::HitTest => "ui_hit_test",
@@ -91,7 +96,7 @@ impl Tool {
 
     const fn grant(self) -> ToolGrants {
         match self {
-            Self::Info | Self::Inspect | Self::Check | Self::HitTest | Self::Wait => {
+            Self::Info | Self::Inspect | Self::Diff | Self::Check | Self::HitTest | Self::Wait => {
                 ToolGrants::new()
             }
             Self::Capture => ToolGrants::new().images(true),
@@ -103,6 +108,7 @@ impl Tool {
         let (description, input_schema) = match self {
             Self::Info => (info::DESCRIPTION, info::schema()),
             Self::Inspect => (inspect::DESCRIPTION, inspect::schema()),
+            Self::Diff => (diff::DESCRIPTION, diff::schema()),
             Self::Capture => (capture::DESCRIPTION, capture::schema()),
             Self::Check => (check::DESCRIPTION, check::schema()),
             Self::HitTest => (hit_test::DESCRIPTION, hit_test::schema()),
@@ -130,6 +136,7 @@ impl Tool {
         match self {
             Self::Info => info::run(session, arguments, deadline),
             Self::Inspect => inspect::run(session, arguments, deadline),
+            Self::Diff => diff::run(session, arguments, deadline),
             Self::Capture => capture::run(session, arguments, deadline),
             Self::Check => check::run(session, arguments, deadline),
             Self::HitTest => hit_test::run(session, arguments, deadline, call),

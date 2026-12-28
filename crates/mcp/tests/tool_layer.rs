@@ -228,7 +228,7 @@ fn a_long_answer_comes_in_pages_of_one_observation() -> Checked {
         let expected: Vec<_> = (0..30).map(|row| json!(format!("Row {row}"))).collect();
         assert_eq!(names, expected);
 
-        for _ in 0..4 {
+        for _ in 0..8 {
             read(&session, "ui_inspect", rows.clone())?;
         }
         let old = json!({ "cursor": first["next_cursor"] });
@@ -276,6 +276,7 @@ fn grants_limit_what_a_session_sees() -> Checked {
         let reading = [
             "ui_info",
             "ui_inspect",
+            "ui_diff",
             "ui_check",
             "ui_hit_test",
             "ui_wait",

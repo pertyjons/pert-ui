@@ -3,6 +3,10 @@
 use pert_ui::inspection::{InspectValue, SemanticItem, SemanticValue};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use std::{
+    fmt::Write as _,
+    hash::{DefaultHasher, Hasher as _},
+};
 
 /// The most characters of one text.
 const TEXT: usize = 1000;
@@ -19,6 +23,26 @@ pub(super) fn text(text: &str) -> Value {
         None => text.into(),
         Some((end, _)) => format!("{}…", &text[..end]).into(),
     }
+}
+
+/// Whether [`text`] leaves something out.
+pub(super) fn is_cut(text: &str) -> bool {
+    text.char_indices().nth(TEXT).is_some()
+}
+
+/// A number for all of `value`. Within a process, equal values have the same.
+pub(super) fn digest(value: &impl std::fmt::Debug) -> u64 {
+    struct Hashing(DefaultHasher);
+    impl std::fmt::Write for Hashing {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            self.0.write(text.as_bytes());
+            Ok(())
+        }
+    }
+    let mut hashing = Hashing(DefaultHasher::new());
+    // Only a value's own formatting can fail, and then in the same way again.
+    let _ = write!(hashing, "{value:?}");
+    hashing.0.finish()
 }
 
 /// A number, or the name of one that JSON does not have.

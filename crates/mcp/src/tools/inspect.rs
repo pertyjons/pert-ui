@@ -4,6 +4,7 @@ use super::{Arguments, Deadline, arguments::exclusive, header, values};
 use crate::{ToolError, ToolOutput, session::SessionShared};
 use pert_ui::inspection::{
     ComponentInspection, Depth, Detail, InspectionQuery, InspectionReply, Selector, SemanticRole,
+    SemanticValue,
 };
 use serde_json::{Map, Value, json};
 use std::{sync::Arc, time::Duration};
@@ -16,7 +17,8 @@ or `within` in a large interface. An id belongs to one mounted component: when \
 that is replaced, the id finds nothing. `placement` says whether a component is \
 in view, partly clipped or out of view, not whether something covers it. When \
 `next_cursor` is present there are more matches; pass it as `cursor` to get the \
-next page of the same observation.";
+next page of the same observation. After a change, pass `observation` to \
+`ui_diff` to see what became different.";
 
 const PAGE: usize = 50;
 const LARGEST_PAGE: usize = 200;
@@ -30,6 +32,7 @@ const ROLES: &str = "a role such as Button, Checkbox, ComboBox, Dialog, Label, L
 
 pub(super) fn schema() -> Value {
     let mut properties = filters();
+    properties.append(&mut pages());
     let flag = |description: &str| json!({ "type": "boolean", "description": description });
     for (name, property) in [
         (
@@ -44,6 +47,15 @@ pub(super) fn schema() -> Value {
             "properties",
             flag("Report the component's own diagnostic properties."),
         ),
+    ] {
+        properties.insert(name.into(), property);
+    }
+    json!({ "type": "object", "properties": properties, "additionalProperties": false })
+}
+
+/// The arguments that [`read_limit`] and [`later_page`] read.
+pub(super) fn pages() -> Map<String, Value> {
+    let pages = [
         (
             "limit",
             json!({
@@ -60,10 +72,9 @@ pub(super) fn schema() -> Value {
                 "description": "`next_cursor` of an earlier answer. Only `limit` goes with it."
             }),
         ),
-    ] {
-        properties.insert(name.into(), property);
-    }
-    json!({ "type": "object", "properties": properties, "additionalProperties": false })
+    ];
+    let pages = pages.into_iter();
+    pages.map(|(name, value)| (name.into(), value)).collect()
 }
 
 /// The arguments that [`Filter::read`] reads.
@@ -113,32 +124,68 @@ pub(super) fn filters() -> Map<String, Value> {
     filters.map(|(name, value)| (name.into(), value)).collect()
 }
 
-/// The answer to one inspection, kept while pages of it remain.
+/// One component as an answer reported it.
+#[derive(Clone, Debug)]
+pub(super) struct Seen {
+    pub(super) id: u64,
+    pub(super) value: Value,
+    /// Fields that may be reported in part, with a number for the whole.
+    pub(super) cut: Vec<(&'static str, u64)>,
+}
+
+/// What an answer looked for and reported, so that it can be looked at again.
+pub(super) struct Seeing {
+    filter: Filter,
+    sections: Sections,
+}
+
+impl Seeing {
+    pub(super) fn see(&self, record: &ComponentInspection) -> Seen {
+        Seen {
+            id: record.id,
+            value: describe(record, &self.sections),
+            cut: self.sections.cut(record),
+        }
+    }
+}
+
+/// An answer that is kept, for later pages of it and to compare with.
 pub(crate) struct Observation {
     pub(crate) id: u64,
-    header: Map<String, Value>,
-    records: Vec<Value>,
+    pub(super) header: Map<String, Value>,
+    pub(super) seeing: Arc<Seeing>,
+    pub(super) seen: Vec<Seen>,
+    /// Whether every matching component is in `seen`.
+    pub(super) complete: bool,
+    /// What `ui_diff` answered; `ui_inspect` answers with `seen`.
+    pub(super) changes: Option<Vec<Value>>,
 }
 
 impl Observation {
-    fn page(&self, start: usize, limit: usize) -> (ToolOutput, bool) {
+    pub(super) fn page(&self, start: usize, limit: usize) -> ToolOutput {
+        let (list, count) = match &self.changes {
+            Some(changes) => ("changes", changes.len()),
+            None => ("components", self.seen.len()),
+        };
         let mut bytes = 0;
-        let rest = self.records.get(start..).unwrap_or_default();
-        let page = rest.iter().take(limit).take_while(|record| {
+        let rest = (start..count).filter_map(|index| match &self.changes {
+            Some(changes) => changes.get(index),
+            None => self.seen.get(index).map(|seen| &seen.value),
+        });
+        let page = rest.take(limit).take_while(|record| {
             let first = bytes == 0;
             bytes += record.to_string().len();
             first || bytes <= PAGE_BYTES
         });
         let page: Vec<_> = page.cloned().collect();
-        let end = start + page.len();
-        let more = end < self.records.len();
+        let end = start.saturating_add(page.len());
         let mut answer = self.header.clone();
         answer.insert("start".into(), start.into());
-        answer.insert("components".into(), page.into());
-        if more {
+        answer.insert(list.into(), page.into());
+        if end < count {
             answer.insert("next_cursor".into(), format!("{}-{end}", self.id).into());
         }
-        (ToolOutput::new(answer.into()), more)
+        ToolOutput::new(answer.into())
     }
 }
 
@@ -281,6 +328,35 @@ struct Sections {
     properties: bool,
 }
 
+impl Sections {
+    /// See [`Seen::cut`].
+    fn cut(&self, record: &ComponentInspection) -> Vec<(&'static str, u64)> {
+        let mut cut = Vec::new();
+        if let Some(semantics) = &record.details.semantics {
+            let value = match &semantics.value {
+                Some(SemanticValue::Text(text)) if !semantics.protected => Some(text),
+                _ => None,
+            };
+            for (name, text) in [
+                ("name", semantics.name.as_ref()),
+                ("description", semantics.description.as_ref()),
+                ("value", value),
+            ] {
+                if let Some(text) = text.filter(|text| values::is_cut(text)) {
+                    cut.push((name, values::digest(text)));
+                }
+            }
+            if self.items && !semantics.items.is_empty() {
+                cut.push(("items", values::digest(&semantics.items)));
+            }
+        }
+        if self.properties && !record.details.properties.is_empty() {
+            cut.push(("properties", values::digest(&record.details.properties)));
+        }
+        cut
+    }
+}
+
 fn describe(record: &ComponentInspection, sections: &Sections) -> Value {
     let mut fields = Map::new();
     fields.insert("id".into(), record.id.into());
@@ -396,64 +472,101 @@ fn parse_cursor(cursor: &str) -> Option<(u64, usize)> {
     Some((id.parse().ok()?, start.parse().ok()?))
 }
 
+pub(super) fn read_limit(arguments: &mut Arguments) -> Result<usize, ToolError> {
+    match arguments.number("limit")?.map(usize::try_from) {
+        None => Ok(PAGE),
+        Some(Ok(limit @ 1..=LARGEST_PAGE)) => Ok(limit),
+        Some(_) => {
+            let message = format!("`limit` must be from 1 to {LARGEST_PAGE}");
+            Err(ToolError::InvalidArguments(message))
+        }
+    }
+}
+
+/// The page that `cursor` asks for, if it is given.
+pub(super) fn later_page(
+    session: &SessionShared,
+    arguments: &mut Arguments,
+    limit: usize,
+) -> Result<Option<ToolOutput>, ToolError> {
+    let Some(cursor) = arguments.text("cursor")? else {
+        return Ok(None);
+    };
+    let (id, start) = parse_cursor(&cursor)
+        .ok_or_else(|| ToolError::InvalidArguments("`cursor` is not a cursor".into()))?;
+    let observation = session.kept(id).ok_or(ToolError::ExpiredCursor)?;
+    Ok(Some(observation.page(start, limit)))
+}
+
+type Look = (Duration, Vec<Seen>, usize);
+
+/// Looks at the components that `seeing` means: when, what was seen, and how
+/// many there are, which can be more.
+pub(super) fn look(
+    session: &SessionShared,
+    seeing: &Seeing,
+    deadline: Deadline,
+) -> Result<InspectionReply<Look>, ToolError> {
+    let detail = if seeing.sections.properties {
+        Detail::Full
+    } else {
+        Detail::Semantics
+    };
+    let reply = read(session, &seeing.filter, detail, deadline)?;
+    let (at, components) = reply.value;
+    let found: Vec<_> = components
+        .iter()
+        .filter(|record| seeing.filter.matches(record))
+        .collect();
+    let matched = found.len();
+    let seen = found.into_iter().take(MATCHES);
+    let seen = seen.map(|record| seeing.see(record)).collect();
+    Ok(InspectionReply {
+        value: (at, seen, matched),
+        flush_error: reply.flush_error,
+    })
+}
+
 pub(super) fn run(
     session: &SessionShared,
     mut arguments: Arguments,
     deadline: Deadline,
 ) -> Result<ToolOutput, ToolError> {
-    let limit = match arguments.number("limit")? {
-        None => PAGE,
-        Some(limit) => match usize::try_from(limit) {
-            Ok(limit @ 1..=LARGEST_PAGE) => limit,
-            _ => {
-                let message = format!("`limit` must be from 1 to {LARGEST_PAGE}");
-                return Err(ToolError::InvalidArguments(message));
-            }
-        },
-    };
-    if let Some(cursor) = arguments.text("cursor")? {
+    let limit = read_limit(&mut arguments)?;
+    if let Some(page) = later_page(session, &mut arguments, limit)? {
         arguments.finish()?;
-        let (id, start) = parse_cursor(&cursor)
-            .ok_or_else(|| ToolError::InvalidArguments("`cursor` is not a cursor".into()))?;
-        let observation = session.kept(id).ok_or(ToolError::ExpiredCursor)?;
-        return Ok(observation.page(start, limit).0);
+        return Ok(page);
     }
-    let filter = Filter::read(&mut arguments)?;
-    let sections = Sections {
-        geometry: arguments.flag("geometry")?,
-        items: arguments.flag("items")?,
-        properties: arguments.flag("properties")?,
+    let seeing = Seeing {
+        filter: Filter::read(&mut arguments)?,
+        sections: Sections {
+            geometry: arguments.flag("geometry")?,
+            items: arguments.flag("items")?,
+            properties: arguments.flag("properties")?,
+        },
     };
     arguments.finish()?;
 
-    let detail = if sections.properties {
-        Detail::Full
-    } else {
-        Detail::Semantics
-    };
-    let reply = read(session, &filter, detail, deadline)?;
+    let reply = look(session, &seeing, deadline)?;
     let mut header = header(session, &reply);
-    let (at, components) = reply.value;
-    let found: Vec<_> = components
-        .iter()
-        .filter(|record| filter.matches(record))
-        .collect();
+    let (at, seen, matched) = reply.value;
     header.insert("runtime_ms".into(), values::milliseconds(at));
-    header.insert("matched".into(), found.len().into());
-    if found.len() > MATCHES {
+    header.insert("matched".into(), matched.into());
+    let complete = seen.len() == matched;
+    if !complete {
         // Later pages end here; a narrower question finds the rest.
         header.insert("truncated_at".into(), MATCHES.into());
     }
-    let records = found.into_iter().take(MATCHES);
     let observation = Observation {
         id: header["observation"].as_u64().unwrap_or_default(),
         header,
-        records: records.map(|record| describe(record, &sections)).collect(),
+        seeing: Arc::new(seeing),
+        seen,
+        complete,
+        changes: None,
     };
-    let (page, more) = observation.page(0, limit);
-    if more {
-        session.keep(Arc::new(observation));
-    }
+    let page = observation.page(0, limit);
+    session.keep(Arc::new(observation));
     Ok(page)
 }
 
