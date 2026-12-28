@@ -138,7 +138,7 @@ impl<T: Clone + Eq + 'static> SelectAnchor<T> {
         }
         let mut widest = width(&self.shown)?;
         for option in self.options.iter() {
-            widest = widest.max(width(&option.presented())?);
+            widest = widest.max(width(&option.presented(self.inline))?);
         }
         Ok(widest)
     }
@@ -218,7 +218,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         self.parameter_name = reading.name;
         let value = reading.value;
         let shown = match self.options.iter().find(|c| c.value() == &value) {
-            Some(choice) => choice.presented(),
+            Some(choice) => choice.presented(self.inline),
             // A binding or role is read, and so subscribed, only while shown.
             None => self.placeholder.read(cx)?,
         };

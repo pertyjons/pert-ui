@@ -16,8 +16,9 @@ without instruction.
 - Search this file before adding an entry and update an existing one instead of
   duplicating. Append newest items last within their section.
 - Organize entries in two sections: work that can be done on the Linux
-  development machine (`## Open on the development platform`), and native
-  evidence needing other platforms (`## Needs another platform`, grouped by
+  development machine (`## Open on the development platform`)None known.
+
+## Needs another platform`, grouped by
   the platforms needed).
 - Remove an entry when a change resolves it (the changelog and Git history
   record what was done). Resolving an existing entry is in scope only when the

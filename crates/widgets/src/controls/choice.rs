@@ -130,15 +130,24 @@ impl<T> Choice<T> {
         item
     }
     /// The content a closed dropdown shows for this choice: the group's label
-    /// and a `›` in muted text before the choice's own content, so a label
-    /// such as "Out" names its group outside the list as well. The separator
-    /// is text, so the plain text reads "LFO 1 › Out".
-    pub(crate) fn presented(&self) -> RichText {
+    /// and a `›` before the choice's own content, so a label such as "Out"
+    /// names its group outside the list as well. The separator is text, so the
+    /// plain text reads "LFO 1 › Out". They are muted in an `inline` dropdown;
+    /// on the fill of a framed one muted text would be too faint.
+    pub(crate) fn presented(&self, inline: bool) -> RichText {
         let Some(group) = self.group() else {
             return self.content.clone();
         };
-        let mut shown = RichText::new()
-            .span(TextSpan::new(format!("{group} \u{203a} ")).color_role(ColorRole::Muted));
+        let prefix = format!("{group} \u{203a} ");
+        if !inline && let Some(plain) = self.content.as_plain() {
+            return RichText::from(prefix + plain);
+        }
+        let prefix = TextSpan::new(prefix);
+        let mut shown = RichText::new().span(if inline {
+            prefix.color_role(ColorRole::Muted)
+        } else {
+            prefix
+        });
         shown.push_rich(&self.content);
         shown
     }
