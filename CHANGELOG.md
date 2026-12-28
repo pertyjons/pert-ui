@@ -10,6 +10,8 @@ on crates.io.
 
 - `Row`, `Column` and `Wrap` gain `child` and `extend_children` for appending
   children in order before keying the container.
+- `ParameterSnapshot::preview_or_base` borrows the editor value independently
+  of any effective overlay.
 
 ## 0.3.224 (2026-12-28): Fixes to controls, lists and palettes
 

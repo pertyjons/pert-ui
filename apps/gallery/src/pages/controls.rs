@@ -1202,7 +1202,7 @@ fn working_range(ui: &mut Runtime) -> Result<Element, crate::GalleryError> {
     let (speed, host) = ui.parameter(ParameterId::new(2, 106, "working-speed")?, spec.clone())?;
     ui.keep_alive(host);
     let status = speed.snapshot().map(|s| {
-        let v = s.preview.unwrap_or(s.base);
+        let v = *s.preview_or_base();
         let state = if v > 100. {
             "Above working range"
         } else {

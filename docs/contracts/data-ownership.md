@@ -168,6 +168,10 @@ actions belong to the host.
 ## Parameters and gestures
 
 Parameter identities are independent of labels, order and numeric value.
+`ParameterSnapshot::preview_or_base` borrows the active preview or, until
+one exists, the base. An effective overlay may lie outside the editable
+domain and never changes this choice. An unavailable snapshot retains
+only last-known data.
 `ParameterSpec<T>` defines a validated domain and default. Normalized positions
 are finite values in `0.0..=1.0`; presentation formatting does not change the
 canonical value. Backspace on a numeric control and double-click on a knob or fader
