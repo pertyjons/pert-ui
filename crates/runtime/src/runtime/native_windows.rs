@@ -238,11 +238,11 @@ impl Runtime {
     }
     /// Runs `act` with `window` selected, then selects the window that was,
     /// unless `act` retired it.
-    pub(super) fn in_window<T>(
+    pub(crate) fn in_window<T, E: From<RuntimeError>>(
         &mut self,
         window: &NativeWindowId,
-        act: impl FnOnce(&mut Self) -> Result<T, RuntimeError>,
-    ) -> Result<T, RuntimeError> {
+        act: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
         let previous = self.current_window();
         self.select_window(window)?;
         let result = act(self);

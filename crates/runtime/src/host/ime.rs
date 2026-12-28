@@ -88,6 +88,11 @@ impl HostImeSession {
             .map(|(id, state)| (id, state.session))
     }
 
+    fn disable(&mut self) {
+        self.enabled = false;
+        self.composing = false;
+    }
+
     /// Synchronizes the tracked `(WidgetId, session)` with `runtime`'s
     /// currently selected window.
     ///
@@ -115,8 +120,7 @@ impl HostImeSession {
             (None, Some(prev)) if runtime.focused().as_ref() == Some(&prev.0) => Some(prev),
             _ => None,
         };
-        self.enabled = false;
-        self.composing = false;
+        self.disable();
         true
     }
 
@@ -169,10 +173,7 @@ impl HostImeSession {
         }
         match event {
             NativeImeEvent::Enabled => self.enabled = true,
-            NativeImeEvent::Disabled => {
-                self.enabled = false;
-                self.composing = false;
-            }
+            NativeImeEvent::Disabled => self.disable(),
             // The IME composes whether or not its preedit can be shown, so key
             // text stays with it until it commits.
             NativeImeEvent::Preedit { text, .. } if self.enabled => {
@@ -210,8 +211,7 @@ impl HostImeSession {
         // the host has not yet reconciled platform state: the runtime compares
         // them once its own flush has settled.
         if matches!(event, NativeImeEvent::Disabled) {
-            self.enabled = false;
-            self.composing = false;
+            self.disable();
             let cleanup = self.cleanup_target.take();
             if let Some((id, session)) = self.target.as_ref().or(cleanup.as_ref()) {
                 runtime.text_preedit_to(id, *session, &TextPreedit::empty())?;

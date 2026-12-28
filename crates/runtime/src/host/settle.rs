@@ -66,12 +66,7 @@ pub fn paint_settled(
     if reselect(runtime, window)?.is_none() {
         return Ok(None);
     }
-    if max_flushes == 0 {
-        return Ok(Some(runtime.paint()?));
-    }
-    let mut remaining = max_flushes;
-    loop {
-        remaining -= 1;
+    for remaining in (0..max_flushes).rev() {
         // Keep the timestamp constant between flushes so a short timer is not
         // due again in each iteration, while still honoring any callback that
         // already flushed ahead of `now`.
@@ -83,15 +78,12 @@ pub fn paint_settled(
             Some(false) => {}
         }
         match runtime.paint() {
-            // A component may return the same error without queued work.
-            Err(DrawError::PendingUpdates)
-                if remaining > 0
-                    && runtime
-                        .next_deadline()
-                        .is_some_and(|time| time <= runtime.now()) => {}
+            Err(DrawError::PendingUpdates) if remaining > 0 && work_is_due(runtime) => {}
             scene => return Ok(Some(scene?)),
         }
     }
+    // Only without any flush: the last one always answers.
+    Ok(Some(runtime.paint()?))
 }
 
 /// Paints an already-flushed `window`, flushing up to `max_follow_up_flushes`
@@ -135,16 +127,19 @@ pub fn paint_flushed(
         return Ok(None);
     }
     match runtime.paint() {
-        Err(DrawError::PendingUpdates)
-            if max_follow_up_flushes > 0
-                && runtime
-                    .next_deadline()
-                    .is_some_and(|time| time <= runtime.now()) =>
-        {
+        Err(DrawError::PendingUpdates) if max_follow_up_flushes > 0 && work_is_due(runtime) => {
             paint_settled(runtime, window, now, max_follow_up_flushes)
         }
         scene => Ok(Some(scene?)),
     }
+}
+
+/// Whether another flush has work to do. A component may refuse to paint for
+/// pending updates without any.
+fn work_is_due(runtime: &Runtime) -> bool {
+    runtime
+        .next_deadline()
+        .is_some_and(|time| time <= runtime.now())
 }
 
 fn reselect(runtime: &mut Runtime, window: &NativeWindowId) -> Result<Option<bool>, RuntimeError> {

@@ -208,3 +208,16 @@ Rules for each step:
   representation out of `workspace`.
 - Accepted difference: in a serde document with several invalid values in one map, another
   of them may be reported.
+
+**7. Hosts and tests.**
+
+- The driver's actions on a component checked its window and the keyboard, and revealed
+  it, in two or three copies: `target` and `reveal`.
+- A press with its release was sent three ways, and an action's error was joined with
+  its cleanup's in two: `tap_in`, `released` and `with_cleanup`.
+- A drag selected its window in a copy of `Runtime::in_window`, which now takes the
+  action's own error type.
+- Painting after a flush asked whether work waits in two places, and its loop had the
+  case without a flush apart: `work_is_due`.
+- `HostIntegration` only forwards, and is left as it is: its text is the documentation.
+- Split: `testing` into errors, lookup, pointer and keys.
