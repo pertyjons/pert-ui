@@ -526,6 +526,74 @@ fn a_sink_may_drop_its_own_owner() -> TestResult {
     Ok(())
 }
 
+/// What a released preview sink owned is cleaned up before the edit goes on:
+/// another edit it held ends, and its observer hears of it, within the call.
+#[test]
+fn a_released_preview_sink_drops_before_deferred_events_are_delivered() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let spec = || ParameterSpec::new("Amount", 0.0, 1.0, 0.5);
+    let (first, first_host) = ui.parameter(ParameterId::new(1, 1, "first")?, spec()?)?;
+    let (second, second_host) = ui.parameter(ParameterId::new(1, 2, "second")?, spec()?)?;
+    let ended: Log<TerminalEvent<f32>> = Rc::default();
+    let log = ended.clone();
+    let _monitor = second_host.on_outcome(move |event| {
+        log.borrow_mut().push(event.clone());
+        Ok(())
+    })?;
+    let id = widget(&mut ui, "control")?;
+    let revision = second.snapshot().get()?.revision;
+    let held = ui.event(&id, |cx| second.begin_edit(cx, revision))??;
+    let owner = Rc::new(RefCell::new(Some(first_host)));
+    let released = owner.clone();
+    let borrowed = owner.borrow();
+    let host = borrowed.as_ref().ok_or("no host")?;
+    let _first = host.on_outcome(|_| Ok(()))?;
+    host.on_preview(move |_| {
+        let _held = &held;
+        drop(released.borrow_mut().take());
+        Ok(())
+    })?;
+    drop(borrowed);
+    let revision = first.snapshot().get()?.revision;
+    let edit = ui.event(&id, |cx| first.begin_edit(cx, revision))??;
+    edit.update(0.4)?;
+    assert_eq!(ended.borrow().len(), 1);
+    assert_eq!(ended.borrow()[0].outcome, EditOutcome::Cancelled);
+    Ok(())
+}
+
+/// A released registration has one report, whichever way it is read.
+#[test]
+fn a_sink_that_drops_its_owner_and_fails_reports_the_failure_in_both_views() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let (amount, host) = ui.parameter(
+        ParameterId::new(1, 1, "amount")?,
+        ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?,
+    )?;
+    let owner = Rc::new(RefCell::new(Some(host)));
+    let released = owner.clone();
+    let monitor = owner
+        .borrow()
+        .as_ref()
+        .ok_or("no host")?
+        .on_outcome(move |_| {
+            drop(released.borrow_mut().take());
+            Err(SinkError::new(SinkErrorKind::Other, "lost"))
+        })?;
+    let id = widget(&mut ui, "control")?;
+    let revision = amount.snapshot().get()?.revision;
+    let edit = ui.event(&id, |cx| amount.begin_edit(cx, revision))??;
+    edit.commit(0.4)?;
+    let report = monitor.snapshot();
+    assert!(!report.registered && report.terminal.is_some());
+    assert_eq!(
+        monitor.snapshot_binding().get()?.last_error,
+        report.last_error
+    );
+    assert!(monitor.snapshot_binding().get()?.terminal.is_some());
+    Ok(())
+}
+
 #[test]
 fn erased_handles_check_the_family_before_any_mutation() -> TestResult {
     let mut ui = crate::noto_runtime();

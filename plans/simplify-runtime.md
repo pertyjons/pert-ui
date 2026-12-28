@@ -21,7 +21,7 @@ Rules for each step:
 
 | Step | Files | State |
 |---|---|---|
-| 1. State and live data | `signal`, `serde_float`, `strings`, `permission`, `transition`, `error`, `live_data/`, `parameter_binding/`, `runtime/shared` | in progress |
+| 1. State and live data | `signal`, `serde_float`, `strings`, `permission`, `transition`, `error`, `live_data/`, `parameter_binding/`, `runtime/shared` | done |
 | 2. Look and layout | `theme/`, `layout/`, `painting/`, `runtime/theme`, `runtime/settings`, `runtime/fonts` | |
 | 3. Text | `text/`, `text` | |
 | 4. Input | `input/`, `runtime/input`, `pointer`, `drag`, `held`, `focus`, `commands` | |
@@ -58,3 +58,7 @@ Rules for each step:
 - A library string was named in four lists: `string_roles!` and `messages!` take
   the name, documentation, default and arguments in one place.
 - Split: `signal`, `parameter_binding` and `live_data/series`.
+- Accepted differences: a parameter that is released while its sink fails shows the
+  failure in both of its views, a sink that panicked stays registered, a serialized
+  float is no newtype to formats that mark them, and `ReceiptStatus::binding` and
+  `same` need no `Clone + PartialEq`.

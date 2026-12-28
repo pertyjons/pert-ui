@@ -1,5 +1,5 @@
 //! UI-thread sources over the core live-data bridges: drain scheduling,
-//! tracked reads, freshness and the coalescing wake behind notified delivery.
+//! tracked reads and freshness.
 
 use std::{
     cell::{Cell, RefCell},

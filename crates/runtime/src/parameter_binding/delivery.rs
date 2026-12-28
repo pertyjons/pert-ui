@@ -16,8 +16,7 @@ pub enum DeliveryError {
     /// A sink of this kind is already registered; observers are never replaced.
     #[error("a delivery sink is already registered")]
     AlreadyRegistered,
-    /// A preview sink needs a terminal sink first, so every audition has an end;
-    /// retry needs a registered terminal sink.
+    /// A preview sink needs a terminal sink first, so every audition has an end.
     #[error("no terminal outcome sink is registered")]
     NoOutcomeSink,
     /// Registration changes and reconciliation require no active edit.
@@ -283,10 +282,10 @@ impl<T: Clone> DeliveryMonitor<T> {
     }
 }
 
-/// Application code that takes a parameter's events, out of reach while it runs.
+/// Application code that takes a parameter's events.
 ///
-/// The call holds the sink itself, so a registration that is released during it
-/// drops the sink when the call returns, with nothing borrowed.
+/// A call holds the sink itself, so a registration may be released during it.
+/// The sink then drops when the call has returned, with nothing borrowed.
 pub(super) struct Sink<E>(Rc<RefCell<SinkCall<E>>>);
 type SinkCall<E> = dyn FnMut(&E) -> Result<(), SinkError>;
 
@@ -299,7 +298,7 @@ impl<E: 'static> Sink<E> {
     pub(super) fn new(call: impl FnMut(&E) -> Result<(), SinkError> + 'static) -> Self {
         Self(Rc::new(RefCell::new(call)))
     }
-    pub(super) fn call(&self, shared: &Rc<Shared>, event: &E) -> Result<(), SinkError> {
+    pub(super) fn call(self, shared: &Rc<Shared>, event: &E) -> Result<(), SinkError> {
         // Every path here refuses to run while a sink does.
         let mut call = self.0.try_borrow_mut().map_err(|_| {
             SinkError::new(
@@ -307,8 +306,10 @@ impl<E: 'static> Sink<E> {
                 "sink unavailable during its own call",
             )
         })?;
-        let _delivery = shared.enter_delivery();
-        call(event)
+        let delivery = shared.enter_delivery();
+        let result = call(event);
+        drop((call, delivery));
+        result
     }
 }
 
@@ -338,12 +339,10 @@ impl<T: ParameterValue> Inner<T> {
             .ok_or(DeliveryError::NotFaulted)
     }
     pub(super) fn delivery_status(&self) -> DeliveryStatus {
-        if self.report().is_none() {
-            DeliveryStatus::Unobserved
-        } else if self.faulted_report().is_ok() {
-            DeliveryStatus::Faulted
-        } else {
-            DeliveryStatus::Ready
+        match self.report() {
+            None => DeliveryStatus::Unobserved,
+            Some(report) if report.with(DeliverySnapshot::is_faulted) => DeliveryStatus::Faulted,
+            Some(_) => DeliveryStatus::Ready,
         }
     }
     fn change_report(&self, report: &Report<T>, change: impl FnOnce(&mut DeliverySnapshot<T>)) {

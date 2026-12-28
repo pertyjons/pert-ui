@@ -64,8 +64,9 @@ impl<T: PartialEq> Inner<T> {
     /// last, so its drop finds nothing borrowed. Returns whether it changed.
     fn store(
         &self,
-        mut current: RefMut<'_, T>,
+        // Declared first to drop last, since its drop may read this signal.
         value: T,
+        mut current: RefMut<'_, T>,
         invalidate: fn(&Rc<Node>, Invalidation),
     ) -> bool {
         if *current == value {
@@ -367,8 +368,8 @@ impl<T: PartialEq> Signal<T> {
     /// may take later.
     pub(crate) fn publish_presentation(&self, value: T) {
         self.inner.store(
-            self.inner.value.borrow_mut(),
             value,
+            self.inner.value.borrow_mut(),
             Node::invalidate_presentation,
         );
     }
@@ -386,7 +387,7 @@ impl<T: PartialEq> Signal<T> {
     /// so no reentrant borrow can occur and publication cannot fail.
     pub(crate) fn publish_trusted(&self, value: T) {
         self.inner
-            .store(self.inner.value.borrow_mut(), value, Node::invalidate);
+            .store(value, self.inner.value.borrow_mut(), Node::invalidate);
     }
     /// Replaces a changed value and coalesces dependent component invalidations.
     ///
@@ -418,7 +419,7 @@ impl<T: PartialEq> Signal<T> {
     fn publish(&self, value: T) -> Result<bool, RuntimeError> {
         Ok(self
             .inner
-            .store(self.inner.value_mut()?, value, Node::invalidate))
+            .store(value, self.inner.value_mut()?, Node::invalidate))
     }
 }
 

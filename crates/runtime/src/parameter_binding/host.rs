@@ -19,7 +19,7 @@ use std::rc::Rc;
 /// [`Self::on_outcome`] before exposing editable controls to observe each edit's
 /// end once, for application undo or forwarding, and optionally
 /// [`Self::on_preview`] for audition. Dispatch is synchronous, after the whole
-/// transition and snapshot publication, with no internal borrow held, before the
+/// transition and snapshot publication, with no parameter state borrowed, before the
 /// initiating operation returns. External writes, replacement and removal publish
 /// their final state before the invalidated edit's terminal event. Replays, failed
 /// begins, stale or invalid previews and writes without an active edit produce no

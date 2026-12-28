@@ -95,6 +95,35 @@ impl Component for Conditional {
     }
 }
 
+/// The value an equal write rejects drops with nothing borrowed, so its drop
+/// may read the signal it was meant for.
+#[test]
+fn a_rejected_equal_value_may_read_the_signal_when_it_drops() -> TestResult {
+    #[derive(Clone)]
+    struct Value(Option<Rc<Cell<bool>>>, Rc<RefCell<Option<Signal<Value>>>>);
+    impl PartialEq for Value {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+    impl Drop for Value {
+        fn drop(&mut self) {
+            if let (Some(readable), Some(signal)) = (&self.0, &*self.1.borrow()) {
+                readable.set(signal.get().is_ok());
+            }
+        }
+    }
+    let ui = crate::noto_runtime();
+    let slot = Rc::new(RefCell::new(None));
+    let signal = ui.signal(Value(None, slot.clone()));
+    *slot.borrow_mut() = Some(signal.clone());
+    let readable = Rc::new(Cell::new(false));
+    signal.set(Value(Some(readable.clone()), slot.clone()))?;
+    assert!(readable.get());
+    slot.borrow_mut().take();
+    Ok(())
+}
+
 #[test]
 fn conditional_dependencies_are_recollected_and_unmount_releases_them() -> TestResult {
     let mut runtime = crate::noto_runtime();
