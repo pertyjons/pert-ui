@@ -1,0 +1,91 @@
+# Simplify the remaining libraries and examples
+
+Status: Active
+
+Continue [the component review](archive/simplify-components.md) and
+[the runtime review](archive/simplify-runtime.md). Go through each package
+below, including its tests, examples and documentation. Look for rules written
+several ways, state kept in parallel and long files that mix responsibilities.
+Keep each example easy to read and run on its own.
+
+The scope includes all of [examples/](../examples/). The MCP adapter and
+`apps/` are outside the review. Use the gallery for verification where helpful.
+
+## Rules for each step
+
+- Read the applicable `AGENTS.md` files and contracts first. Check the current
+  code against the plan, including files added since it was written.
+- Share a helper only where at least two callers need the same rule. Keep real
+  differences visible. Prefer a type that rules out an invalid combination.
+  Split files by responsibility. A review may end with no change.
+- Preserve behavior, public API, package boundaries and supported features.
+  Record any proposed exception before implementing it. Cover accepted changes
+  with tests and update the affected docs, examples and changelog together.
+- Run focused checks, then have Claude Code and agy independently review the step
+  read-only. Both read `AGENTS.md` first and check for missed paths and
+  regressions. Fix confirmed issues in scope, recheck, record the result below
+  and commit the step. Record missing review or platform evidence explicitly.
+
+## Libraries
+
+Paths are relative to `crates/<package>/src/` unless stated otherwise.
+The questions guide the review. They do not assume a defect.
+
+| Step | Scope | What to check | State |
+|---|---|---|---|
+| 1. Core values | `core` — `choice`, `normalized`, `parameter_id`, `parameter`, `family`, `erased` | Do typed and erased values enforce the same identity, range and mapping rules? | open |
+| 2. Edits | `core` — `edit`, snapshots and outcomes | Trace begin, preview, commit, cancellation and conflicts. Keep stale tokens distinct from current edits and preserve terminal outcomes. | open |
+| 3. Live data | `core` — `live`, including item, series, sync and wake | Trace ownership through publish, overflow, drain, removal and shutdown. Preserve bounded producer work, gaps, wake ordering and reclamation. | open |
+| 4. Geometry and paint | `scene` — `primitives`, `transform`, `viewport`, `color`, `gradient`, `shapes`, `path` | Compare validation, clipping, projection and rounding across fills, strokes and shadows. Check fractional scales and empty bounds. | open |
+| 5. Scene and frame | `scene` — `display_list`, `vector_scene`, `layers`, `resources`, `render_limits`, `error`, `frame` and PNG | Trace resource identity, nesting, limits and failure order. Check that capture preserves target, crop, scale and frame identity. | open |
+| 6. CPU rendering | `cpu` — renderer, preparation, frame, runs, sampling, gradients, blend, sRGB and cost examples | Compare pixel and span paths, mask coverage and compositing. Test refusal before cache mutation and compare rendered frames. | open |
+| 7. GPU preparation and drawing | `wgpu` — backend geometry, shapes, strokes, gradients, shadows, layers, pipelines and `shaders/` | Compare batch selection, pipeline state and shader inputs. Check clipping, masks and blending against the same CPU scenes. | open |
+| 8. GPU resources and hosts | `wgpu` — textures, external textures, retained data, scene renderer, target, renderer, errors, `v30` and `wgpu_compat/` | Follow reuse, eviction, acquisition failure, retry and readback. Keep host devices and callbacks host-owned and version differences isolated. | open |
+| 9. Fonts | `system-fonts` — discovery and `sfnt`. `noto` — static font and asset tests | Trace fallback order, duplicate faces, search limits, malformed data and I/O failures. Preserve borrowing of the unmodified bundled font. | open |
+| 10. Facade | `ui` — exports, `app`, headless sessions, close, `cpu`, `images`, `svg_images`, guides and `crates/ui/examples/` | Compare setup, validation and error paths across features. Check the short examples as consumers. Keep the earlier `Svg` simplification intact. | open |
+| 11. Native host | `ui` — `platform` and all submodules | Trace input, IME, clipboard, focus loss, window closure, scheduling, presentation and recovery. Keep native software rendering opt-in. | open |
+| 12. Browser host | `web` — app, session, DOM, events, keyboard, IME, clipboard, wake, frame, renderer and errors | Trace listener cleanup, hidden pages, idle wakes, retries, resize and WebGPU fallback to Canvas 2D. Check browser sessions. | open |
+
+Preserve the decisions in [the engine review](engine-review.md#simplified-in-03203).
+In particular, CPU validation precedes vector cache changes (S9), and sharing
+the small IME check across hosts did not justify adding public API (S6).
+
+## Example applications
+
+Review each application's model, UI, startup, headless session, tests and README
+together. Follow one user action from input to visible result and through its
+failure or cancellation path. Prefer documented public APIs and keep domain
+rules in the example. Avoid a shared example framework that hides how to build
+a standalone application.
+
+| Step | Under `examples/` | What to check | State |
+|---|---|---|---|
+| 13. Documents and diagrams | `text-editor`, `diagram-editor` | Trace dirty state, background file operations and errors. Check close confirmation in the text editor and undo, export and both property modes in the diagram editor. | open |
+| 14. Direct manipulation | `interval-editor`, `tone-curve` | Compare model and screen coordinates, rounding, snapping, drag previews and cancellation. Preserve linked views and point ordering. | open |
+| 15. Live controls | `live-mixer` | Follow edits, retries, undo and shutdown across the producer boundary. Keep lossy meter readings separate from committed changes and saved layout. | open |
+| 16. Collections | `log-explorer`, `inventory` | Trace row identity through sorting, filtering and updates. Check bounded mounting, worker delivery, validation and undo where applicable. | open |
+| 17. Plots | `plot-records` | Follow selection and edits across table, list and plot. Compare navigation, transforms and drawing in default, linked, frequency and dense modes. | open |
+
+## Verification
+
+- For each step follow the [change-to-gate table](../AGENTS.md#verification-and-review).
+  Run formatting, targeted Clippy, package tests and doctests for Rust changes.
+  Run affected headless sessions with the arguments in [the gate](../scripts/gate.sh).
+  Keep their assertions and exercise failure paths when simplifying cleanup.
+- Run `scripts/gate.sh loom` for changes to core live protocols and
+  `scripts/gate.sh consistency` for scene changes. Check renderer parity,
+  supported wgpu versions separately and together, and shader validation.
+  Record hardware and native results in [verification](../docs/verification.md#native-evidence).
+- The browser host is outside the desktop workspace. Run
+  `scripts/gate.sh web web-browser` for affected paths and record which
+  browsers and rendering paths actually ran.
+- After the last step run `scripts/gate.sh dev-local` including the full
+  examples profile. Apply release, API, feature, packaging, MSRV and consumer
+  checks as required by the changes. Review the final diff and run
+  `git diff --check`.
+
+## What each step found
+
+For each step record the rule or state simplified, any split, deliberate
+differences left in place, review findings, checks and missing evidence.
+Mark the row done when reviewed and account for any files left unchanged.
