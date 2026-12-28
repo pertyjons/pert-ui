@@ -18,9 +18,10 @@ The scope includes all of [examples/](../examples/). The MCP adapter and
 - Share a helper only where at least two callers need the same rule. Keep real
   differences visible. Prefer a type that rules out an invalid combination.
   Split files by responsibility. A review may end with no change.
-- Preserve behavior, public API, package boundaries and supported features.
-  Record any proposed exception before implementing it. Cover accepted changes
-  with tests and update the affected docs, examples and changelog together.
+- Preserve package boundaries and supported features. Public API changes,
+  including breaking changes, are welcome when they make the library easier
+  to learn or use. Document each break and its replacement in the changelog.
+  Update rustdoc, examples, tests and API listings together.
 - Run focused checks, then have Claude Code and agy independently review the step
   read-only. Both read `AGENTS.md` first and check for missed paths and
   regressions. Fix confirmed issues in scope, recheck, record the result below
@@ -33,7 +34,7 @@ The questions guide the review. They do not assume a defect.
 
 | Step | Scope | What to check | State |
 |---|---|---|---|
-| 1. Core values | `core` — `choice`, `normalized`, `parameter_id`, `parameter`, `family`, `erased` | Do typed and erased values enforce the same identity, range and mapping rules? | open |
+| 1. Core values | `core` — `choice`, `normalized`, `parameter_id`, `parameter`, `family`, `erased` | Do typed and erased values enforce the same identity, range and mapping rules? | done |
 | 2. Edits | `core` — `edit`, snapshots and outcomes | Trace begin, preview, commit, cancellation and conflicts. Keep stale tokens distinct from current edits and preserve terminal outcomes. | open |
 | 3. Live data | `core` — `live`, including item, series, sync and wake | Trace ownership through publish, overflow, drain, removal and shutdown. Preserve bounded producer work, gaps, wake ordering and reclamation. | open |
 | 4. Geometry and paint | `scene` — `primitives`, `transform`, `viewport`, `color`, `gradient`, `shapes`, `path` | Compare validation, clipping, projection and rounding across fills, strokes and shadows. Check fractional scales and empty bounds. | open |
@@ -89,3 +90,5 @@ a standalone application.
 For each step record the rule or state simplified, any split, deliberate
 differences left in place, review findings, checks and missing evidence.
 Mark the row done when reviewed and account for any files left unchanged.
+
+**1.** Snapshot construction and serde share field checks. Choice groups normalize blank headings once. Both reviewers caught sealed bounds exposed by trait derives, so the manual implementations stay. Added error order and field tests and clarified overlays. Core tests with and without serde, Clippy, rustdoc and the core API comparison passed.

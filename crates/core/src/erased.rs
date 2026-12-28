@@ -214,17 +214,17 @@ impl AnyParameterSnapshot {
     /// Tags a specification and a snapshot of the same family.
     ///
     /// This does not check the values against the specification. A snapshot
-    /// taken from a live `ParameterState` always lies in its domain; for values
-    /// from anywhere else, use [`Self::try_new`], which applies the checks
-    /// deserialization does.
+    /// from a live `ParameterState` already satisfies its current specification.
+    /// For values from elsewhere, use [`Self::try_new`].
     #[must_use]
     pub fn new<T: ParameterValue>(spec: ParameterSpec<T>, state: ParameterSnapshot<T>) -> Self {
         T::snapshot_into_any(spec, state)
     }
 
-    /// Tags a specification and a snapshot after checking that the base, any
-    /// preview and the effective value lie in the specification's domain, as
-    /// deserialization does.
+    /// Checks and tags a snapshot using the same rules as deserialization.
+    /// The base and any preview must lie in the editable domain. The effective
+    /// value must pass [`ParameterSpec::validate_effective`], which permits
+    /// numeric overlays outside that domain.
     ///
     /// # Errors
     /// Returns the first [`ParameterError`](crate::ParameterError) among the base, the preview and the
@@ -245,11 +245,20 @@ impl AnyParameterSnapshot {
         spec: ParameterSpec<T>,
         state: ParameterSnapshot<T>,
     ) -> Result<Self, crate::ParameterError> {
-        spec.validate(&state.base)?;
+        Self::checked(spec, state).map_err(|(_, error)| error)
+    }
+
+    // Keep the failing field for deserialization errors.
+    fn checked<T: ParameterValue>(
+        spec: ParameterSpec<T>,
+        state: ParameterSnapshot<T>,
+    ) -> Result<Self, (&'static str, crate::ParameterError)> {
+        spec.validate(&state.base).map_err(|e| ("base", e))?;
         if let Some(preview) = &state.preview {
-            spec.validate(preview)?;
+            spec.validate(preview).map_err(|e| ("preview", e))?;
         }
-        spec.validate_effective(&state.effective)?;
+        spec.validate_effective(&state.effective)
+            .map_err(|e| ("effective", e))?;
         Ok(Self::new(spec, state))
     }
 
@@ -315,7 +324,7 @@ mod serde_impls {
     use serde::{Deserialize, Deserializer, de::Error as _};
 
     use super::AnyParameterSnapshot;
-    use crate::{ChoiceId, ParameterError, ParameterSnapshot, ParameterSpec, ParameterValue};
+    use crate::{ChoiceId, ParameterSnapshot, ParameterSpec};
 
     /// The same shape as the public enum's derived `Serialize`.
     #[derive(Deserialize)]
@@ -339,31 +348,15 @@ mod serde_impls {
         },
     }
 
-    /// Checks the values against the specification and tags the pair.
-    fn validated<T: ParameterValue>(
-        spec: ParameterSpec<T>,
-        state: ParameterSnapshot<T>,
-    ) -> Result<AnyParameterSnapshot, String> {
-        let field = |name: &str, result: Result<(), ParameterError>| {
-            result.map_err(|error| format!("{name}: {error}"))
-        };
-        field("base", spec.validate(&state.base))?;
-        if let Some(preview) = &state.preview {
-            field("preview", spec.validate(preview))?;
-        }
-        field("effective", spec.validate_effective(&state.effective))?;
-        Ok(AnyParameterSnapshot::new(spec, state))
-    }
-
     impl<'de> Deserialize<'de> for AnyParameterSnapshot {
         fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
             match Repr::deserialize(deserializer)? {
-                Repr::Continuous { spec, state } => validated(spec, state),
-                Repr::Stepped { spec, state } => validated(spec, state),
-                Repr::Boolean { spec, state } => validated(spec, state),
-                Repr::Choice { spec, state } => validated(spec, state),
+                Repr::Continuous { spec, state } => Self::checked(spec, state),
+                Repr::Stepped { spec, state } => Self::checked(spec, state),
+                Repr::Boolean { spec, state } => Self::checked(spec, state),
+                Repr::Choice { spec, state } => Self::checked(spec, state),
             }
-            .map_err(D::Error::custom)
+            .map_err(|(field, error)| D::Error::custom(format_args!("{field}: {error}")))
         }
     }
 }

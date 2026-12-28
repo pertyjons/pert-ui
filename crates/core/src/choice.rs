@@ -198,12 +198,7 @@ mod serde_impls {
             let repr = OptionRepr::deserialize(deserializer)?;
             let mut option = Self::new(repr.id, repr.label.into_owned())
                 .with_description(repr.description.unwrap_or_default().into_owned());
-            let group = repr.group.unwrap_or_default();
-            option.group = if group.trim().is_empty() {
-                String::new()
-            } else {
-                group.into_owned()
-            };
+            option.group = super::group_label(repr.group.unwrap_or_default().into_owned());
             Ok(option)
         }
     }
@@ -249,7 +244,7 @@ impl ChoiceOption {
     /// only whitespace.
     #[must_use]
     pub fn group(&self) -> Option<&str> {
-        (!self.group.trim().is_empty()).then_some(self.group.as_str())
+        (!self.group.is_empty()).then_some(self.group.as_str())
     }
 }
 
@@ -322,15 +317,18 @@ impl IntoIterator for ChoiceOptionGroup {
     /// Yields the options in order, each carrying this group's label.
     fn into_iter(self) -> Self::IntoIter {
         let Self { label, mut options } = self;
-        let canonical = if label.trim().is_empty() {
-            ""
-        } else {
-            label.as_str()
-        };
+        let canonical = group_label(label);
         for option in &mut options {
-            option.group.clear();
-            option.group.push_str(canonical);
+            option.group.clone_from(&canonical);
         }
         options.into_iter()
+    }
+}
+
+fn group_label(label: String) -> String {
+    if label.trim().is_empty() {
+        String::new()
+    } else {
+        label
     }
 }
