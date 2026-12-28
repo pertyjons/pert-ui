@@ -415,7 +415,9 @@ impl ColorPicker {
     /// [`StringRole`](crate::StringRole) of the installed
     /// [`UiStrings`](crate::UiStrings). Only the plain text is used. Fixed
     /// empty text leaves it unset, and so does a binding or role while it reads
-    /// empty; unset, the string table names the picker
+    /// empty; unset, the element's label
+    /// ([`Element::with_label`](crate::Element::with_label)) names the picker, or
+    /// else the string table
     /// ([`StringRole::ColorPickerName`](crate::StringRole::ColorPickerName)).
     /// The swatch receives the same source: unset by fixed empty text, it is
     /// named by [`StringRole::ColorName`](crate::StringRole::ColorName); a
@@ -897,10 +899,8 @@ impl Component for ColorPicker {
             InspectValue::Bool(self.model.alpha.get()),
         );
         let mut semantics = Semantics::new(SemanticRole::Group)
-            .name(self.name.text().map_or_else(
-                || self.model.text(crate::StringRole::ColorPickerName),
-                str::to_owned,
-            ))
+            .name(self.name.text().unwrap_or_default())
+            .default_name(self.model.text(crate::StringRole::ColorPickerName))
             .disabled(!self.model.is_enabled());
         if let Some(hex) = hex {
             semantics = semantics.value(SemanticValue::Text(hex));

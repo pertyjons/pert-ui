@@ -464,7 +464,8 @@ fn command_item(strings: &crate::UiStrings, index: usize, entry: &CommandEntry) 
 /// description with a different controller is ignored, so give a palette with
 /// another controller a different key.
 ///
-/// Inspection reports a `Dialog` (modal) or `Popover` named "Command palette"
+/// Inspection reports a `Dialog` (modal) or `Popover` named "Command palette",
+/// or by its element's label when it has one,
 /// with `open` and `status` properties, and the results as a `ListBox` named
 /// "Commands" whose items carry each row's name, shortcut, highlight and
 /// disabled state.
@@ -538,7 +539,7 @@ impl CommandPalette {
             let text = text.borrow().clone();
             chooser.choose(cx, item, &text)
         })
-        .name(crate::StringRole::PaletteName)
+        .default_name(crate::StringRole::PaletteName)
         .list_name(crate::StringRole::PaletteCommands)
         .placeholder(crate::StringRole::PalettePlaceholder)
         .empty_text(crate::StringRole::PaletteNoMatches);

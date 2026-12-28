@@ -127,6 +127,8 @@ impl<'a> Wrappers<'a> {
             semantics.invalid |= naming.invalid;
             above = self.naming_above(serial);
         }
+        let default = semantics.take_default_name();
+        semantics.name = semantics.name.take().or(default);
     }
 
     /// The nearest naming parent of `serial`: a control inside a `Field` has no

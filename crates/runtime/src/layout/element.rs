@@ -242,8 +242,11 @@ impl Element {
     /// The label also names the component in inspection when the component
     /// reports [`Semantics`](crate::Semantics) without a name of its own, so a
     /// control that has no visible label, such as a search field or a list, can
-    /// still be named where it is described. A name the component reports
-    /// itself always wins, and a blank label names nothing. On a composite
+    /// still be named where it is described. It replaces a name that the library
+    /// supplies, such as "Color picker"
+    /// ([`Semantics::default_name`](crate::Semantics::default_name)). Text the
+    /// component shows and a name the application gave it always win, and a blank
+    /// label names nothing. On a composite
     /// without semantics of its own, the label names its unnamed structural
     /// control even when the composite itself is [structural](Self::structural).
     /// A text field, a number field, a search field, an inline text or a select is

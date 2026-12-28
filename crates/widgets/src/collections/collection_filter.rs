@@ -1,6 +1,6 @@
 //! Filter fields for virtualized collections, driven by their sources' text.
 
-use crate::shared::{adopt::adopt_source, surface::measure_anchor};
+use crate::shared::{adopt::adopt_source, name::DefaultedName, surface::measure_anchor};
 use crate::{
     ArrangeContext, Component, ComponentDetails, Constraints, Element, EventContext, InspectValue,
     Invalidation, ListSelection, ListSource, MeasureContext, MetricRole, Permission, Presence,
@@ -360,7 +360,7 @@ pub struct CollectionFilter {
     /// The field's name, by default the string table's
     /// [`StringRole::FilterName`](crate::StringRole::FilterName), with the
     /// text last read for inspection.
-    name: crate::Caption,
+    name: DefaultedName,
     /// The field's placeholder; `None` shows the name.
     placeholder: Option<TextSource>,
     debounce: Option<Duration>,
@@ -409,7 +409,7 @@ impl CollectionFilter {
             query,
             matcher: FilterMatcher::default(),
             offered: Permission::allowed(),
-            name: crate::Caption::new(name),
+            name: DefaultedName::library(name),
             placeholder: None,
             debounce: None,
             collection: Some(collection),
@@ -449,11 +449,13 @@ impl CollectionFilter {
     /// [`StringRole`](crate::StringRole) of the installed
     /// [`UiStrings`](crate::UiStrings). By default the table supplies
     /// [`StringRole::FilterName`](crate::StringRole::FilterName), "Filter" in
-    /// English, and the field follows a table installed later. Only the plain
+    /// English, and the field follows a table installed later; the element's
+    /// label ([`Element::with_label`](crate::Element::with_label)) then names the
+    /// filter as a whole, but not its field. Only the plain
     /// text is used. Redescription applies a new name; the same binding or
     /// role keeps the name already read.
     pub fn name(mut self, name: impl Into<TextSource>) -> Self {
-        self.name.set_source(name.into());
+        self.name.choose(name.into());
         self
     }
     /// Text the empty field shows instead of the name, as a [`TextSource`]
@@ -603,7 +605,7 @@ impl Component for CollectionFilter {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         // The name is only reported here; the field slot draws it.
-        self.name.update_paint(cx)?;
+        self.name.update(cx)?;
         let offered = self.offered.read(cx)?;
         if offered != self.shown_field {
             self.shown_field = offered;
@@ -766,7 +768,7 @@ impl Component for CollectionFilter {
             "hidden_active".into(),
             InspectValue::Text(self.hidden_active.name().into()),
         );
-        details.semantics = Some(Semantics::new(SemanticRole::Group).name(self.name.text()));
+        details.semantics = Some(self.name.report(Semantics::new(SemanticRole::Group)));
         details
     }
 }

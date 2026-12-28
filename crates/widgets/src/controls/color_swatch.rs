@@ -143,7 +143,9 @@ impl ColorSwatch {
     /// [`UiStrings`](crate::UiStrings), which the swatch follows when another
     /// table is installed. Only the plain text is used. Without a name, and
     /// while the name is empty (fixed empty text, or a binding or role that
-    /// reads empty), the hex text of the color is used; fixed empty text
+    /// reads empty), the element's label
+    /// ([`Element::with_label`](crate::Element::with_label)) is used, or else the
+    /// hex text of the color; fixed empty text
     /// therefore leaves the name unset. Redescription with the same binding or
     /// role keeps the name already read; another source is read at the next
     /// update.
@@ -186,11 +188,6 @@ impl ColorSwatch {
     }
     fn is_enabled(&self) -> bool {
         self.access.mode().is_available()
-    }
-    fn label(&self) -> String {
-        self.name
-            .text()
-            .map_or_else(|| self.color.to_hex(), str::to_owned)
     }
 }
 impl Component for ColorSwatch {
@@ -314,7 +311,10 @@ impl Component for ColorSwatch {
         } else {
             Semantics::new(SemanticRole::Image)
         };
-        details.semantics = Some(semantics.name(self.label()).value(SemanticValue::Text(hex)));
+        let semantics = semantics
+            .name(self.name.text().unwrap_or_default())
+            .default_name(hex.as_str());
+        details.semantics = Some(semantics.value(SemanticValue::Text(hex)));
         details
     }
 }

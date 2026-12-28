@@ -368,7 +368,9 @@ with a delayed row refresh.
 ## Inspection in custom components
 
 Custom components reach the [naming precedence](inspection.md#inspection-and-diagnostics)
-through the public `Semantics` fields: a naming parent
+through the public `Semantics` fields: a name the component has for itself is
+its `Semantics::default_name`, so that an element's label replaces it, and one
+the application gave it is its `Semantics::name`; a naming parent
 (`Semantics::names_children`) describes its children, and its error and
 warning replace a child's own description. A component that conceals its
 input reports it through `Component::conceals_input`. The table uses only

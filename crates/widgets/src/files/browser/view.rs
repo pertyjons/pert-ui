@@ -78,8 +78,8 @@ use std::rc::Rc;
 /// opens the parent folder; the filter field keeps Backspace for editing. Rows are keyed by path through the controller, so the
 /// tree keeps expansion and selection, and the list its selection, when a
 /// listing changes. Inspection reports the browser as a
-/// [`SemanticRole::Group`] named "File browser" whose value is the current
-/// folder.
+/// [`SemanticRole::Group`] named "File browser", or by its element's label
+/// when it has one, whose value is the current folder.
 ///
 /// The browser needs a bounded height, as any virtualized collection does;
 /// give it a fixed or region allocation rather than an unbounded scroll area.
@@ -314,7 +314,7 @@ impl Component for FileBrowser {
         ComponentDetails {
             semantics: Some(
                 Semantics::new(SemanticRole::Group)
-                    .name(self.name.text())
+                    .default_name(self.name.text())
                     .value(SemanticValue::Text(self.current.clone())),
             ),
             ..ComponentDetails::default()

@@ -583,6 +583,10 @@ pub struct Semantics {
     /// [`ComponentInspection::help_owner`](crate::ComponentInspection::help_owner).
     /// Schema 27 added this field.
     pub provides_help: bool,
+    /// The name of [`Self::default_name`]. Inspection moves it to `name` or
+    /// drops it, so a snapshot never holds it.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    default_name: Option<String>,
 }
 impl Semantics {
     /// Creates semantics with a role and nothing else known.
@@ -604,6 +608,7 @@ impl Semantics {
             protected: false,
             names_children: false,
             provides_help: false,
+            default_name: None,
         }
     }
     /// Replaces the role, for an owner that presents another component's
@@ -618,6 +623,55 @@ impl Semantics {
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.name = not_empty(name.into());
         self
+    }
+    /// Sets the name to use when nobody has chosen one, such as "Color picker";
+    /// empty text leaves it absent. A component that has a name for itself
+    /// reports it here, and one from the application with [`Self::name`], which
+    /// an element's label does not replace.
+    ///
+    /// Inspection and content search name the component by the first of these
+    /// that there is: its [`name`](field@Self::name), its element's label
+    /// ([`Element::with_label`](crate::Element::with_label)), the name of a
+    /// parent that [names its children](field@Self::names_children), such as a
+    /// `Field`, and this default. The default names the component alone and not
+    /// its children. It is no field of the serialized form.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{
+    ///     Component, ComponentDetails, Element, Runtime, RuntimeError, SemanticRole, Semantics,
+    ///     UpdateContext,
+    /// };
+    /// struct Clock;
+    /// impl Component for Clock {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn inspect(&self) -> ComponentDetails {
+    ///         let semantics = Semantics::new(SemanticRole::Readout).default_name("Clock");
+    ///         ComponentDetails {
+    ///             semantics: Some(semantics),
+    ///             ..ComponentDetails::default()
+    ///         }
+    ///     }
+    /// }
+    /// let name = |clock: Element| -> Result<Option<String>, RuntimeError> {
+    ///     let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    ///     ui.mount_tree(clock)?;
+    ///     let clock = ui.inspect().components.swap_remove(0);
+    ///     Ok(clock.details.semantics.and_then(|semantics| semantics.name))
+    /// };
+    /// assert_eq!(name(Element::new("clock", Clock))?.as_deref(), Some("Clock"));
+    /// let labeled = Element::new("clock", Clock).with_label("Time in Tokyo");
+    /// assert_eq!(name(labeled)?.as_deref(), Some("Time in Tokyo"));
+    /// # Ok::<(), RuntimeError>(())
+    /// ```
+    #[must_use]
+    pub fn default_name(mut self, name: impl Into<String>) -> Self {
+        self.default_name = not_empty(name.into());
+        self
+    }
+    /// Takes the default name out, for when nothing else names the component.
+    pub(crate) fn take_default_name(&mut self) -> Option<String> {
+        self.default_name.take()
     }
     /// Sets the description; empty text leaves it absent.
     #[must_use]

@@ -3913,6 +3913,7 @@ pub pert_ui_runtime::component::Semantics::warning: bool
 impl pert_ui_runtime::Semantics
 pub fn pert_ui_runtime::Semantics::action(self, pert_ui_runtime::SemanticAction) -> Self
 pub fn pert_ui_runtime::Semantics::actions(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::SemanticAction>) -> Self
+pub fn pert_ui_runtime::Semantics::default_name(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Semantics::description(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Semantics::disabled(self, bool) -> Self
 pub fn pert_ui_runtime::Semantics::enabled_actions(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::SemanticAction>) -> Self
@@ -7907,6 +7908,7 @@ pub pert_ui_runtime::inspection::Semantics::warning: bool
 impl pert_ui_runtime::Semantics
 pub fn pert_ui_runtime::Semantics::action(self, pert_ui_runtime::SemanticAction) -> Self
 pub fn pert_ui_runtime::Semantics::actions(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::SemanticAction>) -> Self
+pub fn pert_ui_runtime::Semantics::default_name(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Semantics::description(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Semantics::disabled(self, bool) -> Self
 pub fn pert_ui_runtime::Semantics::enabled_actions(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::SemanticAction>) -> Self
@@ -12266,6 +12268,7 @@ pub pert_ui_runtime::testing::Semantics::warning: bool
 impl pert_ui_runtime::Semantics
 pub fn pert_ui_runtime::Semantics::action(self, pert_ui_runtime::SemanticAction) -> Self
 pub fn pert_ui_runtime::Semantics::actions(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::SemanticAction>) -> Self
+pub fn pert_ui_runtime::Semantics::default_name(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Semantics::description(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Semantics::disabled(self, bool) -> Self
 pub fn pert_ui_runtime::Semantics::enabled_actions(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::SemanticAction>) -> Self
@@ -20099,6 +20102,7 @@ pub pert_ui_runtime::Semantics::warning: bool
 impl pert_ui_runtime::Semantics
 pub fn pert_ui_runtime::Semantics::action(self, pert_ui_runtime::SemanticAction) -> Self
 pub fn pert_ui_runtime::Semantics::actions(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::SemanticAction>) -> Self
+pub fn pert_ui_runtime::Semantics::default_name(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Semantics::description(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Semantics::disabled(self, bool) -> Self
 pub fn pert_ui_runtime::Semantics::enabled_actions(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::SemanticAction>) -> Self

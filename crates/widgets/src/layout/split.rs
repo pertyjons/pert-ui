@@ -173,7 +173,8 @@ struct Drag {
 /// scale), clamped to the available divider width. The full divider remains draggable.
 /// Inspection reports the split as a [`SemanticRole::Splitter`] named by
 /// [`StringRole::SplitterName`](crate::StringRole::SplitterName) from the
-/// installed [`UiStrings`](crate::UiStrings), "Resize panes" in English.
+/// installed [`UiStrings`](crate::UiStrings), "Resize panes" in English, or by
+/// its element's label when it has one.
 ///
 /// Describing a mounted split again (through `Runtime::reconcile_children`)
 /// applies the new axis, lock or resize permission and sizing rule. The current
@@ -907,7 +908,7 @@ impl Component for SplitPane {
         // Only two children that take space have a divider between them.
         details.semantics = (self.shares.get() == Shares::Both).then(|| {
             Semantics::new(SemanticRole::Splitter)
-                .name(self.name.clone())
+                .default_name(self.name.clone())
                 .disabled(!self.enabled())
                 .enabled_actions([SemanticAction::Resize])
         });

@@ -6,6 +6,16 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.3.226 (2026-12-28): Labels name every component
+
+- `Element::with_label` names `Breadcrumb`, `CollectionFilter`, `ColorPicker`,
+  `ColorSwatch`, `CommandPalette`, `FileBrowser`, `HistoryNavigator`, `QuickPick`
+  and `SplitPane` in inspection. They ignored it and kept names such as "Color
+  picker". A `Field` around one names it too. Their own `name`, where they have
+  one, still comes first.
+- Added `Semantics::default_name`: a component's own name for itself, used when
+  neither the application nor a label names it.
+
 ## 0.3.225 (2026-12-28): Tools for AI clients
 
 No public item of the published packages is added, removed or renamed.

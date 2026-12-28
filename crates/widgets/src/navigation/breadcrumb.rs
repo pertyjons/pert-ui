@@ -134,7 +134,8 @@ struct Segment {
 /// may not use.
 ///
 /// Inspection reports the breadcrumb as a [`SemanticRole::Group`] named
-/// "Breadcrumb" with the number of collapsed segments as `collapsed`;
+/// "Breadcrumb", or by its element's label when it has one, with the number of
+/// collapsed segments as `collapsed`;
 /// activatable segments report [`SemanticRole::Link`] with
 /// [`SemanticAction::Activate`] and the current one [`SemanticRole::Label`].
 ///
@@ -503,7 +504,8 @@ impl Component for Breadcrumb {
             "collapsed".into(),
             InspectValue::Number(self.applied as f64),
         );
-        details.semantics = Some(Semantics::new(SemanticRole::Group).name(self.name.text()));
+        details.semantics =
+            Some(Semantics::new(SemanticRole::Group).default_name(self.name.text()));
         details
     }
 }

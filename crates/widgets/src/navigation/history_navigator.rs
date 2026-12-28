@@ -3,7 +3,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use super::history::Step;
-use crate::shared::{access::Access, ended::Ended, handler_slot::HandlerSlot, support::centered};
+use crate::shared::{
+    access::Access, ended::Ended, handler_slot::HandlerSlot, name::DefaultedName, support::centered,
+};
 use crate::{
     Button, Component, ComponentDetails, Constraints, Element, EventContext, HistoryEntry,
     HistoryEntryId, Icon, InputOutcome, InspectValue, MeasureContext, MetricRole,
@@ -112,7 +114,7 @@ pub struct HistoryNavigator<T> {
     list: Access,
     /// The application's name, by default the string table's
     /// [`StringRole::HistoryName`](crate::StringRole::HistoryName).
-    name: crate::Caption,
+    name: DefaultedName,
 }
 description_debug!(HistoryNavigator<T>);
 
@@ -150,7 +152,7 @@ impl<T: Clone + Eq + 'static> HistoryNavigator<T> {
             shared,
             buttons: Access::default(),
             list: Access::default(),
-            name: crate::Caption::new(StringRole::HistoryName),
+            name: DefaultedName::library(StringRole::HistoryName),
         })
     }
     /// Restricts whether the back and forward buttons are offered; offered
@@ -172,7 +174,8 @@ impl<T: Clone + Eq + 'static> HistoryNavigator<T> {
     /// Sets the name inspection and assistive technology report for the
     /// control. By default the installed [`UiStrings`](crate::UiStrings)
     /// supply [`StringRole::HistoryName`](crate::StringRole::HistoryName),
-    /// "Navigation history" in English; the parts' names, tooltips and the
+    /// "Navigation history" in English, which the element's label
+    /// ([`Element::with_label`](crate::Element::with_label)) replaces; the parts' names, tooltips and the
     /// list's texts are the `History…` roles and [`StringRole::BackTo`](crate::StringRole::BackTo)
     /// and [`StringRole::ForwardTo`](crate::StringRole::ForwardTo).
     ///
@@ -181,7 +184,7 @@ impl<T: Clone + Eq + 'static> HistoryNavigator<T> {
     /// plain text is used. Redescription with the same binding or role keeps
     /// the name already read.
     pub fn name(mut self, name: impl Into<crate::TextSource>) -> Self {
-        self.name.set_source(name.into());
+        self.name.choose(name.into());
         self
     }
 }
@@ -327,7 +330,7 @@ impl<T: Clone + Eq + 'static> Component for HistoryNavigator<T> {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         // The name is not drawn; a change only repaints.
-        self.name.update_paint(cx)?;
+        self.name.update(cx)?;
         let before = (self.buttons.mode(), self.list.mode());
         if (self.buttons.read(cx)?, self.list.read(cx)?) != before {
             cx.request_layout();
@@ -381,7 +384,7 @@ impl<T: Clone + Eq + 'static> Component for HistoryNavigator<T> {
                 InspectValue::Bool(offered.mode().is_available()),
             );
         }
-        details.semantics = Some(Semantics::new(SemanticRole::Toolbar).name(self.name.text()));
+        details.semantics = Some(self.name.report(Semantics::new(SemanticRole::Toolbar)));
         details
     }
 }

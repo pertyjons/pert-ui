@@ -9,6 +9,9 @@ A component without a name of its own is named by its element's label
 (`Element::with_label`) or by a wrapping `Field`; for a composite that reports
 no semantics itself, such as a `Select`, either reaches the internal part that
 represents it. This also applies when the composite itself is structural.
+A name that the library supplies, such as "Color picker" or a swatch's hex
+value, is a default (`Semantics::default_name`): it is used when neither the
+component's own `name`, the element's label nor a `Field` names the component.
 A naming parent (`Semantics::names_children`) also describes
 its children: a child's own description, such as an editor's unsaved-draft
 note, is kept over ordinary text such as help, but an invalid parent's error

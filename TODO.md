@@ -35,13 +35,7 @@ without instruction.
 
 ## Open on the development platform
 
-- [ ] 2026-12-28 `ColorPicker`, `ColorSwatch` and `QuickPick`, `inspect` —
-  [inspection contract](docs/contracts/inspection.md): they always report a name,
-  from the string table or the color's hex value, so an application's
-  `Element::with_label` is silently ignored; only their own `name` works. Report
-  the default name only when neither is given, and add a test for each. The
-  runtime needs a way to tell a default name from a chosen one. Check
-  `CollectionFilter` and `HistoryNavigator`, whose names have defaults too.
+None known.
 
 ## Needs another platform
 

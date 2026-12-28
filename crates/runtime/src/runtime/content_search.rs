@@ -382,11 +382,13 @@ impl Runtime {
         if semantics.names_children || !self.modal_allows_in_own_window(entry.node.serial) {
             return (None, None);
         }
+        let default = semantics.take_default_name();
         let name = semantics
             .name
             .clone()
             .or_else(|| self.element_label_name(entry))
             .or_else(|| self.naming_parent(entry))
+            .or(default)
             .and_then(not_blank);
         // A protected component conceals its content, its items included.
         if semantics.protected {

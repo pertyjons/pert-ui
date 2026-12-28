@@ -2,9 +2,9 @@
 //! command palette and other pickers such as history or search results.
 use crate::shared::{
     adopt::adopt,
-    caption::Caption,
     chrome::control_shape,
     keys::wrapping_step,
+    name::DefaultedName,
     owner::{Owner, OwnerToken},
     press::Press,
     support::{centered, invalidation, only_child_limits, rect},
@@ -659,6 +659,7 @@ struct Config {
     placeholder: TextSource,
     empty_text: TextSource,
     name: TextSource,
+    name_chosen: bool,
     list_name: TextSource,
     width: f32,
     modal: bool,
@@ -932,7 +933,7 @@ pub struct QuickPick {
     token: OwnerToken,
     anchor: Option<Element>,
     /// The panel's name; its search field carries it too.
-    name: Caption,
+    name: DefaultedName,
     /// A new description's configuration, adopted when the next session opens.
     described: Option<Config>,
     session_generation: Option<u64>,
@@ -963,7 +964,7 @@ impl QuickPick {
         choose: impl FnMut(&mut EventContext, &PickItem) -> Result<PickChoice, RuntimeError> + 'static,
     ) -> Self {
         let picker = Self {
-            name: Caption::new(TextSource::default()),
+            name: DefaultedName::library(TextSource::default()),
             shared: Rc::new(Shared {
                 controller,
                 config: RefCell::new(Config {
@@ -971,6 +972,7 @@ impl QuickPick {
                     placeholder: crate::StringRole::SearchPlaceholder.into(),
                     empty_text: crate::StringRole::NoMatches.into(),
                     name: TextSource::default(),
+                    name_chosen: false,
                     list_name: crate::StringRole::PickerResults.into(),
                     width: Self::DEFAULT_WIDTH.get(),
                     modal: true,
@@ -988,7 +990,7 @@ impl QuickPick {
             status: PickStatus::Closed,
             searchable: true,
         };
-        picker.name(crate::StringRole::PickerName)
+        picker.default_name(crate::StringRole::PickerName)
     }
     /// Presents the picker as a nonmodal surface at the top of the anchor
     /// instead of a window-modal one; see the type documentation.
@@ -1026,10 +1028,17 @@ impl QuickPick {
     /// Sets the name inspection and assistive technology report for the
     /// panel and its search field. Without it the string table supplies
     /// [`StringRole::PickerName`](crate::StringRole::PickerName), "Quick pick"
-    /// in English. A [`TextSource`] like [`Self::placeholder`]; only its plain
-    /// text is used.
-    pub fn name(mut self, name: impl Into<TextSource>) -> Self {
-        let name = name.into();
+    /// in English, and the element's label
+    /// ([`Element::with_label`](crate::Element::with_label)) names the panel. A
+    /// [`TextSource`] like [`Self::placeholder`]; only its plain text is used.
+    pub fn name(self, name: impl Into<TextSource>) -> Self {
+        self.with_name(name.into(), true)
+    }
+    /// Replaces the library's name, which an element's label still replaces.
+    pub(crate) fn default_name(self, name: crate::StringRole) -> Self {
+        self.with_name(name.into(), false)
+    }
+    fn with_name(mut self, name: TextSource, chosen: bool) -> Self {
         // A role reads in the installed table from the start, for inspection
         // before the first flush.
         let settings = self.shared.controller.query.ui_settings();
@@ -1037,8 +1046,11 @@ impl QuickPick {
             Some(role) => settings.library_text(None, role),
             None => name,
         };
-        self.name = Caption::new(name.clone());
-        self.shared.config.borrow_mut().name = name;
+        self.name = DefaultedName::new(name.clone(), chosen);
+        let mut config = self.shared.config.borrow_mut();
+        config.name = name;
+        config.name_chosen = chosen;
+        drop(config);
         self
     }
     /// Sets the name reported for the result list. Without it the string
@@ -1170,7 +1182,7 @@ impl Component for QuickPick {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if !self.shared.controller.owner.claim(&self.token) {
-            self.name.update_paint(cx)?;
+            self.name.update(cx)?;
             // Another picker presents the controller. Stay subscribed to its
             // session so that this one claims it when the next session opens
             // after the other picker unmounted.
@@ -1186,7 +1198,8 @@ impl Component for QuickPick {
             .map(|session| session.generation);
         if status == PickStatus::Open && generation != self.session_generation {
             if let Some(config) = self.described.take() {
-                self.name.reconcile(Caption::new(config.name.clone()));
+                self.name
+                    .reconcile(DefaultedName::new(config.name.clone(), config.name_chosen));
                 self.shared.config.replace(config);
             }
             self.session_generation = generation;
@@ -1194,7 +1207,7 @@ impl Component for QuickPick {
             // visibility transition is guaranteed to remeasure the panel.
             cx.request_layout();
         }
-        self.name.update_paint(cx)?;
+        self.name.update(cx)?;
         self.status = status;
         self.shown = status == PickStatus::Open;
         self.shown_choice = match self.shared.controller.phase.get()? {
@@ -1259,15 +1272,16 @@ impl Component for QuickPick {
         );
         d.properties
             .insert("modal".into(), InspectValue::Bool(self.shared.is_modal()));
+        let semantics = Semantics::new(if self.shared.is_modal() {
+            SemanticRole::Dialog
+        } else {
+            SemanticRole::Popover
+        });
         d.semantics = Some(
-            Semantics::new(if self.shared.is_modal() {
-                SemanticRole::Dialog
-            } else {
-                SemanticRole::Popover
-            })
-            .name(self.name.text())
-            .expanded(self.shown)
-            .enabled_actions(self.shown.then_some(SemanticAction::Dismiss)),
+            self.name
+                .report(semantics)
+                .expanded(self.shown)
+                .enabled_actions(self.shown.then_some(SemanticAction::Dismiss)),
         );
         d
     }
