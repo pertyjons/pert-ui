@@ -1652,6 +1652,53 @@ fn a_framed_group_reports_the_border_it_paints() -> Result {
     Ok(())
 }
 
+/// What a control paints in a theme with borders of `width`.
+fn drawn_with_border(
+    width: f32,
+    control: impl Fn(&mut Runtime) -> std::result::Result<Element, Box<dyn std::error::Error>>,
+) -> std::result::Result<Vec<DrawCommand>, Box<dyn std::error::Error>> {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+    let theme = ui.theme();
+    let density = theme.density()?;
+    let metrics = theme
+        .metrics(density)?
+        .with_metric(MetricRole::BorderWidth, Length::new(width)?)?;
+    theme.set_metrics(density, metrics)?;
+    let control = control(&mut ui)?;
+    ui.mount_tree(control)?;
+    ui.flush(ui.now())?;
+    Ok(ui.paint()?.commands().to_vec())
+}
+
+#[test]
+fn marks_stay_visible_in_a_theme_without_borders() -> Result {
+    // Twice half a pixel is the least thickness of these marks.
+    let slider = |ui: &mut Runtime| {
+        let spec = ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?;
+        let (parameter, _host) = ui.parameter(ParameterId::new(1, 1, "amount")?, spec)?;
+        Ok(Slider::new(parameter).key("slider"))
+    };
+    assert_eq!(
+        drawn_with_border(0., slider)?,
+        drawn_with_border(0.5, slider)?
+    );
+    let checkbox = |ui: &mut Runtime| Ok(Checkbox::new(ui.signal(false), "On").key("checkbox"));
+    assert_eq!(
+        drawn_with_border(0., checkbox)?,
+        drawn_with_border(0.5, checkbox)?
+    );
+    let radio = |ui: &mut Runtime| {
+        let choices = [Choice::new(1_u8, "One"), Choice::new(2, "Two")];
+        Ok(RadioGroup::new(ui.signal(1_u8), choices)?.key("radio"))
+    };
+    assert_eq!(
+        drawn_with_border(0., radio)?,
+        drawn_with_border(0.5, radio)?
+    );
+    Ok(())
+}
+
 /// A theme gradient too fine or too large for a frame is its last stop there,
 /// undithered, instead of an error: the CPU renderer's part of the contract,
 /// checked without a GPU. `native_cpu_gpu_parity` compares the two renderers.

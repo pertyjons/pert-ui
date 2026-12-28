@@ -423,7 +423,7 @@ impl Component for LevelMeter {
         }
         self.paint_zones(painter, level, thickness)?;
         if let Some(held) = held {
-            let stroke = painter.metric(MetricRole::BorderWidth);
+            let stroke = crate::shared::chrome::mark_thickness(painter, 1.0);
             // The marker ends at the peak, and stays inside at the scale's start.
             let from = (length * held - stroke).max(0.0);
             let to = from + stroke.min(length);

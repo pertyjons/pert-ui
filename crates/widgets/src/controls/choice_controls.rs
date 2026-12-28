@@ -12,7 +12,10 @@ use crate::{
         access::Mode,
         axis::Axis,
         bound::Bound,
-        chrome::{LineAlign, control_shape, focus_ring, mark_role, paint_line, rounded, text_role},
+        chrome::{
+            LineAlign, control_shape, focus_ring, mark_role, mark_thickness, paint_line, rounded,
+            text_role,
+        },
         control_binding::ValueBinding,
         keys::{SetKey, activation_key},
         support::{invalidation, leaf},
@@ -714,7 +717,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             let checked = self.selected.as_ref() == Some(&c.value);
             let rect = Rect::new(x, top + (h - side) / 2.0, side, side)?;
             let color = p.color(mark_role(mode, checked));
-            let stroke = (p.metric(MetricRole::BorderWidth) * 2.0).min(side / 2.0);
+            let stroke = mark_thickness(p, 2.0).min(side / 2.0);
             p.stroke_shape(rect, rounded(side / 2.0)?, Length::new(stroke)?, color)?;
             if checked {
                 let dot = side / 2.0;

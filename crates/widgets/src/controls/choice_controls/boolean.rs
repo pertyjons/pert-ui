@@ -6,7 +6,10 @@ use crate::{
     controls::boolean_value::BooleanValue,
     shared::{
         access::Mode,
-        chrome::{LineAlign, control_shape, focus_ring, mark_role, paint_line, rounded, text_role},
+        chrome::{
+            LineAlign, control_shape, focus_ring, mark_role, mark_thickness, paint_line, rounded,
+            text_role,
+        },
         support::{invalidation, leaf},
     },
 };
@@ -147,7 +150,7 @@ impl Component for BooleanControl {
         } else {
             ColorRole::Surface
         });
-        let stroke = (p.metric(MetricRole::BorderWidth) * 2.0).min(side / 2.0);
+        let stroke = mark_thickness(p, 2.0).min(side / 2.0);
         if self.switch {
             p.fill_shape(Rect::new(x, y, width, side)?, rounded(side / 2.0)?, color)?;
             // The thumb reads as a raised knob on the accent and as a hole on the outline.
