@@ -381,7 +381,6 @@ impl UpdateContext {
         source: &crate::SeriesSource<T>,
         f: impl FnOnce(&crate::Telemetry<T>, &pert_ui_core::SampleWindow<T>) -> R,
     ) -> Result<R, RuntimeError> {
-        self.node.shared.check_same(source.shared())?;
         let revision = source.revision_signal().read_only();
         let _ = self.read_kind(&revision, crate::live_data::series::READ_KIND)?;
         self.series.push(revision);

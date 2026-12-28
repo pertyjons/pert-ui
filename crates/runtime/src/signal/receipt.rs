@@ -14,10 +14,13 @@ use std::rc::Rc;
 /// after shutdown the binding reads [`RuntimeError::Closed`](crate::RuntimeError::Closed) while
 /// [`Self::get`] keeps giving the last status.
 pub struct ReceiptStatus<S>(Signal<S>);
-/// Shows the current status alone, as a receipt that derives `Debug` names it.
 impl<S: std::fmt::Debug> std::fmt::Debug for ReceiptStatus<S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.with(|status| status.fmt(f))
+        self.with(|status| {
+            f.debug_struct("ReceiptStatus")
+                .field("status", status)
+                .finish_non_exhaustive()
+        })
     }
 }
 /// Handles are equal when they refer to the same receipt instance, as
@@ -69,3 +72,19 @@ impl<S: Clone + PartialEq> ReceiptStatus<S> {
         self.0.publish_trusted(status);
     }
 }
+
+/// Formats receipts by the status they read. Nothing is borrowed while it is
+/// written, so the writer may finish the receipt.
+macro_rules! show_status {
+    ($($receipt:ident),+) => {$(
+        #[doc = concat!("Shows the current status, as [`", stringify!($receipt), "::status`] reads it.")]
+        impl std::fmt::Debug for $receipt {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.debug_struct(stringify!($receipt))
+                    .field("status", &self.status())
+                    .finish()
+            }
+        }
+    )+};
+}
+pub(crate) use show_status;

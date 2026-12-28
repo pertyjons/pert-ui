@@ -1016,12 +1016,13 @@ pub enum PresentationStatus {
 /// receipt are equal, and two requests are different even when they end in the
 /// same status. A signal holding the latest receipt therefore notifies its
 /// readers for every new request.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 #[must_use = "the receipt is the only report of the request's result unless the host reports \
               window errors itself"]
 pub struct PresentationReceipt {
     status: ReceiptStatus<PresentationStatus>,
 }
+crate::signal::show_status!(PresentationReceipt);
 impl PresentationReceipt {
     /// Pending or the retained terminal result, readable after shutdown.
     /// Reading creates no subscription or timer.

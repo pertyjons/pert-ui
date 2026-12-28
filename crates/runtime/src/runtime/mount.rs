@@ -192,8 +192,7 @@ impl Runtime {
             }
         };
         // Admission counted the identities.
-        self.serial += 1;
-        let serial = self.serial;
+        let serial = self.serial + 1;
         let children = std::mem::take(&mut element.children);
         let detachable = std::mem::take(&mut element.detachable);
         let node = Rc::new(Node::new(
@@ -205,6 +204,7 @@ impl Runtime {
             detachable,
             element.component.retain_initial_children(),
         ));
+        self.serial = serial;
         let mut entry = Entry::new(
             element,
             node.clone(),

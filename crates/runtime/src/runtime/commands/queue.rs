@@ -25,12 +25,13 @@ pub enum CommandStatus {
 /// Receipts compare equal when they report the same invocation: clones of one
 /// receipt are equal, and two invocations are different even when they end in
 /// the same status.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 #[must_use = "the receipt is the only report of the invocation's result, including the \
               action's own error"]
 pub struct CommandReceipt {
     status: ReceiptStatus<CommandStatus>,
 }
+crate::signal::show_status!(CommandReceipt);
 
 impl CommandReceipt {
     /// Pending or the retained terminal result, readable after shutdown.

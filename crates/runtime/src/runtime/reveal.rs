@@ -165,12 +165,13 @@ pub enum RevealStatus {
 /// [`RevealRefusal`]'s historical identity formatting even after unmount/drop.
 ///
 /// Receipts compare equal when they report the same request.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 #[must_use = "the receipt is the only report of the reveal's outcome, including an error \
               that stopped it"]
 pub struct RevealReceipt {
     status: ReceiptStatus<RevealStatus>,
 }
+crate::signal::show_status!(RevealReceipt);
 impl RevealReceipt {
     /// Pending or the retained terminal result, readable after shutdown.
     /// Reading creates no subscription or timer.
@@ -216,11 +217,12 @@ pub enum ListRevealStatus {
 /// they report the same request. Discarding a receipt leaves the request in
 /// place; it only gives up its outcome, so a caller that does not need it
 /// discards it explicitly (`let _ = controller.reveal(key)?;`).
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 #[must_use = "the receipt is the only report of whether the row was found and mounted"]
 pub struct ListRevealReceipt {
     status: ReceiptStatus<ListRevealStatus>,
 }
+crate::signal::show_status!(ListRevealReceipt);
 impl ListRevealReceipt {
     /// Creates a pending reveal receipt owned by the same runtime as `owner`.
     pub fn new_for<T>(owner: &crate::Signal<T>) -> Self {

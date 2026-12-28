@@ -24,8 +24,6 @@ impl Runtime {
     }
     fn set_visible_selected(&mut self, id: &WidgetId, visible: bool) -> Result<(), RuntimeError> {
         let _timing = self.profile_target(id, crate::ProfileOperation::Visibility);
-        self.shared.writable()?;
-        self.check(id)?;
         id.0.local_visible.set(visible);
         let parent = id.0.presentation_parent_serial();
         let shown = parent.map_or_else(

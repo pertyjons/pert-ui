@@ -444,6 +444,10 @@ impl Runtime {
             // One value per call, so each handler invocation starts in the
             // window selected before delivery.
             for _ in 0..count {
+                // A handler that shuts the runtime down empties every mailbox.
+                if self.shared.is_closed() {
+                    return Ok(());
+                }
                 // A handler may select, or retire, another window.
                 self.in_window(&self.current_window(), |ui| {
                     ui.call_application(|ui| mailbox.deliver_next(ui))

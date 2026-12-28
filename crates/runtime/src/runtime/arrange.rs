@@ -300,14 +300,14 @@ impl Runtime {
                 placed.rect.width(),
                 placed.rect.height(),
             )?;
-            if let Some(kind) = self.surface_kind(*child) {
-                self.arrange_surface(serial, *child, kind, absolute, &geometry, staged)?;
-                continue;
-            }
             let clip = match placed.clip {
                 Some(clip) => to_window(clip)?.intersection(geometry.children_clip),
                 None => geometry.children_clip,
             };
+            if let Some(kind) = self.surface_kind(*child) {
+                self.arrange_surface(serial, *child, kind, absolute, &geometry, staged)?;
+                continue;
+            }
             self.arrange_node(*child, absolute, clip, staged)?;
         }
         staged.push(Staged {

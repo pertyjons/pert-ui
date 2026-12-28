@@ -529,7 +529,6 @@ impl Runtime {
         if entry.component.opacity() != entry.last_opacity.get() {
             node.window().scene_dirty.set(true);
         }
-        let unfocusable = was_focusable && !entry.component.focusable();
         #[cfg(debug_assertions)]
         self.observe_update(serial);
         // A component that is not presented is updated again when it is.
@@ -541,7 +540,10 @@ impl Runtime {
             .set(context.deadline.is_some() && !presented);
         guard.succeeded.set(true);
         drop(guard);
-        if unfocusable && let Some(entry) = self.entries.get_mut(&serial) {
+        if was_focusable
+            && let Some(entry) = self.entries.get_mut(&serial)
+            && !entry.component.focusable()
+        {
             entry.cancel_input_once();
             self.drop_focus(&node);
         }

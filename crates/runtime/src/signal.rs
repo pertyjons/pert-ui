@@ -10,6 +10,7 @@ pub use derived::{CombineInput, CombineInputs};
 pub(crate) use observed::{Observed, Setting};
 pub use owner::{DescribeContext, StateOwner};
 pub use receipt::ReceiptStatus;
+pub(crate) use receipt::show_status;
 
 use std::{
     cell::{Cell, RefCell, RefMut},

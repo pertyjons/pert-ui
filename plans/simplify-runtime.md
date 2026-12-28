@@ -25,7 +25,7 @@ Rules for each step:
 | 2. Look and layout | `theme/`, `layout/`, `painting/`, `runtime/theme`, `runtime/settings`, `runtime/fonts` | done |
 | 3. Text | `text/`, `text` | done |
 | 4. Input | `input/`, `runtime/input`, `pointer`, `drag`, `held`, `focus`, `commands` | done |
-| 5. The mounted tree | `runtime/tree`, `component`, `context`, `node`, `flush`, `notify`, `tasks`, `reveal`, `compose`, `application`, `content_search` | |
+| 5. The mounted tree | `runtime/tree`, `component`, `context`, `node`, `flush`, `notify`, `tasks`, `reveal`, `compose`, `application`, `content_search` | done |
 | 6. Windows, surfaces and the workspace | `runtime/surfaces`, `overlay`, `native_windows`, `presentation`, `workspace/`, `runtime/workspace` | |
 | 7. Hosts and tests | `host/`, `testing` | |
 | 8. Tooling | `tooling/`, `runtime/inspect`, `capture`, `diagnostics` | |
@@ -170,8 +170,12 @@ Rules for each step:
   of notifications did it by index.
 - A step of a content search was one loop of two hundred lines: each stage has a
   function, and `Step` holds the budget.
-- Six receipts wrote their own `Debug` and equality: `ReceiptStatus` has them.
+- Six receipts wrote their own `Debug` and equality: `show_status` and `ReceiptStatus`
+  have them.
 - Split: `tree` into lookup, mounting, reconciliation, moving, visibility, drawing order,
   view scale and arrangement, and `context` into update and event.
-- Accepted difference: children described for a component that manages its own are refused
-  before anything is mounted.
+- Accepted differences: children described for a component that manages its own are refused
+  before anything is mounted, and in the order of the description among other refusals.
+  A component that is hidden is not asked which children it shows. An ambiguous lookup
+  visits the whole subtree, as documented. A panic while mounting drops the new
+  descriptions of kept components before it unmounts the new ones.

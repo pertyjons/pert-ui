@@ -74,7 +74,7 @@ struct Redescription {
 }
 
 impl Runtime {
-    /// Refuses a description that cannot be mounted, before any callback.
+    /// Refuses a description that cannot be mounted, before anything mounts.
     pub(super) fn admit(&self, elements: &[Element]) -> Result<(), Refusal> {
         let count = validate(elements)?;
         match self.serial.checked_add(count) {
@@ -270,16 +270,21 @@ impl Runtime {
         let searchable = old.searchable != new.searchable;
         let pass_through = old.pass_through != new.pass_through;
         let same_label = old.label.same_as(&new.label);
+        let same_permission = node.detachable.borrow().same_as(&detachable);
         let changed = searchable
             || !same_label
             || old.grow != new.grow
             || old.column_span != new.column_span
-            || !node.detachable.borrow().same_as(&detachable);
+            || !same_permission;
         // The same binding keeps the text the parent read.
         if same_label {
             new.label = old.label;
         }
-        node.detachable.replace(detachable);
+        // Permissions are the same in any order of their bindings, which are read
+        // in the order they came.
+        if !same_permission {
+            node.detachable.replace(detachable);
+        }
         if changed && let Some(parent) = node.logical_parent() {
             parent.invalidate(Invalidation::Layout);
         }
@@ -322,7 +327,10 @@ impl Runtime {
                 }
             }
             for &(window, focused) in &focused {
-                successors.push((window, self.focus_successors(focused, current, &order)));
+                let next = self.focus_successors(focused, current, &order);
+                if !next.is_empty() {
+                    successors.push((window, next));
+                }
             }
             removed.extend(current.iter().filter(|id| !order.contains(id)).copied());
             if let Some(entry) = self.entries.get_mut(&serial)

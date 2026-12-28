@@ -1047,3 +1047,122 @@ fn a_refused_preedit_schedules_nothing() -> TestResult {
     assert_eq!(ui.next_deadline(), None);
     Ok(())
 }
+
+#[test]
+fn formatting_a_receipt_leaves_it_free_to_finish() -> TestResult {
+    use std::fmt::Write as _;
+    /// Finishes the receipt while its status is written.
+    struct Finishing(ListRevealReceipt, String);
+    impl std::fmt::Write for Finishing {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            if text == "Pending" {
+                self.0.finish(ListRevealStatus::NotFound);
+            }
+            self.1.push_str(text);
+            Ok(())
+        }
+    }
+    let ui = crate::noto_runtime();
+    let receipt = ListRevealReceipt::new_for(&ui.signal(0));
+    let mut out = Finishing(receipt.clone(), String::new());
+    write!(out, "{receipt:?}")?;
+    assert_eq!(out.1, "ListRevealReceipt { status: Pending }");
+    assert_eq!(receipt.status(), ListRevealStatus::NotFound);
+    Ok(())
+}
+
+/// Answers whether it takes focus by its last update, and publishes that it was asked.
+struct PublishingFocus {
+    source: ReadSignal<bool>,
+    open: bool,
+    asked: Signal<u32>,
+    refused: Rc<Cell<bool>>,
+}
+impl Component for PublishingFocus {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.open = cx.read(&self.source)?;
+        Ok(())
+    }
+    fn focusable(&self) -> bool {
+        let written = self.asked.update(|count| *count += 1);
+        if matches!(written, Err(RuntimeError::WriteDuringUpdate)) {
+            self.refused.set(true);
+        }
+        self.open
+    }
+}
+
+#[test]
+fn a_component_that_stops_taking_focus_is_asked_after_its_update() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let open = ui.signal(true);
+    let refused = Rc::new(Cell::new(false));
+    let field = ui.mount_tree(Element::new(
+        "field",
+        PublishingFocus {
+            source: open.read_only(),
+            open: true,
+            asked: ui.signal(0),
+            refused: refused.clone(),
+        },
+    ))?;
+    ui.focus(&field)?;
+    ui.flush(Duration::ZERO)?;
+    refused.set(false);
+    open.set(false)?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(ui.focused(), None);
+    assert!(!refused.get());
+    Ok(())
+}
+
+/// A dialog in a scaled view, with a clip that overflows in the window.
+struct Overclipped(Vec<Element>);
+impl Component for Overclipped {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.0)
+    }
+    fn child_surface(&self, _: &str) -> Option<SurfaceKind> {
+        Some(SurfaceKind::Dialog)
+    }
+    fn child_transform(&self) -> ViewTransform {
+        ViewTransform::new(ViewScale::new(2.0).unwrap_or_default(), Point::default())
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+        let clip = Rect::new(0.0, 0.0, f32::MAX, 10.0)?;
+        cx.place_clipped(0, Rect::new(0.0, 0.0, 10.0, 10.0)?, clip)
+    }
+}
+
+#[test]
+fn a_surface_is_refused_a_clip_that_overflows() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let value = ui.signal(0);
+    let dialog = Element::new("dialog", probe(&value, false).0);
+    ui.mount_tree(Element::new("owner", Overclipped(vec![dialog])))?;
+    assert_eq!(
+        ui.flush(Duration::ZERO),
+        Err(pert_ui_runtime::GeometryError::NonFinite.into())
+    );
+    Ok(())
+}
+
+#[test]
+fn a_mailbox_handler_may_shut_the_runtime_down() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let delivered = Rc::new(Cell::new(0));
+    let count = delivered.clone();
+    let mailbox = ui.mailbox(pert_ui_core::Capacity::new(2)?, move |ui, ()| {
+        count.set(count.get() + 1);
+        ui.shutdown();
+        Ok(())
+    })?;
+    mailbox.sender().send(())?;
+    mailbox.sender().send(())?;
+    ui.service_application(Duration::ZERO)?;
+    assert_eq!(delivered.get(), 1);
+    Ok(())
+}

@@ -484,7 +484,7 @@ impl<T: LiveItem> SeriesSource<T> {
         Rc::ptr_eq(&self.inner, &other.inner)
     }
 
-    pub(crate) fn shared(&self) -> &Rc<Shared> {
+    fn shared(&self) -> &Rc<Shared> {
         self.inner.state.shared()
     }
 

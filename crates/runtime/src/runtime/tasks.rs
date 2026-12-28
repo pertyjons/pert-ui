@@ -54,10 +54,11 @@ pub enum TaskStatus {
 /// assert!(saved.get()?);
 /// # Ok::<(), pert_ui::RuntimeError>(())
 /// ```
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct TaskReceipt {
     status: ReceiptStatus<TaskStatus>,
 }
+crate::signal::show_status!(TaskReceipt);
 impl TaskReceipt {
     /// Current admission/delivery outcome, including cancellation after teardown.
     /// Reading creates no subscription or timer.
@@ -101,13 +102,14 @@ impl TaskReceipt {
 ///     Ok(())
 /// }
 /// ```
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 #[must_use = "the receipt is the only report of a `Cancelled` operation, including the \
               cancellation by hiding or removing its component; failures also propagate \
               from flush"]
 pub struct ShownTaskReceipt {
     status: ReceiptStatus<TaskStatus>,
 }
+crate::signal::show_status!(ShownTaskReceipt);
 impl ShownTaskReceipt {
     /// Current admission/delivery outcome, including cancellation by hiding,
     /// removal or teardown. Reading creates no subscription or timer.
