@@ -570,6 +570,21 @@ impl Runtime {
         self.deliver_text(text)
     }
 
+    // Documented on `crate::host::HostIntegration::text_input_if_focused`.
+    pub(crate) fn text_input_if_focused(
+        &mut self,
+        recipient: &WidgetId,
+        text: &str,
+    ) -> Result<bool, RuntimeError> {
+        self.shared.writable()?;
+        self.flush_now()?;
+        let focused = self.window.focus.as_ref() == Some(recipient);
+        if focused {
+            self.deliver_text(text)?;
+        }
+        Ok(focused)
+    }
+
     fn deliver_text(&mut self, text: &str) -> Result<(), RuntimeError> {
         let shared = self.shared.clone();
         let operation = crate::ProfileOperation::TextInput;

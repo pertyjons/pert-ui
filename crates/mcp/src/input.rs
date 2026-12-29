@@ -22,6 +22,7 @@ use pert_ui::{
     host::HostIntegration,
     inspection::{
         ComponentInspection, Detail, InspectionQuery, Selector, SemanticAction, SemanticItem,
+        Semantics,
     },
 };
 pub(crate) use probe::{Found, Probe, Reached, Subject, components, find as probe, reaches};
@@ -1167,14 +1168,29 @@ fn type_text(hand: &mut Hand<'_>, id: u64, text: &str) -> Result<Option<Hit>, St
     admits_keys(hand.ui)?;
     let editor = focus_in(hand.ui, id)?;
     let semantics = editor.details.semantics.as_ref();
-    if semantics.is_some_and(|semantics| semantics.read_only) {
+    let is = |state: fn(&Semantics) -> bool| semantics.is_some_and(state);
+    if is(|semantics| semantics.read_only) {
         return Err(InputRefusal::ReadOnly { id }.into());
     }
-    if !hand.ui.interaction_state().text_input_active {
+    // A number at rest has no editor before the first characters, and one that
+    // conceals its text does not tell of it.
+    let edits = |hand: &Hand<'_>| hand.ui.interaction_state().text_input_active;
+    let active = edits(hand);
+    if !active && !is(|semantics| semantics.actions.contains(&SemanticAction::SetValue)) {
         return Err(InputRefusal::NotAnEditor { id }.into());
     }
-    if !hand.text(text).map_err(|error| hand.failed(error))? {
+    let concealed = is(|semantics| semantics.protected);
+    let to = hand.ui.focused();
+    let to = to.ok_or(InputRefusal::NotFocused { id })?;
+    if !hand.text(&to, text).map_err(|error| hand.failed(error))? {
         return Err(InputRefusal::NotFocused { id }.into());
+    }
+    if !active && !concealed {
+        let begun = hand.ui.flush(hand.ui.now()).map(drop);
+        begun.map_err(|error| hand.failed(error))?;
+        if !edits(hand) || focus_in(hand.ui, id).is_err() {
+            hand.note(false);
+        }
     }
     Ok(Some(keyed(Some(editor))))
 }

@@ -148,6 +148,7 @@ pub use crate::{
 ///   [`text_preedit`](Self::text_preedit),
 ///   [`text_preedit_to`](Self::text_preedit_to),
 ///   [`text_input_to`](Self::text_input_to),
+///   [`text_input_if_focused`](Self::text_input_if_focused),
 ///   [`text_input_state`](Self::text_input_state),
 ///   [`cursor_icon`](Self::cursor_icon), [`clear_focus`](Self::clear_focus),
 ///   [`cancel_input`](Self::cancel_input).
@@ -691,6 +692,48 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
         session: u64,
         text: &str,
     ) -> Result<bool, RuntimeError>;
+    /// Dispatches committed text as [`Runtime::text_input`] does, but only while
+    /// `recipient` has the focus, compared after the flush that runs first, whose
+    /// callbacks can move it. Returns whether it was dispatched.
+    ///
+    /// Use it for typed text that is meant for one component without a native
+    /// composition, for which [`Self::text_input_state`] is absent, such as a
+    /// field that conceals its text. For composed text use [`Self::text_input_to`].
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{component::*, host::HostIntegration, prelude::*};
+    /// use std::{cell::RefCell, rc::Rc, time::Duration};
+    /// struct Secret(Rc<RefCell<String>>);
+    /// impl Component for Secret {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    ///     fn text_input(&mut self, _: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+    ///         self.0.borrow_mut().push_str(text);
+    ///         Ok(())
+    ///     }
+    /// }
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
+    /// let texts: [Rc<RefCell<String>>; 2] = Default::default();
+    /// let first = ui.mount_tree(Element::new("first", Secret(texts[0].clone())))?;
+    /// let second = ui.mount_tree(Element::new("second", Secret(texts[1].clone())))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// ui.focus(&first)?;
+    /// assert!(ui.text_input_if_focused(&first, "open")?);
+    /// ui.focus(&second)?;
+    /// assert!(!ui.text_input_if_focused(&first, " sesame")?);
+    /// assert_eq!((&**texts[0].borrow(), &**texts[1].borrow()), ("open", ""));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Those of [`Runtime::text_input`].
+    fn text_input_if_focused(
+        &mut self,
+        recipient: &WidgetId,
+        text: &str,
+    ) -> Result<bool, RuntimeError>;
     /// Returns the focused text recipient and its clipped window-logical IME
     /// anchor. Absent for non-editable, hidden or fully clipped components.
     fn text_input_state(&self) -> Option<(WidgetId, TextInputState)>;
@@ -986,6 +1029,13 @@ impl HostIntegration for Runtime {
         text: &str,
     ) -> Result<bool, RuntimeError> {
         Runtime::text_input_to(self, recipient, session, text)
+    }
+    fn text_input_if_focused(
+        &mut self,
+        recipient: &WidgetId,
+        text: &str,
+    ) -> Result<bool, RuntimeError> {
+        Runtime::text_input_if_focused(self, recipient, text)
     }
     fn text_input_state(&self) -> Option<(WidgetId, TextInputState)> {
         Runtime::text_input_state(self)

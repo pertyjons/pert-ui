@@ -29,7 +29,8 @@ when it does not have the focus that keys and text need. A refused step has pres
 there. The steps before it stay done; `completed_steps` tells how many. With \
 `input_stopped`, part of a step was done before something got in the way. \
 To fill in a text field: click it, press `Primary+A`, then send `text` and \
-`Enter`. Use `reveal` for a component that is out of view. To look at the \
+`Enter`. An inline number or slider that has the focus takes `text` too, also \
+before it is edited. Characters go in `text`: `key` presses a key without typing. Use `reveal` for a component that is out of view. To look at the \
 interface in the middle of a gesture, `press`, `move` and `release`, or \
 `key_down` and `key_up`, in as many calls as you need. What you hold is let go \
 of without completing it by `cancel`, by a step that fails or stops halfway, \

@@ -7,7 +7,7 @@ use super::{
 };
 use pert_ui::{
     CommandKey, InputOutcome, KeyAction, KeyCode, Modifiers, Point, PointerButton, PointerEvent,
-    PointerKind, Runtime, RuntimeError,
+    PointerKind, Runtime, RuntimeError, WidgetId,
     host::{CommandKeyInput, HostIntegration},
 };
 
@@ -69,7 +69,7 @@ impl<'a> Hand<'a> {
         }
     }
 
-    fn note(&mut self, handled: bool) {
+    pub(super) fn note(&mut self, handled: bool) {
         self.handled = Some(self.handled.unwrap_or(false) || handled);
     }
 
@@ -118,12 +118,14 @@ impl<'a> Hand<'a> {
 
     /// Types into the editor that has the focus, when nothing is pending that
     /// could move it. Returns `false`, with nothing typed, if it moves still.
-    pub(super) fn text(&mut self, text: &str) -> Result<bool, RuntimeError> {
+    pub(super) fn text(&mut self, to: &WidgetId, text: &str) -> Result<bool, RuntimeError> {
         self.sent = true;
         match self.ui.text_input_state() {
-            Some((editor, state)) => self.ui.text_input_to(&editor, state.session, text),
-            // The caret is scrolled out of view, so nothing tells the session.
-            None => self.ui.text_input(text).map(|()| true),
+            Some((editor, state)) if editor == *to => {
+                self.ui.text_input_to(to, state.session, text)
+            }
+            // The caret is scrolled out of view, or there is none to tell of.
+            _ => self.ui.text_input_if_focused(to, text),
         }
     }
 

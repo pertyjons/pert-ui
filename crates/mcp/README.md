@@ -104,7 +104,8 @@ Such a step is refused when the component is gone, or disabled unless the step
 only hovers or reveals. The pointer needs it in view, and not covered or blocked
 by a dialog.
 Keys and text go to what has the focus, wherever that is, and are refused when the
-component they name does not have it. A refused step has pressed and typed
+component they name does not have it. `text` types characters and `key` presses a
+key, so digits for a number field go in `text`, followed by `Enter`. A refused step has pressed and typed
 nothing, though the pointer may have moved there. The error `input_stopped` says
 instead that a step was cut short, such as a double click whose first click took
 the control away. `reveal` brings a component into view first. An id follows its

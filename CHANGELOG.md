@@ -10,10 +10,15 @@ on crates.io.
 
 - `Runtime::find_inspected` finds the component that inspection reports with a
   number, the reverse of `Runtime::inspection_id`.
+- `HostIntegration::text_input_if_focused` sends text to one component only while it
+  has the focus.
 - **Breaking** in `pert-ui-mcp`: `ToolHost::attach` takes no root, and tools reveal
   components wherever they are mounted, also after the application has replaced its
   interface: replace `ToolHost::attach(ui, &root, options)` with
   `ToolHost::attach(ui, options)`. `InputRefusal::OutsideRoot` is gone.
+- `pert-ui-mcp`: `text` of `ui_input` fills in concealed text fields, and starts
+  the editor of a focused inline number as typing does. The answer says
+  `handled: false` when the control has no use for text.
 
 ## 0.3.228 (2026-12-29): An application's own tools
 

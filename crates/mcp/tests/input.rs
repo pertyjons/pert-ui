@@ -1,8 +1,8 @@
 //! `ui_input` as a client meets it: what it does, what it refuses, and that
 //! nothing happens late or stays held.
 use pert_ui::{
-    ApplicationError, ClickCounter, Viewport, component::*, host::HostIntegration, parameter::*,
-    prelude::*,
+    ApplicationError, ClickCounter, InlineInteger, InlineSlider, Viewport, component::*,
+    host::HostIntegration, parameter::*, prelude::*,
 };
 use pert_ui_mcp::{
     HostKind, InputRefusal, ToolCall, ToolClient, ToolError, ToolGrants, ToolHost, ToolOptions,
@@ -291,6 +291,125 @@ fn a_field_is_filled_in_like_a_user_does() -> Checked {
         Ok(())
     })?;
     assert_eq!(f.text.get()?, "new title");
+    f.assert_neutral();
+    Ok(())
+}
+
+/// Conceals what it shows and takes no text.
+struct Badge;
+impl Component for Badge {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::from([80, 20]))
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let semantics = Semantics::new(SemanticRole::Readout).name("Badge");
+        ComponentDetails {
+            semantics: Some(semantics.protected(true)),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
+/// These have no editor before the first character, or do not tell of it.
+#[test]
+fn text_goes_where_a_keyboard_types() -> Checked {
+    let mut f = Fixture::new()?;
+    let (level, _host) = f.ui.parameter(
+        ParameterId::new(2, 1, "gain")?,
+        ParameterSpec::new("Gain", 0.0_f32, 1.0, 0.5)?,
+    )?;
+    let (track, _tracks) = f.ui.parameter(
+        ParameterId::new(3, 1, "track")?,
+        ParameterSpec::new("Track", 0.0_f32, 1.0, 0.5)?,
+    )?;
+    let (count, secret) = (f.ui.signal(4_i64), f.ui.signal(String::new()));
+    let secret_field = TextField::new(secret.clone()).concealed(true);
+    let rows = Column::new([
+        Element::new("push", Button::new("Push", |_| Ok(()))),
+        Element::new("count", InlineInteger::new(count.clone())).with_label("Count"),
+        Element::new("gain", InlineSlider::new(level.clone())),
+        Element::new("track", Slider::new(track)),
+        Element::new("secret", secret_field).with_label("Password"),
+        Element::new("fixed", InlineInteger::new(count.clone()).read_only())
+            .with_label("Fixed count"),
+        Element::new(
+            "fixed-secret",
+            TextField::new(secret.clone()).concealed(true).read_only(),
+        )
+        .with_label("Fixed password"),
+        Element::new("badge", Badge),
+    ]);
+    let page = f.ui.mount_tree(Element::new("fields", rows))?;
+    let push = f.ui.find(&page, &["push"])?.ok_or("no button")?;
+    f.ui.focus(&push)?;
+    f.with_tool(|session| {
+        let push = id(session, "Button", "Push")?;
+        let typed = |id: &Value, text: &str| json!({ "do": "text", "id": id, "text": text });
+        let key = |key: &str| json!({ "do": "key", "key": key });
+        let (_, reason) = refusal(input(session, json!([typed(&push, "1")])))?;
+        assert_eq!(reason.code(), "not_an_editor");
+
+        let count = id(session, "NumberInput", "Count")?;
+        let answer = input(
+            session,
+            json!([key("Tab"), typed(&count, "37"), key("Enter")]),
+        )?;
+        assert_eq!(answer["steps"][1].get("handled"), None, "{answer}");
+        // A letter does not start a number.
+        let answer = input(session, json!([typed(&count, "x")]))?;
+        assert_eq!(answer["steps"][0]["handled"], false, "{answer}");
+
+        let gain = id(session, "Slider", "Gain")?;
+        let answer = input(
+            session,
+            json!([
+                key("Tab"),
+                typed(&gain, "0."),
+                typed(&gain, "25"),
+                key("Enter")
+            ]),
+        )?;
+        assert_eq!(answer["steps"][1].get("handled"), None, "{answer}");
+
+        // This one has no field to type in.
+        let track = id(session, "Slider", "Track")?;
+        let answer = input(session, json!([key("Tab"), typed(&track, "1")]))?;
+        assert_eq!(answer["steps"][1]["handled"], false, "{answer}");
+
+        let secret = id(session, "TextInput", "Password")?;
+        let answer = input(
+            session,
+            json!([key("Tab"), typed(&secret, "pass"), key("Enter")]),
+        )?;
+        assert_eq!(answer["steps"][1].get("handled"), None, "{answer}");
+        assert!(!answer.to_string().contains("pass"), "{answer}");
+
+        for name in ["Fixed count", "Fixed password", "Badge"] {
+            let role = match name {
+                "Fixed count" => "NumberInput",
+                "Fixed password" => "TextInput",
+                _ => "Readout",
+            };
+            let fixed = id(session, role, name)?;
+            let (_, reason) = refusal(input(session, json!([key("Tab"), typed(&fixed, "1")])))?;
+            let expected = if role == "Readout" {
+                "not_an_editor"
+            } else {
+                "read_only"
+            };
+            assert_eq!(reason.code(), expected, "{name}");
+        }
+        Ok(())
+    })?;
+    assert_eq!(count.get()?, 37);
+    assert_eq!(level.snapshot().get()?.base, 0.25);
+    assert_eq!(secret.get()?, "pass");
     f.assert_neutral();
     Ok(())
 }

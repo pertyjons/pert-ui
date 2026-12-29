@@ -6135,6 +6135,7 @@ pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::functi
 pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input_if_focused(&mut self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
 pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -6263,6 +6264,7 @@ pub fn pert_ui_runtime::host::HostIntegration::set_wake_delivery(&self, impl cor
 pub fn pert_ui_runtime::host::HostIntegration::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::HostIntegration::text_input_if_focused(&mut self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
 pub fn pert_ui_runtime::host::HostIntegration::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -6308,6 +6310,7 @@ pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::functi
 pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input_if_focused(&mut self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
 pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -10749,6 +10752,7 @@ pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::functi
 pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input_if_focused(&mut self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
 pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -12434,6 +12438,7 @@ pub fn pert_ui_runtime::testing::HostIntegration::set_wake_delivery(&self, impl 
 pub fn pert_ui_runtime::testing::HostIntegration::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::testing::HostIntegration::text_input_if_focused(&mut self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
 pub fn pert_ui_runtime::testing::HostIntegration::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -12479,6 +12484,7 @@ pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::functi
 pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input_if_focused(&mut self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
 pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -20015,6 +20021,7 @@ pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::functi
 pub fn pert_ui_runtime::Runtime::set_window_visible(&mut self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_presentation_requests(&self) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::PresentationRequest>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::take_shutdown_errors(&mut self) -> alloc::vec::Vec<pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input_if_focused(&mut self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_input_state(&self) -> core::option::Option<(pert_ui_runtime::WidgetId, pert_ui_runtime::TextInputState)>
 pub fn pert_ui_runtime::Runtime::text_input_to(&mut self, &pert_ui_runtime::WidgetId, u64, &str) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::text_preedit(&mut self, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
