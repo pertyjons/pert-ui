@@ -39,7 +39,7 @@ pub(super) fn run(
             })
         })
         .collect();
-    let tools: Vec<_> = session.granted().map(|tool| tool.name()).collect();
+    let tools: Vec<_> = session.tools().map(|tool| tool.name().to_owned()).collect();
     answer.insert("application".into(), values::text(&host.name));
     answer.insert("host".into(), host.kind.name().into());
     answer.insert("runtime_ms".into(), values::milliseconds(reply.value.at));

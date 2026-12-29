@@ -167,29 +167,7 @@ impl MountedGallery {
     /// Returns [`GalleryMountError`] if the runtime rejects flushing or
     /// revealing the target widget.
     pub fn open_page(&self, ui: &mut Runtime, key: &str) -> Result<bool, GalleryMountError> {
-        let Some((category, page)) = catalogue::CATEGORIES.iter().find_map(|category| {
-            category
-                .pages
-                .iter()
-                .find(|entry| entry.key == key)
-                .map(|entry| (category.key, entry.key))
-        }) else {
-            return Ok(false);
-        };
-        ui.flush(ui.now())
-            .map_err(|error| GalleryMountError(error.to_string()))?;
-        let tabs = gallery::gallery_tabs(ui, &self.root)
-            .map_err(|error| GalleryMountError(error.to_string()))?;
-        let Some(target) = ui
-            .find(&tabs, &[category, "category-pages", page])
-            .map_err(|error| GalleryMountError(error.to_string()))?
-        else {
-            return Ok(false);
-        };
-        let outcome = ui
-            .reveal(&target)
-            .map_err(|error| GalleryMountError(error.to_string()))?;
-        Ok(outcome.is_revealed())
+        open_page(ui, &self.root, key)
     }
 
     /// Whether a live-data page currently has its `Run` toggle enabled.
@@ -204,6 +182,24 @@ impl MountedGallery {
     pub fn tick_live(&self, delta: Duration) {
         self.producer.tick(delta);
     }
+}
+
+/// Reveals the page `key` of the gallery mounted at `root`. `false` when there
+/// is no such page or the gallery keeps it hidden.
+fn open_page(ui: &mut Runtime, root: &WidgetId, key: &str) -> Result<bool, GalleryMountError> {
+    let failed = |error: &dyn fmt::Display| GalleryMountError(error.to_string());
+    let Some((category, page)) = catalogue::pages().find(|(_, page)| page.key == key) else {
+        return Ok(false);
+    };
+    ui.flush(ui.now()).map_err(|error| failed(&error))?;
+    let tabs = gallery::gallery_tabs(ui, root).map_err(|error| failed(&error))?;
+    let address = [category.key, "category-pages", page.key];
+    let found = ui.find(&tabs, &address).map_err(|error| failed(&error))?;
+    let Some(target) = found else {
+        return Ok(false);
+    };
+    let outcome = ui.reveal(&target).map_err(|error| failed(&error))?;
+    Ok(outcome.is_revealed())
 }
 
 /// Runs the gallery without a window for the MCP client that started this

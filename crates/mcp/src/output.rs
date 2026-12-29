@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 #[non_exhaustive]
 pub struct ToolDescription {
     /// The name to call it by.
-    pub name: &'static str,
+    pub name: String,
     /// What it does, written for an AI client.
-    pub description: &'static str,
+    pub description: String,
     /// JSON Schema of the arguments, an object.
     pub input_schema: Value,
     /// Whether the tool leaves the application's state as it is.

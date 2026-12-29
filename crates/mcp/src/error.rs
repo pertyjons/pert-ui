@@ -208,6 +208,10 @@ pub enum ToolError {
     /// The runtime refused an operation.
     #[error(transparent)]
     Runtime(#[from] RuntimeError),
+    /// A tool of the application's own answered with an error. What it had done
+    /// by then depends on the tool.
+    #[error(transparent)]
+    Application(RuntimeError),
     /// The component that `ui_hit_test` was told to aim at cannot be aimed at.
     #[error("{0}")]
     Unreachable(InputRefusal),
@@ -248,8 +252,8 @@ pub enum ToolError {
         error: RuntimeError,
     },
     /// The time was up while the interface was carrying out a step of
-    /// `ui_input`, or an order of `ui_clock` or `ui_resize`. Inspect before
-    /// trying again.
+    /// `ui_input`, an order of `ui_clock` or `ui_resize`, or a tool of the
+    /// application's own. Inspect before trying again.
     #[error("step {completed} had started when the time was up; its outcome is unknown")]
     OutcomeUnknown {
         /// The steps before it, which are done and stay done.
@@ -279,6 +283,7 @@ impl ToolError {
             Self::ImageTooLarge { .. } => "image_too_large",
             Self::Unsupported => "unsupported",
             Self::Runtime(_) => "runtime",
+            Self::Application(_) => "application",
             Self::InputInUse => "input_in_use",
             Self::Unreachable(refusal) | Self::InputRefused { refusal, .. } => refusal.code(),
             Self::InputStopped { .. } => "input_stopped",

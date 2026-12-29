@@ -1,11 +1,12 @@
 //! The gallery as an MCP server on standard input and output, in a window or
 //! without one. Only the protocol is written to standard output.
-use crate::{MountedGallery, noto_fonts};
-use pert_ui::{Runtime, Viewport, WidgetId, host::HostIntegration};
+use crate::{MountedGallery, catalogue, noto_fonts, open_page};
+use pert_ui::{ApplicationError, Runtime, Viewport, WidgetId, host::HostIntegration};
 use pert_ui_mcp::{
-    HostKind, OnDisconnect, StdioServer, ToolGrants, ToolHost, ToolOptions, run_headless,
-    serve_stdio,
+    ApplicationTool, HostKind, OnDisconnect, StdioServer, ToolGrants, ToolHost, ToolOptions,
+    run_headless, serve_stdio,
 };
+use serde_json::json;
 use std::{error::Error, ffi::OsString, process::ExitCode};
 
 const USAGE: &str = "\
@@ -18,6 +19,53 @@ with the Noto fonts and CPU rendering.
   --size WIDTHxHEIGHT   the size of the interface (default 1280x800)
   --help                print this help";
 
+/// Tells which pages there are, without opening them.
+fn list_pages() -> ApplicationTool {
+    let description = "\
+Lists the gallery's pages: the key that `gallery_open_page` takes, the title, the \
+category, and what the page shows.";
+    ApplicationTool::new("gallery_pages", description, |_, _| {
+        let pages = catalogue::pages().map(|(category, page)| {
+            json!({
+                "key": page.key,
+                "title": page.title,
+                "category": category.title,
+                "purpose": page.purpose,
+                "components": page.components,
+            })
+        });
+        Ok(json!({ "pages": pages.collect::<Vec<_>>() }))
+    })
+    .read_only(true)
+}
+
+/// Opens a page of the gallery mounted at `root`, as choosing it in the page
+/// list does.
+fn show_page(root: WidgetId) -> ApplicationTool {
+    let description = "\
+Opens a page of the gallery. `gallery_pages` lists the keys. Inspect afterwards: \
+components of the earlier page are then hidden.";
+    let schema = json!({
+        "type": "object",
+        "properties": { "page": { "type": "string", "description": "The key of the page." } },
+        "required": ["page"],
+        "additionalProperties": false,
+    });
+    ApplicationTool::new("gallery_open_page", description, move |ui, arguments| {
+        let refused = |message: &str| ApplicationError::from(message);
+        let key = arguments["page"].as_str();
+        let key = key.ok_or_else(|| refused("`page` must be the key of a page"))?;
+        let page = catalogue::pages().find(|(_, page)| page.key == key);
+        let (_, page) = page
+            .ok_or_else(|| refused("there is no page with that key; `gallery_pages` lists them"))?;
+        if !open_page(ui, &root, key).map_err(ApplicationError::new)? {
+            return Err(refused("the page cannot be shown now; a dialog may be open").into());
+        }
+        Ok(json!({ "page": page.key, "title": page.title }))
+    })
+    .input_schema(schema)
+}
+
 /// Offers the mounted gallery to the client. What it shows is made up, so
 /// everything is granted.
 fn serve(
@@ -28,6 +76,8 @@ fn serve(
     let grants = ToolGrants::new().images(true).input(true);
     let options = ToolOptions::new("pert-ui component gallery", kind).grants(grants);
     let host = ToolHost::attach(ui, root, options)?;
+    host.add_tool(list_pages())?;
+    host.add_tool(show_page(root.clone()))?;
     let server = serve_stdio(&host.client(), grants, OnDisconnect::CloseApplication)?;
     Ok((host, server))
 }

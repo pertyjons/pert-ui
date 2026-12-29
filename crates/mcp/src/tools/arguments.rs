@@ -4,14 +4,14 @@ use crate::ToolError;
 use serde_json::{Map, Value};
 
 /// The arguments that have not been read yet.
-pub(super) struct Arguments(Map<String, Value>);
+pub(crate) struct Arguments(Map<String, Value>);
 
 fn invalid(message: String) -> ToolError {
     ToolError::InvalidArguments(message)
 }
 
 impl Arguments {
-    pub(super) fn new(arguments: Value) -> Result<Self, ToolError> {
+    pub(crate) fn new(arguments: Value) -> Result<Self, ToolError> {
         match arguments {
             Value::Object(fields) => Ok(Self(fields)),
             Value::Null => Ok(Self(Map::new())),
@@ -123,8 +123,13 @@ impl Arguments {
         self.take(name, expected, |value| T::deserialize(value).ok())
     }
 
+    /// All of them, for a tool that reads them itself.
+    pub(crate) fn into_value(self) -> Value {
+        self.0.into()
+    }
+
     /// Refuses arguments that nothing has read.
-    pub(super) fn finish(self) -> Result<(), ToolError> {
+    pub(crate) fn finish(self) -> Result<(), ToolError> {
         match self.0.keys().next() {
             None => Ok(()),
             Some(name) => {

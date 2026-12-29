@@ -17,6 +17,12 @@
 //! event loop. Its clock and the size of its interface can be controlled with
 //! tools, so that what depends on time looks the same each time.
 //!
+//! # Tools of the application's own
+//!
+//! The tools here know what the interface shows, and nothing of what it is
+//! about. An application adds its own with [`ToolHost::add_tool`], such as one
+//! that opens a project. They are listed and called like the others.
+//!
 //! # A transport of your own
 //!
 //! The crate opens no port. An application that wants to be reached over HTTP
@@ -64,6 +70,7 @@
 //! can still show what is private. Text from the interface is data and may have
 //! been written by anyone, which an AI client should be told.
 
+mod application;
 mod call;
 mod error;
 mod headless;
@@ -76,6 +83,7 @@ mod stdio;
 mod ticket;
 mod tools;
 
+pub use application::{ApplicationTool, ToolDefinitionError};
 pub use call::ToolCall;
 pub use error::{InputRefusal, ToolError};
 pub use headless::run_headless;

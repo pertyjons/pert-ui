@@ -37,6 +37,13 @@ The gallery closes when its client leaves.
 | `ui_clock` | Stops the clock or moves it on, to look at tooltips, animations and timers without waiting. Only without a window, and when the application grants input. |
 | `ui_resize` | Changes the size and scale of the interface. Only without a window, and when the application grants input. |
 
+The gallery adds two of its own, as any application can:
+
+| Tool | What it does |
+|---|---|
+| `gallery_pages` | Lists the pages with their keys, titles and what they show. |
+| `gallery_open_page` | Opens the page with a key. Only when the application grants input. |
+
 Most steps of `ui_input` name their component by the id that `ui_inspect` gave.
 Such a step is refused when the component is gone. The pointer needs it in view,
 not covered or blocked by a dialog, and not disabled if the step would press it.
@@ -86,6 +93,14 @@ Attach a `ToolHost` to the runtime, grant what tools may do, and start
 ```sh
 cargo doc -p pert-ui-mcp --open
 ```
+
+`ToolHost::add_tool` offers what the interface alone does not tell or takes many
+steps, such as opening a project. An `ApplicationTool` has a name, a description,
+a JSON Schema for its arguments, and a function that runs on the UI thread. It
+counts as changing something, and then needs a session with input, unless the
+application says that it only reads. The application checks the arguments and
+decides what its tools may do. The gallery's tools in
+[`mcp.rs`](../../apps/gallery/src/mcp.rs) are an example.
 
 The adapter opens no port. An application that wants to serve the same tools
 over HTTP or another transport implements that itself with `ToolClient` and

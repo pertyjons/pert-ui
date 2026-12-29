@@ -654,14 +654,15 @@ pub(crate) const CATEGORIES: &[Category] = &[
     },
 ];
 
+/// Every page with its category, in the order of the page list.
+pub(crate) fn pages() -> impl Iterator<Item = (&'static Category, &'static Entry)> {
+    let of =
+        |category: &'static Category| category.pages.iter().map(move |entry| (category, entry));
+    CATEGORIES.iter().flat_map(of)
+}
+
 pub(crate) fn destination(page: Page) -> Option<(&'static Category, &'static Entry)> {
-    CATEGORIES.iter().find_map(|category| {
-        category
-            .pages
-            .iter()
-            .find(|entry| entry.page == page)
-            .map(|entry| (category, entry))
-    })
+    pages().find(|(_, entry)| entry.page == page)
 }
 
 /// Cross-references between a component, a composed example and a named section.

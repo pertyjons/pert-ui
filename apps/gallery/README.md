@@ -546,8 +546,10 @@ cargo run --locked -p pert-ui-gallery -- --interaction-check
 ```
 
 With the `mcp` feature, `--mcp` serves the native gallery to the MCP client that
-started it, and the binary `pert-ui-gallery-mcp` does so without a window. See
-[pert-ui-mcp](../../crates/mcp/README.md).
+started it, and the binary `pert-ui-gallery-mcp` does so without a window. The
+client can open a page by its key with the gallery's own tools. See
+[pert-ui-mcp](../../crates/mcp/README.md). The web gallery is built without the
+feature.
 
 `--cpu` opens the native gallery with software rendering: every frame is drawn
 by the CPU renderer and presented without a GPU device, and the window title

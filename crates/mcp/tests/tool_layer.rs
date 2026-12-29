@@ -272,7 +272,11 @@ fn placement_and_hidden_parts_are_told_apart() -> Checked {
 fn grants_limit_what_a_session_sees() -> Checked {
     with_transport(options(), |client| {
         let session = client.open_session(ToolGrants::new())?;
-        let names: Vec<_> = session.tools().iter().map(|tool| tool.name).collect();
+        let names: Vec<_> = session
+            .tools()
+            .iter()
+            .map(|tool| tool.name.clone())
+            .collect();
         let reading = [
             "ui_info",
             "ui_inspect",

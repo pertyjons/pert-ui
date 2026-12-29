@@ -5,7 +5,8 @@ Status: Active
 Steps [0](#results-of-step-0), [1A](#results-of-step-1a),
 [1B](#results-of-step-1b), [2](#results-of-step-2) and
 [3](#results-of-step-3) are done on 2026-12-29, except for what step 2 lists as
-left. Step 4 is next.
+left. Step 4 has begun with
+[tools of the application's own](#application-owned-tools-in-the-gallery).
 
 An AI client should be able to start a test application, find a control by
 name, drag it, read the resulting value and inspect the rendered pixels.
@@ -402,3 +403,26 @@ Follow the [verification guide](../docs/verification.md) and
 the feature matrix, public API listings, MSRV, packaging, release behavior
 and independent review. Record native evidence separately from headless
 results. Decide publication only after the consumer trial and review.
+
+### Application-owned tools in the gallery
+
+The maintainer chose on 2026-12-29 to try them in the gallery before Studio.
+`ToolHost::add_tool` takes an `ApplicationTool`, and the gallery offers
+`gallery_pages` and `gallery_open_page`. Decisions:
+
+- The function gets the runtime on the UI thread, like a mailbox handler, and
+  JSON in and out. No SDK type is involved, so a transport of the application's
+  own gets the tools through `ToolSession` like the others.
+- A tool may change something unless the application says that it only reads. Then
+  it needs the input grant, since both can do what a user can.
+- A session keeps the tools it opened with. The adapter sends no notice that the
+  list has changed.
+- The adapter refuses arguments for a tool without a schema, but does not check
+  others against the schema. A validator would be another dependency.
+- Names that start with `ui_` are reserved, so that new tools of the adapter do
+  not collide with those of applications.
+
+Questions for the Studio trial: whether changing tools need a grant of their own
+beside input, whether an error needs a code that the application chooses,
+whether long work needs more than starting it and asking again, and whether
+answers need images.

@@ -164,9 +164,14 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
         "ui_input",
         "ui_clock",
         "ui_resize",
+        "gallery_pages",
+        "gallery_open_page",
     ];
     assert_eq!(names, expected);
     assert_eq!(tools[7]["annotations"]["readOnlyHint"], false);
+    assert_eq!(tools[10]["annotations"]["readOnlyHint"], true);
+    assert_eq!(tools[11]["annotations"]["readOnlyHint"], false);
+    assert_eq!(tools[11]["inputSchema"]["required"][0], "page");
 
     let info = client.call("ui_info", json!({}))?["structuredContent"].take();
     assert_eq!(info["host"], "headless");
@@ -206,6 +211,47 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
     assert_eq!(gone["structuredContent"]["error"]["code"], "capture_failed");
     let unknown = json!({ "name": "ui_nothing", "arguments": {} });
     assert!(client.request("tools/call", unknown)?["error"].is_object());
+
+    assert!(client.leave()?.success());
+    Ok(())
+}
+
+/// Goes to pages with the gallery's own tools instead of through its page list.
+#[test]
+fn a_client_opens_pages_by_key() -> Checked {
+    let mut client = Client::start(&[])?;
+    client.initialize()?;
+    let info = client.call("ui_info", json!({}))?["structuredContent"].take();
+    let tools = info["tools"].as_array().ok_or("no tools")?;
+    assert!(tools.contains(&json!("gallery_open_page")), "{info}");
+
+    let pages = client.call("gallery_pages", json!({}))?["structuredContent"]["pages"].take();
+    let pages = pages.as_array().ok_or("no pages")?;
+    assert!(pages.iter().all(|page| page["title"].is_string()));
+    for page in pages {
+        let key = &page["key"];
+        let opened = client.call("gallery_open_page", json!({ "page": key }))?;
+        assert_eq!(&opened["structuredContent"]["page"], key);
+        // The page is there for the call that comes next.
+        let query = json!({ "key": key, "hidden": true, "geometry": true });
+        let found = client.call("ui_inspect", query)?["structuredContent"].take();
+        let found = found["components"].as_array().ok_or("no components")?;
+        let shown = |page: &Value| page["placement"] == "in_view";
+        assert!(found.iter().any(shown), "{key}: {found:?}");
+    }
+
+    for arguments in [
+        json!({ "page": "nowhere" }),
+        json!({ "page": 3 }),
+        json!({}),
+    ] {
+        let refused = client.try_call("gallery_open_page", arguments)?;
+        assert_eq!(refused["isError"], true);
+        assert_eq!(refused["structuredContent"]["error"]["code"], "application");
+    }
+    let surplus = client.try_call("gallery_pages", json!({ "page": "plot" }))?;
+    let error = &surplus["structuredContent"]["error"];
+    assert_eq!(error["code"], "invalid_arguments");
 
     assert!(client.leave()?.success());
     Ok(())

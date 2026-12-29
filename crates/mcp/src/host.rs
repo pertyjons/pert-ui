@@ -1,7 +1,8 @@
 //! The application's side: what it offers and to whom.
 
 use crate::{
-    ToolError, ToolSession,
+    ApplicationTool, ToolDefinitionError, ToolError, ToolSession,
+    application::{Offered, Order, Registry},
     headless::Control,
     input::{Desk, Message, Probe, Watch},
     session::SessionShared,
@@ -43,7 +44,7 @@ impl HostKind {
 /// What a session may do.
 ///
 /// Every session may read the interface: names, values, geometry and
-/// validation. Text that a control conceals is never part of that. Images are
+/// validation, and use the application's own tools that only read. Text that a control conceals is never part of that. Images are
 /// granted on their own, since an image shows whatever the window shows. So is
 /// input, which can do whatever a user can.
 ///
@@ -76,7 +77,9 @@ impl ToolGrants {
     }
 
     /// Whether the session may click, drag and type. Off by default. The
-    /// application cannot tell this input from its user's. With
+    /// application cannot tell this input from its user's. The session may then
+    /// also use the [tools of the application's own](ApplicationTool) that change
+    /// something. With
     /// [`run_headless`](crate::run_headless) the session may also move the clock
     /// and change the size of the main window.
     pub const fn input(mut self, allowed: bool) -> Self {
@@ -161,6 +164,8 @@ impl ToolOptions {
 struct Sessions {
     closed: bool,
     open: Vec<Weak<SessionShared>>,
+    /// The application's own tools, for the sessions that open from now on.
+    tools: Vec<Arc<Offered>>,
 }
 
 /// What the UI thread and every session share.
@@ -177,6 +182,8 @@ pub(crate) struct HostShared {
     pub(crate) input: UiSender<Message>,
     /// Takes the questions of `ui_hit_test` to the UI thread.
     pub(crate) probe: UiSender<Probe>,
+    /// Takes calls of the application's own tools to the UI thread.
+    pub(crate) application: UiSender<Order>,
     /// Has the UI thread let go of what no session holds any more.
     pub(crate) watch: Arc<Watch>,
     /// Reaches the loop of an application without windows.
@@ -268,6 +275,7 @@ pub struct ToolHost {
     root: WidgetId,
     service: InspectionService,
     desk: Rc<Desk>,
+    registry: Registry,
     _close: Mailbox<CloseRequest>,
     _probe: Mailbox<Probe>,
 }
@@ -306,6 +314,7 @@ impl ToolHost {
         let probe = ui.mailbox(Capacity::new(Self::MAX_CALLS)?, |ui, probe: Probe| {
             probe.answer(ui)
         })?;
+        let (registry, application) = Registry::open(ui)?;
         let shared = Arc::new(HostShared {
             inspection: service.client(),
             name: options.name,
@@ -314,6 +323,7 @@ impl ToolHost {
             primary_window: ui.primary_window().id(),
             active: AtomicUsize::new(0),
             input,
+            application,
             watch,
             control: Control::default(),
             probe: probe.sender(),
@@ -323,6 +333,7 @@ impl ToolHost {
             sessions: Mutex::new(Sessions {
                 closed: false,
                 open: Vec::new(),
+                tools: Vec::new(),
             }),
         });
         // Sessions end with the runtime, also when the host outlives it.
@@ -332,6 +343,7 @@ impl ToolHost {
             root: root.clone(),
             service,
             desk,
+            registry,
             _close: close,
             _probe: probe,
         })
@@ -342,6 +354,17 @@ impl ToolHost {
     /// [`InspectionService::set_application`].
     pub fn set_application(&self, provider: impl Fn() -> BTreeMap<String, InspectValue> + 'static) {
         self.service.set_application(provider);
+    }
+
+    /// Offers a tool of the application's own to the sessions that open from now
+    /// on. Those that are open keep the tools they have, so add tools before a
+    /// transport starts. It stays for as long as the host.
+    ///
+    /// # Errors
+    /// [`ToolDefinitionError`] when the name or the schema is not usable. Nothing
+    /// is added then.
+    pub fn add_tool(&self, tool: ApplicationTool) -> Result<(), ToolDefinitionError> {
+        self.registry.add(tool, &mut self.shared.sessions().tools)
     }
 
     pub(crate) fn control(&self) -> &Control {
@@ -403,11 +426,14 @@ impl ToolClient {
         if !self.shared.grants.includes(grants) {
             return Err(ToolError::NotGranted);
         }
-        let session = Arc::new(SessionShared::new(self.shared.clone(), grants));
         let mut sessions = self.shared.sessions();
         if sessions.closed {
             return Err(ToolError::Closed);
         }
+        let own = sessions.tools.iter();
+        let own = own.filter(|tool| grants.includes(tool.grant())).cloned();
+        let session = SessionShared::new(self.shared.clone(), grants, own.collect());
+        let session = Arc::new(session);
         sessions.open.retain(|open| open.strong_count() > 0);
         sessions.open.push(Arc::downgrade(&session));
         Ok(ToolSession::new(session))
