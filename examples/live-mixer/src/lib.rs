@@ -118,16 +118,50 @@ impl Drop for Engine {
     }
 }
 
+/// Target interval between simulated meter samples.
+const TICK: Duration = Duration::from_millis(20);
+
+/// The same simulated levels for a native worker and a browser frame.
+struct Meters {
+    /// Fader gains in decibels, initially 0 dB (unity).
+    gains: [f32; CHANNELS],
+    muted: [bool; CHANNELS],
+    tick: u64,
+    endpoints: Vec<SeriesEndpoint<f32>>,
+}
+
+impl Meters {
+    fn new(endpoints: Vec<SeriesEndpoint<f32>>) -> Self {
+        Self {
+            gains: [0.0; CHANNELS],
+            muted: [false; CHANNELS],
+            tick: 0,
+            endpoints,
+        }
+    }
+
+    fn publish(&mut self) {
+        self.tick += 1;
+        for (channel, endpoint) in self.endpoints.iter_mut().enumerate() {
+            let phase = (self.tick as f32 * 0.3 + channel as f32).sin() * 0.25 + 0.75;
+            let level = if self.muted[channel] {
+                0.0
+            } else {
+                10f32.powf(self.gains[channel] / 20.0).min(1.0) * phase
+            };
+            // Meter samples are lossy. A closed meter affects only its channel.
+            let _outcome = endpoint.publish(level, Timestamp::new(self.tick));
+        }
+    }
+}
+
 /// Single-threaded producer state for WebAssembly hosts driven on animation frames.
 #[cfg(target_arch = "wasm32")]
 struct WebEngineState {
-    gains: [f32; CHANNELS],
-    muted: [bool; CHANNELS],
+    meters: Meters,
     running: bool,
     stopped: bool,
-    tick: u64,
     accumulated: Duration,
-    endpoints: Vec<SeriesEndpoint<f32>>,
     applied: UiSender<Applied>,
 }
 
@@ -141,13 +175,10 @@ impl Engine {
     fn start(endpoints: Vec<SeriesEndpoint<f32>>, applied: UiSender<Applied>) -> Self {
         Self {
             state: RefCell::new(WebEngineState {
-                gains: [0.0; CHANNELS],
-                muted: [false; CHANNELS],
+                meters: Meters::new(endpoints),
                 running: false,
                 stopped: false,
-                tick: 0,
                 accumulated: Duration::ZERO,
-                endpoints,
                 applied,
             }),
         }
@@ -163,32 +194,18 @@ impl Engine {
         }
         match command {
             Command::Gain(channel, gain) => {
-                state.gains[channel] = gain;
+                state.meters.gains[channel] = gain;
                 let _ = state.applied.send(Applied(channel, gain));
             }
-            Command::Mute(channel, on) => state.muted[channel] = on,
+            Command::Mute(channel, on) => state.meters.muted[channel] = on,
             Command::Run(on) => state.running = on,
             Command::Stop => {
                 state.running = false;
                 state.stopped = true;
             }
-            Command::Tick => Self::publish_tick(&mut state),
+            Command::Tick => state.meters.publish(),
         }
         Ok(())
-    }
-
-    fn publish_tick(state: &mut WebEngineState) {
-        state.tick += 1;
-        let tick = state.tick;
-        for (channel, endpoint) in state.endpoints.iter_mut().enumerate() {
-            let phase = (tick as f32 * 0.3 + channel as f32).sin() * 0.25 + 0.75;
-            let level = if state.muted[channel] {
-                0.0
-            } else {
-                10f32.powf(state.gains[channel] / 20.0).min(1.0) * phase
-            };
-            let _outcome = endpoint.publish(level, Timestamp::new(tick));
-        }
     }
 
     fn is_running(&self) -> bool {
@@ -202,14 +219,13 @@ impl Engine {
             return;
         }
         state.accumulated = state.accumulated.saturating_add(delta);
-        let step = Duration::from_millis(20);
         let mut ticks = 0;
-        while state.accumulated >= step && ticks < 4 {
-            state.accumulated = state.accumulated.saturating_sub(step);
-            Self::publish_tick(&mut state);
+        while state.accumulated >= TICK && ticks < 4 {
+            state.accumulated = state.accumulated.saturating_sub(TICK);
+            state.meters.publish();
             ticks += 1;
         }
-        if state.accumulated >= step {
+        if state.accumulated >= TICK {
             state.accumulated = Duration::ZERO;
         }
     }
@@ -219,16 +235,14 @@ impl Engine {
 #[cfg(not(target_arch = "wasm32"))]
 fn produce(
     inbox: &Receiver<Command>,
-    mut endpoints: Vec<SeriesEndpoint<f32>>,
+    endpoints: Vec<SeriesEndpoint<f32>>,
     applied: &UiSender<Applied>,
 ) {
-    // Gains in dB, as the faders hold them; every channel starts at 0 dB.
-    let mut gains = [0.0f32; CHANNELS];
-    let mut muted = [false; CHANNELS];
-    let (mut running, mut tick) = (false, 0u64);
+    let mut meters = Meters::new(endpoints);
+    let mut running = false;
     loop {
         let command = if running {
-            match inbox.recv_timeout(Duration::from_millis(20)) {
+            match inbox.recv_timeout(TICK) {
                 Ok(command) => command,
                 Err(RecvTimeoutError::Timeout) => Command::Tick,
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -241,31 +255,18 @@ fn produce(
         };
         match command {
             Command::Gain(channel, gain) => {
-                gains[channel] = gain;
+                meters.gains[channel] = gain;
                 // A full or closed mailbox loses only this confirmation.
                 let _ = applied.send(Applied(channel, gain));
             }
-            Command::Mute(channel, on) => muted[channel] = on,
+            Command::Mute(channel, on) => meters.muted[channel] = on,
             Command::Run(on) => running = on,
             Command::Hold(holding, release) => {
                 let _ = holding.send(());
                 let _ = release.recv();
             }
             Command::Stop => return,
-            Command::Tick => {
-                tick += 1;
-                for (channel, endpoint) in endpoints.iter_mut().enumerate() {
-                    let phase = (tick as f32 * 0.3 + channel as f32).sin() * 0.25 + 0.75;
-                    let level = if muted[channel] {
-                        0.0
-                    } else {
-                        10f32.powf(gains[channel] / 20.0).min(1.0) * phase
-                    };
-                    // A closed endpoint (its meter's source was dropped) only
-                    // stops that channel's publishing.
-                    let _outcome = endpoint.publish(level, Timestamp::new(tick));
-                }
-            }
+            Command::Tick => meters.publish(),
         }
     }
 }
@@ -694,7 +695,7 @@ impl MountedLiveMixer {
 ///
 /// # Errors
 /// Returns a [`RuntimeError`] if creating parameters, meters or mounting the
-/// widget tree fails.
+/// widget tree fails, or if the engine cannot start publishing.
 pub fn mount(ui: &mut Runtime) -> Result<MountedLiveMixer, RuntimeError> {
     let (mixer, _root) = build(ui)?;
     mixer
@@ -704,12 +705,12 @@ pub fn mount(ui: &mut Runtime) -> Result<MountedLiveMixer, RuntimeError> {
     Ok(MountedLiveMixer { mixer })
 }
 
-/// Flushes until `done` holds, or fails after a bounded wait for the engine.
 /// How long one step of the headless session waits for the engine before it
 /// fails, so a stalled engine ends the session instead of hanging it.
 #[cfg(feature = "native")]
 const STEP: Duration = Duration::from_secs(5);
 
+/// Flushes until `done` holds or the engine wait times out.
 #[cfg(feature = "native")]
 fn settle(
     ui: &mut Runtime,
@@ -954,18 +955,10 @@ fn headless() -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(feature = "native")]
 fn window() -> Result<(), Box<dyn std::error::Error>> {
-    App::new("Live mixer", |ui| {
-        let (mixer, _root) = build(ui)?;
-        mixer
-            .engine
-            .send(Command::Run(true))
-            .map_err(pert_ui::ApplicationError::new)?;
-        // The application state keeps the mixer, and with it the engine,
-        // until the application ends.
-        Ok(mixer)
-    })
-    .size(Size::from([900, 520]))?
-    .run()?;
+    // The application state keeps the mixer and its engine alive until exit.
+    App::new("Live mixer", |ui| Ok(mount(ui)?))
+        .size(Size::from([900, 520]))?
+        .run()?;
     Ok(())
 }
 
