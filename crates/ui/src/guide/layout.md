@@ -20,6 +20,99 @@ content; the others serve the need their last column names.
 | Advanced: [`Runtime::reconcile_children`] | code holding the runtime replaces a parent's children itself |
 | Advanced: [`UpdateContext::request_children`] | a custom component describes its own children ([custom widgets](crate::guide::custom_widgets)) |
 
+# Reusing a row
+
+Return a row and let the caller key each copy. Keys distinguish siblings,
+so both rows can call their button `add`. Give the rows the same counter
+and a separate name signal each. Keep those signals when describing the
+rows again so an editor can keep its draft.
+
+```rust
+use pert_ui::prelude::*;
+use pert_ui::testing::Driver;
+
+fn controls(count: &Signal<u32>, name: &Signal<String>) -> Row {
+    let count = count.clone();
+    Row::new([
+        Button::new("Add", move |_| count.update(|n| *n += 1)).key("add"),
+        TextField::new(name).normalize(|s| Ok(s.trim().to_owned())).key("name"),
+    ])
+}
+
+# let mut ui = Runtime::with_fonts(FontSource::fixed(
+#     FontData::from_static(pert_ui_noto::SANS),
+#     FontData::from_static(pert_ui_noto::SANS_MONO),
+# )?);
+# ui.set_viewport(pert_ui::Viewport::new(500.0, 200.0, 1.0)?)?;
+let count = ui.signal(0);
+let first = ui.signal(String::new());
+let second = ui.signal(String::new());
+let rows = || [
+    controls(&count, &first).key("top"),
+    controls(&count, &second).key("bottom"),
+];
+let page = ui.mount_tree(Column::new(rows()).key("page"))?;
+let mut driver = Driver::new(&mut ui);
+driver.settle()?;
+for row in ["top", "bottom"] {
+    let button = driver.find(&page, &[row, "add"])?;
+    driver.click(&button)?;
+}
+assert_eq!(count.get()?, 2);
+
+let a = driver.find(&page, &["top", "name"])?;
+let b = driver.find(&page, &["bottom", "name"])?;
+driver.replace_text(&a, "Ada")?;
+driver.replace_text(&b, "Grace")?; // leaving the first field saves Ada
+assert_eq!(first.get()?, "Ada");
+assert_eq!(second.get()?, ""); // normalization keeps a draft until Enter or blur
+
+let [top, bottom] = rows();
+ui.reconcile_children(&page, vec![bottom, top])?;
+ui.flush(ui.now())?;
+assert_eq!(ui.focused(), Some(b.clone()));
+assert_eq!(ui.children(&page)?[0], ui.find_descendant(&page, "bottom")?.ok_or("missing bottom row")?);
+let mut driver = Driver::new(&mut ui);
+assert_eq!(driver.find(&page, &["top", "name"])?, a);
+assert_eq!(driver.find(&page, &["bottom", "name"])?, b);
+assert_eq!(second.get()?, "");
+driver.key(KeyCode::Enter)?;
+assert_eq!(second.get()?, "Grace");
+assert_eq!(first.get()?, "Ada");
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+# Mixing fixed and generated children
+
+Use a local vector when assembling children across several branches
+before choosing their container. Use stable data keys so inserting a row keeps the
+identity of the others. Prefix the data keys to avoid collisions with
+fixed keys such as `heading`.
+
+```rust
+use pert_ui::{Button, Column, IntoElement, Label};
+
+let editable = true;
+let names = [("a", "Ada"), ("b", "Grace")];
+let mut children = vec![Label::new("Guests").key("heading")];
+if editable {
+    children.push(Button::new("Invite", |_| Ok(())).key("invite"));
+}
+children.extend(names.into_iter().map(|(id, name)| Label::new(name).key(format!("guest-{id}"))));
+let guests = Column::new(children).key("guests");
+```
+
+When the container is known, write a heading, rows and footer in order
+with `Column::new([heading]).extend_children(rows).child(footer)`.
+Append before calling [`IntoElement::key`]. Calling [`Element::children`] on
+the resulting element replaces the entire list.
+
+Pass an existing iterator chain directly to `new`, for example
+`[heading].into_iter().chain(optional).chain(rows)`. An `Option<Element>`
+contributes zero or one child. All these forms build the list once.
+For changes after mounting use [`Each`] for a keyed list, [`Show`] to mount
+and unmount a child, or [`View::visible_signal`] to hide it with its state intact.
+
 # Page margins and alignment
 
 Use [`Container::page`] once around the content of a page or tab. It follows

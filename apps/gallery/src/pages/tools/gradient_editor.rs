@@ -807,20 +807,19 @@ fn surfaces(editor: &Editor) -> Result<Element, GalleryError> {
                 .key(format!("family-{group:?}")),
         );
     }
-    let heads = std::iter::once(cell("none", NAME_WIDTH, caption("text", ""))).chain(
+    let heads = Row::new([cell("none", NAME_WIDTH, caption("text", ""))]).extend_children(
         STATES
             .iter()
             .map(|state| cell(state, TILE_WIDTH, caption("text", *state))),
     );
+    let help = caption(
+        "surface-help",
+        "A family button styles its states together, except disabled ones. A swatch styles that state alone; a dot marks a fill of its own.",
+    );
     Ok(panel(
         "surface-overview",
         "1. Choose what to style",
-        std::iter::once(caption(
-            "surface-help",
-            "A family button styles its states together, except disabled ones. A swatch styles that state alone; a dot marks a fill of its own.",
-        ))
-        .chain([Row::new(heads).key("state-heads")])
-        .chain(blocks),
+        [help, heads.key("state-heads")].into_iter().chain(blocks),
     ))
 }
 
@@ -1269,10 +1268,9 @@ fn fill_editor(ui: &Runtime, editor: &Editor) -> Result<Element, GalleryError> {
                 editor.editable(),
                 fine_tuning(ui, editor)?,
             ),
-            Wrap::new(
-                std::iter::once(caption("copy-title", "Use this fill on")).chain(copies),
-            )
-            .key("copy-row"),
+            Wrap::new([caption("copy-title", "Use this fill on")])
+                .extend_children(copies)
+                .key("copy-row"),
         ],
     ))
 }

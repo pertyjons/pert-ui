@@ -88,11 +88,11 @@ let mut ui = Runtime::with_fonts(FontSource::fixed(
 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 let name = ui.signal(String::from("Ada"));
 let age = ui.signal(36_i64);
-let root = ui.mount_tree(Element::new("form", Column::new([
-    Element::new("title", Label::new("Profile")),
-    Element::new("name", TextField::new(name.clone())),
-    Element::new("age", IntegerInput::new(age.clone()).range(0, 150)?),
-])))?;
+let root = ui.mount_tree(Column::new([
+    Label::new("Profile").key("title"),
+    TextField::new(&name).key("name"),
+    IntegerInput::new(age.clone()).range(0, 150)?.key("age"),
+]).key("form"))?;
 let mut driver = Driver::new(&mut ui);
 driver.settle()?;
 
@@ -191,8 +191,8 @@ let mut ui = Runtime::with_fonts(FontSource::fixed(
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 let clicks = ui.signal(0);
 let counter = clicks.clone();
-let button = ui.mount_tree(Element::new("add",
-    Button::new("Add", move |_| counter.update(|n| *n += 1))))?;
+let add = Button::new("Add", move |_| counter.update(|n| *n += 1));
+let button = ui.mount_tree(add.key("add"))?;
 let mut driver = Driver::new(&mut ui);
 driver.settle()?;
 driver.click(&button)?;
@@ -278,12 +278,10 @@ ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
 let pressed = ui.signal(None);
 let button = |key: &'static str| {
     let pressed = pressed.clone();
-    Element::new(key, Button::new("Add", move |_| pressed.set(Some(key))))
+    Button::new("Add", move |_| pressed.set(Some(key))).key(key)
 };
-let root = ui.mount_tree(Element::new("list", ScrollArea::new(Element::new(
-    "rows",
-    Column::new([button("first"), button("second"), button("third")]),
-))))?;
+let rows = Column::new(["first", "second", "third"].map(button));
+let root = ui.mount_tree(ScrollArea::new(rows.key("rows")).key("list"))?;
 let mut driver = Driver::new(&mut ui);
 driver.settle()?;
 let first = driver.find(&root, &["rows", "first"])?;

@@ -21,8 +21,12 @@ uses the runtime-builder side of this pattern.
 
 ## Compose content and preserve identity
 
-An [`Element`] pairs a stable sibling key with a component. Keys identify content,
-so use `"name-field"` rather than its position in a list or its translated label.
+Finish a component with [`IntoElement::key`] to create an [`Element`].
+Choose a stable sibling key such as `"name-field"` that survives reordering
+and translation. A helper can return a [`Row`] so the caller can
+[key each copy](crate::guide::layout#reusing-a-row). Add any
+[mixed children](crate::guide::layout#mixing-fixed-and-generated-children)
+before keying the row.
 [`Runtime::reconcile_children`] matches keys and component types; survivors retain
 identity and local state. Removing an element releases its subscriptions and
 cancels its active input. Recreating it produces a new incarnation.
@@ -76,10 +80,10 @@ let (amount, host) = ui.parameter(
     ParameterId::new(1, 1, "amount")?,
     ParameterSpec::new("Amount", 0.0, 100.0, 25.0)?,
 )?;
-ui.mount_tree(Element::new("controls", Column::new([
-    Element::new("first", Slider::new(amount.clone())),
-    Element::new("second", Slider::new(amount.clone())),
-])))?;
+ui.mount_tree(Column::new([
+    Slider::new(amount.clone()).key("first"),
+    Slider::new(amount.clone()).key("second"),
+]).key("controls"))?;
 ui.flush(Duration::ZERO)?;
 host.write_base(50.0)?;
 ui.flush(Duration::ZERO)?;
@@ -103,11 +107,11 @@ not application data, focus, active gestures or detached native windows.
 use pert_ui::{prelude::*, windowing::*};
 use pert_ui::Workspace;
 let mut ui = Runtime::with_fonts(FontSource::none());
-ui.mount_tree(Element::new("workspace", SplitPane::new(
+ui.mount_tree(SplitPane::new(
     SplitAxis::LeftRight,
-    Element::new("navigation", Label::new("Navigation")),
-    Element::new("editor", Label::new("Editor")),
-)))?;
+    Label::new("Navigation").key("navigation"),
+    Label::new("Editor").key("editor"),
+).key("workspace"))?;
 let text = ui.capture_workspace()?.encode();
 // The host chooses when and where to store this owned string.
 let saved = Workspace::decode(&text)?;

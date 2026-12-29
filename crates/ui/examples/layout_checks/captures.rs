@@ -18,16 +18,10 @@ fn capture(ui: &mut Runtime, path: &[&str]) -> Checked<Capture> {
 fn interface(border: ColorRole, status: &str) -> Checked<Runtime> {
     let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 120.0, 1.5)?)?;
-    let panel = Container::new(Element::new("title", Label::new("Output")))
+    let panel = Container::new(Label::new("Output").key("title"))
         .padding(12)
         .border_role(border);
-    ui.mount_tree(Element::new(
-        "main",
-        Row::new([
-            Element::new("panel", panel),
-            Element::new("status", Label::new(status)),
-        ]),
-    ))?;
+    ui.mount_tree(Row::new([panel.key("panel"), Label::new(status).key("status")]).key("main"))?;
     Driver::new(&mut ui).settle()?;
     Ok(ui)
 }

@@ -110,8 +110,8 @@ pub fn check() -> Checked {
     let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let gain = ui.signal(3_i64);
-    let root = ui.mount_tree(Element::new("form", Column::new([])))?;
-    let field = |value: &Signal<i64>| Element::new("gain", IntegerInput::new(value.clone()));
+    let root = ui.mount_tree(Column::new([]).key("form"))?;
+    let field = |value: &Signal<i64>| IntegerInput::new(value.clone()).key("gain");
     ui.reconcile_children(&root, vec![field(&gain)])?;
     Driver::new(&mut ui).settle()?;
 
@@ -146,7 +146,7 @@ pub fn check() -> Checked {
     assert_eq!(changes(&without, &third), Ok(expected));
 
     // An addition is listed in its place in path order.
-    let note = Element::new("a-note", Label::new("Note"));
+    let note = Label::new("Note").key("a-note");
     ui.reconcile_children(&root, vec![field(&gain), note])?;
     gain.set(5)?;
     Driver::new(&mut ui).settle()?;

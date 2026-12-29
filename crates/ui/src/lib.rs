@@ -338,8 +338,8 @@ pub mod component {
 /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 /// let clicks = ui.signal(0);
 /// let counter = clicks.clone();
-/// let button = ui.mount_tree(Element::new("add",
-///     Button::new("Add", move |_| counter.update(|n| *n += 1))))?;
+/// let add = Button::new("Add", move |_| counter.update(|n| *n += 1));
+/// let button = ui.mount_tree(add.key("add"))?;
 /// let mut driver = Driver::new(&mut ui);
 /// driver.settle()?;
 /// driver.click(&button)?;
@@ -487,12 +487,15 @@ pub mod testing {
 /// // 3. Content: two buttons and a view that asks for its own window.
 /// let saves = ui.signal(0);
 /// let opens = ui.signal(0);
-/// let (save_count, open_count) = (saves.clone(), opens.clone());
-/// let root = ui.mount_tree(Element::new("main", Column::new([
-///     Element::new("save", Button::new("Save", move |_| save_count.update(|n| *n += 1))),
-///     Element::new("open", Button::new("Open", move |_| open_count.update(|n| *n += 1))),
-///     Element::new("notes", View::new(Element::new("text", Label::new("Notes")))),
-/// ])))?;
+/// let action = |caption: &str, count: &Signal<u32>| {
+///     let target = count.clone();
+///     Button::new(caption, move |_| target.update(|n| *n += 1))
+/// };
+/// let root = ui.mount_tree(Column::new([
+///     action("Save", &saves).key("save"),
+///     action("Open", &opens).key("open"),
+///     View::new(Label::new("Notes").key("text")).key("notes"),
+/// ]).key("main"))?;
 /// let notes = ui.find(&root, &["notes"])?.ok_or("mounted")?;
 /// let detach = ui.request_detach(&notes, NativeWindowOptions::new("Notes")?)?;
 ///

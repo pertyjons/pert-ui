@@ -562,13 +562,10 @@ fn surfaces() -> Checked {
     let add = Button::new("Add", move |_| count.update(|clicks| *clicks += 1));
     let options = Popover::new(
         open.clone(),
-        Element::new("anchor", Label::new("Options")),
-        Element::new("content", Label::new("Nothing to choose")),
+        Label::new("Options").key("anchor"),
+        Label::new("Nothing to choose").key("content"),
     );
-    ui.mount_tree(Element::new(
-        "main",
-        Row::new([Element::new("options", options), Element::new("add", add)]),
-    ))?;
+    ui.mount_tree(Row::new([options.key("options"), add.key("add")]).key("main"))?;
     Driver::new(&mut ui).settle()?;
     let add = docked(&["main", "add"]);
     let click = [Step::Press(add.clone(), 0.5), Step::Release];

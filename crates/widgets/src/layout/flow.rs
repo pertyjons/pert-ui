@@ -460,6 +460,32 @@ macro_rules! flow_component {
                     align: None,
                 }
             }
+            /// Appends one child after those already supplied, before keying the container.
+            /// Mounting or reconciling checks all sibling keys together for uniqueness.
+            /// Use [`Element::children`] on a keyed element to replace its children.
+            pub fn child(mut self, child: Element) -> Self {
+                self.children.push(child);
+                self
+            }
+            /// Appends children in iteration order, consuming the iterator now on the UI
+            /// thread. Empty input leaves the container unchanged. Mounting or reconciling
+            /// checks sibling keys across all additions, including [`Self::new`].
+            /// For a list that changes after mounting, see [`crate::Each`].
+            ///
+            /// ```
+            /// use pert_ui_widgets::{Column, IntoElement, Label};
+            /// let show_hint = true;
+            /// let rows = ["Ada", "Grace"].map(|name| Label::new(name).key(name));
+            /// let list = Column::new([Label::new("Guests").key("title")])
+            ///     .extend_children(rows)
+            ///     .extend_children(show_hint.then(|| Label::new("Invite a guest").key("hint")))
+            ///     .child(Label::new("End").key("end"))
+            ///     .key("list");
+            /// ```
+            pub fn extend_children(mut self, children: impl IntoIterator<Item = Element>) -> Self {
+                self.children.extend(children);
+                self
+            }
             /// Overrides the inter-child gap with a fixed length or a live theme role.
             /// Default is `MetricRole::ItemGap`. Wrap uses it for both items and rows.
             pub fn gap(mut self, gap: impl Into<Spacing>) -> Self {

@@ -74,7 +74,7 @@ pub(super) fn run() -> Result<(), AppError> {
                 CommandKey::Named(KeyCode::Space),
                 Modifiers::default(),
             )],
-            move |_, _| play_state.set(!play_state.get()?),
+            move |_, _| play_state.toggle(),
         )?;
         let target_receipt = receipt.clone();
         ui.register_command(

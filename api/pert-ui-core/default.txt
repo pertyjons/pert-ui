@@ -692,6 +692,8 @@ pub pert_ui_core::ParameterSnapshot::edit_source: core::option::Option<pert_ui_c
 pub pert_ui_core::ParameterSnapshot::effective: T
 pub pert_ui_core::ParameterSnapshot::preview: core::option::Option<T>
 pub pert_ui_core::ParameterSnapshot::revision: pert_ui_core::Revision
+impl<T> pert_ui_core::ParameterSnapshot<T>
+pub fn pert_ui_core::ParameterSnapshot<T>::preview_or_base(&self) -> &T
 impl<T: core::clone::Clone> core::clone::Clone for pert_ui_core::ParameterSnapshot<T>
 pub fn pert_ui_core::ParameterSnapshot<T>::clone(&self) -> Self
 impl<T: core::cmp::PartialEq> core::cmp::PartialEq for pert_ui_core::ParameterSnapshot<T>

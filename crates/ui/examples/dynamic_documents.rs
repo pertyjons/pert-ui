@@ -21,32 +21,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let opened = open.clone();
     let id = ParameterId::new(1, 1, "amount")?;
     let spec = ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?;
-    let button = Element::new(
-        "open",
-        Button::new(caption, move |cx| {
-            let target = target.clone();
-            let (owned, opened, id, spec) =
-                (owned.clone(), opened.clone(), id.clone(), spec.clone());
-            cx.defer(move |ui| {
-                let (parameter, host) = ui.remote_parameter(id, spec)?;
-                let parent = target.borrow().clone().ok_or(RuntimeError::Unmounted)?;
-                ui.reconcile_children(
-                    &parent,
-                    vec![Element::new("document", Slider::new(parameter.clone()))],
-                )?;
-                let root = ui.children(&parent)?[0].clone();
-                *owned.borrow_mut() = Some((root, parameter, Rc::new(host)));
-                opened.set(true)?;
-                Ok(())
-            })?;
+    let button = Button::new(caption, move |cx| {
+        let target = target.clone();
+        let (owned, opened, id, spec) = (owned.clone(), opened.clone(), id.clone(), spec.clone());
+        cx.defer(move |ui| {
+            let (parameter, host) = ui.remote_parameter(id, spec)?;
+            let parent = target.borrow().clone().ok_or(RuntimeError::Unmounted)?;
+            ui.reconcile_children(
+                &parent,
+                vec![Slider::new(parameter.clone()).key("document")],
+            )?;
+            let root = ui.children(&parent)?[0].clone();
+            *owned.borrow_mut() = Some((root, parameter, Rc::new(host)));
+            opened.set(true)?;
             Ok(())
-        })
-        .enabled(enabled),
-    );
-    let root = ui.mount_tree(Element::new(
-        "application",
-        Column::new([button, Element::new("documents", Container::default())]),
-    ))?;
+        })?;
+        Ok(())
+    })
+    .enabled(enabled)
+    .key("open");
+    let root = ui.mount_tree(
+        Column::new([button, Container::default().key("documents")]).key("application"),
+    )?;
     let children = ui.children(&root)?;
     let button = children[0].clone();
     *slot.borrow_mut() = Some(children[1].clone());

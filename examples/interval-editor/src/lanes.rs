@@ -81,7 +81,7 @@ impl Editor {
                     app.describe(View::Lanes, Hit::Gutter(id))
                 })
                 .frameless();
-                Container::new(Element::new("select", button))
+                Container::new(button.key("select"))
                     .preferred_size(size)
                     .size_limits(limits)
             },
@@ -95,12 +95,6 @@ impl Editor {
         let headers = ScrollArea::new(names.key("names"))
             .vertical_position(offset)
             .show_scrollbars(false);
-        Ok(Element::new(
-            "arrangement",
-            LanePanel(vec![
-                Element::new("lanes", grid),
-                Element::new("lane-headers", headers),
-            ]),
-        ))
+        Ok(LanePanel(vec![grid.key("lanes"), headers.key("lane-headers")]).key("arrangement"))
     }
 }

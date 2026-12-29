@@ -8,6 +8,10 @@ on crates.io.
 
 ## 0.3.227 (2026-12-29): Safer tools for AI clients
 
+- `Row`, `Column` and `Wrap` gain `child` and `extend_children` for appending
+  children in order before keying the container.
+- `ParameterSnapshot::preview_or_base` borrows the editor value independently
+  of any effective overlay.
 - Added `HostIntegration::button_presses`, the pointer buttons that are down, each
   with the number of its press. A host that sends input of its own can tell its press from a
   person's.

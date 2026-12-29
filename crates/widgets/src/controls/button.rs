@@ -48,14 +48,12 @@ pub(crate) type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), Runt
 ///
 /// ```
 /// # use pert_ui_widgets as pert_ui;
-/// use pert_ui::{Button, Element, KeyAction, KeyCode, Runtime};
+/// use pert_ui::{Button, IntoElement, KeyAction, KeyCode, Runtime};
 /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let saved = ui.signal(0);
 /// let count = saved.clone();
-/// let button = ui.mount_tree(Element::new(
-///     "save",
-///     Button::new("Save", move |_| count.set(count.get()? + 1)),
-/// ))?;
+/// let save = Button::new("Save", move |_| count.update(|n| *n += 1));
+/// let button = ui.mount_tree(save.key("save"))?;
 /// ui.focus(&button)?;
 /// // Enter activates on its matched release.
 /// ui.key_input(KeyCode::Enter, KeyAction::Press)?;

@@ -2119,6 +2119,8 @@ impl pert_ui_widgets::Column
 pub fn pert_ui_widgets::Column::align(self, pert_ui_widgets::Align) -> Self
 pub fn pert_ui_widgets::Column::justify(self, pert_ui_widgets::Justify) -> Self
 impl pert_ui_widgets::Column
+pub fn pert_ui_widgets::Column::child(self, pert_ui_runtime::layout::element::Element) -> Self
+pub fn pert_ui_widgets::Column::extend_children(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 pub fn pert_ui_widgets::Column::gap(self, impl core::convert::Into<pert_ui_runtime::theme::metrics::Spacing>) -> Self
 pub fn pert_ui_widgets::Column::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 impl core::default::Default for pert_ui_widgets::Column
@@ -4421,6 +4423,8 @@ impl pert_ui_widgets::Row
 pub fn pert_ui_widgets::Row::align(self, pert_ui_widgets::Align) -> Self
 pub fn pert_ui_widgets::Row::justify(self, pert_ui_widgets::Justify) -> Self
 impl pert_ui_widgets::Row
+pub fn pert_ui_widgets::Row::child(self, pert_ui_runtime::layout::element::Element) -> Self
+pub fn pert_ui_widgets::Row::extend_children(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 pub fn pert_ui_widgets::Row::gap(self, impl core::convert::Into<pert_ui_runtime::theme::metrics::Spacing>) -> Self
 pub fn pert_ui_widgets::Row::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 impl core::default::Default for pert_ui_widgets::Row
@@ -5484,6 +5488,8 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::VirtualList
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::VirtualList
 pub struct pert_ui_widgets::prelude::Wrap
 impl pert_ui_widgets::Wrap
+pub fn pert_ui_widgets::Wrap::child(self, pert_ui_runtime::layout::element::Element) -> Self
+pub fn pert_ui_widgets::Wrap::extend_children(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 pub fn pert_ui_widgets::Wrap::gap(self, impl core::convert::Into<pert_ui_runtime::theme::metrics::Spacing>) -> Self
 pub fn pert_ui_widgets::Wrap::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 impl core::default::Default for pert_ui_widgets::Wrap
@@ -8229,6 +8235,8 @@ impl pert_ui_widgets::Column
 pub fn pert_ui_widgets::Column::align(self, pert_ui_widgets::Align) -> Self
 pub fn pert_ui_widgets::Column::justify(self, pert_ui_widgets::Justify) -> Self
 impl pert_ui_widgets::Column
+pub fn pert_ui_widgets::Column::child(self, pert_ui_runtime::layout::element::Element) -> Self
+pub fn pert_ui_widgets::Column::extend_children(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 pub fn pert_ui_widgets::Column::gap(self, impl core::convert::Into<pert_ui_runtime::theme::metrics::Spacing>) -> Self
 pub fn pert_ui_widgets::Column::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 impl core::default::Default for pert_ui_widgets::Column
@@ -11036,6 +11044,8 @@ impl pert_ui_widgets::Row
 pub fn pert_ui_widgets::Row::align(self, pert_ui_widgets::Align) -> Self
 pub fn pert_ui_widgets::Row::justify(self, pert_ui_widgets::Justify) -> Self
 impl pert_ui_widgets::Row
+pub fn pert_ui_widgets::Row::child(self, pert_ui_runtime::layout::element::Element) -> Self
+pub fn pert_ui_widgets::Row::extend_children(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 pub fn pert_ui_widgets::Row::gap(self, impl core::convert::Into<pert_ui_runtime::theme::metrics::Spacing>) -> Self
 pub fn pert_ui_widgets::Row::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 impl core::default::Default for pert_ui_widgets::Row
@@ -12645,6 +12655,8 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::WindowPlacemen
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::WindowPlacement
 pub struct pert_ui_widgets::Wrap
 impl pert_ui_widgets::Wrap
+pub fn pert_ui_widgets::Wrap::child(self, pert_ui_runtime::layout::element::Element) -> Self
+pub fn pert_ui_widgets::Wrap::extend_children(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 pub fn pert_ui_widgets::Wrap::gap(self, impl core::convert::Into<pert_ui_runtime::theme::metrics::Spacing>) -> Self
 pub fn pert_ui_widgets::Wrap::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::layout::element::Element>) -> Self
 impl core::default::Default for pert_ui_widgets::Wrap

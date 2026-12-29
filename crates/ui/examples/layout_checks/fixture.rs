@@ -121,41 +121,37 @@ impl Fixture {
             ParameterSpec::new("Level", 0.0_f32, 1.0, 0.5)?,
         )?;
         let field = |key: &str, label: &str, value: Signal<i64>| {
-            Element::new(
-                key,
-                Field::new(Element::new("value", IntegerInput::new(value))).label(label),
-            )
+            Field::new(IntegerInput::new(value).key("value"))
+                .label(label)
+                .key(key)
         };
-        let mut rows = vec![field("gain", "Gain", ui.signal(3))];
-        for row in 0..6 {
-            rows.push(Element::new(format!("note-{row}"), Label::new("Note")));
-        }
-        rows.push(field("release", "Release", ui.signal(20)));
-        let form = ScrollArea::new(Element::new("fields", Column::new(rows)));
-        let monitor = Container::new(Element::new(
-            "fields",
+        let notes = (0..6).map(|row| Label::new("Note").key(format!("note-{row}")));
+        let fields = Column::new([field("gain", "Gain", ui.signal(3))])
+            .extend_children(notes)
+            .child(field("release", "Release", ui.signal(20)));
+        let form = ScrollArea::new(fields.key("fields"));
+        let monitor = Container::new(
             Column::new([
                 field("gain", "Gain", ui.signal(7)),
-                Element::new("level", Slider::new(level.clone())),
-            ]),
-        ));
-        let panels = Row::new([Element::new("form", form), Element::new("monitor", monitor)]);
+                Slider::new(level.clone()).key("level"),
+            ])
+            .key("fields"),
+        );
+        let panels = Row::new([form.key("form"), monitor.key("monitor")]);
         let comment = ui.signal(String::new());
         let secret = ui.signal(String::new());
         let page = Column::new([
-            Element::new(
-                "panels",
-                Container::new(Element::new("row", panels))
-                    .preferred_size(Size::new(640.0, 240.0)?),
-            ),
-            Element::new("comment", TextField::new(comment.clone())),
-            Element::new("secret", TextField::new(secret.clone()).concealed(true)),
+            Container::new(panels.key("row"))
+                .preferred_size(Size::new(640.0, 240.0)?)
+                .key("panels"),
+            TextField::new(comment.clone()).key("comment"),
+            TextField::new(secret.clone()).concealed(true).key("secret"),
         ]);
-        let mut layers = vec![Element::new("page", page)];
+        let mut layers = vec![page.key("page")];
         if cover != Cover::None {
-            layers.push(Element::new("veil", Veil(cover == Cover::TakesPointer)));
+            layers.push(Veil(cover == Cover::TakesPointer).key("veil"));
         }
-        let root = ui.mount_tree(Element::new("main", Covered(layers)))?;
+        let root = ui.mount_tree(Covered(layers).key("main"))?;
         Ok(Self {
             ui,
             root,

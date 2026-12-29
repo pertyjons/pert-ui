@@ -233,7 +233,7 @@ pub(crate) fn section(
     children: impl IntoIterator<Item = Element>,
 ) -> Element {
     let source = source_code(Location::caller());
-    let content = Column::new(children.into_iter().chain([source])).key("content");
+    let content = Column::new(children).child(source).key("content");
     Group::titled(title, content).key(key)
 }
 
@@ -452,14 +452,10 @@ impl Bench {
                 .key("bench-code")
                 .with_searchable(false),
         );
-        let options = Column::new(
-            std::iter::once(
-                Label::new("Options")
-                    .style(TextStyle::Caption)
-                    .key("bench-options-title"),
-            )
-            .chain(self.options),
-        )
+        let options = Column::new([Label::new("Options")
+            .style(TextStyle::Caption)
+            .key("bench-options-title")])
+        .extend_children(self.options)
         .key("bench-options");
         let detail = Sheet::new(detail)
             .full()

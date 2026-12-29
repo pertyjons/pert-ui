@@ -135,6 +135,36 @@ pub struct ParameterSnapshot<T> {
     pub available: bool,
 }
 
+impl<T> ParameterSnapshot<T> {
+    /// Borrows the value an editor displays, ignoring any effective overlay.
+    ///
+    /// Returns the active preview, or the base when idle or before the first
+    /// preview. Reading a snapshot neither clones the value nor subscribes to
+    /// changes. If [`Self::available`] is false, this is only a last-known value.
+    ///
+    /// ```
+    /// use pert_ui_core::{EditSequence, EditSource, ParameterId, ParameterSpec, ParameterState};
+    ///
+    /// let mut state = ParameterState::new(
+    ///     ParameterId::new(1, 1, "amount")?,
+    ///     ParameterSpec::new("Amount", 0.0, 1.0, 0.25)?,
+    /// );
+    /// state.set_effective(Some(1.5))?;
+    /// let edit = state.begin(state.snapshot().revision, EditSource::new(1))?;
+    /// state.update(&edit, EditSequence::new(1), 0.5)?;
+    /// let snapshot = state.snapshot();
+    /// assert_eq!(*snapshot.preview_or_base(), 0.5);
+    /// assert_eq!(snapshot.effective, 1.5);
+    /// state.cancel(&edit)?;
+    /// state.acknowledge(&edit)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn preview_or_base(&self) -> &T {
+        self.preview.as_ref().unwrap_or(&self.base)
+    }
+}
+
 /// Result of a preview message; stale delivery is harmless and observable.
 ///
 /// The set is closed by contract: a preview either replaced the previous one or

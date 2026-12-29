@@ -1412,7 +1412,7 @@ fn the_shadow_editor_applies_effects_and_casters_to_its_preview_and_code() {
         })
         .unwrap();
     assert!(clip.is_none_or(|clip| clip.width() > 200.0), "{clip:?}");
-    assert!(code(&ui).contains("Container::new"));
+    assert!(code(&ui).contains(r#"Container::new(Column::new([]).key("content"))"#));
     press(&mut ui, KeyCode::ArrowRight);
     assert!(
         matches!(cast(&mut ui).as_slice(),[(ShadowCaster::InnerShape { .. }, shadow)]

@@ -220,7 +220,7 @@ impl ShadowSettings {
         };
         match self.caster {
             "box" => format!(
-                "{shadow}\nContainer::new(Element::new(\"content\", Column::new([])))\n    \
+                "{shadow}\nContainer::new(Column::new([]).key(\"content\"))\n    \
                  .preferred_size(Size::new(160.0, 96.0)?)\n    \
                  .background_role(ColorRole::Surface)\n    \
                  .border_role(ColorRole::PanelBorder)\n    \
@@ -267,7 +267,7 @@ impl ShadowSettings {
         let tint = self.tint()?;
         Ok(match self.caster {
             "box" => {
-                let card = Container::new(Element::new("content", Column::new([])))
+                let card = Container::new(Column::new([]).key("content"))
                     .preferred_size(Size::new(160.0, 96.0)?)
                     .background_role(ColorRole::Surface)
                     .border_role(ColorRole::PanelBorder);
@@ -443,7 +443,7 @@ pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, crate::GalleryE
         let (_, _, _, precision) = RANGES[index];
         parameters[index]
             .snapshot()
-            .map(move |snapshot| precision.round(snapshot.effective))
+            .map(move |snapshot| precision.round(*snapshot.preview_or_base()))
     };
     let (blur, x, y, spread, opacity) = (value(0)?, value(1)?, value(2)?, value(3)?, value(4)?);
     let settings = ReadSignal::combine(
@@ -507,33 +507,28 @@ pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, crate::GalleryE
                     .key("control"),
             )
         });
-    let options = Column::new(
-        [
-            choose(
-                "Cast by",
-                SegmentedControl::new(
-                    &caster,
-                    CASTERS
-                        .iter()
-                        .map(|(value, name)| Choice::new(*value, *name)),
-                )?
-                .key("control"),
-            ),
-            Field::new(Wrap::new(effects).key("effects"))
-                .label(title)
-                .key("bench-start-from"),
-        ]
-        .into_iter()
-        .chain(sliders)
-        .chain([
-            pick(ui, "Color", &color, COLORS)?,
-            label(
-                "opacity-note",
-                "Opacity applies to black and white; a theme role keeps its own.",
-            ),
-            choose("Text", TextField::new(&text).key("control")),
-        ]),
-    )
+    let options = Column::new([
+        choose(
+            "Cast by",
+            SegmentedControl::new(
+                &caster,
+                CASTERS
+                    .iter()
+                    .map(|(value, name)| Choice::new(*value, *name)),
+            )?
+            .key("control"),
+        ),
+        Field::new(Wrap::new(effects).key("effects"))
+            .label(title)
+            .key("bench-start-from"),
+    ])
+    .extend_children(sliders)
+    .child(pick(ui, "Color", &color, COLORS)?)
+    .child(label(
+        "opacity-note",
+        "Opacity applies to black and white; a theme role keeps its own.",
+    ))
+    .child(choose("Text", TextField::new(&text).key("control")))
     .align(Align::Stretch)
     .key("shadow-options");
 

@@ -591,3 +591,42 @@ fn a_full_command_queue_is_the_command_buttons_error() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn replacing_a_button_action_releases_its_signal_and_uses_the_new_target() -> TestResult {
+    let mut ui = ui()?;
+    let action = |target: Signal<Rc<String>>| {
+        Button::new("Reset", move |_| target.set(Rc::new(String::new()))).key("reset")
+    };
+    let old = Rc::new(String::from("old"));
+    let witness = Rc::downgrade(&old);
+    let root = ui.mount_tree(Row::new([action(ui.signal(old))]).key("actions"))?;
+    ui.flush(ui.now())?;
+    let button = ui.find(&root, &["reset"])?.ok_or("missing button")?;
+    assert!(witness.upgrade().is_some());
+
+    let next = ui.signal(Rc::new(String::from("new")));
+    let revision = next.revision();
+    let reads = Rc::new(std::cell::Cell::new(0));
+    let observed = reads.clone();
+    let empty = next.map(move |text| {
+        observed.set(observed.get() + 1);
+        text.is_empty()
+    })?;
+    ui.reconcile_children(&root, vec![action(next.clone())])?;
+    ui.flush(ui.now())?;
+    assert!(witness.upgrade().is_none());
+    assert_eq!(next.revision(), revision);
+    let mut driver = Driver::new(&mut ui);
+    driver.click(&button)?;
+    assert!(next.get()?.is_empty());
+    let changed = next.revision();
+    assert_ne!(changed, revision);
+    assert!(empty.get()?);
+    let after_reset = reads.get();
+    driver.click(&button)?;
+    assert_eq!(next.revision(), changed);
+    assert!(empty.get()?);
+    assert_eq!(reads.get(), after_reset);
+    Ok(())
+}

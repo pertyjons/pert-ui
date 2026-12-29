@@ -143,13 +143,9 @@ pub fn check() -> Checked {
     let mut ui = crate::fixture::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let empty = Container::default().preferred_size(Size::ZERO);
-    let root = ui.mount_tree(Element::new(
-        "main",
-        Column::new([
-            Element::new("hidden", Label::new("Hidden")),
-            Element::new("empty", empty),
-        ]),
-    ))?;
+    let root = ui.mount_tree(
+        Column::new([Label::new("Hidden").key("hidden"), empty.key("empty")]).key("main"),
+    )?;
     let hidden = Driver::new(&mut ui).find(&root, &["hidden"])?;
     ui.set_visible(&hidden, false)?;
     let path = ["main", "hidden"];
