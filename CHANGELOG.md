@@ -35,10 +35,11 @@ on crates.io.
   an error a code of the application's own, which clients get as `reason`
   (`ToolError::reason`). `WorkStatus` tells work that its call was cancelled.
 - **Breaking (inspection schema 28):** `WindowInspection::title` has the title that
-  was last asked for, and `ui_info` reports it.
+  was last asked for, and `ui_info` reports it. Write `title: None`, or `null` in
+  JSON, where there is none.
 - **Breaking** in the answers of the MCP tools: a whole number has no fraction (`4`,
   not `4.0`).
-- **Breaking** in inspection: an `f32` is reported as the decimal it is shown as
+- **Breaking** in inspection: an `f32` in values and properties is the decimal it is shown as
   (`0.8`), not the nearest `f64` (`0.800000011920929`); convert with `as f32`
   to compare.
 - **Breaking** in the answers of `ui_inspect`, `ui_diff`, `ui_wait` and `ui_input`:

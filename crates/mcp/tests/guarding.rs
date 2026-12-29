@@ -635,13 +635,16 @@ fn a_click_without_time_to_wait_expires() -> Checked {
         }
     };
     let click = || json!([{ "do": "click", "id": a }]);
+    // The clock stands still from the first click on. A try that failed may have
+    // clicked, so the next is long after it.
+    let mut at = f.started.elapsed();
     loop {
+        f.stopped = Some(at);
         match f.input(&session, click())? {
-            Err(_) if started.elapsed() < Duration::from_secs(20) => {}
+            Err(_) if started.elapsed() < Duration::from_secs(20) => at += Duration::from_secs(1),
             done => break drop(done?),
         }
     }
-    f.stopped = Some(f.ui.now());
     let again = f.input(&session, click())?;
     assert_eq!(refused(again)?, "expired");
     Ok(())

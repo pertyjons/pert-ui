@@ -36,7 +36,8 @@ interface in the middle of a gesture, `press`, `move` and `release`, or \
 `key_down` and `key_up`, in as many calls as you need. What you hold is let go \
 of without completing it by `cancel`, by a step that fails or stops halfway, \
 after `lets_go_after_ms` without a step, or when a person takes over. The answer describes \
-the last step's target afterwards. `handled` is false when nothing reacted. When \
+the last step's target afterwards. `handled` is false when nothing was seen to react, \
+so inspect before you send it again. When \
 `pending` is true the interface has more to do; inspect again. After the error \
 `outcome_unknown` or `input_failed`, inspect before you try again.";
 
