@@ -126,7 +126,9 @@ const MONO_ONLY: &str = "\u{2500}";
 
 /// A runtime showing [`MONO_ONLY`] whose default font lacks it, over the
 /// families `fill` adds, run until it can sleep. Returns its queries too.
-fn searched(fill: fn(&mut Collection)) -> (Runtime, Vec<(usize, usize)>) {
+fn searched(
+    fill: impl Fn(&mut Collection) + Send + Sync + 'static,
+) -> (Runtime, Vec<(usize, usize)>) {
     let queries = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&queries);
     let mut ui = Runtime::with_fonts(FontSource::with_discovery(move || {
@@ -184,8 +186,10 @@ fn one_large_family_is_searched_within_the_budget_of_each_query() {
 
 #[test]
 fn an_unreadable_fallback_font_is_skipped_for_the_next_and_reported() {
-    let (ui, queries) = searched(|collection| {
-        broken(collection);
+    let folder = BrokenFonts::new();
+    let fallback = folder.0.join("broken.ttf");
+    let (ui, queries) = searched(move |collection| {
+        broken(collection, &fallback);
         register(collection, pert_ui_noto::SANS_MONO, "zz last", 400.0);
     });
     let failures = ui.fonts().unreadable_fallback_fonts().unwrap();
@@ -200,7 +204,7 @@ fn an_unreadable_fallback_font_is_skipped_for_the_next_and_reported() {
         shared: false,
         system_fonts: false,
     });
-    broken(&mut collection);
+    broken(&mut collection, &folder.0.join("default.ttf"));
     let id = collection.family_ids().next().unwrap();
     collection.set_generic_families(GenericFamily::Monospace, [id].into_iter());
     let mut session = session(collection);
@@ -216,18 +220,39 @@ fn an_unreadable_fallback_font_is_skipped_for_the_next_and_reported() {
     ));
 }
 
+/// Owns only a directory this test created, including when an assertion fails.
+struct BrokenFonts(PathBuf);
+
+impl BrokenFonts {
+    fn new() -> Self {
+        let root = std::env::temp_dir();
+        let pid = std::process::id();
+        for index in 0..1024 {
+            let path = root.join(format!("pert-ui-fonts-{pid}-{index}"));
+            match std::fs::create_dir(&path) {
+                Ok(()) => return Self(path),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("Could not create {}: {error}", path.display()),
+            }
+        }
+        panic!("No free test directory for process {pid}")
+    }
+}
+
+impl Drop for BrokenFonts {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.0) {
+            eprintln!("Could not remove {}: {error}", self.0.display());
+        }
+    }
+}
+
 /// Adds a font whose file can no longer be read as one.
-fn broken(collection: &mut Collection) {
-    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let name = format!("pert-ui-fonts-{}-{count}", std::process::id());
-    let folder = std::env::temp_dir().join(name);
-    std::fs::create_dir_all(&folder).unwrap();
-    let path = folder.join("broken.ttf");
-    std::fs::write(&path, pert_ui_noto::SANS_MONO).unwrap();
-    collection.load_fonts_from_paths([&path]);
-    std::fs::remove_file(&path).unwrap();
-    std::fs::create_dir(&path).unwrap();
+fn broken(collection: &mut Collection, path: &Path) {
+    std::fs::write(path, pert_ui_noto::SANS_MONO).unwrap();
+    collection.load_fonts_from_paths([path]);
+    std::fs::remove_file(path).unwrap();
+    std::fs::create_dir(path).unwrap();
 }
 
 #[test]
