@@ -39,11 +39,6 @@ without instruction.
   tool can press "Detach" although `run_headless` has no other windows. The
   gallery then only says that it failed. Disable the control when the host has
   one window, and test it.
-- [ ] 2026-12-29 `crates/ui/tests/features/serialization.rs` — Release
-  verification warns that `Buttons` and `WideItems` are never constructed.
-  Only tests gated by `#[cfg(debug_assertions)]` use them. Apply the same
-  condition to the fixtures and their trait implementations so release
-  builds stay warning-free. Check both profiles with the `serde` feature.
 
 ## Needs another platform
 

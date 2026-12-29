@@ -1005,7 +1005,9 @@ fn box_model_inspection_reports_and_round_trips_group_opacity() -> TestResult {
 }
 
 /// Rows of a button, lower than the button's height.
+#[cfg(debug_assertions)]
 struct Buttons;
+#[cfg(debug_assertions)]
 impl TableItems for Buttons {
     fn len(&self) -> usize {
         2
@@ -1061,7 +1063,9 @@ fn a_fixed_height_hint_and_its_issue_round_trip_and_the_hint_is_required() -> Te
 }
 
 /// One wide button per row.
+#[cfg(debug_assertions)]
 struct WideItems;
+#[cfg(debug_assertions)]
 impl ListItems for WideItems {
     fn len(&self) -> usize {
         1
