@@ -211,6 +211,18 @@ shape and stroke edge fixtures was one. Shared targets and sub-viewports
 passed on wgpu 31. External texture lifecycle and CPU parity passed on
 wgpu 30 and 31.
 
+On 2026-12-29 the same desktop ran the native scheduling changes in
+`c0aa55fa` with rustc 1.101.0, winit 0.30.13 and wgpu 31.0.1.
+`cargo run --locked -p pert-ui-native-checks -- --skip-clipboard` passed
+the window, capture, drag, renderer and workspace restart checks. Three
+checks initially failed. The pacing probe recorded a 71.6 s gap, the GPU
+gallery missed the filtered command palette and the software gallery did
+not autoscroll a document drag. Each passed when run separately with the
+same binaries. The pacing probe measured 99.3 presentations per second
+at a reported 99.981 Hz, and both gallery checks completed all steps.
+The cause of the initial failures is unknown. The system clipboard was
+left untouched by the native suite.
+
 The target matrix is Fedora 44 with GNOME or KDE, Ubuntu 26.04 LTS with GNOME
 or KDE, Windows 11 25H2 with DirectX 12, and macOS Tahoe 26 with Metal. Linux
 uses Wayland and Vulkan. Only Fedora 44 GNOME/Wayland/Vulkan has native
@@ -296,7 +308,7 @@ same Fedora 45 GNOME/Wayland setup with rustc 1.100.0. All entries applied
 and the restored document matched the saved capture. The check did not
 report the adapter.
 
-The latest run, on 2026-12-25 at 78fab47 (0.3.212), used `--skip-clipboard` and
+The run on 2026-12-25 at 78fab47 (0.3.212) used `--skip-clipboard` and
 passed all 21 non-clipboard checks of `cargo run --locked -p
 pert-ui-native-checks`, including
 `native_scene_renderer_sub_viewport_and_shared_targets`,
