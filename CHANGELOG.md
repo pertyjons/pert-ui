@@ -11,6 +11,8 @@ on crates.io.
 - System font discovery counts each face from a shared memory buffer only once
   toward the family limits.
 - `FrameImage::required_bytes` checks the RGBA8 frame budget before allocation.
+  Both `pert_ui::testing` and `pert_ui_runtime::testing` re-export `LimitError`
+  and `ResourceKind`.
 
 - **Breaking** `Viewport::with_scale` and `Viewport::with_physical` now return
   `Result<Self, GeometryError>`. Use `viewport.with_scale(scale)?` and

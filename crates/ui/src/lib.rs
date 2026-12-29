@@ -254,7 +254,8 @@ pub mod component {
 /// - captures: [`CaptureRequest`] and [`CaptureTarget`], with the
 ///   [`NativeWindowId`] and [`Rect`] a target names, and [`Pending`],
 ///   [`InspectionReply`], [`WaitError`], [`Capture`], [`CaptureError`] and
-///   [`FrameImage`] for [`Runtime::request_capture`];
+///   [`FrameImage`] for [`Runtime::request_capture`]. [`FrameImage::required_bytes`]
+///   returns [`LimitError`], whose resource errors identify the [`ResourceKind`];
 /// - [`HostIntegration`](host::HostIntegration), because a test that selects
 ///   a native window or takes presentation requests stands in for a
 ///   [`host`]. A test clears focus with
@@ -307,8 +308,7 @@ pub mod component {
 /// - [`GeometryError`], which [`Viewport::new`] and the other value
 ///   constructors return, is propagated with `?` and stays at the crate root
 ///   with the other errors; so does an error nested in another, such as the
-///   [`PathError`] of `SceneError::Path` or the [`LimitError`] of
-///   `CaptureError::Limit`.
+///   [`PathError`] of `SceneError::Path`.
 /// - What the [`HostIntegration`](host::HostIntegration) methods take and
 ///   return, such as presentation requests, capture jobs and the clipboard
 ///   service, is the [`host`] module's vocabulary.
@@ -382,11 +382,11 @@ pub mod testing {
         Capture, CaptureError, CaptureRequest, CaptureTarget, ClickCounter, CommandKeyInput,
         ComponentDetails, ComponentInspection, Depth, Detail, DrawError, FlushReport,
         FocusDirection, FrameError, FrameImage, InputOutcome, InspectValue, InspectionQuery,
-        InspectionReply, KeyAction, Magnification, NativeWindowId, Pending, PointerButton,
-        PointerEvent, PointerKind, QueryResult, Rect, RevealRefusal, SceneError, Selector,
-        SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics, ValidationCode,
-        ValidationIssue, ValidationMarker, ValidationReport, ValidationSeverity, Viewport,
-        WaitError,
+        InspectionReply, KeyAction, LimitError, Magnification, NativeWindowId, Pending,
+        PointerButton, PointerEvent, PointerKind, QueryResult, Rect, ResourceKind, RevealRefusal,
+        SceneError, Selector, SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics,
+        ValidationCode, ValidationIssue, ValidationMarker, ValidationReport, ValidationSeverity,
+        Viewport, WaitError,
     };
 
     #[cfg(feature = "native")]
