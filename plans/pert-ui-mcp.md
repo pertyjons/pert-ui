@@ -427,9 +427,33 @@ was reported as if it had not begun, and eight calls that had given up filled th
 queue. It has room for four times as many now. An interface that stands still
 for longer than that answers `busy` until its next flush.
 
-Questions for the Studio trial, which should be settled before a release since
-the answers can change the signature of the function: whether changing tools need
-a grant of their own beside input, whether an error needs a code that the
-application chooses, whether long work needs progress, cancellation or a time
-limit of its own, whether answers need images, and whether tools must come and go
-in an open session.
+### The Studio trial
+
+Studio offered the tools here and its own over a transport of its own on
+2026-12-29, and reported what got in the way. Repaired from the report, each with
+a review by Codex and Agy:
+
+- Components could not be revealed after the application had replaced its tree.
+- Text could not be typed into concealed fields and inline numbers.
+- Some help texts did not have the role of a tooltip.
+- Tabs and rows that a component draws itself could not be found by name.
+- Answers were long, most of all because of key paths, which are told on request
+  now.
+- A slider could not be set to an exact number. `set_value` does.
+- An application whose clock stood still answered `expired` to a second click.
+- Smaller gaps: text without an id, titles of windows, short numbers, and what a
+  transport of one's own needs to know.
+
+The questions that were left for the trial are settled:
+
+- Long work: `ApplicationTool::with_work` runs it on the thread of the call, where
+  it can see that the call was cancelled. It has no time limit and tells no
+  progress; Studio did not need any.
+- Codes: `ToolFailure` has one that the application chooses.
+- Images in answers, tools that come and go in an open session, and a grant for
+  each tool were not needed. They can be added without changing what is there.
+
+Not tried: `serve_stdio`, `run_headless`, `ui_clock` and `ui_resize` in Studio,
+several sessions at once, release builds, and Windows and macOS.
+
+What remains is the decision about publication, which is the maintainer's.
