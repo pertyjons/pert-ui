@@ -574,3 +574,14 @@ fn reactivation_skips_a_widget_disabled_meanwhile() -> Result<(), AppError> {
     assert_eq!(runtime.focused(), Some(label));
     Ok(())
 }
+
+#[test]
+fn presentation_waits_for_the_first_available_deadline_only_when_ready() {
+    let early = Some(Duration::from_millis(10));
+    let late = Some(Duration::from_millis(50));
+    for (runtime, retry) in [(early, late), (late, early), (early, None), (None, early)] {
+        assert_eq!(presentation_deadline(true, runtime, retry), early);
+        assert_eq!(presentation_deadline(false, runtime, retry), None);
+    }
+    assert_eq!(presentation_deadline(true, None, None), None);
+}

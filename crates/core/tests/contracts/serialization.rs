@@ -200,11 +200,13 @@ fn snapshots_reject_values_their_family_or_specification_cannot_hold()
         serde_json::from_value::<AnyParameterSnapshot>(text)
     };
     assert!(with("base", 1.0.into()).is_ok());
-    assert!(with("base", 5.0.into()).is_err(), "base outside the domain");
-    assert!(
-        with("preview", 5.0.into()).is_err(),
-        "preview outside the domain"
-    );
+    for field in ["base", "preview"] {
+        let error = with(field, 5.0.into()).unwrap_err();
+        assert!(
+            error.to_string().starts_with(&format!("{field}:")),
+            "{error}"
+        );
+    }
     // An effective overlay may lie outside the editable domain, but must be finite.
     assert!(with("effective", 5.0.into()).is_ok());
     assert!(with("effective", 1e39.into()).is_err());
@@ -250,9 +252,10 @@ fn snapshots_reject_values_their_family_or_specification_cannot_hold()
     for field in ["base", "preview", "effective"] {
         let mut unknown = valid.clone();
         unknown["Choice"]["state"][field] = "bp".into();
+        let error = serde_json::from_value::<AnyParameterSnapshot>(unknown).unwrap_err();
         assert!(
-            serde_json::from_value::<AnyParameterSnapshot>(unknown).is_err(),
-            "{field} names no option"
+            error.to_string().starts_with(&format!("{field}:")),
+            "{error}"
         );
     }
     Ok(())

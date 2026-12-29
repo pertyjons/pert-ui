@@ -537,3 +537,25 @@ fn host_values_round_trip_through_an_adapter_wrapper() -> TestResult {
     assert!(Semitones::from_canonical(i64::MAX).is_err());
     Ok(())
 }
+
+#[test]
+fn checked_snapshots_validate_base_then_preview_then_overlay() -> TestResult {
+    let spec = ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?;
+    let mut state = ParameterSnapshot {
+        base: f32::NAN,
+        preview: Some(2.0),
+        effective: f32::INFINITY,
+        revision: Revision::INITIAL,
+        available: true,
+        edit_source: None,
+    };
+    let check = |state| AnyParameterSnapshot::try_new(spec.clone(), state);
+    assert_eq!(check(state), Err(ParameterError::NonFinite));
+    state.base = 0.5;
+    assert_eq!(check(state), Err(ParameterError::OutOfRange));
+    state.preview = None;
+    assert_eq!(check(state), Err(ParameterError::NonFinite));
+    state.effective = 2.0;
+    assert!(check(state).is_ok());
+    Ok(())
+}

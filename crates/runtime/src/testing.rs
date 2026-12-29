@@ -47,7 +47,8 @@
 //!   [`NativeWindowId`] and [`Rect`] a target names, for
 //!   [`Runtime::request_capture`], and the [`Pending`], [`InspectionReply`],
 //!   [`WaitError`], [`Capture`], [`CaptureError`] and [`FrameImage`] it
-//!   answers with;
+//!   answers with. [`FrameImage::required_bytes`] returns [`LimitError`],
+//!   whose resource errors identify the [`ResourceKind`];
 //! - [`HostIntegration`], whose methods a test calls where it stands in for
 //!   a host, such as selecting a native window or taking presentation
 //!   requests. A test clears focus with [`Driver::clear_focus`] and checks
@@ -261,7 +262,7 @@ pub use crate::{
 #[doc(no_inline)]
 pub use crate::{
     Capture, CaptureError, CaptureRequest, CaptureTarget, FrameError, FrameImage, InspectionReply,
-    NativeWindowId, Pending, Rect, WaitError,
+    LimitError, NativeWindowId, Pending, Rect, ResourceKind, WaitError,
 };
 
 /// Drives a runtime as a user would, one settled step at a time.

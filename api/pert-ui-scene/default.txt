@@ -1282,6 +1282,7 @@ pub fn pert_ui_scene::FrameImage::encode_png(&self) -> alloc::vec::Vec<u8>
 pub const fn pert_ui_scene::FrameImage::height(&self) -> u32
 pub fn pert_ui_scene::FrameImage::new(u32, u32, alloc::vec::Vec<u8>) -> core::result::Result<Self, pert_ui_scene::FrameError>
 pub fn pert_ui_scene::FrameImage::pixels(&self) -> &[u8]
+pub fn pert_ui_scene::FrameImage::required_bytes(u32, u32) -> core::result::Result<usize, pert_ui_scene::LimitError>
 pub const fn pert_ui_scene::FrameImage::width(&self) -> u32
 impl core::clone::Clone for pert_ui_scene::FrameImage
 pub fn pert_ui_scene::FrameImage::clone(&self) -> Self
@@ -2406,8 +2407,8 @@ pub fn pert_ui_scene::Viewport::raster_scale(f64, f32) -> f64
 pub const fn pert_ui_scene::Viewport::scale(self) -> f64
 pub fn pert_ui_scene::Viewport::to_logical(self, f64, f64) -> core::result::Result<pert_ui_scene::Point, pert_ui_scene::GeometryError>
 pub const fn pert_ui_scene::Viewport::width(self) -> f32
-pub const fn pert_ui_scene::Viewport::with_physical(self, core::option::Option<pert_ui_scene::PhysicalExtent>) -> Self
-pub const fn pert_ui_scene::Viewport::with_scale(self, f64) -> Self
+pub const fn pert_ui_scene::Viewport::with_physical(self, core::option::Option<pert_ui_scene::PhysicalExtent>) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub const fn pert_ui_scene::Viewport::with_scale(self, f64) -> core::result::Result<Self, pert_ui_scene::GeometryError>
 impl core::clone::Clone for pert_ui_scene::Viewport
 pub fn pert_ui_scene::Viewport::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_scene::Viewport

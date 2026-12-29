@@ -96,6 +96,15 @@ fn colliding_keys_are_confirmed_by_equality() -> Result<(), RenderError> {
     assert_eq!(uploads, 2, "different content under one key uploads twice");
     assert!(!Arc::ptr_eq(&bound[0], &bound[1]));
     assert_eq!(bound[1].image.pixels, [2]);
+    let again = bind_pool(
+        &pool,
+        &[Fake::new(5, 1, 2), Fake::new(5, 1, 1), Fake::new(5, 1, 3)],
+        |_| uploads += 1,
+    )?;
+    assert_eq!(uploads, 3);
+    assert!(Arc::ptr_eq(&again[0], &bound[1]));
+    assert!(Arc::ptr_eq(&again[1], &bound[0]));
+    assert_eq!(again[2].image.pixels, [3]);
     Ok(())
 }
 

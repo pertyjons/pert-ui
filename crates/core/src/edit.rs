@@ -535,8 +535,8 @@ impl<T: ParameterValue> ParameterState<T> {
         sequence: EditSequence,
         value: T,
     ) -> Result<EditOutcome<T>, EditError> {
-        if let Some(outcome) = &self.receipt(token)?.outcome {
-            return Ok(outcome.clone());
+        if let Some(outcome) = self.outcome(token)? {
+            return Ok(outcome);
         }
         let active = self.active.as_ref().ok_or(EditError::UnknownEdit)?;
         let validation = if sequence <= active.sequence {
@@ -565,11 +565,19 @@ impl<T: ParameterValue> ParameterState<T> {
     /// Returns `UnknownEdit` for wrong/acknowledged tokens. Never restores a saved
     /// baseline over an external write and never undoes an already committed edit.
     pub fn cancel(&mut self, token: &EditToken) -> Result<EditOutcome<T>, EditError> {
-        if let Some(outcome) = &self.receipt(token)?.outcome {
-            return Ok(outcome.clone());
+        self.end_without_commit(token, EditOutcome::Cancelled)
+    }
+
+    fn end_without_commit(
+        &mut self,
+        token: &EditToken,
+        outcome: EditOutcome<T>,
+    ) -> Result<EditOutcome<T>, EditError> {
+        if let Some(previous) = self.outcome(token)? {
+            return Ok(previous);
         }
-        self.finish(EditOutcome::Cancelled);
-        Ok(EditOutcome::Cancelled)
+        self.finish(outcome.clone());
+        Ok(outcome)
     }
 
     /// Ends an unfinished edit because delivering its accepted preview to the host
@@ -584,12 +592,7 @@ impl<T: ParameterValue> ParameterState<T> {
     /// # Errors
     /// Returns `UnknownEdit` for wrong/acknowledged tokens.
     pub fn reject_delivery(&mut self, token: &EditToken) -> Result<EditOutcome<T>, EditError> {
-        if let Some(outcome) = &self.receipt(token)?.outcome {
-            return Ok(outcome.clone());
-        }
-        let outcome = EditOutcome::Rejected(EditError::DeliveryFailed);
-        self.finish(outcome.clone());
-        Ok(outcome)
+        self.end_without_commit(token, EditOutcome::Rejected(EditError::DeliveryFailed))
     }
 
     /// Records external refusal of an admitted edit without changing its base.
@@ -598,12 +601,7 @@ impl<T: ParameterValue> ParameterState<T> {
     /// # Errors
     /// Returns `UnknownEdit` for wrong or acknowledged tokens.
     pub fn reject_authority(&mut self, token: &EditToken) -> Result<EditOutcome<T>, EditError> {
-        if let Some(outcome) = &self.receipt(token)?.outcome {
-            return Ok(outcome.clone());
-        }
-        let outcome = EditOutcome::Rejected(EditError::RejectedByHost);
-        self.finish(outcome.clone());
-        Ok(outcome)
+        self.end_without_commit(token, EditOutcome::Rejected(EditError::RejectedByHost))
     }
 
     /// Releases a terminal receipt after its consumer has handled the result.

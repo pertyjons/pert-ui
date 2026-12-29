@@ -131,6 +131,30 @@ impl FrameImage {
     /// The most bytes an image holds, 64 MiB: a 4096×4096 frame.
     pub const MAX_BYTES: usize = 64 << 20;
 
+    /// Checks the frame budget before allocating an unpadded RGBA8 buffer.
+    ///
+    /// The dimensions are in physical pixels. A suspended extent with either
+    /// dimension zero needs zero bytes, but cannot form a [`FrameImage`].
+    /// This does not reserve memory or check a device's texture limits.
+    ///
+    /// # Errors
+    /// Returns [`LimitError::FrameSize`] above [`Self::MAX_BYTES`], including
+    /// dimensions whose byte count would overflow.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// use pert_ui::FrameImage;
+    /// assert_eq!(FrameImage::required_bytes(800, 600)?, 1_920_000);
+    /// # Ok::<(), pert_ui::LimitError>(())
+    /// ```
+    pub fn required_bytes(width: u32, height: u32) -> Result<usize, LimitError> {
+        let pixels = u64::from(width) * u64::from(height);
+        if pixels > (Self::MAX_BYTES / 4) as u64 {
+            return Err(LimitError::FrameSize { width, height });
+        }
+        Ok(pixels as usize * 4)
+    }
+
     /// Wraps read-back pixels: `width * height * 4` bytes, nonzero dimensions.
     ///
     /// # Errors
@@ -139,14 +163,7 @@ impl FrameImage {
     /// dimension or a byte count that does not match, which is a renderer's
     /// mistake rather than a size.
     pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Result<Self, FrameError> {
-        let too_large = FrameError::Limit(LimitError::FrameSize { width, height });
-        let Some(bytes) = u64::from(width)
-            .checked_mul(u64::from(height))
-            .and_then(|pixels| pixels.checked_mul(4))
-            .filter(|bytes| *bytes <= Self::MAX_BYTES as u64)
-        else {
-            return Err(too_large);
-        };
+        let bytes = Self::required_bytes(width, height)? as u64;
         if bytes == 0 || bytes != rgba.len() as u64 {
             return Err(FrameError::PixelCount {
                 width,

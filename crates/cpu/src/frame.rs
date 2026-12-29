@@ -11,18 +11,17 @@ use crate::{
 };
 use pert_ui_scene::{
     DisplayList, DrawCommand, ExternalTextureAlpha, ExternalTextureId, FrameMapping, ImageSampling,
-    MaskImage, Opacity, Paint, PreparedShadow, PreparedShape, PreparedStroke, QuarterTurn,
-    RasterImage, SceneError, ShapeCoverage,
+    MaskImage, Opacity, Paint, PreparedShadow, PreparedShape, PreparedStroke, RasterImage,
+    SceneError, ShapeCoverage,
 };
 use std::collections::HashMap;
 
 /// Maximum physical rows buffered at once for a CPU isolated layer.
 pub(crate) const CPU_LAYER_BAND_ROWS: usize = 64;
 
-/// What one command draws: a solid fill, a tinted mask, a tinted image, or a
+/// What one command draws: a tinted mask, a tinted image, or a
 /// tinted external texture snapshot.
 enum Source<'a> {
-    Fill,
     Mask(&'a MaskImage, f32),
     Image(&'a RasterImage, ImageSampling),
     ExternalTexture(
@@ -54,7 +53,44 @@ pub(crate) struct RenderCtx<'a> {
 }
 
 impl Frame {
-    fn band_span(&self) -> [u32; 4] {
+    /// Pixel centers inside the rectangle, clip, viewport and current layer band.
+    pub(crate) fn pixel_bounds(
+        &self,
+        rect: pert_ui_scene::Rect,
+        clip: Option<pert_ui_scene::Rect>,
+    ) -> Option<(std::ops::Range<usize>, std::ops::Range<usize>)> {
+        let [x, y, w, h] = rect.values().map(f64::from);
+        let (width, height) = self.logical;
+        let [cx, cy, cw, ch] = clip.map_or([0.0, 0.0, width, height], |clip| {
+            clip.values().map(f64::from)
+        });
+        let left = x.max(0.0).max(cx);
+        let right = (x + w).min(width).min(cx + cw);
+        let top = y.max(0.0).max(cy);
+        let bottom = (y + h).min(height).min(cy + ch);
+        if right <= left || bottom <= top {
+            return None;
+        }
+        // Pixel `i` is covered when its center `i + 0.5` lies in the half-open
+        // physical span: a center on the leading edge is in, one on the
+        // trailing edge out.
+        let span = |start: f64, end: f64, scale: f64, limit: usize| {
+            let first = (start * scale - 0.5).ceil().clamp(0.0, limit as f64) as usize;
+            let past = (end * scale - 0.5).ceil().clamp(0.0, limit as f64) as usize;
+            first..past
+        };
+        let columns = span(left, right, self.scale_x, self.frame_width);
+        let rows = span(top, bottom, self.scale_y, self.frame_height);
+        let columns =
+            columns.start.max(self.origin[0])..columns.end.min(self.origin[0] + self.width);
+        let rows = rows.start.max(self.origin[1])..rows.end.min(self.origin[1] + self.height);
+        if columns.is_empty() || rows.is_empty() {
+            return None;
+        }
+        Some((columns, rows))
+    }
+
+    pub(crate) fn band_span(&self) -> [u32; 4] {
         [
             self.origin[0] as u32,
             self.origin[1] as u32,
@@ -259,47 +295,19 @@ impl Frame {
     /// times the coverage, blended once per pixel of the tiles that can
     /// hold any.
     fn draw_stroke(&mut self, stroke: &PreparedStroke, color: [f32; 4]) {
-        let span = stroke.span();
-        let band = self.band_span();
-        if intersect_spans(span, band).is_none() {
+        let Some(clipped) = intersect_spans(stroke.span(), self.band_span()) else {
             return;
-        }
+        };
         let mut memo = None;
-        if span[0] >= band[0] && span[1] >= band[1] && span[2] <= band[2] && span[3] <= band[3] {
-            stroke.for_each_covered(|column, row, coverage| {
-                let column = column as usize;
-                self.fill_run(
-                    row as usize,
-                    column..column + 1,
-                    color.map(|channel| channel * coverage),
-                    &mut memo,
-                );
-            });
-        } else {
-            for [tx0, ty0, tx1, ty1] in stroke.tiles() {
-                let cx0 = tx0.max(band[0]);
-                let cy0 = ty0.max(band[1]);
-                let cx1 = tx1.min(band[2]);
-                let cy1 = ty1.min(band[3]);
-                if cx1 <= cx0 || cy1 <= cy0 {
-                    continue;
-                }
-                for row in cy0..cy1 {
-                    for column in cx0..cx1 {
-                        let coverage = stroke.coverage(column, row).coverage();
-                        if coverage > 0.0 {
-                            let col = column as usize;
-                            self.fill_run(
-                                row as usize,
-                                col..col + 1,
-                                color.map(|channel| channel * coverage),
-                                &mut memo,
-                            );
-                        }
-                    }
-                }
-            }
-        }
+        stroke_pixels(stroke, clipped, |column, row, coverage| {
+            let column = column as usize;
+            self.fill_run(
+                row as usize,
+                column..column + 1,
+                color.map(|channel| channel * coverage),
+                &mut memo,
+            );
+        });
     }
 
     /// Source-over of one linear premultiplied `source` onto the pixels
@@ -364,7 +372,16 @@ impl Frame {
         let (rect, color, clip, source, turn) =
             match *command {
                 DrawCommand::FillRect { rect, color } => {
-                    (rect, color, None, Source::Fill, QuarterTurn::None)
+                    if color.alpha() != 0.0
+                        && let Some((columns, rows)) = self.pixel_bounds(rect, None)
+                    {
+                        let mut memo = None;
+                        let tint = premultiplied(color);
+                        for row in rows {
+                            self.fill_run(row, columns.clone(), tint, &mut memo);
+                        }
+                    }
+                    return Ok(());
                 }
                 DrawCommand::DrawMask {
                     rect,
@@ -431,60 +448,28 @@ impl Frame {
                 // Strokes are drawn by `draw_stroke`; anything else was refused.
                 _ => return Err(CpuRenderError::Unsupported),
             };
-        let [x, y, w, h] = rect.values().map(f64::from);
-        let (width, height) = self.logical;
-        let [cx, cy, cw, ch] = clip.map_or([0.0, 0.0, width, height], |clip| {
-            clip.values().map(f64::from)
-        });
-        let left = x.max(0.0).max(cx);
-        let right = (x + w).min(width).min(cx + cw);
-        let top = y.max(0.0).max(cy);
-        let bottom = (y + h).min(height).min(cy + ch);
-        if right <= left || bottom <= top || color.alpha() == 0.0 {
+        if color.alpha() == 0.0 {
             return Ok(());
         }
-        // Pixel `i` is covered when its center `i + 0.5` lies in the half-open
-        // physical span: a center on the leading edge is in, one on the
-        // trailing edge out.
-        let span = |start: f64, end: f64, scale: f64, limit: usize| {
-            let first = (start * scale - 0.5).ceil().clamp(0.0, limit as f64) as usize;
-            let past = (end * scale - 0.5).ceil().clamp(0.0, limit as f64) as usize;
-            first..past
+        let Some((columns, rows)) = self.pixel_bounds(rect, clip) else {
+            return Ok(());
         };
-        let columns = span(left, right, self.scale_x, self.frame_width);
-        let rows = span(top, bottom, self.scale_y, self.frame_height);
-        let columns =
-            columns.start.max(self.origin[0])..columns.end.min(self.origin[0] + self.width);
-        let rows = rows.start.max(self.origin[1])..rows.end.min(self.origin[1] + self.height);
-        if columns.is_empty() || rows.is_empty() {
-            return Ok(());
-        }
+        let [x, y, w, h] = rect.values().map(f64::from);
         let tint = premultiplied(color);
-        if matches!(source, Source::Fill) {
-            let mut memo = None;
-            for row in rows {
-                self.fill_run(row, columns.clone(), tint, &mut memo);
-            }
-            return Ok(());
-        }
         for row in rows {
             let center_y = (row as f64 + 0.5) / self.scale_y;
             let v = ((center_y - y) / h) as f32;
             for column in columns.clone() {
+                let center_x = (column as f64 + 0.5) / self.scale_x;
+                let u = ((center_x - x) / w) as f32;
+                let [su, sv] = turn.source(u, v);
                 let source_color = match &source {
-                    Source::Fill => tint,
                     Source::Mask(mask, contrast_k) => {
-                        let center_x = (column as f64 + 0.5) / self.scale_x;
-                        let u = ((center_x - x) / w) as f32;
-                        let [su, sv] = turn.source(u, v);
                         let raw = sample_mask(mask, su, sv);
                         let coverage = pert_ui_scene::MaskBlend::apply_contrast(raw, *contrast_k);
                         tint.map(|channel| channel * coverage)
                     }
                     Source::Image(image, sampling) => {
-                        let center_x = (column as f64 + 0.5) / self.scale_x;
-                        let u = ((center_x - x) / w) as f32;
-                        let [su, sv] = turn.source(u, v);
                         let texel = sample_image(image, *sampling, su, sv);
                         [
                             texel[0] * tint[0],
@@ -494,9 +479,6 @@ impl Frame {
                         ]
                     }
                     Source::ExternalTexture(snapshot, sampling, alpha) => {
-                        let center_x = (column as f64 + 0.5) / self.scale_x;
-                        let u = ((center_x - x) / w) as f32;
-                        let [su, sv] = turn.source(u, v);
                         let texel = sample_external_texture(snapshot, *sampling, *alpha, su, sv);
                         [
                             texel[0] * tint[0],
@@ -614,5 +596,29 @@ impl Frame {
         let stored = &mut self.pixels[pixel * 4..pixel * 4 + 4];
         let result = blended([stored[0], stored[1], stored[2], stored[3]], source);
         stored.copy_from_slice(&result);
+    }
+}
+
+// Keep the fast whole-stroke walk when no layer band cuts the stroke.
+pub(crate) fn stroke_pixels(
+    stroke: &PreparedStroke,
+    clipped: [u32; 4],
+    mut visit: impl FnMut(u32, u32, f32),
+) {
+    if clipped == stroke.span() {
+        return stroke.for_each_covered(visit);
+    }
+    for tile in stroke.tiles() {
+        let Some([left, top, right, bottom]) = intersect_spans(tile, clipped) else {
+            continue;
+        };
+        for row in top..bottom {
+            for column in left..right {
+                let coverage = stroke.coverage(column, row).coverage();
+                if coverage > 0.0 {
+                    visit(column, row, coverage);
+                }
+            }
+        }
     }
 }

@@ -457,14 +457,7 @@ impl CpuRenderer {
         if width == 0 || height == 0 || viewport.width() <= 0.0 || viewport.height() <= 0.0 {
             return Err(CpuRenderError::EmptyViewport);
         }
-        let bytes = u64::from(width)
-            .checked_mul(u64::from(height))
-            .and_then(|pixels| pixels.checked_mul(4))
-            .filter(|bytes| *bytes <= FrameImage::MAX_BYTES as u64)
-            .ok_or(CpuRenderError::Limit(LimitError::FrameSize {
-                width,
-                height,
-            }))?;
+        let bytes = FrameImage::required_bytes(width, height).map_err(CpuRenderError::Limit)?;
         let mapping = FrameMapping::new(width, height, viewport)
             .map_err(|_| CpuRenderError::EmptyViewport)?;
         // Validate every command before allocating the frame. Shapes, shadows,
@@ -576,8 +569,10 @@ impl CpuRenderer {
         });
         let mut pixels = Vec::new();
         pixels
-            .try_reserve_exact(bytes as usize)
-            .map_err(|_| CpuRenderError::AllocationFailed { bytes })?;
+            .try_reserve_exact(bytes)
+            .map_err(|_| CpuRenderError::AllocationFailed {
+                bytes: bytes as u64,
+            })?;
         // One row of the clear color, copied to the others.
         let row = width as usize * 4;
         pixels.extend(std::iter::repeat_n(clear, width as usize).flatten());

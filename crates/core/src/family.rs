@@ -232,9 +232,7 @@ impl sealed::ParameterValueSeal for f32 {
     type Domain = ContinuousDomain;
 
     fn validate(domain: &Self::Domain, value: &Self) -> Result<(), ParameterError> {
-        if !value.is_finite() {
-            return Err(ParameterError::NonFinite);
-        }
+        Self::validate_representable(value)?;
         if *value < domain.minimum || *value > domain.maximum {
             return Err(ParameterError::OutOfRange);
         }

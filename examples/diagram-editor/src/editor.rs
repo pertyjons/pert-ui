@@ -92,6 +92,11 @@ struct History {
     redo: Vec<(Rc<Diagram>, String)>,
 }
 
+enum Direction {
+    Undo,
+    Redo,
+}
+
 pub struct Editor {
     pub doc: Signal<Rc<Diagram>>,
     /// The selected nodes, by their keys. The canvas and the outline share
@@ -288,31 +293,30 @@ impl Editor {
     }
 
     pub fn undo(&self) -> Result<(), RuntimeError> {
-        let current = self.doc.get()?;
-        let step = self.history.borrow_mut().undo.pop();
-        let Some((previous, label)) = step else {
-            return self.status.set("Nothing to undo".to_owned());
-        };
-        self.history
-            .borrow_mut()
-            .redo
-            .push((current, label.clone()));
-        self.install(previous)?;
-        self.status.set(format!("Undid {label}"))
+        self.step(Direction::Undo)
     }
 
     pub fn redo(&self) -> Result<(), RuntimeError> {
+        self.step(Direction::Redo)
+    }
+
+    fn step(&self, direction: Direction) -> Result<(), RuntimeError> {
         let current = self.doc.get()?;
-        let step = self.history.borrow_mut().redo.pop();
-        let Some((next, label)) = step else {
-            return self.status.set("Nothing to redo".to_owned());
+        let mut history = self.history.borrow_mut();
+        let History { undo, redo } = &mut *history;
+        let (from, to, empty, action) = match direction {
+            Direction::Undo => (undo, redo, "Nothing to undo", "Undid"),
+            Direction::Redo => (redo, undo, "Nothing to redo", "Redid"),
         };
-        self.history
-            .borrow_mut()
-            .undo
-            .push((current, label.clone()));
+        let Some((next, label)) = from.pop() else {
+            drop(history);
+            return self.status.set(empty.to_owned());
+        };
+        let message = format!("{action} {label}");
+        to.push((current, label));
+        drop(history);
         self.install(next)?;
-        self.status.set(format!("Redid {label}"))
+        self.status.set(message)
     }
 
     /// Which document is installed; see `replace`.

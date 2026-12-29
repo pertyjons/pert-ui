@@ -18,6 +18,6 @@ fn equal_fields_use_line_identity_in_the_requested_direction() {
             column: "message".into(),
             direction,
         };
-        assert_eq!(compare(Some(&sort), &a, &b), expected);
+        assert_eq!(compare(&sort, &a, &b), expected);
     }
 }

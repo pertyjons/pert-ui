@@ -141,6 +141,14 @@ impl<T, G> Default for Pool<T, G> {
     }
 }
 impl<T: Pixels, G> Pool<T, G> {
+    // A content key narrows the search, but only equal live images share an upload.
+    fn matching(bucket: &[Weak<Entry<T, G>>], image: &T) -> Option<Arc<Entry<T, G>>> {
+        bucket
+            .iter()
+            .filter_map(Weak::upgrade)
+            .find(|entry| entry.image == *image)
+    }
+
     // Prunes dead weak references and returns an index-aligned list of hits
     // (`Some`) and misses (`None`) for `table`.
     fn lookup(&mut self, table: &[T]) -> Vec<Option<Arc<Entry<T, G>>>> {
@@ -150,14 +158,7 @@ impl<T: Pixels, G> Pool<T, G> {
         });
         table
             .iter()
-            .map(|image| {
-                self.entries.get(&image.content_key()).and_then(|bucket| {
-                    bucket
-                        .iter()
-                        .filter_map(Weak::upgrade)
-                        .find(|entry| entry.image == *image)
-                })
-            })
+            .map(|image| Self::matching(self.entries.get(&image.content_key())?, image))
             .collect()
     }
 
@@ -167,11 +168,7 @@ impl<T: Pixels, G> Pool<T, G> {
     fn insert_or_get(&mut self, image: &T, gpu: G) -> (Arc<Entry<T, G>>, Option<G>) {
         let bucket = self.entries.entry(image.content_key()).or_default();
         bucket.retain(|entry| entry.strong_count() > 0);
-        if let Some(existing) = bucket
-            .iter()
-            .filter_map(Weak::upgrade)
-            .find(|entry| entry.image == *image)
-        {
+        if let Some(existing) = Self::matching(bucket, image) {
             return (existing, Some(gpu));
         }
         let entry = Arc::new(Entry {
@@ -235,9 +232,9 @@ fn bind_pool<T: Pixels, G>(
                     discarded.push(unused);
                 }
             }
-            for (index, first) in duplicate_of {
-                resolved[index] = resolved[first].clone();
-            }
+        }
+        for (index, first) in duplicate_of {
+            resolved[index] = resolved[first].clone();
         }
         drop(discarded);
     }

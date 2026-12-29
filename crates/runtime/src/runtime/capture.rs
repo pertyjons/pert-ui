@@ -3,7 +3,7 @@
 use super::{Entry, Runtime, native_windows::WindowShared};
 use crate::{
     Capture, CaptureError, CaptureJob, CaptureRequest, CaptureTarget, DisplayList, FrameError,
-    FrameImage, LimitError, Rect, RuntimeError, Selector, Viewport, tooling::service::ReplyHandle,
+    FrameImage, Rect, RuntimeError, Selector, Viewport, tooling::service::ReplyHandle,
 };
 use std::{rc::Rc, sync::Arc};
 
@@ -128,9 +128,7 @@ impl Runtime {
             return Err(CaptureError::Hidden);
         }
         let (width, height) = (extent.width(), extent.height());
-        if 4 * u128::from(width) * u128::from(height) > FrameImage::MAX_BYTES as u128 {
-            return Err(CaptureError::Limit(LimitError::FrameSize { width, height }));
-        }
+        FrameImage::required_bytes(width, height).map_err(CaptureError::Limit)?;
         Ok(target)
     }
 

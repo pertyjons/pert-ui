@@ -330,7 +330,7 @@ pub(super) fn effective(
         (f64::from(native.height()) / factor) as f32,
         native.scale() * factor,
     )
-    .map(|viewport| viewport.with_physical(native.physical()))
+    .and_then(|viewport| viewport.with_physical(native.physical()))
     .map_err(RuntimeError::from)
 }
 impl native_windows::WindowShared {

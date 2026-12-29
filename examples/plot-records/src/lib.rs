@@ -306,14 +306,11 @@ pub fn mount(ui: &mut Runtime) -> Result<MountedPlotRecords, RuntimeError> {
 }
 
 #[cfg(feature = "native")]
-pub(crate) fn noto_runtime() -> Runtime {
-    Runtime::with_fonts(
-        pert_ui::FontSource::fixed(
-            pert_ui::FontData::from_static(pert_ui_noto::SANS),
-            pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
-        )
-        .expect("bundled Noto fonts are valid"),
-    )
+fn noto_runtime() -> Result<Runtime, Box<dyn std::error::Error>> {
+    Ok(Runtime::with_fonts(pert_ui::FontSource::fixed(
+        pert_ui::FontData::from_static(pert_ui_noto::SANS),
+        pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?))
 }
 
 /// Runs the native CLI entry point (`--dense`, `--linked`, `--frequency`,
@@ -323,25 +320,36 @@ pub(crate) fn noto_runtime() -> Runtime {
 /// Returns an error if arguments conflict or running the session fails.
 #[cfg(feature = "native")]
 pub fn run_cli() -> Result<(), Box<dyn std::error::Error>> {
-    let modes = std::env::args()
-        .filter(|a| matches!(a.as_str(), "--dense" | "--frequency" | "--linked"))
-        .collect::<Vec<_>>();
-    if modes.len() > 1 {
-        return Err("Choose only one of --dense, --linked and --frequency".into());
+    enum Mode {
+        Dense,
+        Linked(linked::View),
     }
-    let mixed = std::env::args().any(|arg| arg == "--frequency");
-    if mixed || std::env::args().any(|arg| arg == "--linked") {
-        return linked::run(mixed);
+    let mut mode = None;
+    let mut headless = false;
+    for arg in std::env::args().skip(1) {
+        let choice = match arg.as_str() {
+            "--headless" => {
+                headless = true;
+                continue;
+            }
+            "--dense" => Mode::Dense,
+            "--linked" => Mode::Linked(linked::View::Comparison),
+            "--frequency" => Mode::Linked(linked::View::Frequency),
+            _ => continue,
+        };
+        if mode.replace(choice).is_some() {
+            return Err("Choose only one of --dense, --linked and --frequency".into());
+        }
     }
-    if std::env::args().any(|arg| arg == "--dense") {
-        return dense::run();
+    match mode {
+        Some(Mode::Dense) => dense::run(headless),
+        Some(Mode::Linked(view)) => linked::run(view, headless),
+        None if headless => session::run(),
+        None => {
+            App::new("Hourly temperature", |ui| Ok(mount_inner(ui)?))
+                .size(Size::from([920, 720]))?
+                .run()?;
+            Ok(())
+        }
     }
-    if std::env::args().any(|arg| arg == "--headless") {
-        session::run()?;
-    } else {
-        App::new("Hourly temperature", |ui| Ok(mount_inner(ui)?))
-            .size(Size::from([920, 720]))?
-            .run()?;
-    }
-    Ok(())
 }

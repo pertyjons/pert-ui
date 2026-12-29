@@ -194,6 +194,7 @@ pub struct ParameterSpec<T: ParameterValue> {
     read_only: bool,
 }
 
+// Deriving these traits exposes the sealed domain in public bounds.
 impl<T: ParameterValue> Clone for ParameterSpec<T> {
     fn clone(&self) -> Self {
         Self {

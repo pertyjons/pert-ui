@@ -301,19 +301,10 @@ impl Frame {
         cache: Option<&mut FillCache>,
     ) {
         let span = shape.span();
-        let band_x0 = self.origin[0] as u32;
-        let band_y0 = self.origin[1] as u32;
-        let band_x1 = (self.origin[0] + self.width) as u32;
-        let band_y1 = (self.origin[1] + self.height) as u32;
-        let clipped = [
-            span[0].max(band_x0),
-            span[1].max(band_y0),
-            span[2].min(band_x1),
-            span[3].min(band_y1),
-        ];
-        if clipped[2] <= clipped[0] || clipped[3] <= clipped[1] {
+        let band @ [band_x0, band_y0, band_x1, band_y1] = self.band_span();
+        let Some(clipped) = crate::prepare::intersect_spans(span, band) else {
             return;
-        }
+        };
         let opaque = Opaque::new(scene, fill);
         let mut scratch = FillCache::default();
         let mut cached = opaque.and_then(|paint| {
@@ -387,46 +378,14 @@ impl Frame {
         id: GradientId,
         params: GradientMapping,
     ) {
-        let span = stroke.span();
-        let band_x0 = self.origin[0] as u32;
-        let band_y0 = self.origin[1] as u32;
-        let band_x1 = (self.origin[0] + self.width) as u32;
-        let band_y1 = (self.origin[1] + self.height) as u32;
-        let clipped = [
-            span[0].max(band_x0),
-            span[1].max(band_y0),
-            span[2].min(band_x1),
-            span[3].min(band_y1),
-        ];
-        if clipped[2] <= clipped[0] || clipped[3] <= clipped[1] {
+        let Some(clipped) = crate::prepare::intersect_spans(stroke.span(), self.band_span()) else {
             return;
-        }
+        };
         let mut samples = Samples::new(scene, ShapePaint::Gradient(id, params), clipped);
-        if span[0] >= band_x0 && span[1] >= band_y0 && span[2] <= band_x1 && span[3] <= band_y1 {
-            stroke.for_each_covered(|column, row, coverage| {
-                let source = samples.at(column, row).map(|channel| channel * coverage);
-                self.blend_at(column as usize, row as usize, source);
-            });
-        } else {
-            for [tx0, ty0, tx1, ty1] in stroke.tiles() {
-                let cx0 = tx0.max(band_x0);
-                let cy0 = ty0.max(band_y0);
-                let cx1 = tx1.min(band_x1);
-                let cy1 = ty1.min(band_y1);
-                if cx1 <= cx0 || cy1 <= cy0 {
-                    continue;
-                }
-                for row in cy0..cy1 {
-                    for column in cx0..cx1 {
-                        let coverage = stroke.coverage(column, row).coverage();
-                        if coverage > 0.0 {
-                            let source = samples.at(column, row).map(|channel| channel * coverage);
-                            self.blend_at(column as usize, row as usize, source);
-                        }
-                    }
-                }
-            }
-        }
+        crate::frame::stroke_pixels(stroke, clipped, |column, row, coverage| {
+            let source = samples.at(column, row).map(|channel| channel * coverage);
+            self.blend_at(column as usize, row as usize, source);
+        });
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -441,31 +400,10 @@ impl Frame {
         id: GradientId,
         params: GradientMapping,
     ) {
-        let [x, y, w, h] = rect.values().map(f64::from);
-        let (width, height) = self.logical;
-        let [cx, cy, cw, ch] = clip.map_or([0.0, 0.0, width, height], |clip| {
-            clip.values().map(f64::from)
-        });
-        let left = x.max(0.0).max(cx);
-        let right = (x + w).min(width).min(cx + cw);
-        let top = y.max(0.0).max(cy);
-        let bottom = (y + h).min(height).min(cy + ch);
-        if right <= left || bottom <= top {
+        let Some((columns, rows)) = self.pixel_bounds(rect, clip) else {
             return;
-        }
-        let span = |start: f64, end: f64, scale: f64, limit: usize| {
-            let first = (start * scale - 0.5).ceil().clamp(0.0, limit as f64) as usize;
-            let past = (end * scale - 0.5).ceil().clamp(0.0, limit as f64) as usize;
-            first..past
         };
-        let columns = span(left, right, self.scale_x, self.frame_width);
-        let rows = span(top, bottom, self.scale_y, self.frame_height);
-        let columns =
-            columns.start.max(self.origin[0])..columns.end.min(self.origin[0] + self.width);
-        let rows = rows.start.max(self.origin[1])..rows.end.min(self.origin[1] + self.height);
-        if columns.is_empty() || rows.is_empty() {
-            return;
-        }
+        let [x, y, w, h] = rect.values().map(f64::from);
         let mut samples = Samples::new(
             scene,
             ShapePaint::Gradient(id, params),

@@ -352,3 +352,18 @@ fn producer_thread_never_yields_a_torn_or_reordered_item() -> TestResult {
     assert_eq!(consumer.dropped_total(), gaps);
     Ok(())
 }
+
+#[test]
+fn invalid_and_full_attempts_close_one_gap_before_the_next_sample() -> TestResult {
+    let (mut endpoint, mut consumer) = series_bridge::<f32>(config(1, 4)?);
+    let mut publish = |value| endpoint.publish(value, Timestamp::new(1));
+    assert_eq!(publish(1.0), PublishOutcome::Accepted);
+    assert_eq!(publish(f32::NAN), PublishOutcome::Invalid);
+    assert_eq!(publish(2.0), PublishOutcome::Overflowed);
+    let report = consumer.drain();
+    assert_eq!((report.rejected, report.dropped, report.missing), (1, 1, 2));
+    assert_eq!(publish(3.0), PublishOutcome::Accepted);
+    assert_eq!(consumer.drain().missing, 0);
+    assert!(consumer.window().latest().unwrap().discontinuity_before);
+    Ok(())
+}

@@ -251,14 +251,17 @@ impl Store {
     /// before it leave it, so a group is checked before any of it applies
     /// and never half applies.
     fn check(&self, ops: &[Op]) -> Result<(), EditError> {
-        let mut removed = HashSet::new();
-        let mut inserted = HashSet::new();
+        // A single cell edit needs no copy of the inventory. Structural edits
+        // share one set of live identities for the whole group.
+        let mut live: Option<HashSet<ItemId>> = None;
+        let identities = || self.items.iter().map(|item| item.id).collect();
         for op in ops {
             match op {
                 Op::Set { id, field, value } => {
                     validate(*field, value)?;
-                    let present =
-                        inserted.contains(id) || (!removed.contains(id) && self.get(*id).is_some());
+                    let present = live
+                        .as_ref()
+                        .map_or_else(|| self.get(*id).is_some(), |ids| ids.contains(id));
                     if !present {
                         return Err(EditError::UnknownItem(*id));
                     }
@@ -268,14 +271,17 @@ impl Store {
                         for field in Field::ALL {
                             validate(field, &item.get(field))?;
                         }
-                        removed.remove(&item.id);
-                        inserted.insert(item.id);
+                        if !live.get_or_insert_with(identities).insert(item.id) {
+                            return Err(EditError::Invalid(format!(
+                                "item {} already exists",
+                                item.id.0
+                            )));
+                        }
                     }
                 }
                 Op::Remove(ids) => {
                     for id in ids {
-                        inserted.remove(id);
-                        removed.insert(*id);
+                        live.get_or_insert_with(identities).remove(id);
                     }
                 }
             }
@@ -308,6 +314,7 @@ impl Store {
                 Op::Remove(ids)
             }
             Op::Remove(ids) => {
+                let ids: HashSet<_> = ids.into_iter().collect();
                 let removed = self
                     .items
                     .iter()
@@ -382,3 +389,6 @@ pub fn validate(field: Field, value: &Value) -> Result<(), EditError> {
         _ => invalid("the value does not fit the field"),
     }
 }
+
+#[cfg(test)]
+mod tests;

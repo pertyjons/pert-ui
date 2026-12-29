@@ -6,6 +6,19 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## Unreleased
+
+- System font discovery counts each face from a shared memory buffer only once
+  toward the family limits.
+- `FrameImage::required_bytes` checks the RGBA8 frame budget before allocation.
+  Both `pert_ui::testing` and `pert_ui_runtime::testing` re-export `LimitError`
+  and `ResourceKind`.
+
+- **Breaking** `Viewport::with_scale` and `Viewport::with_physical` now return
+  `Result<Self, GeometryError>`. Use `viewport.with_scale(scale)?` and
+  `viewport.with_physical(extent)?` to propagate invalid scales and mismatched
+  zero dimensions.
+
 ## 0.3.227 (2026-12-29): Safer tools for AI clients
 
 - `Row`, `Column` and `Wrap` gain `child` and `extend_children` for appending

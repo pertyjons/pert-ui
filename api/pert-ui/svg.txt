@@ -291,6 +291,7 @@ pub use pert_ui::testing::InspectValue
 pub use pert_ui::testing::InspectionQuery
 pub use pert_ui::testing::InspectionReply
 pub use pert_ui::testing::KeyAction
+pub use pert_ui::testing::LimitError
 pub use pert_ui::testing::Magnification
 pub use pert_ui::testing::NativeWindowId
 pub use pert_ui::testing::Pending
@@ -301,6 +302,7 @@ pub use pert_ui::testing::PointerKind
 pub use pert_ui::testing::QueryResult
 pub use pert_ui::testing::QuietReport
 pub use pert_ui::testing::Rect
+pub use pert_ui::testing::ResourceKind
 pub use pert_ui::testing::RevealRefusal
 pub use pert_ui::testing::SceneError
 pub use pert_ui::testing::Selector

@@ -24,6 +24,13 @@ struct Grab {
     preview: Point,
 }
 
+impl Grab {
+    fn preview_curve(&self, mut points: Curve) -> Curve {
+        points[self.index] = self.preview;
+        points
+    }
+}
+
 struct ToneCurve {
     model: Signal<Curve>,
     points: Curve,
@@ -136,9 +143,7 @@ impl Component for ToneCurve {
                 if let Some(g) = self.grab.take()
                     && g.tracker.is_dragging()
                 {
-                    let mut next = self.points;
-                    next[g.index] = g.preview;
-                    self.model.set(next)?;
+                    self.model.set(g.preview_curve(self.points))?;
                 }
             }
             _ => return Ok(InputOutcome::Ignored),
@@ -202,15 +207,13 @@ impl Component for ToneCurve {
                 grey,
             );
         }
+        let points = self
+            .grab
+            .as_ref()
+            .map_or(self.points, |grab| grab.preview_curve(self.points));
         let mut path = [Point::ZERO; POINTS];
-        for (i, &point) in self.points.iter().enumerate() {
-            path[i] = screen(
-                r,
-                self.grab
-                    .as_ref()
-                    .filter(|g| g.index == i)
-                    .map_or(point, |g| g.preview),
-            )?;
+        for (at, point) in path.iter_mut().zip(points) {
+            *at = screen(r, point)?;
         }
         p.stroke_polyline(
             &[screen(r, Point::ZERO)?, screen(r, Point::new(1., 1.)?)?],

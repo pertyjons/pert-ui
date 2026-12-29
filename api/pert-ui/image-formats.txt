@@ -121,12 +121,12 @@ pub pert_ui::images::ImageFormat::Tiff
 pub pert_ui::images::ImageFormat::WebP
 impl pert_ui::images::ImageFormat
 pub const pert_ui::images::ImageFormat::ALL: &'static [Self]
-impl pert_ui::images::ImageFormat
-pub fn pert_ui::images::ImageFormat::enabled() -> impl core::iter::traits::iterator::Iterator<Item = Self>
 pub const fn pert_ui::images::ImageFormat::extensions(self) -> &'static [&'static str]
 pub const fn pert_ui::images::ImageFormat::feature(self) -> &'static str
 pub fn pert_ui::images::ImageFormat::guess(&[u8]) -> core::option::Option<Self>
 pub const fn pert_ui::images::ImageFormat::is_enabled(self) -> bool
+impl pert_ui::images::ImageFormat
+pub fn pert_ui::images::ImageFormat::enabled() -> impl core::iter::traits::iterator::Iterator<Item = Self>
 impl core::clone::Clone for pert_ui::images::ImageFormat
 pub fn pert_ui::images::ImageFormat::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui::images::ImageFormat
@@ -300,6 +300,7 @@ pub use pert_ui::testing::InspectValue
 pub use pert_ui::testing::InspectionQuery
 pub use pert_ui::testing::InspectionReply
 pub use pert_ui::testing::KeyAction
+pub use pert_ui::testing::LimitError
 pub use pert_ui::testing::Magnification
 pub use pert_ui::testing::NativeWindowId
 pub use pert_ui::testing::Pending
@@ -310,6 +311,7 @@ pub use pert_ui::testing::PointerKind
 pub use pert_ui::testing::QueryResult
 pub use pert_ui::testing::QuietReport
 pub use pert_ui::testing::Rect
+pub use pert_ui::testing::ResourceKind
 pub use pert_ui::testing::RevealRefusal
 pub use pert_ui::testing::SceneError
 pub use pert_ui::testing::Selector

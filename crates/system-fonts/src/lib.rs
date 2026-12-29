@@ -89,6 +89,16 @@ enum CacheKey {
     Memory(u64, u32),
 }
 
+impl CacheKey {
+    fn of(info: &FontInfo) -> Self {
+        let (index, _) = sfnt::split_face_index(info.index());
+        match info.source().kind() {
+            SourceKind::Path(path) => Self::Path(path.to_path_buf(), index),
+            SourceKind::Memory(blob) => Self::Memory(blob.id(), index),
+        }
+    }
+}
+
 struct SystemDiscovery {
     collection: Collection,
     /// Faces already known to be skipped (bitmap-only, corrupt, missing file
@@ -141,41 +151,37 @@ impl SystemDiscovery {
     /// (bitmap-only, corrupt, oversized, or `NotFound`) and propagates real
     /// filesystem errors as `Err(FontDiscoveryError::Io { .. })`.
     fn load_face(&mut self, info: &FontInfo) -> Result<Option<FontData>, FontDiscoveryError> {
-        let (face_index, _) = sfnt::split_face_index(info.index());
-        let max_bytes = FontSource::MAX_DISCOVERED_FACE_BYTES;
-        match info.source().kind() {
-            SourceKind::Path(path) => {
-                let key = CacheKey::Path(path.to_path_buf(), face_index);
-                if self.skipped_faces.contains(&key) {
-                    return Ok(None);
-                }
-                match load_face_from_path(path, face_index, max_bytes)? {
-                    sfnt::FaceLoad::Loaded(data) => Ok(Some(data)),
-                    sfnt::FaceLoad::Skipped => {
-                        self.skipped_faces.insert(key);
-                        Ok(None)
-                    }
-                }
-            }
+        self.read_face(info, &CacheKey::of(info))
+    }
+
+    fn read_face(
+        &mut self,
+        info: &FontInfo,
+        key: &CacheKey,
+    ) -> Result<Option<FontData>, FontDiscoveryError> {
+        if self.skipped_faces.contains(key) {
+            return Ok(None);
+        }
+        let (index, _) = sfnt::split_face_index(info.index());
+        let limit = FontSource::MAX_DISCOVERED_FACE_BYTES;
+        let result = match info.source().kind() {
+            SourceKind::Path(path) => load_face_from_path(path, index, limit)?,
             SourceKind::Memory(blob) => {
-                let key = CacheKey::Memory(blob.id(), face_index);
-                if self.skipped_faces.contains(&key) {
-                    return Ok(None);
-                }
                 let bytes = blob.as_ref();
-                let mut cursor = Cursor::new(bytes);
-                match sfnt::load_face_from_reader(
-                    &mut cursor,
+                sfnt::load_face_from_reader(
+                    &mut Cursor::new(bytes),
                     bytes.len() as u64,
-                    face_index,
-                    max_bytes,
-                ) {
-                    Ok(sfnt::FaceLoad::Loaded(data)) => Ok(Some(data)),
-                    Ok(sfnt::FaceLoad::Skipped) | Err(_) => {
-                        self.skipped_faces.insert(key);
-                        Ok(None)
-                    }
-                }
+                    index,
+                    limit,
+                )
+                .unwrap_or(sfnt::FaceLoad::Skipped)
+            }
+        };
+        match result {
+            sfnt::FaceLoad::Loaded(data) => Ok(Some(data)),
+            sfnt::FaceLoad::Skipped => {
+                self.skipped_faces.insert(key.clone());
+                Ok(None)
             }
         }
     }
@@ -188,15 +194,11 @@ impl SystemDiscovery {
         info: &FontInfo,
         unreadable: &mut Vec<FontDiscoveryError>,
     ) -> Option<FontData> {
-        let (face, _) = sfnt::split_face_index(info.index());
-        let key = match info.source().kind() {
-            SourceKind::Path(path) => CacheKey::Path(path.to_path_buf(), face),
-            SourceKind::Memory(blob) => CacheKey::Memory(blob.id(), face),
-        };
+        let key = CacheKey::of(info);
         if self.unreadable_faces.contains(&key) {
             return None;
         }
-        match self.load_face(info) {
+        match self.read_face(info, &key) {
             Ok(data) => data,
             Err(error) => {
                 self.unreadable_faces.insert(key);
@@ -226,18 +228,13 @@ impl SystemDiscovery {
             return Ok(None);
         };
         let mut faces = Vec::new();
-        let mut seen_keys: HashSet<(Option<PathBuf>, u32)> = HashSet::new();
+        let mut seen_keys = HashSet::new();
         let mut loaded_bytes = 0usize;
         for info in family.fonts() {
             if faces.len() >= FontSource::MAX_DISCOVERED_FACES {
                 break;
             }
-            let (face_index, _) = sfnt::split_face_index(info.index());
-            let dedup_key = match info.source().kind() {
-                SourceKind::Path(p) => (Some(p.to_path_buf()), face_index),
-                SourceKind::Memory(_) => (None, face_index),
-            };
-            if dedup_key.0.is_some() && !seen_keys.insert(dedup_key) {
+            if !seen_keys.insert(CacheKey::of(info)) {
                 continue;
             }
             if let Some(data) = load(self, info)? {
