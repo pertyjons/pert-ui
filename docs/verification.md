@@ -223,6 +223,13 @@ at a reported 99.981 Hz, and both gallery checks completed all steps.
 The cause of the initial failures is unknown. The system clipboard was
 left untouched by the native suite.
 
+After merging at `0ee02f75` on 2026-12-29, a clean build on the same
+Fedora 45 desktop (GNOME Shell 51.2 on Wayland) passed every check selected
+by `cargo run --locked -p pert-ui-native-checks -- --skip-clipboard` in
+one run. Both gallery interaction checks passed. The pacing probe measured
+98.9 presentations per second at a reported 99.981 Hz. The clipboard
+check was excluded.
+
 The target matrix is Fedora 44 with GNOME or KDE, Ubuntu 26.04 LTS with GNOME
 or KDE, Windows 11 25H2 with DirectX 12, and macOS Tahoe 26 with Metal. Linux
 uses Wayland and Vulkan. Only Fedora 44 GNOME/Wayland/Vulkan has native
