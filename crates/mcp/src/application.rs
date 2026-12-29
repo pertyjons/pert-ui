@@ -252,7 +252,9 @@ impl ApplicationTool {
     /// needs, though a client can give up earlier, and nothing interrupts it: it
     /// looks at [`WorkStatus::is_cancelled`] itself. Work whose call has ended before
     /// it began is dropped. Until it ends it counts as one
-    /// of the [`ToolHost::MAX_CALLS`] that run at once. Work that panics fails the
+    /// of the [`ToolHost::MAX_CALLS`] that run at once. The end of the application does
+    /// not wait for it, so what must not break off in the middle is not for this.
+    /// Work that panics fails the
     /// call with [`ToolError::OutcomeUnknown`].
     ///
     /// ```

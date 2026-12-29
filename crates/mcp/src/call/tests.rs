@@ -29,6 +29,19 @@ fn a_tool_knows_whether_its_answer_arrived() {
     assert_eq!((heard, outcome), (10, Err(ToolError::Cancelled)));
 }
 
+/// A tool that broke off has given no answer, though the caller gets an outcome.
+#[test]
+fn a_tool_that_broke_off_hears_that_it_did_not_answer() {
+    let slot = Arc::new(Slot::default());
+    let heard = Arc::new(AtomicU8::new(0));
+    let told = heard.clone();
+    slot.at_end(move |answered| told.store(if answered { 1 } else { 10 }, Ordering::Relaxed));
+    let unknown = ToolError::OutcomeUnknown { completed: None };
+    slot.abort(Err(unknown.clone()));
+    assert_eq!(heard.load(Ordering::Relaxed), 10);
+    assert_eq!(ToolCall::new(slot).wait(), Err(unknown));
+}
+
 #[test]
 fn nothing_starts_for_a_call_that_is_over() {
     let slot = Slot::default();

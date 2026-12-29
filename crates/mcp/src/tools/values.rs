@@ -75,7 +75,7 @@ pub(super) fn digest(value: &impl std::fmt::Debug) -> u64 {
 pub(super) fn number(number: f64) -> Value {
     /// 2^63, the first that an `i64` does not hold.
     const BEYOND: f64 = 9_223_372_036_854_775_808.0;
-    if number.fract() == 0.0 && number.abs() < BEYOND {
+    if number.fract() == 0.0 && (-BEYOND..BEYOND).contains(&number) {
         return (number as i64).into();
     }
     serde_json::Number::from_f64(number).map_or_else(|| number.to_string().into(), Value::Number)

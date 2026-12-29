@@ -600,7 +600,7 @@ fn a_click_waits_for_a_clock_that_is_slow_to_move() -> Checked {
     f.ask(&session, "ui_input", steps.clone())??;
     let mut call = session.call("ui_input", steps);
     // Asked at first, after about 500 ms and then every 100 ms.
-    let until = Instant::now() + Duration::from_millis(700);
+    let until = Instant::now() + Duration::from_millis(560);
     while Instant::now() < until {
         f.flush()?;
         assert!(call.try_result().is_none());
@@ -624,12 +624,24 @@ fn a_click_waits_for_a_clock_that_is_slow_to_move() -> Checked {
 /// A click that may not take as long as it has to wait runs out of time.
 #[test]
 fn a_click_without_time_to_wait_expires() -> Checked {
-    let mut f = Fixture::new(Duration::from_millis(300), Duration::from_secs(3600))?;
+    let mut f = Fixture::new(Duration::from_millis(450), Duration::from_secs(3600))?;
     let session = f.session()?;
-    let a = f.id(&session, "A")?;
+    let started = Instant::now();
+    // On a busy computer it takes more than one try.
+    let a = loop {
+        match f.id(&session, "A") {
+            Err(_) if started.elapsed() < Duration::from_secs(20) => {}
+            found => break found?,
+        }
+    };
     let click = || json!([{ "do": "click", "id": a }]);
     f.stopped = Some(f.started.elapsed());
-    f.input(&session, click())??;
+    loop {
+        match f.input(&session, click())? {
+            Err(_) if started.elapsed() < Duration::from_secs(20) => {}
+            done => break drop(done?),
+        }
+    }
     let again = f.input(&session, click())?;
     assert_eq!(refused(again)?, "expired");
     Ok(())

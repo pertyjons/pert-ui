@@ -933,13 +933,18 @@ fn neutral(ui: &Runtime) -> Result<(), Stop> {
     Ok(())
 }
 
-/// The row a step names, if it is there and both its place and name fit.
+/// The row a step names, if it is there and both its place and name fit. What
+/// conceals its content does not tell which rows it has.
 fn item<'a>(
     record: &'a ComponentInspection,
     index: Option<usize>,
     name: Option<&str>,
 ) -> Option<&'a SemanticItem> {
-    let items = &record.details.semantics.as_ref()?.items;
+    let semantics = record.details.semantics.as_ref()?;
+    if semantics.protected {
+        return None;
+    }
+    let items = &semantics.items;
     let named = |item: &&SemanticItem| name.is_none() || item.name.as_deref() == name;
     match index {
         Some(index) => items.get(index).filter(named),

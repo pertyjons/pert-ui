@@ -782,10 +782,10 @@ fn inspection_reports_the_committed_rule_and_extent() {
         )
     );
     assert_eq!(
-        sizing(SplitSizing::ratio(0.25).unwrap()),
+        sizing(SplitSizing::ratio(0.3).unwrap()),
         (
             Some(InspectValue::Text("ratio".into())),
-            Some(InspectValue::Number(0.25))
+            Some(InspectValue::Number(0.3))
         )
     );
     assert_eq!(

@@ -138,9 +138,10 @@ impl Component for Vault {
     }
     fn inspect(&self) -> ComponentDetails {
         let vault = Semantics::new(SemanticRole::ListBox).name("Vault");
-        let rows = [SemanticItem::new("secret one")];
+        let mut row = SemanticItem::new("secret one");
+        row.bounds = Some([0.0, 0.0, 80.0, 20.0]);
         ComponentDetails {
-            semantics: Some(vault.protected(true).items(rows)),
+            semantics: Some(vault.protected(true).items([row])),
             ..ComponentDetails::default()
         }
     }
@@ -250,6 +251,28 @@ fn a_drawn_row_is_found_by_its_name() -> Checked {
             let all = ask(session, "ui_inspect", all)?;
             assert!(names(&all).contains(&json!("Vault")), "{all}");
             assert!(!all.to_string().contains("secret"), "{all}");
+        }
+
+        // Pointing at a row does not tell whether it is there either.
+        let vault = ask(session, "ui_inspect", json!({ "name": "Vault" }))?;
+        let vault = &vault["components"][0]["id"];
+        for row in [
+            json!({ "id": vault, "item_name": "secret one" }),
+            json!({ "id": vault, "item_name": "secret two" }),
+            json!({ "id": vault, "item": 0 }),
+        ] {
+            let hit = session.call("ui_hit_test", row.clone()).wait();
+            assert_eq!(
+                hit.map_err(|error| error.code()).err(),
+                Some("no_such_item")
+            );
+            let mut step = row;
+            step["do"] = "hover".into();
+            let hover = session.call("ui_input", json!({ "steps": [step] })).wait();
+            assert_eq!(
+                hover.map_err(|error| error.code()).err(),
+                Some("no_such_item")
+            );
         }
 
         // A comparison looks at the rows that were asked for.

@@ -22,13 +22,16 @@ on crates.io.
   tool has it as the step `set_value`. `Runtime::blocking_dialog` names the modal
   dialog that keeps input from a component.
 - `ui_input` says that the interface's clock stands still (`too_soon`) when a second
-  click has to wait for it, instead of running out of time.
+  click has to wait for it, instead of running out of time. **Breaking**:
+  `InputRefusal::TooSoon` has `paused`; match `TooSoon { wait, .. }`.
+- `InputRefusal` has `NoNumber`, `BeingEdited`, `NumberRefused` and `NothingFocused`.
 - `text` of `ui_input` goes to what has the focus when it has no `id`.
 - `pert-ui-mcp`: `ToolHost::INSTRUCTIONS`, `ToolHost::MAX_WAIT` and
   `ToolSession::is_closed`, for a transport of your own.
 - `pert-ui-mcp`: `ApplicationTool::with_work` runs the long part of a tool as
   `ToolWork` on the thread of the call, not on the UI thread, and `ToolFailure` gives
-  an error a code of the application's own, which clients get as `reason`.
+  an error a code of the application's own, which clients get as `reason`
+  (`ToolError::reason`). `WorkStatus` tells work that its call was cancelled.
 - **Breaking (inspection schema 28):** `WindowInspection::title` has the title that
   was last asked for, and `ui_info` reports it.
 - **Breaking** in the answers of the MCP tools: a whole number has no fraction (`4`,

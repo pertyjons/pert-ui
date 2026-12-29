@@ -126,7 +126,8 @@ pub struct ToolOptions {
 
 impl ToolOptions {
     /// Offers the application `name`, which clients see. Sessions may read the
-    /// interface, and a call times out after ten seconds.
+    /// interface, and a call waits ten seconds for it, unless
+    /// [`Self::call_timeout`] says otherwise.
     pub fn new(name: impl Into<String>, kind: HostKind) -> Self {
         Self {
             name: name.into(),

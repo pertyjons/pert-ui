@@ -614,8 +614,7 @@ fn cancelled_work_counts_until_it_ends() -> Checked {
         let (began, released) = (began.clone(), released.clone());
         Ok(ToolWork::new(move |_| {
             began.send(()).map_err(ApplicationError::new)?;
-            let started = Instant::now();
-            while !released.load(Ordering::Acquire) && started.elapsed() < LIMIT {
+            while !released.load(Ordering::Acquire) {
                 std::thread::sleep(Duration::from_millis(1));
             }
             Ok(Value::Null)
@@ -641,11 +640,13 @@ fn cancelled_work_counts_until_it_ends() -> Checked {
     assert_eq!(one_more, Err(ToolError::Busy));
     release.store(true, Ordering::Release);
     let started = Instant::now();
-    while fixture.call(&session, "hold", Value::Null)? == Err(ToolError::Busy) {
-        assert!(started.elapsed() < LIMIT);
+    loop {
+        match fixture.call(&session, "hold", Value::Null)? {
+            Err(ToolError::Busy) => assert!(started.elapsed() < LIMIT),
+            answer => return Ok(answer.map(drop)?),
+        }
         std::thread::yield_now();
     }
-    Ok(())
 }
 
 #[test]
