@@ -243,17 +243,15 @@ fn neighboring_pixels_stay_apart_and_bounds_stay_exact() -> TestResult {
     for spec in specs()? {
         for pixels in [40_u16, 160, 333, 2000] {
             let resolution = 1.0 / f32::from(pixels);
+            let position =
+                |pixel: u16| NormalizedValue::try_from(f32::from(pixel) / f32::from(pixels));
             let mut previous = None;
             for pixel in 0..=pixels {
-                let position = NormalizedValue::try_from(f32::from(pixel) / f32::from(pixels))?;
-                let value = spec.value_at(position, resolution);
-                let exact = spec.denormalize(position);
+                let value = spec.value_at(position(pixel)?, resolution);
+                let exact = spec.denormalize(position(pixel)?);
                 assert!(spec.validate(&value).is_ok());
-                let near = |pixel: u16| {
-                    NormalizedValue::try_from(f32::from(pixel.min(pixels)) / f32::from(pixels))
-                        .map(|position| spec.denormalize(position))
-                };
-                let (low, high) = (near(pixel.saturating_sub(1))?, near(pixel + 1)?);
+                let low = spec.denormalize(position(pixel.saturating_sub(1))?);
+                let high = spec.denormalize(position((pixel + 1).min(pixels))?);
                 // At most half the way to a neighbor, which is where the next
                 // pixel's value begins, plus what an `f32` cannot tell.
                 let error = (value - exact).abs();

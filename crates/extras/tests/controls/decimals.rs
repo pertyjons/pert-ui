@@ -106,9 +106,26 @@ impl Setup {
         assert_eq!(snapshot.preview, None, "{}: an edit is open", self.kind);
         Ok(snapshot.base)
     }
+    fn preview(&self) -> Result<Option<f32>, RuntimeError> {
+        Ok(self.parameter.snapshot().get()?.preview)
+    }
     fn write(&mut self, value: f32) -> TestResult {
         self.host.write_base(value)?;
         self.settle()
+    }
+    fn shift(&mut self, action: KeyAction) -> TestResult {
+        self.ui.key_input(KeyCode::ShiftLeft, action)?;
+        Ok(())
+    }
+    fn pointer(&mut self, at: Point, kind: PointerKind) -> TestResult {
+        self.ui.pointer_input(PointerEvent::new(at, kind))?;
+        Ok(())
+    }
+    fn press(&mut self, at: Point) -> TestResult {
+        self.pointer(at, PointerKind::Press(PointerButton::Primary))
+    }
+    fn release(&mut self, at: Point) -> TestResult {
+        self.pointer(at, PointerKind::Release(PointerButton::Primary))
     }
     /// One press of a key with or without Shift, saved with Enter where a
     /// field keeps the step as a draft.
@@ -116,13 +133,13 @@ impl Setup {
         self.ui.focus(&self.id)?;
         self.settle()?;
         if fine {
-            self.ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+            self.shift(KeyAction::Press)?;
         }
         self.ui.key_input(code, KeyAction::Press)?;
         self.settle()?;
         self.ui.key_input(code, KeyAction::Release)?;
         if fine {
-            self.ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+            self.shift(KeyAction::Release)?;
         }
         if self.kind == "number" {
             Driver::new(&mut self.ui).key(KeyCode::Enter)?;
@@ -130,10 +147,13 @@ impl Setup {
         self.settle()?;
         Ok(self.base()?)
     }
+    /// The control's position and size.
+    fn bounds(&self) -> Result<[f32; 4], Box<dyn std::error::Error>> {
+        Ok(self.ui.bounds(&self.id)?.ok_or("no bounds")?.values())
+    }
     /// A point that a drag, a wheel or a click for the number may start at.
     fn grip(&self) -> Result<Point, Box<dyn std::error::Error>> {
-        let bounds = self.ui.bounds(&self.id)?.ok_or("no bounds")?;
-        let [x, y, w, h] = bounds.values();
+        let [x, y, w, h] = self.bounds()?;
         Ok(match self.kind {
             // The value of an inline row ends at its right edge.
             "inline-slider" | "inline-number" => Point::new(x + w - 12.0, y + h / 2.0)?,
@@ -146,13 +166,21 @@ impl Setup {
         self.ui.focus(&self.id)?;
         self.settle()?;
         let turned = PointerKind::Scroll(Point::new(0.0, if up { -1.0 } else { 1.0 })?);
-        self.ui
-            .pointer_input(PointerEvent::new(self.grip()?, turned))?;
+        self.pointer(self.grip()?, turned)?;
         if self.kind == "number" {
             Driver::new(&mut self.ui).key(KeyCode::Enter)?;
         }
         self.settle()?;
         Ok(self.base()?)
+    }
+    /// The point this many pixels from `from`, the way that a drag increases the
+    /// value.
+    fn along(&self, from: Point, pixels: u8) -> Result<Point, Box<dyn std::error::Error>> {
+        let pixels = f32::from(pixels);
+        Ok(match self.kind {
+            "slider" | "inline-slider" | "inline-number" => from.offset(pixels, 0.0)?,
+            _ => from.offset(0.0, -pixels)?,
+        })
     }
     /// Drags forward by whole pixels, showing every frame, and returns what was
     /// previewed on the way and the value saved.
@@ -163,37 +191,20 @@ impl Setup {
     ) -> Result<(Vec<f32>, f32), Box<dyn std::error::Error>> {
         let from = self.grip()?;
         // Shift from the start, so that a slider moves from where it is.
-        self.ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
-        let event = |ui: &mut Runtime, at, kind| ui.pointer_input(PointerEvent::new(at, kind));
-        event(
-            &mut self.ui,
-            from,
-            PointerKind::Press(PointerButton::Primary),
-        )?;
+        self.shift(KeyAction::Press)?;
+        self.press(from)?;
         if !fine {
-            self.ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+            self.shift(KeyAction::Release)?;
         }
-        let sideways = matches!(self.kind, "slider" | "inline-slider" | "inline-number");
         let mut previews = Vec::new();
-        let mut at = from;
         for pixel in 1..=pixels {
-            let moved = f32::from(pixel);
-            at = if sideways {
-                from.offset(moved, 0.0)?
-            } else {
-                from.offset(0.0, -moved)?
-            };
-            event(&mut self.ui, at, PointerKind::Move)?;
+            self.pointer(self.along(from, pixel)?, PointerKind::Move)?;
             self.settle()?;
-            previews.extend(self.parameter.snapshot().get()?.preview);
+            previews.extend(self.preview()?);
         }
-        event(
-            &mut self.ui,
-            at,
-            PointerKind::Release(PointerButton::Primary),
-        )?;
+        self.release(self.along(from, pixels)?)?;
         if fine {
-            self.ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+            self.shift(KeyAction::Release)?;
         }
         self.settle()?;
         Ok((previews, self.base()?))
@@ -222,17 +233,15 @@ impl Setup {
         let [x, y, w, h] = thumb.ok_or("no thumb")?.values();
         let at = Point::new(x + w / 2.0, y + h / 2.0)?;
         if shift {
-            self.ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+            self.shift(KeyAction::Press)?;
         }
-        let press = PointerKind::Press(PointerButton::Primary);
-        self.ui.pointer_input(PointerEvent::new(at, press))?;
+        self.press(at)?;
         self.settle()?;
         let edited = self.parameter.snapshot().get()?.edit_source.is_some();
         assert!(edited, "{}: missed the thumb", self.kind);
-        let release = PointerKind::Release(PointerButton::Primary);
-        self.ui.pointer_input(PointerEvent::new(at, release))?;
+        self.release(at)?;
         if shift {
-            self.ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+            self.shift(KeyAction::Release)?;
         }
         self.settle()
     }
@@ -504,10 +513,7 @@ fn typed_numbers_are_saved_alike_in_every_field() -> TestResult {
         }
         // Outside the range is refused, however it would round.
         let before = two.base()?;
-        two.open()?;
-        Driver::new(&mut two.ui).chord(KeyChord::primary('a'), KeyCode::KeyA)?;
-        Driver::new(&mut two.ui).type_text("10.041")?;
-        assert_eq!(two.enter()?, before, "{kind}");
+        assert_eq!(two.type_number("10.041")?, before, "{kind}");
     }
     Ok(())
 }
@@ -543,16 +549,10 @@ fn the_applications_own_values_stay_exact_until_somebody_changes_them() -> TestR
                 assert_eq!(control.base()?, own, "{case} thumb, Shift {shift}");
             }
             let at = control.grip()?;
-            control.ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
-            for kind in [
-                PointerKind::Press(PointerButton::Primary),
-                PointerKind::Release(PointerButton::Primary),
-            ] {
-                control.ui.pointer_input(PointerEvent::new(at, kind))?;
-            }
-            control
-                .ui
-                .key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+            control.shift(KeyAction::Press)?;
+            control.press(at)?;
+            control.release(at)?;
+            control.shift(KeyAction::Release)?;
             Driver::new(&mut control.ui).key(KeyCode::Escape)?;
             control.settle()?;
             assert_eq!(control.base()?, own, "{case} pressed");
@@ -616,23 +616,13 @@ fn an_inline_value_opens_with_the_decimals_it_is_saved_with() -> TestResult {
             assert_eq!(control.enter()?, 1.35, "{kind}");
         }
         // After a drag there are no more digits than the drag could choose.
-        let (_, saved) = control_after_drag(kind, &plain)?;
+        let mut control = setup(kind, ParameterSpec::new("Drive", 0.0, 10.0, 2.0)?)?;
+        let (_, saved) = control.drag(30, false)?;
+        control.open()?;
+        assert_eq!(control.text(), Some(saved.to_string()), "{kind}");
         assert!(fraction(saved) <= 2, "{kind}: {saved}");
     }
     Ok(())
-}
-
-fn control_after_drag(
-    kind: &'static str,
-    spec: &ParameterSpec<f32>,
-) -> Result<(String, f32), Box<dyn std::error::Error>> {
-    let spec = ParameterSpec::new(spec.name(), spec.minimum(), spec.maximum(), 2.0)?;
-    let mut control = setup(kind, spec)?;
-    let (_, saved) = control.drag(30, false)?;
-    control.open()?;
-    let text = control.text().ok_or("no text")?;
-    assert_eq!(text, saved.to_string(), "{kind}");
-    Ok((text, saved))
 }
 
 #[test]
@@ -660,8 +650,7 @@ fn a_number_set_by_a_tool_is_taken_exactly_or_refused() -> TestResult {
 fn a_press_on_a_track_sets_a_short_number() -> TestResult {
     for kind in ["slider", "vertical", "inline-slider"] {
         let mut control = setup(kind, ParameterSpec::new("Level", 0.0, 1.0, 0.123_456_7)?)?;
-        let bounds = control.ui.bounds(&control.id)?.ok_or("no bounds")?;
-        let [x, y, w, h] = bounds.values();
+        let [x, y, w, h] = control.bounds()?;
         for share in [0.31, 0.37, 0.43] {
             let at = match kind {
                 "vertical" => Point::new(x + w / 2.0, y + h * share)?,
@@ -699,18 +688,8 @@ fn a_drag_never_takes_the_value_the_other_way() -> TestResult {
     for kind in ALONG {
         let mut control = setup(kind, signed()?)?;
         let from = control.grip()?;
-        let sideways = matches!(kind, "slider" | "inline-slider");
-        let at = |pixel: u8| {
-            let moved = f32::from(pixel);
-            if sideways {
-                from.offset(moved, 0.0)
-            } else {
-                from.offset(0.0, -moved)
-            }
-        };
-        control.ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
-        let press = PointerKind::Press(PointerButton::Primary);
-        control.ui.pointer_input(PointerEvent::new(from, press))?;
+        control.shift(KeyAction::Press)?;
+        control.press(from)?;
         let mut last = 0.0;
         for pixel in 1..=24 {
             let action = if pixel % 5 == 0 {
@@ -718,23 +697,17 @@ fn a_drag_never_takes_the_value_the_other_way() -> TestResult {
             } else {
                 KeyAction::Release
             };
-            control.ui.key_input(KeyCode::ShiftLeft, action)?;
-            let moved = PointerEvent::new(at(pixel)?, PointerKind::Move);
-            control.ui.pointer_input(moved)?;
+            control.shift(action)?;
+            control.pointer(control.along(from, pixel)?, PointerKind::Move)?;
             control.settle()?;
-            let value = control.parameter.snapshot().get()?.preview.unwrap_or(last);
+            let value = control.preview()?.unwrap_or(last);
             assert!(value >= last, "{kind} at {pixel}: {last} to {value}");
             last = value;
         }
         // Shift alone, at rest before the release, changes nothing either.
-        control.ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
-        let release = PointerKind::Release(PointerButton::Primary);
-        control
-            .ui
-            .pointer_input(PointerEvent::new(at(24)?, release))?;
-        control
-            .ui
-            .key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+        control.shift(KeyAction::Press)?;
+        control.release(control.along(from, 24)?)?;
+        control.shift(KeyAction::Release)?;
         control.settle()?;
         assert!(last > 0.0, "{kind} did not move");
         assert_eq!(control.base()?, last, "{kind}");
@@ -762,17 +735,14 @@ fn number_fields_step_from_an_uneven_value_as_the_other_controls_do() -> TestRes
     let mut far = Vec::new();
     for pixels in [&[40_u8][..], &[8, 16, 24, 32, 40]] {
         let mut control = setup("inline-number", one.clone())?;
-        control.ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+        control.shift(KeyAction::Press)?;
         let from = control.grip()?;
-        let press = PointerKind::Press(PointerButton::Primary);
-        control.ui.pointer_input(PointerEvent::new(from, press))?;
+        control.press(from)?;
         for pixel in pixels {
-            let at = from.offset(f32::from(*pixel), 0.0)?;
-            let moved = PointerEvent::new(at, PointerKind::Move);
-            control.ui.pointer_input(moved)?;
+            control.pointer(control.along(from, *pixel)?, PointerKind::Move)?;
             control.settle()?;
         }
-        far.extend(control.parameter.snapshot().get()?.preview);
+        far.extend(control.preview()?);
     }
     assert!(
         far.len() == 2 && far[0] == far[1] && far[0] > own,
@@ -860,8 +830,7 @@ fn a_press_at_the_end_of_a_track_reaches_the_bound_from_beside_it() -> TestResul
         for (own, end) in [(0.001, 0.0), (0.999, 1.0)] {
             let spec = ParameterSpec::new("Level", 0.0, 1.0, own)?;
             let mut control = setup(kind, spec)?;
-            let bounds = control.ui.bounds(&control.id)?.ok_or("no bounds")?;
-            let [x, y, w, h] = bounds.values();
+            let [x, y, w, h] = control.bounds()?;
             // The readout of a horizontal slider is above or beside its track,
             // so the far end is found by searching inwards.
             let mut reached = false;
@@ -873,12 +842,10 @@ fn a_press_at_the_end_of_a_track_reaches_the_bound_from_beside_it() -> TestResul
                     (_, true) => Point::new(x + inward, y + h / 2.0)?,
                     (_, false) => Point::new(x + w - inward, y + h / 2.0)?,
                 };
-                let press = PointerKind::Press(PointerButton::Primary);
-                control.ui.pointer_input(PointerEvent::new(at, press))?;
+                control.press(at)?;
                 control.settle()?;
-                let edited = control.parameter.snapshot().get()?.preview;
-                let release = PointerKind::Release(PointerButton::Primary);
-                control.ui.pointer_input(PointerEvent::new(at, release))?;
+                let edited = control.preview()?;
+                control.release(at)?;
                 control.settle()?;
                 if let Some(value) = edited {
                     assert_eq!(value, end, "{kind}");

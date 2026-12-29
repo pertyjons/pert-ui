@@ -219,9 +219,8 @@ pub(crate) fn choose_parameter<T: ParameterValue>(
 }
 
 /// Sets a parameter to the value `candidate` makes of a number, given the base it
-/// has, as one complete
-/// edit from its present revision, whatever a control last showed of it. Returns
-/// how the edit ended, if there was one.
+/// has, as one complete edit from its present revision, whatever a control last
+/// showed of it. Returns how the edit ended, if there was one.
 ///
 /// The value counts as set only once it is the base: another view's preview of it
 /// can still be taken back.

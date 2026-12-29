@@ -685,13 +685,14 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         pixel: f32,
     ) -> Result<(), RuntimeError> {
         let normalized = (self.normalized + distance * pixel).clamp(0.0, 1.0);
-        let advances = self.value_at(normalized, pixel)?.is_none_or(|value| {
-            if distance > 0.0 {
-                value > self.value
-            } else {
-                value < self.value
-            }
-        });
+        let Some(value) = self.value_at(normalized, pixel)? else {
+            return Ok(());
+        };
+        let advances = if distance > 0.0 {
+            value > self.value
+        } else {
+            value < self.value
+        };
         if self.edit.is_some() && !advances {
             self.normalized = normalized;
             return Ok(());

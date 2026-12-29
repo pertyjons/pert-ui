@@ -674,13 +674,13 @@ trait Edited<V>: ParameterValue + Copy + PartialEq {
     fn shown(self) -> V;
     /// The value nearest `number`, or `None` beyond its finite range.
     fn nearest(number: V) -> Option<Self>;
-    /// The value for a number inside the specification's range.
-    /// Its `base` already is always taken.
+    /// The value for a number inside the specification's range. The `base` it
+    /// has already is always taken.
     fn for_number(spec: &ParameterSpec<Self>, number: f64, base: Self) -> Option<Self>;
     /// The decimals the specification keeps of what is entered.
     fn decimals(spec: &ParameterSpec<Self>) -> Option<u8>;
-    /// What an entered value is saved as, for a specification that has decimals.
-    fn entered(self, spec: &ParameterSpec<Self>) -> Self;
+    /// What an entered number is saved as; see [`NumberSource::entered`].
+    fn entered(spec: &ParameterSpec<Self>, number: V) -> V;
     /// What this value moved to `target` by steps is saved as; see
     /// [`NumberSource::stepped`].
     fn stepped(self, spec: &ParameterSpec<Self>, target: V, fine: V) -> V;
@@ -704,8 +704,8 @@ impl Edited<i64> for i64 {
     fn decimals(_: &ParameterSpec<Self>) -> Option<u8> {
         None
     }
-    fn entered(self, _: &ParameterSpec<Self>) -> Self {
-        self
+    fn entered(_: &ParameterSpec<Self>, number: i64) -> i64 {
+        number
     }
     fn stepped(self, _: &ParameterSpec<Self>, target: i64, _: i64) -> i64 {
         target
@@ -738,26 +738,29 @@ impl Edited<f64> for f32 {
     fn decimals(spec: &ParameterSpec<Self>) -> Option<u8> {
         spec.decimals()
     }
-    fn entered(self, spec: &ParameterSpec<Self>) -> Self {
-        spec.round(self)
+    fn entered(spec: &ParameterSpec<Self>, number: f64) -> f64 {
+        let (min, max, _) = Self::domain(spec);
+        // Outside the range it is refused as it was typed.
+        if spec.decimals().is_none() || !(min..=max).contains(&number) {
+            return number;
+        }
+        spec.round(number as Self).shown()
     }
     fn stepped(self, spec: &ParameterSpec<Self>, target: f64, fine: f64) -> f64 {
         let Some(nearest) = Self::nearest(target) else {
             return target;
         };
-        let up = target > self.shown();
-        if target == self.shown() {
+        let start = self.shown();
+        if target == start {
             return target;
         }
+        let up = target > start;
         // One digit more than the finest step, so that coarse ones keep it.
         let own = || u8::try_from(fraction_digits(fine) + 1).ok();
-        let rounding = spec
-            .decimals()
-            .or_else(own)
-            .and_then(|decimals| spec.clone().with_decimals(decimals).ok());
-        let rounded = rounding
-            .as_ref()
-            .map_or(nearest, |spec| spec.round(nearest));
+        let decimals = spec.decimals().or_else(own);
+        let rounding = decimals.and_then(|decimals| spec.clone().with_decimals(decimals).ok());
+        let spec = rounding.as_ref().unwrap_or(spec);
+        let rounded = spec.round(nearest);
         let arrived = if up { rounded > self } else { rounded < self };
         if arrived {
             return rounded.shown();
@@ -768,8 +771,7 @@ impl Edited<f64> for f32 {
         } else {
             -Self::MIN_POSITIVE
         };
-        let next = rounding.as_ref().unwrap_or(spec).offset(self, least);
-        next.map_or(target, Self::shown)
+        spec.offset(self, least).map_or(target, Self::shown)
     }
     fn domain(spec: &ParameterSpec<Self>) -> (f64, f64, Option<f64>) {
         (spec.minimum().shown(), spec.maximum().shown(), None)
@@ -858,14 +860,7 @@ impl<V: Number, P: Edited<V>> NumberSource<V> for ParameterSource<P> {
     }
     fn entered(&self, value: V) -> V {
         let spec = self.spec.borrow();
-        let kept = spec.as_ref().filter(|spec| P::decimals(spec).is_some());
-        // Outside the range it is refused as it was typed.
-        kept.filter(|spec| {
-            let (min, max, _) = P::domain(spec);
-            (min..=max).contains(&value)
-        })
-        .and_then(|spec| Some(P::nearest(value)?.entered(spec).shown()))
-        .unwrap_or(value)
+        spec.as_ref().map_or(value, |spec| P::entered(spec, value))
     }
     fn stepped(&self, value: V, target: V, fine: V) -> V {
         let spec = self.spec.borrow();
@@ -1063,9 +1058,9 @@ impl<T: Number> NumberEditor<T> {
     fn text_of(&self, value: T) -> String {
         value.format(self.precision.or(self.decimals))
     }
-    /// The value as its text is edited, without a format. An inline row edits every decimal the
-    /// parameter keeps, however many it shows at rest; any other field is edited
-    /// in the text it shows.
+    /// The value as its text is edited, without a format. An inline row edits
+    /// every decimal the parameter keeps, however many it shows at rest; any
+    /// other field is edited in the text it shows.
     fn edit_text_of(&self, value: T) -> String {
         let decimals = self.decimals.filter(|_| self.field.inline());
         value.format(decimals.or(self.precision).or(self.decimals))
@@ -2036,15 +2031,10 @@ impl<T: Number> NumberEditor<T> {
         };
         match self.decimals.map(T::unit) {
             // Each step moves by one in the last decimal, whether they come one
-            // by one or together.
+            // by one or together. The first one leaves the value's own digits.
             Some(unit) if step < unit => {
                 let one = count.signum();
-                let first = by(value, step, one);
-                if count == one {
-                    first
-                } else {
-                    by(first, unit, count - one)
-                }
+                by(by(value, step, one), unit, count - one)
             }
             _ => by(value, step, count),
         }

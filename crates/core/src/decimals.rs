@@ -26,42 +26,34 @@ fn error(scaled: f64) -> f64 {
     scaled.abs() * 4.0 * f64::EPSILON
 }
 
-/// `value` with this many decimals, a half away from zero, and never `-0`.
-pub(crate) fn round(value: f64, decimals: u8) -> f64 {
+/// `value` moved to the number with this many decimals that `whole` picks when
+/// it is given the value in units of the last one. Never `-0`.
+fn on_grid(value: f64, decimals: u8, whole: impl Fn(f64) -> f64) -> f64 {
     let scale = scale(decimals);
     let scaled = value * scale;
     if !scaled.is_finite() || scaled.abs() >= WHOLE {
         return value;
     }
-    let whole = (scaled.abs() + error(scaled) + 0.5).floor();
-    whole.copysign(scaled) / scale + 0.0
+    whole(scaled) / scale + 0.0
+}
+
+/// `value` with this many decimals, a half away from zero.
+pub(crate) fn round(value: f64, decimals: u8) -> f64 {
+    on_grid(value, decimals, |scaled| {
+        let whole = (scaled.abs() + error(scaled) + 0.5).floor();
+        whole.copysign(scaled)
+    })
 }
 
 /// The nearest number with this many decimals above `value`, or below it.
 pub(crate) fn next(value: f64, decimals: u8, up: bool) -> f64 {
-    let scale = scale(decimals);
-    let scaled = value * scale;
-    if !scaled.is_finite() || scaled.abs() >= WHOLE {
-        return value;
-    }
-    let whole = if up {
-        (scaled + error(scaled)).floor() + 1.0
-    } else {
-        (scaled - error(scaled)).ceil() - 1.0
-    };
-    whole / scale + 0.0
-}
-
-/// The fewest decimals whose unit is at most `size`, near `value`. `None` if
-/// that is more than [`MAX`], and for a size of zero at zero.
-fn at_most(size: f64, value: f64) -> Option<u8> {
-    let size = size.abs().max(value.abs() * RELIABLE);
-    if !size.is_finite() || size <= 0.0 {
-        return None;
-    }
-    // The margin keeps 0.01, whose logarithm may round either way, at two.
-    let decimals = (-size.log10() - 1e-6).ceil().max(0.0);
-    (decimals <= f64::from(MAX)).then_some(decimals as u8)
+    on_grid(value, decimals, |scaled| {
+        if up {
+            (scaled + error(scaled)).floor() + 1.0
+        } else {
+            (scaled - error(scaled)).ceil() - 1.0
+        }
+    })
 }
 
 /// The value a pointer sets near `value`, in a domain where `change` gives the
@@ -87,9 +79,16 @@ pub(crate) fn for_pointer(value: f64, change: impl Fn(f64) -> f64) -> f64 {
     value
 }
 
-/// Decimals for a step of its own size: one digit more than the step's first.
+/// Decimals for a step of its own size to `value`: one digit more than the
+/// step's first. `None` if that is more than [`MAX`], and for no step at zero.
 pub(crate) fn for_step(step: f64, value: f64) -> Option<u8> {
-    at_most(step / 10.0, value)
+    let size = (step.abs() / 10.0).max(value.abs() * RELIABLE);
+    if !size.is_finite() || size <= 0.0 {
+        return None;
+    }
+    // The margin keeps 0.01, whose logarithm may round either way, at two.
+    let decimals = (-size.log10() - 1e-6).ceil().max(0.0);
+    (decimals <= f64::from(MAX)).then_some(decimals as u8)
 }
 
 /// Decimals for a step that is as large everywhere in the range: those of

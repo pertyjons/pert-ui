@@ -507,9 +507,10 @@ impl ParameterSpec<f32> {
     /// of any size add up exactly: from 0 in `0..120`, one percent gives 1.2,
     /// then 2.4. On another mapping, where every step has its own size, the
     /// result has one digit more than the first of the step: one percent above
-    /// 1000 in a logarithmic `20..20000` gives 1072. A step too small to show with the decimals set moves to the next
-    /// value that has them, or to the next `f32` where those lie farther apart,
-    /// so a step always changes a value that is not at the bound. Allocates.
+    /// 1000 in a logarithmic `20..20000` gives 1072. A step too small to show
+    /// with the decimals set moves to the next value that has them, or to the
+    /// next `f32` where those lie farther apart, so a step always changes a
+    /// value that is not at the bound. Allocates.
     ///
     /// ```
     /// # use pert_ui_core as pert_ui;
@@ -529,7 +530,6 @@ impl ParameterSpec<f32> {
         if travel.is_nan() || travel == 0.0 {
             return Ok(value);
         }
-        let start = decimals::written(value);
         let fraction = self.domain.fraction(f64::from(value)) + f64::from(travel);
         let up = travel > 0.0;
         if !up && fraction <= 0.0 {
@@ -550,18 +550,21 @@ impl ParameterSpec<f32> {
             }
         });
         let arrived = |moved: &f32| if up { *moved > value } else { *moved < value };
-        let rounded = decimals.map_or(target, |decimals| decimals::round(target, decimals));
-        let next = decimals.map(|decimals| decimals::next(start, decimals, up));
+        let (rounded, next) = decimals.map_or((target, target), |decimals| {
+            (
+                decimals::round(target, decimals),
+                decimals::next(decimals::written(value), decimals, up),
+            )
+        });
         // Where `f32` is coarser than the decimals, the next one there is.
         let adjacent = if up {
             value.next_up()
         } else {
             value.next_down()
         };
-        Ok([Some(rounded), next]
-            .into_iter()
-            .flatten()
+        Ok([rounded, next]
             .map(|moved| self.contain(moved))
+            .into_iter()
             .find(arrived)
             .unwrap_or_else(|| self.contain(f64::from(adjacent))))
     }

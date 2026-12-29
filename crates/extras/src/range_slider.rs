@@ -174,7 +174,6 @@ impl SliderRange {
             delta
         };
         let decimals = decimals.filter(|_| self.step.is_none());
-        let rounded = |value: f64| decimals.map_or(value, |decimals| round(value, decimals));
         // A handle that reaches a limit is exactly there. Otherwise rounding must
         // not take it the other way from where it was.
         let near = self.span() * 1e-12;
@@ -185,9 +184,9 @@ impl SliderRange {
             } else if target >= last - near {
                 last
             } else if delta > 0. {
-                rounded(target).clamp(from, last)
+                round(target, decimals).clamp(from, last)
             } else {
-                rounded(target).clamp(first, from)
+                round(target, decimals).clamp(first, from)
             }
         };
         let mut next = self;
@@ -204,18 +203,17 @@ impl SliderRange {
             }
             Part::Band => {
                 let (first, last) = (self.min - self.start, self.max - self.end);
-                let d = place(self.start, self.start + first, self.start + last) - self.start;
-                let d = d.clamp(first, last);
+                let start = place(self.start, self.start + first, self.start + last);
+                let d = (start - self.start).clamp(first, last);
                 // The decimals the ends had stay, and binary errors do not.
-                let digits = [self.start, self.end, self.min, self.max]
-                    .map(fraction_digits)
-                    .into_iter()
-                    .chain(decimals)
-                    .max()
-                    .filter(|_| self.step.is_none() && decimals.is_some());
-                let exact = |value: f64| digits.map_or(value, |digits| round(value, digits));
-                next.start = exact(self.start + d).max(self.min);
-                next.end = exact(self.end + d).min(self.max);
+                let digits = decimals.map(|decimals| {
+                    [self.start, self.end, self.min, self.max]
+                        .map(fraction_digits)
+                        .into_iter()
+                        .fold(decimals, usize::max)
+                });
+                next.start = round(self.start + d, digits).max(self.min);
+                next.end = round(self.end + d, digits).min(self.max);
             }
         }
         // Subtracting a decimal gap can land a single representable
@@ -241,13 +239,15 @@ impl SliderRange {
     }
 }
 
-/// Most decimals a value is rounded to; more are left as they are.
+/// Most decimals a value is rounded to.
 const MOST_DECIMALS: usize = 15;
 
-fn round(value: f64, decimals: usize) -> f64 {
-    if decimals > MOST_DECIMALS {
+/// `value` with this many decimals, or as it is for `None` and more than
+/// [`MOST_DECIMALS`].
+fn round(value: f64, decimals: Option<usize>) -> f64 {
+    let Some(decimals) = decimals.filter(|decimals| *decimals <= MOST_DECIMALS) else {
         return value;
-    }
+    };
     // Adding zero turns -0 into 0.
     format!("{value:.decimals$}")
         .parse::<f64>()
@@ -272,7 +272,7 @@ fn pointer_decimals(size: f64) -> Option<usize> {
 fn step_decimals(size: f64) -> Option<usize> {
     let decimals = pointer_decimals(size / 10.)?;
     (decimals..=(decimals + 2).min(MOST_DECIMALS))
-        .find(|decimals| (round(size, *decimals) - size).abs() <= size * 1e-9)
+        .find(|decimals| (round(size, Some(*decimals)) - size).abs() <= size * 1e-9)
         .or(Some(decimals))
 }
 
