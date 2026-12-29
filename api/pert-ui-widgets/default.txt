@@ -475,7 +475,7 @@ pub mod pert_ui_widgets::parameter
 pub use pert_ui_widgets::parameter::<<pert_ui_runtime::parameter::*>>
 pub struct pert_ui_widgets::parameter::DragControl<T: pert_ui_widgets::DragValue, F: pert_ui_widgets::DragFace>(_)
 impl<F: pert_ui_widgets::DragFace> pert_ui_widgets::DragControl<f32, F>
-pub fn pert_ui_widgets::DragControl<f32, F>::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::DragControl<f32, F>::decimals(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl<T: pert_ui_widgets::DragValue, F: pert_ui_widgets::DragFace> pert_ui_widgets::DragControl<T, F>
 pub fn pert_ui_widgets::DragControl<T, F>::disabled(self) -> Self
 pub fn pert_ui_widgets::DragControl<T, F>::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -544,7 +544,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DragFaceState
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DragFaceState
 pub struct pert_ui_widgets::parameter::InlineSlider(_)
 impl pert_ui_widgets::InlineSlider
-pub fn pert_ui_widgets::InlineSlider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::InlineSlider::decimals(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::InlineSlider
 pub fn pert_ui_widgets::InlineSlider::disabled(self) -> Self
 pub fn pert_ui_widgets::InlineSlider::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -588,7 +588,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::InlineSlider
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::InlineSlider
 pub struct pert_ui_widgets::parameter::Slider(_)
 impl pert_ui_widgets::Slider
-pub fn pert_ui_widgets::Slider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::Slider::decimals(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::Slider
 pub fn pert_ui_widgets::Slider::disabled(self) -> Self
 pub fn pert_ui_widgets::Slider::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -2313,7 +2313,7 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DataSource
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DataSource<T>
 pub struct pert_ui_widgets::prelude::DecimalInput(_)
 impl pert_ui_widgets::DecimalInput
-pub fn pert_ui_widgets::DecimalInput::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::DecimalInput::decimals(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::DecimalInput
 pub fn pert_ui_widgets::DecimalInput::disabled(self) -> Self
 pub fn pert_ui_widgets::DecimalInput::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -3331,7 +3331,7 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::InlineChoi
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::InlineChoice<T>
 pub struct pert_ui_widgets::prelude::InlineDecimal(_)
 impl pert_ui_widgets::InlineDecimal
-pub fn pert_ui_widgets::InlineDecimal::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::InlineDecimal::decimals(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::InlineDecimal
 pub fn pert_ui_widgets::InlineDecimal::disabled(self) -> Self
 pub fn pert_ui_widgets::InlineDecimal::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -8509,7 +8509,7 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DataSource
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DataSource<T>
 pub struct pert_ui_widgets::DecimalInput(_)
 impl pert_ui_widgets::DecimalInput
-pub fn pert_ui_widgets::DecimalInput::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::DecimalInput::decimals(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::DecimalInput
 pub fn pert_ui_widgets::DecimalInput::disabled(self) -> Self
 pub fn pert_ui_widgets::DecimalInput::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -8779,7 +8779,7 @@ impl<P> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DraftEdito
 impl<P> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DraftEditorController<P>
 pub struct pert_ui_widgets::DragControl<T: pert_ui_widgets::DragValue, F: pert_ui_widgets::DragFace>(_)
 impl<F: pert_ui_widgets::DragFace> pert_ui_widgets::DragControl<f32, F>
-pub fn pert_ui_widgets::DragControl<f32, F>::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::DragControl<f32, F>::decimals(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl<T: pert_ui_widgets::DragValue, F: pert_ui_widgets::DragFace> pert_ui_widgets::DragControl<T, F>
 pub fn pert_ui_widgets::DragControl<T, F>::disabled(self) -> Self
 pub fn pert_ui_widgets::DragControl<T, F>::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -9776,7 +9776,7 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::InlineChoi
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::InlineChoice<T>
 pub struct pert_ui_widgets::InlineDecimal(_)
 impl pert_ui_widgets::InlineDecimal
-pub fn pert_ui_widgets::InlineDecimal::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::InlineDecimal::decimals(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::InlineDecimal
 pub fn pert_ui_widgets::InlineDecimal::disabled(self) -> Self
 pub fn pert_ui_widgets::InlineDecimal::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -9968,7 +9968,7 @@ impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::InlineSele
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::InlineSelect<T>
 pub struct pert_ui_widgets::InlineSlider(_)
 impl pert_ui_widgets::InlineSlider
-pub fn pert_ui_widgets::InlineSlider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::InlineSlider::decimals(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::InlineSlider
 pub fn pert_ui_widgets::InlineSlider::disabled(self) -> Self
 pub fn pert_ui_widgets::InlineSlider::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -11427,7 +11427,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Show
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Show
 pub struct pert_ui_widgets::Slider(_)
 impl pert_ui_widgets::Slider
-pub fn pert_ui_widgets::Slider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::Slider::decimals(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::Slider
 pub fn pert_ui_widgets::Slider::disabled(self) -> Self
 pub fn pert_ui_widgets::Slider::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self

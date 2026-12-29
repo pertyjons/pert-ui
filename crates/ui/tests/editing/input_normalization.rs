@@ -773,7 +773,7 @@ fn numbers_report_their_own_refusals_with_the_installed_strings() {
         DecimalInput::new(value.clone())
             .range(0.0, 10.0)
             .unwrap()
-            .decimal_places(1)
+            .decimals(1)
             .unwrap()
             .on_rejection(report),
     );

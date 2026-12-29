@@ -9,6 +9,7 @@ pub(crate) fn noto_runtime() -> pert_ui::Runtime {
     )
 }
 
+mod decimals;
 #[cfg(feature = "document")]
 mod document;
 #[cfg(feature = "document")]

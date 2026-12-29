@@ -157,10 +157,9 @@ impl DragFace for TrackFace {
 ///
 /// Press anywhere on the face without jumping, then drag up to increase.
 /// A click cancels the edit. Double-click or press Backspace to reset.
-/// Shift divides continuous drag sensitivity by ten. On stepped integers,
-/// movement accumulates until the next step and Shift has no effect.
-/// Releasing commits a moved continuous drag or a stepped drag that changed
-/// value. Escape or loss of focus cancels. Keyboard, focused wheel, read-only
+/// Shift divides continuous drag sensitivity by ten and has no effect on stepped
+/// integers. Movements too small to reach another value add up. Releasing
+/// commits a drag that changed the value and cancels any other. Escape or loss of focus cancels. Keyboard, focused wheel, read-only
 /// access, submission and inspection follow [`DragControl`], as on [`crate::Knob`].
 /// The full allocated rectangle below the readout is interactive. A visible
 /// readout and its gap do not start drags.
@@ -180,7 +179,7 @@ impl DragFace for TrackFace {
 /// let fader = Fader::new(amount)
 ///     .fill_origin(FaderOrigin::Position(zero))
 ///     .markers([zero, spec.normalize(&1.0)?])
-///     .show_value(true).decimal_places(1)?;
+///     .show_value(true).decimals(1)?;
 /// ui.mount_tree(Element::new("amount", fader))?;
 /// ui.flush(std::time::Duration::ZERO)?;
 /// ui.paint()?;
@@ -193,7 +192,7 @@ impl DragFace for TrackFace {
 /// use pert_ui::Parameter;
 /// use pert_ui_extras::Fader;
 /// fn fractional(count: Parameter<i64>) {
-///     let _ = Fader::new(count).decimal_places(1);
+///     let _ = Fader::new(count).decimals(1);
 /// }
 /// ```
 #[derive(Debug)]

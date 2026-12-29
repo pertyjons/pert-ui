@@ -294,7 +294,8 @@ and noneditable controls preserve normal scrolling.
 Sliders have slim thumbs with the button theme's corner radius and optional
 `show_value(true)` readouts: right of a horizontal track, centered below a
 vertical track.
-`decimal_places` defaults to 2. Slider and DragControl right-align the value and unit
+`decimals` defaults to the parameter's own ([`ParameterSpec::with_decimals`]), and to 2
+if it has none. Slider and DragControl right-align the value and unit
 together in a slot wide enough for the longer formatted endpoint, including
 a sign and rounding carry. At a fixed precision, a monospace font keeps the
 decimal point and unit aligned as values change. With a proportional
@@ -336,7 +337,7 @@ let (amount, host) = ui.parameter(
 )?;
 ui.mount_tree(Element::new("controls", Row::new([
     Element::new("slider", Slider::new(amount.clone()).show_value(true)
-        .style(pert_ui::TextStyle::MonospaceMicro).decimal_places(1)?.unit("%")),
+        .style(pert_ui::TextStyle::MonospaceMicro).decimals(1)?.unit("%")),
     Element::new("vertical", Slider::new(amount.clone()).orientation(Orientation::Vertical).show_value(true)),
 ])))?;
 // Retain the authoritative owner while these controls should remain available.
@@ -499,8 +500,9 @@ its saved value, and with nothing to restore it reaches the field's owner.
 Hiding/removal cancels. Invalid text remains visible with an error
 outline and never overwrites the number. External changed values win over drafts;
 writing the value the field already shows keeps its draft.
-Ranges and keyboard steps are optional; Up/Down edits the draft. Decimal display
-precision does not round the stored value, and both `.` and `,` are accepted as
+Ranges and keyboard steps are optional; Up/Down edits the draft. A field's own
+`decimals` do not round the stored value, but a bound parameter's do
+([`ParameterSpec::with_decimals`]), and both `.` and `,` are accepted as
 decimal separators (no grouping). These are local signals, not host edit sessions;
 [`IntegerInput::for_parameter`] edits a stepped parameter instead, validating drafts
 exactly against its step and cancelling them on focus loss. Disabling a field or
@@ -521,7 +523,7 @@ let count = ui.signal(12_i64);
 let amount = ui.signal(1.234567_f64);
 let root = ui.mount_tree(Element::new("numbers", Column::new([
     Element::new("count", IntegerInput::new(count.clone()).range(0, 100)?),
-    Element::new("amount", DecimalInput::new(amount.clone()).decimal_places(2)?),
+    Element::new("amount", DecimalInput::new(amount.clone()).decimals(2)?),
 ])))?;
 let fields = ui.children(&root)?;
 ui.focus(&fields[0])?;
@@ -633,7 +635,7 @@ ui.mount_tree(Element::new("controls", Column::new([
     Element::new("integer", InlineInteger::new(count).range(0, 100)?
         .label("Vol").unit("%")),
     Element::new("decimal", InlineDecimal::new(decimal).range(0.0, 2.0)?
-        .decimal_places(2)?.label("Time").unit("s")),
+        .decimals(2)?.label("Time").unit("s")),
 ])))?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```

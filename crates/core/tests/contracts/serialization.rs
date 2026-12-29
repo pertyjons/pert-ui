@@ -298,3 +298,19 @@ fn blank_choice_groups_canonicalize_for_equality_and_round_trip()
     assert_eq!(from_json, ungrouped);
     Ok(())
 }
+
+#[test]
+fn decimals_round_trip_and_are_optional() -> Result<(), Box<dyn std::error::Error>> {
+    let plain = ParameterSpec::new("Gain", 0.0, 1.0, 0.5)?;
+    let spec = plain.clone().with_decimals(2)?;
+    round_trip(&plain);
+    round_trip(&spec);
+    let text = serde_json::to_string(&spec)?;
+    assert!(text.contains(r#""decimals":2"#), "{text}");
+    // An earlier version wrote no decimals.
+    let earlier = text.replace(r#","decimals":2"#, "");
+    assert_eq!(serde_json::from_str::<ParameterSpec<f32>>(&earlier)?, plain);
+    let bad = text.replace(r#""decimals":2"#, r#""decimals":16"#);
+    assert!(serde_json::from_str::<ParameterSpec<f32>>(&bad).is_err());
+    Ok(())
+}

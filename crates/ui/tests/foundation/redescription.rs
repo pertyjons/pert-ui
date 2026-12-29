@@ -455,7 +455,7 @@ fn built_ins_present_a_new_description_like_a_fresh_mount() {
         Element::new("c", InlineInteger::new(s.clone()).label("Voices").unit("v"))
     });
     conforms(0.5, 1.5, |s| {
-        Element::new("c", DecimalInput::new(s.clone()).decimal_places(2).unwrap())
+        Element::new("c", DecimalInput::new(s.clone()).decimals(2).unwrap())
     });
     conforms(0.5, 1.5, |s| {
         Element::new("c", InlineDecimal::new(s.clone()).label("Gain"))

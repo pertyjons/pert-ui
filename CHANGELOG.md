@@ -6,6 +6,29 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.3.231 (2026-12-29): No more decimals than were meant
+
+- `ParameterSpec::with_decimals(2)` sets the decimals of what people enter. Every control
+  bound to the parameter saves drags, steps and typed numbers with them and shows as
+  many. Values the application writes, the bounds and the default are never rounded.
+  `ParameterSpec::decimals`, `round`, `value_at` and `offset` give custom controls the
+  same rule, and `ParameterError::InvalidDecimals` refuses more than
+  `ParameterSpec::MAX_DECIMALS`.
+- Without it, a drag, key or wheel step on a slider, knob, fader or color picker, and
+  on a continuous `RangeSlider`, leaves out the digits it cannot tell apart, as do steps
+  and drags in `DecimalInput` and `InlineDecimal` bound to a parameter: an arrow key
+  on `-100..100` gives 2, not 1.9999981. **Programs get slightly other values from
+  the same gestures than before.**
+- **Breaking:** the setting that was called `decimal_places` on `Slider`, `InlineSlider`,
+  `DragControl`, `Knob`, `Fader`, `DecimalInput` and `InlineDecimal` is `decimals`; replace
+  `.decimal_places(1)` with `.decimals(1)`.
+- **Breaking:** a drag on a `Knob`, `Fader` or `DragControl` that never changed the value
+  is cancelled, not committed, for continuous parameters as for stepped ones. The host sees
+  `Cancelled`.
+- A slider's indicator and its `normalized` property stand at the value, not at the pointer.
+- With the `serde` feature a continuous specification has the field `decimals`. JSON that an
+  earlier version wrote still reads; bytes in a format without field names do not.
+
 ## 0.3.230 (2026-12-29): Clearer answers from the MCP tools
 
 - The `Tooltip` widget has its text as its name in inspection while the help shows,

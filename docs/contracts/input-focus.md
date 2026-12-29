@@ -116,7 +116,8 @@ request settles at a flush: at the next one after the synchronous
 
 `Runtime::set_number` sets the number of a slider, a knob, a fader or a number
 field as one complete edit, for tools that name a value rather than a gesture. The
-number is in the unit of the component's semantic value. It never clamps, moves
+number is in the unit of the component's semantic value. It never clamps or rounds
+beyond `f32`, so a number with more decimals than the parameter keeps is refused, moves
 neither focus nor pointer, and leaves a gesture or draft in progress as it is
 (`SetNumberOutcome::Unavailable`), also a gesture in another view of the same parameter.
 A draft typed in another view ends, as it does with every other write. Pending

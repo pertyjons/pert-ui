@@ -161,28 +161,61 @@ impl SliderRange {
             format!("{a} – {b}")
         }
     }
-    fn shifted(self, part: Part, delta: f64) -> Self {
+    /// Moves a part by `delta`. A continuous scale rounds what moved to
+    /// `decimals`, if any, and keeps the width of a moved band.
+    fn shifted(self, part: Part, delta: f64, decimals: Option<usize>) -> Self {
+        if delta == 0. {
+            return self;
+        }
         let delta = if let Some(step) = self.step {
             let unit = f64::from(step.get());
             (delta / unit).round() * unit
         } else {
             delta
         };
+        let decimals = decimals.filter(|_| self.step.is_none());
+        let rounded = |value: f64| decimals.map_or(value, |decimals| round(value, decimals));
+        // A handle that reaches a limit is exactly there. Otherwise rounding must
+        // not take it the other way from where it was.
+        let near = self.span() * 1e-12;
+        let place = |from: f64, first: f64, last: f64| {
+            let target = from + delta;
+            if target <= first + near {
+                first
+            } else if target >= last - near {
+                last
+            } else if delta > 0. {
+                rounded(target).clamp(from, last)
+            } else {
+                rounded(target).clamp(first, from)
+            }
+        };
         let mut next = self;
         // The current selection is valid. Rounding the opposite endpoint
         // minus/plus the gap must never force a stationary handle backwards.
         match part {
             Part::Handle(Endpoint::Start) => {
-                next.start =
-                    (self.start + delta).clamp(self.min, (self.end - self.gap).max(self.start))
+                let last = (self.end - self.gap).max(self.start);
+                next.start = place(self.start, self.min, last);
             }
             Part::Handle(Endpoint::End) => {
-                next.end = (self.end + delta).clamp((self.start + self.gap).min(self.end), self.max)
+                let first = (self.start + self.gap).min(self.end);
+                next.end = place(self.end, first, self.max);
             }
             Part::Band => {
-                let d = delta.clamp(self.min - self.start, self.max - self.end);
-                next.start = (self.start + d).max(self.min);
-                next.end = (self.end + d).min(self.max);
+                let (first, last) = (self.min - self.start, self.max - self.end);
+                let d = place(self.start, self.start + first, self.start + last) - self.start;
+                let d = d.clamp(first, last);
+                // The decimals the ends had stay, and binary errors do not.
+                let digits = [self.start, self.end, self.min, self.max]
+                    .map(fraction_digits)
+                    .into_iter()
+                    .chain(decimals)
+                    .max()
+                    .filter(|_| self.step.is_none() && decimals.is_some());
+                let exact = |value: f64| digits.map_or(value, |digits| round(value, digits));
+                next.start = exact(self.start + d).max(self.min);
+                next.end = exact(self.end + d).min(self.max);
             }
         }
         // Subtracting a decimal gap can land a single representable
@@ -206,6 +239,41 @@ impl SliderRange {
             next
         }
     }
+}
+
+/// Most decimals a value is rounded to; more are left as they are.
+const MOST_DECIMALS: usize = 15;
+
+fn round(value: f64, decimals: usize) -> f64 {
+    if decimals > MOST_DECIMALS {
+        return value;
+    }
+    // Adding zero turns -0 into 0.
+    format!("{value:.decimals$}")
+        .parse::<f64>()
+        .map_or(value, |rounded| rounded + 0.)
+}
+
+/// Digits after the decimal point in the shortest text of `value`.
+fn fraction_digits(value: f64) -> usize {
+    let text = value.to_string();
+    text.split_once('.').map_or(0, |(_, digits)| digits.len())
+}
+
+/// The decimals that tell a drag's neighboring pixels apart, `size` being the
+/// distance between their values.
+fn pointer_decimals(size: f64) -> Option<usize> {
+    let decimals = (-size.log10() - 1e-6).ceil().max(0.);
+    (size > 0. && decimals <= MOST_DECIMALS as f64).then_some(decimals as usize)
+}
+
+/// The decimals of a step: a digit more than its first, and up to two more if
+/// they write it exactly.
+fn step_decimals(size: f64) -> Option<usize> {
+    let decimals = pointer_decimals(size / 10.)?;
+    (decimals..=(decimals + 2).min(MOST_DECIMALS))
+        .find(|decimals| (round(size, *decimals) - size).abs() <= size * 1e-9)
+        .or(Some(decimals))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -307,6 +375,11 @@ type RangeFormat = Box<dyn Fn(&SliderRange) -> String>;
 /// it by one step or 1% of continuous travel. Hold Shift to move the band.
 /// Home and End take the chosen part to its limits. Each key step commits
 /// immediately, including repeats. Movement stops at the scale or minimum gap.
+///
+/// On a continuous scale a drag saves the decimals that tell one pixel from
+/// the next, and a key those that write its step. A moved band keeps its
+/// width. An endpoint that did not move keeps every digit it had.
+///
 /// By default the tooltip and semantic value abbreviate continuous values unless
 /// rounding would merge the endpoints. Inspection properties retain both
 /// exact endpoints and the active part.
@@ -754,9 +827,10 @@ impl Component for RangeSlider {
                 cx.invalidate(Invalidation::Paint);
             }
             (PointerKind::Move | PointerKind::Release(PointerButton::Primary), Some(mut drag)) => {
-                let delta =
-                    (f64::from(p.x()) - f64::from(drag.x)) / f64::from(drag.span) * value.span();
-                let next = value.shifted(drag.part, delta);
+                let pixel = value.span() / f64::from(drag.span);
+                let delta = (f64::from(p.x()) - f64::from(drag.x)) * pixel;
+                let shown = pixel / f64::from(cx.view_scale());
+                let next = value.shifted(drag.part, delta, pointer_decimals(shown));
                 if matches!(e.kind(), PointerKind::Release(_)) {
                     self.stop(cx);
                     self.commit(cx, next)?;
@@ -823,7 +897,7 @@ impl Component for RangeSlider {
         } else {
             Part::Handle(self.active)
         };
-        self.commit(cx, value.shifted(part, delta))?;
+        self.commit(cx, value.shifted(part, delta, step_decimals(step)))?;
         Ok(InputOutcome::Handled)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {

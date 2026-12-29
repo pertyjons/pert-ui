@@ -186,7 +186,12 @@ unchanged clone on a numeric control retains layout during redescription. New
 callbacks or changed format metadata request new measurement. This is an
 invalidation contract, not a measured rendering-speed guarantee.
 Boolean, continuous, stepped and choice families retain their
-own value semantics. An external base change may supersede a local preview;
+own value semantics. A continuous value keeps every digit the application writes.
+What a person enters is rounded, by the same rule in every control: to the decimals of
+`ParameterSpec::with_decimals` or, without them, to those that the drag or the step can
+tell apart, while a typed number is saved as it is. The bounds and the default stay exact,
+and a gesture that ends without a change leaves the value untouched.
+An external base change may supersede a local preview;
 rejected or stale host edits use the explicit resynchronization path. A gesture
 reserves its terminal outcome at admission, so commit or cancellation is not
 silently dropped when delivery fills.

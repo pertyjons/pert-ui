@@ -657,7 +657,7 @@ impl Runner {
                             ),
                             crate::Element::new(
                                 "native-decimal",
-                                crate::DecimalInput::new(decimal.clone()).decimal_places(2)?,
+                                crate::DecimalInput::new(decimal.clone()).decimals(2)?,
                             ),
                         ]),
                     ))?;

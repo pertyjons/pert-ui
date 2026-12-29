@@ -550,7 +550,7 @@ impl NumberOptions {
         Source::new(format!(
             "let delay = ui.signal({value});\n{component}::new(&delay)\n    .range({range})?\n    .step({step})?"
         ))
-        .when(self.kind == "decimal", "    .decimal_places(2)?")
+        .when(self.kind == "decimal", "    .decimals(2)?")
         .when(self.stepper, "    .stepper(true)")
         .when(self.unit, "    .unit(\"ms\")")
         .when(self.access == "read", "    .read_only()")
@@ -581,7 +581,7 @@ impl NumberOptions {
                 DecimalInput::new(decimal)
                     .range(0.0, 10.0)?
                     .step(0.5)?
-                    .decimal_places(2)?
+                    .decimals(2)?
             ),
             _ => finish!(IntegerInput::new(whole).range(0, 10)?.step(1)?),
         }

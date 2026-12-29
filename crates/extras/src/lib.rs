@@ -110,12 +110,15 @@ macro_rules! drag_widget {
             }
         }
         impl $name<f32> {
-            /// Sets fractional digits for the default readout, two by default.
+            /// Sets the decimals of the default readout. The parameter's own
+            /// ([`ParameterSpec::with_decimals`](pert_ui::ParameterSpec::with_decimals))
+            /// are the default, and two if it has none. What is saved does not
+            /// change.
             ///
             /// # Errors
             /// Returns [`NumberInputError::InvalidPrecision`] above [`NumberInputError::MAX_PRECISION`].
-            pub fn decimal_places(self, places: u8) -> Result<Self, NumberInputError> {
-                self.0.decimal_places(places).map(Self)
+            pub fn decimals(self, places: u8) -> Result<Self, NumberInputError> {
+                self.0.decimals(places).map(Self)
             }
         }
         impl<T: DragValue> Component for $name<T> {

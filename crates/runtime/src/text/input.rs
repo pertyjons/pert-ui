@@ -490,8 +490,10 @@ pub enum SetNumberOutcome {
     /// is, for a parameter also in another view. What is in progress stays as it
     /// is.
     Unavailable,
-    /// The number is not finite, outside the range, not a whole step, or one that
-    /// the application refuses or would store as another. The value is what it was.
+    /// The number is not finite, outside the range, not a whole step, has more
+    /// decimals than the parameter keeps
+    /// ([`ParameterSpec::with_decimals`](crate::ParameterSpec::with_decimals)), or
+    /// is one that the application refuses or would store as another. The value is what it was.
     Refused,
     /// The number was submitted as one complete edit, which ends a draft typed in
     /// another view of the value as any other write does, or was the value already,

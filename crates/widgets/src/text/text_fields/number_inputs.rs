@@ -238,7 +238,7 @@ description_debug!(IntegerInput);
 /// inputs follow `f64` rounding, including underflow to zero. This is binary
 /// floating point, not exact base-ten arithmetic.
 ///
-/// [`Self::decimal_places`] affects resting and stepped display. Enter or focus loss without
+/// [`Self::decimals`] affects resting and stepped display. Enter or focus loss without
 /// a changed draft never rounds the bound value. Stepping uses the full numeric
 /// draft, displaying the configured precision while retaining its exact value in
 /// local undo/redo. Typed text remains unrestricted by display precision.
@@ -257,7 +257,7 @@ description_debug!(IntegerInput);
 /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let amount = ui.signal(1.234567_f64);
 /// let field = ui.mount_tree(Element::new("amount",
-///     DecimalInput::new(amount.clone()).range(-10.0, 10.0)?.decimal_places(2)?))?;
+///     DecimalInput::new(amount.clone()).range(-10.0, 10.0)?.decimals(2)?))?;
 /// ui.focus(&field)?;
 /// ui.key_input(KeyCode::Enter, KeyAction::Press)?;
 /// assert_eq!(amount.get()?, 1.234567); // display precision is not storage precision
@@ -315,7 +315,7 @@ description_debug!(DecimalInput);
 /// `text_editing` property. Hiding and removal cancel. One Tab stop covers the caption,
 /// value and unit, and resting focus schedules no caret work. The preferred width
 /// reserves the bounds with the decimals of the bounds and the step, or with the
-/// fixed [`decimal_places`](InlineDecimal::decimal_places); where a bound written
+/// fixed [`decimals`](InlineDecimal::decimals); where a bound written
 /// so has more than 16 characters, as for a very large range or a very fine step,
 /// it reserves eight. A longer value takes the free space of a
 /// wider row, and what still does not fit ends in an ellipsis. A label without room
@@ -361,7 +361,7 @@ description_debug!(InlineInteger);
 /// let seconds = ui.signal(0.25_f64);
 /// let field = ui.mount_tree(Element::new("attack",
 ///     InlineDecimal::new(seconds.clone()).range(0.0, 2.0)?.step(0.05)?
-///         .decimal_places(2)?.label("Attack").unit("s")))?;
+///         .decimals(2)?.label("Attack").unit("s")))?;
 /// ui.focus(&field)?;
 /// ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
 /// assert!((seconds.get()? - 0.3).abs() < 1e-12);
@@ -389,12 +389,13 @@ trait Number: Copy + PartialEq + PartialOrd + std::fmt::Display + 'static {
     fn from_f64(number: f64) -> Option<Self>;
     fn positive(self) -> bool;
     fn fine_step(self) -> Self;
+    /// One in the last of this many decimals.
+    fn unit(decimals: u8) -> Self;
     fn parse(text: &str) -> Result<Self, NumberInputError>;
     fn format(self, precision: Option<u8>) -> String;
     /// Digits after the decimal point in the shortest text that reads back as
     /// this value.
     fn decimals(self) -> u8;
-    fn increment(self, step: Self, up: bool, min: Self, max: Self) -> Self;
     fn drag(self, step: Self, count: i64, min: Self, max: Self) -> Self;
 }
 impl Number for i64 {
@@ -418,6 +419,9 @@ impl Number for i64 {
     fn fine_step(self) -> Self {
         (self / 10).max(1)
     }
+    fn unit(_: u8) -> Self {
+        1
+    }
     fn parse(text: &str) -> Result<Self, NumberInputError> {
         text.trim()
             .parse()
@@ -432,14 +436,6 @@ impl Number for i64 {
     fn drag(self, step: Self, count: i64, min: Self, max: Self) -> Self {
         (i128::from(self) + i128::from(step) * i128::from(count))
             .clamp(i128::from(min), i128::from(max)) as Self
-    }
-    fn increment(self, step: Self, up: bool, min: Self, max: Self) -> Self {
-        if up {
-            self.saturating_add(step)
-        } else {
-            self.saturating_sub(step)
-        }
-        .clamp(min, max)
     }
 }
 impl Number for f64 {
@@ -461,7 +457,12 @@ impl Number for f64 {
         self > 0.0 && self.is_finite()
     }
     fn fine_step(self) -> Self {
-        (self / 10.0).max(Self::from_bits(1))
+        // As a decimal: 0.7 / 10.0 is 0.06999999999999999.
+        let tenth = self / 10.0;
+        rounded(tenth, fraction_digits(self) + 1).max(Self::from_bits(1))
+    }
+    fn unit(decimals: u8) -> Self {
+        10.0_f64.powi(-i32::from(decimals))
     }
     fn parse(text: &str) -> Result<Self, NumberInputError> {
         let value: Self = text
@@ -488,9 +489,6 @@ impl Number for f64 {
     fn drag(self, step: Self, count: i64, min: Self, max: Self) -> Self {
         decimal_steps(self, step, count as Self).clamp(min, max)
     }
-    fn increment(self, step: Self, up: bool, min: Self, max: Self) -> Self {
-        decimal_steps(self, step, if up { 1.0 } else { -1.0 }).clamp(min, max)
-    }
 }
 
 /// Digits after the decimal point of `value`: `f64`'s `Display` is the
@@ -511,14 +509,19 @@ fn fraction_digits(value: f64) -> usize {
 /// [`NumberInputError::MAX_PRECISION`] digits keep the binary sum.
 fn decimal_steps(value: f64, step: f64, count: f64) -> f64 {
     let sum = value + step * count;
-    let digits = fraction_digits(value).max(fraction_digits(step));
-    if digits > usize::from(NumberInputError::MAX_PRECISION) || !sum.is_finite() {
-        return sum;
+    rounded(sum, fraction_digits(value).max(fraction_digits(step)))
+}
+
+/// `value` with this many fractional digits, or unchanged where that is more
+/// than [`NumberInputError::MAX_PRECISION`].
+fn rounded(value: f64, digits: usize) -> f64 {
+    if digits > usize::from(NumberInputError::MAX_PRECISION) || !value.is_finite() {
+        return value;
     }
     // Adding 0.0 turns a rounded -0.0 into 0.0.
-    format!("{sum:.digits$}")
+    format!("{value:.digits$}")
         .parse::<f64>()
-        .map_or(sum, |rounded| rounded + 0.0)
+        .map_or(value, |rounded| rounded + 0.0)
 }
 
 /// What an editor reads from its source during update.
@@ -530,6 +533,8 @@ struct NumberReading<T> {
     /// The step lattice a stepped parameter imposes; a continuous parameter
     /// leaves the editor's own step.
     lattice: Option<T>,
+    /// The decimals a continuous parameter keeps of what is entered.
+    decimals: Option<u8>,
     /// Whether edits may begin; always for local signals.
     editable: bool,
     /// The parameter revision observed, the expected revision of the next edit.
@@ -545,6 +550,7 @@ struct Replacement<T> {
     min: T,
     max: T,
     step: Option<T>,
+    decimals: Option<u8>,
 }
 
 /// What came of setting a parameter to a number, and the value it was given.
@@ -573,6 +579,15 @@ trait NumberSource<T> {
     }
     fn request_value(&self, value: T) -> Result<T, NumberInputError> {
         Ok(value)
+    }
+    /// What an entered value is saved as: with the decimals a parameter keeps.
+    fn entered(&self, value: T) -> T {
+        value
+    }
+    /// What `value` moved to `target` by steps is saved as, where the finest step
+    /// is `fine`. A parameter leaves out digits as its other controls do.
+    fn stepped(&self, _value: T, target: T, _fine: T) -> T {
+        target
     }
     fn can_request(&self, _: Revision) -> Result<bool, RuntimeError> {
         Ok(false)
@@ -636,6 +651,7 @@ impl<T: Number> NumberSource<T> for Signal<T> {
             value: cx.read_paint(self)?,
             domain: None,
             lattice: None,
+            decimals: None,
             editable: true,
             revision: Revision::INITIAL,
             name: None,
@@ -659,7 +675,15 @@ trait Edited<V>: ParameterValue + Copy + PartialEq {
     /// The value nearest `number`, or `None` beyond its finite range.
     fn nearest(number: V) -> Option<Self>;
     /// The value for a number inside the specification's range.
-    fn for_number(spec: &ParameterSpec<Self>, number: f64) -> Option<Self>;
+    /// Its `base` already is always taken.
+    fn for_number(spec: &ParameterSpec<Self>, number: f64, base: Self) -> Option<Self>;
+    /// The decimals the specification keeps of what is entered.
+    fn decimals(spec: &ParameterSpec<Self>) -> Option<u8>;
+    /// What an entered value is saved as, for a specification that has decimals.
+    fn entered(self, spec: &ParameterSpec<Self>) -> Self;
+    /// What this value moved to `target` by steps is saved as; see
+    /// [`NumberSource::stepped`].
+    fn stepped(self, spec: &ParameterSpec<Self>, target: V, fine: V) -> V;
     /// The specification's bounds, and its step when it supplies one.
     fn domain(spec: &ParameterSpec<Self>) -> (V, V, Option<V>);
     /// `value` moved by whole steps, for a specification that supplies them.
@@ -674,8 +698,17 @@ impl Edited<i64> for i64 {
     fn nearest(number: i64) -> Option<Self> {
         Some(number)
     }
-    fn for_number(_: &ParameterSpec<Self>, number: f64) -> Option<Self> {
+    fn for_number(_: &ParameterSpec<Self>, number: f64, _: Self) -> Option<Self> {
         crate::shared::number_format::whole(number)
+    }
+    fn decimals(_: &ParameterSpec<Self>) -> Option<u8> {
+        None
+    }
+    fn entered(self, _: &ParameterSpec<Self>) -> Self {
+        self
+    }
+    fn stepped(self, _: &ParameterSpec<Self>, target: i64, _: i64) -> i64 {
+        target
     }
     fn domain(spec: &ParameterSpec<Self>) -> (i64, i64, Option<i64>) {
         let step = Self::try_from(spec.step().get()).unwrap_or(Self::MAX);
@@ -699,8 +732,44 @@ impl Edited<f64> for f32 {
         let nearest = number as Self;
         nearest.is_finite().then_some(nearest)
     }
-    fn for_number(spec: &ParameterSpec<Self>, number: f64) -> Option<Self> {
-        control_binding::rounded(spec, number)
+    fn for_number(spec: &ParameterSpec<Self>, number: f64, base: Self) -> Option<Self> {
+        control_binding::rounded(spec, number, base)
+    }
+    fn decimals(spec: &ParameterSpec<Self>) -> Option<u8> {
+        spec.decimals()
+    }
+    fn entered(self, spec: &ParameterSpec<Self>) -> Self {
+        spec.round(self)
+    }
+    fn stepped(self, spec: &ParameterSpec<Self>, target: f64, fine: f64) -> f64 {
+        let Some(nearest) = Self::nearest(target) else {
+            return target;
+        };
+        let up = target > self.shown();
+        if target == self.shown() {
+            return target;
+        }
+        // One digit more than the finest step, so that coarse ones keep it.
+        let own = || u8::try_from(fraction_digits(fine) + 1).ok();
+        let rounding = spec
+            .decimals()
+            .or_else(own)
+            .and_then(|decimals| spec.clone().with_decimals(decimals).ok());
+        let rounded = rounding
+            .as_ref()
+            .map_or(nearest, |spec| spec.round(nearest));
+        let arrived = if up { rounded > self } else { rounded < self };
+        if arrived {
+            return rounded.shown();
+        }
+        // The next value that has the decimals, as for a key on a slider.
+        let least = if up {
+            Self::MIN_POSITIVE
+        } else {
+            -Self::MIN_POSITIVE
+        };
+        let next = rounding.as_ref().unwrap_or(spec).offset(self, least);
+        next.map_or(target, Self::shown)
     }
     fn domain(spec: &ParameterSpec<Self>) -> (f64, f64, Option<f64>) {
         (spec.minimum().shown(), spec.maximum().shown(), None)
@@ -743,6 +812,7 @@ impl<V: Number, P: Edited<V>> NumberSource<V> for ParameterSource<P> {
             value: snapshot.preview_or_base().shown(),
             domain: Some((min, max)),
             lattice,
+            decimals: P::decimals(&spec),
             editable: mode.is_editable(),
             revision: snapshot.revision,
             name: Some(spec.name().to_owned()),
@@ -762,7 +832,7 @@ impl<V: Number, P: Edited<V>> NumberSource<V> for ParameterSource<P> {
         cx: &mut EventContext,
         number: f64,
     ) -> Result<Option<NumberSet<V>>, RuntimeError> {
-        let candidate = |spec: &ParameterSpec<P>| P::for_number(spec, number);
+        let candidate = |spec: &ParameterSpec<P>, base| P::for_number(spec, number, base);
         let (outcome, ended) = control_binding::set_parameter(&self.parameter, cx, candidate)?;
         let saved = match ended {
             Some(EditOutcome::Committed { value, .. } | EditOutcome::Submitted { value }) => {
@@ -785,6 +855,24 @@ impl<V: Number, P: Edited<V>> NumberSource<V> for ParameterSource<P> {
         P::nearest(value)
             .map(P::shown)
             .ok_or(NumberInputError::OutOfRange)
+    }
+    fn entered(&self, value: V) -> V {
+        let spec = self.spec.borrow();
+        let kept = spec.as_ref().filter(|spec| P::decimals(spec).is_some());
+        // Outside the range it is refused as it was typed.
+        kept.filter(|spec| {
+            let (min, max, _) = P::domain(spec);
+            (min..=max).contains(&value)
+        })
+        .and_then(|spec| Some(P::nearest(value)?.entered(spec).shown()))
+        .unwrap_or(value)
+    }
+    fn stepped(&self, value: V, target: V, fine: V) -> V {
+        let spec = self.spec.borrow();
+        match (spec.as_ref(), P::nearest(value)) {
+            (Some(spec), Some(value)) => value.stepped(spec, target, fine),
+            _ => target,
+        }
     }
     /// A range change belongs to the host. A busy, stale or inaccessible
     /// parameter must not invite the host to displace an existing edit.
@@ -812,12 +900,14 @@ impl<V: Number, P: Edited<V>> NumberSource<V> for ParameterSource<P> {
         if min > old_min || max < old_max || value < min || value > max {
             return Ok(None);
         }
+        let decimals = P::decimals(&spec);
         *self.spec.borrow_mut() = Some(spec);
         Ok(Some(Replacement {
             revision,
             min,
             max,
             step,
+            decimals,
         }))
     }
     fn check(&self, value: V) -> Result<(), NumberInputError> {
@@ -914,6 +1004,8 @@ struct NumberEditor<T> {
     max: T,
     step: T,
     precision: Option<u8>,
+    /// The decimals a parameter keeps of what is entered.
+    decimals: Option<u8>,
     /// A parameter lattice: Shift keeps the step.
     lattice: bool,
     revision: Revision,
@@ -951,6 +1043,7 @@ impl<T: Number> NumberEditor<T> {
             max: T::MAX,
             step: T::STEP,
             precision: None,
+            decimals: None,
             lattice: false,
             revision: Revision::INITIAL,
             held_key: None,
@@ -966,8 +1059,16 @@ impl<T: Number> NumberEditor<T> {
             reports: Reports::default(),
         }
     }
+    /// The value as the field shows it.
     fn text_of(&self, value: T) -> String {
-        value.format(self.precision)
+        value.format(self.precision.or(self.decimals))
+    }
+    /// The value as its text is edited, without a format. An inline row edits every decimal the
+    /// parameter keeps, however many it shows at rest; any other field is edited
+    /// in the text it shows.
+    fn edit_text_of(&self, value: T) -> String {
+        let decimals = self.decimals.filter(|_| self.field.inline());
+        value.format(decimals.or(self.precision).or(self.decimals))
     }
     /// Whether the user may change the value.
     fn writable(&self) -> bool {
@@ -1210,11 +1311,12 @@ impl<T: Number> NumberEditor<T> {
             return Ok(value);
         }
         let value = self.field.parse(T::parse)?;
-        if self.range_request.is_some() && value.finite() {
-            self.source.request_value(value)
+        let value = if self.range_request.is_some() && value.finite() {
+            self.source.request_value(value)?
         } else {
-            Ok(value)
-        }
+            value
+        };
+        Ok(self.source.entered(value))
     }
     /// The value a save would write: the parsed draft, normalized when it
     /// differs from the bound value, then validated.
@@ -1225,7 +1327,7 @@ impl<T: Number> NumberEditor<T> {
     /// it. The bound value itself is never normalized: the application wrote it.
     fn entry(&self, value: T) -> Result<T, EntryError> {
         let value = match &self.normalizer {
-            Some(normalize) if Some(value) != self.saved => normalize(value)?,
+            Some(normalize) if Some(value) != self.saved => self.source.entered(normalize(value)?),
             _ => value,
         };
         Ok(self.validate(value)?)
@@ -1240,7 +1342,7 @@ impl<T: Number> NumberEditor<T> {
     }
     fn accept(&mut self, value: T) -> Result<(), RuntimeError> {
         self.field.display_value(value, self.text_of(value))?;
-        let formatted = self.field.editing_text(value, self.text_of(value));
+        let formatted = self.field.editing_text(value, self.edit_text_of(value));
         self.field.editor.validate(&formatted)?;
         self.saved = Some(value);
         self.formatted = formatted;
@@ -1311,6 +1413,7 @@ impl<T: Number> NumberEditor<T> {
             self.step = step;
             self.lattice = true;
         }
+        let decimals = std::mem::replace(&mut self.decimals, reading.decimals);
         self.editable = reading.editable;
         // The permissions are read first, so the lock an open text mode
         // follows is never a stale one.
@@ -1332,6 +1435,11 @@ impl<T: Number> NumberEditor<T> {
             }
         }
         self.release_pending(cx);
+        if decimals != self.decimals {
+            // The value is written again with the new decimals.
+            self.saved = None;
+            cx.request_layout();
+        }
         self.sync(reading.value)?;
         if self.field.inline() {
             if let Ok(value) = self.draft() {
@@ -1360,6 +1468,7 @@ impl<T: Number> NumberEditor<T> {
                     && let Some(new) = self.source.replacement(self.revision, value)?
                 {
                     (self.min, self.max) = (new.min, new.max);
+                    self.decimals = new.decimals;
                     if let Some(step) = new.step {
                         self.step = step;
                     }
@@ -1382,7 +1491,7 @@ impl<T: Number> NumberEditor<T> {
             && let Ok(value) = self.draft()
         {
             // Prepare the post-save display before publishing a value.
-            let text = self.field.editing_text(value, self.text_of(value));
+            let text = self.field.editing_text(value, self.edit_text_of(value));
             self.field.editor.validate(&text)?;
             cx.text(&text, None, self.field.editor.style)?;
             self.field.display_value(value, self.text_of(value))?;
@@ -1474,7 +1583,7 @@ impl<T: Number> NumberEditor<T> {
         }
         let saved = self
             .field
-            .replace_value(cx, value, self.text_of(value))
+            .replace_value(cx, value, self.edit_text_of(value))
             .and_then(|()| self.commit_draft(cx));
         match saved {
             Ok(true) => Ok(SetNumberOutcome::Set),
@@ -1542,6 +1651,7 @@ impl<T: Number> NumberEditor<T> {
             self.refused = None;
             self.revision = Revision::INITIAL;
             self.lattice = false;
+            self.decimals = None;
             self.editable = true;
             self.name = None;
         }
@@ -1895,7 +2005,7 @@ impl<T: Number> NumberEditor<T> {
         let Ok(value) = self.draft() else {
             return Ok(false);
         };
-        let text = self.text_of(value);
+        let text = self.edit_text_of(value);
         self.field.begin_text(cx, value, text)?;
         Ok(true)
     }
@@ -1915,8 +2025,29 @@ impl<T: Number> NumberEditor<T> {
         };
         let _ = self
             .field
-            .begin_typed_text(cx, value, self.text_of(value), text)?;
+            .begin_typed_text(cx, value, self.edit_text_of(value), text)?;
         Ok(())
+    }
+    /// `value` moved by `count` steps of the editor's own, as it is saved.
+    fn moved(&self, value: T, step: T, count: i64) -> T {
+        let by = |value: T, step: T, count: i64| {
+            let target = value.drag(step, count, self.min, self.max);
+            self.source.stepped(value, target, self.step.fine_step())
+        };
+        match self.decimals.map(T::unit) {
+            // Each step moves by one in the last decimal, whether they come one
+            // by one or together.
+            Some(unit) if step < unit => {
+                let one = count.signum();
+                let first = by(value, step, one);
+                if count == one {
+                    first
+                } else {
+                    by(first, unit, count - one)
+                }
+            }
+            _ => by(value, step, count),
+        }
     }
     /// Steps the draft from its own value. A step into the draft is
     /// normalized when the draft is saved; an `immediate` step is saved next,
@@ -1935,7 +2066,7 @@ impl<T: Number> NumberEditor<T> {
         let value = self
             .source
             .offset(value, if up { 1 } else { -1 })
-            .unwrap_or_else(|| value.increment(step, up, self.min, self.max));
+            .unwrap_or_else(|| self.moved(value, step, if up { 1 } else { -1 }));
         if immediate && let Err(error) = self.entry(value) {
             // A refused step is a refused save, reported as one: the
             // normalizer's refusal, or the field's own of what it returned.
@@ -1948,7 +2079,8 @@ impl<T: Number> NumberEditor<T> {
             self.report.outcome(cx, Some(&error))?;
             return Ok(false);
         }
-        self.field.replace_value(cx, value, self.text_of(value))?;
+        self.field
+            .replace_value(cx, value, self.edit_text_of(value))?;
         Ok(true)
     }
     fn pointer(
@@ -2068,7 +2200,8 @@ impl<T: Number> NumberEditor<T> {
                     // One edit: the typed value is the gesture's start, which
                     // the press previews a step from and the release commits.
                     self.field.stop_text();
-                    self.field.replace_value(cx, value, self.text_of(value))?;
+                    self.field
+                        .replace_value(cx, value, self.edit_text_of(value))?;
                     self.field.display_value(value, self.text_of(value))?;
                 } else {
                     // A refused admission or draft ends as it does on Enter.
@@ -2099,11 +2232,11 @@ impl<T: Number> NumberEditor<T> {
                 let value = self
                     .source
                     .offset(value, count)
-                    .unwrap_or_else(|| value.drag(step, count, self.min, self.max));
+                    .unwrap_or_else(|| self.moved(value, step, count));
                 self.field.editor.replace_with_payload(
                     cx,
                     0..self.field.editor.text.len(),
-                    &self.field.editing_text(value, self.text_of(value)),
+                    &self.field.editing_text(value, self.edit_text_of(value)),
                     true,
                     Some(value),
                 )?;
@@ -2116,7 +2249,7 @@ impl<T: Number> NumberEditor<T> {
     fn width_hint(&self) -> String {
         // Without a fixed precision a value shows the decimals it has, and one
         // stepped from a bound has as many as the bounds and the step.
-        let precision = self.precision.or_else(|| {
+        let precision = self.precision.or(self.decimals).or_else(|| {
             [self.min, self.max, self.step]
                 .into_iter()
                 .map(Number::decimals)
@@ -2979,20 +3112,23 @@ macro_rules! inline_api {
 macro_rules! precision_api {
     ($name:ident) => {
         impl $name {
-            /// Sets resting and stepped display precision, from 0 through
+            /// Sets the decimals of resting and stepped text, from 0 through
             /// [`NumberInputError::MAX_PRECISION`] fractional digits.
             /// Typed drafts remain free-form. Keyboard/wheel steps preserve the exact numeric
             /// draft, including through undo/redo, even when the rounded text does not change.
             /// This rounds only text, never the stored value: a value with more
             /// digits is shown rounded but saved and stepped at full precision.
             /// To store rounded values, round them in `normalize` when they are
-            /// saved. The default is shortest round-trippable formatting. No
-            /// locale or grouping is applied.
+            /// saved, or bind a parameter that has decimals of its own
+            /// ([`ParameterSpec::with_decimals`]). Those are the default for a field
+            /// bound to it, and an inline row's text opens with them also when this
+            /// shows another number. Any other default is shortest
+            /// round-trippable formatting. No locale or grouping is applied.
             ///
             /// # Errors
             /// Returns [`NumberInputError::InvalidPrecision`] above
             /// [`NumberInputError::MAX_PRECISION`].
-            pub fn decimal_places(mut self, digits: u8) -> Result<Self, NumberInputError> {
+            pub fn decimals(mut self, digits: u8) -> Result<Self, NumberInputError> {
                 if digits > NumberInputError::MAX_PRECISION {
                     return Err(NumberInputError::InvalidPrecision(digits));
                 }
@@ -3053,11 +3189,19 @@ impl InlineInteger {
 impl DecimalInput {
     /// Creates an editor bound to a continuous parameter, with the
     /// parameter-binding rules above. The specification supplies the bounds;
-    /// `step` and `decimal_places` stay the editor's, since a continuous
+    /// `step` and `decimals` stay the editor's, since a continuous
     /// parameter has no lattice. Values cross at `f32` resolution: the field
     /// shows the shortest decimal that round-trips the parameter's value, and
     /// saving rounds the typed number to the nearest `f32`. Keep the
     /// `ParameterHost` alive while editing is available.
+    ///
+    /// A specification with decimals ([`ParameterSpec::with_decimals`]) supplies
+    /// them: what is typed, stepped or dragged is saved with as many, the field
+    /// shows as many unless its own `decimals` says otherwise, and a step
+    /// smaller than one in the last of them moves to the next. Without them a
+    /// typed number is saved as it is, and a step or drag leaves out the digits
+    /// after those a Shift step needs and one more. A value the application wrote
+    /// stays exact until someone changes it.
     ///
     /// ```
     /// # use pert_ui_widgets as pert_ui;

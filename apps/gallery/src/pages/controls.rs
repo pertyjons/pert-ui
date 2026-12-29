@@ -698,7 +698,8 @@ fn family_page(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, Run
             ParameterId::new(3, 6, "drive")?,
             AnySpec::from(
                 ParameterSpec::new("Drive", 0.0, 10.0, 1.0)?
-                    .with_mapping(ParameterMapping::Power(PowerExponent::new(2.0)?))?,
+                    .with_mapping(ParameterMapping::Power(PowerExponent::new(2.0)?))?
+                    .with_decimals(2)?,
             ),
         ),
         (
@@ -2490,7 +2491,7 @@ fn power_card(parameter: &Parameter<f32>) -> Result<Element, RuntimeError> {
         [
             intro(
                 "family-help",
-                "Drive runs from 0 to 10 with a power mapping, which gives the low end more of the track; a logarithmic mapping cannot, since its range may not include zero.",
+                "Drive runs from 0 to 10 with a power mapping, which gives the low end more of the track; a logarithmic mapping cannot, since its range may not include zero. It keeps two decimals, which every control saves and shows.",
             ),
             travel(parameter, "")?,
             named(

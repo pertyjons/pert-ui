@@ -573,7 +573,8 @@ fn focused_wheel_steps_commit_once_with_mapping_fine_adjustment_and_limits() {
             let snapshot = p.snapshot().get().unwrap();
             assert!(snapshot.preview.is_none());
             let actual = p.spec().unwrap().normalize(&snapshot.base).unwrap().get();
-            assert!((actual - expected).abs() < 0.00001);
+            // Within the digit that a step of this size is rounded to.
+            assert!((actual - expected).abs() < 0.0005);
         }
         assert_eq!(p.snapshot().get().unwrap().revision.get(), 3);
         ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
@@ -586,7 +587,7 @@ fn focused_wheel_steps_commit_once_with_mapping_fine_adjustment_and_limits() {
             .normalize(&p.snapshot().get().unwrap().base)
             .unwrap()
             .get();
-        assert!((actual - 0.511).abs() < 0.00001);
+        assert!((actual - 0.511).abs() < 0.0005);
         for (base, dy, expected) in [(99.9, -1.0, 100.0), (1.001, 1.0, 1.0)] {
             host.write_base(base).unwrap();
             wheel(&mut ui, dy);

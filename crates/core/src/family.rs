@@ -115,6 +115,8 @@ pub(crate) mod sealed {
         pub(crate) minimum: f32,
         pub(crate) maximum: f32,
         pub(crate) mapping: ParameterMapping,
+        /// Decimals of the values a person enters; `None` follows the gesture.
+        pub(crate) decimals: Option<u8>,
     }
 
     /// Stepped domain: `minimum <= maximum`, both on the step lattice.
@@ -136,6 +138,36 @@ pub(crate) mod sealed {
     }
 }
 pub(crate) use sealed::{BooleanDomain, ChoiceDomain, ContinuousDomain, SteppedDomain};
+
+impl ContinuousDomain {
+    /// The position of a value in the domain, before it is rounded to `f32`.
+    pub(crate) fn fraction(&self, value: f64) -> f64 {
+        let min = f64::from(self.minimum);
+        let max = f64::from(self.maximum);
+        match self.mapping {
+            ParameterMapping::Linear => (value - min) / (max - min),
+            ParameterMapping::Logarithmic => {
+                ((value - min) / min).ln_1p() / ((max - min) / min).ln_1p()
+            }
+            ParameterMapping::Power(exponent) => {
+                ((value - min) / (max - min)).powf(1.0 / f64::from(exponent.get()))
+            }
+        }
+    }
+    /// The value at a position in `0..=1`, before it is rounded to `f32`.
+    pub(crate) fn value(&self, fraction: f64) -> f64 {
+        let min = f64::from(self.minimum);
+        let max = f64::from(self.maximum);
+        match self.mapping {
+            ParameterMapping::Linear => min + fraction * (max - min),
+            ParameterMapping::Logarithmic => min * (fraction * ((max - min) / min).ln_1p()).exp(),
+            ParameterMapping::Power(exponent) => {
+                min + fraction.powf(f64::from(exponent.get())) * (max - min)
+            }
+        }
+        .clamp(min, max)
+    }
+}
 
 impl SteppedDomain {
     /// Rank of a lattice value: `(value - minimum) / step`, computed in `i128`.
@@ -260,19 +292,8 @@ impl sealed::ParameterValueSeal for f32 {
         if value == domain.maximum {
             return Ok(NormalizedValue::MAX);
         }
-        let min = f64::from(domain.minimum);
-        let max = f64::from(domain.maximum);
-        let value = f64::from(value);
-        let fraction = match domain.mapping {
-            ParameterMapping::Linear => (value - min) / (max - min),
-            ParameterMapping::Logarithmic => {
-                ((value - min) / min).ln_1p() / ((max - min) / min).ln_1p()
-            }
-            ParameterMapping::Power(exponent) => {
-                ((value - min) / (max - min)).powf(1.0 / f64::from(exponent.get()))
-            }
-        };
-        NormalizedValue::try_from(fraction as Self).map_err(|_| ParameterError::OutOfRange)
+        NormalizedValue::try_from(domain.fraction(f64::from(value)) as Self)
+            .map_err(|_| ParameterError::OutOfRange)
     }
 
     fn denormalize(domain: &Self::Domain, _: &Self, position: NormalizedValue) -> Self {
@@ -282,17 +303,7 @@ impl sealed::ParameterValueSeal for f32 {
         if position == NormalizedValue::MAX {
             return domain.maximum;
         }
-        let min = f64::from(domain.minimum);
-        let max = f64::from(domain.maximum);
-        let fraction = f64::from(position.get());
-        let value = match domain.mapping {
-            ParameterMapping::Linear => min + fraction * (max - min),
-            ParameterMapping::Logarithmic => min * (fraction * ((max - min) / min).ln_1p()).exp(),
-            ParameterMapping::Power(exponent) => {
-                min + fraction.powf(f64::from(exponent.get())) * (max - min)
-            }
-        };
-        value.clamp(min, max) as Self
+        domain.value(f64::from(position.get())) as Self
     }
 }
 

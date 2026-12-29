@@ -223,6 +223,7 @@ pub pert_ui_core::ParameterError::DomainTooLarge
 pub pert_ui_core::ParameterError::DuplicateOption(pert_ui_core::ChoiceId)
 pub pert_ui_core::ParameterError::EmptyName
 pub pert_ui_core::ParameterError::EmptyOptions
+pub pert_ui_core::ParameterError::InvalidDecimals
 pub pert_ui_core::ParameterError::InvalidExponent
 pub pert_ui_core::ParameterError::InvalidRange
 pub pert_ui_core::ParameterError::InvalidStep
@@ -746,10 +747,16 @@ pub struct pert_ui_core::ParameterSpec<T: pert_ui_core::ParameterValue>
 impl pert_ui_core::ParameterSpec<bool>
 pub fn pert_ui_core::ParameterSpec<bool>::boolean(impl core::convert::Into<alloc::string::String>, bool) -> core::result::Result<Self, pert_ui_core::ParameterError>
 impl pert_ui_core::ParameterSpec<f32>
+pub const pert_ui_core::ParameterSpec<f32>::MAX_DECIMALS: u8
+pub fn pert_ui_core::ParameterSpec<f32>::decimals(&self) -> core::option::Option<u8>
 pub fn pert_ui_core::ParameterSpec<f32>::mapping(&self) -> pert_ui_core::ParameterMapping
 pub fn pert_ui_core::ParameterSpec<f32>::maximum(&self) -> f32
 pub fn pert_ui_core::ParameterSpec<f32>::minimum(&self) -> f32
 pub fn pert_ui_core::ParameterSpec<f32>::new(impl core::convert::Into<alloc::string::String>, f32, f32, f32) -> core::result::Result<Self, pert_ui_core::ParameterError>
+pub fn pert_ui_core::ParameterSpec<f32>::offset(&self, f32, f32) -> core::result::Result<f32, pert_ui_core::ParameterError>
+pub fn pert_ui_core::ParameterSpec<f32>::round(&self, f32) -> f32
+pub fn pert_ui_core::ParameterSpec<f32>::value_at(&self, pert_ui_core::NormalizedValue, f32) -> f32
+pub fn pert_ui_core::ParameterSpec<f32>::with_decimals(self, u8) -> core::result::Result<Self, pert_ui_core::ParameterError>
 pub fn pert_ui_core::ParameterSpec<f32>::with_mapping(self, pert_ui_core::ParameterMapping) -> core::result::Result<Self, pert_ui_core::ParameterError>
 impl pert_ui_core::ParameterSpec<i64>
 pub fn pert_ui_core::ParameterSpec<i64>::intervals(&self) -> u64

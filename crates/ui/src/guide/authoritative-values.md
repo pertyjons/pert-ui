@@ -38,6 +38,24 @@ application. Four closed parameter families share one protocol: continuous
 `bool` ([`ParameterSpec::boolean`]) and choices identified by stable [`ChoiceId`]s
 ([`ParameterSpec::choices`]); nothing is erased into floats.
 
+`with_decimals(2)` sets how many decimals a person's edits keep: every control
+bound to the parameter saves what is dragged, stepped or typed with two decimals and
+shows two, unless its own `decimals` shows another number. Without it a typed number is
+saved as it is, and a gesture keeps the decimals it can tell apart. Values the
+application writes are never rounded.
+
+```rust
+use pert_ui::parameter::*;
+let gain = ParameterSpec::new("Gain", 0.0, 10.0, 1.0)?.with_decimals(2)?;
+assert_eq!(gain.round(1.2345), 1.23);              // a typed number
+assert_eq!(gain.offset(1.23, 0.01)?, 1.33);        // an arrow key: 1% of the range
+let position = NormalizedValue::try_from(0.12543)?;
+assert_eq!(gain.value_at(position, 0.005), 1.25);  // a pointer
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A custom control that uses these three saves what the built-in ones do.
+
 Parameter IDs include session, object, stable key and runtime incarnation. The
 host assigns identifiers, retains the next incarnation after recreation and must
 match the complete ID before applying edits. IDs do not provide a registry or

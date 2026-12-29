@@ -61,7 +61,8 @@ pub struct DragFaceState {
     pub bounds: Rect,
     /// Density used during arrangement.
     pub density: Density,
-    /// Current position in 0..=1, snapped for stepped parameters.
+    /// Position in 0..=1 of the value shown, which is snapped or rounded and
+    /// not always where the pointer is.
     pub position: f32,
     /// Read-only position of a distinct effective reading. Absent when
     /// unavailable, coincident with the editable position, outside the
@@ -108,10 +109,10 @@ mod numeric {
     use crate::*;
     use std::fmt::Display;
 
-    pub trait Numeric: ParameterValue + Copy + Default + PartialEq + Display + 'static {
-        /// Whether values lie on a lattice, so the control paints the
-        /// position of the value it reached rather than the pointer's.
-        const STEPPED: bool;
+    pub trait Numeric: ParameterValue + Copy + Default + PartialOrd + Display + 'static {
+        /// Whether Shift moves in finer parts; nothing is finer than one step
+        /// of a lattice.
+        const FINE: bool;
         /// The inclusive bounds of the specification.
         fn bounds(spec: &ParameterSpec<Self>) -> (Self, Self);
         /// The default presentation of a value.
@@ -125,23 +126,29 @@ mod numeric {
         /// The value as a semantic number.
         fn semantic(value: Self) -> f64;
         /// The value for a semantic number; `None` for one outside the range or
-        /// between whole numbers.
-        fn from_semantic(spec: &ParameterSpec<Self>, number: f64) -> Option<Self>;
-        /// The value and position one key or wheel step reaches from
-        /// `value`, which sits at `normalized`: forward or back, a page or
-        /// a single step, Shift-fine or not.
+        /// between whole numbers, or with more decimals than the parameter keeps
+        /// unless it is its `base` already.
+        fn from_semantic(spec: &ParameterSpec<Self>, number: f64, base: Self) -> Option<Self>;
+        /// The decimals the specification asks for.
+        fn decimals(spec: &ParameterSpec<Self>) -> Option<u8>;
+        /// The value a typed number is saved as.
+        fn typed(spec: &ParameterSpec<Self>, value: Self) -> Self;
+        /// The value a pointer sets at `position`, when it can tell positions
+        /// `resolution` apart.
+        fn at(spec: &ParameterSpec<Self>, position: NormalizedValue, resolution: f32) -> Self;
+        /// The value one key or wheel step reaches from `value`: forward or
+        /// back, a page or a single step, Shift-fine or not.
         fn step(
             spec: &ParameterSpec<Self>,
             value: Self,
-            normalized: f32,
             forward: bool,
             page: bool,
             fine: bool,
-        ) -> Result<(Self, f32), RuntimeError>;
+        ) -> Result<Self, ParameterError>;
     }
 
     impl Numeric for f32 {
-        const STEPPED: bool = false;
+        const FINE: bool = true;
         fn bounds(spec: &ParameterSpec<Self>) -> (Self, Self) {
             (spec.minimum(), spec.maximum())
         }
@@ -150,7 +157,7 @@ mod numeric {
             crate::shared::number_format::unsigned_zero(format!(
                 "{:.*}",
                 usize::from(places),
-                value
+                Self::semantic(value)
             ))
         }
         fn parse(text: &str) -> Result<Self, NumberInputError> {
@@ -168,32 +175,37 @@ mod numeric {
         fn semantic(value: Self) -> f64 {
             crate::shared::number_format::decimal(value)
         }
-        fn from_semantic(spec: &ParameterSpec<Self>, number: f64) -> Option<Self> {
-            crate::shared::control_binding::rounded(spec, number)
+        fn from_semantic(spec: &ParameterSpec<Self>, number: f64, base: Self) -> Option<Self> {
+            crate::shared::control_binding::rounded(spec, number, base)
+        }
+        fn decimals(spec: &ParameterSpec<Self>) -> Option<u8> {
+            spec.decimals()
+        }
+        fn typed(spec: &ParameterSpec<Self>, value: Self) -> Self {
+            spec.round(value)
+        }
+        fn at(spec: &ParameterSpec<Self>, position: NormalizedValue, resolution: f32) -> Self {
+            spec.value_at(position, resolution)
         }
         fn step(
             spec: &ParameterSpec<Self>,
-            _: Self,
-            normalized: f32,
+            value: Self,
             forward: bool,
             page: bool,
             fine: bool,
-        ) -> Result<(Self, f32), RuntimeError> {
-            // The same arithmetic as before stepped values existed, so a
-            // continuous control commits the same values bit for bit.
+        ) -> Result<Self, ParameterError> {
             let step = if fine {
                 crate::shared::keys::VALUE_FINE_STEP
             } else {
                 crate::shared::keys::VALUE_STEP
             };
             let size = if page { step * 10.0 } else { step };
-            let n = (normalized + if forward { size } else { -size }).clamp(0.0, 1.0);
-            Ok((spec.denormalize(NormalizedValue::try_from(n)?), n))
+            spec.offset(value, if forward { size } else { -size })
         }
     }
 
     impl Numeric for i64 {
-        const STEPPED: bool = true;
+        const FINE: bool = false;
         fn bounds(spec: &ParameterSpec<Self>) -> (Self, Self) {
             (spec.minimum(), spec.maximum())
         }
@@ -219,18 +231,25 @@ mod numeric {
         fn semantic(value: Self) -> f64 {
             value as f64
         }
-        fn from_semantic(_: &ParameterSpec<Self>, number: f64) -> Option<Self> {
+        fn from_semantic(_: &ParameterSpec<Self>, number: f64, _: Self) -> Option<Self> {
             crate::shared::number_format::whole(number)
+        }
+        fn decimals(_: &ParameterSpec<Self>) -> Option<u8> {
+            None
+        }
+        fn typed(_: &ParameterSpec<Self>, value: Self) -> Self {
+            value
+        }
+        fn at(spec: &ParameterSpec<Self>, position: NormalizedValue, _: f32) -> Self {
+            spec.denormalize(position)
         }
         fn step(
             spec: &ParameterSpec<Self>,
             value: Self,
-            _: f32,
             forward: bool,
             page: bool,
             _: bool,
-        ) -> Result<(Self, f32), RuntimeError> {
-            // Nothing is finer than one step, so Shift changes nothing.
+        ) -> Result<Self, ParameterError> {
             let count = if page {
                 i64::try_from(spec.intervals() / 10)
                     .unwrap_or(i64::MAX)
@@ -238,19 +257,12 @@ mod numeric {
             } else {
                 1
             };
-            let target = spec.offset(value, if forward { count } else { -count })?;
-            Ok((target, spec.normalize(&target)?.get()))
+            spec.offset(value, if forward { count } else { -count })
         }
     }
 }
 struct Drag {
     position: Point,
-    /// The pointer's unsnapped position in normalized travel, so movements
-    /// smaller than a stepped value's step add up across events.
-    normalized: f32,
-    /// Whether the pointer has moved since the press, which ends a click
-    /// series.
-    moved: bool,
     /// Whether the drag has changed the value since the press.
     changed: bool,
 }
@@ -260,8 +272,8 @@ struct NumericControl<T: DragValue = f32, F: DragFace = Linear> {
     spec: Option<ParameterSpec<T>>,
     value: T,
     effective_position: Option<NormalizedValue>,
-    /// The value's position in normalized travel; during a drag the pointer's
-    /// unsnapped position, which a stepped value paints rounded.
+    /// The value's position in normalized travel. A drag adds its movements
+    /// here before the value is rounded or snapped, so that small ones add up.
     normalized: f32,
     /// Unavailable until the parameter's specification is read.
     access: Access,
@@ -274,7 +286,9 @@ struct NumericControl<T: DragValue = f32, F: DragFace = Linear> {
     /// Primary presses, for double-click reset.
     clicks: crate::ClickCounter,
     show_value: bool,
-    decimal_places: u8,
+    /// The decimals to show; `None` follows the parameter, and shows two if it
+    /// has none.
+    decimals: Option<u8>,
     control: Cell<Option<Rect>>,
     readout: Cell<Option<Rect>>,
     reserved_columns: Cell<usize>,
@@ -313,7 +327,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             face,
             clicks: crate::ClickCounter::new(),
             show_value: false,
-            decimal_places: 2,
+            decimals: None,
             control: Cell::new(None),
             readout: Cell::new(None),
             reserved_columns: Cell::new(0),
@@ -336,7 +350,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             && self.begin(cx)?
             && let Err(error) = self
                 .field
-                .begin_text(cx, self.value, self.value.to_string())
+                .begin_text(cx, self.value, self.edit_text(self.value))
         {
             self.edit = None;
             return Err(error);
@@ -353,7 +367,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             return Ok(());
         }
         if self.begin(cx)? {
-            let text = self.value.to_string();
+            let text = self.edit_text(self.value);
             let begun = self.field.begin_typed_text(cx, self.value, text, typed);
             if !matches!(begun, Ok(true)) {
                 self.edit = None;
@@ -368,29 +382,25 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         }
         let parsed = self.field.parse(T::parse);
         if let (Ok(value), Some(spec)) = (parsed, &self.spec)
-            && let Ok(normalized) = spec.normalize(&value)
+            && spec.validate(&value).is_ok()
         {
-            let (value, _) = T::step(
-                spec,
-                value,
-                normalized.get(),
-                up,
-                false,
-                cx.modifiers().shift,
-            )?;
-            self.field.replace_value(cx, value, value.to_string())?;
+            let value = T::step(spec, value, up, false, cx.modifiers().shift)?;
+            self.field.replace_value(cx, value, self.edit_text(value))?;
             self.field.error = None;
         }
         Ok(())
     }
-    /// The typed number, checked against the specification.
+    /// The typed number, checked against the specification and rounded to its
+    /// decimals. Text nobody changed stands for the exact value it was made of.
     fn typed(&self) -> Result<T, NumberInputError> {
         let value = self.field.parse(T::parse)?;
         if !T::finite(value) {
             return Err(NumberInputError::NonFinite);
         }
         match &self.spec {
-            Some(spec) if spec.validate(&value).is_ok() => Ok(value),
+            Some(spec) if spec.validate(&value).is_ok() => {
+                Ok(self.field.payload().unwrap_or(T::typed(spec, value)))
+            }
             _ => Err(NumberInputError::OutOfRange),
         }
     }
@@ -408,9 +418,6 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             let result = edit.update(value);
             if self.result(result)?.is_some() {
                 self.value = value;
-                if let Some(spec) = &self.spec {
-                    self.normalized = spec.normalize(&value)?.get();
-                }
                 self.finish(cx)?;
             }
         }
@@ -419,17 +426,29 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         Ok(())
     }
     fn scrub_value(&mut self, cx: &mut EventContext, point: Point) -> Result<(), RuntimeError> {
-        if let Some(delta) = self.field.drag_delta(point) {
+        // Without movement, Shift alone would round the value anew.
+        if let Some(delta) = self.field.drag_delta(point).filter(|delta| *delta != 0.0) {
             if self.edit.is_none() && !self.begin(cx)? {
                 return Ok(());
             }
             let fine = if cx.modifiers().shift { 0.1 } else { 1.0 };
-            self.preview(cx, self.normalized + delta / 160.0 * fine)?;
+            let pixel = fine / 160.0;
+            self.move_by(cx, delta, pixel)?;
         }
         Ok(())
     }
+    /// The value as the control shows it.
     fn number(&self, value: T) -> String {
-        T::number(value, self.decimal_places)
+        T::number(value, self.decimals.or(self.saved_decimals()).unwrap_or(2))
+    }
+    /// The value as text mode opens with it: the decimals the parameter keeps,
+    /// or every digit.
+    fn edit_text(&self, value: T) -> String {
+        self.saved_decimals()
+            .map_or_else(|| value.to_string(), |decimals| T::number(value, decimals))
+    }
+    fn saved_decimals(&self) -> Option<u8> {
+        self.spec.as_ref().and_then(T::decimals)
     }
     fn columns(&self) -> usize {
         self.spec.as_ref().map_or(1, |spec| {
@@ -437,17 +456,13 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             self.number(minimum).len().max(self.number(maximum).len())
         })
     }
-    /// The position the control paints and reports: a stepped value's own
-    /// position, so the indicator moves in whole steps while the pointer's
-    /// unsnapped position accumulates.
+    /// The position the control paints and reports: that of the value it has
+    /// reached, not of the pointer that moves it.
     fn position(&self) -> f32 {
-        if T::STEPPED
-            && let Some(spec) = &self.spec
-            && let Ok(position) = spec.normalize(&self.value)
-        {
-            return position.get();
-        }
-        self.normalized
+        self.spec
+            .as_ref()
+            .and_then(|spec| spec.normalize(&self.value).ok())
+            .map_or(self.normalized, NormalizedValue::get)
     }
     /// Inspection keeps the fixed-decimal value padded to the wider endpoint.
     fn value_text(&self, padded: bool) -> String {
@@ -627,7 +642,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         if self.busy() || self.field.editing() || !self.editable() {
             return Ok(SetNumberOutcome::Unavailable);
         }
-        let candidate = |spec: &ParameterSpec<T>| T::from_semantic(spec, number);
+        let candidate = |spec: &ParameterSpec<T>, base| T::from_semantic(spec, number, base);
         let (outcome, ended) = set_parameter(&self.parameter, cx, candidate)?;
         if outcome == SetNumberOutcome::Set && ended.is_some() {
             self.error = None;
@@ -642,15 +657,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         let snapshot = self.parameter.snapshot().get()?;
         let spec = self.parameter.spec()?;
         let value = *snapshot.preview_or_base();
-        let (target, _) = T::step(
-            &spec,
-            value,
-            spec.normalize(&value)?.get(),
-            forward,
-            false,
-            fine,
-        )?;
-        Ok(target != value)
+        Ok(T::step(&spec, value, forward, false, fine)? != value)
     }
     /// Previews the value one key or wheel step reaches from the current one.
     fn preview_step(
@@ -661,35 +668,75 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         fine: bool,
     ) -> Result<(), RuntimeError> {
         if let Some(spec) = &self.spec {
-            let (value, normalized) =
-                T::step(spec, self.value, self.normalized, forward, page, fine)?;
-            self.preview_value(cx, value, normalized)?;
+            let value = T::step(spec, self.value, forward, page, fine)?;
+            self.preview_value(cx, value)?;
         }
         Ok(())
     }
-    fn preview(&mut self, cx: &mut EventContext, normalized: f32) -> Result<(), RuntimeError> {
-        // Candidate derives from finite geometry; this explicit control limit is the only clamp.
-        let normalized = normalized.clamp(0.0, 1.0);
-        let position = NormalizedValue::try_from(normalized)?;
-        if let Some(spec) = &self.spec {
-            self.preview_value(cx, spec.denormalize(position), normalized)?;
-        }
-        Ok(())
-    }
-    fn preview_value(
+    /// Moves the edit by a pointer's distance in pixels, each `pixel` of the
+    /// travel. Movements too small to reach another value add up, and the host
+    /// sees no repeated preview of the value it has. Rounding never takes the
+    /// value the other way, as it could from a value with more decimals than the
+    /// drag gives, or when Shift changes them.
+    fn move_by(
         &mut self,
         cx: &mut EventContext,
-        value: T,
-        normalized: f32,
+        distance: f32,
+        pixel: f32,
     ) -> Result<(), RuntimeError> {
+        let normalized = (self.normalized + distance * pixel).clamp(0.0, 1.0);
+        let advances = self.value_at(normalized, pixel)?.is_none_or(|value| {
+            if distance > 0.0 {
+                value > self.value
+            } else {
+                value < self.value
+            }
+        });
+        if self.edit.is_some() && !advances {
+            self.normalized = normalized;
+            return Ok(());
+        }
+        self.preview_at(cx, normalized, pixel)
+    }
+    /// The value at a position, for a pointer whose pixels are each `pixel` of
+    /// the travel.
+    fn value_at(&self, normalized: f32, pixel: f32) -> Result<Option<T>, RuntimeError> {
+        let position = NormalizedValue::try_from(normalized)?;
+        Ok(self.spec.as_ref().map(|spec| T::at(spec, position, pixel)))
+    }
+    /// Previews the value at a position, and keeps the position itself.
+    fn preview_at(
+        &mut self,
+        cx: &mut EventContext,
+        normalized: f32,
+        pixel: f32,
+    ) -> Result<(), RuntimeError> {
+        // Candidate derives from finite geometry; this explicit control limit is the only clamp.
+        let normalized = normalized.clamp(0.0, 1.0);
+        if let Some(value) = self.value_at(normalized, pixel)? {
+            self.preview_value(cx, value)?;
+            if self.edit.is_some() {
+                self.normalized = normalized;
+            }
+        }
+        Ok(())
+    }
+    fn preview_value(&mut self, cx: &mut EventContext, value: T) -> Result<(), RuntimeError> {
         if let Some(edit) = &self.edit {
             let result = edit.update(value);
             if self.result(result)?.is_some() {
-                self.normalized = normalized;
                 self.value = value;
+                self.normalized = self.position();
             }
         }
         cx.invalidate(Invalidation::Paint);
+        Ok(())
+    }
+    /// Previews the first or the last value of the range.
+    fn preview_bound(&mut self, cx: &mut EventContext, last: bool) -> Result<(), RuntimeError> {
+        if let Some((first, end)) = self.spec.as_ref().map(T::bounds) {
+            self.preview_value(cx, if last { end } else { first })?;
+        }
         Ok(())
     }
     fn finish(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
@@ -721,49 +768,36 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         let Some(drag) = &self.drag else {
             return Ok(());
         };
-        let fine = if !T::STEPPED && cx.modifiers().shift {
+        // Pointer positions are in the window; the track extent is local.
+        let distance = self.coordinate(point) - self.coordinate(drag.position);
+        if distance == 0.0 {
+            // No movement previews nothing, so a press and release without a
+            // drag commit the starting value exactly, whatever its decimals.
+            return Ok(());
+        }
+        let fine = if T::FINE && cx.modifiers().shift {
             0.1
         } else {
             1.0
         };
-        // Pointer positions are in the window; the track extent is local.
-        let distance = (self.coordinate(point) - self.coordinate(drag.position)) / cx.view_scale();
-        if distance == 0.0 {
-            // No movement previews nothing, so a press and release without a
-            // drag commit the starting value exactly rather than its
-            // normalized round trip.
-            return Ok(());
-        }
-        let normalized = drag.normalized + distance / self.extent.get().max(1.0) * fine;
+        let pixel = self.pixel(cx) * fine;
         let before = self.value;
-        // A stepped drag that stays within one step reaches the value the
-        // control already shows: only the pointer's position advances, so
-        // the host sees no repeated preview.
-        let within_step = T::STEPPED
-            && self.edit.is_some()
-            && self.spec.as_ref().is_some_and(|spec| {
-                NormalizedValue::try_from(normalized.clamp(0.0, 1.0))
-                    .is_ok_and(|position| spec.denormalize(position) == self.value)
-            });
-        if within_step {
-            self.normalized = normalized.clamp(0.0, 1.0);
-        } else {
-            // Incremental baseline avoids jumps when Shift changes during a drag.
-            self.preview(cx, normalized)?;
-        }
+        // Incremental baseline avoids jumps when Shift changes during a drag.
+        self.move_by(cx, distance, pixel)?;
         let changed = self.value != before;
-        // A press that moved a continuous value, or changed a stepped one,
-        // was a drag, not half a double-click.
-        if changed || !T::STEPPED {
+        // A press that changed the value was a drag, not half a double-click.
+        if changed {
             self.clicks.reset();
         }
         if let Some(drag) = &mut self.drag {
             drag.position = point;
-            drag.normalized = self.normalized;
-            drag.moved = true;
             drag.changed |= changed;
         }
         Ok(())
+    }
+    /// The share of the travel that one logical pixel in the window covers.
+    fn pixel(&self, cx: &EventContext) -> f32 {
+        1.0 / (cx.view_scale() * self.extent.get().max(1.0))
     }
 }
 impl<T: DragValue, F: DragFace> NumericControl<T, F> {
@@ -781,7 +815,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
     fn preview_default(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         if let Some(spec) = &self.spec {
             let value = spec.default_value();
-            self.preview_value(cx, value, spec.normalize(&value)?.get())?;
+            self.preview_value(cx, value)?;
         }
         Ok(())
     }
@@ -895,7 +929,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             access,
             orientation,
             show_value,
-            decimal_places,
+            decimals,
             face,
             density: _,
             value_style,
@@ -940,7 +974,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         let mut layout = rebound
             | adopt(&mut self.orientation, orientation)
             | adopt(&mut self.show_value, show_value)
-            | adopt(&mut self.decimal_places, decimal_places)
+            | adopt(&mut self.decimals, decimals)
             | adopt(&mut self.field.unit, field.unit)
             | adopt_source(&mut self.field.format, field.format)
             | self.field.caption.reconcile(field.caption);
@@ -1004,18 +1038,23 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         {
             cx.request_layout();
         }
-        self.value = *snapshot.preview_or_base();
+        let value = *snapshot.preview_or_base();
         if let Some(spec) = &self.spec {
-            self.normalized = spec.normalize(&self.value)?.get();
+            let position = spec.normalize(&value)?.get();
+            // The value a drag has previewed says less than where the drag is.
+            if self.edit.is_none() || value != self.value {
+                self.normalized = position;
+            }
             self.effective_position =
-                if self.face.is_some() && snapshot.available && snapshot.effective != self.value {
+                if self.face.is_some() && snapshot.available && snapshot.effective != value {
                     spec.normalize(&snapshot.effective)
                         .ok()
-                        .filter(|n| n.get() != self.normalized)
+                        .filter(|n| n.get() != position)
                 } else {
                     None
                 };
         }
+        self.value = value;
         if let Some(edit) = &self.edit
             && let Some(outcome) = edit.outcome()?
         {
@@ -1204,13 +1243,19 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                     } else {
                         (local.x() - left - self.inset.get()) / self.extent.get()
                     };
-                    self.preview(cx, value)?;
+                    let pixel = self.pixel(cx);
+                    let inside = value > 0.0 && value < 1.0;
+                    if inside && (value - self.normalized).abs() < pixel / 2.0 {
+                        // On the thumb's center: the value is there already, with
+                        // whatever decimals it has. The ends are always the bounds.
+                        self.preview_value(cx, self.value)?;
+                    } else {
+                        self.preview_at(cx, value, pixel)?;
+                    }
                 }
                 if self.edit.is_some() {
                     self.drag = Some(Drag {
                         position: e.position(),
-                        normalized: self.normalized,
-                        moved: false,
                         changed: false,
                     });
                 }
@@ -1237,17 +1282,12 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                 if !e.is_outside() {
                     self.apply_pointer(cx, e.position())?;
                 }
-                if self.face.is_some()
-                    && self
-                        .drag
-                        .as_ref()
-                        .is_some_and(|d| !if T::STEPPED { d.changed } else { d.moved })
-                {
-                    // A relative control press that did not move a continuous value, or
-                    // did not change a stepped one, records no edit: the
-                    // edit is cancelled, so a click alone, a stepped drag
-                    // that stayed within one step and a double-click's first
-                    // press leave the host's history as it was.
+                if self.face.is_some() && self.drag.as_ref().is_some_and(|drag| !drag.changed) {
+                    // A relative control press that did not change the value
+                    // records no edit: the edit is cancelled, so a click alone,
+                    // a drag too short to reach another value and a
+                    // double-click's first press leave the host's history as it
+                    // was.
                     self.edit = None;
                     self.drag = None;
                     cx.release_pointer();
@@ -1344,8 +1384,8 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         match action {
             Some(ValueKey::Step { forward }) => self.preview_step(cx, forward, false, fine)?,
             Some(ValueKey::Page { forward }) => self.preview_step(cx, forward, true, fine)?,
-            Some(ValueKey::Start) => self.preview(cx, 0.0)?,
-            Some(ValueKey::End) => self.preview(cx, 1.0)?,
+            Some(ValueKey::Start) => self.preview_bound(cx, false)?,
+            Some(ValueKey::End) => self.preview_bound(cx, true)?,
             None => self.preview_default(cx)?,
         }
         Ok(InputOutcome::Handled)
@@ -1515,7 +1555,16 @@ macro_rules! numeric_widget {
         /// cancel. External base writes/metadata changes win over an active edit.
         /// Arrows step 1% of normalized travel; Page keys step 10%; Shift reduces
         /// either by ten. Home/End reach endpoints; Backspace restores the exact typed default for every mapping.
-        /// Control, Alt and Super chords of these keys, including Up/Down while
+        ///
+        /// What a gesture or a typed number saves has the decimals of
+        /// [`ParameterSpec::with_decimals`]. Without them a typed number is saved
+        /// as it is, a drag keeps the decimals that tell one pixel from the next
+        /// ([`ParameterSpec::value_at`]), and a key or wheel step those that write
+        /// it ([`ParameterSpec::offset`]). Values the application writes, the
+        /// bounds and the default are never rounded, and a gesture that does not
+        /// change the value leaves it exactly as it was.
+        ///
+        /// Control, Alt and Super chords of the keys above, including Up/Down while
         /// a typed value is edited, are left to command bindings.
         /// While focused, each nonzero vertical wheel event over the control steps
         /// 1% (0.1% with Shift; one lattice step on a stepped control), upward
@@ -1740,21 +1789,23 @@ macro_rules! numeric_widget {
 macro_rules! decimal_api {
     ($ty:ty $(,$f:ident)?) => {
         impl $(<$f:DragFace>)? $ty {
-            /// Sets fixed fractional digits, from 0 through
-            /// [`NumberInputError::MAX_PRECISION`](crate::NumberInputError::MAX_PRECISION);
-            /// the default is 2. Rounding affects presentation only; negative zero
-            /// displays as zero. The number inputs take the same setting under
-            /// the same name and limit. A stepped control shows whole numbers and
-            /// has no such setting.
+            /// Sets the decimals this control shows, from 0 through
+            /// [`NumberInputError::MAX_PRECISION`](crate::NumberInputError::MAX_PRECISION).
+            /// The default is the parameter's own
+            /// ([`ParameterSpec::with_decimals`](crate::ParameterSpec::with_decimals)),
+            /// and two if it has none. It affects presentation only, not what is
+            /// saved; negative zero displays as zero. The number inputs take the
+            /// same setting under the same name and limit. A stepped control shows
+            /// whole numbers and has no such setting.
             ///
             /// # Errors
             /// Returns [`NumberInputError::InvalidPrecision`](crate::NumberInputError::InvalidPrecision)
             /// above the limit.
-            pub fn decimal_places(mut self, places: u8) -> Result<Self, crate::NumberInputError> {
+            pub fn decimals(mut self, places: u8) -> Result<Self, crate::NumberInputError> {
                 if places > crate::NumberInputError::MAX_PRECISION {
                     return Err(crate::NumberInputError::InvalidPrecision(places));
                 }
-                self.0.decimal_places = places;
+                self.0.decimals = Some(places);
                 Ok(self)
             }
         }
@@ -1791,7 +1842,7 @@ macro_rules! readout_api {
             /// literal [`unit`](Self::unit). The format's width hint reserves
             /// the whole slot, so ordinary value changes keep the track length
             /// and the readout's position; formatted text ends at the slot's
-            /// right edge. [`decimal_places`](Self::decimal_places) is ignored
+            /// right edge. [`decimals`](Self::decimals) is ignored
             /// while a format is installed, and a range change no longer
             /// requests layout. This control never parses text, so the
             /// format's edit and parse callbacks are unused; formatting never
@@ -1863,7 +1914,7 @@ numeric_widget!(
     None,
     "A one-line parameter row with a caption, a short track, an editable value and a unit, sharing one Tab stop. Inline controls fit toolbars, channel strips and status bars at ControlHeight and follow the ordinary theme metrics for density and zoom. The secondary caption uses `TextStyle::Caption`; the value and unit default to `TextStyle::Monospace` on one baseline. Click the value, press Enter/F2, or type an unclaimed numeric starter (digit, sign, or decimal separator) while focused and editable to enter text mode with the resting value replaced (undo restores the resting value); command bindings still take priority at rest while the row is not an active text editor. Horizontal value dragging begins after four logical pixels and uses 160 logical pixels for full travel, with Shift dividing sensitivity by ten. Track, key and wheel gestures keep the normal parameter edit protocol. Enter confirms typed values; Escape or loss of context cancels, and invalid text stays editable without changing the base. While typing, keys reach the value before application key commands, as in `TextField`, and `Runtime::text_command` acts on the typed text as the clipboard chords do; outside text mode the row is not a text editor, except that `TextCommand::BeginEdit` begins text mode as Enter/F2 does, requesting focus for it, and answers `Handled`. `BeginEdit` answers `Unavailable` where Enter/F2 does nothing: while the parameter takes no edit (disabled, unavailable, without edit authority or not editable), during a gesture that holds the row's edit (a pressed value, a track drag or a held step key, which then ends on its release as before), and in text mode. Inspection reports text mode as the `text_editing` property. Resting focus schedules no caret work. The caption and unit are literal presentation text outside selection, clipboard text and IME composition. Editable track and value hover uses SurfaceHover without changing row geometry."
 );
-numeric_widget!(DragControl<T,F>,T,false,Some(face); face,"A parameter edited by relative vertical dragging on a custom face.\nA primary press starts an edit without jumping. An unmoved release cancels\nit. Shift divides continuous drag sensitivity by ten. For stepped integers\nmovement accumulates across events, and release cancels if the value never\nchanged. Arrows and wheel move one step, Page keys a tenth of the steps\n(at least one), and Shift has no effect on integers. Double-click reset is\nopt-in through [`DragFace::reset_on_double_click`].\n\n```\n# use pert_ui_widgets as pert_ui;\nuse pert_ui::{ColorRole, Density, DragControl, DragFace, DragFaceState,\n    DrawError, Element, Length, Painter, ParameterId, ParameterSpec, Rect,\n    Runtime, Viewport};\n\n#[derive(PartialEq)]\nstruct Fill;\nimpl DragFace for Fill {\n    fn side(&self, _: Density) -> Length { Length::from(32) }\n    fn travel(&self, _: Density) -> Length { Length::from(150) }\n    fn paint(&self, p: &mut Painter, s: DragFaceState) -> Result<(), DrawError> {\n        let r = s.bounds;\n        p.fill_rect(r, p.color(ColorRole::SurfaceContainer));\n        p.fill_rect(Rect::new(r.x(), r.y(), r.width() * s.position, r.height())?,\n                    p.color(s.accent));\n        Ok(())\n    }\n}\nlet mut ui = Runtime::with_fonts(pert_ui_widgets::FontSource::none());\nui.set_viewport(Viewport::new(120.0, 100.0, 1.0)?)?;\nlet (amount, _host) = ui.parameter(ParameterId::new(1, 1, \"amount\")?,\n    ParameterSpec::new(\"Amount\", 0.0, 1.0, 0.5)?)?;\nui.mount_tree(Element::new(\"amount\", DragControl::new(amount, Fill)))?;\nui.flush(std::time::Duration::ZERO)?;\nui.paint()?;\nassert_eq!(ui.inspect().components[0].key, \"amount\");\n# Ok::<(), Box<dyn std::error::Error>>(())\n```\n");
+numeric_widget!(DragControl<T,F>,T,false,Some(face); face,"A parameter edited by relative vertical dragging on a custom face.\nA primary press starts an edit without jumping. A release cancels it if\nthe value never changed. Shift divides continuous drag sensitivity by ten. Movements\ntoo small for another value add up. Arrows and wheel move one step, Page keys a tenth of the steps\n(at least one), and Shift has no effect on integers. Double-click reset is\nopt-in through [`DragFace::reset_on_double_click`].\n\n```\n# use pert_ui_widgets as pert_ui;\nuse pert_ui::{ColorRole, Density, DragControl, DragFace, DragFaceState,\n    DrawError, Element, Length, Painter, ParameterId, ParameterSpec, Rect,\n    Runtime, Viewport};\n\n#[derive(PartialEq)]\nstruct Fill;\nimpl DragFace for Fill {\n    fn side(&self, _: Density) -> Length { Length::from(32) }\n    fn travel(&self, _: Density) -> Length { Length::from(150) }\n    fn paint(&self, p: &mut Painter, s: DragFaceState) -> Result<(), DrawError> {\n        let r = s.bounds;\n        p.fill_rect(r, p.color(ColorRole::SurfaceContainer));\n        p.fill_rect(Rect::new(r.x(), r.y(), r.width() * s.position, r.height())?,\n                    p.color(s.accent));\n        Ok(())\n    }\n}\nlet mut ui = Runtime::with_fonts(pert_ui_widgets::FontSource::none());\nui.set_viewport(Viewport::new(120.0, 100.0, 1.0)?)?;\nlet (amount, _host) = ui.parameter(ParameterId::new(1, 1, \"amount\")?,\n    ParameterSpec::new(\"Amount\", 0.0, 1.0, 0.5)?)?;\nui.mount_tree(Element::new(\"amount\", DragControl::new(amount, Fill)))?;\nui.flush(std::time::Duration::ZERO)?;\nui.paint()?;\nassert_eq!(ui.inspect().components[0].key, \"amount\");\n# Ok::<(), Box<dyn std::error::Error>>(())\n```\n");
 readout_api!(Slider, f32);
 readout_api!(DragControl<T,F>, T);
 decimal_api!(Slider);

@@ -25,7 +25,8 @@ const STRIP_PIXELS: u32 = 256;
 const STEP: f32 = crate::shared::keys::VALUE_STEP;
 const FINE_STEP: f32 = crate::shared::keys::VALUE_FINE_STEP;
 const PAGE_STEP: f32 = crate::shared::keys::VALUE_PAGE_STEP;
-/// An arrow step on the hue strip, in degrees, and its Shift step.
+/// The hue strip's degrees, an arrow step on it and its Shift step.
+const HUE_RANGE: f32 = 360.0;
 const HUE_STEP: f32 = 1.0;
 const HUE_FINE_STEP: f32 = 0.1;
 
@@ -261,6 +262,14 @@ enum Part {
     Hue,
     Alpha,
 }
+impl Part {
+    /// The part's range, for the rounding every continuous control shares. Its
+    /// bounds are valid, so there always is one.
+    fn scale(self) -> Option<ParameterSpec<f32>> {
+        let end = if self == Self::Hue { HUE_RANGE } else { 1.0 };
+        ParameterSpec::new("part", 0.0, end, 0.0).ok()
+    }
+}
 
 /// A color editor bound to a linear [`Color`]: a saturation/value area, a hue
 /// strip, an optional alpha strip and optional text entry for hexadecimal
@@ -291,7 +300,8 @@ enum Part {
 ///   Left/Down decrease and Right/Up increase. A step is 1 % of the range,
 ///   0.1 % with Shift, except on the hue strip, where it is 1° and 0.1° with
 ///   Shift; Page Up/Down step 10 % of any range. Home and End move a strip to
-///   its ends. Control, Alt and Super chords of these keys are left to
+///   its ends. A gesture leaves out the digits it cannot tell apart, as a
+///   [`Slider`](crate::Slider) does. Control, Alt and Super chords of these keys are left to
 ///   command bindings. Keys are ignored while a pointer gesture runs.
 /// - The text fields save on Enter or focus loss: the hex field accepts any
 ///   [`Color::from_hex`] form and shows the canonical lowercase form, the
@@ -992,18 +1002,21 @@ impl ColorPart {
     fn at(&self, cx: &EventContext, base: Hsva, position: Point) -> Option<Hsva> {
         let local = cx.to_local(position)?;
         let size = cx.size()?;
-        let x = (local.x() / size.width().max(1.0)).clamp(0.0, 1.0);
-        let y = (local.y() / size.height().max(1.0)).clamp(0.0, 1.0);
+        let scale = self.part.scale()?;
+        // As exact as one pixel, like any slider.
+        let along = |offset: f32, extent: f32| {
+            let extent = extent.max(1.0);
+            let position = NormalizedValue::try_from((offset / extent).clamp(0.0, 1.0)).ok()?;
+            Some(scale.value_at(position, 1.0 / (extent * cx.view_scale())))
+        };
+        let x = along(local.x(), size.width())?;
         Some(match self.part {
             Part::Area => Hsva {
                 saturation: x,
-                value: 1.0 - y,
+                value: along(size.height() - local.y(), size.height())?,
                 ..base
             },
-            Part::Hue => Hsva {
-                hue: 360.0 * x,
-                ..base
-            },
+            Part::Hue => Hsva { hue: x, ..base },
             Part::Alpha => Hsva { alpha: x, ..base },
         })
     }
@@ -1025,12 +1038,12 @@ impl ColorPart {
     fn stepped(&self, base: Hsva, code: KeyCode, shift: bool) -> Option<Hsva> {
         // Hue steps whole degrees; its pages use the shared fraction of the
         // range.
-        let (range, normal, fine) = match self.part {
-            Part::Hue => (360.0, HUE_STEP, HUE_FINE_STEP),
-            Part::Area | Part::Alpha => (1.0, STEP, FINE_STEP),
+        let (normal, fine) = match self.part {
+            Part::Hue => (HUE_STEP / HUE_RANGE, HUE_FINE_STEP / HUE_RANGE),
+            Part::Area | Part::Alpha => (STEP, FINE_STEP),
         };
         let step = if shift { fine } else { normal };
-        let page = PAGE_STEP * range;
+        let scale = self.part.scale()?;
         // Up and down move a hue or an alpha along its bar as well.
         let sideways = matches!(code, KeyCode::ArrowLeft | KeyCode::ArrowRight);
         let current = match self.part {
@@ -1039,17 +1052,17 @@ impl ColorPart {
             Part::Hue => base.hue,
             Part::Alpha => base.alpha,
         };
+        let by = |travel: f32| scale.offset(current, travel).ok();
         let moved = match value_key(code)? {
-            ValueKey::Step { forward: false } => current - step,
-            ValueKey::Step { forward: true } => current + step,
-            ValueKey::Page { forward: false } => current - page,
-            ValueKey::Page { forward: true } => current + page,
+            ValueKey::Step { forward: false } => by(-step)?,
+            ValueKey::Step { forward: true } => by(step)?,
+            ValueKey::Page { forward: false } => by(-PAGE_STEP)?,
+            ValueKey::Page { forward: true } => by(PAGE_STEP)?,
             // The area has two axes and no single start or end.
             ValueKey::Start | ValueKey::End if self.part == Part::Area => return None,
-            ValueKey::Start => 0.0,
-            ValueKey::End => range,
-        }
-        .clamp(0.0, range);
+            ValueKey::Start => scale.minimum(),
+            ValueKey::End => scale.maximum(),
+        };
         Some(match self.part {
             Part::Area if sideways => Hsva {
                 saturation: moved,

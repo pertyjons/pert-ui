@@ -40,7 +40,8 @@ assert_ne!(id, id.next_incarnation()?);
 Positions are dimensionless; canonical numeric values have application-defined
 meaning. Linear mapping and editable metadata are defaults. An optional
 `with_mapping(ParameterMapping::Logarithmic)` selects a strictly positive
-logarithmic domain. Metadata does not hold a current value or enforce host edits.
+logarithmic domain, and `with_decimals(2)` rounds what people enter, never what the
+application writes. Metadata does not hold a current value or enforce host edits.
 Bindings and synchronous local edit sessions are implemented. Unit presets remain
 future work. Four closed parameter families share one protocol: continuous
 `f32` (`ParameterSpec::new`), exact stepped `i64` (`ParameterSpec::stepped`),

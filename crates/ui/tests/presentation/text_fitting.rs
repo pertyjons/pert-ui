@@ -96,7 +96,7 @@ fn values_shown_as_zero_have_no_minus_sign() {
     let value = ui.signal(-0.04_f64);
     ui.mount_tree(Element::new(
         "field",
-        DecimalInput::new(value).decimal_places(1).unwrap(),
+        DecimalInput::new(value).decimals(1).unwrap(),
     ))
     .unwrap();
     ui.flush(Duration::ZERO).unwrap();

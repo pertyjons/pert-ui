@@ -923,39 +923,29 @@ fn nonlinear_reset_previews_and_commits_the_exact_typed_default() {
 }
 
 #[test]
-fn a_drag_past_the_end_that_moved_the_pointer_still_commits() {
+fn a_drag_past_the_end_that_changed_nothing_leaves_no_edit() {
     let Setup {
         mut ui,
+        parameter,
         host,
         center,
         ..
     } = setup(Knob::new);
     host.write_base(100.0).unwrap();
+    let before = parameter.snapshot().get().unwrap().revision.get();
     ui.flush(ui.now()).unwrap();
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
     let up = center.offset(0.0, -travel() / 4.0).unwrap();
     pointer(&mut ui, up, PointerKind::Move);
     pointer(&mut ui, up, PointerKind::Release(PointerButton::Primary));
-    // The value stayed at the maximum, but the continuous knob moved, so its
-    // gesture ends in a commit rather than a cancellation.
-    let outcome = ui
-        .inspect()
-        .components
-        .iter()
-        .find(|c| c.key == "knob")
-        .unwrap()
-        .details
-        .properties
-        .get("edit_outcome")
-        .cloned();
-    assert!(
-        matches!(&outcome, Some(InspectValue::Text(text)) if text.starts_with("Committed")),
-        "{outcome:?}"
-    );
+    // The value stayed at the maximum, so there is nothing to undo.
+    let snapshot = parameter.snapshot().get().unwrap();
+    assert_eq!((snapshot.base, snapshot.preview), (100.0, None));
+    assert_eq!(snapshot.revision.get(), before);
 }
 
 #[test]
-fn page_keys_step_continuous_controls_by_the_same_bits_as_before() {
+fn a_page_key_from_zero_reaches_exactly_a_tenth() {
     let Setup {
         mut ui,
         parameter,
@@ -969,7 +959,7 @@ fn page_keys_step_continuous_controls_by_the_same_bits_as_before() {
     ui.focus(&knob).unwrap();
     ui.key_input(KeyCode::PageUp, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::PageUp, KeyAction::Release).unwrap();
-    assert_eq!(base(&parameter).to_bits(), (0.01_f32 * 10.0).to_bits());
+    assert_eq!(base(&parameter).to_bits(), 0.1_f32.to_bits());
 }
 
 #[test]

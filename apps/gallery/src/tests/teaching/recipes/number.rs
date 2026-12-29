@@ -174,7 +174,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .key("delay")
     .with_label("Delay")
 };
@@ -187,7 +187,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .unit("ms")
     .key("delay")
     .with_label("Delay")
@@ -201,7 +201,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .stepper(true)
     .key("delay")
     .with_label("Delay")
@@ -215,7 +215,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .stepper(true)
     .unit("ms")
     .key("delay")
@@ -230,7 +230,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .read_only()
     .key("delay")
     .with_label("Delay")
@@ -244,7 +244,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .unit("ms")
     .read_only()
     .key("delay")
@@ -259,7 +259,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .stepper(true)
     .read_only()
     .key("delay")
@@ -274,7 +274,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .stepper(true)
     .unit("ms")
     .read_only()
@@ -290,7 +290,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .disabled()
     .key("delay")
     .with_label("Delay")
@@ -304,7 +304,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .unit("ms")
     .disabled()
     .key("delay")
@@ -319,7 +319,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .stepper(true)
     .disabled()
     .key("delay")
@@ -334,7 +334,7 @@ let delay = ui.signal(2.5);
 DecimalInput::new(&delay)
     .range(0.0, 10.0)?
     .step(0.5)?
-    .decimal_places(2)?
+    .decimals(2)?
     .stepper(true)
     .unit("ms")
     .disabled()

@@ -99,7 +99,8 @@ pub enum InputRefusal {
         /// The component.
         id: u64,
     },
-    /// The number is outside the range, not a whole step or refused by the
+    /// The number is outside the range, not a whole step, has more decimals than
+    /// the parameter keeps, or is refused by the
     /// application. The value is what it was.
     #[error("component {id} does not take that number; `value` tells its range")]
     NumberRefused {

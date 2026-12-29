@@ -117,7 +117,7 @@ fn number_input_fields(ui: &Runtime) -> Result<Element, RuntimeError> {
             "decimal-input",
             DecimalInput::new(amount.clone())
                 .range(-10.0, 10.0)?
-                .decimal_places(2)?,
+                .decimals(2)?,
         )
         .with_label("Decimal"),
         Element::new("decimal-saved", Label::new(amount.map(|v| format!("{v}"))?)),

@@ -107,7 +107,7 @@ fn formatted_readouts_show_the_display_text_and_unit() -> TestResult {
                 "default",
                 Slider::new(parameter.clone())
                     .show_value(true)
-                    .decimal_places(1)?,
+                    .decimals(1)?,
             ),
         ]),
     ))?;

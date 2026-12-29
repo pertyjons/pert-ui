@@ -1,7 +1,7 @@
 use std::{num::NonZeroU64, sync::Arc};
 
 use crate::{
-    ChoiceId, ChoiceOption, NormalizedValue, ParameterFamily, ParameterValue,
+    ChoiceId, ChoiceOption, NormalizedValue, ParameterFamily, ParameterValue, decimals,
     family::{BooleanDomain, ChoiceDomain, ContinuousDomain, SteppedDomain},
 };
 
@@ -171,7 +171,7 @@ impl From<PowerExponent> for f32 {
 ///
 /// With the `serde` feature a specification is `{ name, default, read_only,
 /// domain }`, where `domain` holds the family's bounds: `{ minimum, maximum,
-/// mapping }` for `f32`, `{ minimum, maximum, step }` for `i64`, `{}` for
+/// mapping, decimals }` for `f32`, `{ minimum, maximum, step }` for `i64`, `{}` for
 /// `bool` and `{ options }` for [`ChoiceId`]. Reading one rebuilds it through
 /// the constructors above, so an invalid domain or default is rejected, never
 /// clamped.
@@ -339,6 +339,10 @@ impl<T: ParameterValue> ParameterSpec<T> {
 }
 
 impl ParameterSpec<f32> {
+    /// Most decimals [`Self::with_decimals`] accepts, 15, which is more than an
+    /// `f32` resolves unless it is very small.
+    pub const MAX_DECIMALS: u8 = decimals::MAX;
+
     /// Creates an editable finite continuous domain with linear mapping.
     ///
     /// Negative, zero and positive values are supported. Allocates an owned name;
@@ -369,6 +373,7 @@ impl ParameterSpec<f32> {
                 minimum,
                 maximum,
                 mapping: ParameterMapping::Linear,
+                decimals: None,
             },
         )
     }
@@ -386,6 +391,184 @@ impl ParameterSpec<f32> {
         }
         self.domain.mapping = mapping;
         Ok(self)
+    }
+
+    /// Sets the decimals of the values a person enters, from 0 through
+    /// [`Self::MAX_DECIMALS`].
+    ///
+    /// Controls save what is dragged, stepped or typed with this many decimals
+    /// and show as many, unless a control's own `decimals` shows another
+    /// number. The bounds stay exact, also when they have more. Without this
+    /// setting typed numbers are saved as they are, and a gesture keeps the
+    /// decimals it can tell apart ([`Self::value_at`], [`Self::offset`]).
+    ///
+    /// It says nothing about values the application writes: those are
+    /// validated against the range only, never rounded, and so is the default.
+    ///
+    /// ```
+    /// # use pert_ui_core as pert_ui;
+    /// use pert_ui::ParameterSpec;
+    /// let gain = ParameterSpec::new("Gain", 0.0, 10.0, 0.0)?.with_decimals(2)?;
+    /// assert_eq!(gain.round(1.2345), 1.23);
+    /// assert!(gain.validate(&1.2345).is_ok()); // the application may still write it
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`ParameterError::InvalidDecimals`] above the limit.
+    pub fn with_decimals(mut self, decimals: u8) -> Result<Self, ParameterError> {
+        if decimals > Self::MAX_DECIMALS {
+            return Err(ParameterError::InvalidDecimals);
+        }
+        self.domain.decimals = Some(decimals);
+        Ok(self)
+    }
+
+    /// Returns the decimals set with [`Self::with_decimals`], if any.
+    #[must_use]
+    pub fn decimals(&self) -> Option<u8> {
+        self.domain.decimals
+    }
+
+    /// Returns what controls save for a typed number: `value` with the
+    /// decimals of [`Self::with_decimals`], or unchanged without them.
+    ///
+    /// A half rounds away from zero, as written: 1.005 with two decimals is
+    /// 1.01. The bounds are returned exactly, and so is a value that
+    /// [`Self::validate`] refuses. Allocates.
+    #[must_use]
+    pub fn round(&self, value: f32) -> f32 {
+        match self.domain.decimals {
+            _ if value == self.domain.minimum => self.domain.minimum,
+            _ if value == self.domain.maximum => self.domain.maximum,
+            Some(decimals) if self.validate(&value).is_ok() => {
+                self.contain(decimals::round(decimals::written(value), decimals))
+            }
+            _ => value,
+        }
+    }
+
+    /// Returns the value a pointer sets at `position`, when it can tell
+    /// positions `resolution` apart: one pixel as a share of the travel, a
+    /// tenth of that for a gesture ten times as fine.
+    ///
+    /// The value has the decimals of [`Self::with_decimals`]. Without them it
+    /// has the fewest that keep neighboring positions apart there, which
+    /// depends on the range, the mapping and the resolution but never drops
+    /// whole units: over 200 pixels, `0..1` gives 0.255 and `0..1000` gives
+    /// 255. A position farther along never gives a smaller value for the same
+    /// resolution. [`Self::denormalize`] is the same mapping without rounding.
+    /// Endpoints return the exact bounds. A resolution that is not positive
+    /// keeps every digit.
+    ///
+    /// ```
+    /// # use pert_ui_core as pert_ui;
+    /// use pert_ui::{NormalizedValue, ParameterSpec};
+    /// let level = ParameterSpec::new("Level", 0.0, 1.0, 0.0)?;
+    /// let position = NormalizedValue::try_from(0.2537)?;
+    /// assert_eq!(level.value_at(position, 1.0 / 200.0), 0.254);
+    /// assert_eq!(level.with_decimals(1)?.value_at(position, 1.0 / 200.0), 0.3);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn value_at(&self, position: NormalizedValue, resolution: f32) -> f32 {
+        if position == NormalizedValue::MIN || position == NormalizedValue::MAX {
+            return self.denormalize(position);
+        }
+        let fraction = f64::from(position.get());
+        let value = self.domain.value(fraction);
+        if let Some(decimals) = self.domain.decimals {
+            return self.contain(decimals::round(value, decimals));
+        }
+        let resolution = f64::from(resolution);
+        if resolution.is_nan() || resolution <= 0.0 {
+            return self.contain(value);
+        }
+        let (first, last) = (self.domain.value(0.0), self.domain.value(1.0));
+        self.contain(decimals::for_pointer(value, |value| {
+            if resolution > 0.5 {
+                return last - first;
+            }
+            // Between two whole steps, so that both neighbors exist. A curved
+            // mapping puts one of them much farther away; the nearer counts.
+            let middle = self.domain.fraction(value.clamp(first, last));
+            let middle = middle.clamp(resolution, 1.0 - resolution);
+            let value = self.domain.value(middle);
+            let below = value - self.domain.value(middle - resolution);
+            below.min(self.domain.value(middle + resolution) - value)
+        }))
+    }
+
+    /// Moves a valid value by a share of the travel, stopping at the bounds.
+    ///
+    /// This is the keyboard and wheel rule: 0.01 moves one percent. The result
+    /// has the decimals of [`Self::with_decimals`]. Without them a linear
+    /// parameter has those that write a thousandth of its range, so that steps
+    /// of any size add up exactly: from 0 in `0..120`, one percent gives 1.2,
+    /// then 2.4. On another mapping, where every step has its own size, the
+    /// result has one digit more than the first of the step: one percent above
+    /// 1000 in a logarithmic `20..20000` gives 1072. A step too small to show with the decimals set moves to the next
+    /// value that has them, or to the next `f32` where those lie farther apart,
+    /// so a step always changes a value that is not at the bound. Allocates.
+    ///
+    /// ```
+    /// # use pert_ui_core as pert_ui;
+    /// use pert_ui::ParameterSpec;
+    /// let level = ParameterSpec::new("Level", 0.0, 120.0, 0.0)?;
+    /// assert_eq!(level.offset(1.2, 0.01)?, 2.4);
+    /// assert_eq!(level.offset(1.2, -1.0)?, 0.0);
+    /// let whole = level.with_decimals(0)?;
+    /// assert_eq!(whole.offset(5.0, 0.001)?, 6.0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns the [`Self::validate`] error for an invalid starting value.
+    pub fn offset(&self, value: f32, travel: f32) -> Result<f32, ParameterError> {
+        self.validate(&value)?;
+        if travel.is_nan() || travel == 0.0 {
+            return Ok(value);
+        }
+        let start = decimals::written(value);
+        let fraction = self.domain.fraction(f64::from(value)) + f64::from(travel);
+        let up = travel > 0.0;
+        if !up && fraction <= 0.0 {
+            return Ok(self.domain.minimum);
+        }
+        if up && fraction >= 1.0 {
+            return Ok(self.domain.maximum);
+        }
+        let target = self.domain.value(fraction);
+        let decimals = self.domain.decimals.or_else(|| {
+            let step = (target - f64::from(value)).abs();
+            if self.domain.mapping == ParameterMapping::Linear {
+                // Coarse steps keep what fine ones have set.
+                let fine = (self.domain.value(1.0) - self.domain.value(0.0)) / 1000.0;
+                decimals::for_even_step(step.min(fine), target)
+            } else {
+                decimals::for_step(step, target)
+            }
+        });
+        let arrived = |moved: &f32| if up { *moved > value } else { *moved < value };
+        let rounded = decimals.map_or(target, |decimals| decimals::round(target, decimals));
+        let next = decimals.map(|decimals| decimals::next(start, decimals, up));
+        // Where `f32` is coarser than the decimals, the next one there is.
+        let adjacent = if up {
+            value.next_up()
+        } else {
+            value.next_down()
+        };
+        Ok([Some(rounded), next]
+            .into_iter()
+            .flatten()
+            .map(|moved| self.contain(moved))
+            .find(arrived)
+            .unwrap_or_else(|| self.contain(f64::from(adjacent))))
+    }
+
+    /// The nearest `f32` to `value` inside the bounds.
+    fn contain(&self, value: f64) -> f32 {
+        (value as f32).clamp(self.domain.minimum, self.domain.maximum)
     }
 
     /// Returns the inclusive lower bound in application-defined units.
@@ -605,6 +788,9 @@ pub enum ParameterError {
     /// [`PowerExponent::MIN`] to [`PowerExponent::MAX`].
     #[error("power mapping exponent must be finite and within 0.1..=10")]
     InvalidExponent,
+    /// More decimals were asked for than [`ParameterSpec::MAX_DECIMALS`].
+    #[error("a parameter has at most 15 decimals")]
+    InvalidDecimals,
     /// A stepped domain's maximum does not lie on the step lattice.
     #[error("parameter step does not divide the range")]
     InvalidStep,
@@ -653,6 +839,8 @@ mod serde_impls {
         minimum: f32,
         maximum: f32,
         mapping: ParameterMapping,
+        #[serde(default)]
+        decimals: Option<u8>,
     }
 
     #[derive(Deserialize, Serialize)]
@@ -690,6 +878,7 @@ mod serde_impls {
                     minimum: self.domain.minimum,
                     maximum: self.domain.maximum,
                     mapping: self.domain.mapping,
+                    decimals: self.domain.decimals,
                 },
             }
             .serialize(serializer)
@@ -706,6 +895,10 @@ mod serde_impls {
                 repr.default,
             )
             .and_then(|spec| spec.with_mapping(repr.domain.mapping))
+            .and_then(|spec| match repr.domain.decimals {
+                Some(decimals) => spec.with_decimals(decimals),
+                None => Ok(spec),
+            })
             .map_err(D::Error::custom)?;
             Ok(finish(spec, repr.read_only))
         }

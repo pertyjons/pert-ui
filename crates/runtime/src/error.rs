@@ -164,7 +164,7 @@ pub enum NumberInputError {
 }
 impl NumberInputError {
     /// The most fractional digits a fixed decimal display precision may have: 15.
-    /// It bounds `decimal_places` on `DecimalInput`, `InlineDecimal` and the
+    /// It bounds `decimals` on `DecimalInput`, `InlineDecimal` and the
     /// numeric controls; a larger value is [`Self::InvalidPrecision`].
     ///
     /// It lives on this error because it bounds several editors, not one:

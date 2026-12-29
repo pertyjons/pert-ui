@@ -2,6 +2,7 @@
 //! serialization, linked as one test binary. The loom models stay in
 //! `tests/loom.rs` so `--test loom --cfg loom` compiles them on their own.
 
+mod decimals;
 mod edits;
 mod families;
 mod live;

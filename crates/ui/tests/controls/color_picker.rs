@@ -2082,3 +2082,49 @@ fn alpha_strip_stays_representable_when_narrow_or_far_origin() {
     let scene = ui.paint().unwrap();
     CpuRenderer::new().render(&scene).unwrap();
 }
+
+#[test]
+fn a_gesture_leaves_out_the_digits_it_cannot_tell_apart() {
+    let Setup { mut ui, root, .. } = setup("#3366cc", |color| ColorPicker::new(color).alpha(true));
+    let digits = |value: f64| {
+        let text = value.to_string();
+        text.split_once('.').map_or(0, |(_, digits)| digits.len())
+    };
+    for (part, name, most) in [
+        ("area", "saturation", 3),
+        ("area", "value", 3),
+        ("hue", "hue", 1),
+        ("alpha", "alpha", 3),
+    ] {
+        let id = find(&ui, &root, part);
+        drag(
+            &mut ui,
+            &id,
+            0.3,
+            0.3,
+            PointerKind::Press(PointerButton::Primary),
+        );
+        drag(&mut ui, &id, 0.37, 0.41, PointerKind::Move);
+        let value = property(&ui, part, name);
+        assert!(digits(value) <= most, "{part} {name}: {value}");
+        drag(
+            &mut ui,
+            &id,
+            0.37,
+            0.41,
+            PointerKind::Release(PointerButton::Primary),
+        );
+        settle(&mut ui);
+        let value = property(&ui, part, name);
+        assert!(digits(value) <= most, "{part} {name} saved: {value}");
+    }
+    let alpha = find(&ui, &root, "alpha");
+    ui.focus(&alpha).unwrap();
+    let before = property(&ui, "alpha", "alpha");
+    for _ in 0..3 {
+        key(&mut ui, KeyCode::ArrowUp);
+    }
+    let after = property(&ui, "alpha", "alpha");
+    assert!((after - before - 0.03).abs() < 1e-9, "{before} to {after}");
+    assert!(digits(after) <= 3, "{after}");
+}

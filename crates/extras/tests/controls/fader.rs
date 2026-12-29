@@ -131,7 +131,7 @@ fn marker_replacement_and_geometry_invalidation() {
         assert_eq!(f.reconcile(next), Some(Invalidation::Layout));
     }
     assert!(matches!(
-        new().decimal_places(u8::MAX),
+        new().decimals(u8::MAX),
         Err(NumberInputError::InvalidPrecision(_))
     ));
 }
@@ -430,7 +430,10 @@ fn unavailable_and_read_only_faces_have_distinct_contrast_and_no_drag_cursor() {
 
 #[test]
 fn tiny_preferred_height_uses_one_pixel_travel_even_in_a_large_allocation() {
-    let (mut ui, p, _host) = setup();
+    let (mut ui, p, host) = setup();
+    // One pixel is the whole range, so only set decimals show half of it.
+    let spec = p.spec().unwrap().with_decimals(2).unwrap();
+    host.replace_spec(spec).unwrap();
     ui.mount_tree(Element::new(
         "f",
         Fader::new(p.clone()).height(0.into()).width(0.into()),

@@ -218,7 +218,8 @@ pub(crate) fn choose_parameter<T: ParameterValue>(
     committed(&session, value)
 }
 
-/// Sets a parameter to the value `candidate` makes of a number, as one complete
+/// Sets a parameter to the value `candidate` makes of a number, given the base it
+/// has, as one complete
 /// edit from its present revision, whatever a control last showed of it. Returns
 /// how the edit ended, if there was one.
 ///
@@ -227,13 +228,14 @@ pub(crate) fn choose_parameter<T: ParameterValue>(
 pub(crate) fn set_parameter<T: ParameterValue + Copy>(
     parameter: &Parameter<T>,
     cx: &mut EventContext,
-    candidate: impl FnOnce(&ParameterSpec<T>) -> Option<T>,
+    candidate: impl FnOnce(&ParameterSpec<T>, T) -> Option<T>,
 ) -> Result<(SetNumberOutcome, Option<EditOutcome<T>>), RuntimeError> {
     let (snapshot, spec, mode) = parameter_now(parameter)?;
     if !mode.is_editable() || snapshot.edit_source.is_some() {
         return Ok((SetNumberOutcome::Unavailable, None));
     }
-    let Some(value) = candidate(&spec).filter(|value| spec.validate(value).is_ok()) else {
+    let Some(value) = candidate(&spec, snapshot.base).filter(|value| spec.validate(value).is_ok())
+    else {
         return Ok((SetNumberOutcome::Refused, None));
     };
     if snapshot.base == value {
@@ -264,16 +266,18 @@ pub(crate) fn set_parameter<T: ParameterValue + Copy>(
 }
 
 /// The value of a continuous parameter for `number`, unless that is outside the
-/// range before it is rounded. A bound is also the short decimal it is shown as.
-pub(crate) fn rounded(spec: &ParameterSpec<f32>, number: f64) -> Option<f32> {
+/// range before it is rounded, or has more decimals than the parameter keeps and
+/// is not its `base` already. A bound is also the short decimal it is shown as.
+pub(crate) fn rounded(spec: &ParameterSpec<f32>, number: f64, base: f32) -> Option<f32> {
     let both = |bound: f32| {
         let exact = f64::from(bound);
         (exact, crate::shared::number_format::decimal(bound))
     };
     let (low, high) = (both(spec.minimum()), both(spec.maximum()));
-    (low.0.min(low.1)..=high.0.max(high.1))
-        .contains(&number)
-        .then_some(number as f32)
+    let value = number as f32;
+    let inside = (low.0.min(low.1)..=high.0.max(high.1)).contains(&number);
+    // Adding zero turns -0 into 0.
+    (inside && (value == base || spec.round(value) == value)).then_some(value + 0.0)
 }
 
 fn displayed<T: Clone>(snapshot: &ParameterSnapshot<T>) -> T {

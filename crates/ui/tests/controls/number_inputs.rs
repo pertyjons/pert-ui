@@ -195,7 +195,7 @@ fn precision_is_only_presentation_and_steps_edit_the_full_value() {
     let field = mount(
         &mut ui,
         DecimalInput::new(value.clone())
-            .decimal_places(2)
+            .decimals(2)
             .unwrap()
             .step(0.000001)
             .unwrap(),
@@ -217,7 +217,7 @@ fn precision_is_only_presentation_and_steps_edit_the_full_value() {
         DecimalInput::new(value.clone())
             .range(0.125, 0.126)
             .unwrap()
-            .decimal_places(1)
+            .decimals(1)
             .unwrap(),
     );
     key(&mut ui, KeyCode::Enter);
@@ -246,7 +246,7 @@ fn repeated_decimal_steps_stay_exact_decimals() {
     let value = ui.signal(2.3456789);
     mount(
         &mut ui,
-        DecimalInput::new(value.clone()).decimal_places(2).unwrap(),
+        DecimalInput::new(value.clone()).decimals(2).unwrap(),
     );
     for _ in 0..22 {
         key(&mut ui, KeyCode::ArrowDown);
@@ -492,26 +492,14 @@ fn builders_reject_bad_bounds_steps_and_precision() {
         assert!(DecimalInput::new(ui.signal(0.0)).step(value).is_err());
     }
     let max = NumberInputError::MAX_PRECISION;
-    assert!(
-        DecimalInput::new(ui.signal(0.0))
-            .decimal_places(max)
-            .is_ok()
-    );
-    assert!(
-        InlineDecimal::new(ui.signal(0.0))
-            .decimal_places(max)
-            .is_ok()
-    );
+    assert!(DecimalInput::new(ui.signal(0.0)).decimals(max).is_ok());
+    assert!(InlineDecimal::new(ui.signal(0.0)).decimals(max).is_ok());
     assert_eq!(
-        DecimalInput::new(ui.signal(0.0))
-            .decimal_places(max + 1)
-            .err(),
+        DecimalInput::new(ui.signal(0.0)).decimals(max + 1).err(),
         Some(NumberInputError::InvalidPrecision(max + 1))
     );
     assert_eq!(
-        InlineDecimal::new(ui.signal(0.0))
-            .decimal_places(max + 1)
-            .err(),
+        InlineDecimal::new(ui.signal(0.0)).decimals(max + 1).err(),
         Some(NumberInputError::InvalidPrecision(max + 1))
     );
     // Sliders take the same setting under the same name and limit.
@@ -522,9 +510,9 @@ fn builders_reject_bad_bounds_steps_and_precision() {
             ParameterSpec::new("Limit", 0.0, 1.0, 0.5).unwrap(),
         )
         .unwrap();
-    assert!(Slider::new(parameter.clone()).decimal_places(max).is_ok());
+    assert!(Slider::new(parameter.clone()).decimals(max).is_ok());
     assert_eq!(
-        Slider::new(parameter).decimal_places(max + 1).err(),
+        Slider::new(parameter).decimals(max + 1).err(),
         Some(NumberInputError::InvalidPrecision(max + 1))
     );
 }
@@ -768,7 +756,7 @@ fn stepping_obeys_display_precision_and_undo_preserves_invisible_numeric_changes
     mount(
         &mut ui,
         DecimalInput::new(value.clone())
-            .decimal_places(2)
+            .decimals(2)
             .unwrap()
             .step(0.000001)
             .unwrap(),
@@ -810,7 +798,7 @@ fn wheel_respects_decimal_step_and_does_not_edit_invalid_readonly_disabled_or_co
     let field = mount(
         &mut ui,
         DecimalInput::new(value.clone())
-            .decimal_places(2)
+            .decimals(2)
             .unwrap()
             .step(0.25)
             .unwrap(),
@@ -844,7 +832,7 @@ fn shift_fines_keyboard_and_wheel_steps_without_rounding_numeric_drafts() {
     let value = ui.signal(1.234567_f64);
     mount(
         &mut ui,
-        DecimalInput::new(value.clone()).decimal_places(2).unwrap(),
+        DecimalInput::new(value.clone()).decimals(2).unwrap(),
     );
     ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
     wheel(&mut ui, -40.0);
@@ -1000,7 +988,7 @@ fn escape_bubbles_from_a_clean_number_field_and_cancels_a_changed_draft() {
             let field = if decimal {
                 Element::new(
                     "field",
-                    DecimalInput::new(amount.clone()).decimal_places(2).unwrap(),
+                    DecimalInput::new(amount.clone()).decimals(2).unwrap(),
                 )
             } else {
                 Element::new("field", IntegerInput::new(integer.clone()))

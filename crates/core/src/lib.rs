@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod choice;
+mod decimals;
 mod edit;
 mod erased;
 mod family;
