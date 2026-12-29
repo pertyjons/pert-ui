@@ -294,6 +294,13 @@ run_web() {
     cargo clippy --locked --manifest-path crates/web/Cargo.toml --target wasm32-unknown-unknown --lib --examples -- -D warnings
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked --manifest-path crates/web/Cargo.toml --target wasm32-unknown-unknown --no-deps
     cargo clippy --locked --manifest-path apps/web-gallery/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
+    # The MCP adapter is for processes that a client starts, never for a page.
+    local dependencies
+    dependencies="$(cargo tree --locked --manifest-path apps/web-gallery/Cargo.toml --target wasm32-unknown-unknown -e normal)"
+    if grep -qE '(pert-ui-mcp|rmcp|tokio) v' <<<"$dependencies"; then
+        echo "ERROR: the web gallery pulled in the MCP adapter, its SDK or Tokio" >&2
+        exit 1
+    fi
     section_end
 }
 
