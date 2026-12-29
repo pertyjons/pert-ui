@@ -178,7 +178,7 @@ impl Fixture {
             .grants(ToolGrants::new().input(true))
             .call_timeout(timeout)
             .hold_timeout(hold);
-        let tools = ToolHost::attach(&mut ui, &root, options)?;
+        let tools = ToolHost::attach(&mut ui, options)?;
         Ok(Self {
             ui,
             root,
@@ -738,7 +738,7 @@ fn a_host_that_goes_lets_go() -> Checked {
     f.input(&session, hold)??;
     assert!(!f.is_neutral());
     let options = ToolOptions::new("Next", HostKind::Headless);
-    f.tools = ToolHost::attach(&mut f.ui, &f.root, options)?;
+    f.tools = ToolHost::attach(&mut f.ui, options)?;
     let started = Instant::now();
     while !f.is_neutral() {
         assert!(started.elapsed() < Duration::from_secs(5));

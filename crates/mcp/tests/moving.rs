@@ -209,12 +209,12 @@ impl Fixture {
             Element::new("rows", rows),
             Element::new("popover", popover),
         ]);
-        let root = ui.mount_tree(Element::new("page", page))?;
+        ui.mount_tree(Element::new("page", page))?;
         ui.flush(ui.now())?;
         let options = ToolOptions::new("Test", HostKind::Headless)
             .grants(ToolGrants::new().input(true))
             .call_timeout(Duration::from_secs(10));
-        let tools = ToolHost::attach(&mut ui, &root, options)?;
+        let tools = ToolHost::attach(&mut ui, options)?;
         let session = tools.client().open_session(tools.client().grants())?;
         Ok(Self {
             ui,

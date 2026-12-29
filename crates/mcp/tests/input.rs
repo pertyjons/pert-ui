@@ -46,7 +46,6 @@ impl Component for Clicks {
 /// The interface under test and the application's side of it.
 struct Fixture {
     ui: Runtime,
-    root: WidgetId,
     level: Parameter<f32>,
     saves: Signal<u32>,
     clicks: Signal<u32>,
@@ -122,11 +121,10 @@ impl Fixture {
             Element::new("scroll", ScrollArea::new(Element::new("page", page))),
             Element::new("question", Label::new("Continue?")),
         );
-        let root = ui.mount_tree(Element::new("main", page))?;
+        ui.mount_tree(Element::new("main", page))?;
         ui.flush(Duration::ZERO)?;
         Ok(Self {
             ui,
-            root,
             level,
             saves,
             clicks,
@@ -141,7 +139,7 @@ impl Fixture {
         let options = ToolOptions::new("Test", HostKind::Headless)
             .grants(ToolGrants::new().images(true).input(true))
             .call_timeout(timeout);
-        Ok(ToolHost::attach(&mut self.ui, &self.root, options)?)
+        Ok(ToolHost::attach(&mut self.ui, options)?)
     }
 
     /// Runs the interface while `tool` uses a session on another thread.
@@ -362,6 +360,68 @@ fn what_cannot_be_pressed_is_refused() -> Checked {
         Ok(())
     })?;
     assert_eq!(f.saves.get()?, 1);
+    Ok(())
+}
+
+/// An application can mount beside its first interface, and replace that.
+#[test]
+fn what_is_mounted_later_is_revealed_too() -> Checked {
+    fn page(key: &str, name: &str) -> Checked<Element> {
+        let rows = Column::new([
+            Element::new(
+                "space",
+                Container::new(Element::new("note", Label::new("Note")))
+                    .preferred_size(Size::new(100.0, 900.0)?),
+            ),
+            Element::new("end", Button::new(name.to_owned(), |_| Ok(()))),
+        ]);
+        let rows = ScrollArea::new(Element::new("rows", rows));
+        Ok(Element::new(key, rows))
+    }
+    let mut ui = Runtime::with_fonts(FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
+    ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+    let options =
+        ToolOptions::new("Test", HostKind::Headless).grants(ToolGrants::new().input(true));
+    let host = ToolHost::attach(&mut ui, options)?;
+    let session = host.client().open_session(ToolGrants::new().input(true))?;
+    let answer = |ui: &mut Runtime, tool: &str, arguments: Value| {
+        let mut call = session.call(tool, arguments);
+        loop {
+            // A mistake of the tool's own would fail the flush.
+            ui.flush(ui.now())?;
+            if let Some(result) = call.try_result() {
+                return Checked::Ok(result.map(|output| output.structured));
+            }
+            std::thread::yield_now();
+        }
+    };
+    let reveal = |id: &Value| json!({ "steps": [{ "do": "reveal", "id": id }] });
+    let bring = |ui: &mut Runtime, name: &str| -> Checked<Value> {
+        let wanted = json!({ "role": "Button", "name": name });
+        let found = answer(ui, "ui_inspect", wanted)??;
+        let button = &found["components"][0];
+        assert_eq!(button["placement"], "out_of_view", "{found}");
+        let after = answer(ui, "ui_input", reveal(&button["id"]))??;
+        assert_eq!(after["target"]["placement"], "in_view", "{after}");
+        Ok(button["id"].clone())
+    };
+
+    // Nothing is mounted yet.
+    assert_eq!(answer(&mut ui, "ui_inspect", json!({}))??["matched"], 0);
+    let missing = answer(&mut ui, "ui_input", reveal(&json!(1)))?;
+    assert_eq!(refusal(missing)?, (0, InputRefusal::Gone));
+
+    let first = ui.mount_tree(page("document", "First")?)?;
+    let old = bring(&mut ui, "First")?;
+    ui.mount_tree(page("beside", "Beside")?)?;
+    bring(&mut ui, "Beside")?;
+    ui.replace_root(&first, page("document", "Second")?)?;
+    bring(&mut ui, "Second")?;
+    let replaced = answer(&mut ui, "ui_input", reveal(&old))?;
+    assert_eq!(refusal(replaced)?, (0, InputRefusal::Gone));
     Ok(())
 }
 

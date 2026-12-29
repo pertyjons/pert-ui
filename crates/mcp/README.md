@@ -158,9 +158,10 @@ Cargo, and its `Runtime` does not fit.
 
 ### In a window
 
-Attach a `ToolHost` once the interface is mounted, and return it from the
-initializer of `App`, which keeps it for as long as the application runs. A flag
-decides whether this run serves a client:
+Attach a `ToolHost` in the initializer of `App` and return it from there, which
+keeps it for as long as the application runs. It covers whatever is mounted, also
+when the application replaces its interface later. A flag decides whether this
+run serves a client:
 
 ```rust,no_run
 use pert_ui::{App, prelude::*};
@@ -169,18 +170,18 @@ use pert_ui_mcp::{HostKind, OnDisconnect, ToolGrants, ToolHost, ToolOptions, ser
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let with_mcp = std::env::args().any(|argument| argument == "--mcp");
     App::new("Mixer", move |ui| {
-        let root = ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
-        let host = with_mcp.then(|| offer_tools(ui, &root)).transpose()?;
+        ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
+        let host = with_mcp.then(|| offer_tools(ui)).transpose()?;
         Ok(host)
     })
     .run()?;
     Ok(())
 }
 
-fn offer_tools(ui: &mut Runtime, root: &WidgetId) -> Result<ToolHost, RuntimeError> {
+fn offer_tools(ui: &mut Runtime) -> Result<ToolHost, RuntimeError> {
     let grants = ToolGrants::new().images(true).input(true);
     let options = ToolOptions::new("Mixer", HostKind::Native).grants(grants);
-    let host = ToolHost::attach(ui, root, options)?;
+    let host = ToolHost::attach(ui, options)?;
     // Add tools of your own here, before the server opens its session.
     serve_stdio(&host.client(), grants, OnDisconnect::CloseApplication)
         .map_err(ApplicationError::new)?;
@@ -216,11 +217,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         FontData::from_static(pert_ui_noto::SANS_MONO),
     )?);
     ui.set_viewport(Viewport::new(1280.0, 800.0, 1.0)?)?;
-    let root = ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
+    ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
 
     let grants = ToolGrants::new().images(true).input(true);
     let options = ToolOptions::new("Mixer", HostKind::Headless).grants(grants);
-    let host = ToolHost::attach(&mut ui, &root, options)?;
+    let host = ToolHost::attach(&mut ui, options)?;
     let server = serve_stdio(&host.client(), grants, OnDisconnect::CloseApplication)?;
     let ended = run_headless(&mut ui, &host);
     // The server ends with the host, so drop it before waiting for the server.
@@ -253,8 +254,8 @@ mcp = ["dep:pert-ui-mcp"]
 pert-ui-mcp = { path = "../pert-ui/crates/mcp", optional = true }
 ```
 
-Then put `offer_tools` and what it imports in a module, here `src/mcp.rs`, and
-use it only when the feature is on:
+Then move `offer_tools` and what it imports to a module, here `src/mcp.rs`, as
+`pub(super) fn offer_tools`, and use it only when the feature is on:
 
 ```rust,no_run
 use pert_ui::{App, prelude::*};
@@ -264,10 +265,10 @@ mod mcp;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     App::new("Mixer", |ui| {
-        let _root = ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
+        ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
         #[cfg(feature = "mcp")]
         let host = if std::env::args().any(|argument| argument == "--mcp") {
-            Some(mcp::offer_tools(ui, &_root)?)
+            Some(mcp::offer_tools(ui)?)
         } else {
             None
         };

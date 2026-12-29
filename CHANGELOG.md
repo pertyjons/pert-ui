@@ -6,6 +6,15 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.3.229 (2026-12-29): What a first application asked of its tools
+
+- `Runtime::find_inspected` finds the component that inspection reports with a
+  number, the reverse of `Runtime::inspection_id`.
+- **Breaking** in `pert-ui-mcp`: `ToolHost::attach` takes no root, and tools reveal
+  components wherever they are mounted, also after the application has replaced its
+  interface: replace `ToolHost::attach(ui, &root, options)` with
+  `ToolHost::attach(ui, options)`. `InputRefusal::OutsideRoot` is gone.
+
 ## 0.3.228 (2026-12-29): An application's own tools
 
 - System font discovery counts each face from a shared memory buffer only once

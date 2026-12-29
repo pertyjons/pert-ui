@@ -98,3 +98,76 @@ fn a_rolled_back_mount_does_not_reuse_inspection_ids() -> Result<(), Box<dyn std
     assert_eq!(entry_key(&ui, second).as_deref(), Some("second"));
     Ok(())
 }
+
+/// Starts a drag with a preview when it is pressed.
+struct Source;
+impl Component for Source {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(100.0, 40.0)?)
+    }
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if event.kind() == PointerKind::Press(PointerButton::Primary) {
+            let preview = Element::new("preview", Label::new("Dragged"));
+            let preview = DragPreview::element(preview);
+            cx.start_drag(DragPayload::new(1_u32), DropOperations::MOVE, preview)?;
+        }
+        Ok(InputOutcome::Handled)
+    }
+}
+
+#[test]
+fn an_inspected_number_leads_to_its_component() -> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
+    let id_of = |ui: &Runtime, key: &str| {
+        let components = ui.inspect().components;
+        let found = components.iter().find(|entry| entry.key == key);
+        found.map(|entry| entry.id).ok_or("not mounted")
+    };
+    let page = |label: &str| {
+        Element::new(
+            "page",
+            Column::new([Element::new("text", Label::new(label.to_owned()))]),
+        )
+    };
+    let first = ui.mount_tree(page("1"))?;
+    let second = ui.mount_tree(Element::new("source", Source))?;
+    ui.flush(std::time::Duration::ZERO)?;
+    assert_eq!(
+        ui.find_inspected(id_of(&ui, "source")?),
+        Some(second.clone())
+    );
+    let text = id_of(&ui, "text")?;
+    let label = ui.find_descendant(&first, "text")?;
+    assert_eq!(ui.find_inspected(text), label);
+    ui.set_visible(&first, false)?;
+    ui.flush(std::time::Duration::ZERO)?;
+    assert_eq!(ui.find_inspected(text), label);
+
+    let next = ui.replace_root(&first, page("2"))?;
+    assert_eq!(ui.find_inspected(text), None);
+    assert_eq!(ui.find_inspected(id_of(&ui, "page")?), Some(next.clone()));
+    assert_eq!(ui.find_inspected(u64::MAX), None);
+
+    // A drag preview is inspected, but nobody may keep a hold of it.
+    ui.unmount(&next)?;
+    ui.flush(std::time::Duration::ZERO)?;
+    let press = PointerKind::Press(PointerButton::Primary);
+    ui.pointer_input(PointerEvent::new(Point::new(10.0, 10.0)?, press))?;
+    ui.flush(std::time::Duration::ZERO)?;
+    assert!(ui.drag_active());
+    assert_eq!(ui.find_inspected(id_of(&ui, "preview")?), None);
+
+    let source = id_of(&ui, "source")?;
+    assert_eq!(ui.find_inspected(source), Some(second));
+    ui.shutdown();
+    assert_eq!(ui.find_inspected(source), None);
+    Ok(())
+}

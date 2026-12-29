@@ -60,9 +60,9 @@ pub(crate) struct Function(Rc<Run>);
 /// #     FontData::from_static(pert_ui_noto::SANS_MONO),
 /// # )?);
 /// let tempo = ui.signal(120_u64);
-/// let root = ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
+/// ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
 /// let options = ToolOptions::new("Mixer", HostKind::Headless);
-/// let host = ToolHost::attach(&mut ui, &root, options.grants(ToolGrants::new().input(true)))?;
+/// let host = ToolHost::attach(&mut ui, options.grants(ToolGrants::new().input(true)))?;
 ///
 /// let set_tempo = ApplicationTool::new(
 ///     "mixer_set_tempo",

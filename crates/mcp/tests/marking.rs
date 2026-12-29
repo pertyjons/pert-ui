@@ -64,12 +64,12 @@ impl Fixture {
             Element::new("scroll", page),
             Element::new("close", close),
         );
-        let root = ui.mount_tree(Element::new("main", root))?;
+        ui.mount_tree(Element::new("main", root))?;
         ui.flush(Duration::ZERO)?;
         let options = ToolOptions::new("Test", HostKind::Headless)
             .grants(ToolGrants::new().images(true))
             .call_timeout(Duration::from_secs(5));
-        let tools = ToolHost::attach(&mut ui, &root, options)?;
+        let tools = ToolHost::attach(&mut ui, options)?;
         let session = tools.client().open_session(tools.client().grants())?;
         Ok(Self {
             ui,

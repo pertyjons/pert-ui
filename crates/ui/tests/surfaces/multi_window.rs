@@ -48,6 +48,8 @@ fn detach_retains_identity_bindings_and_independent_visibility() -> TestResult {
     ui.paint()?;
     assert_eq!(ui.children(&view)?, children);
     assert_eq!(ui.window_of(&view)?, detached);
+    let id = ui.inspection_id(&view)?;
+    assert_eq!(ui.find_inspected(id), Some(view.clone()));
     ui.select_window(&primary)?;
     ui.flush(ui.now())?;
     let other = ui.children(&owner)?[1].clone();

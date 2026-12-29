@@ -20,7 +20,7 @@ type Checked<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 const SECRET: &str = "correct horse";
 
-fn interface() -> Checked<(Runtime, WidgetId)> {
+fn interface() -> Checked<Runtime> {
     let mut ui = Runtime::with_fonts(FontSource::fixed(
         FontData::from_static(pert_ui_noto::SANS),
         FontData::from_static(pert_ui_noto::SANS_MONO),
@@ -39,8 +39,8 @@ fn interface() -> Checked<(Runtime, WidgetId)> {
         ));
     }
     let page = ScrollArea::new(Element::new("rows", Column::new(rows)));
-    let root = ui.mount_tree(Element::new("page", page))?;
-    Ok((ui, root))
+    ui.mount_tree(Element::new("page", page))?;
+    Ok(ui)
 }
 
 /// Runs the interface on this thread and `transport` on another one, until the
@@ -49,8 +49,8 @@ fn with_transport<T: Send + 'static>(
     options: ToolOptions,
     transport: impl FnOnce(&ToolClient) -> Checked<T> + Send + 'static,
 ) -> Checked<T> {
-    let (mut ui, root) = interface()?;
-    let host = ToolHost::attach(&mut ui, &root, options)?;
+    let mut ui = interface()?;
+    let host = ToolHost::attach(&mut ui, options)?;
     host.set_application(|| {
         let document = InspectValue::Text("Untitled".into());
         BTreeMap::from([("document".to_owned(), document)])
@@ -88,7 +88,7 @@ fn read(session: &ToolSession, tool: &str, arguments: Value) -> Result<Value, To
 /// read as a dialog in view.
 #[test]
 fn a_closed_dialog_is_not_in_view() -> Checked {
-    let (mut ui, root) = interface()?;
+    let mut ui = interface()?;
     let controller = DialogController::new(&ui);
     let trigger = Element::new("trigger", Label::new("Trigger"));
     let content = Element::new("content", Label::new("Content"));
@@ -96,7 +96,7 @@ fn a_closed_dialog_is_not_in_view() -> Checked {
     ui.mount_tree(Element::new("dialog", dialog))?;
     let show = ui.mailbox(pert_ui::Capacity::new(1)?, move |_, ()| controller.open())?;
     let sender = show.sender();
-    let host = ToolHost::attach(&mut ui, &root, options())?;
+    let host = ToolHost::attach(&mut ui, options())?;
     let client = host.client();
     let tool = std::thread::spawn(move || -> Checked {
         let _close = CloseOnDrop(client.clone());
@@ -368,11 +368,11 @@ fn an_async_transport_with_overlapping_sessions() -> Checked {
 /// wait, and none is left when the application ends.
 #[test]
 fn a_silent_interface_holds_nobody() -> Checked {
-    let (mut ui, root) = interface()?;
+    let mut ui = interface()?;
     // The first layout can take longer than the calls below may.
     ui.flush(ui.now())?;
     let options = options().call_timeout(Duration::from_millis(500));
-    let host = ToolHost::attach(&mut ui, &root, options)?;
+    let host = ToolHost::attach(&mut ui, options)?;
     let session = host.client().open_session(ToolGrants::new())?;
     let calls: Vec<_> = (0..ToolHost::MAX_CALLS)
         .map(|_| session.call("ui_info", Value::Null))
@@ -420,12 +420,12 @@ impl pert_ui::Component for Fragile {
 /// loop when it ends.
 #[test]
 fn a_failed_flush_is_reported_and_does_not_end_the_loop() -> Checked {
-    let (mut ui, root) = interface()?;
+    let mut ui = interface()?;
     let broken = ui.signal(false);
     ui.mount_tree(Element::new("fragile", Fragile(broken.read_only())))?;
     let break_it = ui.mailbox(pert_ui::Capacity::new(1)?, move |_, ()| broken.set(true))?;
     let sender = break_it.sender();
-    let host = ToolHost::attach(&mut ui, &root, options())?;
+    let host = ToolHost::attach(&mut ui, options())?;
     let client = host.client();
     let tool = std::thread::spawn(move || -> Checked<Value> {
         let _close = CloseOnDrop(client.clone());

@@ -48,12 +48,12 @@ impl Fixture {
             Element::new("count", IntegerInput::new(count.clone())).with_label("Count"),
             Element::new("fragile", Fragile(broken.read_only())),
         ]);
-        let root = ui.mount_tree(Element::new("page", page))?;
+        ui.mount_tree(Element::new("page", page))?;
         ui.flush(ui.now())?;
         let options = ToolOptions::new("Test", HostKind::Headless)
             .grants(ToolGrants::new().input(true).images(true))
             .call_timeout(Duration::from_secs(10));
-        let host = ToolHost::attach(&mut ui, &root, options)?;
+        let host = ToolHost::attach(&mut ui, options)?;
         Ok(Self {
             ui,
             host,

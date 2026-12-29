@@ -75,7 +75,7 @@ fn serve(
 ) -> Result<(ToolHost, StdioServer), Box<dyn Error>> {
     let grants = ToolGrants::new().images(true).input(true);
     let options = ToolOptions::new("pert-ui component gallery", kind).grants(grants);
-    let host = ToolHost::attach(ui, root, options)?;
+    let host = ToolHost::attach(ui, options)?;
     host.add_tool(list_pages())?;
     host.add_tool(show_page(root.clone()))?;
     let server = serve_stdio(&host.client(), grants, OnDisconnect::CloseApplication)?;

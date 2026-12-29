@@ -5984,6 +5984,7 @@ pub fn pert_ui_runtime::Runtime::children(&self, &pert_ui_runtime::WidgetId) -> 
 pub fn pert_ui_runtime::Runtime::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find_descendant(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find_exposed_part(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::find_inspected(&self, u64) -> core::option::Option<pert_ui_runtime::WidgetId>
 pub fn pert_ui_runtime::Runtime::inspection_id(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<u64, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::key(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
@@ -10597,6 +10598,7 @@ pub fn pert_ui_runtime::Runtime::children(&self, &pert_ui_runtime::WidgetId) -> 
 pub fn pert_ui_runtime::Runtime::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find_descendant(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find_exposed_part(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::find_inspected(&self, u64) -> core::option::Option<pert_ui_runtime::WidgetId>
 pub fn pert_ui_runtime::Runtime::inspection_id(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<u64, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::key(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
@@ -19862,6 +19864,7 @@ pub fn pert_ui_runtime::Runtime::children(&self, &pert_ui_runtime::WidgetId) -> 
 pub fn pert_ui_runtime::Runtime::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find_descendant(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find_exposed_part(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::find_inspected(&self, u64) -> core::option::Option<pert_ui_runtime::WidgetId>
 pub fn pert_ui_runtime::Runtime::inspection_id(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<u64, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::key(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime

@@ -22,7 +22,6 @@ type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
 /// The interface a tool operates, and the application values behind it.
 struct Fixture {
     ui: Runtime,
-    root: WidgetId,
     level: Parameter<f32>,
     saves: Signal<u32>,
     generation: Signal<u32>,
@@ -76,11 +75,10 @@ impl Fixture {
             Element::new("scroll", ScrollArea::new(Element::new("page", page))),
             Element::new("question", Label::new("Continue?")),
         );
-        let root = ui.mount_tree(Element::new("main", page))?;
+        ui.mount_tree(Element::new("main", page))?;
         Driver::new(&mut ui).settle()?;
         Ok(Self {
             ui,
-            root,
             level,
             saves,
             generation,
@@ -119,31 +117,6 @@ fn ancestry(ui: &Runtime, id: u64) -> Vec<u64> {
         next = record.parent;
     }
     chain
-}
-
-/// The handle of the component that inspection reports as `id`, looked up
-/// below `root` along its ancestors. A number whose component has been
-/// replaced finds nothing.
-fn resolve(ui: &Runtime, root: &WidgetId, id: u64) -> Checked<Option<WidgetId>> {
-    let mut chain = ancestry(ui, id);
-    if chain.pop() != Some(ui.inspection_id(root)?) {
-        return Ok(None);
-    }
-    let mut found = root.clone();
-    while let Some(id) = chain.pop() {
-        let mut child = None;
-        for candidate in ui.children(&found)? {
-            if ui.inspection_id(&candidate)? == id {
-                child = Some(candidate);
-                break;
-            }
-        }
-        let Some(child) = child else {
-            return Ok(None);
-        };
-        found = child;
-    }
-    Ok(Some(found))
 }
 
 /// The point at `fraction` of the width of a record's visible area.
@@ -233,18 +206,18 @@ fn number(record: &ComponentInspection) -> Checked<f64> {
 fn a_number_from_inspection_leads_to_the_component() -> Checked {
     let mut f = Fixture::new()?;
     for record in f.ui.inspect().components {
-        let found = resolve(&f.ui, &f.root, record.id)?.ok_or("not found")?;
+        let found = f.ui.find_inspected(record.id).ok_or("not found")?;
         assert_eq!(f.ui.inspection_id(&found)?, record.id);
     }
     let part = record(&f.ui, SemanticRole::ComboBox, None)?;
     assert_eq!(part.path, None);
-    let part = resolve(&f.ui, &f.root, part.id)?.ok_or("not found")?;
+    let part = f.ui.find_inspected(part.id).ok_or("not found")?;
     f.ui.focus(&part)?;
     assert_eq!(f.ui.focused(), Some(part));
 
     let below = record(&f.ui, SemanticRole::Button, Some("Below"))?;
     assert!(visible_point(&below, 0.5).is_err());
-    let handle = resolve(&f.ui, &f.root, below.id)?.ok_or("not found")?;
+    let handle = f.ui.find_inspected(below.id).ok_or("not found")?;
     f.ui.reveal(&handle)?;
     f.ui.flush(f.ui.now())?;
     let below = record(&f.ui, SemanticRole::Button, Some("Below"))?;
@@ -264,7 +237,7 @@ fn a_replaced_component_is_not_found_by_its_old_number() -> Checked {
     let new = record(&f.ui, SemanticRole::Label, Some("Item"))?;
     assert_eq!(new.path, old.path);
     assert_ne!(new.id, old.id);
-    assert_eq!(resolve(&f.ui, &f.root, old.id)?, None);
+    assert_eq!(f.ui.find_inspected(old.id), None);
     assert_eq!(aim(&mut f.ui, old.id, &[0.5])?, Err(Refusal::Gone));
     Ok(())
 }

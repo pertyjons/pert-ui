@@ -32,10 +32,10 @@ impl Fixture {
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
         let level = ui.signal(3_i64);
         let input = Element::new("level", IntegerInput::new(level.clone()));
-        let root = ui.mount_tree(input)?;
+        ui.mount_tree(input)?;
         let grants = ToolGrants::new().input(true);
         let options = ToolOptions::new("Test", HostKind::Headless).grants(grants);
-        let host = ToolHost::attach(&mut ui, &root, options.call_timeout(timeout))?;
+        let host = ToolHost::attach(&mut ui, options.call_timeout(timeout))?;
         Ok(Self { ui, host, level })
     }
 

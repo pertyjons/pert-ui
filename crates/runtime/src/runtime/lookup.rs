@@ -365,7 +365,7 @@ impl Runtime {
     /// The value names this incarnation only: it is unique within the runtime,
     /// is never reused for another component, and a component mounted again
     /// under the same key gets a new one. It means nothing in another runtime's
-    /// snapshot.
+    /// snapshot. [`Self::find_inspected`] leads back from it.
     ///
     /// # Errors
     /// Returns `ForeignRuntime` for an ID of another runtime and `Unmounted` for an
@@ -413,5 +413,47 @@ impl Runtime {
     pub fn inspection_id(&self, id: &WidgetId) -> Result<u64, RuntimeError> {
         self.check(id)?;
         Ok(id.incarnation())
+    }
+
+    /// The mounted component that inspection reports as `id`, the reverse of
+    /// [`Self::inspection_id`].
+    ///
+    /// Use it when a choice made from an inspection comes back to the UI
+    /// thread as a number, for example from a tool on another thread, and the
+    /// component is to be revealed or focused. It finds a mounted component
+    /// below any root, hidden ones, those presented in a detached window and
+    /// parts of built-in controls included. It is a single lookup that
+    /// flushes and changes nothing.
+    ///
+    /// Returns `None` when nothing mounted has the number, as after an unmount
+    /// or shutdown, and for a drag preview, as [`Self::find`] does. A component
+    /// mounted again under the same key has another number. The number means
+    /// nothing in another runtime, which numbers its components the same way.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Component, Element, Runtime, RuntimeError, UpdateContext};
+    /// struct Node;
+    /// impl Component for Node {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// let root = ui.mount_tree(Element::new("root", Node).children([
+    ///     Element::new("save", Node),
+    /// ]))?;
+    /// let snapshot = ui.inspect();
+    /// let entry = snapshot.components.iter().find(|entry| entry.key == "save");
+    /// let id = entry.ok_or("not mounted")?.id;
+    ///
+    /// let save = ui.find_inspected(id).ok_or("not mounted")?;
+    /// assert_eq!(ui.key(&save)?, "save");
+    /// ui.unmount(&root)?;
+    /// assert_eq!(ui.find_inspected(id), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn find_inspected(&self, id: u64) -> Option<WidgetId> {
+        let found = self.id_of(id)?;
+        (!self.in_drag_preview(id)).then_some(found)
     }
 }

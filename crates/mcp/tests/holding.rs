@@ -68,7 +68,7 @@ impl Fixture {
             .grants(ToolGrants::new().input(true))
             .call_timeout(Duration::from_secs(5))
             .hold_timeout(hold);
-        let tools = ToolHost::attach(&mut ui, &root, options)?;
+        let tools = ToolHost::attach(&mut ui, options)?;
         Ok(Self {
             ui,
             level,

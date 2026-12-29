@@ -53,20 +53,19 @@ fn runtime() -> Checked<Runtime> {
     Ok(ui)
 }
 
-fn attach(ui: &mut Runtime, root: &WidgetId) -> Checked<ToolHost> {
+fn attach(ui: &mut Runtime) -> Checked<ToolHost> {
     ui.flush(ui.now())?;
     let options = ToolOptions::new("Test", HostKind::Headless)
         .grants(ToolGrants::new().images(true).input(true));
-    Ok(ToolHost::attach(ui, root, options)?)
+    Ok(ToolHost::attach(ui, options)?)
 }
 
 /// Runs the interface while `tool` uses it from another thread.
 fn with_tool(
     ui: &mut Runtime,
-    root: &WidgetId,
     tool: impl FnOnce(&ToolSession) -> Checked + Send + 'static,
 ) -> Checked {
-    let host = attach(ui, root)?;
+    let host = attach(ui)?;
     let client = host.client();
     let thread = std::thread::spawn(move || {
         let grants = client.grants();
@@ -116,14 +115,14 @@ fn a_wait_follows_a_timer_beside_a_live_meter() -> Checked {
         count: 0,
     };
     let short = Column::new([Element::new("count", ticker("Count", 40, 6))]);
-    let root = ui.mount_tree(Element::new(
+    ui.mount_tree(Element::new(
         "page",
         Column::new([
             Element::new("short", short),
             Element::new("meter", ticker("Meter", 5, u32::MAX)),
         ]),
     ))?;
-    with_tool(&mut ui, &root, |session| {
+    with_tool(&mut ui, |session| {
         let six = json!({ "name": "Count", "value": 6 });
         let counted = ask(session, "ui_wait", six)?;
         assert_eq!(counted["met"], true);
@@ -185,8 +184,8 @@ fn a_wait_ends_with_a_background_result() -> Checked {
             ),
         ),
     ]);
-    let root = ui.mount_tree(Element::new("page", page))?;
-    with_tool(&mut ui, &root, move |session| {
+    ui.mount_tree(Element::new("page", page))?;
+    with_tool(&mut ui, move |session| {
         let click = |key: &str| {
             let steps = json!([{ "do": "click", "id": id(session, key)? }]);
             ask(session, "ui_input", json!({ "steps": steps }))
@@ -227,8 +226,8 @@ fn a_wait_ends_with_a_background_result() -> Checked {
 #[test]
 fn a_wait_ends_with_its_call_or_its_session() -> Checked {
     let mut ui = runtime()?;
-    let root = ui.mount_tree(Element::new("page", Label::new("Page")))?;
-    with_tool(&mut ui, &root, |session| {
+    ui.mount_tree(Element::new("page", Label::new("Page")))?;
+    with_tool(&mut ui, |session| {
         let never = json!({ "name": "Never", "timeout_ms": 50_000 });
         let started = Instant::now();
         let calls: Vec<_> = (0..ToolHost::MAX_CALLS)
@@ -261,8 +260,8 @@ fn a_wait_ends_with_its_call_or_its_session() -> Checked {
 fn a_wait_sees_that_a_window_is_hidden() -> Checked {
     let mut ui = runtime()?;
     let label = ui.signal("Before".to_owned());
-    let root = ui.mount_tree(Element::new("page", Label::new(label.read_only())))?;
-    let host = attach(&mut ui, &root)?;
+    ui.mount_tree(Element::new("page", Label::new(label.read_only())))?;
+    let host = attach(&mut ui)?;
     let session = host.client().open_session(ToolGrants::new())?;
     ui.set_window_visible(false)?;
     label.set("After".to_owned())?;
@@ -302,8 +301,8 @@ fn a_hit_test_tells_what_is_in_the_way() -> Checked {
     let page = Element::new("page", Group::new(Element::new("column", page))).with_label("Page");
     let question = Element::new("question", Label::new("Continue?"));
     let root = Dialog::new(dialog.clone(), page, question);
-    let root = ui.mount_tree(Element::new("main", root).with_label("Confirm"))?;
-    let host = attach(&mut ui, &root)?;
+    ui.mount_tree(Element::new("main", root).with_label("Confirm"))?;
+    let host = attach(&mut ui)?;
     let session = host.client().open_session(ToolGrants::new())?;
     let hit =
         |ui: &mut Runtime, arguments: Value| answer(ui, session.call("ui_hit_test", arguments));
@@ -365,7 +364,7 @@ fn tools_reach_a_detached_window() -> Checked {
         Tab::new("other", "Other", Element::new("label", Label::new("Other"))),
     ]);
     let root = ui.mount_tree(Element::new("tabs", tabs))?;
-    let host = attach(&mut ui, &root)?;
+    let host = attach(&mut ui)?;
     let session = host.client().open_session(host.client().grants())?;
     let view = ui.children(&root)?[0].clone();
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Tool")?)?;

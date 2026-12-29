@@ -107,10 +107,10 @@ impl StdioServer {
 ///     FontData::from_static(pert_ui_noto::SANS_MONO),
 /// )?);
 /// ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
-/// let root = ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
+/// ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
 ///
 /// let grants = ToolGrants::new().images(true);
-/// let host = ToolHost::attach(&mut ui, &root, ToolOptions::new("Mixer", HostKind::Headless).grants(grants))?;
+/// let host = ToolHost::attach(&mut ui, ToolOptions::new("Mixer", HostKind::Headless).grants(grants))?;
 /// let server = serve_stdio(&host.client(), grants, OnDisconnect::CloseApplication)?;
 /// run_headless(&mut ui, &host)?;
 /// drop(host);

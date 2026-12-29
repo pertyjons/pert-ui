@@ -205,6 +205,7 @@ pub(crate) const VIEW_SCALE_SETTLE: Duration = Duration::from_millis(150);
 /// - Inspection: [`inspect`](Self::inspect),
 ///   [`inspect_with`](Self::inspect_with), [`query`](Self::query),
 ///   [`query_with`](Self::query_with), [`inspection_id`](Self::inspection_id),
+///   [`find_inspected`](Self::find_inspected),
 ///   [`inspection_service`](Self::inspection_service),
 ///   [`validation_report`](Self::validation_report), [`bounds`](Self::bounds),
 ///   [`drag_active`](Self::drag_active), [`read_signal`](Self::read_signal).

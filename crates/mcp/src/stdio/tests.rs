@@ -13,8 +13,8 @@ fn host() -> Result<(Runtime, ToolHost), RuntimeError> {
         FontData::from_static(pert_ui_noto::SANS),
         FontData::from_static(pert_ui_noto::SANS_MONO),
     )?);
-    let root = ui.mount_tree(Element::new("title", Label::new("Test")))?;
-    let host = ToolHost::attach(&mut ui, &root, ToolOptions::new("Test", HostKind::Headless))?;
+    ui.mount_tree(Element::new("title", Label::new("Test")))?;
+    let host = ToolHost::attach(&mut ui, ToolOptions::new("Test", HostKind::Headless))?;
     Ok((ui, host))
 }
 

@@ -72,15 +72,12 @@ library opens no port.
 ### Results of step 0
 
 [`tests/public_api.rs`](../crates/mcp/tests/public_api.rs) holds the checks,
-written with the facade only. No runtime change is needed for 1A or 1B.
+written with the facade only. No runtime change was needed for 1A or 1B.
 
-- **From an inspection id to a `WidgetId`.** Follow the parents of the record up
-  to the application's root, then `Runtime::children` and `inspection_id` down
-  the same way. It finds every component, also parts without a key path, such as
-  the visible part of a `Select`, and nothing for a replaced one. In the gallery
-  (7785 components, 98 operable ones without a path) all were found, in 17 µs on
-  average and 0.1 ms at most in one release run on Linux. The application must
-  hand over its root.
+- **From an inspection id to a `WidgetId`.** `Runtime::find_inspected` (0.3.229)
+  finds mounted components, also parts without a key path, and nothing for a
+  replaced one or a drag preview. Until then the adapter walked down from the application's root,
+  which stopped working when the application replaced that root.
 - **Strict press.** `Runtime::press_target` gives the component a press would
   reach. Compare it and its ancestors with the target. A disabled control is
   still reported as reached, so read `Semantics::disabled` first.
@@ -262,8 +259,6 @@ covers the exit check, and the gallery's test drags a slider over stdio.
   triple click. A component with a longer interval of its own can still join them.
 - **Errors.** Refusals stay with the tool. A runtime error goes to the tool and to
   the host, as with a person's input.
-- **Root.** `ToolHost::attach` takes the mounted root, which reveal needs to turn
-  a number into a `WidgetId`.
 
 There is no revision precondition: no application supplies one yet. Pinch,
 input methods and gestures that stay held between calls are left out.

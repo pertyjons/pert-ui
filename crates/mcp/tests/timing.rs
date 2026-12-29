@@ -78,12 +78,12 @@ fn interface(zoom: f64) -> Checked<(Runtime, ToolHost)> {
                 .overflow(TextOverflow::Wrap),
         ),
     ]);
-    let root = ui.mount_tree(Element::new("page", page))?;
+    ui.mount_tree(Element::new("page", page))?;
     ui.flush(Duration::ZERO)?;
     let options = ToolOptions::new("Test", HostKind::Headless)
         .grants(ToolGrants::new().input(true).images(true))
         .call_timeout(Duration::from_secs(10));
-    let host = ToolHost::attach(&mut ui, &root, options)?;
+    let host = ToolHost::attach(&mut ui, options)?;
     Ok((ui, host))
 }
 

@@ -239,8 +239,6 @@ struct Press {
 
 /// The UI-thread end of every session's input.
 struct Operator {
-    /// The component below which others are found by their numbers.
-    root: WidgetId,
     /// The latest presses, which a later one must not join. A component counts
     /// its own, whatever is pressed elsewhere between them.
     pressed: Vec<Press>,
@@ -261,12 +259,11 @@ impl Desk {
     /// Opens it for as long as the runtime lives, or until it has ended.
     pub(crate) fn open(
         ui: &mut Runtime,
-        root: &WidgetId,
         capacity: Capacity,
     ) -> Result<(Rc<Self>, UiSender<Message>), RuntimeError> {
         let desk = Rc::new(Self::default());
         let this = Rc::downgrade(&desk);
-        let mut operator = Operator::new(root.clone());
+        let mut operator = Operator::new();
         let mailbox = ui.mailbox(capacity, move |ui, message| {
             let result = operator.run(ui, message);
             if let Some(desk) = this.upgrade() {
@@ -296,9 +293,8 @@ impl Desk {
 }
 
 impl Operator {
-    const fn new(root: WidgetId) -> Self {
+    const fn new() -> Self {
         Self {
-            root,
             pressed: Vec::new(),
             held: None,
         }
@@ -481,7 +477,7 @@ impl Operator {
             }
         }
         if let Action::Reveal(id) = action {
-            return self.reveal(ui, *id, before);
+            return reveal(ui, *id, before);
         }
         let grasp = self.held.as_ref().map(|held| held.grasp.clone());
         let mut hand = Hand::new(ui, grasp.unwrap_or_default());
@@ -716,54 +712,29 @@ impl Operator {
         })?;
         Ok(Some(hit))
     }
+}
 
-    fn reveal(
-        &self,
-        ui: &mut Runtime,
-        id: u64,
-        before: Option<ComponentInspection>,
-    ) -> Result<Done, Stop> {
-        let target = self.resolve(ui, id).map_err(unsent)?;
-        let target = target.ok_or(InputRefusal::OutsideRoot { id })?;
-        let outcome = match ui.reveal(&target) {
-            Ok(outcome) => outcome,
-            // Its window is hidden, which only the application can change.
-            Err(RuntimeError::Hidden) => {
-                return Err(Stop::Broken(InputRefusal::NotRevealed { id }));
-            }
-            Err(error) => return Err(Stop::Failed { sent: true, error }),
-        };
-        match outcome {
-            RevealOutcome::Unmounted => return Err(Stop::Broken(InputRefusal::Gone)),
-            // Containers on the way that did open stay open.
-            RevealOutcome::Refused(_) => {
-                return Err(Stop::Broken(InputRefusal::NotRevealed { id }));
-            }
-            _ => {}
+fn reveal(ui: &mut Runtime, id: u64, before: Option<ComponentInspection>) -> Result<Done, Stop> {
+    // It is there, so only a drag preview is not found. That cannot be moved to.
+    let target = ui.find_inspected(id);
+    let target = target.ok_or(InputRefusal::NotRevealed { id })?;
+    let outcome = match ui.reveal(&target) {
+        Ok(outcome) => outcome,
+        // Its window is hidden, which only the application can change.
+        Err(RuntimeError::Hidden) => {
+            return Err(Stop::Broken(InputRefusal::NotRevealed { id }));
         }
-        observe(ui, Some(id)).map(|seen| Done { before, ..seen })
-    }
-
-    /// The handle of the component that inspection numbers `id`, found below
-    /// the root along the ancestors its record names.
-    fn resolve(&self, ui: &Runtime, id: u64) -> Result<Option<WidgetId>, RuntimeError> {
-        let root = ui.inspection_id(&self.root)?;
-        let mut chain: Vec<_> = lineage(ui, id).iter().map(|record| record.id).collect();
-        let Some(depth) = chain.iter().position(|&id| id == root) else {
-            return Ok(None);
-        };
-        chain.truncate(depth);
-        let mut found = self.root.clone();
-        while let Some(id) = chain.pop() {
-            let mut children = ui.children(&found)?.into_iter();
-            let next = children.find(|child| ui.inspection_id(child) == Ok(id));
-            let Some(next) = next else {
-                return Ok(None);
-            };
-            found = next;
+        Err(error) => return Err(Stop::Failed { sent: true, error }),
+    };
+    match outcome {
+        RevealOutcome::Unmounted => return Err(Stop::Broken(InputRefusal::Gone)),
+        // Containers on the way that did open stay open.
+        RevealOutcome::Refused(_) => {
+            return Err(Stop::Broken(InputRefusal::NotRevealed { id }));
         }
-        Ok(Some(found))
+        _ => {}
     }
+    observe(ui, Some(id)).map(|seen| Done { before, ..seen })
 }
 
 /// Checks that `id` is still there and that a drop would not go to another

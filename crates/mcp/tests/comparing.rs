@@ -86,7 +86,7 @@ impl Fixture {
         let options = ToolOptions::new("Test", HostKind::Headless)
             .grants(ToolGrants::new().input(true))
             .call_timeout(Duration::from_secs(5));
-        let tools = ToolHost::attach(&mut ui, &root, options)?;
+        let tools = ToolHost::attach(&mut ui, options)?;
         let session = tools.client().open_session(tools.client().grants())?;
         Ok(Self {
             ui,

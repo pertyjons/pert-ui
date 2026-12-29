@@ -18,8 +18,8 @@ impl Fixture {
     fn new(timeout: Duration) -> Result<Self, RuntimeError> {
         let mut ui = Runtime::with_fonts(FontSource::none());
         let part = Element::new("part", Container::new(Element::new("empty", Empty)));
-        let root = ui.mount_tree(part)?;
-        let host = ToolHost::attach(&mut ui, &root, ToolOptions::new("Test", HostKind::Headless))?;
+        ui.mount_tree(part)?;
+        let host = ToolHost::attach(&mut ui, ToolOptions::new("Test", HostKind::Headless))?;
         let session = host.client().open_session(ToolGrants::new());
         let session = session.map_err(|_| RuntimeError::Closed)?;
         let call = Arc::new(Slot::default());

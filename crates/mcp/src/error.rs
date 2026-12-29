@@ -96,13 +96,6 @@ pub enum InputRefusal {
     /// The drag would end outside the window it starts in.
     #[error("the drag would end outside its window")]
     OutsideWindow,
-    /// The component is not below the root that the application gave to
-    /// [`ToolHost::attach`](crate::ToolHost::attach), so it cannot be revealed.
-    #[error("component {id} is outside the part of the application that can be revealed")]
-    OutsideRoot {
-        /// The component.
-        id: u64,
-    },
     /// A container on the way to the component keeps it hidden, or a dialog
     /// blocks it. Containers that did open stay open.
     #[error("the application keeps component {id} hidden")]
@@ -135,7 +128,6 @@ impl InputRefusal {
             Self::Interrupted => "interrupted",
             Self::TooSoon { .. } => "too_soon",
             Self::OutsideWindow => "outside_window",
-            Self::OutsideRoot { .. } => "outside_root",
             Self::NotRevealed { .. } => "not_revealed",
             Self::Expired => "expired",
         }

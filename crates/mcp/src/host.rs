@@ -8,7 +8,7 @@ use crate::{
     session::SessionShared,
 };
 use pert_ui::{
-    Capacity, Mailbox, Runtime, RuntimeError, UiSender, WidgetId,
+    Capacity, Mailbox, NativeWindowId, Runtime, RuntimeError, UiSender,
     inspection::{InspectValue, InspectionClient, InspectionService},
 };
 use std::{
@@ -269,8 +269,8 @@ struct CloseRequest;
 /// #     )?)
 /// # }
 /// let mut ui = Runtime::with_fonts(fonts()?);
-/// let root = ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
-/// let host = ToolHost::attach(&mut ui, &root, ToolOptions::new("Mixer", HostKind::Headless))?;
+/// ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
+/// let host = ToolHost::attach(&mut ui, ToolOptions::new("Mixer", HostKind::Headless))?;
 ///
 /// // A transport takes the client to its own thread and calls tools there.
 /// let client = host.client();
@@ -291,8 +291,8 @@ struct CloseRequest;
 #[must_use = "dropping the host closes its sessions"]
 pub struct ToolHost {
     shared: Arc<HostShared>,
-    /// What the application attached, which also tells the runtime.
-    root: WidgetId,
+    /// The main window, which also tells the runtime.
+    main: NativeWindowId,
     service: InspectionService,
     desk: Rc<Desk>,
     registry: Registry,
@@ -304,21 +304,16 @@ impl ToolHost {
     /// The most calls that can be unanswered at once, over all sessions.
     pub const MAX_CALLS: usize = 8;
 
-    /// Offers `ui` to tools. Attach it once, after the interface is mounted.
+    /// Offers `ui` to tools. Attach it once.
     ///
-    /// `root` is what [`Runtime::mount_tree`] returned. Tools can look at and
-    /// operate everything in the runtime, but reveal only what is below `root`.
+    /// Tools can look at and operate everything that is mounted in the runtime,
+    /// also what the application mounts later, for example when it replaces its
+    /// interface to open another document.
     ///
     /// # Errors
-    /// [`RuntimeError::ForeignRuntime`] or [`RuntimeError::Unmounted`] for a
-    /// `root` that is not mounted in `ui`, and the errors of
-    /// [`Runtime::inspection_service`], such as `Closed` after shutdown.
-    pub fn attach(
-        ui: &mut Runtime,
-        root: &WidgetId,
-        options: ToolOptions,
-    ) -> Result<Self, RuntimeError> {
-        ui.inspection_id(root)?;
+    /// The errors of [`Runtime::inspection_service`], such as `Closed` after
+    /// shutdown.
+    pub fn attach(ui: &mut Runtime, options: ToolOptions) -> Result<Self, RuntimeError> {
         // One call has at most one request waiting. A call that gave up leaves
         // its request behind until the next flush, so there is room for more.
         let service = ui.inspection_service(Capacity::new(Self::MAX_CALLS * 4)?)?;
@@ -329,7 +324,7 @@ impl ToolHost {
         })?;
         // One call sends input at a time, one step at a time. The rest is for
         // steps that were given up and wait to be dropped.
-        let (desk, input) = Desk::open(ui, root, Capacity::new(Self::MAX_CALLS)?)?;
+        let (desk, input) = Desk::open(ui, Capacity::new(Self::MAX_CALLS)?)?;
         let watch = Arc::new(Watch::new(input.clone(), options.hold_timeout));
         let probe = ui.mailbox(Capacity::new(Self::MAX_CALLS)?, |ui, probe: Probe| {
             probe.answer(ui)
@@ -360,7 +355,7 @@ impl ToolHost {
         ui.keep_alive(EndWithRuntime(Arc::downgrade(&shared)));
         Ok(Self {
             shared,
-            root: root.clone(),
+            main: ui.primary_window(),
             service,
             desk,
             registry,
@@ -398,10 +393,10 @@ impl ToolHost {
 
     /// Refuses another runtime than the one it is attached to.
     pub(crate) fn check(&self, ui: &Runtime) -> Result<(), RuntimeError> {
-        match ui.inspection_id(&self.root) {
-            Err(RuntimeError::ForeignRuntime) => Err(RuntimeError::ForeignRuntime),
-            // The application may have replaced its interface.
-            _ => Ok(()),
+        if ui.primary_window() == self.main {
+            Ok(())
+        } else {
+            Err(RuntimeError::ForeignRuntime)
         }
     }
 
