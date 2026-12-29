@@ -67,7 +67,7 @@ pub(super) fn schema() -> Value {
             json!({
                 "type": "array",
                 "items": { "type": "string", "enum": FIELDS },
-                "description": "Fields not to compare."
+                "description": "Fields not to compare. `items` includes `matching_items`."
             }),
         ),
         (
@@ -107,7 +107,15 @@ impl Ignored {
                 Some("geometry") => {
                     fields.extend(["bounds", "visible_bounds"].map(str::to_owned));
                 }
-                Some("items") => fields.extend(["items", "item_count"].map(str::to_owned)),
+                Some("items") => fields.extend(
+                    [
+                        "items",
+                        "item_count",
+                        "matching_items",
+                        "matching_item_count",
+                    ]
+                    .map(str::to_owned),
+                ),
                 Some(field) => {
                     fields.insert(field.to_owned());
                 }

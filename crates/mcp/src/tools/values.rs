@@ -5,13 +5,17 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::{
     fmt::Write as _,
-    hash::{DefaultHasher, Hasher as _},
+    hash::{DefaultHasher, Hash as _, Hasher as _},
 };
 
 /// The most characters of one text.
 const TEXT: usize = 1000;
 /// The most entries of one list or object, and rows of one component.
 const ENTRIES: usize = 100;
+/// The most rows reported because their name was looked for.
+const MATCHING: usize = 10;
+/// The most bytes of text in them, unless the first one has more.
+const MATCHING_BYTES: usize = 4000;
 /// The most levels of nested properties. A plot's coordinates are on the fifth.
 const LEVELS: usize = 8;
 /// The most values in all properties of one component: a plot of a dozen series.
@@ -124,6 +128,78 @@ pub(super) fn semantic(value: &SemanticValue) -> Value {
     }
 }
 
+fn row(index: usize, item: &SemanticItem) -> Map<String, Value> {
+    let mut row = Map::new();
+    row.insert("index".into(), index.into());
+    for (name, value) in [
+        ("name", &item.name),
+        ("group", &item.group),
+        ("shortcut", &item.shortcut),
+    ] {
+        if let Some(value) = value {
+            row.insert(name.into(), text(value));
+        }
+    }
+    for (name, value) in [("selected", item.selected), ("disabled", item.disabled)] {
+        if value {
+            row.insert(name.into(), true.into());
+        }
+    }
+    for (name, value) in [("expanded", item.expanded), ("checked", item.checked)] {
+        if let Some(value) = value {
+            row.insert(name.into(), value.into());
+        }
+    }
+    row
+}
+
+/// The rows whose name was looked for.
+#[derive(Default)]
+pub(super) struct Matching {
+    /// The first of them. Where they are is not told, so that a list can scroll
+    /// without another answer.
+    rows: Vec<Value>,
+    count: usize,
+    /// A number for all of them if `rows` leaves something out.
+    pub(super) cut: Option<u64>,
+}
+
+impl Matching {
+    pub(super) fn of<'a>(items: impl Iterator<Item = (usize, &'a SemanticItem)>) -> Self {
+        let mut found = Self::default();
+        let mut all = DefaultHasher::new();
+        let (mut left, mut whole) = (MATCHING_BYTES, true);
+        for (index, item) in items {
+            let texts = [&item.name, &item.group, &item.shortcut];
+            let states = [item.selected, item.disabled];
+            (index, texts, states, item.expanded, item.checked).hash(&mut all);
+            let texts = || texts.into_iter().flatten().map(String::as_str);
+            let bytes: usize = texts().map(size).sum();
+            // Once one is left out, so are those after it.
+            let fits = found.rows.len() == found.count
+                && found.count < MATCHING
+                && (found.count == 0 || bytes <= left);
+            if fits {
+                left = left.saturating_sub(bytes);
+                found.rows.push(row(index, item).into());
+            }
+            whole &= fits && !texts().any(is_cut);
+            found.count += 1;
+        }
+        found.cut = (!whole).then(|| all.finish());
+        found
+    }
+
+    pub(super) fn report(self, record: &mut Map<String, Value>) {
+        if self.count > self.rows.len() {
+            record.insert("matching_item_count".into(), self.count.into());
+        }
+        if self.count > 0 {
+            record.insert("matching_items".into(), self.rows.into());
+        }
+    }
+}
+
 /// The rows a component draws itself, and how many there are when some are
 /// left out.
 pub(super) fn items(record: &mut Map<String, Value>, items: &[SemanticItem]) {
@@ -144,27 +220,7 @@ pub(super) fn items(record: &mut Map<String, Value>, items: &[SemanticItem]) {
             first || !over
         });
     let rows = shown.map(|(index, item)| {
-        let mut row = Map::new();
-        row.insert("index".into(), index.into());
-        for (name, value) in [
-            ("name", &item.name),
-            ("group", &item.group),
-            ("shortcut", &item.shortcut),
-        ] {
-            if let Some(value) = value {
-                row.insert(name.into(), text(value));
-            }
-        }
-        for (name, value) in [("selected", item.selected), ("disabled", item.disabled)] {
-            if value {
-                row.insert(name.into(), true.into());
-            }
-        }
-        for (name, value) in [("expanded", item.expanded), ("checked", item.checked)] {
-            if let Some(value) = value {
-                row.insert(name.into(), value.into());
-            }
-        }
+        let mut row = self::row(index, item);
         if let Some(bounds) = item.bounds {
             row.insert("bounds".into(), pixels(bounds));
         }

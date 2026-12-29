@@ -15,6 +15,8 @@ on crates.io.
 - The text of the help that a truncated `Label`, an inline choice or toggle, a
   tool-window stripe, `PartTooltip` and `DragTooltip` show has the role
   `SemanticRole::Tooltip` in inspection, with the text as its name.
+- `name_contains` of the MCP tools also finds a component by the name of an item it
+  draws, such as a tab or a tool-window button, and reports `matching_items`.
 - **Breaking** in `pert-ui-mcp`: `ToolHost::attach` takes no root, and tools reveal
   components wherever they are mounted, also after the application has replaced its
   interface: replace `ToolHost::attach(ui, &root, options)` with

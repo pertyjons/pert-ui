@@ -63,7 +63,8 @@ pub(super) fn schema() -> Value {
             "enabled",
             json!({
                 "type": "boolean",
-                "description": "With `present`: whether the component must be enabled or disabled."
+                "description": "With `present`: whether the component must be enabled or disabled. Where \
+                                `name_contains` found only items in it, one of those must be."
             }),
         ),
         (
@@ -176,7 +177,7 @@ impl Until {
     }
 
     /// Whether `record` is one that a wait for presence waits for.
-    fn accepts(&self, record: &ComponentInspection) -> bool {
+    fn accepts(&self, record: &ComponentInspection, filter: &Filter) -> bool {
         let Self::Present { value, enabled } = self else {
             return true;
         };
@@ -185,7 +186,7 @@ impl Until {
             let value = semantics.and_then(|semantics| semantics.value.as_ref());
             value.is_some_and(|value| wanted.is(value))
         };
-        let is = |wanted: bool| semantics.is_some_and(|semantics| semantics.disabled != wanted);
+        let is = |wanted: bool| filter.has_enabled(record, wanted);
         value.as_ref().is_none_or(has) && enabled.is_none_or(is)
     }
 }
@@ -229,9 +230,11 @@ pub(super) fn run(
         let mut components = std::mem::take(&mut reply.value.1);
         let (met, rest) = match until {
             Until::Present { .. } => {
-                let found = components.iter().any(|record| until.accepts(record));
+                let found = components
+                    .iter()
+                    .any(|record| until.accepts(record, &filter));
                 if found {
-                    components.retain(|record| until.accepts(record));
+                    components.retain(|record| until.accepts(record, &filter));
                 }
                 (found, None)
             }
@@ -258,7 +261,7 @@ pub(super) fn run(
             answer.insert("met".into(), met.into());
             answer.insert("waited_ms".into(), values::milliseconds(started.elapsed()));
             answer.insert("runtime_ms".into(), values::milliseconds(reply.value.0));
-            report(&mut answer, &components);
+            report(&mut answer, &components, &filter);
             return Ok(ToolOutput::new(answer.into()));
         }
         let pause_now = pause.min(left).min(rest.unwrap_or(pause));
@@ -269,10 +272,10 @@ pub(super) fn run(
     }
 }
 
-fn report(answer: &mut Map<String, Value>, components: &[ComponentInspection]) {
+fn report(answer: &mut Map<String, Value>, components: &[ComponentInspection], filter: &Filter) {
     answer.insert("matched".into(), components.len().into());
     let first = components.iter().take(REPORTED);
-    let first: Vec<_> = first.map(inspect::summary).collect();
+    let first: Vec<_> = first.map(|record| filter.summary(record)).collect();
     answer.insert("components".into(), first.into());
 }
 

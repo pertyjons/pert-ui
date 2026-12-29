@@ -97,6 +97,14 @@ The gallery adds two of its own:
 | `gallery_pages` | Lists the pages with their keys, titles and what they show. |
 | `gallery_open_page` | Opens the page with a key. Only in a session with input. |
 
+### Finding a tab or a row
+
+A tab, a menu row or a button in a tool-window bar is often drawn by one component,
+as an item of it. `ui_inspect` with `{"name_contains": "analy"}` then answers with the
+tab bar and `"matching_items": [{"index": 2, "name": "Analyze"}]`, and `ui_input` clicks
+it with `{"do": "click", "id": 12, "item": 2}`. `name` finds a component by its own name
+only.
+
 ### Sending input
 
 Most steps of `ui_input` name their component by the id that `ui_inspect` gave.

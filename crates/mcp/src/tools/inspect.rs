@@ -1,10 +1,10 @@
 //! `ui_inspect`: the components that match a description, page by page.
 
-use super::{Arguments, Deadline, arguments::exclusive, header, values};
+use super::{Arguments, Deadline, arguments::exclusive, header, values, values::Matching};
 use crate::{ToolError, ToolOutput, call::Slot, session::SessionShared};
 use pert_ui::inspection::{
-    ComponentInspection, Depth, Detail, InspectionQuery, InspectionReply, Selector, SemanticRole,
-    SemanticValue,
+    ComponentInspection, Depth, Detail, InspectionQuery, InspectionReply, Selector, SemanticItem,
+    SemanticRole, SemanticValue, Semantics,
 };
 use serde_json::{Map, Value, json};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
@@ -13,7 +13,10 @@ pub(super) const DESCRIPTION: &str = "\
 Finds components of the interface and reports their id, key path, role, name, \
 value and state. A component must match every filter given. Without filters it \
 lists everything that has a role and is shown, so filter by `role`, `name` \
-or `within` in a large interface. An id belongs to one mounted component: when \
+or `within` in a large interface. A tab, a menu row or a button in a tool-window \
+bar is often an item of one component that draws them all: `name_contains` finds \
+that component and reports its `matching_items`, and `ui_input` takes the id \
+with an `item`, their index, or an `item_name`. An id belongs to one mounted component: when \
 that is replaced, the id finds nothing. `placement` says whether a component is \
 in view, partly clipped or out of view, not whether something covers it. A \
 meter or another live reading can stand still while it is out of view. When \
@@ -100,10 +103,16 @@ pub(super) fn filters() -> Map<String, Value> {
         ),
         ("key", text("Components with this key, wherever they are.")),
         ("role", text(&format!("Components with {ROLES}."))),
-        ("name", text("Components with exactly this name.")),
+        (
+            "name",
+            text("Components with exactly this name of their own."),
+        ),
         (
             "name_contains",
-            text("Components whose name contains this text, in any case."),
+            text(
+                "Components whose own name, or the name of an item in them, contains this \
+                 text, in any case.",
+            ),
         ),
         (
             "focused",
@@ -150,8 +159,8 @@ impl Seeing {
         Seen {
             id: record.id,
             around: tree.around(record.id).collect(),
-            value: describe(record, &self.sections),
-            cut: self.sections.cut(record),
+            value: describe(record, &self.sections, self.filter.name_contains.as_deref()),
+            cut: (self.sections).cut(record, self.filter.name_contains.as_deref()),
         }
     }
 }
@@ -322,6 +331,26 @@ impl Filter {
         all.filter(inside).collect()
     }
 
+    /// Whether what the filter found in `record` is enabled, or disabled: one of
+    /// the items, when only they have the name, or else the component.
+    pub(super) fn has_enabled(&self, record: &ComponentInspection, enabled: bool) -> bool {
+        let Some(semantics) = &record.details.semantics else {
+            return false;
+        };
+        let by_item = self.name_contains.as_ref();
+        let by_item = by_item.filter(|part| !contains(semantics.name.as_ref(), part));
+        match by_item {
+            None => semantics.disabled != enabled,
+            Some(part) => matching(semantics, part)
+                .any(|(_, item)| (semantics.disabled || item.disabled) != enabled),
+        }
+    }
+
+    /// The essentials about a component that this filter found.
+    pub(super) fn summary(&self, record: &ComponentInspection) -> Value {
+        describe(record, &ESSENTIALS, self.name_contains.as_deref())
+    }
+
     /// Whether a component matches, except that `within` is not looked at.
     fn matches(&self, record: &ComponentInspection) -> bool {
         fn is<T: PartialEq>(wanted: &Option<T>, actual: Option<&T>) -> bool {
@@ -330,7 +359,8 @@ impl Filter {
         let semantics = record.details.semantics.as_ref();
         let name = semantics.and_then(|semantics| semantics.name.as_ref());
         let named = self.name_contains.as_ref().is_none_or(|part| {
-            name.is_some_and(|name| name.to_lowercase().contains(part.as_str()))
+            contains(name, part)
+                || semantics.is_some_and(|semantics| matching(semantics, part).next().is_some())
         });
         // Someone who points out a component wants it, whatever it is.
         let pointed_out =
@@ -347,6 +377,28 @@ impl Filter {
             && (self.hidden || pointed_out || (record.visible && !closed(record)))
             && (self.structure || pointed_out || semantics.is_some())
     }
+}
+
+fn contains(name: Option<&String>, part: &str) -> bool {
+    name.is_some_and(|name| name.to_lowercase().contains(part))
+}
+
+/// The rows a component may tell of: none when it conceals what it shows.
+fn rows(semantics: &Semantics) -> &[SemanticItem] {
+    if semantics.protected {
+        &[]
+    } else {
+        &semantics.items
+    }
+}
+
+/// The items whose name contains `part`, which is in lower case.
+fn matching<'a>(
+    semantics: &'a Semantics,
+    part: &str,
+) -> impl Iterator<Item = (usize, &'a SemanticItem)> {
+    let items = rows(semantics).iter().enumerate();
+    items.filter(move |(_, item)| contains(item.name.as_ref(), part))
 }
 
 /// Finds components of a whole interface by their ids.
@@ -381,7 +433,7 @@ struct Sections {
 
 impl Sections {
     /// See [`Seen::cut`].
-    fn cut(&self, record: &ComponentInspection) -> Vec<(&'static str, u64)> {
+    fn cut(&self, record: &ComponentInspection, part: Option<&str>) -> Vec<(&'static str, u64)> {
         let mut cut = Vec::new();
         if let Some(semantics) = &record.details.semantics {
             let value = semantics.value.as_ref().filter(|_| !semantics.protected);
@@ -402,9 +454,14 @@ impl Sections {
                 }
             }
             if self.items
-                && let Some(all) = values::cut_items(&semantics.items)
+                && let Some(all) = values::cut_items(rows(semantics))
             {
                 cut.push(("items", all));
+            }
+            if let Some(part) = part
+                && let Some(all) = Matching::of(matching(semantics, part)).cut
+            {
+                cut.push(("matching_items", all));
             }
         }
         if let Some(path) = record.path.as_ref().filter(|path| too_long(path)) {
@@ -435,7 +492,8 @@ fn path(record: &ComponentInspection) -> Option<&Vec<String>> {
     record.path.as_ref().filter(|path| !too_long(path))
 }
 
-fn describe(record: &ComponentInspection, sections: &Sections) -> Value {
+/// `part` is what the name of an item to report contains.
+fn describe(record: &ComponentInspection, sections: &Sections, part: Option<&str>) -> Value {
     let mut fields = Map::new();
     fields.insert("id".into(), record.id.into());
     if let Some(path) = path(record) {
@@ -486,7 +544,10 @@ fn describe(record: &ComponentInspection, sections: &Sections) -> Value {
             fields.insert("actions".into(), values::name(&semantics.actions));
         }
         if sections.items {
-            values::items(&mut fields, &semantics.items);
+            values::items(&mut fields, rows(semantics));
+        }
+        if let Some(part) = part {
+            Matching::of(matching(semantics, part)).report(&mut fields);
         }
     }
     if record.focused {
@@ -518,12 +579,12 @@ const ESSENTIALS: Sections = Sections {
 
 /// The essentials about one component.
 pub(super) fn summary(record: &ComponentInspection) -> Value {
-    describe(record, &ESSENTIALS)
+    describe(record, &ESSENTIALS, None)
 }
 
 /// The same with [`Seen::cut`], to tell whether the component has changed.
 pub(super) fn state(record: &ComponentInspection) -> (Value, Vec<(&'static str, u64)>) {
-    (summary(record), ESSENTIALS.cut(record))
+    (summary(record), ESSENTIALS.cut(record, None))
 }
 
 /// The components that match `filter`, when they were read, and whatever

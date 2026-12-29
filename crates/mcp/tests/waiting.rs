@@ -127,6 +127,147 @@ fn help_for_a_drawn_row_is_a_tooltip() -> Checked {
     })
 }
 
+/// Conceals its rows, but does not know that they are told of.
+struct Vault;
+impl Component for Vault {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::from([80, 20]))
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let vault = Semantics::new(SemanticRole::ListBox).name("Vault");
+        let rows = [SemanticItem::new("secret one")];
+        ComponentDetails {
+            semantics: Some(vault.protected(true).items(rows)),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
+/// A row that can be used and one that cannot, which a click takes away.
+struct Exports(Signal<bool>);
+impl Component for Exports {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        cx.read(&self.0.read_only()).map(drop)
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::from([80, 20]))
+    }
+    fn pointer_input(
+        &mut self,
+        _: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if event.kind() == PointerKind::Press(PointerButton::Primary) {
+            self.0.set(false)?;
+            return Ok(InputOutcome::Handled);
+        }
+        Ok(InputOutcome::Ignored)
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let mut rows = vec![SemanticItem::new("Export audio")];
+        if self.0.get().is_ok_and(|video| video) {
+            rows.push(SemanticItem::new("Export video").disabled(true));
+        }
+        let menu = Semantics::new(SemanticRole::ListBox).name("Files");
+        ComponentDetails {
+            semantics: Some(menu.actions([SemanticAction::Activate]).items(rows)),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
+/// Rows that one component draws are found by their names, with the component.
+#[test]
+fn a_drawn_row_is_found_by_its_name() -> Checked {
+    let mut ui = runtime()?;
+    let (scale, exporting) = (ui.signal(1), ui.signal(true));
+    let sizes = SegmentedControl::new(
+        scale.clone(),
+        [
+            Choice::new(1, "Small"),
+            Choice::new(2, "Medium").disabled(),
+            Choice::new(3, "Large"),
+        ],
+    )?;
+    let page = Column::new([
+        Element::new("size", sizes).with_label("Size"),
+        Element::new("medium", Button::new("Medium well", |_| Ok(()))),
+        Element::new("vault", Vault),
+        Element::new("menu", Exports(exporting.clone())),
+    ]);
+    ui.mount_tree(Element::new("page", page))?;
+    with_tool(&mut ui, |session| {
+        let found = ask(session, "ui_inspect", json!({ "name_contains": "MEDIUM" }))?;
+        let names = |found: &Value| -> Vec<Value> {
+            let components = found["components"].as_array().into_iter().flatten();
+            components
+                .map(|component| component["name"].clone())
+                .collect()
+        };
+        assert_eq!(names(&found), ["Size", "Medium well"], "{found}");
+        let row = json!([{ "index": 1, "name": "Medium", "disabled": true }]);
+        assert_eq!(found["components"][0]["matching_items"], row);
+        assert_eq!(found["components"][1].get("matching_items"), None);
+        // Its own name says nothing about its rows.
+        let own = ask(session, "ui_inspect", json!({ "name_contains": "size" }))?;
+        assert_eq!(own["components"][0].get("matching_items"), None, "{own}");
+
+        // What is found by a row is enabled when the row is.
+        let wait = |part: &str, enabled: bool| {
+            let within = json!({ "name_contains": part, "enabled": enabled, "timeout_ms": 60 });
+            let answer = ask(session, "ui_wait", within)?;
+            assert_eq!(answer["met"], true, "{part} {enabled}: {answer}");
+            Checked::Ok(answer)
+        };
+        assert_eq!(names(&wait("medium", true)?), ["Medium well"]);
+        assert_eq!(names(&wait("medium", false)?), ["Size"]);
+        let large = wait("large", true)?;
+        assert_eq!(large["components"][0]["matching_items"][0]["index"], 2);
+
+        // One row of several is enough, for either state.
+        for enabled in [true, false] {
+            assert_eq!(names(&wait("export", enabled)?), ["Files"]);
+        }
+        let menu = &wait("export", true)?["components"][0]["id"];
+        let gone = json!({ "name_contains": "export video", "until": "absent" });
+        let there = json!({ "name_contains": "export video", "until": "absent", "timeout_ms": 30 });
+        assert_eq!(ask(session, "ui_wait", there)?["met"], false);
+        let click = json!({ "steps": [{ "do": "click", "id": menu }] });
+        ask(session, "ui_input", click)?;
+        assert_eq!(ask(session, "ui_wait", gone)?["met"], true);
+        // An exact name is a component's own.
+        let exact = ask(session, "ui_inspect", json!({ "name": "Large" }))?;
+        assert_eq!(exact["matched"], 0);
+
+        // What is concealed is neither found nor told.
+        let secret = json!({ "name_contains": "secret" });
+        assert_eq!(ask(session, "ui_inspect", secret)?["matched"], 0);
+        for part in ["vault", ""] {
+            let all = json!({ "name_contains": part, "items": true });
+            let all = ask(session, "ui_inspect", all)?;
+            assert!(names(&all).contains(&json!("Vault")), "{all}");
+            assert!(!all.to_string().contains("secret"), "{all}");
+        }
+
+        // A comparison looks at the rows that were asked for.
+        let since = ask(session, "ui_inspect", json!({ "name_contains": "large" }))?;
+        let press = json!([{ "do": "click", "id": found["components"][0]["id"],
+            "item_name": "Large" }]);
+        ask(session, "ui_input", json!({ "steps": press }))?;
+        let since = &since["observation"];
+        let changed = json!({ "since": since, "ignore": ["value", "focused"] });
+        let changed = ask(session, "ui_diff", changed)?;
+        let rows = &changed["changes"][0]["fields"]["matching_items"];
+        assert_eq!(rows["to"][0]["selected"], true, "{changed}");
+        let ignored = json!({ "since": since, "ignore": ["value", "focused", "items"] });
+        assert_eq!(ask(session, "ui_diff", ignored)?["same"], true);
+        Ok(())
+    })
+}
+
 /// A timer runs on the host's clock while a wait looks on, and a meter that
 /// never rests does not keep a wait for something else from ending.
 #[test]

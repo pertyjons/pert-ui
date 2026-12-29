@@ -114,3 +114,35 @@ fn rows_are_measured_in_bytes() {
     }
     assert_eq!(size("a\"\n\u{1}å"), r#"a\"\n\u0001å"#.len());
 }
+
+/// Of many rows the first are told, and a change in any of them counts, except
+/// for where it is and what is never told.
+#[test]
+fn the_rows_that_were_looked_for_are_told_within_bounds() {
+    let row = |name: String| SemanticItem::new(name);
+    let found = |items: &[SemanticItem]| {
+        let found = Matching::of(items.iter().enumerate());
+        let cut = found.cut;
+        let mut record = Map::new();
+        found.report(&mut record);
+        (Value::from(record), cut)
+    };
+    let mut items: Vec<_> = (0..12).map(|index| row(format!("Row {index}"))).collect();
+    let (few, cut) = found(&items[..10]);
+    assert_eq!((few.get("matching_item_count"), cut), (None, None));
+    let (many, cut) = found(&items);
+    assert_eq!(many["matching_items"].as_array().map(Vec::len), Some(10));
+    assert_eq!(many["matching_item_count"], 12);
+    items[11].bounds = Some([1.0, 2.0, 3.0, 4.0]);
+    items[11].description = Some("Help".into());
+    assert_eq!(found(&items), (many, cut));
+    items[11].disabled = true;
+    assert_ne!(found(&items).1, cut);
+
+    let long: Vec<_> = (0..3).map(|_| row("\u{1}".repeat(2000))).collect();
+    let (told, cut) = found(&long);
+    assert_eq!(told["matching_items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(told["matching_item_count"], 3);
+    assert!(cut.is_some());
+    assert_eq!(found(&[]), (json!({}), None));
+}
