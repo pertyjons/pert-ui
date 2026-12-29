@@ -69,6 +69,9 @@ pub enum InputRefusal {
         /// The component.
         id: u64,
     },
+    /// Text was sent without naming a component, and nothing has the focus.
+    #[error("nothing has the keyboard focus; click where the text should go first")]
+    NothingFocused,
     /// The focused component takes no text now.
     #[error("component {id} takes no text now")]
     NotAnEditor {
@@ -109,10 +112,12 @@ pub enum InputRefusal {
     /// The press would join the previous click, and the clock of the interface
     /// stands still: `ui_clock` has paused it, or the application flushes the
     /// runtime with the same time over and over.
-    #[error("the press would join the previous click, and the interface's clock stands still; call `ui_clock` with `advance_ms` {} and try again, or if there is no such tool, the application has to flush its runtime with a time that moves on", .wait.as_millis())]
+    #[error("the press would join the previous click, and the interface's clock stands still; {}", go_on(*wait, *paused))]
     TooSoon {
         /// How far to advance the clock.
         wait: Duration,
+        /// Whether `ui_clock` has paused it, so that `ui_clock` can advance it too.
+        paused: bool,
     },
     /// The drag would end outside the window it starts in.
     #[error("the drag would end outside its window")]
@@ -129,6 +134,16 @@ pub enum InputRefusal {
     Expired,
 }
 
+/// What makes the clock run again.
+fn go_on(wait: Duration, paused: bool) -> String {
+    if paused {
+        let wait = wait.as_millis();
+        format!("call `ui_clock` with `advance_ms` {wait} and try again")
+    } else {
+        "the application has to flush its runtime with a time that moves on".into()
+    }
+}
+
 impl InputRefusal {
     /// A stable identifier of the reason, such as `covered`.
     #[must_use]
@@ -143,6 +158,7 @@ impl InputRefusal {
             Self::Blocked { .. } => "blocked",
             Self::WouldDismiss { .. } => "would_dismiss",
             Self::NotFocused { .. } => "not_focused",
+            Self::NothingFocused => "nothing_focused",
             Self::NotAnEditor { .. } => "not_an_editor",
             Self::NoNumber { .. } => "no_number",
             Self::BeingEdited { .. } => "being_edited",

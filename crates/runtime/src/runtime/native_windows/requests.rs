@@ -163,18 +163,19 @@ fn queue_title(
             && *queued == *window
             && let Some(status) = &request.state
         {
+            window.0.title.replace(Some(title.clone()));
             *queued_title = title;
             let status = status.clone();
             return Ok(PresentationReceipt { status });
         }
     }
-    enqueue(
-        shared,
-        PresentationAction::Retitle {
-            window: window.clone(),
-            title,
-        },
-    )
+    let action = PresentationAction::Retitle {
+        window: window.clone(),
+        title: title.clone(),
+    };
+    let receipt = enqueue(shared, action)?;
+    window.0.title.replace(Some(title));
+    Ok(receipt)
 }
 /// Refuses a window that is closed or another runtime's.
 fn open(shared: &Shared, window: &NativeWindowId) -> Result<(), RuntimeError> {

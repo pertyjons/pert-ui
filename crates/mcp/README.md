@@ -79,7 +79,7 @@ value, and `ui_capture` shows how it looks.
 
 | Tool | What it does |
 |---|---|
-| `ui_info` | Reports the application, its windows, the state it exposes, and what the session may do. |
+| `ui_info` | Reports the application, its windows, the state it exposes, and what the session may do. A window is not `visible` when the application knows that it is hidden; Wayland does not tell when it is minimized or covered. |
 | `ui_inspect` | Lists components that match a role, name, key, path, window or parent, with value and state, page by page. |
 | `ui_diff` | Compares with an earlier `ui_inspect` answer: what changed, appeared, went away, was replaced or was hidden. |
 | `ui_capture` | Returns a PNG image of a component, a region or a window, with the controls framed and numbered if wanted. Only in a session with images. |
@@ -105,17 +105,26 @@ tab bar and `"matching_items": [{"index": 2, "name": "Analyze"}]`, and `ui_input
 it with `{"do": "click", "id": 12, "item": 2}`. `name` finds a component by its own name
 only.
 
+`key`, `path`, `id` and `focused` find a component also while it is hidden, for
+example in a tab that is not open, and say `"placement": "hidden"`. Without any of
+them, what is hidden is left out unless `hidden` is `true`.
+
 ### Sending input
 
 Most steps of `ui_input` name their component by the id that `ui_inspect` gave.
 Such a step is refused when the component is gone, or disabled unless the step
 only hovers or reveals. The pointer needs it in view, and not covered or blocked
-by a dialog.
-Keys and text go to what has the focus, wherever that is, and are refused when the
-component they name does not have it. `text` types characters and `key` presses a
-key, so digits for a number field go in `text`, followed by `Enter`. `set_value` gives
-a slider, a knob or a number field an exact number at once, without the focus. A refused step has pressed and typed
-nothing, though the pointer may have moved there. The error `input_stopped` says
+by a dialog. `at` and `to` are parts of the component's width and height, from 0 to
+1, not pixels.
+
+Keys and text go to what has the focus. A step that names a component with `id` is
+refused when that one does not have it. Without `id` they go to the window that
+`window` names, or to the main window, so name one of them for an editor in another
+window. `text` types
+characters and `key` presses a key, so digits for a number field go in `text`,
+followed by `Enter`. `set_value` gives a slider, a knob or a number field an exact
+number at once, without the focus. A refused step has pressed and typed nothing,
+though the pointer may have moved there. The error `input_stopped` says
 instead that a step was cut short, such as a double click whose first click took
 the control away. `reveal` brings a component into view first. An id follows its
 component into another window. The answer describes the component afterwards.
@@ -394,6 +403,9 @@ its list.
 - Text in a control that conceals it, such as a password, is never reported by the
   tools here. An image or a name can still show what is private, and your own tools
   answer whatever you let them.
+- An error that your code returns from a handler, such as `on_save`, reaches the
+  client with its text when a step caused it. Leave out what is private, such as the
+  password that was refused.
 - Text from the interface may have been written by anyone. The server tells the
   client to treat it as data and not as instructions, but cannot make it do so.
 

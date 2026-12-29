@@ -297,6 +297,26 @@ fn a_field_is_filled_in_like_a_user_does() -> Checked {
 
 /// Conceals what it shows and takes no text.
 struct Badge;
+/// Has the focus though it is disabled.
+struct Idle;
+impl Component for Idle {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::from([80, 20]))
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let semantics = Semantics::new(SemanticRole::TextInput).name("Idle");
+        ComponentDetails {
+            semantics: Some(semantics.disabled(true)),
+            ..ComponentDetails::default()
+        }
+    }
+}
 impl Component for Badge {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -885,11 +905,51 @@ fn a_clock_that_stands_still_is_the_reason() -> Checked {
     let started = std::time::Instant::now();
     let (completed, refusal) = refusal(f.answer(click())?)?;
     assert!(
-        matches!(refusal, InputRefusal::TooSoon { .. }),
+        matches!(refusal, InputRefusal::TooSoon { paused: false, .. }),
         "{refusal:?}"
     );
     assert_eq!(completed, 0);
     assert!(started.elapsed() < Duration::from_secs(10));
     assert_eq!(f.saves.get()?, 1);
     Ok(())
+}
+
+/// Text without an id goes where a keyboard types, and nowhere without a focus.
+#[test]
+fn text_goes_to_what_has_the_focus() -> Checked {
+    let mut f = Fixture::new()?;
+    f.with_tool(|session| {
+        let typed = json!({ "do": "text", "text": "!" });
+        let nowhere = refusal(input(session, json!([typed])))?;
+        assert_eq!(nowhere.1, InputRefusal::NothingFocused);
+        let title = id(session, "TextInput", "Title")?;
+        let end = json!({ "do": "key", "key": "End" });
+        let answer = input(session, json!([{ "do": "click", "id": title }, end, typed]))?;
+        assert_eq!(answer["focused"]["id"], title);
+        let twice = json!([{ "do": "text", "text": "!", "id": title, "window": 1 }]);
+        let twice = input(session, twice);
+        assert!(matches!(twice, Err(ToolError::InvalidArguments(_))));
+        Ok(())
+    })?;
+    assert_eq!(f.text.get()?, "old!");
+    Ok(())
+}
+
+/// It makes no difference whether the step names what has the focus.
+#[test]
+fn text_is_refused_by_a_disabled_component_with_the_focus() -> Checked {
+    let mut f = Fixture::new()?;
+    let idle = f.ui.mount_tree(Element::new("idle", Idle))?;
+    f.ui.flush(f.ui.now())?;
+    f.ui.focus(&idle)?;
+    f.with_tool(|session| {
+        let idle = id(session, "TextInput", "Idle")?;
+        for step in [
+            json!({ "do": "text", "text": "!" }),
+            json!({ "do": "text", "text": "!", "id": idle }),
+        ] {
+            assert_eq!(refusal(input(session, json!([step])))?.1.code(), "disabled");
+        }
+        Ok(())
+    })
 }

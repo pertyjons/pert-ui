@@ -326,6 +326,14 @@ impl ToolSession {
         self.shared.close();
     }
 
+    /// Whether the session has closed, so that no call can succeed any more. A
+    /// transport that keeps sessions between requests looks here before it uses
+    /// one; [`Self::closed`] waits for it.
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.shared.is_closed()
+    }
+
     /// Completes when the session has closed, for example because the
     /// application ended. A transport then ends its connection. The future is
     /// independent of the session's lifetime and works with any executor.

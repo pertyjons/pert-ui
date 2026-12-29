@@ -281,10 +281,9 @@ impl Runtime {
         window.shared.mounted.set(true);
         window.detached_root = Some(prepared.view.clone());
         window.return_focus = focus;
-        window
-            .shared
-            .opening_title
-            .replace(Some(prepared.options.title().to_owned()));
+        let title = Some(prepared.options.title().to_owned());
+        window.shared.opening_title.replace(title.clone());
+        window.shared.title.replace(title);
         window.options = Some(prepared.options);
         self.shared.windows.add(Rc::downgrade(&window.shared));
         self.parked_windows.insert(window.shared.serial, window);

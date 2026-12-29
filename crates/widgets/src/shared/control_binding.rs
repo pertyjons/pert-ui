@@ -268,7 +268,7 @@ pub(crate) fn set_parameter<T: ParameterValue + Copy>(
 pub(crate) fn rounded(spec: &ParameterSpec<f32>, number: f64) -> Option<f32> {
     let both = |bound: f32| {
         let exact = f64::from(bound);
-        (exact, bound.to_string().parse().unwrap_or(exact))
+        (exact, crate::shared::number_format::decimal(bound))
     };
     let (low, high) = (both(spec.minimum()), both(spec.maximum()));
     (low.0.min(low.1)..=high.0.max(high.1))

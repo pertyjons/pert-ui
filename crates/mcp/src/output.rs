@@ -61,7 +61,9 @@ impl ToolOutput {
 
     /// This answer as the `result` of an MCP `tools/call` response: the JSON
     /// object both as text and as structured content, then the images in
-    /// base64.
+    /// base64. The object is there twice since clients differ in which one they
+    /// show to their model, so a limit on the size of a response has to allow for
+    /// that.
     #[must_use]
     pub fn to_mcp_json(&self) -> Value {
         let mut content = vec![json!({ "type": "text", "text": self.structured.to_string() })];

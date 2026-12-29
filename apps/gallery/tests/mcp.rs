@@ -157,6 +157,7 @@ fn decoded(text: &str) -> Vec<u8> {
 fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
     let mut client = Client::start(&["--page", "families"])?;
     let hello = client.initialize()?;
+    assert_eq!(hello["instructions"], pert_ui_mcp::ToolHost::INSTRUCTIONS);
     assert_eq!(hello["protocolVersion"], "2025-06-18");
     assert_eq!(hello["serverInfo"]["name"], "pert-ui-mcp");
 
@@ -380,10 +381,10 @@ fn the_points_of_a_plot_can_be_read() -> Checked {
     };
     let north = samples("North temperature")?;
     assert_eq!(north[0].as_array().map(Vec::len), Some(17));
-    assert_eq!(north[0][12], json!([6.0, 7.0]));
+    assert_eq!(north[0][12], json!([6, 7]));
     let south = samples("South temperature")?;
     let runs = [&south[0][6], &south[1][0]];
-    assert_eq!(runs, [&json!([3.0, 7.0]), &json!([5.0, 2.0])]);
+    assert_eq!(runs, [&json!([3, 7]), &json!([5, 2])]);
     assert!(client.leave()?.success());
     Ok(())
 }

@@ -61,6 +61,7 @@ image = { version = "0.25.10", default-features = false }
 resvg = { version = "0.51.0", default-features = false }
 # The MCP SDK and its executor, only behind `pert-ui-mcp`'s `stdio` feature.
 rmcp = { version = "3.17.1", default-features = false, features = ["server", "transport-io"] }
+schemars = "1.2.3"
 tokio = { version = "1.55.1", default-features = false, features = ["macros", "rt", "sync", "time"] }
 base64 = "0.23.1"
 # Snapshots of the compiler messages pert-ui shapes (`tests/diagnostics`).

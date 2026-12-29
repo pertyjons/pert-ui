@@ -107,7 +107,7 @@ fn wrong_steps_are_refused_by_number() {
         json!({ "do": "scroll", "id": 1 }),
         json!({ "do": "key", "key": secret }),
         json!({ "do": "key", "key": "A", "count": 51 }),
-        json!({ "do": "text", "text": secret }),
+        json!({ "do": "text" }),
         json!({ "do": "text", "id": 1, "text": "x".repeat(TEXT + 1) }),
         json!({ "do": "reveal", "id": 1, "at": [0, 0] }),
         json!("click"),

@@ -2,6 +2,12 @@
 use crate::NumberInputError;
 use std::rc::Rc;
 
+/// `value` as the decimal it is shown as, for semantics and properties: 0.8 and
+/// not 0.800000011920929, which are the same `f32`.
+pub(crate) fn decimal(value: f32) -> f64 {
+    value.to_string().parse().unwrap_or(f64::from(value))
+}
+
 type Format<T> = Rc<dyn Fn(T) -> String>;
 type Parse<T> = Rc<dyn Fn(&str) -> Result<T, NumberInputError>>;
 /// Cloneable presentation and parsing for a numeric control on the UI thread.

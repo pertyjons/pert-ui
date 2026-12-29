@@ -466,8 +466,10 @@ impl Component for Gauge {
             d.properties
                 .insert(status.into(), InspectValue::Text(reading.status().into()));
             if let Reading::Sample { value, .. } = reading {
+                // The decimal it is shown as, without the digits an `f64` adds.
+                let value = value.to_string().parse().unwrap_or(f64::from(*value));
                 d.properties
-                    .insert(name.into(), InspectValue::Number((*value).into()));
+                    .insert(name.into(), InspectValue::Number(value));
             }
         }
         let main = self.needles[0].reading;

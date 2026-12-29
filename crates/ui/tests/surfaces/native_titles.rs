@@ -23,6 +23,10 @@ fn flush_all(ui: &mut Runtime, windows: &[NativeWindowId]) {
     flush(ui);
 }
 
+fn inspected(ui: &Runtime, window: &NativeWindowId) -> Option<String> {
+    let mut windows = ui.inspect().windows.into_iter();
+    windows.find(|shown| shown.id == window.id())?.title
+}
 fn retitles(requests: &[PresentationRequest], window: &NativeWindowId) -> Vec<String> {
     requests
         .iter()
@@ -134,6 +138,7 @@ fn set_window_title_validates_and_coalesces() -> Result<(), Box<dyn std::error::
         ["Second"],
         "one request, latest title"
     );
+    assert_eq!(inspected(&ui, &primary).as_deref(), Some("Second"));
     Ok(())
 }
 
@@ -153,6 +158,10 @@ fn application_code_requests_a_window_title_with_the_same_rules()
     );
     let first = ui.request_window_title(&primary, "Song.pert")?;
     let second = ui.request_window_title(&primary, "Song.pert *")?;
+    assert_eq!(
+        ui.inspect().windows[0].title.as_deref(),
+        Some("Song.pert *")
+    );
     let requests = ui.take_presentation_requests()?;
     assert_eq!(retitles(&requests, &primary), ["Song.pert *"]);
     for request in requests {
@@ -286,6 +295,8 @@ fn a_refused_retitle_waits_for_the_next_title_change() -> Result<(), Box<dyn std
         retitles(&ui.take_presentation_requests()?, &window).is_empty(),
         "the refused title is not asked for again"
     );
+    // The host refused it, but it is what was asked for.
+    assert_eq!(inspected(&ui, &window).as_deref(), Some("Mix *"));
     title.set("Mix **".to_owned())?;
     flush_all(&mut ui, std::slice::from_ref(&window));
     assert_eq!(
@@ -310,6 +321,7 @@ fn a_retitle_refused_by_a_full_queue_is_asked_again_later() -> Result<(), Box<dy
     flush_all(&mut ui, std::slice::from_ref(&window));
     let full = ui.take_presentation_requests()?;
     assert!(retitles(&full, &window).is_empty(), "the queue was full");
+    assert_eq!(inspected(&ui, &window).as_deref(), Some("Mix"));
     drop(full);
     // Within the delay nothing is asked; after it the retitle is.
     flush_all(&mut ui, std::slice::from_ref(&window));

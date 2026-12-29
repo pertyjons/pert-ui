@@ -5,7 +5,7 @@
 //! the host's.
 
 use super::{Arguments, Deadline, header, inspect, inspect::Filter, values};
-use crate::{ToolError, ToolOutput, call::Slot, session::SessionShared};
+use crate::{ToolError, ToolHost, ToolOutput, call::Slot, session::SessionShared};
 use pert_ui::inspection::{ComponentInspection, Detail, SemanticValue};
 use serde_json::{Map, Value, json};
 use std::{
@@ -27,7 +27,7 @@ interface its answer can come a little after that, and still counts.";
 /// How long to wait when the call does not say.
 const TIME: u64 = 5000;
 /// The longest wait. Clients often give up on a call after a minute.
-const LONGEST: u64 = 50_000;
+const LONGEST: u64 = ToolHost::MAX_WAIT.as_millis() as u64;
 const QUIET: u64 = 300;
 const LONGEST_QUIET: u64 = 10_000;
 /// The first pause between two looks. Later ones are longer.

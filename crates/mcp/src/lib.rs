@@ -41,7 +41,11 @@
 //!   protocol, so treat [`ToolError::UnknownTool`] that way.
 //! - A [`ToolCall`] is a future for any executor. Dropping it cancels the call,
 //!   so a client that disappears needs no other handling.
-//! - [`ToolSession::closed`] tells when to end the connection.
+//! - [`ToolSession::closed`] tells when to end the connection, and
+//!   [`ToolSession::is_closed`] whether a session that was kept can still be used.
+//! - A client should be told [`ToolHost::INSTRUCTIONS`] when it connects.
+//! - `ui_wait` can take [`ToolHost::MAX_WAIT`] and
+//!   [`ToolOptions::call_timeout`] together, so a request may last that long.
 //!
 //! The transport is responsible for who may connect. Anyone who opens a session
 //! can read what the interface shows, and operate it if input is granted, so a

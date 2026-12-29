@@ -187,7 +187,7 @@ fn a_session_finds_a_control_and_sees_it() -> Checked {
         assert_eq!(window["image"]["width"], 400);
         let region = json!({ "region": [10, 10, 20, 30] });
         let region = session.call("ui_capture", region).wait()?.structured;
-        assert_eq!(region["region"], json!([10.0, 10.0, 20.0, 30.0]));
+        assert_eq!(region["region"], json!([10, 10, 20, 30]));
         assert!(region["observation"].as_u64() > window["observation"].as_u64());
         Ok(())
     })

@@ -146,3 +146,33 @@ fn the_rows_that_were_looked_for_are_told_within_bounds() {
     assert!(cut.is_some());
     assert_eq!(found(&[]), (json!({}), None));
 }
+
+#[test]
+fn numbers_are_as_short_as_they_were_written() {
+    let written = |value: f64| number(value).to_string();
+    for (value, text) in [
+        (4.0, "4"),
+        (-0.0, "0"),
+        (-7.0, "-7"),
+        // Not taken for a number of 32 bits.
+        (f64::from(0.8_f32), "0.800000011920929"),
+        (3.0 / 4096.0, "0.000732421875"),
+        (0.1, "0.1"),
+        (1.0 / 3.0, "0.3333333333333333"),
+        (9_007_199_254_740_991.0, "9007199254740991"),
+        (9_007_199_254_740_992.0, "9007199254740992"),
+        (-1e18, "-1000000000000000000"),
+        (1e19, "1e+19"),
+        (f64::NAN, "\"NaN\""),
+    ] {
+        assert_eq!(written(value), text);
+    }
+    for (value, text) in [
+        (4.0, "4"),
+        (0.8, "0.8"),
+        (1.0 / 3.0, "0.33333334"),
+        (f32::INFINITY, "\"inf\""),
+    ] {
+        assert_eq!(single(value).to_string(), text);
+    }
+}

@@ -5,6 +5,7 @@
 //! quantity with a linear or logarithmic mapping. Neither knows a unit or what
 //! the values mean. Reading the source in `update` is what subscribes a
 //! component, so a hidden, paused or unmounted widget drains nothing.
+use crate::shared::number_format::decimal;
 use crate::shared::{
     adopt::{adopt, adopt_source},
     caption::offered_width,
@@ -437,22 +438,22 @@ impl Component for LevelMeter {
         let shown = self.shown();
         details
             .properties
-            .insert("level".into(), InspectValue::Number(shown.into()));
+            .insert("level".into(), InspectValue::Number(decimal(shown)));
         details
             .properties
             .insert("available".into(), InspectValue::Bool(self.available));
         if let Some((held, _)) = self.peak {
             details
                 .properties
-                .insert("peak".into(), InspectValue::Number(held.into()));
+                .insert("peak".into(), InspectValue::Number(decimal(held)));
         }
         details.semantics = Some(
             Semantics::new(SemanticRole::Readout)
                 .name(self.scale.name())
                 .value(SemanticValue::Number {
-                    value: shown.into(),
-                    minimum: Some(self.scale.minimum().into()),
-                    maximum: Some(self.scale.maximum().into()),
+                    value: decimal(shown),
+                    minimum: Some(decimal(self.scale.minimum())),
+                    maximum: Some(decimal(self.scale.maximum())),
                 }),
         );
         details

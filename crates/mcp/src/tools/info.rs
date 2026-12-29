@@ -28,15 +28,19 @@ pub(super) fn run(
         .iter()
         .map(|window| {
             let viewport = window.viewport;
-            json!({
+            let mut told = json!({
                 "id": window.id,
                 "main": window.id == host.primary_window,
-                "width": values::number(f64::from(viewport.width())),
-                "height": values::number(f64::from(viewport.height())),
+                "width": values::single(viewport.width()),
+                "height": values::single(viewport.height()),
                 "scale": values::number(viewport.scale()),
                 "visible": window.presentable,
                 "focused": window.focused,
-            })
+            });
+            if let Some(title) = &window.title {
+                told["title"] = values::text(title);
+            }
+            told
         })
         .collect();
     let tools: Vec<_> = session.tools().map(|tool| tool.name().to_owned()).collect();

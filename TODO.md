@@ -35,7 +35,12 @@ without instruction.
 
 ## Open on the development platform
 
-None known.
+- [ ] 2026-12-29 `crates/runtime/src/testing/error.rs` `TestError` — Rust and
+  data invariants (typed errors): it is not `Send`, since `NotRevealed` holds a
+  `RevealRefusal` with a `WidgetId`, so `ApplicationError::new` does not take it
+  and an application's own tool that uses `testing::Driver` can pass it on only as
+  text. Keep the refusal's reason and the inspection ID there instead of the
+  `WidgetId`, and assert that the error is `Send + Sync`.
 
 ## Needs another platform
 

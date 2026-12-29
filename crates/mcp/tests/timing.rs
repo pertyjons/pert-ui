@@ -175,7 +175,7 @@ fn two_clicks_are_joined_by_the_clock() -> Checked {
         let started = Instant::now();
         let soon = click();
         let Err(ToolError::InputRefused {
-            refusal: InputRefusal::TooSoon { wait },
+            refusal: InputRefusal::TooSoon { wait, paused: true },
             ..
         }) = soon
         else {
@@ -278,7 +278,7 @@ fn layout_follows_the_size_and_the_scale() -> Checked {
         let finer = ask(&session, "ui_resize", json!({ "scale": 2 }))?;
         assert_eq!(
             (&finer["width"], &finer["height"]),
-            (&json!(320.0), &json!(240.0))
+            (&json!(320), &json!(240))
         );
         assert_eq!(finer["scale"], 2.5);
         assert_eq!(size()?, (Some(800), Some(600)));

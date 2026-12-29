@@ -78,7 +78,7 @@ fn report(found: &Found) -> Map<String, Value> {
         Reached::Nothing => ("nothing", None),
     };
     answer.insert("window".into(), found.window.into());
-    let at = [found.at.x(), found.at.y()].map(|side| values::number(f64::from(side)));
+    let at = [found.at.x(), found.at.y()].map(values::single);
     answer.insert("point".into(), at.to_vec().into());
     answer.insert("reaches".into(), reaches.into());
     if let Some(scope) = scope {

@@ -7840,6 +7840,7 @@ pub pert_ui_runtime::inspection::WindowInspection::focused: core::option::Option
 pub pert_ui_runtime::inspection::WindowInspection::id: u64
 pub pert_ui_runtime::inspection::WindowInspection::next_deadline: core::option::Option<core::time::Duration>
 pub pert_ui_runtime::inspection::WindowInspection::presentable: bool
+pub pert_ui_runtime::inspection::WindowInspection::title: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::inspection::WindowInspection::viewport: pert_ui_scene::viewport::Viewport
 impl core::clone::Clone for pert_ui_runtime::WindowInspection
 pub fn pert_ui_runtime::WindowInspection::clone(&self) -> Self
@@ -20531,6 +20532,7 @@ pub pert_ui_runtime::WindowInspection::focused: core::option::Option<u64>
 pub pert_ui_runtime::WindowInspection::id: u64
 pub pert_ui_runtime::WindowInspection::next_deadline: core::option::Option<core::time::Duration>
 pub pert_ui_runtime::WindowInspection::presentable: bool
+pub pert_ui_runtime::WindowInspection::title: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::WindowInspection::viewport: pert_ui_scene::viewport::Viewport
 impl core::clone::Clone for pert_ui_runtime::WindowInspection
 pub fn pert_ui_runtime::WindowInspection::clone(&self) -> Self

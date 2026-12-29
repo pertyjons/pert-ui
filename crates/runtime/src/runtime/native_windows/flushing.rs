@@ -102,6 +102,7 @@ impl Runtime {
             .windows()
             .map(|window| crate::WindowInspection {
                 id: window.shared.serial,
+                title: window.shared.title.borrow().clone(),
                 viewport: window.shared.viewport.get(),
                 presentable: window.shared.visible.get(),
                 focused: window.shared.focused_serial(),

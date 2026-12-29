@@ -670,9 +670,13 @@ fn a_dialog_in_another_window_stops_keys() -> Checked {
     f.ui.select_window(&main)?;
     f.dialog.open()?;
     f.flush()?;
+    let info = f.ask(&session, "ui_info", Value::Null)??;
+    assert_eq!(info["windows"][0].get("title"), None);
+    assert_eq!(info["windows"][1]["title"], "Dialog");
     let before = f.notes.get()?;
     for step in [
         json!({ "do": "text", "id": notes, "text": "bypass" }),
+        json!({ "do": "text", "text": "bypass" }),
         json!({ "do": "key", "key": "K", "id": notes }),
         json!({ "do": "key", "key": "K" }),
         json!({ "do": "key_down", "key": "Shift" }),

@@ -320,7 +320,9 @@ fn waiting_for_the_close_leaves_nothing_behind() -> Checked {
     let mut closed = pin!(session.closed());
     assert!(closed.as_mut().poll(&mut cx).is_pending());
     assert!(closed.as_mut().poll(&mut cx).is_pending());
+    assert!(!session.is_closed());
     session.close();
+    assert!(session.is_closed());
     assert_eq!(wakes.0.load(Ordering::Relaxed), 1);
     assert_eq!(closed.as_mut().poll(&mut cx), Poll::Ready(()));
     Ok(())

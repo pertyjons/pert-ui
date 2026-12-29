@@ -1129,10 +1129,10 @@ fn matrix_edits_follow_across_all_three_states() {
             .into_iter()
             .find(|c| c.key == key)
             .unwrap();
-        assert_eq!(
-            item.details.properties["value"],
-            InspectValue::Number(value.into())
-        );
+        let InspectValue::Number(shown) = item.details.properties["value"] else {
+            panic!("no value")
+        };
+        assert_eq!(shown as f32, value);
     }
     let ro = find(&ui, &root, "m-sld-ro");
     ui.focus(&ro).unwrap();

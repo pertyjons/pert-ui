@@ -23,6 +23,16 @@ on crates.io.
   dialog that keeps input from a component.
 - `ui_input` says that the interface's clock stands still (`too_soon`) when a second
   click has to wait for it, instead of running out of time.
+- `text` of `ui_input` goes to what has the focus when it has no `id`.
+- `pert-ui-mcp`: `ToolHost::INSTRUCTIONS`, `ToolHost::MAX_WAIT` and
+  `ToolSession::is_closed`, for a transport of your own.
+- **Breaking (inspection schema 28):** `WindowInspection::title` has the title that
+  was last asked for, and `ui_info` reports it.
+- **Breaking** in the answers of the MCP tools: a whole number has no fraction (`4`,
+  not `4.0`).
+- **Breaking** in inspection: controls that hold an `f32` report the decimal it is
+  shown as (`0.8`), not the nearest `f64` (`0.800000011920929`); convert with `as f32`
+  to compare.
 - **Breaking** in the answers of `ui_inspect`, `ui_diff`, `ui_wait` and `ui_input`:
   each component has its `key`, and `path` only when `ui_inspect` is asked for
   `paths`. A page ends at about 24 KB unless one component has more.

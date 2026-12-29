@@ -28,6 +28,8 @@ pub(in crate::runtime) struct WindowShared {
     /// The title a detached window opened with, from its options; `None`
     /// for the main window.
     pub(in crate::runtime) opening_title: RefCell<Option<String>>,
+    /// The title last asked for, by the options or a request.
+    pub(in crate::runtime) title: RefCell<Option<String>>,
     pub(in crate::runtime) geometry_change: Cell<Option<f64>>,
     pub(in crate::runtime) theme_geometry_change: Cell<bool>,
     pub(in crate::runtime) scene_dirty: Cell<bool>,
@@ -181,6 +183,7 @@ impl WindowShared {
             visible: Cell::new(true),
             native_viewport: Cell::default(),
             opening_title: RefCell::default(),
+            title: RefCell::default(),
             geometry_change: Cell::new(None),
             theme_geometry_change: Cell::new(false),
             scene_dirty: Cell::new(false),

@@ -46,6 +46,11 @@ the owned DTO does not reproduce the scope walk. Its serialized field is require
 and nullable, and a present blank name is invalid. Workspace schema 2 and its
 address markers are unchanged.
 
+`WindowInspection::title` (added in inspection schema 28) is the title last asked
+for: the one a detached window opened with, or that of the latest request to
+retitle. It is null for a main window that only its host has named, and does not
+tell whether the window system shows it.
+
 `ComponentInspection::help_owner` (added in inspection schema 27) reports the
 incarnation whose delayed tooltip help explains a component, resolved at
 `Detail::Semantics` and above from `Semantics::provides_help` (which `Tooltip`

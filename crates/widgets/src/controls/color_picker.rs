@@ -1390,12 +1390,12 @@ impl Component for ColorPart {
                 },
             )),
             Part::Hue => SemanticValue::Number {
-                value: f64::from(self.hsva.hue),
+                value: crate::shared::number_format::decimal(self.hsva.hue),
                 minimum: Some(0.0),
                 maximum: Some(360.0),
             },
             Part::Alpha => SemanticValue::Number {
-                value: f64::from(self.hsva.alpha),
+                value: crate::shared::number_format::decimal(self.hsva.alpha),
                 minimum: Some(0.0),
                 maximum: Some(1.0),
             },

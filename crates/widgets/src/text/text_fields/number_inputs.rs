@@ -693,7 +693,7 @@ impl Edited<i64> for i64 {
 impl Edited<f64> for f32 {
     const SUPPLIES_STEP: bool = false;
     fn shown(self) -> f64 {
-        self.to_string().parse().unwrap_or(f64::from(self))
+        crate::shared::number_format::decimal(self)
     }
     fn nearest(number: f64) -> Option<Self> {
         let nearest = number as Self;

@@ -217,7 +217,7 @@ pub struct ComponentInspection {
     /// present name empty after trimming is refused.
     #[cfg_attr(
         feature = "serde",
-        serde(deserialize_with = "crate::tooling::diagnostics::exposed_part_name")
+        serde(deserialize_with = "crate::tooling::diagnostics::name_or_none")
     )]
     pub exposed_part: Option<String>,
     /// The addressable key path of [workspace persistence](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/theme-and-workspace.md#workspace-persistence):
@@ -510,22 +510,22 @@ impl InspectionSnapshot {
     /// external inspector that reads several revisions compares the version
     /// before decoding and treats an unknown revision as unsupported rather
     /// than reinterpreting it.
-    pub const SCHEMA_VERSION: u32 = 27;
+    pub const SCHEMA_VERSION: u32 = 28;
     /// The most events history retains. Recording one more evicts the oldest
     /// and counts it in [`Self::dropped_events`].
     pub const MAX_EVENTS: usize = 256;
 }
 
-/// Reads descriptive part metadata without normalizing its exact name.
+/// Reads the name of an exposed part or a window's title as it is, unless blank.
 #[cfg(feature = "serde")]
-fn exposed_part_name<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+fn name_or_none<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let name = <Option<String> as serde::Deserialize>::deserialize(deserializer)?;
     if name.as_ref().is_some_and(|name| name.trim().is_empty()) {
         Err(serde::de::Error::custom(
-            "an exposed component part name must not be blank",
+            "an exposed component part name or a window title must not be blank",
         ))
     } else {
         Ok(name)
@@ -620,6 +620,17 @@ impl History {
 pub struct WindowInspection {
     /// Runtime-local window incarnation, never a native OS handle.
     pub id: u64,
+    /// The title last asked for: the one a detached window opened with, or that
+    /// of the latest [`Runtime::request_window_title`](crate::Runtime::request_window_title)
+    /// or [`EventContext::set_window_title`](crate::EventContext::set_window_title).
+    /// `None` for a main window that was never given one that way, since the host
+    /// names it. Schema 28 added this field. With `serde` it is required (null means
+    /// none), and a blank title is refused.
+    #[cfg_attr(
+        feature = "serde",
+        serde(deserialize_with = "crate::tooling::diagnostics::name_or_none")
+    )]
+    pub title: Option<String>,
     /// Effective logical dimensions and scale, including application zoom.
     pub viewport: crate::Viewport,
     /// Runtime presentation eligibility, not a claim about unknown OS minimization.

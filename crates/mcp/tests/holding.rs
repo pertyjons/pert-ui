@@ -186,11 +186,16 @@ fn a_gesture_goes_on_over_several_calls() -> Checked {
     assert_eq!(hit["reaches"], "captured");
     let back = f.input(&session, json!([{ "do": "move", "by": [-60, 0] }]))??;
     assert_eq!(back["steps"][0]["target_changed"], true);
-    let shown = back["target"]["value"]["number"].as_f64();
+    // Told with the digits that 32 bits hold.
+    let number = |answer: &Value| {
+        let number = answer["target"]["value"]["number"].as_f64();
+        number.map(|number| number as f32)
+    };
+    let shown = number(&back);
     let released = f.input(&session, json!([{ "do": "release" }]))??;
     assert!(released.get("holding").is_none());
-    assert_eq!(released["target"]["value"]["number"].as_f64(), shown);
-    assert_eq!(Some(f64::from(f.level()?)), shown);
+    assert_eq!(number(&released), shown);
+    assert_eq!(Some(f.level()?), shown);
     assert_ne!(f.level()?, 0.5);
     assert!(f.is_neutral());
     f.assert_usable(&session)

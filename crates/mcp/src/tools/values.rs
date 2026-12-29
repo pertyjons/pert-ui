@@ -70,9 +70,20 @@ pub(super) fn digest(value: &impl std::fmt::Debug) -> u64 {
     hashing.0.finish()
 }
 
-/// A number, or the name of one that JSON does not have.
+/// A number, or the name of one that JSON does not have. A whole one has no
+/// fraction. What is known to have 32 bits goes through [`single`].
 pub(super) fn number(number: f64) -> Value {
+    /// 2^63, the first that an `i64` does not hold.
+    const BEYOND: f64 = 9_223_372_036_854_775_808.0;
+    if number.fract() == 0.0 && number.abs() < BEYOND {
+        return (number as i64).into();
+    }
     serde_json::Number::from_f64(number).map_or_else(|| number.to_string().into(), Value::Number)
+}
+
+/// A number of 32 bits, with no more digits than those hold.
+pub(super) fn single(value: f32) -> Value {
+    number(value.to_string().parse().unwrap_or(f64::from(value)))
 }
 
 /// Logical pixels, to a hundredth.

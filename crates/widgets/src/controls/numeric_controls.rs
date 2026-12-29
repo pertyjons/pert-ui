@@ -162,10 +162,10 @@ mod numeric {
             value.is_finite()
         }
         fn inspect(value: Self) -> InspectValue {
-            InspectValue::Number(value.into())
+            InspectValue::Number(Self::semantic(value))
         }
         fn semantic(value: Self) -> f64 {
-            value.into()
+            crate::shared::number_format::decimal(value)
         }
         fn from_semantic(spec: &ParameterSpec<Self>, number: f64) -> Option<Self> {
             crate::shared::control_binding::rounded(spec, number)

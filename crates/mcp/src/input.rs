@@ -91,8 +91,9 @@ pub(crate) enum Action {
         window: Option<u64>,
     },
     Text {
-        id: u64,
         text: String,
+        focus: Option<u64>,
+        window: Option<u64>,
     },
     Reveal(u64),
     SetValue {
@@ -125,8 +126,10 @@ impl Action {
             | Self::Drag { aim, .. }
             | Self::Scroll { aim, .. }
             | Self::Press { aim, .. } => Some(aim.id),
-            Self::Key { focus, .. } | Self::KeyDown { focus, .. } => *focus,
-            Self::Text { id, .. } | Self::SetValue { id, .. } | Self::Reveal(id) => Some(*id),
+            Self::Key { focus, .. } | Self::Text { focus, .. } | Self::KeyDown { focus, .. } => {
+                *focus
+            }
+            Self::SetValue { id, .. } | Self::Reveal(id) => Some(*id),
             Self::Move(_) | Self::Release | Self::Cancel | Self::KeyUp(_) => None,
         }
     }
@@ -159,7 +162,9 @@ impl Action {
     /// The window of a step that names no component.
     const fn window(&self) -> Option<u64> {
         match self {
-            Self::Key { window, .. } | Self::KeyDown { window, .. } => *window,
+            Self::Key { window, .. } | Self::Text { window, .. } | Self::KeyDown { window, .. } => {
+                *window
+            }
             _ => None,
         }
     }
@@ -458,6 +463,11 @@ impl Operator {
         if held.is_some() && matches!(action, Action::SetValue { .. }) {
             return Err(InputRefusal::InputHeld.into());
         }
+        if matches!(action, Action::SetValue { .. }) {
+            // In all windows, as `Runtime::set_number` does. The component may
+            // move to another one.
+            ui.flush_windows(ui.now()).map_err(unsent)?;
+        }
         let continued = held.filter(|_| action.continues());
         let target = action.target().or(continued.and_then(|held| held.target));
         let window = match (action.target(), continued) {
@@ -471,12 +481,7 @@ impl Operator {
         select(ui, window)?;
         if self.held.is_none() {
             // Pending changes are part of what the step meets.
-            match action {
-                // In all windows, as `Runtime::set_number` does.
-                Action::SetValue { .. } => ui.flush_windows(ui.now()),
-                _ => ui.flush(ui.now()),
-            }
-            .map_err(unsent)?;
+            ui.flush(ui.now()).map_err(unsent)?;
             neutral(ui)?;
         }
         let before = target.and_then(|id| record(ui, id));
@@ -578,7 +583,7 @@ impl Operator {
             Action::Key {
                 key, count, focus, ..
             } => type_key(hand, *key, *count, *focus),
-            Action::Text { id, text } => type_text(hand, *id, text),
+            Action::Text { text, focus, .. } => type_text(hand, *focus, text),
             Action::Press { aim, button } => {
                 let hit = self.reach(hand, aim, *button)?;
                 self.note(hand.ui, hit.at, *button);
@@ -1220,10 +1225,14 @@ fn type_key(
     Ok(Some(keyed(recipient)))
 }
 
-fn type_text(hand: &mut Hand<'_>, id: u64, text: &str) -> Result<Option<Hit>, Stop> {
+fn type_text(hand: &mut Hand<'_>, focus: Option<u64>, text: &str) -> Result<Option<Hit>, Stop> {
     settle(hand)?;
     admits_keys(hand.ui)?;
-    let editor = focus_in(hand.ui, id)?;
+    let editor = key_recipient(hand.ui, focus)?.ok_or(InputRefusal::NothingFocused)?;
+    let id = focus.unwrap_or(editor.id);
+    if disabled(&editor) {
+        return Err(InputRefusal::Disabled { id }.into());
+    }
     let semantics = editor.details.semantics.as_ref();
     let is = |state: fn(&Semantics) -> bool| semantics.is_some_and(state);
     if is(|semantics| semantics.read_only) {

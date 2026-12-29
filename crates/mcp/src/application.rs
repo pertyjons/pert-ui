@@ -123,6 +123,40 @@ impl ApplicationTool {
     /// with a name that is not in `properties` if `additionalProperties` is `false`
     /// and there are no `patternProperties`. The rest of the schema is only told
     /// to the client.
+    ///
+    /// It can be written by hand or derived from the type that the function reads
+    /// its arguments into, here with the `schemars` crate:
+    ///
+    /// ```
+    /// use pert_ui::ApplicationError;
+    /// use pert_ui_mcp::ApplicationTool;
+    /// use serde_json::json;
+    ///
+    /// #[derive(serde::Deserialize, schemars::JsonSchema)]
+    /// #[serde(deny_unknown_fields)]
+    /// struct Tempo {
+    ///     /// Beats per minute.
+    ///     #[schemars(range(min = 20, max = 300))]
+    ///     bpm: u16,
+    /// }
+    ///
+    /// let set_tempo = ApplicationTool::new("mixer_set_tempo", "Sets the tempo.", |_, given| {
+    ///     let Tempo { bpm } = serde_json::from_value(given).map_err(ApplicationError::new)?;
+    ///     // The range is only told to the client.
+    ///     if !(20..=300).contains(&bpm) {
+    ///         return Err(ApplicationError::from("`bpm` must be from 20 to 300").into());
+    ///     }
+    ///     Ok(json!({ "bpm": bpm }))
+    /// })
+    /// .input_schema(schemars::schema_for!(Tempo).to_value());
+    ///
+    /// # let mut ui = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none());
+    /// # let kind = pert_ui_mcp::HostKind::Headless;
+    /// # let options = pert_ui_mcp::ToolOptions::new("Mixer", kind);
+    /// # let mut host = pert_ui_mcp::ToolHost::attach(&mut ui, options)?;
+    /// host.add_tool(set_tempo)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn input_schema(mut self, schema: Value) -> Self {
         self.input_schema = Some(schema);
         self

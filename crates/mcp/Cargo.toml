@@ -31,6 +31,8 @@ tokio = { workspace = true, optional = true }
 # `App`, for the README's example in a window.
 pert-ui = { workspace = true, features = ["desktop"] }
 pert-ui-noto.workspace = true
+# Only for an example in the documentation; the MCP SDK brings it already.
+schemars.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 
 [lints]

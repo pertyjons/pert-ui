@@ -76,10 +76,10 @@ pub(super) fn schema() -> Value {
                     "press", "move", "release", "cancel", "key_down", "key_up"
                 ]
             },
-            "id": id("The component, by its id from `ui_inspect`. For a key: the component that \
-                      must have the focus, or nothing for a shortcut. For move: where to go, \
-                      instead of `by`. Otherwise required, except for release, cancel and \
-                      key_up."),
+            "id": id("The component, by its id from `ui_inspect`. For key, key_down and text: the \
+                      component that must have the focus, or nothing for what has it in \
+                      `window`. For move: where to go, instead of `by`. Otherwise required, \
+                      except for release, cancel and key_up."),
             "at": pair("Where in the component, as fractions of its width and height: [0, 0] is \
                         the top left. The middle of what is in view when missing. For click, \
                         hover, scroll, press, move and the start of a drag."),
@@ -104,8 +104,9 @@ pub(super) fn schema() -> Value {
             "to": pair("For drag: where to end, as fractions of the component, or of `to_id`."),
             "to_id": id("For drag: another component to end on, in its middle without `to`."),
             "key": text(format!("For key: {KEY}. For key_down and key_up: {HELD}.")),
-            "window": id("For key and key_down without `id`: the window. The main window when missing."),
-            "text": text("For text: what to type where the caret is.".into()),
+            "window": id("For key, key_down and text without `id`: the window. The main window when missing."),
+            "text": text("For text: what to type where the caret is. It goes to what has the focus; \
+                 with `id`, only if that is this component.".into()),
             "value": {
                 "type": "number",
                 "description": "For set_value: the number, in the unit and the range of the \
@@ -245,9 +246,13 @@ fn read_step(step: Value) -> Result<Action, ToolError> {
             if text.len() > TEXT {
                 return Err(invalid(format!("`text` must be at most {TEXT} bytes")));
             }
+            let focus = step.number("id")?;
+            let window = step.number("window")?;
+            exclusive(&[("id", focus.is_some()), ("window", window.is_some())])?;
             Action::Text {
-                id: required(step.number("id")?, "id")?,
                 text,
+                focus,
+                window,
             }
         }
         "set_value" => Action::SetValue {
@@ -417,7 +422,10 @@ fn send(
                 };
                 // Waiting does not help when the clock does not run.
                 if paused == Some(true) || (paused.is_none() && stood.1 == STANDS) {
-                    return Err(refused(InputRefusal::TooSoon { wait }));
+                    return Err(refused(InputRefusal::TooSoon {
+                        wait,
+                        paused: paused == Some(true),
+                    }));
                 }
                 // A running application too can carry out several things at the
                 // same time, so it is asked again after a while.
@@ -484,7 +492,7 @@ fn report(action: &Action, done: &Done) -> Value {
     }
     if let Some(at) = done.at {
         // As it was sent, since a rounded one can be in the next component.
-        let at = [at.x(), at.y()].map(|side| values::number(f64::from(side)));
+        let at = [at.x(), at.y()].map(values::single);
         fields.insert("at".into(), at.to_vec().into());
     }
     if let Some(handled) = done.handled {
