@@ -547,9 +547,13 @@ cargo run --locked -p pert-ui-gallery -- --interaction-check
 
 With the `mcp` feature, `--mcp` serves the native gallery to the MCP client that
 started it, and the binary `pert-ui-gallery-mcp` does so without a window. The
-client can open a page by its key with the gallery's own tools. See
-[pert-ui-mcp](../../crates/mcp/README.md). The web gallery is built without the
-feature.
+web gallery is built without this feature.
+
+Call `gallery_pages` with `{}` to list the page keys, then `gallery_open_page`
+with e.g. `{"page":"state"}`. This leaves the Back and Forward history alone.
+Use `ui_inspect` to see the page's controls. The headless gallery allows
+floating panels inside the interface but cannot open separate windows or
+restore a layout that needs them. See [pert-ui-mcp](../../crates/mcp/README.md).
 
 `--cpu` opens the native gallery with software rendering: every frame is drawn
 by the CPU renderer and presented without a GPU device, and the window title

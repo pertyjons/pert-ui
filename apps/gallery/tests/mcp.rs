@@ -330,14 +330,22 @@ fn a_client_drags_a_slider() -> Checked {
 
 #[test]
 fn the_headless_gallery_does_not_offer_separate_windows() -> Checked {
-    let mut client = Client::start(&["--page", "state"])?;
+    let mut client = Client::start(&["--page", "gradients"])?;
     client.initialize()?;
+    client.call("gallery_open_page", json!({ "page": "state" }))?;
+    assert!(client.shows(&json!("state"))?);
     for name in [
         "Open this view in a window (Primary+D)",
         "Try the protected view",
     ] {
         let button = client.component(json!({ "role": "Button", "name": name }))?;
         assert_eq!(button["disabled"], true, "{button}");
+        let click = json!({ "steps": [{ "do": "click", "id": button["id"] }] });
+        let refused = client.try_call("ui_input", click)?;
+        assert_eq!(
+            refused["structuredContent"]["error"]["code"], "disabled",
+            "{refused}"
+        );
     }
     let header = client.call("ui_inspect", json!({ "key": "detach-page" }))?;
     assert_eq!(header["structuredContent"]["matched"], 0);

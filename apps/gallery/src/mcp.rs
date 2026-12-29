@@ -1,6 +1,6 @@
 //! The gallery as an MCP server on standard input and output, in a window or
 //! without one. Only the protocol is written to standard output.
-use crate::{MountedGallery, catalogue, noto_fonts, open_page};
+use crate::{MountedGallery, catalogue, noto_fonts, reveal_page};
 use pert_ui::{ApplicationError, Runtime, Viewport, WidgetId, host::HostIntegration};
 use pert_ui_mcp::{
     ApplicationTool, HostKind, OnDisconnect, StdioServer, ToolGrants, ToolHost, ToolOptions,
@@ -43,8 +43,9 @@ what the page is for and the components it shows.";
 /// Forward follow does not count it as a visit.
 fn show_page(root: WidgetId) -> ApplicationTool {
     let description = "\
-Opens a page of the gallery. `gallery_pages` lists the keys. A page that has a \
-window of its own stays there. Inspect afterwards to see what the page holds.";
+Opens a page without adding a history entry. `gallery_pages` lists the keys. \
+In the desktop app, a detached page stays in its own window. \
+Use `ui_inspect` afterwards to see what the page holds.";
     let schema = json!({
         "type": "object",
         "properties": { "page": { "type": "string", "description": "The key of the page." } },
@@ -55,10 +56,9 @@ window of its own stays there. Inspect afterwards to see what the page holds.";
         let refused = |message: &str| ApplicationError::from(message);
         let key = arguments["page"].as_str();
         let key = key.ok_or_else(|| refused("`page` must be the key of a page"))?;
-        let page = catalogue::pages().find(|(_, page)| page.key == key);
-        let (_, page) = page
+        let (category, page) = catalogue::by_key(key)
             .ok_or_else(|| refused("there is no page with that key; `gallery_pages` lists them"))?;
-        if !open_page(ui, &root, key).map_err(ApplicationError::new)? {
+        if !reveal_page(ui, &root, category, page).map_err(ApplicationError::new)? {
             return Err(refused("the page cannot be shown now; a dialog may be open").into());
         }
         Ok(json!({ "page": page.key, "title": page.title }))

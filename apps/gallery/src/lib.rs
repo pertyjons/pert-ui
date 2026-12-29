@@ -174,7 +174,10 @@ impl MountedGallery {
     /// Returns [`GalleryMountError`] if the runtime rejects flushing or
     /// revealing the target widget.
     pub fn open_page(&self, ui: &mut Runtime, key: &str) -> Result<bool, GalleryMountError> {
-        open_page(ui, &self.root, key)
+        let Some((category, page)) = catalogue::by_key(key) else {
+            return Ok(false);
+        };
+        reveal_page(ui, &self.root, category, page)
     }
 
     /// Whether a live-data page currently has its `Run` toggle enabled.
@@ -191,13 +194,15 @@ impl MountedGallery {
     }
 }
 
-/// Reveals the page `key` of the gallery mounted at `root`. `false` when there
-/// is no such page or the gallery keeps it hidden.
-fn open_page(ui: &mut Runtime, root: &WidgetId, key: &str) -> Result<bool, GalleryMountError> {
+/// Reveals a catalogue page without adding a visit to Back and Forward.
+/// Returns `false` if the page is absent or blocked, for example by a dialog.
+fn reveal_page(
+    ui: &mut Runtime,
+    root: &WidgetId,
+    category: &catalogue::Category,
+    page: &catalogue::Entry,
+) -> Result<bool, GalleryMountError> {
     let failed = |error: &dyn fmt::Display| GalleryMountError(error.to_string());
-    let Some((category, page)) = catalogue::pages().find(|(_, page)| page.key == key) else {
-        return Ok(false);
-    };
     ui.flush(ui.now()).map_err(|error| failed(&error))?;
     let tabs = gallery::gallery_tabs(ui, root).map_err(|error| failed(&error))?;
     let address = [category.key, "category-pages", page.key];

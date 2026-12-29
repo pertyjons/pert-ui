@@ -188,7 +188,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 page: Page::State,
                 key: "state",
                 title: "State & tabs",
-                purpose: "Keep a view alive while it is hidden, or move it to another window.",
+                purpose: "Keep a hidden view alive or, in the desktop app, move it to another window.",
                 components: "Tabs View",
                 help: "Increment a counter, switch tabs and return. The view remembers its value.",
             },
@@ -659,6 +659,10 @@ pub(crate) fn pages() -> impl Iterator<Item = (&'static Category, &'static Entry
     let of =
         |category: &'static Category| category.pages.iter().map(move |entry| (category, entry));
     CATEGORIES.iter().flat_map(of)
+}
+
+pub(crate) fn by_key(key: &str) -> Option<(&'static Category, &'static Entry)> {
+    pages().find(|(_, entry)| entry.key == key)
 }
 
 pub(crate) fn destination(page: Page) -> Option<(&'static Category, &'static Entry)> {
