@@ -65,7 +65,7 @@ a standalone application.
 | 14. Direct manipulation | `interval-editor`, `tone-curve` | Compare model and screen coordinates, rounding, snapping, drag previews and cancellation. Preserve linked views and point ordering. | done |
 | 15. Live controls | `live-mixer` | Follow edits, retries, undo and shutdown across the producer boundary. Keep lossy meter readings separate from committed changes and saved layout. | done |
 | 16. Collections | `log-explorer`, `inventory` | Trace row identity through sorting, filtering and updates. Check bounded mounting, worker delivery, validation and undo where applicable. | done |
-| 17. Plots | `plot-records` | Follow selection and edits across table, list and plot. Compare navigation, transforms and drawing in default, linked, frequency and dense modes. | open |
+| 17. Plots | `plot-records` | Follow selection and edits across table, list and plot. Compare navigation, transforms and drawing in default, linked, frequency and dense modes. | done |
 
 ## Verification
 
@@ -122,3 +122,5 @@ Mark the row done when reviewed and account for any files left unchanged.
 **15.** Both hosts use the same gain and mute state, sample calculation, timestamps and interval. The worker queue and browser catch-up limit remain distinct. Both reviews flagged a redundant alias. Restored unit documentation and reused mount for native startup per Claude. Formatting, Clippy on native and wasm, package tests and the headless retry, undo and shutdown session passed.
 
 **16.** A single set tracks live identities across structural edits. Reject duplicate inserts before mutation so undo cannot delete the original. Added tests for rejection and remove/reinsert through undo and redo. Log filters own membership, and sorting only compares rows with an active sort. Both reviewers found no issues. Formatting, Clippy, tests and headless sessions with 10,000 lines and 2,000 items passed.
+
+**17.** Replaced the linked plot flag with named views, shared their title and selection key mapping and propagated font errors. Preserved chronological identity, selection, navigation and separate dense rendering. Both reviewers found no issues. Formatting, Clippy, tests and all four headless sessions passed. Repeated and conflicting modes were rejected.

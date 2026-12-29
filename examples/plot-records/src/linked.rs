@@ -217,11 +217,16 @@ fn frequency(ui: &Runtime) -> Result<(Element, PlotLink), RuntimeError> {
     ]).key("frequency"),link))
 }
 
-fn mount(ui: &mut Runtime, mixed: bool) -> Result<(WidgetId, PlotLink), RuntimeError> {
-    let (content, link) = if mixed {
-        frequency(ui)?
-    } else {
-        comparison(ui)?
+#[derive(Clone, Copy)]
+pub(super) enum View {
+    Comparison,
+    Frequency,
+}
+
+fn mount(ui: &mut Runtime, view: View) -> Result<(WidgetId, PlotLink), RuntimeError> {
+    let (content, link) = match view {
+        View::Comparison => comparison(ui)?,
+        View::Frequency => frequency(ui)?,
     };
     let root = ui.mount_tree(
         Container::new(content)
@@ -230,14 +235,18 @@ fn mount(ui: &mut Runtime, mixed: bool) -> Result<(WidgetId, PlotLink), RuntimeE
     )?;
     Ok((root, link))
 }
-pub(super) fn run(mixed: bool) -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::args().any(|arg| arg == "--headless") {
+pub(super) fn run(view: View, headless: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let (title, key) = match view {
+        View::Comparison => ("Linked measurements", "north"),
+        View::Frequency => ("Frequency response", "spectrum"),
+    };
+    if headless {
         use pert_ui::testing::*;
-        let mut ui = crate::noto_runtime();
+        let mut ui = crate::noto_runtime()?;
         ui.set_viewport(Viewport::new(960., 820., 1.25)?)?;
-        let (root, link) = mount(&mut ui, mixed)?;
+        let (root, link) = mount(&mut ui, view)?;
         Driver::new(&mut ui).settle()?;
-        let key = if mixed { "spectrum" } else { "north" };
+
         let chart = ui.find_descendant(&root, key)?.ok_or("Missing plot")?;
         let bounds = ui.bounds(&chart)?.ok_or("Missing bounds")?;
         assert!(bounds.height() > 160.);
@@ -252,12 +261,7 @@ pub(super) fn run(mixed: bool) -> Result<(), Box<dyn std::error::Error>> {
         Driver::new(&mut ui).key(KeyCode::Home)?;
         assert_eq!(link.window().get()?, link.limits());
     } else {
-        let title = if mixed {
-            "Frequency response"
-        } else {
-            "Linked measurements"
-        };
-        App::new(title, move |ui| Ok(mount(ui, mixed)?))
+        App::new(title, move |ui| Ok(mount(ui, view)?))
             .size(Size::from([960, 820]))?
             .run()?;
     }

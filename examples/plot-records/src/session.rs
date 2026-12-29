@@ -26,7 +26,7 @@ fn compare(rows: &DataSource<Reading>) -> Result {
 }
 
 pub(super) fn run() -> Result {
-    let mut ui = crate::noto_runtime();
+    let mut ui = crate::noto_runtime()?;
     ui.set_viewport(Viewport::new(920., 720., 1.)?)?;
     let (root, model) = mount_inner(&mut ui)?;
     Driver::new(&mut ui).settle()?;
