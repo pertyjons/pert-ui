@@ -106,8 +106,10 @@ pub enum InputRefusal {
     /// mouse. The rest was let go of too, without completing anything.
     #[error("what was held was interrupted and let go of; inspect and start again")]
     Interrupted,
-    /// The press would join the previous click, and the clock does not run.
-    #[error("the press would join the previous click; advance the paused clock by {} ms first", .wait.as_millis())]
+    /// The press would join the previous click, and the clock of the interface
+    /// stands still: `ui_clock` has paused it, or the application flushes the
+    /// runtime with the same time over and over.
+    #[error("the press would join the previous click, and the interface's clock stands still; call `ui_clock` with `advance_ms` {} and try again, or if there is no such tool, the application has to flush its runtime with a time that moves on", .wait.as_millis())]
     TooSoon {
         /// How far to advance the clock.
         wait: Duration,

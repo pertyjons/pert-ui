@@ -571,10 +571,10 @@ fn a_cancelled_call_lets_go() -> Checked {
 /// A click elsewhere in between does not make two clicks one again.
 #[test]
 fn a_click_is_told_from_the_one_before_the_last() -> Checked {
-    let mut f = Fixture::new(Duration::from_secs(1), Duration::from_secs(3600))?;
+    let mut f = Fixture::new(Duration::from_secs(10), Duration::from_secs(3600))?;
     let session = f.session()?;
     let (a, b) = (f.id(&session, "A")?, f.id(&session, "B")?);
-    // A click that has to wait waits for ever.
+    // A click that has to wait would wait for ever, so it is told why.
     f.stopped = Some(f.started.elapsed());
     let click = |id: &Value, button: &str| json!([{ "do": "click", "id": id, "button": button }]);
     f.input(&session, click(&a, "primary"))??;
@@ -582,9 +582,56 @@ fn a_click_is_told_from_the_one_before_the_last() -> Checked {
     // Another button is another click, so it does not have to wait.
     f.input(&session, click(&a, "secondary"))??;
     let again = f.input(&session, click(&a, "primary"))?;
-    assert_eq!(refused(again)?, "expired");
+    assert_eq!(refused(again)?, "too_soon");
     f.stopped = None;
     f.input(&session, click(&a, "primary"))??;
+    Ok(())
+}
+
+/// A running application too can carry out several things at the same time, such
+/// as a window for each. A click that has to wait then waits a little longer.
+#[test]
+fn a_click_waits_for_a_clock_that_is_slow_to_move() -> Checked {
+    let mut f = Fixture::new(Duration::from_secs(10), Duration::from_secs(3600))?;
+    let session = f.session()?;
+    let a = f.id(&session, "A")?;
+    let steps = json!({ "steps": [{ "do": "click", "id": a }] });
+    f.stopped = Some(f.started.elapsed());
+    f.ask(&session, "ui_input", steps.clone())??;
+    let mut call = session.call("ui_input", steps);
+    // Asked at first, after about 500 ms and then every 100 ms.
+    let until = Instant::now() + Duration::from_millis(700);
+    while Instant::now() < until {
+        f.flush()?;
+        assert!(call.try_result().is_none());
+        std::thread::sleep(Duration::from_micros(200));
+    }
+    f.stopped = None;
+    let answer = loop {
+        f.flush()?;
+        if let Some(answer) = call.try_result() {
+            break answer;
+        }
+        std::thread::sleep(Duration::from_micros(200));
+    };
+    answer?;
+    let presses = f.events();
+    let presses = presses.iter().filter(|(_, event)| *event == Event::Press);
+    assert_eq!(presses.count(), 2);
+    Ok(())
+}
+
+/// A click that may not take as long as it has to wait runs out of time.
+#[test]
+fn a_click_without_time_to_wait_expires() -> Checked {
+    let mut f = Fixture::new(Duration::from_millis(300), Duration::from_secs(3600))?;
+    let session = f.session()?;
+    let a = f.id(&session, "A")?;
+    let click = || json!([{ "do": "click", "id": a }]);
+    f.stopped = Some(f.started.elapsed());
+    f.input(&session, click())??;
+    let again = f.input(&session, click())?;
+    assert_eq!(refused(again)?, "expired");
     Ok(())
 }
 

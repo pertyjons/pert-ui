@@ -410,6 +410,7 @@ protocol instead. Codes that need some thought:
 | `outcome_unknown` | The work had begun when the call ended without an answer. Look at the interface before trying again. |
 | `cancelled`, `closed` | The client gave up, or the session ended. Work that had begun may still have been done. |
 | `busy`, `input_in_use` | Too many calls at once, or another one is sending input. Also when the interface has stood still while many calls gave up. Try again after a while. |
+| `too_soon` | A press would count as part of a double click, and the interface's clock stands still. If `ui_clock` has paused it, call that with `advance_ms`, for as long as the message says. Otherwise the application flushes its `Runtime` with the same time over and over, and has to pass one that moves on. |
 | `invalid_arguments` | An argument is missing or unknown, or wrong for one of the tools here. The message names it. |
 | `application` | One of the application's own tools answered with an error, for example since it does not accept a value. The message is the application's. |
 

@@ -279,9 +279,11 @@ struct CloseRequest;
 ///     let arguments = serde_json::json!({ "role": "Label" });
 ///     session.call("ui_inspect", arguments).wait()
 /// });
-/// // Here the flushes that answer it are driven by hand.
+/// // Here the flushes that answer it are driven by hand. The time has to pass:
+/// // `ui_input` keeps two clicks apart by it, and tooltips wait for it.
+/// let started = std::time::Instant::now();
 /// while !transport.is_finished() {
-///     ui.flush(ui.now())?;
+///     ui.flush(started.elapsed())?;
 ///     std::thread::yield_now();
 /// }
 /// let answer = transport.join().expect("the thread does not panic")?;

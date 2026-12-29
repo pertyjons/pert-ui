@@ -172,7 +172,7 @@ impl Fixture {
             if let Some(result) = call.try_result() {
                 return Ok(result.map(|output| output.structured));
             }
-            std::thread::yield_now();
+            std::thread::sleep(Duration::from_micros(200));
         }
     }
 
@@ -863,5 +863,33 @@ fn a_number_is_not_set_behind_a_dialog_or_out_of_sight() -> Checked {
         Ok(())
     })?;
     assert_eq!(f.level.snapshot().get()?.base, 0.5);
+    Ok(())
+}
+
+/// An application that flushes with the same time over and over gets the reason,
+/// not a step that runs out of time.
+#[test]
+fn a_clock_that_stands_still_is_the_reason() -> Checked {
+    let mut f = Fixture::new()?;
+    let host = f.attach(Duration::from_secs(20))?;
+    let session = open(&host.client())?;
+    let save = f.answer(session.call("ui_inspect", json!({ "key": "save" })))??;
+    let save = save["components"][0]["id"].clone();
+    let click = || {
+        session.call(
+            "ui_input",
+            json!({ "steps": [{ "do": "click", "id": save }] }),
+        )
+    };
+    f.answer(click())??;
+    let started = std::time::Instant::now();
+    let (completed, refusal) = refusal(f.answer(click())?)?;
+    assert!(
+        matches!(refusal, InputRefusal::TooSoon { .. }),
+        "{refusal:?}"
+    );
+    assert_eq!(completed, 0);
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(f.saves.get()?, 1);
     Ok(())
 }

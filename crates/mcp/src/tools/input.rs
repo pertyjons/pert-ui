@@ -324,6 +324,11 @@ impl Drop for Lease {
     }
 }
 
+/// So many times after the first wait the interface can tell the same time before
+/// its clock is taken to stand still, and so long is the pause in between.
+const STANDS: u32 = 5;
+const AGAIN: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// Has the UI thread carry out one step.
 fn send(
     session: &Arc<SessionShared>,
@@ -339,6 +344,9 @@ fn send(
     let refused = |refusal| ToolError::InputRefused { completed, refusal };
     // Whether the step met something held, which it then has to meet again.
     let mut holding = false;
+    // The interface's time when it asked to wait, and how often it said the same
+    // after that.
+    let mut stood = (None, 0);
     loop {
         // A cancelled call has its outcome already.
         if call.is_settled() {
@@ -396,19 +404,29 @@ fn send(
                     error,
                 });
             }
-            Err(Stop::Later { wait, .. }) if host.control.is_paused() == Some(true) => {
-                return Err(refused(InputRefusal::TooSoon { wait }));
-            }
-            Err(Stop::Later { wait, .. }) if wait >= deadline.left() => {
-                return Err(refused(InputRefusal::Expired));
-            }
-            // Ends early when the call is cancelled.
             Err(Stop::Later {
                 wait,
+                at,
                 holding: held,
             }) => {
                 holding = held;
-                call.pause(wait);
+                let paused = host.control.is_paused();
+                stood = match stood {
+                    (Some(before), times) if before == at => (Some(at), times + 1),
+                    _ => (Some(at), 0),
+                };
+                // Waiting does not help when the clock does not run.
+                if paused == Some(true) || (paused.is_none() && stood.1 == STANDS) {
+                    return Err(refused(InputRefusal::TooSoon { wait }));
+                }
+                // A running application too can carry out several things at the
+                // same time, so it is asked again after a while.
+                let pause = if stood.1 == 0 { wait } else { AGAIN };
+                if pause >= deadline.left() {
+                    return Err(refused(InputRefusal::Expired));
+                }
+                // Ends early when the call is cancelled.
+                call.pause(pause);
             }
         }
     }

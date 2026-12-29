@@ -194,6 +194,8 @@ pub(crate) enum Stop {
     /// `wait` has passed.
     Later {
         wait: Duration,
+        /// The interface's time when it said so.
+        at: Duration,
         /// Whether the session holds something that the press was meant for.
         holding: bool,
     },
@@ -469,7 +471,12 @@ impl Operator {
         select(ui, window)?;
         if self.held.is_none() {
             // Pending changes are part of what the step meets.
-            ui.flush(ui.now()).map_err(unsent)?;
+            match action {
+                // In all windows, as `Runtime::set_number` does.
+                Action::SetValue { .. } => ui.flush_windows(ui.now()),
+                _ => ui.flush(ui.now()),
+            }
+            .map_err(unsent)?;
             neutral(ui)?;
         }
         let before = target.and_then(|id| record(ui, id));
@@ -647,6 +654,7 @@ impl Operator {
                 let left = ClickCounter::DEFAULT_INTERVAL - since;
                 Err(Stop::Later {
                     wait: left + Duration::from_millis(1),
+                    at: now,
                     holding: self.held.is_some(),
                 })
             }
