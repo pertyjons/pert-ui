@@ -48,7 +48,7 @@ Many clients read a configuration like this one, with the full path:
 ```
 
 The client starts the gallery, which closes when the client leaves. Then ask for
-something like "open the plot page and read the points of the curve".
+something like "open the Level & trace page and read the points of the plot".
 
 ## How it works
 
@@ -65,9 +65,11 @@ standard input and output. No port is opened.
   down, every session closes.
 - `ToolSession` is one client's use of the tools. `serve_stdio` opens one. The
   tools it offers stay the same for as long as it is open.
-- Each call waits on a thread of its own while the UI thread answers in one of
-  its flushes. The application goes on as usual meanwhile. At most
-  `ToolHost::MAX_CALLS` calls run at once.
+- Each call has a thread of its own, which waits while the UI thread does what
+  needs the interface, most often in a flush. The application goes on as usual
+  meanwhile. Never wait for a call on the UI thread, since it would wait for
+  itself. At most `ToolHost::MAX_CALLS` calls, eight, run at once over all
+  sessions.
 
 A typical exchange: `ui_info` tells what the application is, `ui_inspect` finds
 a slider and gives its id, `ui_input` drags it by that id and answers with its new
@@ -80,13 +82,13 @@ value, and `ui_capture` shows how it looks.
 | `ui_info` | Reports the application, its windows, the state it exposes, and what the session may do. |
 | `ui_inspect` | Lists components that match a role, name, key, path, window or parent, with value and state, page by page. |
 | `ui_diff` | Compares with an earlier `ui_inspect` answer: what changed, appeared, went away, was replaced or was hidden. |
-| `ui_capture` | Returns a PNG image of a component, a region or a window, with the controls framed and numbered if wanted. Only when the application grants images. |
+| `ui_capture` | Returns a PNG image of a component, a region or a window, with the controls framed and numbered if wanted. Only in a session with images. |
 | `ui_check` | Reports what validation has found, in the whole interface or in one part, and what is new or resolved since an earlier check. A release build has none, and says so. |
 | `ui_hit_test` | Tells what a press would reach at a place, and so what covers a control. |
-| `ui_wait` | Waits up to 50 seconds until a component is there, has a value, is gone or has come to rest. |
-| `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text and reveals what is out of view, in up to 20 steps. Can hold a button or a key from one call to the next. Only when the application grants input. |
-| `ui_clock` | Stops the clock or moves it on, to look at tooltips, animations and timers without waiting. Only without a window, and when the application grants input. |
-| `ui_resize` | Changes the size and scale of the interface. Only without a window, and when the application grants input. |
+| `ui_wait` | Waits until a component is there, has a value, is gone or has come to rest: five seconds unless the client asks for more, at most 50. Then it answers `met: false`. |
+| `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text and reveals what is out of view, in up to 20 steps. Can hold a button or a key from one call to the next. Only in a session with input. |
+| `ui_clock` | Stops the clock or moves it on, to look at tooltips, animations and timers without waiting. Only without a window, in a session with input. |
+| `ui_resize` | Changes the size and scale of the interface. Only without a window, in a session with input. |
 
 The gallery adds two of its own:
 
@@ -98,8 +100,9 @@ The gallery adds two of its own:
 ### Sending input
 
 Most steps of `ui_input` name their component by the id that `ui_inspect` gave.
-Such a step is refused when the component is gone. The pointer needs it in view,
-not covered or blocked by a dialog, and not disabled if the step would press it.
+Such a step is refused when the component is gone, or disabled unless the step
+only hovers or reveals. The pointer needs it in view, and not covered or blocked
+by a dialog.
 Keys and text go to what has the focus, wherever that is, and are refused when the
 component they name does not have it. A refused step has pressed and typed
 nothing, though the pointer may have moved there. The error `input_stopped` says
@@ -122,7 +125,9 @@ Then, after a `ui_capture`:
 
 What the client holds is let go of, without completing anything, when it cancels
 or leaves, after a step that fails or stops halfway, and after 30 seconds without
-a step. A step that is merely refused keeps the hold. A person who presses a key
+a step unless `ToolOptions::hold_timeout` says otherwise. A step that is merely
+refused keeps the hold, but not one that the interface did not take in time, which
+is refused as `expired`. A person who presses a key
 or a button takes over: the client's next step is refused as `interrupted`, and
 the person presses once more for what they wanted. A person who moves the mouse
 over the window moves what is held, so leave the mouse alone meanwhile.
@@ -146,18 +151,26 @@ ordinary builds do without it:
 mcp = ["dep:pert-ui-mcp"]
 
 [dependencies]
+pert-ui = { path = "../pert-ui/crates/ui" }
 pert-ui-mcp = { path = "../pert-ui/crates/mcp", optional = true }
+# For tools of your own.
+serde_json = "1"
 ```
 
-A page in a web browser has no standard input or output, and the `stdio` feature
-does not compile for `wasm32`. Leave `mcp` out of web builds, as the web gallery
-does.
+Take `pert-ui` from the same checkout. The one on crates.io is another package to
+Cargo, and its `Runtime` does not fit.
+
+Leave `mcp` out of builds for a web browser, as the web gallery does. No client
+can start a web page as a process, and the crate needs threads and a clock that
+`wasm32-unknown-unknown` does not have, also without its `stdio` feature.
 
 ### In a window
 
 Attach a `ToolHost` once the interface is mounted, and return it from the
 initializer of `App`, which keeps it for as long as the application runs. A flag
-decides whether this run serves a client:
+decides whether this run serves a client. This is the whole program with the
+feature on. Put what uses `pert_ui_mcp` in a module behind
+`#[cfg(feature = "mcp")]`, so that builds without it compile too:
 
 ```rust,no_run
 use pert_ui::{App, prelude::*};
@@ -188,16 +201,21 @@ fn offer_tools(ui: &mut Runtime, root: &WidgetId) -> Result<ToolHost, RuntimeErr
 Call `serve_stdio` once. From then on, standard output carries the protocol:
 print to standard error instead, since anything else breaks the connection.
 `OnDisconnect::CloseApplication` asks the application to close when the client
-leaves, which suits one that the client started. Keep the `StdioServer` it returns
-if you want to know why the server ended.
+leaves, which suits one that the client started. `KeepRunning` leaves it open.
+
+The server goes on when the `StdioServer` that `serve_stdio` returns is dropped, as
+here. Keep it to learn with `join` why the server ended, but only once `App::run`
+has returned or the host is dropped: before that, `join` waits for the client.
 
 ### Without a window
 
 `run_headless` is an event loop for tests, servers and other places without a
-display. It draws with the CPU renderer. `ui_clock` and `ui_resize` work only here:
+display. It draws with the CPU renderer. `ui_clock` and `ui_resize` work only
+here. The example takes its fonts from the `pert-ui-noto` package, so that images
+look the same everywhere:
 
 ```rust,no_run
-use pert_ui::{Viewport, prelude::*};
+use pert_ui::{Viewport, host::HostIntegration, prelude::*};
 use pert_ui_mcp::{
     HostKind, OnDisconnect, ToolGrants, ToolHost, ToolOptions, run_headless, serve_stdio,
 };
@@ -214,12 +232,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let options = ToolOptions::new("Mixer", HostKind::Headless).grants(grants);
     let host = ToolHost::attach(&mut ui, &root, options)?;
     let server = serve_stdio(&host.client(), grants, OnDisconnect::CloseApplication)?;
-    run_headless(&mut ui, &host)?;
-    // The server ends with the host.
+    let ended = run_headless(&mut ui, &host);
+    // The server ends with the host, so drop it before waiting for the server.
     drop(host);
-    server.join()?;
+    let served = server.join();
     ui.shutdown();
-    Ok(())
+    // Only now, so that nothing above is skipped.
+    ended?;
+    served?;
+    match ui.take_shutdown_errors().into_iter().next() {
+        Some(error) => Err(error.into()),
+        None => Ok(()),
+    }
 }
 ```
 
@@ -279,28 +303,31 @@ were there when it opened.
 **Name and description.** They are all an AI client has to go by. Say what the
 tool does, when to use it and what to do next. Start the name with that of the
 application, since a client can have tools from several. Names have up to 64 ASCII
-letters, digits, `_` and `-`, and may not start with `ui_`.
+letters, digits, `_` and `-`, at least one, and may not start with `ui_`.
 
 **The function** runs on the UI thread with the `Runtime`, so it can use signals,
 reveal components and open dialogs. The interface stands still until it returns.
 For long work, start it on another thread, answer at once, and offer another tool
 that tells how far it has come.
 
-**Arguments** arrive as a JSON object. A call without a name that the schema
-requires is refused before the function runs, and so is one with an unknown name
-when `additionalProperties` is `false`. The function must check the types and
-values itself: the schema tells the client what to send, but does not hold it to
-that. A tool without a schema takes no arguments.
+**Arguments** arrive as a JSON object. The schema, whose `type` must be `object`,
+tells the client what to send. A call without a name in `required` is refused
+before the function runs, and so is one with a name that is not in `properties`
+when `additionalProperties` is `false`, unless there are `patternProperties`. The
+function must check the types and values itself. A tool without a schema takes no
+arguments.
 
 **The answer** is JSON. Anything but an object is wrapped as `{"result": …}`,
 since MCP wants an object.
 
-**Errors** reach the client as text and disturb nothing else. Write what to do
-instead, as in "there is no such page; `gallery_pages` lists them".
+**Errors** reach the client as text, and the interface goes on. What the function
+had done before it failed stays done, so check first and change afterwards. Write
+what to do instead, as in "there is no such page; `gallery_pages` lists them".
 
 **Reading or changing.** Only sessions with input get a tool that may change
 something, which is what a tool counts as at first. Say `read_only(true)` for one
-that leaves everything as it is, and every session gets it.
+that leaves everything as it is, and every session gets it. Nothing checks that it
+keeps that promise.
 
 ## What a client may do
 
@@ -326,17 +353,19 @@ its list.
 
 ## When a call fails
 
-The client gets an error with a `code` that stays the same and a `message` to
-read. Those that need some thought:
+The client gets a result with `isError`, whose `structuredContent.error` has a
+`code` that stays the same and a `message` to read. `ui_input` adds
+`completed_steps`. Only a tool that the session does not have is an error of the
+protocol instead. Codes that need some thought:
 
 | Code | Meaning |
 |---|---|
-| `timed_out` | The interface did not answer in time, ten seconds unless `ToolOptions::call_timeout` says otherwise. Nothing was changed. |
-| `outcome_unknown` | The work had begun, but did not finish in time. Look at the interface before trying again. |
+| `timed_out` | The interface did not answer in time, ten seconds unless `ToolOptions::call_timeout` says otherwise. Nothing was changed. A step of `ui_input` says `expired` instead. |
+| `outcome_unknown` | The work had begun when the call ended without an answer. Look at the interface before trying again. |
 | `cancelled`, `closed` | The client gave up, or the session ended. Work that had begun may still have been done. |
 | `busy`, `input_in_use` | Too many calls at once, or another one is sending input. Try again. |
-| `invalid_arguments` | An argument is missing, unknown or of the wrong kind. The message names it. |
-| `application` | One of the application's own tools refused. The message is the application's. |
+| `invalid_arguments` | An argument is missing or unknown, or wrong for one of the tools here. The message names it. |
+| `application` | One of the application's own tools answered with an error, for example since it does not accept a value. The message is the application's. |
 
 ## Another transport than stdio
 

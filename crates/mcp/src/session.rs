@@ -389,3 +389,6 @@ impl fmt::Debug for ToolSession {
             .finish_non_exhaustive()
     }
 }
+
+#[cfg(test)]
+mod tests;

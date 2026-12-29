@@ -428,8 +428,9 @@ The maintainer chose on 2026-12-29 to try them in the gallery before Studio.
 
 Codex and Agy reviewed it. Repaired: a refused tool was dropped in the lock of
 the sessions, where its destructor could wait for itself, a request that broke off
-was reported as if it had not begun, and calls that had given up could fill the
-queue.
+was reported as if it had not begun, and eight calls that had given up filled the
+queue. It has room for four times as many now. An interface that stands still
+for longer than that answers `busy` until its next flush.
 
 Questions for the Studio trial, which should be settled before a release since
 the answers can change the signature of the function: whether changing tools need

@@ -23,7 +23,8 @@ on crates.io.
   `ToolError::Application`, whose code is `application`, and
   `ToolDescription::open_world`. The README describes how to use the crate.
 - **Breaking** in `pert-ui-mcp`: `ToolDescription::name` and `description` are now
-  `String`: replace `tool.name` with `tool.name.as_str()`. `completed` of
+  `String`: replace `tool.name` with `tool.name.as_str()`, or with
+  `tool.name.clone()` to keep it. `completed` of
   `ToolError::OutcomeUnknown` is now an `Option`, `None` for tools without steps:
   replace `completed: 0` with `completed: Some(0)` for `ui_input`.
 - The gallery offers MCP clients `gallery_pages` and `gallery_open_page`.

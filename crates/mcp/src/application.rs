@@ -191,9 +191,12 @@ pub enum ToolDefinitionError {
     /// The host has a tool with this name.
     #[error("there already is a tool {0:?}")]
     DuplicateName(String),
+    /// The host was dropped or its runtime has shut down, so no session will open.
+    #[error("the tool host has closed")]
+    Closed,
     /// The schema is not a JSON object whose `type` is `object`, which MCP
-    /// requires, or its `properties` is not an object, or its `required` not a list
-    /// of names. Its other fields are not checked.
+    /// requires, or its `properties` does not hold a schema by each name, or its
+    /// `required` is not a list of names. Its other fields are not checked.
     #[error(
         "the input schema of tool {0:?} must have the `type` `object`, and usable \
          `properties` and `required`"
@@ -217,7 +220,14 @@ impl Shape {
         }
         let names = match schema.get("properties") {
             None => Vec::new(),
-            Some(properties) => properties.as_object()?.keys().cloned().collect(),
+            Some(properties) => {
+                let properties = properties.as_object()?;
+                let schema = |value: &Value| value.is_object() || value.is_boolean();
+                if !properties.values().all(schema) {
+                    return None;
+                }
+                properties.keys().cloned().collect()
+            }
         };
         let required = match schema.get("required") {
             None => Vec::new(),
@@ -229,7 +239,10 @@ impl Shape {
             }
         };
         let closed = schema.get("additionalProperties") == Some(&Value::Bool(false))
-            && schema.get("patternProperties").is_none();
+            && match schema.get("patternProperties") {
+                None => true,
+                Some(patterns) => patterns.as_object()?.is_empty(),
+            };
         Some(Self {
             required,
             names: closed.then_some(names),
@@ -352,7 +365,7 @@ pub(crate) fn run(
         })?;
     let outcome = match ticket.wait(&answer) {
         // It changes nothing, so it does not matter how far it came.
-        Err(ToolError::OutcomeUnknown { .. }) if tool.description.read_only => {
+        Err(ToolError::OutcomeUnknown { .. }) if tool.description.read_only && ticket.is_late() => {
             return Err(ToolError::TimedOut);
         }
         outcome => outcome?,

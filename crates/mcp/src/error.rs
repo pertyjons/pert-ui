@@ -150,8 +150,10 @@ fn began(completed: Option<usize>) -> String {
 /// Why a tool call or a session failed.
 ///
 /// [`Self::code`] is stable and meant for programs, and the message for people
-/// and AI clients. Neither repeats argument values, which may be private, except
-/// that the application writes the message of [`Self::Application`].
+/// and AI clients. The messages of this crate do not repeat texts from the
+/// arguments, which may be private. [`Self::Application`], [`Self::Runtime`] and
+/// [`Self::InputFailed`] pass on an error whose message the application may have
+/// written.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ToolError {
@@ -177,7 +179,8 @@ pub enum ToolError {
     /// comparison could miss changes.
     #[error("there is too much to compare, or it was not complete; use narrower filters")]
     IncompleteObservation,
-    /// Too many calls are unanswered. Wait for one, then try again.
+    /// Too many calls are unanswered, or the interface has not looked for so long
+    /// that those which gave up fill its queue. Wait, then try again.
     #[error("too many calls are waiting; wait for one to finish")]
     Busy,
     /// The interface did not answer in time. It may be busy, or its window may
@@ -261,7 +264,7 @@ pub enum ToolError {
     /// `ui_input`, an order of `ui_clock` or `ui_resize`, or a tool of the
     /// application's own, or it broke off without an answer. Inspect before
     /// trying again.
-    #[error("{}had started but did not finish in time; its outcome is unknown", began(*.completed))]
+    #[error("{}had started when the call ended without an answer; its outcome is unknown", began(*.completed))]
     OutcomeUnknown {
         /// The steps of `ui_input` before it, which are done and stay done.
         /// `None` for tools without steps.

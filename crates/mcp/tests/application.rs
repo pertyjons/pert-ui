@@ -187,6 +187,7 @@ fn arguments_have_the_names_that_the_schema_says() -> Checked {
                 "type": "object",
                 "properties": properties,
                 "required": ["a"],
+                "patternProperties": {},
                 "additionalProperties": false,
             })),
         ),
@@ -254,6 +255,8 @@ fn unusable_definitions_are_refused() -> Checked {
         json!({ "type": "string" }),
         json!(["object"]),
         json!({ "type": "object", "properties": 7 }),
+        json!({ "type": "object", "properties": { "a": 7 } }),
+        json!({ "type": "object", "patternProperties": 7, "additionalProperties": false }),
         json!({ "type": "object", "required": "a" }),
         json!({ "type": "object", "required": [1] }),
     ] {
@@ -262,6 +265,10 @@ fn unusable_definitions_are_refused() -> Checked {
         assert_eq!(fixture.host.add_tool(tool), refused);
     }
     assert_eq!(names(&fixture.session()?), [&longest, "open-Project_2"]);
+    let mut ui = fixture.ui;
+    ui.shutdown();
+    let late = fixture.host.add_tool(answering("late", json!({})));
+    assert_eq!(late, Err(ToolDefinitionError::Closed));
     Ok(())
 }
 
@@ -300,12 +307,9 @@ fn only_the_tools_for_the_interface_are_said_to_stay_in_it() -> Checked {
     let fixture = Fixture::new(LIMIT)?;
     fixture.host.add_tool(answering("own", json!({})))?;
     for tool in fixture.session()?.tools() {
-        let told = tool.to_mcp_json()["annotations"]["openWorldHint"].take();
-        let expected = if tool.name == "own" {
-            Value::Null
-        } else {
-            json!(false)
-        };
+        let told = tool.to_mcp_json();
+        let told = told["annotations"].get("openWorldHint");
+        let expected = (tool.name != "own").then_some(&Value::Bool(false));
         assert_eq!(told, expected, "{}", tool.name);
     }
     Ok(())
@@ -378,33 +382,31 @@ fn counting(runs: &Rc<Cell<u32>>) -> ApplicationTool {
     })
 }
 
-/// What nobody waits for any more is not done behind the client's back.
+/// What nobody waits for any more is not done behind the client's back. Calls
+/// that gave up stay queued until the interface looks, and can fill the queue.
 #[test]
-fn a_call_that_ended_before_its_turn_never_runs() -> Checked {
-    let mut fixture = Fixture::new(Duration::from_millis(100))?;
+fn calls_that_ended_before_their_turn_never_run() -> Checked {
+    let mut fixture = Fixture::new(Duration::from_millis(20))?;
     let runs = Rc::new(Cell::new(0));
     fixture.host.add_tool(counting(&runs))?;
     let session = fixture.session()?;
-    // More than can wait at once, since those that gave up are still queued.
-    for _ in 0..ToolHost::MAX_CALLS + 1 {
-        let late = session.call("count", Value::Null).wait();
-        assert_eq!(late, Err(ToolError::TimedOut));
+    let mut waited = 0;
+    loop {
+        match session.call("count", Value::Null).wait() {
+            Err(ToolError::TimedOut) => waited += 1,
+            other => {
+                assert_eq!(other, Err(ToolError::Busy));
+                break;
+            }
+        }
+        assert!(waited < 100, "the queue has no end");
     }
+    assert!(waited > ToolHost::MAX_CALLS);
     fixture.ui.flush(fixture.ui.now())?;
     assert_eq!(runs.get(), 0);
-
-    let mut fixture = Fixture::new(LIMIT)?;
-    fixture.host.add_tool(counting(&runs))?;
-    let session = fixture.session()?;
-    let cancelled = session.call("count", Value::Null);
-    let closed = session.call("count", Value::Null);
-    // Their requests get to the interface meanwhile. If not, they never do.
-    std::thread::sleep(Duration::from_millis(50));
-    drop(cancelled);
-    session.close();
-    fixture.ui.flush(fixture.ui.now())?;
-    assert_eq!(closed.wait(), Err(ToolError::Closed));
-    assert_eq!(runs.get(), 0);
+    // There is room again.
+    let next = session.call("count", Value::Null).wait();
+    assert_eq!(next, Err(ToolError::TimedOut));
     Ok(())
 }
 
@@ -445,7 +447,9 @@ fn outlasted(reads: bool) -> Checked<Option<ToolError>> {
 fn a_tool_that_takes_too_long_is_told_from_one_that_never_ran() -> Checked {
     let unknown = ToolError::OutcomeUnknown { completed: None };
     let told = unknown.to_mcp_json();
-    assert!(told["structuredContent"]["error"]["completed_steps"].is_null());
+    let told = &told["structuredContent"]["error"];
+    assert_eq!(told["code"], "outcome_unknown");
+    assert!(told.get("completed_steps").is_none());
     for (reads, expected) in [(false, unknown), (true, ToolError::TimedOut)] {
         let started = Instant::now();
         let error = loop {
@@ -506,7 +510,8 @@ fn a_tool_may_end_its_host_or_the_runtime() -> Checked {
         let result = loop {
             // The runtime reports that it has shut down.
             let flushed = ui.flush(ui.now());
-            assert!(flushed.is_ok() || shut_down);
+            let ended = matches!(flushed, Err(RuntimeError::Closed));
+            assert!(flushed.is_ok() || (shut_down && ended), "{flushed:?}");
             if let Some(result) = call.try_result() {
                 break result;
             }
@@ -516,6 +521,8 @@ fn a_tool_may_end_its_host_or_the_runtime() -> Checked {
         assert_eq!(result, Err(ToolError::Closed));
         let next = client.open_session(ToolGrants::new());
         assert_eq!(next.err(), Some(ToolError::Closed));
+        // The tool holds what holds the host.
+        drop(own.take());
     }
     Ok(())
 }

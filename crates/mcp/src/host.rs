@@ -202,16 +202,22 @@ impl HostShared {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Adds a tool for later sessions unless there is one with its name. Nothing
+    /// Adds a tool for later sessions. Nothing
     /// of the application's runs or is dropped in the lock.
-    fn offer(&self, tool: Offered) -> bool {
+    fn offer(&self, tool: Offered) -> Result<(), ToolDefinitionError> {
         let mut sessions = self.sessions();
-        let mut others = sessions.tools.iter();
-        let free = others.all(|other| other.name() != tool.name());
-        if free {
-            sessions.tools.push(Arc::new(tool));
+        if sessions.closed {
+            return Err(ToolDefinitionError::Closed);
         }
-        free
+        if sessions
+            .tools
+            .iter()
+            .any(|other| other.name() == tool.name())
+        {
+            return Err(ToolDefinitionError::DuplicateName(tool.name().into()));
+        }
+        sessions.tools.push(Arc::new(tool));
+        Ok(())
     }
 
     fn end(&self) {
@@ -375,14 +381,12 @@ impl ToolHost {
     /// transport starts. It stays for as long as the host.
     ///
     /// # Errors
-    /// [`ToolDefinitionError`] when the name or the schema is not usable. Nothing
-    /// is added then.
+    /// [`ToolDefinitionError`] when the name or the schema is not usable, or the
+    /// runtime has shut down. Nothing is added then.
     pub fn add_tool(&self, tool: ApplicationTool) -> Result<(), ToolDefinitionError> {
         let (offered, function) = tool.define()?;
         let name = offered.name().to_owned();
-        if !self.shared.offer(offered) {
-            return Err(ToolDefinitionError::DuplicateName(name));
-        }
+        self.shared.offer(offered)?;
         // A call that comes before this waits for the UI thread, which is here.
         self.registry.add(name, function);
         Ok(())
