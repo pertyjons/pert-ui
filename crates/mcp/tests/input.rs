@@ -297,6 +297,34 @@ fn a_field_is_filled_in_like_a_user_does() -> Checked {
 
 /// Conceals what it shows and takes no text.
 struct Badge;
+/// Takes text itself, without an editor.
+struct Digits(Signal<f64>);
+impl Component for Digits {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        cx.read(&self.0.read_only()).map(drop)
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::from([80, 20]))
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn text_input(&mut self, _: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+        text.parse().map_or(Ok(()), |number| self.0.set(number))
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let semantics = Semantics::new(SemanticRole::NumberInput).name("Digits");
+        let value = SemanticValue::Number {
+            value: self.0.get().unwrap_or_default(),
+            minimum: None,
+            maximum: None,
+        };
+        ComponentDetails {
+            semantics: Some(semantics.value(value).actions([SemanticAction::SetValue])),
+            ..ComponentDetails::default()
+        }
+    }
+}
 /// Has the focus though it is disabled.
 struct Idle;
 impl Component for Idle {
@@ -952,4 +980,25 @@ fn text_is_refused_by_a_disabled_component_with_the_focus() -> Checked {
         }
         Ok(())
     })
+}
+
+/// Only what nothing reacted to is told as not handled.
+#[test]
+fn text_that_a_component_takes_without_an_editor_is_not_ignored() -> Checked {
+    let mut f = Fixture::new()?;
+    let number = f.ui.signal(0.0);
+    let digits = Element::new("digits", Digits(number.clone()));
+    let digits = f.ui.mount_tree(digits)?;
+    f.ui.flush(f.ui.now())?;
+    f.ui.focus(&digits)?;
+    f.with_tool(|session| {
+        for (text, handled) in [("7", None), ("x", Some(false))] {
+            let answer = input(session, json!([{ "do": "text", "text": text }]))?;
+            let told = answer["steps"][0].get("handled").and_then(Value::as_bool);
+            assert_eq!(told, handled, "{answer}");
+        }
+        Ok(())
+    })?;
+    assert_eq!(number.get()?, 7.0);
+    Ok(())
 }

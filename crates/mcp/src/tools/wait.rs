@@ -192,12 +192,19 @@ impl Until {
 }
 
 /// A component without what changes when only somebody looks at it, and without
-/// the diagnostic properties, which often count or time things.
+/// the diagnostic properties, which often count or time things. What a component
+/// conceals may change without anyone hearing of it.
 fn at_rest(mut record: ComponentInspection) -> ComponentInspection {
     record.dirty = None;
     record.subscriptions = 0;
     record.next_deadline = None;
     record.details.properties.clear();
+    if let Some(semantics) = &mut record.details.semantics
+        && semantics.protected
+    {
+        semantics.value = None;
+        semantics.items.clear();
+    }
     record
 }
 

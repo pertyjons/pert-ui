@@ -17,6 +17,8 @@ on crates.io.
   `SemanticRole::Tooltip` in inspection, with the text as its name.
 - `name_contains` of the MCP tools also finds a component by the name of an item it
   draws, such as a tab or a tool-window button, and reports `matching_items`.
+- **Breaking** in the MCP tools: a component that conceals its content does not tell of
+  its items, and `item` and `item_name` answer `no_such_item`; aim at the component.
 - `Runtime::set_number` and `Component::set_number` set the number of a slider, knob,
   fader or number field as one edit and answer with `SetNumberOutcome`. The `ui_input`
   tool has it as the step `set_value`. `Runtime::blocking_dialog` names the modal

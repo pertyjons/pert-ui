@@ -5,6 +5,7 @@ use pert_ui_mcp::{
     HostKind, ToolCall, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession, run_headless,
 };
 use serde_json::{Value, json};
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 type Checked<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -127,8 +128,10 @@ fn help_for_a_drawn_row_is_a_tooltip() -> Checked {
     })
 }
 
-/// Conceals its rows, but does not know that they are told of.
-struct Vault;
+/// Conceals its rows, but does not know that they are told of. One is another
+/// each time that somebody looks.
+#[derive(Default)]
+struct Vault(Cell<u32>);
 impl Component for Vault {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -140,8 +143,10 @@ impl Component for Vault {
         let vault = Semantics::new(SemanticRole::ListBox).name("Vault");
         let mut row = SemanticItem::new("secret one");
         row.bounds = Some([0.0, 0.0, 80.0, 20.0]);
+        self.0.update(|looks| looks + 1);
+        let other = SemanticItem::new(format!("secret {}", self.0.get()));
         ComponentDetails {
-            semantics: Some(vault.protected(true).items([row])),
+            semantics: Some(vault.protected(true).items([row, other])),
             ..ComponentDetails::default()
         }
     }
@@ -196,7 +201,7 @@ fn a_drawn_row_is_found_by_its_name() -> Checked {
     let page = Column::new([
         Element::new("size", sizes).with_label("Size"),
         Element::new("medium", Button::new("Medium well", |_| Ok(()))),
-        Element::new("vault", Vault),
+        Element::new("vault", Vault::default()),
         Element::new("menu", Exports(exporting.clone())),
     ]);
     ui.mount_tree(Element::new("page", page))?;
@@ -274,6 +279,10 @@ fn a_drawn_row_is_found_by_its_name() -> Checked {
                 Some("no_such_item")
             );
         }
+
+        // Nor does waiting tell that a row has changed.
+        let calm = json!({ "name": "Vault", "until": "settled", "quiet_ms": 50 });
+        assert_eq!(ask(session, "ui_wait", calm)?["met"], true);
 
         // A comparison looks at the rows that were asked for.
         let since = ask(session, "ui_inspect", json!({ "name_contains": "large" }))?;

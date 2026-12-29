@@ -635,13 +635,13 @@ fn a_click_without_time_to_wait_expires() -> Checked {
         }
     };
     let click = || json!([{ "do": "click", "id": a }]);
-    f.stopped = Some(f.started.elapsed());
     loop {
         match f.input(&session, click())? {
             Err(_) if started.elapsed() < Duration::from_secs(20) => {}
             done => break drop(done?),
         }
     }
+    f.stopped = Some(f.ui.now());
     let again = f.input(&session, click())?;
     assert_eq!(refused(again)?, "expired");
     Ok(())

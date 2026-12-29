@@ -373,17 +373,20 @@ impl SplitPane {
     // that have one, an extent. The resolved allocation is deliberately absent;
     // it is a measurement, and the next layout produces it again.
     // A preference a restore produced reports the restored document value.
-    // `number` converts any other.
-    fn sizing_values(&self, number: fn(f32) -> f64) -> (&'static str, Option<f64>) {
-        let committed = self.committed();
+    fn sizing_values(&self) -> (&'static str, Option<f64>) {
+        let (rule, extent) = self.sizing_shown();
         let exact = |value: f32| match self.restored.get() {
-            Some((restored, document)) if restored == committed => Some(document),
-            _ => Some(number(value)),
+            Some((restored, document)) if restored == self.committed() => document,
+            _ => f64::from(value),
         };
-        match committed.rule() {
-            SplitRule::Ratio(share) => ("ratio", exact(share.get())),
-            SplitRule::First(extent) => ("first", exact(extent.get())),
-            SplitRule::Second(extent) => ("second", exact(extent.get())),
+        (rule, extent.map(exact))
+    }
+    // The preference as it is, whatever number a document had for it.
+    fn sizing_shown(&self) -> (&'static str, Option<f32>) {
+        match self.committed().rule() {
+            SplitRule::Ratio(share) => ("ratio", Some(share.get())),
+            SplitRule::First(extent) => ("first", Some(extent.get())),
+            SplitRule::Second(extent) => ("second", Some(extent.get())),
             SplitRule::ContentFirst => ("content-first", None),
             SplitRule::ContentSecond => ("content-second", None),
         }
@@ -567,7 +570,7 @@ impl Component for SplitPane {
         invalidation(layout, permitted)
     }
     fn workspace_state(&self) -> Result<Option<crate::ViewState>, crate::WorkspaceError> {
-        let (rule, extent) = self.sizing_values(f64::from);
+        let (rule, extent) = self.sizing_values();
         let state =
             crate::ViewState::new("split")?.with("rule", crate::WorkspaceValue::text(rule)?)?;
         Ok(Some(match extent {
@@ -895,17 +898,17 @@ impl Component for SplitPane {
         details
             .properties
             .insert("resizable".into(), InspectValue::Bool(self.enabled()));
-        // The committed preference as the workspace document carries it: the
-        // rule's name and, for the rules that have one, its extent or ratio.
-        let decimal = crate::shared::number_format::decimal;
-        let (rule, extent) = self.sizing_values(decimal);
+        // The committed preference: the rule's name and, for the rules that have
+        // one, its extent or ratio.
+        let (rule, extent) = self.sizing_shown();
         details
             .properties
             .insert("rule".into(), InspectValue::Text(rule.into()));
         if let Some(extent) = extent {
-            details
-                .properties
-                .insert("extent".into(), InspectValue::Number(extent));
+            details.properties.insert(
+                "extent".into(),
+                InspectValue::Number(crate::shared::number_format::decimal(extent)),
+            );
         }
         // Only two children that take space have a divider between them.
         details.semantics = (self.shares.get() == Shares::Both).then(|| {

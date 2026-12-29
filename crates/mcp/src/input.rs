@@ -1259,7 +1259,10 @@ fn type_text(hand: &mut Hand<'_>, focus: Option<u64>, text: &str) -> Result<Opti
     if !active && !concealed {
         let begun = hand.ui.flush(hand.ui.now()).map(drop);
         begun.map_err(|error| hand.failed(error))?;
-        if !edits(hand) || focus_in(hand.ui, id).is_err() {
+        let begun = edits(hand) && focus_in(hand.ui, id).is_ok();
+        // One without an editor may have taken the text all the same.
+        let same = || record(hand.ui, editor.id).is_some_and(|now| now.details == editor.details);
+        if !begun && same() {
             hand.note(false);
         }
     }
