@@ -78,8 +78,8 @@ mod tables;
 mod text;
 pub use runtime::fonts::{FontManager, IconManager};
 pub use text::input::{
-    Clipboard, ClipboardError, TextCommand, TextCommandOutcome, TextEditError, TextInputState,
-    TextPreedit,
+    Clipboard, ClipboardError, SetNumberOutcome, TextCommand, TextCommandOutcome, TextEditError,
+    TextInputState, TextPreedit,
 };
 pub use text::selection::{CaretAffinity, SelectionExtension, TextMovement, TextSelection};
 pub use text::{
@@ -342,7 +342,8 @@ pub mod component {
     pub use crate::{
         CommandKey, CommandKeyInput, FocusDirection, InputOutcome, KeyAction, KeyCode, KeyEvent,
         KeyTransition, KeyboardState, Magnification, Modifiers, PointerButton, PointerEvent,
-        PointerKind, TextCommand, TextCommandOutcome, TextInputState, TextKeyOutcome, TextPreedit,
+        PointerKind, SetNumberOutcome, TextCommand, TextCommandOutcome, TextInputState,
+        TextKeyOutcome, TextPreedit,
     };
     #[doc(no_inline)]
     pub use crate::{

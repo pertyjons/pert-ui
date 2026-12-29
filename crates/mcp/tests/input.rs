@@ -789,3 +789,79 @@ fn a_shortcut_runs_its_command() -> Checked {
     f.assert_neutral();
     Ok(())
 }
+
+/// A number is set without a gesture, exactly, and refused with the reason.
+#[test]
+fn a_control_is_set_to_a_number() -> Checked {
+    let mut f = Fixture::new()?;
+    let spec = ParameterSpec::new("Gain", 0.0_f32, 2.0, 0.5)?;
+    let (gain, _host) = f.ui.parameter(ParameterId::new(2, 1, "gain")?, spec)?;
+    let note = f.ui.signal(String::new());
+    let count = f.ui.signal(4_i64);
+    let rows = Column::new([
+        Element::new("gain", Slider::new(gain.clone())),
+        Element::new("note", TextField::new(note)).with_label("Note"),
+        Element::new("fixed", InlineInteger::new(count.clone()).read_only()).with_label("Fixed"),
+        Element::new("count", InlineInteger::new(count.clone())).with_label("Count"),
+    ]);
+    f.ui.mount_tree(Element::new("fields", rows))?;
+    f.with_tool(|session| {
+        let set = |id: &Value, value: Value| json!({ "do": "set_value", "id": id, "value": value });
+        let gain = id(session, "Slider", "Gain")?;
+        let count = id(session, "NumberInput", "Count")?;
+        let answer = input(
+            session,
+            json!([set(&count, json!(7)), set(&gain, json!(1.25))]),
+        )?;
+        assert_eq!(answer["target"]["value"]["number"], 1.25, "{answer}");
+        assert_eq!(answer["steps"][1]["target_changed"], true);
+        assert_eq!(answer["focused"], Value::Null);
+
+        let why = |step: Value| Checked::Ok(refusal(input(session, json!([step])))?.1.code());
+        assert_eq!(why(set(&gain, json!(2.5)))?, "number_refused");
+        assert_eq!(why(set(&count, json!(7.5)))?, "number_refused");
+        let note = id(session, "TextInput", "Note")?;
+        assert_eq!(why(set(&note, json!(1)))?, "no_number");
+        // Would be stored as another whole number.
+        let long = input(session, json!([set(&count, json!((1_i64 << 53) + 1))]));
+        assert!(matches!(long, Err(ToolError::InvalidArguments(_))));
+        let held = [json!({ "do": "press", "id": gain }), set(&count, json!(8))];
+        let held = refusal(input(session, held.into()))?;
+        assert_eq!((held.0, held.1.code()), (1, "input_held"));
+        assert_eq!(why(set(&json!(9999), json!(8)))?, "input_held");
+        input(session, json!([{ "do": "cancel" }]))?;
+        let fixed = id(session, "NumberInput", "Fixed")?;
+        assert_eq!(why(set(&fixed, json!(1)))?, "read_only");
+        // A click on the number starts to edit it as text.
+        input(session, json!([{ "do": "click", "id": count }]))?;
+        assert_eq!(why(set(&count, json!(8)))?, "being_edited");
+        let wrong = input(session, json!([set(&gain, json!("1"))]));
+        assert!(matches!(wrong, Err(ToolError::InvalidArguments(_))));
+        Ok(())
+    })?;
+    assert_eq!(gain.snapshot().get()?.base, 1.25);
+    assert_eq!(count.get()?, 7);
+    Ok(())
+}
+
+/// What keeps a number from being set is told as it is for the pointer.
+#[test]
+fn a_number_is_not_set_behind_a_dialog_or_out_of_sight() -> Checked {
+    let mut f = Fixture::new()?;
+    let page = Tab::new("page", "Page", Element::new("label", Label::new("Shown")));
+    let hidden = Element::new("depth", Slider::new(f.level.clone()));
+    let tabs = Tabs::new([page, Tab::new("other", "Other", hidden)]);
+    f.ui.mount_tree(Element::new("tabs", tabs))?;
+    f.dialog.open()?;
+    f.with_tool(|session| {
+        for (key, code) in [("level", "blocked"), ("depth", "not_in_view")] {
+            let found = session.call("ui_inspect", json!({ "key": key, "hidden": true }));
+            let id = &found.wait()?.structured["components"][0]["id"];
+            let step = json!([{ "do": "set_value", "id": id, "value": 0.25 }]);
+            assert_eq!(refusal(input(session, step))?.1.code(), code, "{key}");
+        }
+        Ok(())
+    })?;
+    assert_eq!(f.level.snapshot().get()?.base, 0.5);
+    Ok(())
+}

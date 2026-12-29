@@ -50,6 +50,7 @@ pub enum Invalidation {
 /// | Pointer and keys | [`pointer_input`](Self::pointer_input), [`keyboard_event`](Self::keyboard_event), [`key_input`](Self::key_input), [`receives_unfocused_keys`](Self::receives_unfocused_keys), [`hover_changed`](Self::hover_changed), [`cursor`](Self::cursor), [`hit_test`](Self::hit_test), [`hit_test_foreground`](Self::hit_test_foreground), [`command_target`](Self::command_target), [`timer_elapsed`](Self::timer_elapsed), [`cancel_input`](Self::cancel_input), [`input_reset`](Self::input_reset) |
 /// | Focus | [`focusable`](Self::focusable), [`tab_stop`](Self::tab_stop), [`descendant_tab_stops`](Self::descendant_tab_stops), [`tab_navigation`](Self::tab_navigation), [`focus_siblings_on_removal`](Self::focus_siblings_on_removal), [`focus_gained`](Self::focus_gained), [`focus_lost`](Self::focus_lost), [`focus_within_changed`](Self::focus_within_changed) |
 /// | Text editing | [`text_key_event`](Self::text_key_event), [`text_input`](Self::text_input), [`text_preedit`](Self::text_preedit), [`text_input_state`](Self::text_input_state), [`text_command`](Self::text_command) |
+/// | Tools | [`set_number`](Self::set_number) |
 /// | Drag and drop | [`drag_event`](Self::drag_event), [`drag_finished`](Self::drag_finished) |
 /// | Layout | [`measure`](Self::measure), [`arrange`](Self::arrange), [`size_limits`](Self::size_limits), [`measure_limits`](Self::measure_limits), [`fills_row_height`](Self::fills_row_height), [`layout_position`](Self::layout_position), [`clips_children`](Self::clips_children), [`child_transform`](Self::child_transform) |
 /// | Children and surfaces | [`child_visible`](Self::child_visible), [`child_surface`](Self::child_surface), [`dismiss_surface`](Self::dismiss_surface), [`modal_backdrop`](Self::modal_backdrop), [`stacks_children`](Self::stacks_children), [`child_stacking_priority`](Self::child_stacking_priority), [`accepts_hidden_redock`](Self::accepts_hidden_redock), [`child_redocked`](Self::child_redocked), [`can_reveal`](Self::can_reveal), [`reveal`](Self::reveal), [`reveal_child`](Self::reveal_child) |
@@ -192,6 +193,31 @@ pub trait Component: std::any::Any {
         _command: crate::TextCommand,
     ) -> Result<crate::TextCommandOutcome, RuntimeError> {
         Ok(crate::TextCommandOutcome::NotAnEditor)
+    }
+
+    /// Replaces this component's number, as one complete edit that begins,
+    /// previews and commits before it returns. For tools and assistive hosts,
+    /// which name a value rather than a gesture:
+    /// [`Runtime::set_number`](crate::Runtime::set_number) calls it, with a
+    /// finite number. Default reports `NotOffered`.
+    ///
+    /// Implement it where inspection reports a
+    /// [`SemanticValue::Number`](crate::SemanticValue::Number) with
+    /// [`SemanticAction::SetValue`](crate::SemanticAction::SetValue), in the unit
+    /// of that value. Refuse a number outside its bounds instead of moving it
+    /// there, and before it is rounded. Leave a gesture or a draft in progress as
+    /// it is and report `Unavailable`, also when the preview of a gesture happens
+    /// to be the number. Start no edit for a number that is the value already.
+    ///
+    /// # Errors
+    /// An implementation returns an error for a failed binding write or edit
+    /// commit, not for a number it refuses. The default never fails.
+    fn set_number(
+        &mut self,
+        _cx: &mut EventContext,
+        _number: f64,
+    ) -> Result<crate::SetNumberOutcome, RuntimeError> {
+        Ok(crate::SetNumberOutcome::NotOffered)
     }
 
     /// Whether an accepted native close or explicit redock may return this

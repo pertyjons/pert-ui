@@ -528,6 +528,7 @@ pub fn pert_ui_extras::Fader<T>::measure(&self, &pert_ui_runtime::layout::contex
 pub fn pert_ui_extras::Fader<T>::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::error::DrawError>
 pub fn pert_ui_extras::Fader<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Fader<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
+pub fn pert_ui_extras::Fader<T>::set_number(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, f64) -> core::result::Result<pert_ui_runtime::text::input::SetNumberOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Fader<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::update::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> core::marker::Forget for pert_ui_extras::Fader<T>
 impl<T> !core::marker::Freeze for pert_ui_extras::Fader<T>
@@ -603,6 +604,7 @@ pub fn pert_ui_extras::Knob<T>::measure(&self, &pert_ui_runtime::layout::context
 pub fn pert_ui_extras::Knob<T>::paint(&self, &mut pert_ui_runtime::painting::painter::Painter) -> core::result::Result<(), pert_ui_runtime::painting::error::DrawError>
 pub fn pert_ui_extras::Knob<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, pert_ui_runtime::input::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::input::pointer::InputOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Knob<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::component::Invalidation>
+pub fn pert_ui_extras::Knob<T>::set_number(&mut self, &mut pert_ui_runtime::runtime::context::event::EventContext, f64) -> core::result::Result<pert_ui_runtime::text::input::SetNumberOutcome, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_extras::Knob<T>::update(&mut self, &mut pert_ui_runtime::runtime::context::update::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::error::RuntimeError>
 impl<T> core::marker::Forget for pert_ui_extras::Knob<T>
 impl<T> !core::marker::Freeze for pert_ui_extras::Knob<T>

@@ -86,7 +86,7 @@ value, and `ui_capture` shows how it looks.
 | `ui_check` | Reports what validation has found, in the whole interface or in one part, and what is new or resolved since an earlier check. A release build has none, and says so. |
 | `ui_hit_test` | Tells what a press would reach at a place, and so what covers a control. |
 | `ui_wait` | Waits until a component is there, has a value, is gone or has come to rest: five seconds unless the client asks for more, at most 50. Then it looks a last time and answers `met: false` if nothing has come. |
-| `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text and reveals what is out of view, in up to 20 steps. Can hold a button or a key from one call to the next. Only in a session with input. |
+| `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text, sets a slider or number field to an exact number and reveals what is out of view, in up to 20 steps. Can hold a button or a key from one call to the next. Only in a session with input. |
 | `ui_clock` | Stops the clock or moves it on, to look at tooltips, animations and timers without waiting. Only without a window, in a session with input. |
 | `ui_resize` | Changes the size and scale of the interface. Only without a window, in a session with input. |
 
@@ -113,7 +113,8 @@ only hovers or reveals. The pointer needs it in view, and not covered or blocked
 by a dialog.
 Keys and text go to what has the focus, wherever that is, and are refused when the
 component they name does not have it. `text` types characters and `key` presses a
-key, so digits for a number field go in `text`, followed by `Enter`. A refused step has pressed and typed
+key, so digits for a number field go in `text`, followed by `Enter`. `set_value` gives
+a slider, a knob or a number field an exact number at once, without the focus. A refused step has pressed and typed
 nothing, though the pointer may have moved there. The error `input_stopped` says
 instead that a step was cut short, such as a double click whose first click took
 the control away. `reveal` brings a component into view first. An id follows its

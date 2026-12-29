@@ -17,6 +17,10 @@ on crates.io.
   `SemanticRole::Tooltip` in inspection, with the text as its name.
 - `name_contains` of the MCP tools also finds a component by the name of an item it
   draws, such as a tab or a tool-window button, and reports `matching_items`.
+- `Runtime::set_number` and `Component::set_number` set the number of a slider, knob,
+  fader or number field as one edit and answer with `SetNumberOutcome`. The `ui_input`
+  tool has it as the step `set_value`. `Runtime::blocking_dialog` names the modal
+  dialog that keeps input from a component.
 - **Breaking** in the answers of `ui_inspect`, `ui_diff`, `ui_wait` and `ui_input`:
   each component has its `key`, and `path` only when `ui_inspect` is asked for
   `paths`. A page ends at about 24 KB unless one component has more.

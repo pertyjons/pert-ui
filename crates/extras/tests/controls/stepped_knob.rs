@@ -428,3 +428,31 @@ fn shift_does_not_change_stepped_drag_travel() {
         assert_eq!(base(&parameter), 2);
     }
 }
+
+/// A number for a tool is one edit, and never moved to the nearest step.
+#[test]
+fn a_stepped_knob_takes_whole_steps_only() {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(200.0, 200.0, 1.0).unwrap())
+        .unwrap();
+    let step = std::num::NonZeroU64::new(2).unwrap();
+    let spec = ParameterSpec::stepped("Voices", 1, 9, 1).unwrap();
+    let spec = spec.with_step(step).unwrap();
+    let id = ParameterId::new(1, 1, "voices").unwrap();
+    let (voices, _host) = ui.parameter(id, spec).unwrap();
+    let knob = ui
+        .mount_tree(Element::new("knob", Knob::new(voices.clone())))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    for (number, expected, outcome) in [
+        (5.0, 5, SetNumberOutcome::Set),
+        (5.5, 5, SetNumberOutcome::Refused),
+        (6.0, 5, SetNumberOutcome::Refused),
+        (7.0, 7, SetNumberOutcome::Set),
+        (1e19, 7, SetNumberOutcome::Refused),
+    ] {
+        assert_eq!(ui.set_number(&knob, number).unwrap(), outcome, "{number}");
+        assert_eq!(voices.snapshot().get().unwrap().base, expected);
+    }
+    assert_eq!(voices.snapshot().get().unwrap().revision.get(), 2);
+}

@@ -305,7 +305,9 @@ enum Part {
 /// binding. Values the application writes
 /// are shown as written. Such a write also gives the text entry fresh
 /// bindings, which discards a draft being typed there; the fields and focus
-/// stay where they are.
+/// stay where they are. [`Runtime::set_number`](crate::Runtime::set_number) sets
+/// the hue in degrees and the alpha from 0 to 1 on their strips, as a key does, and
+/// discards such a draft too.
 ///
 /// # Layout and keyboard
 ///
@@ -1222,6 +1224,42 @@ impl Component for ColorPart {
             self.model.report(cx, changed)?;
         }
         Ok(InputOutcome::Handled)
+    }
+    fn set_number(
+        &mut self,
+        cx: &mut EventContext,
+        number: f64,
+    ) -> Result<SetNumberOutcome, RuntimeError> {
+        let range = match self.part {
+            Part::Area => return Ok(SetNumberOutcome::NotOffered),
+            Part::Hue => 360.0,
+            Part::Alpha => 1.0,
+        };
+        // Another part's gesture previews the same color.
+        let busy = self.gesture.is_some() || self.model.preview.borrow().is_some();
+        if busy || !self.enabled() {
+            return Ok(SetNumberOutcome::Unavailable);
+        }
+        if !(0.0..=range).contains(&number) {
+            return Ok(SetNumberOutcome::Refused);
+        }
+        let (base, number) = (self.model.current()?, number as f32);
+        let next = match self.part {
+            Part::Alpha => Hsva {
+                alpha: number,
+                ..base
+            },
+            _ => Hsva {
+                hue: number,
+                ..base
+            },
+        };
+        if next != base {
+            let changed = self.model.commit(next)?;
+            cx.invalidate(Invalidation::Paint);
+            self.model.report(cx, changed)?;
+        }
+        Ok(SetNumberOutcome::Set)
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
         let previewing = self.gesture.is_some();

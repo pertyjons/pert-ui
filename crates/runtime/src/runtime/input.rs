@@ -710,6 +710,107 @@ impl Runtime {
         self.deliver_text_command(&id.0, command)
     }
 
+    /// The open modal dialog that keeps input from a component, for a tool or a
+    /// test that wants to say why input was refused as
+    /// [`RuntimeError::ModalBlocked`]. It is told by the content it shows, as in
+    /// [`PressTarget::Blocked`](crate::PressTarget::Blocked). `None` when no dialog
+    /// does. With several, it is one that has to close before the component gets
+    /// input.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// # struct View;
+    /// # impl pert_ui::Component for View {
+    /// #     fn update(&mut self, _: &mut pert_ui::UpdateContext)
+    /// #         -> Result<(), pert_ui::RuntimeError> { Ok(()) }
+    /// # }
+    /// let mut ui = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none());
+    /// ui.set_viewport(pert_ui::Viewport::new(100.0, 100.0, 1.0)?)?;
+    /// let view = ui.mount_tree(pert_ui::Element::new("view", View))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// assert_eq!(ui.blocking_dialog(&view)?, None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// `ForeignRuntime` or `Unmounted` for an ID that is not mounted here.
+    pub fn blocking_dialog(&self, id: &WidgetId) -> Result<Option<WidgetId>, RuntimeError> {
+        self.check(id)?;
+        let root = self.blocking_modal_of(id.0.serial);
+        let entry = root.and_then(|root| self.entries.get(&root));
+        Ok(entry.map(|entry| WidgetId(entry.node.clone())))
+    }
+
+    /// Sets the number of one component, such as a slider, a knob or a number
+    /// field, as one complete edit, for tools and hosts that name a value rather
+    /// than a gesture. The number is in the unit of the component's
+    /// [`SemanticValue::Number`](crate::SemanticValue::Number).
+    ///
+    /// Pending changes of every window are carried out first, at the runtime's
+    /// present time, so that the component meets its bindings and permissions as
+    /// they are now. Then delivery is immediate and synchronous. The focus and the
+    /// pointer stay where they are, and the component need not be in view, only
+    /// visible. A
+    /// component without a number of its own reports
+    /// [`NotOffered`](crate::SetNumberOutcome::NotOffered); text controls take
+    /// text input instead. Derived bindings and layout follow at the next
+    /// [`Self::flush`].
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{SetNumberOutcome, component::*, prelude::*};
+    /// use std::time::Duration;
+    /// struct Percent(Signal<f64>);
+    /// impl Component for Percent {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn set_number(&mut self, _: &mut EventContext, number: f64)
+    ///         -> Result<SetNumberOutcome, RuntimeError> {
+    ///         if !(0.0..=100.0).contains(&number) {
+    ///             return Ok(SetNumberOutcome::Refused);
+    ///         }
+    ///         self.0.set(number)?;
+    ///         Ok(SetNumberOutcome::Set)
+    ///     }
+    /// }
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
+    /// ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
+    /// let value = ui.signal(10.0);
+    /// let percent = ui.mount_tree(Element::new("percent", Percent(value.clone())))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// assert_eq!(ui.set_number(&percent, 40.0)?, SetNumberOutcome::Set);
+    /// assert_eq!(ui.set_number(&percent, 400.0)?, SetNumberOutcome::Refused);
+    /// assert_eq!(value.get()?, 40.0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Rejects foreign, unmounted, hidden and modal-blocked IDs as
+    /// [`Self::text_command`] does, before the component sees the number, and
+    /// `Closed` after shutdown, and returns the error of a change that was pending;
+    /// the number is not set then. Forwards the component's error. An error of a
+    /// callback that reports the new value, such as `on_save`, comes after the
+    /// value was set, so look at the value before trying again.
+    pub fn set_number(
+        &mut self,
+        id: &WidgetId,
+        number: f64,
+    ) -> Result<crate::SetNumberOutcome, RuntimeError> {
+        self.shared.writable()?;
+        self.check(id)?;
+        self.flush_windows(self.now())?;
+        self.admit_input(id)?;
+        if !number.is_finite() {
+            return Ok(crate::SetNumberOutcome::Refused);
+        }
+        let Some(entry) = self.entries.get_mut(&id.0.serial) else {
+            return Err(RuntimeError::Unmounted);
+        };
+        entry.node.input_cancelled.set(false);
+        entry
+            .component
+            .set_number(&mut EventContext::new(&entry.node), number)
+    }
+
     /// Delivers a text command to `node`, or, when it is not an editor, to the
     /// focused component inside its subtree: a composite control whose text
     /// mode is an embedded editor child answers through that editor.

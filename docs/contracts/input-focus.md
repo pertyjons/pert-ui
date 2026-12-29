@@ -112,6 +112,20 @@ request settles at a flush: at the next one after the synchronous
 `Runtime::text_command`, and at the end of the delivering flush for
 `EventContext::request_text_command`.
 
+### Setting a number
+
+`Runtime::set_number` sets the number of a slider, a knob, a fader or a number
+field as one complete edit, for tools that name a value rather than a gesture. The
+number is in the unit of the component's semantic value. It never clamps, moves
+neither focus nor pointer, and leaves a gesture or draft in progress as it is
+(`SetNumberOutcome::Unavailable`), also a gesture in another view of the same parameter.
+A draft typed in another view ends, as it does with every other write. Pending
+changes are carried out first, so that the number meets the present bounds and
+permissions. A number
+that a field's normalizer would change is refused. Refusals go to the caller only:
+neither `on_rejection` nor `on_range_request` runs. A custom component takes part through
+`Component::set_number` when it reports a number with the action `SetValue`.
+
 ### Tooltip help
 
 Every built-in help surface follows one set of rules: `Tooltip`, an ellipsis

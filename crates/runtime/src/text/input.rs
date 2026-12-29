@@ -477,6 +477,30 @@ pub enum TextCommandOutcome {
     Handled,
 }
 
+/// What came of [`Runtime::set_number`](crate::Runtime::set_number). More
+/// outcomes may follow; treat an unknown one as [`Self::Unavailable`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum SetNumberOutcome {
+    /// The component has no number of its own to set. The default of
+    /// [`Component::set_number`](crate::Component::set_number).
+    NotOffered,
+    /// It has one that cannot be set now: it is disabled or read-only, its
+    /// parameter takes no edits, a typed draft is in progress in it, or a gesture
+    /// is, for a parameter also in another view. What is in progress stays as it
+    /// is.
+    Unavailable,
+    /// The number is not finite, outside the range, not a whole step, or one that
+    /// the application refuses or would store as another. The value is what it was.
+    Refused,
+    /// The number was submitted as one complete edit, which ends a draft typed in
+    /// another view of the value as any other write does, or was the value already,
+    /// in which case there was no edit. A parameter with a remote authority can
+    /// still turn it down later, and a callback that hears of the edit can have
+    /// written something else since.
+    Set,
+}
+
 /// A platform clipboard operation failed; the edit must preserve its source text.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]

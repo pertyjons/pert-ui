@@ -125,6 +125,13 @@ macro_rules! drag_widget {
             fn cursor(&self, point: Point) -> Option<CursorIcon> {
                 self.0.cursor(point)
             }
+            fn set_number(
+                &mut self,
+                cx: &mut EventContext,
+                number: f64,
+            ) -> Result<SetNumberOutcome, RuntimeError> {
+                self.0.set_number(cx, number)
+            }
             fn focusable(&self) -> bool {
                 self.0.focusable()
             }

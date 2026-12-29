@@ -46,5 +46,6 @@ mod parameter_controls;
 mod readout_formats;
 mod resting_pointer;
 mod segmented_control;
+mod set_number;
 mod tab_traversal;
 mod toolbar;

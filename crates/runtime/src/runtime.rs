@@ -182,7 +182,8 @@ pub(crate) const VIEW_SCALE_SETTLE: Duration = Duration::from_millis(150);
 ///   [`workspace_report`](Self::workspace_report).
 /// - Clipboard and text: [`clipboard_text`](Self::clipboard_text),
 ///   [`set_clipboard_text`](Self::set_clipboard_text),
-///   [`text_command`](Self::text_command).
+///   [`text_command`](Self::text_command), [`set_number`](Self::set_number),
+///   [`blocking_dialog`](Self::blocking_dialog).
 /// - Lookups: [`find`](Self::find), [`find_descendant`](Self::find_descendant),
 ///   [`children`](Self::children), [`key`](Self::key).
 /// - Failures and shutdown: [`last_failure`](Self::last_failure),

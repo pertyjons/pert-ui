@@ -6,7 +6,7 @@ use crate::{
     shared::{
         access::{Access, Mode},
         chrome::{control_shape, focus_ring, mark_role, mark_thickness, text_role},
-        control_binding::{parameter_now, read_parameter},
+        control_binding::{parameter_now, read_parameter, set_parameter},
         keys::{ValueKey, opens_text, value_key},
         support::{centered, invalidation, rect},
     },
@@ -123,6 +123,9 @@ mod numeric {
         fn inspect(value: Self) -> InspectValue;
         /// The value as a semantic number.
         fn semantic(value: Self) -> f64;
+        /// The value for a semantic number; `None` for one outside the range or
+        /// between whole numbers.
+        fn from_semantic(spec: &ParameterSpec<Self>, number: f64) -> Option<Self>;
         /// The value and position one key or wheel step reaches from
         /// `value`, which sits at `normalized`: forward or back, a page or
         /// a single step, Shift-fine or not.
@@ -163,6 +166,9 @@ mod numeric {
         }
         fn semantic(value: Self) -> f64 {
             value.into()
+        }
+        fn from_semantic(spec: &ParameterSpec<Self>, number: f64) -> Option<Self> {
+            crate::shared::control_binding::rounded(spec, number)
         }
         fn step(
             spec: &ParameterSpec<Self>,
@@ -211,6 +217,9 @@ mod numeric {
         )]
         fn semantic(value: Self) -> f64 {
             value as f64
+        }
+        fn from_semantic(_: &ParameterSpec<Self>, number: f64) -> Option<Self> {
+            crate::shared::number_format::whole(number)
         }
         fn step(
             spec: &ParameterSpec<Self>,
@@ -607,6 +616,24 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         self.edit = self.result(self.parameter.begin_edit(cx, snapshot.revision))?;
         cx.invalidate(Invalidation::Paint);
         Ok(self.edit.is_some())
+    }
+    /// One complete edit to `number`, from what the parameter is now.
+    fn set_number(
+        &mut self,
+        cx: &mut EventContext,
+        number: f64,
+    ) -> Result<SetNumberOutcome, RuntimeError> {
+        if self.busy() || self.field.editing() || !self.editable() {
+            return Ok(SetNumberOutcome::Unavailable);
+        }
+        let candidate = |spec: &ParameterSpec<T>| T::from_semantic(spec, number);
+        let (outcome, ended) = set_parameter(&self.parameter, cx, candidate)?;
+        if outcome == SetNumberOutcome::Set && ended.is_some() {
+            self.error = None;
+            self.outcome = ended;
+            cx.invalidate(Invalidation::Paint);
+        }
+        Ok(outcome)
     }
     /// Whether a wheel step changes the current value, before any edit
     /// begins.
@@ -1602,6 +1629,13 @@ macro_rules! numeric_widget {
             ) -> Result<(), RuntimeError> {
                 // In text mode the row's editor receives it.
                 self.0.typed_begin(cx, text)
+            }
+            fn set_number(
+                &mut self,
+                cx: &mut EventContext,
+                number: f64,
+            ) -> Result<SetNumberOutcome, RuntimeError> {
+                self.0.set_number(cx, number)
             }
             fn focusable(&self) -> bool {
                 self.0.focusable()

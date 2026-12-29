@@ -92,7 +92,7 @@ focus. Completed focus-loss, focusability-loss, hiding and surface-admission
 capture cancellation is not repeated by later failure cleanup. Transfers into an
 owner's subtree preserve its existing context policy. With no dispatched callback,
 preparation failure cleanup retains the preflush owner. Regaining focus or
-receiving keyboard, text, IME, text-command or general event input starts a fresh
+receiving keyboard, text, IME, text-command, number or general event input starts a fresh
 input context.
 
 Later focusability loss still clears focus after an already completed cancellation.

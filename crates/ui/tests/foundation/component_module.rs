@@ -186,13 +186,13 @@ mod every_name {
         ReceiptStatus, Rect, ResizeHandle, RestoreRejection, RevealOutcome, RevealReceipt,
         RevealRefusal, RevealStatus, RichText, RuntimeError, SceneError, ScrollbarGeometry,
         ScrollbarGrab, ScrollbarMetrics, SemanticAction, SemanticItem, SemanticRole, SemanticValue,
-        Semantics, Shadow, ShadowCaster, Shape, ShapeStyle, ShortcutBinding, ShortcutScope,
-        ShownTaskReceipt, Signal, Size, SizeLimits, SnapGuides, StrokeStyle, SurfaceDismissal,
-        SurfaceKind, TaskReceipt, TaskStatus, TextCommand, TextCommandOutcome, TextFormat,
-        TextInputState, TextKeyOutcome, TextLayout, TextOverflow, TextPreedit, TextStyle,
-        Transform2D, Transition, UpdateContext, ValidationHints, VectorGeometry, VectorId,
-        VectorStyle, ViewScale, ViewState, ViewTransform, Viewport, WeakWidgetId, WidgetId,
-        WorkspaceError, WorkspaceValue,
+        Semantics, SetNumberOutcome, Shadow, ShadowCaster, Shape, ShapeStyle, ShortcutBinding,
+        ShortcutScope, ShownTaskReceipt, Signal, Size, SizeLimits, SnapGuides, StrokeStyle,
+        SurfaceDismissal, SurfaceKind, TaskReceipt, TaskStatus, TextCommand, TextCommandOutcome,
+        TextFormat, TextInputState, TextKeyOutcome, TextLayout, TextOverflow, TextPreedit,
+        TextStyle, Transform2D, Transition, UpdateContext, ValidationHints, VectorGeometry,
+        VectorId, VectorStyle, ViewScale, ViewState, ViewTransform, Viewport, WeakWidgetId,
+        WidgetId, WorkspaceError, WorkspaceValue,
     };
 }
 

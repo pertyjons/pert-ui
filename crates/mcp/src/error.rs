@@ -75,6 +75,25 @@ pub enum InputRefusal {
         /// The component.
         id: u64,
     },
+    /// The component has no number that can be set.
+    #[error("component {id} has no number to set; for text, click it and send `text`")]
+    NoNumber {
+        /// The component.
+        id: u64,
+    },
+    /// Somebody is changing the value: it is dragged, or typed and not confirmed.
+    #[error("the value of component {id} is being edited, or cannot be edited now")]
+    BeingEdited {
+        /// The component.
+        id: u64,
+    },
+    /// The number is outside the range, not a whole step or refused by the
+    /// application. The value is what it was.
+    #[error("component {id} does not take that number; `value` tells its range")]
+    NumberRefused {
+        /// The component.
+        id: u64,
+    },
     /// A key or a button is held, by a person, another session or, for a step
     /// that needs it free, by this one.
     #[error("a key or button is already held")]
@@ -123,6 +142,9 @@ impl InputRefusal {
             Self::WouldDismiss { .. } => "would_dismiss",
             Self::NotFocused { .. } => "not_focused",
             Self::NotAnEditor { .. } => "not_an_editor",
+            Self::NoNumber { .. } => "no_number",
+            Self::BeingEdited { .. } => "being_edited",
+            Self::NumberRefused { .. } => "number_refused",
             Self::InputHeld => "input_held",
             Self::NothingHeld => "nothing_held",
             Self::Interrupted => "interrupted",

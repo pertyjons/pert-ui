@@ -82,12 +82,13 @@ fn a_place_is_known_by_all_of_the_path() -> Result<(), Box<dyn std::error::Error
         ui.flush(ui.now())?;
         let all = ui.inspect().components;
         assert!(all.iter().any(|record| record.path.is_none()));
-        let (told, parts): (Vec<_>, Vec<_>) = all.iter().partition(|record| record.path.is_some());
-        let mut different: Vec<_> = all.iter().map(place).collect();
+        let tree = Tree::new(&all);
+        let now: Vec<_> = all.iter().map(|record| place(record, &tree)).collect();
+        let mut different = now.clone();
         different.sort_unstable();
         different.dedup();
-        assert_eq!(different.len(), told.len() + parts.len());
-        places.push(told.into_iter().map(place).collect::<Vec<_>>());
+        assert_eq!(different.len(), all.len());
+        places.push(now);
         ui.unmount(&root)?;
     }
     assert_eq!(places[0], places[1]);

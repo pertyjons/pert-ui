@@ -18,7 +18,8 @@ pub(crate) use hold::{Holding, Watch};
 pub(crate) use keys::{HeldKey, Key, held_keys, modifiers};
 use pert_ui::{
     Capacity, ClickCounter, GeometryError, Mailbox, Modifiers, NativeWindowId, Point,
-    PointerButton, PressTarget, RevealOutcome, Runtime, RuntimeError, UiSender, WidgetId,
+    PointerButton, PressTarget, RevealOutcome, Runtime, RuntimeError, SetNumberOutcome, UiSender,
+    WidgetId,
     host::HostIntegration,
     inspection::{
         ComponentInspection, Detail, InspectionQuery, Selector, SemanticAction, SemanticItem,
@@ -94,6 +95,10 @@ pub(crate) enum Action {
         text: String,
     },
     Reveal(u64),
+    SetValue {
+        id: u64,
+        number: f64,
+    },
     /// Presses a button and keeps it down, for the steps that follow.
     Press {
         aim: Aim,
@@ -121,7 +126,7 @@ impl Action {
             | Self::Scroll { aim, .. }
             | Self::Press { aim, .. } => Some(aim.id),
             Self::Key { focus, .. } | Self::KeyDown { focus, .. } => *focus,
-            Self::Text { id, .. } | Self::Reveal(id) => Some(*id),
+            Self::Text { id, .. } | Self::SetValue { id, .. } | Self::Reveal(id) => Some(*id),
             Self::Move(_) | Self::Release | Self::Cancel | Self::KeyUp(_) => None,
         }
     }
@@ -448,6 +453,9 @@ impl Operator {
         if action.continues() && held.is_none() {
             return Err(InputRefusal::NothingHeld.into());
         }
+        if held.is_some() && matches!(action, Action::SetValue { .. }) {
+            return Err(InputRefusal::InputHeld.into());
+        }
         let continued = held.filter(|_| action.continues());
         let target = action.target().or(continued.and_then(|held| held.target));
         let window = match (action.target(), continued) {
@@ -474,11 +482,19 @@ impl Operator {
                 return Err(InputRefusal::NotInView { id }.into());
             }
             if disabled(found) && !matches!(action, Action::Reveal(_) | Action::Hover(_)) {
-                return Err(InputRefusal::Disabled { id }.into());
+                // One that was never shown does not know yet whether it is.
+                return Err(match found.visible {
+                    true => InputRefusal::Disabled { id },
+                    false => InputRefusal::NotInView { id },
+                }
+                .into());
             }
         }
         if let Action::Reveal(id) = action {
             return reveal(ui, *id, before);
+        }
+        if let Action::SetValue { id, number } = action {
+            return set_value(ui, *id, *number, before);
         }
         let grasp = self.held.as_ref().map(|held| held.grasp.clone());
         let mut hand = Hand::new(ui, grasp.unwrap_or_default());
@@ -601,8 +617,8 @@ impl Operator {
                 }
                 Ok(Some(keyed(recipient)))
             }
-            // Both are done before this.
-            Action::Cancel | Action::Reveal(_) => Ok(None),
+            // These are done before this.
+            Action::Cancel | Action::Reveal(_) | Action::SetValue { .. } => Ok(None),
         }
     }
 
@@ -736,6 +752,39 @@ fn reveal(ui: &mut Runtime, id: u64, before: Option<ComponentInspection>) -> Res
         _ => {}
     }
     observe(ui, Some(id)).map(|seen| Done { before, ..seen })
+}
+
+/// Sets a number without the pointer or the focus, as one edit.
+fn set_value(
+    ui: &mut Runtime,
+    id: u64,
+    number: f64,
+    before: Option<ComponentInspection>,
+) -> Result<Done, Stop> {
+    let target = ui.find_inspected(id).ok_or(InputRefusal::Gone)?;
+    let refusal = match ui.set_number(&target, number) {
+        Ok(SetNumberOutcome::Set) => {
+            return observe(ui, Some(id)).map(|seen| Done { before, ..seen });
+        }
+        Ok(SetNumberOutcome::NotOffered) => InputRefusal::NoNumber { id },
+        Ok(SetNumberOutcome::Refused) => InputRefusal::NumberRefused { id },
+        Ok(_) => {
+            let semantics = before.and_then(|before| before.details.semantics);
+            match semantics {
+                Some(semantics) if semantics.read_only => InputRefusal::ReadOnly { id },
+                _ => InputRefusal::BeingEdited { id },
+            }
+        }
+        Err(RuntimeError::Hidden) => InputRefusal::NotInView { id },
+        Err(RuntimeError::ModalBlocked) => match ui.blocking_dialog(&target).map_err(unsent)? {
+            Some(dialog) => InputRefusal::Blocked {
+                by: ui.inspection_id(&dialog).map_err(unsent)?,
+            },
+            None => InputRefusal::NotRevealed { id },
+        },
+        Err(error) => return Err(Stop::Failed { sent: true, error }),
+    };
+    Err(refusal.into())
 }
 
 /// Checks that `id` is still there and that a drop would not go to another

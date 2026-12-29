@@ -72,13 +72,15 @@ impl Runtime {
     /// that presents `serial`, whichever window is selected; content search
     /// walks every window.
     pub(in crate::runtime) fn modal_allows_in_own_window(&self, serial: u64) -> bool {
-        let Some(entry) = self.entries.get(&serial) else {
-            return false;
-        };
+        self.entries.contains_key(&serial) && self.blocking_modal_of(serial).is_none()
+    }
+    /// The modal that keeps input from `serial`, in the window that presents it.
+    pub(in crate::runtime) fn blocking_modal_of(&self, serial: u64) -> Option<u64> {
+        let entry = self.entries.get(&serial)?;
         let own = self
             .windows()
             .find(|window| entry.node.in_window(&window.shared));
-        self.modal_allows_among(serial, &own.unwrap_or(&self.window).surfaces)
+        self.blocking_modal_among(serial, &own.unwrap_or(&self.window).surfaces)
     }
     /// The admitted application dialog, then those that are shown.
     pub(in crate::runtime) fn application_modal_roots(&self) -> impl Iterator<Item = u64> + '_ {
@@ -170,16 +172,21 @@ impl Runtime {
         serial: u64,
         surfaces: &[ActiveSurface],
     ) -> bool {
-        if self
-            .active_application_modals()
-            .any(|root| !self.descendant(serial, root))
-        {
-            return false;
+        self.blocking_modal_among(serial, surfaces).is_none()
+    }
+    /// An application dialog that `serial` is not in, or the topmost of
+    /// `surfaces` that blocks it.
+    fn blocking_modal_among(&self, serial: u64, surfaces: &[ActiveSurface]) -> Option<u64> {
+        let mut application = self.active_application_modals();
+        if let Some(root) = application.find(|root| !self.descendant(serial, *root)) {
+            return Some(root);
         }
-        self.open_modals(surfaces).all(|(surface, scope)| {
-            self.descendant(serial, surface.root)
-                || (scope == ModalScope::View && !self.descendant(serial, surface.owner))
-        })
+        let mut open = self.open_modals(surfaces);
+        let blocking = open.find(|(surface, scope)| {
+            !self.descendant(serial, surface.root)
+                && (*scope != ModalScope::View || self.descendant(serial, surface.owner))
+        });
+        blocking.map(|(surface, _)| surface.root)
     }
     pub(in crate::runtime) fn modal_navigation_allows(&self, serial: u64) -> bool {
         self.modal_allows(serial)

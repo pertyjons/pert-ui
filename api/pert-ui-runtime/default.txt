@@ -2254,6 +2254,28 @@ impl core::marker::Unpin for pert_ui_runtime::SemanticValue
 impl core::marker::UnsafeUnpin for pert_ui_runtime::SemanticValue
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::SemanticValue
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SemanticValue
+#[non_exhaustive] pub enum pert_ui_runtime::component::SetNumberOutcome
+pub pert_ui_runtime::component::SetNumberOutcome::NotOffered
+pub pert_ui_runtime::component::SetNumberOutcome::Refused
+pub pert_ui_runtime::component::SetNumberOutcome::Set
+pub pert_ui_runtime::component::SetNumberOutcome::Unavailable
+impl core::clone::Clone for pert_ui_runtime::SetNumberOutcome
+pub fn pert_ui_runtime::SetNumberOutcome::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::SetNumberOutcome
+impl core::cmp::PartialEq for pert_ui_runtime::SetNumberOutcome
+pub fn pert_ui_runtime::SetNumberOutcome::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::SetNumberOutcome
+pub fn pert_ui_runtime::SetNumberOutcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::SetNumberOutcome
+impl core::marker::StructuralPartialEq for pert_ui_runtime::SetNumberOutcome
+impl core::marker::Forget for pert_ui_runtime::SetNumberOutcome
+impl core::marker::Freeze for pert_ui_runtime::SetNumberOutcome
+impl core::marker::Send for pert_ui_runtime::SetNumberOutcome
+impl core::marker::Sync for pert_ui_runtime::SetNumberOutcome
+impl core::marker::Unpin for pert_ui_runtime::SetNumberOutcome
+impl core::marker::UnsafeUnpin for pert_ui_runtime::SetNumberOutcome
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::SetNumberOutcome
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SetNumberOutcome
 pub enum pert_ui_runtime::component::ShortcutScope
 pub pert_ui_runtime::component::ShortcutScope::FocusedComponent
 pub pert_ui_runtime::component::ShortcutScope::Window
@@ -4342,6 +4364,7 @@ pub fn pert_ui_runtime::component::Component::retain_initial_children(&self) -> 
 pub fn pert_ui_runtime::component::Component::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::component::Component::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::component::Component::reveal_through(&mut self, &mut pert_ui_runtime::EventContext, &str, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::component::Component::set_number(&mut self, &mut pert_ui_runtime::EventContext, f64) -> core::result::Result<pert_ui_runtime::SetNumberOutcome, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::component::Component::size_limits(&self) -> pert_ui_runtime::SizeLimits
 pub fn pert_ui_runtime::component::Component::stacks_children(&self) -> bool
 pub fn pert_ui_runtime::component::Component::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
@@ -5855,6 +5878,15 @@ pub fn pert_ui_runtime::Runtime::request_detach(&self, &pert_ui_runtime::WidgetI
 pub fn pert_ui_runtime::Runtime::request_redock(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_window_title(&self, &pert_ui_runtime::NativeWindowId, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::blocking_dialog(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
+pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_number(&mut self, &pert_ui_runtime::WidgetId, f64) -> core::result::Result<pert_ui_runtime::SetNumberOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::bounds(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::children(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
@@ -5885,13 +5917,6 @@ pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMod
 pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
 pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
-impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
-pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
 pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
@@ -10244,6 +10269,15 @@ pub fn pert_ui_runtime::Runtime::request_detach(&self, &pert_ui_runtime::WidgetI
 pub fn pert_ui_runtime::Runtime::request_redock(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_window_title(&self, &pert_ui_runtime::NativeWindowId, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::blocking_dialog(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
+pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_number(&mut self, &pert_ui_runtime::WidgetId, f64) -> core::result::Result<pert_ui_runtime::SetNumberOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::bounds(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::children(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
@@ -10274,13 +10308,6 @@ pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMod
 pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
 pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
-impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
-pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
 pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
@@ -15358,6 +15385,28 @@ impl<T> core::marker::Unpin for pert_ui_runtime::SendError<T> where T: core::mar
 impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::SendError<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::SendError<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SendError<T> where T: core::panic::unwind_safe::UnwindSafe
+#[non_exhaustive] pub enum pert_ui_runtime::SetNumberOutcome
+pub pert_ui_runtime::SetNumberOutcome::NotOffered
+pub pert_ui_runtime::SetNumberOutcome::Refused
+pub pert_ui_runtime::SetNumberOutcome::Set
+pub pert_ui_runtime::SetNumberOutcome::Unavailable
+impl core::clone::Clone for pert_ui_runtime::SetNumberOutcome
+pub fn pert_ui_runtime::SetNumberOutcome::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::SetNumberOutcome
+impl core::cmp::PartialEq for pert_ui_runtime::SetNumberOutcome
+pub fn pert_ui_runtime::SetNumberOutcome::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::SetNumberOutcome
+pub fn pert_ui_runtime::SetNumberOutcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::SetNumberOutcome
+impl core::marker::StructuralPartialEq for pert_ui_runtime::SetNumberOutcome
+impl core::marker::Forget for pert_ui_runtime::SetNumberOutcome
+impl core::marker::Freeze for pert_ui_runtime::SetNumberOutcome
+impl core::marker::Send for pert_ui_runtime::SetNumberOutcome
+impl core::marker::Sync for pert_ui_runtime::SetNumberOutcome
+impl core::marker::Unpin for pert_ui_runtime::SetNumberOutcome
+impl core::marker::UnsafeUnpin for pert_ui_runtime::SetNumberOutcome
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::SetNumberOutcome
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SetNumberOutcome
 pub enum pert_ui_runtime::ShortcutScope
 pub pert_ui_runtime::ShortcutScope::FocusedComponent
 pub pert_ui_runtime::ShortcutScope::Window
@@ -19221,6 +19270,15 @@ pub fn pert_ui_runtime::Runtime::request_detach(&self, &pert_ui_runtime::WidgetI
 pub fn pert_ui_runtime::Runtime::request_redock(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::request_window_title(&self, &pert_ui_runtime::NativeWindowId, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::Runtime::blocking_dialog(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
+pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::set_number(&mut self, &pert_ui_runtime::WidgetId, f64) -> core::result::Result<pert_ui_runtime::SetNumberOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::bounds(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::children(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<core::option::Option<pert_ui_runtime::WidgetId>, pert_ui_runtime::RuntimeError>
@@ -19251,13 +19309,6 @@ pub fn pert_ui_runtime::Runtime::set_debug_mode(&self, pert_ui_runtime::DebugMod
 pub fn pert_ui_runtime::Runtime::set_debug_overlay(&self, pert_ui_runtime::DebugOverlay)
 pub fn pert_ui_runtime::Runtime::set_profiling(&self, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
-impl pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::clipboard_text(&self) -> core::result::Result<alloc::string::String, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
-pub fn pert_ui_runtime::Runtime::set_clipboard_text(&self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::text_command(&mut self, &pert_ui_runtime::WidgetId, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::command_context(&self, pert_ui_runtime::CommandSource) -> pert_ui_runtime::CommandContext
 pub fn pert_ui_runtime::Runtime::command_info(&mut self, &pert_ui_runtime::CommandId, &pert_ui_runtime::CommandContext) -> core::result::Result<pert_ui_runtime::CommandInfo, pert_ui_runtime::RuntimeError>
@@ -20721,6 +20772,7 @@ pub fn pert_ui_runtime::Component::retain_initial_children(&self) -> bool
 pub fn pert_ui_runtime::Component::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Component::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Component::reveal_through(&mut self, &mut pert_ui_runtime::EventContext, &str, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Component::set_number(&mut self, &mut pert_ui_runtime::EventContext, f64) -> core::result::Result<pert_ui_runtime::SetNumberOutcome, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Component::size_limits(&self) -> pert_ui_runtime::SizeLimits
 pub fn pert_ui_runtime::Component::stacks_children(&self) -> bool
 pub fn pert_ui_runtime::Component::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>

@@ -385,6 +385,8 @@ trait Number: Copy + PartialEq + PartialOrd + std::fmt::Display + 'static {
     // Inspection only; an i64 beyond 2^53 loses precision here, which is why the
     // exact value stays available as text in the `value` property.
     fn to_f64(self) -> f64;
+    /// The value for a number, unless it lies between two whole ones.
+    fn from_f64(number: f64) -> Option<Self>;
     fn positive(self) -> bool;
     fn fine_step(self) -> Self;
     fn parse(text: &str) -> Result<Self, NumberInputError>;
@@ -403,6 +405,9 @@ impl Number for i64 {
     const IS_DECIMAL: bool = false;
     fn to_f64(self) -> f64 {
         self as f64
+    }
+    fn from_f64(number: f64) -> Option<Self> {
+        crate::shared::number_format::whole(number)
     }
     fn finite(self) -> bool {
         true
@@ -445,6 +450,9 @@ impl Number for f64 {
     const IS_DECIMAL: bool = true;
     fn to_f64(self) -> f64 {
         self
+    }
+    fn from_f64(number: f64) -> Option<Self> {
+        Some(number)
     }
     fn finite(self) -> bool {
         self.is_finite()
@@ -539,6 +547,9 @@ struct Replacement<T> {
     step: Option<T>,
 }
 
+/// What came of setting a parameter to a number, and the value it was given.
+type NumberSet<T> = (SetNumberOutcome, Option<T>);
+
 /// A local signal, or a parameter driven through its public edit protocol.
 trait NumberSource<T> {
     /// The source as `Any`, so [`Self::same`] can compare concrete sources.
@@ -591,6 +602,16 @@ trait NumberSource<T> {
         value: T,
         observed: Revision,
     ) -> Result<bool, RuntimeError>;
+    /// Sets a parameter to a number as one edit from its present state, and
+    /// returns the outcome and the value if there was an edit. `None` for local
+    /// sources.
+    fn set_number(
+        &self,
+        _: &mut EventContext,
+        _: f64,
+    ) -> Result<Option<NumberSet<T>>, RuntimeError> {
+        Ok(None)
+    }
     /// Cancels the active gesture session, if any, notifying synchronously.
     fn cancel(&self) {}
     /// Drops the active gesture session outside a writable phase; the guard
@@ -637,6 +658,8 @@ trait Edited<V>: ParameterValue + Copy + PartialEq {
     fn shown(self) -> V;
     /// The value nearest `number`, or `None` beyond its finite range.
     fn nearest(number: V) -> Option<Self>;
+    /// The value for a number inside the specification's range.
+    fn for_number(spec: &ParameterSpec<Self>, number: f64) -> Option<Self>;
     /// The specification's bounds, and its step when it supplies one.
     fn domain(spec: &ParameterSpec<Self>) -> (V, V, Option<V>);
     /// `value` moved by whole steps, for a specification that supplies them.
@@ -650,6 +673,9 @@ impl Edited<i64> for i64 {
     }
     fn nearest(number: i64) -> Option<Self> {
         Some(number)
+    }
+    fn for_number(_: &ParameterSpec<Self>, number: f64) -> Option<Self> {
+        crate::shared::number_format::whole(number)
     }
     fn domain(spec: &ParameterSpec<Self>) -> (i64, i64, Option<i64>) {
         let step = Self::try_from(spec.step().get()).unwrap_or(Self::MAX);
@@ -672,6 +698,9 @@ impl Edited<f64> for f32 {
     fn nearest(number: f64) -> Option<Self> {
         let nearest = number as Self;
         nearest.is_finite().then_some(nearest)
+    }
+    fn for_number(spec: &ParameterSpec<Self>, number: f64) -> Option<Self> {
+        control_binding::rounded(spec, number)
     }
     fn domain(spec: &ParameterSpec<Self>) -> (f64, f64, Option<f64>) {
         (spec.minimum().shown(), spec.maximum().shown(), None)
@@ -727,6 +756,21 @@ impl<V: Number, P: Edited<V>> NumberSource<V> for ParameterSource<P> {
     }
     fn is_parameter(&self) -> bool {
         true
+    }
+    fn set_number(
+        &self,
+        cx: &mut EventContext,
+        number: f64,
+    ) -> Result<Option<NumberSet<V>>, RuntimeError> {
+        let candidate = |spec: &ParameterSpec<P>| P::for_number(spec, number);
+        let (outcome, ended) = control_binding::set_parameter(&self.parameter, cx, candidate)?;
+        let saved = match ended {
+            Some(EditOutcome::Committed { value, .. } | EditOutcome::Submitted { value }) => {
+                Some(value.shown())
+            }
+            _ => None,
+        };
+        Ok(Some((outcome, saved)))
     }
     fn supplies_step(&self) -> bool {
         P::SUPPLIES_STEP
@@ -1328,6 +1372,10 @@ impl<T: Number> NumberEditor<T> {
         self.commit(cx)
     }
     fn commit(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.commit_draft(cx).map(drop)
+    }
+    /// Saves the draft, and returns whether that changed the value.
+    fn commit_draft(&mut self, cx: &mut EventContext) -> Result<bool, RuntimeError> {
         self.sync(self.source.current()?)?;
         let mut wrote = None;
         if self.writable()
@@ -1388,7 +1436,55 @@ impl<T: Number> NumberEditor<T> {
             Some(value) => self.saved_report.saved(cx, &value),
             None => Ok(()),
         };
-        reported.and(saved)
+        reported.and(saved)?;
+        Ok(wrote.is_some())
+    }
+    /// One complete edit to `number`. A draft and a gesture stay as they are.
+    fn set_number(
+        &mut self,
+        cx: &mut EventContext,
+        number: f64,
+    ) -> Result<SetNumberOutcome, RuntimeError> {
+        let busy = self.held()
+            || self.field.editing()
+            || self.field.editor.busy()
+            || self.reports.has_session()
+            || self.dirty();
+        if busy || !self.writable() {
+            return Ok(SetNumberOutcome::Unavailable);
+        }
+        if let Some((outcome, saved)) = self.source.set_number(cx, number)? {
+            // The next update shows it, as it shows what the application writes.
+            if let Some(value) = saved {
+                let settled = self.report.outcome(cx, None);
+                let reported = self.saved_report.saved(cx, &value);
+                settled.and(reported)?;
+            }
+            return Ok(outcome);
+        }
+        let Some(value) = T::from_f64(number) else {
+            return Ok(SetNumberOutcome::Refused);
+        };
+        if self.saved == Some(value) {
+            return Ok(SetNumberOutcome::Set);
+        }
+        // A normalizer that makes another number of it does not take this one.
+        if self.entry(value) != Ok(value) {
+            return Ok(SetNumberOutcome::Refused);
+        }
+        let saved = self
+            .field
+            .replace_value(cx, value, self.text_of(value))
+            .and_then(|()| self.commit_draft(cx));
+        match saved {
+            Ok(true) => Ok(SetNumberOutcome::Set),
+            Ok(false) => Ok(SetNumberOutcome::Refused),
+            Err(error) => {
+                // Nobody typed it, so it is no draft to keep.
+                self.reset_draft();
+                Err(error)
+            }
+        }
     }
     fn cancel(&mut self) {
         self.source.cancel();
@@ -2154,7 +2250,8 @@ macro_rules! number_shared {
             /// decimals are compared and reported at parameter precision (the
             /// shortest decimal that round-trips the nearest finite `f32`).
             /// See [`InlineDecimal::for_parameter`] for a working example.
-            /// No request runs for steps, gestures, cancellation, an in-range
+            /// No request runs for steps, gestures, cancellation,
+            /// [`Runtime::set_number`](crate::Runtime::set_number), an in-range
             /// lattice error, or a busy, stale or non-editable parameter.
             ///
             /// Leave the specification alone to refuse, or synchronously call
@@ -2389,7 +2486,9 @@ macro_rules! number_shared {
             /// callback hears of it only when a save is attempted. A step
             /// that saves at once and is refused (a step button, including
             /// each held repeat, or an inline row's resting arrow or wheel) is
-            /// a refused save and is reported.
+            /// a refused save and is reported. What
+            /// [`Runtime::set_number`](crate::Runtime::set_number) refuses is no
+            /// draft: only its caller hears of it.
             pub fn on_rejection(
                 mut self,
                 report: impl FnMut(
@@ -2460,6 +2559,13 @@ macro_rules! number_shared {
                     return self.0.field.editor.enabled().then_some(CursorIcon::Default);
                 }
                 self.0.field.editor.enabled().then_some(CursorIcon::Text)
+            }
+            fn set_number(
+                &mut self,
+                cx: &mut EventContext,
+                number: f64,
+            ) -> Result<SetNumberOutcome, RuntimeError> {
+                self.0.noting(|editor| editor.set_number(cx, number))
             }
             fn text_input_state(&self) -> Option<TextInputState> {
                 self.0.field.editor.input_state()

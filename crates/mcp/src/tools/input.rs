@@ -22,12 +22,13 @@ use std::sync::{
 
 pub(super) const DESCRIPTION: &str = "\
 Operates the interface as a user would: a list of `steps`, each a click, hover, \
-drag, scroll, key, text or reveal. Every step checks its target first and is \
+drag, scroll, key, text, set_value or reveal. Every step checks its target first and is \
 refused when the target is gone, when the pointer would not reach it because it \
 is out of view or covered, when it is disabled and the step would press it, or \
 when it does not have the focus that keys and text need. A refused step has pressed and typed nothing, though the pointer may have moved \
 there. The steps before it stay done; `completed_steps` tells how many. With \
 `input_stopped`, part of a step was done before something got in the way. \
+To give a slider, a knob or a number field an exact number, use `set_value`. \
 To fill in a text field: click it, press `Primary+A`, then send `text` and \
 `Enter`. An inline number or slider that has the focus takes `text` too, also \
 before it is edited. Characters go in `text`: `key` presses a key without typing. Use `reveal` for a component that is out of view. To look at the \
@@ -71,7 +72,7 @@ pub(super) fn schema() -> Value {
             "do": {
                 "type": "string",
                 "enum": [
-                    "click", "hover", "drag", "scroll", "key", "text", "reveal",
+                    "click", "hover", "drag", "scroll", "key", "text", "set_value", "reveal",
                     "press", "move", "release", "cancel", "key_down", "key_up"
                 ]
             },
@@ -104,7 +105,13 @@ pub(super) fn schema() -> Value {
             "to_id": id("For drag: another component to end on, in its middle without `to`."),
             "key": text(format!("For key: {KEY}. For key_down and key_up: {HELD}.")),
             "window": id("For key and key_down without `id`: the window. The main window when missing."),
-            "text": text("For text: what to type where the caret is.".into())
+            "text": text("For text: what to type where the caret is.".into()),
+            "value": {
+                "type": "number",
+                "description": "For set_value: the number, in the unit and the range of the \
+                                component's `value`. The component needs neither the focus nor \
+                                to be in view."
+            }
         },
         "required": ["do"],
         "additionalProperties": false
@@ -173,6 +180,19 @@ fn read_count(step: &mut Arguments, most: u64) -> Result<u8, ToolError> {
     }
 }
 
+/// What `value` must be.
+const EXACT: &str = "a number that a 64-bit float holds exactly";
+
+/// A number, unless it is a whole one that would become another.
+fn exact(value: &Value) -> Option<f64> {
+    let number = value.as_f64()?;
+    let whole = value.as_i64().map(i128::from);
+    let whole = whole.or_else(|| value.as_u64().map(i128::from));
+    whole
+        .is_none_or(|whole| number as i128 == whole)
+        .then_some(number)
+}
+
 fn read_step(step: Value) -> Result<Action, ToolError> {
     let mut step = Arguments::new(step)?;
     let kind = required(step.text("do")?, "do")?;
@@ -230,6 +250,10 @@ fn read_step(step: Value) -> Result<Action, ToolError> {
                 text,
             }
         }
+        "set_value" => Action::SetValue {
+            id: required(step.number("id")?, "id")?,
+            number: required(step.any("value", EXACT, exact)?, "value")?,
+        },
         "reveal" => Action::Reveal(required(step.number("id")?, "id")?),
         "press" => Action::Press {
             aim: read_aim(&mut step)?,
@@ -254,7 +278,8 @@ fn read_step(step: Value) -> Result<Action, ToolError> {
         "key_up" => Action::KeyUp(required(step.parsed("key", HELD, held_keys)?, "key")?),
         _ => {
             return Err(invalid(
-                "`do` must be click, hover, drag, scroll, key, text, reveal, press, move, \
+                "`do` must be click, hover, drag, scroll, key, text, set_value, reveal, \
+                 press, move, \
                  release, cancel, key_down or key_up",
             ));
         }
@@ -426,6 +451,7 @@ fn report(action: &Action, done: &Done) -> Value {
         Action::Scroll { .. } => "scroll",
         Action::Key { .. } => "key",
         Action::Text { .. } => "text",
+        Action::SetValue { .. } => "set_value",
         Action::Reveal(_) => "reveal",
         Action::Press { .. } => "press",
         Action::Move(_) => "move",

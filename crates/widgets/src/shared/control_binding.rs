@@ -218,6 +218,64 @@ pub(crate) fn choose_parameter<T: ParameterValue>(
     committed(&session, value)
 }
 
+/// Sets a parameter to the value `candidate` makes of a number, as one complete
+/// edit from its present revision, whatever a control last showed of it. Returns
+/// how the edit ended, if there was one.
+///
+/// The value counts as set only once it is the base: another view's preview of it
+/// can still be taken back.
+pub(crate) fn set_parameter<T: ParameterValue + Copy>(
+    parameter: &Parameter<T>,
+    cx: &mut EventContext,
+    candidate: impl FnOnce(&ParameterSpec<T>) -> Option<T>,
+) -> Result<(SetNumberOutcome, Option<EditOutcome<T>>), RuntimeError> {
+    let (snapshot, spec, mode) = parameter_now(parameter)?;
+    if !mode.is_editable() || snapshot.edit_source.is_some() {
+        return Ok((SetNumberOutcome::Unavailable, None));
+    }
+    let Some(value) = candidate(&spec).filter(|value| spec.validate(value).is_ok()) else {
+        return Ok((SetNumberOutcome::Refused, None));
+    };
+    if snapshot.base == value {
+        return Ok((SetNumberOutcome::Set, None));
+    }
+    let Some(session) = refused(parameter.begin_edit(cx, snapshot.revision))? else {
+        return Ok((SetNumberOutcome::Unavailable, None));
+    };
+    let ended = match refused(session.update(value))? {
+        Some(_) => refused(session.commit(value))?,
+        // The host did not take the preview, which can end the edit.
+        None => None,
+    };
+    let ended = match ended {
+        Some(ended) => Some(ended),
+        None => session.outcome()?,
+    };
+    let outcome = match &ended {
+        Some(EditOutcome::Committed { .. } | EditOutcome::Submitted { .. }) => {
+            SetNumberOutcome::Set
+        }
+        Some(EditOutcome::Rejected(EditError::InvalidValue(_) | EditError::RejectedByHost)) => {
+            SetNumberOutcome::Refused
+        }
+        _ => SetNumberOutcome::Unavailable,
+    };
+    Ok((outcome, ended))
+}
+
+/// The value of a continuous parameter for `number`, unless that is outside the
+/// range before it is rounded. A bound is also the short decimal it is shown as.
+pub(crate) fn rounded(spec: &ParameterSpec<f32>, number: f64) -> Option<f32> {
+    let both = |bound: f32| {
+        let exact = f64::from(bound);
+        (exact, bound.to_string().parse().unwrap_or(exact))
+    };
+    let (low, high) = (both(spec.minimum()), both(spec.maximum()));
+    (low.0.min(low.1)..=high.0.max(high.1))
+        .contains(&number)
+        .then_some(number as f32)
+}
+
 fn displayed<T: Clone>(snapshot: &ParameterSnapshot<T>) -> T {
     snapshot
         .preview

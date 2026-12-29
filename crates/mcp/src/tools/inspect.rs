@@ -170,7 +170,7 @@ impl Seeing {
         Seen {
             id: record.id,
             around: tree.around(record.id).collect(),
-            place: place(record),
+            place: place(record, tree),
             value: describe(record, &self.sections, self.filter.name_contains.as_deref()),
             cut: (self.sections).cut(record, self.filter.name_contains.as_deref()),
         }
@@ -217,10 +217,15 @@ impl Observation {
     }
 }
 
-fn place(record: &ComponentInspection) -> u64 {
+/// See [`Seen::place`]. A part without a path has the place of what it is in, and
+/// its key there.
+fn place(record: &ComponentInspection, tree: &Tree<'_>) -> u64 {
     let at = match &record.path {
         Some(path) => Ok(path),
-        None => Err((record.parent, &record.key)),
+        None => {
+            let parent = record.parent.and_then(|id| tree.get(id));
+            Err((parent.map(|parent| place(parent, tree)), &record.key))
+        }
     };
     let role = record.details.semantics.as_ref().map(|s| s.role);
     values::digest(&(record.window, at, &record.exposed_part, role))
