@@ -146,7 +146,8 @@ impl ToolOptions {
     /// How long a call waits for the interface before it fails with
     /// [`ToolError::TimedOut`]. This also bounds calls that arrive before the
     /// first window is shown. Writing the answer comes on top, which takes a
-    /// moment for a large image.
+    /// moment for a large image, and so does [`ToolWork`](crate::ToolWork), which has
+    /// no limit.
     pub const fn call_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
@@ -308,7 +309,8 @@ impl ToolHost {
 
     /// The longest that a client can tell `ui_wait` to wait. Such a call can take
     /// this long and [`ToolOptions::call_timeout`] on top, so a transport must not
-    /// give up on it earlier. The other tools do not wait by themselves.
+    /// give up on it earlier. The other tools here do not wait by themselves, but an
+    /// application's own can have [`ToolWork`](crate::ToolWork) that takes longer.
     pub const MAX_WAIT: Duration = Duration::from_secs(50);
 
     /// What to tell a client about the tools when it connects, as the

@@ -1,4 +1,5 @@
 //! In-layout feedback and bounded, scheduled nonmodal notifications.
+use crate::shared::number_format::decimal;
 use crate::*;
 use crate::{
     ReceiptStatus,
@@ -932,7 +933,7 @@ impl Component for ToastStack {
         );
         d.properties.insert(
             "scroll_offset".into(),
-            InspectValue::Number(self.offset.get().into()),
+            InspectValue::Number(decimal(self.offset.get())),
         );
         d.properties
             .insert("paused".into(), InspectValue::Bool(self.paused));

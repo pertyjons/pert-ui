@@ -67,6 +67,15 @@ impl Slot {
 
     /// Settles a call that still waits with what the tool answered.
     pub(crate) fn finish(&self, outcome: Outcome) {
+        self.end(outcome, true);
+    }
+
+    /// Settles a call that still waits, whose tool ended without an answer.
+    pub(crate) fn abort(&self, outcome: Outcome) {
+        self.end(outcome, false);
+    }
+
+    fn end(&self, outcome: Outcome, answered: bool) {
         let mut state = self.lock();
         let at_end = state.at_end.take();
         if state.settled {
@@ -77,7 +86,7 @@ impl Slot {
             return;
         }
         if let Some(act) = at_end {
-            act(true);
+            act(answered);
         }
         self.settle_in(state, outcome);
     }
@@ -106,10 +115,12 @@ impl Slot {
 ///
 /// It is a [`Future`] that works with any executor and blocks no thread of it.
 /// Without an executor, [`Self::wait`] blocks and [`Self::try_result`] asks
-/// whether the answer is there. Every call settles, soon after
+/// whether the answer is there. Cancelling settles it at once. Otherwise it settles
+/// soon after
 /// [`ToolOptions::call_timeout`](crate::ToolOptions::call_timeout) at the latest
 /// or, for `ui_wait`, that long after the time it was told to wait. An image is
-/// encoded after that, which takes longer the larger it is.
+/// encoded after that, which takes longer the larger it is, and an application's
+/// own tool can have [`ToolWork`](crate::ToolWork) that takes any time.
 /// The result is handed out once; after that the call reports
 /// [`ToolError::Cancelled`].
 ///

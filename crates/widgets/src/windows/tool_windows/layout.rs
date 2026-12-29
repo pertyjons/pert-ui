@@ -3,6 +3,7 @@
 use super::model::{self, Capability, DividerKind, Link, Model, PerEdge, ResizeGeometry, Window};
 use super::workspace;
 use super::*;
+use crate::shared::number_format::decimal;
 use crate::shared::{axis::Axis, support::child_index};
 use crate::windows::frame::reachable;
 use crate::*;
@@ -1457,7 +1458,7 @@ impl Component for ToolWindowLayout {
                     ),
                 ]);
                 if let Some(extent) = window.extent {
-                    fields.insert("extent".into(), InspectValue::Number(f64::from(extent)));
+                    fields.insert("extent".into(), InspectValue::Number(decimal(extent)));
                 }
                 (window.key.clone(), InspectValue::Object(fields))
             })
@@ -1492,13 +1493,13 @@ impl Component for ToolWindowLayout {
         ]);
         details.properties.insert(
             "center_min_width".into(),
-            InspectValue::Number(f64::from(
+            InspectValue::Number(decimal(
                 model.center_min_width.map_or(CENTER_MINIMUM, Length::get),
             )),
         );
         details.properties.insert(
             "center_min_height".into(),
-            InspectValue::Number(f64::from(
+            InspectValue::Number(decimal(
                 model.center_min_height.map_or(CENTER_MINIMUM, Length::get),
             )),
         );

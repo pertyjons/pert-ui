@@ -7,7 +7,7 @@ use crate::{
     ticket::Ticket,
     tools::{Arguments, Deadline, no_such_argument},
 };
-use pert_ui::{Capacity, Mailbox, Runtime, RuntimeError, SendError, UiSender};
+use pert_ui::{ApplicationError, Capacity, Mailbox, Runtime, RuntimeError, SendError, UiSender};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
@@ -20,7 +20,135 @@ use std::{
     },
 };
 
-type Run = dyn Fn(&mut Runtime, Value) -> Result<Value, RuntimeError>;
+type Run = dyn Fn(&mut Runtime, Value) -> Result<Answer, RuntimeError>;
+
+/// What a tool's function gives back on the UI thread.
+enum Answer {
+    Now(Value),
+    Later(ToolWork),
+}
+
+/// The rest of a tool's work, to run away from the UI thread. See
+/// [`ApplicationTool::with_work`].
+#[must_use = "the work is done only when a tool's function returns it"]
+pub struct ToolWork(Box<Work>);
+
+type Work = dyn FnOnce(&WorkStatus) -> Result<Value, RuntimeError> + Send;
+
+impl ToolWork {
+    /// Work that owns everything it needs and gives the tool's answer.
+    pub fn new(
+        work: impl FnOnce(&WorkStatus) -> Result<Value, RuntimeError> + Send + 'static,
+    ) -> Self {
+        Self(Box::new(work))
+    }
+}
+
+impl fmt::Debug for ToolWork {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ToolWork").finish_non_exhaustive()
+    }
+}
+
+/// Tells [`ToolWork`] whether anyone still waits for its answer. The end of the
+/// [`ToolHost`] or its [`Runtime`] does not wait for work that runs, so work that
+/// must not break off in the middle is not for this.
+pub struct WorkStatus(Arc<Slot>);
+
+impl WorkStatus {
+    /// Whether the client has cancelled the call or its session has closed, as it
+    /// also does when the [`ToolHost`] or its [`Runtime`] ends. The answer goes nowhere then, so work that takes long should look now and then,
+    /// and end.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.0.is_settled()
+    }
+}
+
+impl fmt::Debug for WorkStatus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WorkStatus")
+            .field("cancelled", &self.is_cancelled())
+            .finish()
+    }
+}
+
+/// An error of an application's own tool with a code of its own, which a program
+/// can act on without reading the message.
+///
+/// Return it from a tool's function or [`ToolWork`]; it converts into the
+/// [`RuntimeError`] those return. The client gets the code as `reason`, beside the
+/// `code` that is `application` for every error of such a tool, so it cannot be
+/// taken for one of [`ToolError::code`]. Keep a code the same once clients know it.
+///
+/// ```
+/// use pert_ui_mcp::{ApplicationTool, ToolFailure};
+/// use serde_json::json;
+///
+/// let open = ApplicationTool::new("mixer_open", "Opens a song by its name.", |_, arguments| {
+///     if arguments["name"] != "Waltz" {
+///         let message = "there is no such song; `mixer_songs` lists them";
+///         return Err(ToolFailure::new("no_such_song", message).into());
+///     }
+///     Ok(json!({ "opened": "Waltz" }))
+/// })
+/// .input_schema(json!({
+///     "type": "object",
+///     "properties": { "name": { "type": "string" } },
+///     "required": ["name"]
+/// }));
+/// # drop(open);
+/// ```
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("{message}")]
+pub struct ToolFailure {
+    code: &'static str,
+    message: String,
+}
+
+impl ToolFailure {
+    /// An error with a stable `code` such as `no_such_song`, and a message
+    /// that says what to do instead.
+    #[must_use]
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// The code.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        self.code
+    }
+
+    /// The message.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// The code in what a tool's function returned, if it has one.
+    pub(crate) fn code_of(error: &RuntimeError) -> Option<&'static str> {
+        match error {
+            RuntimeError::Application(error) => error.downcast_ref::<Self>().map(Self::code),
+            _ => None,
+        }
+    }
+}
+
+impl From<ToolFailure> for ApplicationError {
+    fn from(failure: ToolFailure) -> Self {
+        Self::new(failure)
+    }
+}
+
+impl From<ToolFailure> for RuntimeError {
+    fn from(failure: ToolFailure) -> Self {
+        ApplicationError::from(failure).into()
+    }
+}
 
 /// What a tool runs, on the UI thread.
 #[derive(Clone)]
@@ -31,8 +159,9 @@ pub(crate) struct Function(Rc<Run>);
 /// project.
 ///
 /// Its function runs on the UI thread with the [`Runtime`], in a flush, like the
-/// handler of a [`Mailbox`]. The interface stands still meanwhile, so start long
-/// work elsewhere and let another tool or the interface tell how it goes.
+/// handler of a [`Mailbox`]. The interface stands still meanwhile, so a tool that
+/// takes long does only what needs the runtime there, and leaves the rest to
+/// [`ToolWork`]; see [`Self::with_work`].
 ///
 /// The function never runs for a call that was cancelled or out of time before
 /// its turn. Once it runs, nothing interrupts it. If the caller stops waiting
@@ -47,8 +176,8 @@ pub(crate) struct Function(Rc<Run>);
 /// what to send, but does not hold it to that. An
 /// answer that is not a JSON object is wrapped in one, as `result`. An error
 /// fails the call with [`ToolError::Application`] and nothing else, and the client
-/// reads its message. Neither the answer nor the message is shortened or
-/// searched for private text.
+/// reads its message, and gets the code of a [`ToolFailure`]. Neither the answer
+/// nor the message is shortened or searched for private text.
 ///
 /// ```
 /// use pert_ui::{ApplicationError, prelude::*};
@@ -107,12 +236,66 @@ impl ApplicationTool {
         description: impl Into<String>,
         run: impl Fn(&mut Runtime, Value) -> Result<Value, RuntimeError> + 'static,
     ) -> Self {
+        let run = move |ui: &mut Runtime, arguments| run(ui, arguments).map(Answer::Now);
+        Self::running(name.into(), description.into(), Rc::new(run))
+    }
+
+    /// A tool as from [`Self::new`] whose answer takes long to work out.
+    ///
+    /// `run` is called on the UI thread with the [`Runtime`], takes what the work
+    /// needs and returns it as [`ToolWork`]. That runs on the thread of the call,
+    /// while the interface goes on. It gives the answer, or an error, as the
+    /// function of [`Self::new`] does.
+    ///
+    /// [`ToolOptions::call_timeout`](crate::ToolOptions::call_timeout) limits only
+    /// how long the call waits for the UI thread. The work takes the time it
+    /// needs, though a client can give up earlier, and nothing interrupts it: it
+    /// looks at [`WorkStatus::is_cancelled`] itself. Work whose call has ended before
+    /// it began is dropped. Until it ends it counts as one
+    /// of the [`ToolHost::MAX_CALLS`] that run at once. Work that panics fails the
+    /// call with [`ToolError::OutcomeUnknown`].
+    ///
+    /// ```
+    /// use pert_ui_mcp::{ApplicationTool, ToolWork};
+    /// use serde_json::json;
+    ///
+    /// # fn take_audio(_: &pert_ui::Runtime) -> Vec<f32> { vec![0.5, -0.25] }
+    /// let measure = ApplicationTool::with_work(
+    ///     "mixer_measure",
+    ///     "Measures how loud the song is. Takes some seconds.",
+    ///     |ui, _| {
+    ///         let audio: Vec<f32> = take_audio(ui);
+    ///         Ok(ToolWork::new(move |status| {
+    ///             let mut peak = 0.0_f32;
+    ///             for part in audio.chunks(4096) {
+    ///                 if status.is_cancelled() {
+    ///                     break;
+    ///                 }
+    ///                 peak = part.iter().fold(peak, |peak, x| peak.max(x.abs()));
+    ///             }
+    ///             Ok(json!({ "peak": peak }))
+    ///         }))
+    ///     },
+    /// )
+    /// .read_only(true);
+    /// # drop(measure);
+    /// ```
+    pub fn with_work(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        run: impl Fn(&mut Runtime, Value) -> Result<ToolWork, RuntimeError> + 'static,
+    ) -> Self {
+        let run = move |ui: &mut Runtime, arguments| run(ui, arguments).map(Answer::Later);
+        Self::running(name.into(), description.into(), Rc::new(run))
+    }
+
+    fn running(name: String, description: String, run: Rc<Run>) -> Self {
         Self {
-            name: name.into(),
-            description: description.into(),
+            name,
+            description,
             input_schema: None,
             read_only: false,
-            run: Rc::new(run),
+            run,
         }
     }
 
@@ -324,7 +507,7 @@ pub(crate) struct Order {
     tool: Arc<Offered>,
     arguments: Value,
     ticket: Ticket,
-    reply: Sender<Result<Value, RuntimeError>>,
+    reply: Sender<Result<Answer, RuntimeError>>,
 }
 
 /// The functions, on the UI thread, by the names of their tools.
@@ -398,7 +581,14 @@ pub(crate) fn run(
             SendError::Closed(_) => ToolError::Closed,
         })?;
     let outcome = ticket.wait(&answer, tool.description.read_only)?;
-    match outcome.map_err(ToolError::Application)? {
+    let answer = match outcome.map_err(ToolError::Application)? {
+        Answer::Now(answer) => answer,
+        Answer::Later(_) if call.is_settled() => return Err(ToolError::Cancelled),
+        Answer::Later(ToolWork(work)) => {
+            work(&WorkStatus(call.clone())).map_err(ToolError::Application)?
+        }
+    };
+    match answer {
         object @ Value::Object(_) => Ok(ToolOutput::new(object)),
         other => Ok(ToolOutput::new(json!({ "result": other }))),
     }

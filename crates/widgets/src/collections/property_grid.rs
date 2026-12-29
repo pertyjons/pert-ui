@@ -1,5 +1,6 @@
 //! A property grid: labeled editors in two aligned columns with a resizable
 //! label column.
+use crate::shared::number_format::decimal;
 use crate::shared::{
     access::Access,
     adopt::{adopt, adopt_source},
@@ -1010,7 +1011,7 @@ impl Component for PropertyGrid {
         if let Some(geometry) = self.geometry.get() {
             details.properties.insert(
                 "label_width".into(),
-                InspectValue::Number(f64::from(geometry.label)),
+                InspectValue::Number(decimal(geometry.label)),
             );
         }
         details

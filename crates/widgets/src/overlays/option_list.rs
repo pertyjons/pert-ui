@@ -1,5 +1,6 @@
 //! The list of rows shared by menus and selects.
 
+use crate::shared::number_format::decimal;
 use crate::*;
 use crate::{
     controls::choice::Options,
@@ -1548,11 +1549,11 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         d.validation.interactive = self.focusable();
         d.properties.insert(
             "scroll_offset".into(),
-            InspectValue::Number(self.geometry.offset.get().into()),
+            InspectValue::Number(decimal(self.geometry.offset.get())),
         );
         d.properties.insert(
             "scroll_maximum".into(),
-            InspectValue::Number(self.max_offset().into()),
+            InspectValue::Number(decimal(self.max_offset())),
         );
         d.properties.insert(
             "options".into(),

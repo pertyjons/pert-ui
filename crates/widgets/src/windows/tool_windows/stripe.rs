@@ -2,6 +2,7 @@
 //! tool windows.
 use super::model::{self, Capability, Link, Model, Window};
 use super::{StripeGroup, ToolEdge};
+use crate::shared::number_format::decimal;
 use crate::shared::{
     axis::Axis,
     chrome::{control_shape, focus_ring},
@@ -1278,7 +1279,7 @@ impl Component for Stripe {
             .insert("names".into(), InspectValue::Bool(model.names));
         details.properties.insert(
             "scroll_offset".into(),
-            InspectValue::Number(f64::from(self.offset.get())),
+            InspectValue::Number(decimal(self.offset.get())),
         );
         details.properties.insert(
             "help_open".into(),

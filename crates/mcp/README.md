@@ -362,8 +362,38 @@ letters, digits, `_` and `-`, at least one, and may not start with `ui_`.
 
 **The function** runs on the UI thread with the `Runtime`, so it can use signals,
 reveal components and open dialogs. The interface stands still until it returns.
-For long work, start it on another thread, answer at once, and offer another tool
-that tells how far it has come.
+A tool that takes longer than a blink is made with `ApplicationTool::with_work`. Its
+function only takes from the application what the work needs, and returns the work,
+which runs on the thread of the call:
+
+```rust
+use pert_ui_mcp::{ApplicationTool, ToolWork};
+use serde_json::json;
+
+fn measure_tool(take_audio: impl Fn() -> Vec<f32> + 'static) -> ApplicationTool {
+    ApplicationTool::with_work(
+        "mixer_measure",
+        "Measures how loud the song is. Takes some seconds.",
+        move |_, _| {
+            let audio = take_audio();
+            Ok(ToolWork::new(move |status| {
+                let mut peak = 0.0_f32;
+                for part in audio.chunks(4096) {
+                    if status.is_cancelled() {
+                        break;
+                    }
+                    peak = part.iter().fold(peak, |peak, x| peak.max(x.abs()));
+                }
+                Ok(json!({ "peak": peak }))
+            }))
+        },
+    )
+    .read_only(true)
+}
+```
+
+The work has no time limit here, but a client can have one. For what takes minutes,
+start it, answer at once, and offer another tool that tells how far it has come.
 
 **Arguments** arrive as a JSON object. The schema, whose `type` must be `object`,
 tells the client what to send. A call without a name in `required` is refused
@@ -377,7 +407,10 @@ since MCP wants an object.
 
 **Errors** reach the client as text, and the interface goes on. What the function
 had done before it failed stays done, so check first and change afterwards. Write
-what to do instead, as in "there is no such page; `gallery_pages` lists them".
+what to do instead, as in "there is no such page; `gallery_pages` lists them". An
+`ApplicationError` is a message: `Err(ApplicationError::from("…").into())`. For
+clients that are programs, `Err(ToolFailure::new("no_such_page", "…").into())` also has
+a code of your own. They find it as `reason`, beside the code `application`.
 
 **Reading or changing.** Only sessions with input get a tool that may change
 something, which is what a tool counts as at first. Say `read_only(true)` for one
@@ -424,7 +457,7 @@ protocol instead. Codes that need some thought:
 | `busy`, `input_in_use` | Too many calls at once, or another one is sending input. Also when the interface has stood still while many calls gave up. Try again after a while. |
 | `too_soon` | A press would count as part of a double click, and the interface's clock stands still. If `ui_clock` has paused it, call that with `advance_ms`, for as long as the message says. Otherwise the application flushes its `Runtime` with the same time over and over, and has to pass one that moves on. |
 | `invalid_arguments` | An argument is missing or unknown, or wrong for one of the tools here. The message names it. |
-| `application` | One of the application's own tools answered with an error, for example since it does not accept a value. The message is the application's. |
+| `application` | One of the application's own tools answered with an error, for example since it does not accept a value. The message is the application's. `reason` has the code of a `ToolFailure`. |
 
 ## Another transport than stdio
 

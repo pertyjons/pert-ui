@@ -76,11 +76,11 @@ pub(super) fn run(
     answer.insert("observation".into(), session.observe().into());
     answer.insert("runtime_ms".into(), values::milliseconds(obeyed.now));
     for (name, value) in [
-        ("width", f64::from(shown.width())),
-        ("height", f64::from(shown.height())),
-        ("scale", shown.scale()),
+        ("width", values::single(shown.width())),
+        ("height", values::single(shown.height())),
+        ("scale", values::number(shown.scale())),
     ] {
-        answer.insert(name.into(), values::number(value));
+        answer.insert(name.into(), value);
     }
     Ok(ToolOutput::new(answer.into()))
 }

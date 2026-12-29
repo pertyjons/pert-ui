@@ -416,7 +416,7 @@ fn the_split_is_saved_and_restored_and_reported() -> TestResult {
         .get("left")
         .and_then(WorkspaceValue::as_number)
         .expect("the left edge's share");
-    assert_eq!(Some(number), share(&ui));
+    assert_eq!(Some(number as f32), share(&ui).map(|share| share as f32));
     assert_eq!(state.map("splits")?.len(), 1, "only the chosen edge");
 
     // Move it elsewhere, then restore: the saved share returns, reported on
@@ -744,7 +744,7 @@ fn a_split_restores_its_document_number_exactly_and_silently_when_none_is_expand
     controller.expand("files")?;
     controller.expand("notes")?;
     flush(&mut ui);
-    assert_eq!(share(&ui), Some(f64::from(0.3_f32)));
+    assert_eq!(share(&ui), Some(0.3));
     Ok(())
 }
 

@@ -23,6 +23,7 @@
 //! about. An application adds its own with [`ToolHost::add_tool`], such as one
 //! that opens a project. An [`ApplicationTool`] has a name, a description for the
 //! client, a schema for its arguments and a function that runs on the UI thread.
+//! What would take long there runs on another thread as [`ToolWork`].
 //! Unless it is [read-only](ApplicationTool::read_only), a session needs
 //! [`ToolGrants::input`] to use it. Tools are listed and called alike, whoever
 //! made them, also by a transport of your own.
@@ -45,7 +46,7 @@
 //!   [`ToolSession::is_closed`] whether a session that was kept can still be used.
 //! - A client should be told [`ToolHost::INSTRUCTIONS`] when it connects.
 //! - `ui_wait` can take [`ToolHost::MAX_WAIT`] and
-//!   [`ToolOptions::call_timeout`] together, so a request may last that long.
+//!   [`ToolOptions::call_timeout`] together, so a request may last that long, and longer for [`ToolWork`].
 //!
 //! The transport is responsible for who may connect. Anyone who opens a session
 //! can read what the interface shows, and operate it if input is granted, so a
@@ -96,7 +97,7 @@ mod stdio;
 mod ticket;
 mod tools;
 
-pub use application::{ApplicationTool, ToolDefinitionError};
+pub use application::{ApplicationTool, ToolDefinitionError, ToolFailure, ToolWork, WorkStatus};
 pub use call::ToolCall;
 pub use error::{InputRefusal, ToolError};
 pub use headless::run_headless;

@@ -1,5 +1,6 @@
 //! Why a tool could not answer.
 
+use crate::ToolFailure;
 use pert_ui::{
     RuntimeError,
     inspection::{CaptureError, RequestError, WaitError},
@@ -300,7 +301,7 @@ pub enum ToolError {
     #[error("{}had started when the call ended without an answer; its outcome is unknown", began(*.completed))]
     OutcomeUnknown {
         /// The steps of `ui_input` before it, which are done and stay done.
-        /// `None` for tools without steps.
+        /// `None` for tools without steps, or when it is not known.
         completed: Option<usize>,
     },
     /// The system could not start a thread.
@@ -309,7 +310,9 @@ pub enum ToolError {
 }
 
 impl ToolError {
-    /// A stable identifier of the kind of failure, such as `timed_out`.
+    /// A stable identifier of the kind of failure, such as `timed_out`. Every
+    /// error of a tool of the application's own is `application`; a [`ToolFailure`]
+    /// also has a [`reason`](Self::reason).
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
@@ -337,9 +340,21 @@ impl ToolError {
         }
     }
 
+    /// The more exact reason of an error whose [`code`](Self::code) does not tell:
+    /// the code of a [`ToolFailure`], or of the refusal that stopped `ui_input`.
+    #[must_use]
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Application(error) => ToolFailure::code_of(error),
+            Self::InputStopped { refusal, .. } => Some(refusal.code()),
+            _ => None,
+        }
+    }
+
     /// This error as the `result` of an MCP `tools/call` response, with
     /// `isError` set. A client shows such a result to its model, which it need
-    /// not do with a protocol error. For a failed step of `ui_input` it also
+    /// not do with a protocol error. It has the [`code`](Self::code), the message and,
+    /// if there is one, the [`reason`](Self::reason). For a failed step of `ui_input` it also
     /// tells how many steps were completed.
     #[must_use]
     pub fn to_mcp_json(&self) -> Value {
@@ -353,8 +368,8 @@ impl ToolError {
         {
             error["completed_steps"] = (*completed).into();
         }
-        if let Self::InputStopped { refusal, .. } = self {
-            error["reason"] = refusal.code().into();
+        if let Some(reason) = self.reason() {
+            error["reason"] = reason.into();
         }
         if let Self::InputFailed { sent, .. } = self {
             error["sent"] = (*sent).into();

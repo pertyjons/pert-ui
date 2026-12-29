@@ -1,5 +1,6 @@
 //! Keyed retained views with a standard scrollable tab strip.
 use crate::collections::list_drag::OnReorder;
+use crate::shared::number_format::decimal;
 use crate::shared::{
     adopt::{adopt, adopt_source},
     axis::Axis,
@@ -1648,7 +1649,7 @@ impl Component for Tabs {
         );
         details.properties.insert(
             "scroll_x".into(),
-            InspectValue::Number(f64::from(self.offset.get())),
+            InspectValue::Number(decimal(self.offset.get())),
         );
         details.properties.insert(
             "detached_tabs".into(),

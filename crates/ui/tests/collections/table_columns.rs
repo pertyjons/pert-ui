@@ -609,7 +609,7 @@ fn finite_extreme_fixed_widths_keep_layout_valid() -> TestResult {
             .into_iter()
             .find(|component| component.key == "table")
             .and_then(|component| component.details.properties.get("column_widths").cloned());
-        let mut expected = vec![InspectValue::Number(f64::from(f32::MAX))];
+        let mut expected = vec![InspectValue::Number(f32::MAX.to_string().parse()?)];
         expected.resize(widths.len(), InspectValue::Number(0.0));
         assert_eq!(resolved, Some(InspectValue::List(expected)));
         // Scrolling to the far end in either direction keeps the offset
@@ -630,10 +630,7 @@ fn finite_extreme_fixed_widths_keep_layout_valid() -> TestResult {
             let Some(InspectValue::Number(scroll)) = scroll else {
                 panic!("the table reports its scroll offset");
             };
-            assert!(
-                scroll.is_finite() && scroll <= f64::from(f32::MAX),
-                "{scroll}"
-            );
+            assert!((scroll as f32).is_finite(), "{scroll}");
             moved |= scroll > 0.0;
         }
         assert!(moved, "a wheel scrolls the overfull table");
@@ -658,10 +655,7 @@ fn finite_extreme_fixed_widths_keep_layout_valid() -> TestResult {
             let Some(InspectValue::Number(scroll)) = scroll else {
                 panic!("the table reports its scroll offset");
             };
-            assert!(
-                scroll.is_finite() && scroll <= f64::from(f32::MAX),
-                "{scroll}"
-            );
+            assert!((scroll as f32).is_finite(), "{scroll}");
         }
     }
     Ok(())

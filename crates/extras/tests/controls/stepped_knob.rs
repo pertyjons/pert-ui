@@ -100,7 +100,7 @@ fn small_drag_movements_add_up_to_whole_steps() {
     assert_eq!(base(&parameter), 3);
     assert_eq!(
         property(&ui, "normalized"),
-        InspectValue::Number(f64::from(2.0_f32 / 6.0)),
+        InspectValue::Number((2.0_f32 / 6.0).to_string().parse().unwrap()),
         "the dial shows the value's own position"
     );
 }
@@ -310,7 +310,7 @@ fn a_drag_shows_the_step_it_reached_not_the_pointer() {
     assert_eq!(parameter.snapshot().get().unwrap().preview, Some(2));
     assert_eq!(
         property(&ui, "normalized"),
-        InspectValue::Number(f64::from(1.0_f32 / 6.0))
+        InspectValue::Number((1.0_f32 / 6.0).to_string().parse().unwrap())
     );
     pointer(&mut ui, at, PointerKind::Release(PointerButton::Primary));
 }

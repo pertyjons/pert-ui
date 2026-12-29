@@ -659,10 +659,11 @@ fn an_ended_task_fills_the_track_to_the_fraction_it_reached() {
             }
             let details = semantics(&ui);
             let semantic = details.semantics.unwrap();
+            let shown = reached.get().to_string().parse().unwrap();
             assert_eq!(
                 semantic.value,
                 Some(SemanticValue::Number {
-                    value: f64::from(reached.get()),
+                    value: shown,
                     minimum: Some(0.0),
                     maximum: Some(1.0),
                 }),
@@ -670,7 +671,7 @@ fn an_ended_task_fills_the_track_to_the_fraction_it_reached() {
             );
             assert_eq!(
                 details.properties.get("fraction"),
-                Some(&InspectValue::Number(f64::from(reached.get()))),
+                Some(&InspectValue::Number(shown)),
                 "{next:?}"
             );
             assert_eq!(semantic.invalid, invalid, "{next:?}");

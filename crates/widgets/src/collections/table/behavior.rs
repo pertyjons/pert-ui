@@ -6,6 +6,7 @@ use super::{
     editing::{self, EditEndReporter},
     ranges,
 };
+use crate::shared::number_format::decimal;
 use crate::{
     ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, CursorIcon,
     DRAG_THRESHOLD, DragEvent, DragOutcome, DragPayload, DragPhase, DragPreview, DragRole,
@@ -863,7 +864,7 @@ impl Component for Table {
         );
         details.properties.insert(
             "scroll_x".into(),
-            InspectValue::Number(f64::from(self.shared().offset.get())),
+            InspectValue::Number(decimal(self.shared().offset.get())),
         );
         if let Some((_, boundary)) = self.drop_boundary() {
             details.properties.insert(
@@ -885,7 +886,7 @@ impl Component for Table {
                     .resolved
                     .borrow()
                     .iter()
-                    .map(|(_, width)| InspectValue::Number(f64::from(*width)))
+                    .map(|(_, width)| InspectValue::Number(decimal(*width)))
                     .collect(),
             ),
         );

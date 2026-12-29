@@ -238,9 +238,12 @@ struct Unanswered(Arc<Slot>);
 
 impl Drop for Unanswered {
     fn drop(&mut self) {
-        // First, so that the tool does not take this for its answer.
-        self.0.settle(Err(ToolError::Cancelled));
-        self.0.finish(Err(ToolError::Cancelled));
+        let outcome = if std::thread::panicking() {
+            ToolError::OutcomeUnknown { completed: None }
+        } else {
+            ToolError::Cancelled
+        };
+        self.0.abort(Err(outcome));
     }
 }
 
@@ -277,7 +280,8 @@ impl ToolSession {
     ///
     /// Each call runs on a thread of its own, which ends with the call. At most
     /// [`ToolHost::MAX_CALLS`] run at once. A cancelled call counts until the
-    /// interface has answered it or its time is up.
+    /// interface has answered it or its time is up, or until its
+    /// [`ToolWork`](crate::ToolWork) ends, however long that takes.
     pub fn call(&self, name: &str, arguments: Value) -> ToolCall {
         let slot = Arc::new(Slot::default());
         if let Err(error) = self.start(name, arguments, &slot) {

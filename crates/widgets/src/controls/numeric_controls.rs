@@ -1,5 +1,6 @@
 //! Numeric parameter controls with shared edit sessions and readouts.
 use crate::shared::adopt::{SameSource, adopt, adopt_source};
+use crate::shared::number_format::decimal;
 use crate::shared::support::leaf;
 use crate::*;
 use crate::{
@@ -1445,7 +1446,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         d.properties.insert("value".into(), T::inspect(self.value));
         d.properties.insert(
             "normalized".into(),
-            InspectValue::Number(self.position().into()),
+            InspectValue::Number(decimal(self.position())),
         );
         if !self.field.inline() && self.show_value {
             d.properties

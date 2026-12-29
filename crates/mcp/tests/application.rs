@@ -1,14 +1,18 @@
 //! Tools of the application's own.
 use pert_ui::{ApplicationError, Viewport, prelude::*};
 use pert_ui_mcp::{
-    ApplicationTool, HostKind, ToolCall, ToolClient, ToolDefinitionError, ToolError, ToolGrants,
-    ToolHost, ToolOptions, ToolSession,
+    ApplicationTool, HostKind, ToolCall, ToolClient, ToolDefinitionError, ToolError, ToolFailure,
+    ToolGrants, ToolHost, ToolOptions, ToolSession, ToolWork,
 };
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    sync::mpsc::channel,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{RecvTimeoutError, channel},
+    },
     time::{Duration, Instant},
 };
 
@@ -524,5 +528,200 @@ fn a_tool_may_end_its_host_or_the_runtime() -> Checked {
         // The tool holds what holds the host.
         drop(own.take());
     }
+    Ok(())
+}
+
+/// The function has the runtime, and the work after it has the thread of the
+/// call, for as long as it needs.
+#[test]
+fn work_is_done_away_from_the_interface() -> Checked {
+    let mut fixture = Fixture::new(Duration::from_millis(500))?;
+    let level = fixture.level.clone();
+    let ui = std::thread::current().id();
+    let measure = move |_: &mut Runtime, _| {
+        assert_eq!(std::thread::current().id(), ui);
+        let level = level.get()?;
+        Ok(ToolWork::new(move |status| {
+            assert_ne!(std::thread::current().id(), ui);
+            // Longer than the interface may take.
+            std::thread::sleep(Duration::from_millis(700));
+            assert!(!status.is_cancelled());
+            Ok(json!(level * 2))
+        }))
+    };
+    let measure = ApplicationTool::with_work("measure", "Measures.", measure);
+    fixture.host.add_tool(measure.read_only(true))?;
+    let session = fixture.session()?;
+    let started = Instant::now();
+    let answer = loop {
+        // On a busy computer the interface can be too late.
+        match fixture.call(&session, "measure", Value::Null)? {
+            Err(ToolError::TimedOut) => assert!(started.elapsed() < LIMIT),
+            answer => break answer?,
+        }
+    };
+    assert_eq!(answer, json!({ "result": 6 }));
+    Ok(())
+}
+
+/// The call ends while its work is on the way from the interface.
+#[test]
+fn work_that_nobody_waits_for_does_not_begin() -> Checked {
+    let mut fixture = Fixture::new(LIMIT)?;
+    let open = Rc::new(RefCell::new(None::<ToolSession>));
+    let closing = open.clone();
+    let (dropped, drops) = channel::<()>();
+    let dropped = RefCell::new(Some(dropped));
+    let tool = ApplicationTool::with_work("leave", "Closes its session.", move |_, _| {
+        drop(closing.take());
+        let dropped = dropped.take();
+        Ok(ToolWork::new(move |_| {
+            let dropped = dropped.ok_or_else(|| ApplicationError::from("again"))?;
+            dropped.send(()).map_err(ApplicationError::new)?;
+            Ok(Value::Null)
+        }))
+    });
+    fixture.host.add_tool(tool)?;
+    let session = fixture.session()?;
+    let mut call = session.call("leave", Value::Null);
+    open.replace(Some(session));
+    let started = Instant::now();
+    let result = loop {
+        fixture.ui.flush(fixture.ui.now())?;
+        if let Some(result) = call.try_result() {
+            break result;
+        }
+        assert!(started.elapsed() < LIMIT);
+        std::thread::yield_now();
+    };
+    assert_eq!(result.map(drop), Err(ToolError::Closed));
+    // Nothing is sent before the work is dropped.
+    assert_eq!(
+        drops.recv_timeout(LIMIT),
+        Err(RecvTimeoutError::Disconnected)
+    );
+    Ok(())
+}
+
+/// Work keeps its place among the calls until it ends, also when it is cancelled.
+#[test]
+fn cancelled_work_counts_until_it_ends() -> Checked {
+    let mut fixture = Fixture::new(LIMIT)?;
+    let (began, begins) = channel();
+    let released = Arc::new(AtomicBool::new(false));
+    let release = released.clone();
+    let hold = move |_: &mut Runtime, _| {
+        let (began, released) = (began.clone(), released.clone());
+        Ok(ToolWork::new(move |_| {
+            began.send(()).map_err(ApplicationError::new)?;
+            let started = Instant::now();
+            while !released.load(Ordering::Acquire) && started.elapsed() < LIMIT {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Ok(Value::Null)
+        }))
+    };
+    let hold = ApplicationTool::with_work("hold", "Holds on.", hold);
+    fixture.host.add_tool(hold)?;
+    let session = fixture.session()?;
+    let start = |fixture: &mut Fixture| {
+        let call = session.call("hold", Value::Null);
+        let started = Instant::now();
+        while begins.try_recv().is_err() {
+            assert!(started.elapsed() < LIMIT);
+            fixture.ui.flush(fixture.ui.now())?;
+            std::thread::yield_now();
+        }
+        Checked::Ok(call)
+    };
+    for _ in 0..ToolHost::MAX_CALLS {
+        drop(start(&mut fixture)?);
+    }
+    let one_more = fixture.call(&session, "hold", Value::Null)?;
+    assert_eq!(one_more, Err(ToolError::Busy));
+    release.store(true, Ordering::Release);
+    let started = Instant::now();
+    while fixture.call(&session, "hold", Value::Null)? == Err(ToolError::Busy) {
+        assert!(started.elapsed() < LIMIT);
+        std::thread::yield_now();
+    }
+    Ok(())
+}
+
+#[test]
+fn work_that_nobody_waits_for_can_end() -> Checked {
+    let mut fixture = Fixture::new(LIMIT)?;
+    let (began, begins) = channel();
+    let (ended, ends) = channel();
+    let slow = move |_: &mut Runtime, _| {
+        let (began, ended) = (began.clone(), ended.clone());
+        Ok(ToolWork::new(move |status| {
+            let started = Instant::now();
+            began.send(()).map_err(ApplicationError::new)?;
+            while !status.is_cancelled() && started.elapsed() < LIMIT {
+                std::thread::yield_now();
+            }
+            ended
+                .send(status.is_cancelled())
+                .map_err(ApplicationError::new)?;
+            Ok(Value::Null)
+        }))
+    };
+    let slow = ApplicationTool::with_work("slow", "Takes long.", slow);
+    fixture.host.add_tool(slow)?;
+    for end in ["cancel", "close", "shut down"] {
+        let session = fixture.session()?;
+        let call = session.call("slow", Value::Null);
+        let started = Instant::now();
+        while begins.try_recv().is_err() {
+            assert!(started.elapsed() < LIMIT);
+            fixture.ui.flush(fixture.ui.now())?;
+            std::thread::yield_now();
+        }
+        match end {
+            "cancel" => drop(call),
+            "close" => session.close(),
+            _ => fixture.ui.shutdown(),
+        }
+        assert!(ends.recv_timeout(LIMIT)?);
+    }
+    Ok(())
+}
+
+#[test]
+fn work_that_fails_says_how() -> Checked {
+    let mut fixture = Fixture::new(LIMIT)?;
+    let failing = |_: &mut Runtime, arguments: Value| {
+        let how = arguments["how"].as_str().unwrap_or_default().to_owned();
+        if how == "at once" {
+            return Err(ToolFailure::new("test_early", "too early").into());
+        }
+        Ok(ToolWork::new(move |_| match how.as_str() {
+            "with a code" => Err(ToolFailure::new("busy", "too late").into()),
+            "with a message" => Err(ApplicationError::from("no").into()),
+            _ => panic!("on purpose"),
+        }))
+    };
+    let schema = json!({ "type": "object", "properties": { "how": { "type": "string" } } });
+    let failing = ApplicationTool::with_work("fail", "Fails.", failing).input_schema(schema);
+    fixture.host.add_tool(failing)?;
+    let session = fixture.session()?;
+    for (how, reason, message) in [
+        ("at once", Some("test_early"), "too early"),
+        // Not taken for the error of the crate.
+        ("with a code", Some("busy"), "too late"),
+        ("with a message", None, "no"),
+    ] {
+        let error = fixture.call(&session, "fail", json!({ "how": how }))?;
+        let error = error.err().ok_or("it did not fail")?;
+        assert_eq!((error.code(), error.reason()), ("application", reason));
+        let told = &error.to_mcp_json()["structuredContent"]["error"];
+        assert_eq!(told["code"], "application");
+        assert_eq!(told.get("reason").and_then(Value::as_str), reason);
+        assert_eq!(told["message"], message);
+    }
+    let panicked = fixture.call(&session, "fail", json!({ "how": "by panic" }))?;
+    let unknown = ToolError::OutcomeUnknown { completed: None };
+    assert_eq!(panicked, Err(unknown));
     Ok(())
 }
