@@ -98,7 +98,7 @@ impl Client {
 
     /// Whether the page `key` is in view. Other components may have the same key.
     fn shows(&mut self, key: &Value) -> Checked<bool> {
-        let query = json!({ "key": key, "hidden": true });
+        let query = json!({ "key": key, "hidden": true, "paths": true });
         let found = self.call("ui_inspect", query)?["structuredContent"].take();
         let found = found["components"].as_array().ok_or("no components")?;
         let end = [json!("category-pages"), key.clone()];

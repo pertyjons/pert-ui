@@ -191,7 +191,7 @@ client would. Both pass in debug and release on Linux.
 - **Closing.** When the client leaves, the application is asked to close its main
   window and may refuse. `ToolClient::request_close` does the same for other
   transports.
-- **Size.** A page of `ui_inspect` ends at about 60 kB of JSON, an image at 10
+- **Size.** A page of `ui_inspect` ends at about 24 kB of JSON, an image at 10
   million pixels or 8 MiB.
 - **Native.** On Linux with Wayland, with GPU and CPU presentation, a request
   woke an idle window and was answered in about 1 ms, a capture of the window

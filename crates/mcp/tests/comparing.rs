@@ -187,7 +187,7 @@ fn live_values_can_be_left_out() -> Checked {
 #[test]
 fn what_went_away_is_told_from_what_is_hidden() -> Checked {
     let mut f = Fixture::new()?;
-    let before = f.ask("ui_inspect", json!({ "role": "Button" }))?;
+    let before = f.ask("ui_inspect", json!({ "role": "Button", "paths": true }))?;
     let item = f.ask("ui_inspect", json!({ "name": "Item" }))?["components"][0]["id"].take();
     assert!(item.is_number());
     // Mounted anew twice: the same place, another component.
@@ -200,6 +200,10 @@ fn what_went_away_is_told_from_what_is_hidden() -> Checked {
     let replaced = &after["changes"][0];
     assert_eq!((&replaced["was"], &replaced["fields"]), (&item, &json!({})));
     assert_ne!(replaced["id"], item);
+    assert_eq!(
+        (&replaced["key"], replaced["path"].is_array()),
+        (&json!("item"), true)
+    );
 
     let since = json!({ "since": after["observation"] });
     f.generation.set(3)?;
@@ -377,10 +381,12 @@ fn what_is_ignored_stays_so_when_it_is_gone() -> Checked {
 #[test]
 fn a_path_without_end_is_not_told() -> Checked {
     let mut f = Fixture::new()?;
-    let found = f.ask("ui_inspect", json!({ "name": "Far" }))?;
+    let found = f.ask("ui_inspect", json!({ "name": "Far", "paths": true }))?;
     let found = &found["components"][0];
     assert_eq!(found["path_too_long"], true, "{found}");
     assert!(found.get("path").is_none());
     assert!(found.to_string().len() < 2000);
+    let untold = f.ask("ui_inspect", json!({ "name": "Far" }))?;
+    assert!(untold["components"][0].get("path_too_long").is_none());
     Ok(())
 }

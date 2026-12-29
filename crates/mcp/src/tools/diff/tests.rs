@@ -6,6 +6,7 @@ fn seen(id: u64, value: Value) -> Seen {
     Seen {
         id,
         around: Vec::new(),
+        place: values::digest(&(&value["path"], &value["role"])),
         value,
         cut: Vec::new(),
     }
@@ -122,5 +123,22 @@ fn rows_are_ignored_with_their_number() -> Result<(), ToolError> {
     assert!(differences(&of(101), &of(102), &ignored.fields).is_empty());
     let found = differences(&of(101), &of(102), &BTreeSet::new());
     assert_eq!(found.len(), 2);
+    Ok(())
+}
+
+/// A path that is too long to tell is ignored like one that is told.
+#[test]
+fn a_long_path_is_ignored_with_the_others() -> Result<(), ToolError> {
+    let of = |whole: u64| Seen {
+        cut: vec![("path_too_long", whole)],
+        ..seen(1, json!({ "path_too_long": true }))
+    };
+    let short = seen(1, json!({ "path": ["a"] }));
+    let mut arguments = Arguments::new(json!({ "ignore": ["path"] }))?;
+    let ignored = Ignored::read(&mut arguments)?.fields;
+    for (old, new) in [(of(1), of(2)), (short, of(1))] {
+        assert!(differences(&old, &new, &ignored).is_empty());
+        assert!(!differences(&old, &new, &BTreeSet::new()).is_empty());
+    }
     Ok(())
 }

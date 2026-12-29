@@ -156,7 +156,15 @@ fn a_session_finds_a_control_and_sees_it() -> Checked {
         let volume = &found["components"][0];
         assert_eq!(volume["value"]["number"], 3.0);
         assert_eq!(volume["placement"], "in_view");
-        let same = read(&session, "ui_inspect", json!({ "id": volume["id"] }))?;
+        let same = read(
+            &session,
+            "ui_inspect",
+            json!({ "id": volume["id"], "paths": true }),
+        )?;
+        assert_eq!(
+            (&volume["key"], volume.get("path")),
+            (&json!("volume"), None)
+        );
         assert_eq!(
             same["components"][0]["path"],
             json!(["page", "rows", "volume"])

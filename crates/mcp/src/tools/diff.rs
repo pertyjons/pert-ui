@@ -16,7 +16,7 @@ pub(super) const DESCRIPTION: &str = "\
 Reports what has changed since an earlier `ui_inspect` or `ui_diff` answer: pass \
 its `observation` number as `since`. It looks for the same components with the \
 same filters and compares what that answer reported, so ask for `geometry`, \
-`items` or `properties` there to have them compared. Each change is `changed`, \
+`items`, `properties` or `paths` there to have them compared. Each change is `changed`, \
 `appeared`, `disappeared`, `replaced` when another component has taken the \
 place of one, or `no_longer_matches` when a component is still there but the \
 filters leave it out, for example since it was hidden. `fields` tells the old \
@@ -107,6 +107,7 @@ impl Ignored {
                 Some("geometry") => {
                     fields.extend(["bounds", "visible_bounds"].map(str::to_owned));
                 }
+                Some("path") => fields.extend(["path", "path_too_long"].map(str::to_owned)),
                 Some("items") => fields.extend(
                     [
                         "items",
@@ -140,20 +141,6 @@ impl Ignored {
                 None => seen.around.iter().copied().any(is_ignored),
             }
     }
-}
-
-fn path(record: &Value) -> Option<&Vec<Value>> {
-    record["path"].as_array()
-}
-
-/// Where a component is, whichever component that is. Two can share a place.
-fn place(seen: &Seen) -> String {
-    let record = &seen.value;
-    let at = match path(record) {
-        Some(path) => json!(path),
-        None => json!([record["parent"], record["key"]]),
-    };
-    json!([record["window"], at, record["part"], record["role"]]).to_string()
 }
 
 /// The differences between two records as `{ field: { from, to } }`.
@@ -311,16 +298,16 @@ fn compare<'a>(
     let before: BTreeMap<_, _> = old.iter().map(|seen| (seen.id, *seen)).collect();
     let now: BTreeSet<_> = new.iter().map(|seen| seen.id).collect();
     // The components that are gone, by a place that only one of them had.
-    let mut places: BTreeMap<String, Option<&'a Seen>> = BTreeMap::new();
+    let mut places: BTreeMap<u64, Option<&'a Seen>> = BTreeMap::new();
     for seen in old.iter().filter(|seen| !now.contains(&seen.id)) {
-        let shared = places.insert(place(seen), Some(seen)).is_some();
+        let shared = places.insert(seen.place, Some(seen)).is_some();
         if shared {
-            places.insert(place(seen), None);
+            places.insert(seen.place, None);
         }
     }
-    let mut taken: BTreeMap<String, usize> = BTreeMap::new();
+    let mut taken: BTreeMap<u64, usize> = BTreeMap::new();
     for seen in new.iter().filter(|seen| !before.contains_key(&seen.id)) {
-        *taken.entry(place(seen)).or_default() += 1;
+        *taken.entry(seen.place).or_default() += 1;
     }
     let mut replaced = BTreeSet::new();
     let mut changes = Vec::new();
@@ -333,9 +320,8 @@ fn compare<'a>(
             }
             continue;
         }
-        let place = place(seen);
-        let was = places.get(&place).copied().flatten();
-        match was.filter(|_| taken.get(&place) == Some(&1)) {
+        let was = places.get(&seen.place).copied().flatten();
+        match was.filter(|_| taken.get(&seen.place) == Some(&1)) {
             Some(was) => {
                 replaced.insert(was.id);
                 let fields = differences(was, seen, ignored).into();

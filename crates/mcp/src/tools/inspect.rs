@@ -10,8 +10,8 @@ use serde_json::{Map, Value, json};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 pub(super) const DESCRIPTION: &str = "\
-Finds components of the interface and reports their id, key path, role, name, \
-value and state. A component must match every filter given. Without filters it \
+Finds components of the interface and reports their id, key, role, name, value \
+and state. A component must match every filter given. Without filters it \
 lists everything that has a role and is shown, so filter by `role`, `name` \
 or `within` in a large interface. A tab, a menu row or a button in a tool-window \
 bar is often an item of one component that draws them all: `name_contains` finds \
@@ -19,7 +19,8 @@ that component and reports its `matching_items`, and `ui_input` takes the id \
 with an `item`, their index, or an `item_name`. An id belongs to one mounted component: when \
 that is replaced, the id finds nothing. `placement` says whether a component is \
 in view, partly clipped or out of view, not whether something covers it. A \
-meter or another live reading can stand still while it is out of view. When \
+meter or another live reading can stand still while it is out of view. One \
+component with `items` or `properties` can take a page of its own. When \
 `next_cursor` is present there are more matches; pass it as `cursor` to get the \
 next page of the same observation. After a change, pass `observation` to \
 `ui_diff` to see what became different.";
@@ -30,7 +31,8 @@ const LARGEST_PAGE: usize = 200;
 const MATCHES: usize = 5000;
 const KEPT_BYTES: usize = 8_000_000;
 /// A page ends early when its text grows beyond this.
-const PAGE_BYTES: usize = 60_000;
+/// Some clients do not show an answer of twice this size to their model.
+const PAGE_BYTES: usize = 24_000;
 /// The most bytes of keys in a path.
 const PATH_BYTES: usize = 4000;
 
@@ -53,6 +55,13 @@ pub(super) fn schema() -> Value {
         (
             "properties",
             flag("Report the component's own diagnostic properties."),
+        ),
+        (
+            "paths",
+            flag(
+                "Report the key path from the root. It is long; `id` is enough for the other \
+                 tools, and `parent` says what a component is in.",
+            ),
         ),
     ] {
         properties.insert(name.into(), property);
@@ -143,6 +152,8 @@ pub(super) struct Seen {
     pub(super) id: u64,
     /// The ids of what it is in, from the inside out.
     pub(super) around: Vec<u64>,
+    /// A number for where it is, whichever component is there. Two can share it.
+    pub(super) place: u64,
     pub(super) value: Value,
     /// Fields that may be reported in part, with a number for the whole.
     pub(super) cut: Vec<(&'static str, u64)>,
@@ -159,6 +170,7 @@ impl Seeing {
         Seen {
             id: record.id,
             around: tree.around(record.id).collect(),
+            place: place(record),
             value: describe(record, &self.sections, self.filter.name_contains.as_deref()),
             cut: (self.sections).cut(record, self.filter.name_contains.as_deref()),
         }
@@ -203,6 +215,15 @@ impl Observation {
         }
         ToolOutput::new(answer.into())
     }
+}
+
+fn place(record: &ComponentInspection) -> u64 {
+    let at = match &record.path {
+        Some(path) => Ok(path),
+        None => Err((record.parent, &record.key)),
+    };
+    let role = record.details.semantics.as_ref().map(|s| s.role);
+    values::digest(&(record.window, at, &record.exposed_part, role))
 }
 
 /// Whether this is a surface that is not open. Its component stays mounted and
@@ -429,6 +450,7 @@ struct Sections {
     geometry: bool,
     items: bool,
     properties: bool,
+    paths: bool,
 }
 
 impl Sections {
@@ -464,11 +486,15 @@ impl Sections {
                 cut.push(("matching_items", all));
             }
         }
-        if let Some(path) = record.path.as_ref().filter(|path| too_long(path)) {
+        if self.paths
+            && let Some(path) = record.path.as_ref().filter(|path| too_long(path))
+        {
             cut.push(("path_too_long", values::digest(path)));
         }
-        let key = path(record).is_none().then_some(&record.key);
-        for (name, text) in [("key", key), ("part", record.exposed_part.as_ref())] {
+        for (name, text) in [
+            ("key", Some(&record.key)),
+            ("part", record.exposed_part.as_ref()),
+        ] {
             if let Some(text) = text.filter(|text| values::is_cut(text)) {
                 cut.push((name, values::digest(text)));
             }
@@ -487,21 +513,17 @@ fn too_long(path: &[String]) -> bool {
         > PATH_BYTES
 }
 
-/// The path, if it is reported. One that is cut would lead nowhere.
-fn path(record: &ComponentInspection) -> Option<&Vec<String>> {
-    record.path.as_ref().filter(|path| !too_long(path))
-}
-
 /// `part` is what the name of an item to report contains.
 fn describe(record: &ComponentInspection, sections: &Sections, part: Option<&str>) -> Value {
     let mut fields = Map::new();
     fields.insert("id".into(), record.id.into());
-    if let Some(path) = path(record) {
-        fields.insert("path".into(), path.clone().into());
-    } else {
-        fields.insert("key".into(), values::text(&record.key));
-        if record.path.is_some() {
+    fields.insert("key".into(), values::text(&record.key));
+    if let Some(path) = record.path.as_ref().filter(|_| sections.paths) {
+        // One that is cut would lead nowhere.
+        if too_long(path) {
             fields.insert("path_too_long".into(), true.into());
+        } else {
+            fields.insert("path".into(), path.clone().into());
         }
     }
     if let Some(parent) = record.parent {
@@ -575,6 +597,7 @@ const ESSENTIALS: Sections = Sections {
     geometry: false,
     items: false,
     properties: false,
+    paths: false,
 };
 
 /// The essentials about one component.
@@ -678,6 +701,7 @@ pub(super) fn run(
             geometry: arguments.flag("geometry")?,
             items: arguments.flag("items")?,
             properties: arguments.flag("properties")?,
+            paths: arguments.flag("paths")?,
         },
     };
     arguments.finish()?;
