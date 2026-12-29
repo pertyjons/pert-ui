@@ -1,7 +1,6 @@
 //! A color editor: a saturation/value area, hue and alpha strips and text entry.
 
 use crate::shared::keys::{ValueKey, value_key};
-use crate::shared::number_format::decimal;
 use crate::*;
 use crate::{
     controls::color_swatch::paint_checkerboard,
@@ -1389,7 +1388,7 @@ impl Component for ColorPart {
         ] {
             details
                 .properties
-                .insert(key.into(), InspectValue::Number(decimal(value)));
+                .insert(key.into(), InspectValue::from(value));
         }
         details.properties.insert(
             "dragging".into(),
@@ -1404,12 +1403,12 @@ impl Component for ColorPart {
                 },
             )),
             Part::Hue => SemanticValue::Number {
-                value: decimal(self.hsva.hue),
+                value: InspectValue::decimal(self.hsva.hue),
                 minimum: Some(0.0),
                 maximum: Some(360.0),
             },
             Part::Alpha => SemanticValue::Number {
-                value: decimal(self.hsva.alpha),
+                value: InspectValue::decimal(self.hsva.alpha),
                 minimum: Some(0.0),
                 maximum: Some(1.0),
             },

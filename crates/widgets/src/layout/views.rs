@@ -3,7 +3,6 @@ use crate::shared::adopt::{SameSource, adopt, adopt_source};
 use crate::shared::axis::Axis;
 use crate::shared::ended::Ended;
 use crate::shared::geometry_report::GeometryReport;
-use crate::shared::number_format::decimal;
 use crate::shared::{
     scrollbar,
     support::rect,
@@ -886,14 +885,12 @@ impl Component for ScrollArea {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
-        details.properties.insert(
-            "scroll_x".into(),
-            InspectValue::Number(decimal(self.offset.get().x())),
-        );
-        details.properties.insert(
-            "scroll_y".into(),
-            InspectValue::Number(decimal(self.offset.get().y())),
-        );
+        details
+            .properties
+            .insert("scroll_x".into(), InspectValue::from(self.offset.get().x()));
+        details
+            .properties
+            .insert("scroll_y".into(), InspectValue::from(self.offset.get().y()));
         details.semantics = Some(
             Semantics::new(SemanticRole::ScrollArea)
                 .enabled_actions(self.focusable().then_some(SemanticAction::Scroll)),

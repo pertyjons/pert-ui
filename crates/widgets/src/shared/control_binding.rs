@@ -268,10 +268,7 @@ pub(crate) fn set_parameter<T: ParameterValue + Copy>(
 /// range before it is rounded, or has more decimals than the parameter keeps and
 /// is not its `base` already. A bound is also the short decimal it is shown as.
 pub(crate) fn rounded(spec: &ParameterSpec<f32>, number: f64, base: f32) -> Option<f32> {
-    let both = |bound: f32| {
-        let exact = f64::from(bound);
-        (exact, crate::shared::number_format::decimal(bound))
-    };
+    let both = |bound: f32| (f64::from(bound), InspectValue::decimal(bound));
     let (low, high) = (both(spec.minimum()), both(spec.maximum()));
     let value = number as f32;
     let inside = (low.0.min(low.1)..=high.0.max(high.1)).contains(&number);

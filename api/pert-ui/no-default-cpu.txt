@@ -133,8 +133,8 @@ pub use pert_ui::testing::PointerKind
 pub use pert_ui::testing::QueryResult
 pub use pert_ui::testing::QuietReport
 pub use pert_ui::testing::Rect
+pub use pert_ui::testing::RefusedReveal
 pub use pert_ui::testing::ResourceKind
-pub use pert_ui::testing::RevealRefusal
 pub use pert_ui::testing::SceneError
 pub use pert_ui::testing::Selector
 pub use pert_ui::testing::SemanticAction

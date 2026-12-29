@@ -335,7 +335,7 @@ impl Driver<'_> {
         match self.runtime.reveal(id)? {
             RevealOutcome::Refused(refusal) => Err(TestError::NotRevealed {
                 key: key.to_owned(),
-                refusal,
+                refusal: refusal.into(),
             }),
             RevealOutcome::Unmounted => Err(RuntimeError::Unmounted.into()),
             _ => Ok(()),

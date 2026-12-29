@@ -7,7 +7,6 @@ use super::{
 };
 use crate::shared::caption::offered_width;
 use crate::shared::chrome::{LineAlign, paint_line};
-use crate::shared::number_format::decimal;
 use crate::shared::{axis::Axis, chrome::field_frame, scrollbar, support::rect};
 use crate::shared::{chrome::text_role, support::centered};
 use crate::*;
@@ -669,14 +668,10 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             "composing".into(),
             InspectValue::Bool(self.preedit.is_some()),
         );
-        d.properties.insert(
-            "scroll_x".into(),
-            InspectValue::Number(decimal(self.scroll.get()[0])),
-        );
-        d.properties.insert(
-            "scroll_y".into(),
-            InspectValue::Number(decimal(self.scroll.get()[1])),
-        );
+        d.properties
+            .insert("scroll_x".into(), InspectValue::from(self.scroll.get()[0]));
+        d.properties
+            .insert("scroll_y".into(), InspectValue::from(self.scroll.get()[1]));
         d.properties.insert(
             "typography".into(),
             InspectValue::Text(format!("{:?}", self.style)),

@@ -238,8 +238,8 @@ pub mod component {
 /// - what the driver's steps return: [`FlushReport`], which
 ///   [`Driver::settle`](testing::Driver::settle) and
 ///   [`Driver::advance`](testing::Driver::advance) return, the
-///   [`RevealRefusal`] a `TestError::NotRevealed` carries, the
-///   [`DrawError`] a `TestError::Draw` carries and each
+///   [`RefusedReveal`](testing::RefusedReveal) a `TestError::NotRevealed`
+///   carries, the [`DrawError`] a `TestError::Draw` carries and each
 ///   [`AddressChild`](testing::AddressChild) that
 ///   [`Driver::address_children`](testing::Driver::address_children) lists;
 /// - semantics: [`Semantics`] with [`SemanticRole`], [`SemanticValue`],
@@ -375,7 +375,7 @@ pub mod testing {
     // pert-ui-diagnostics' closure check keeps the two lists equal.
     #[doc(inline)]
     pub use pert_ui_runtime::testing::{
-        AddressChild, Driver, ExposedPart, PointerDrag, QuietReport, TestError,
+        AddressChild, Driver, ExposedPart, PointerDrag, QuietReport, RefusedReveal, TestError,
     };
     #[doc(no_inline)]
     pub use pert_ui_runtime::testing::{
@@ -383,8 +383,8 @@ pub mod testing {
         ComponentDetails, ComponentInspection, Depth, Detail, DrawError, FlushReport,
         FocusDirection, FrameError, FrameImage, InputOutcome, InspectValue, InspectionQuery,
         InspectionReply, KeyAction, LimitError, Magnification, NativeWindowId, Pending,
-        PointerButton, PointerEvent, PointerKind, QueryResult, Rect, ResourceKind, RevealRefusal,
-        SceneError, Selector, SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics,
+        PointerButton, PointerEvent, PointerKind, QueryResult, Rect, ResourceKind, SceneError,
+        Selector, SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics,
         ValidationCode, ValidationIssue, ValidationMarker, ValidationReport, ValidationSeverity,
         Viewport, WaitError,
     };

@@ -4,7 +4,6 @@
 //! groups, which moves their split along the edge.
 use super::ToolEdge;
 use super::model::{self, DividerKind, Link, ResizeTarget};
-use crate::shared::number_format::decimal;
 use crate::shared::{
     axis::Axis,
     divider::{KeyResize, ResizeKeys, divider_line, divider_role, paint_divider_grip},
@@ -397,7 +396,7 @@ impl Component for EdgeDivider {
         if let Some(extent) = self.current() {
             details
                 .properties
-                .insert("extent".into(), InspectValue::Number(decimal(extent)));
+                .insert("extent".into(), InspectValue::from(extent));
         }
         if self.kind == DividerKind::Split {
             // The chosen or live-preview share of the start group; absent while
@@ -406,7 +405,7 @@ impl Component for EdgeDivider {
             if let Some(share) = share {
                 details
                     .properties
-                    .insert("share".into(), InspectValue::Number(decimal(share.get())));
+                    .insert("share".into(), InspectValue::from(share.get()));
             }
         }
         details.semantics = Some(

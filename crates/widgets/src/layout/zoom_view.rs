@@ -3,7 +3,6 @@ use crate::shared::adopt::{SameSource, adopt};
 use crate::shared::axis::Axis;
 use crate::shared::ended::Ended;
 use crate::shared::keys::plain_or_shift;
-use crate::shared::number_format::decimal;
 use crate::shared::scrollbar::reveal_deltas;
 use crate::shared::support::{invalidation, rect};
 use crate::*;
@@ -774,7 +773,7 @@ impl Component for ZoomView {
         ] {
             details
                 .properties
-                .insert(name.into(), InspectValue::Number(decimal(value)));
+                .insert(name.into(), InspectValue::from(value));
         }
         details.semantics = Some(
             Semantics::new(SemanticRole::ScrollArea).enabled_actions(Some(SemanticAction::Scroll)),

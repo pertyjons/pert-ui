@@ -137,7 +137,7 @@ fn retain_after_lifecycle(
         initial.iter().all(|s| !s.contains("mounted")),
         "{initial:?}"
     );
-    assert!(initial[0].contains(&format!("serial: {serial}")));
+    assert!(initial[0].contains(&format!("component {serial}")));
     assert!(format!("{owner:?}").contains("mounted: true"));
     match case {
         RefusalCase::Dialog => dialog.open()?,

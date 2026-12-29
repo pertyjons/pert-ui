@@ -3,6 +3,9 @@
 use crate::{DrawError, RevealRefusal, RuntimeError};
 use std::time::Duration;
 
+#[cfg(test)]
+mod tests;
+
 /// The outcome of one compound action: the first error of its own steps and
 /// the first error of the cleanup that releases what it pressed.
 #[derive(Default)]
@@ -36,12 +39,88 @@ impl Steps {
     }
 }
 
+/// Why a reveal stopped, as [`TestError::NotRevealed`] keeps it: a
+/// [`RevealRefusal`] with inspection IDs in place of component handles.
+///
+/// Each number is the one [`Runtime::inspection_id`](crate::Runtime::inspection_id)
+/// returned while the component was mounted. It means nothing in another
+/// runtime, and stays the same after the component is gone;
+/// [`Runtime::find_inspected`](crate::Runtime::find_inspected) finds the
+/// component while it is mounted.
+///
+/// ```
+/// use pert_ui_runtime::{RevealRefusal, testing::RefusedReveal};
+/// let refusal = RefusedReveal::from(RevealRefusal::ModalBlocked);
+/// assert_eq!(refusal, RefusedReveal::ModalBlocked);
+/// assert_eq!(refusal.to_string(), "an open modal surface blocks it");
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum RefusedReveal {
+    /// A container that hides the target did not open
+    /// ([`RevealRefusal::AncestorRefused`]).
+    AncestorRefused {
+        /// The container that refused.
+        ancestor: u64,
+    },
+    /// The application controls the visibility that hides the target
+    /// ([`RevealRefusal::ApplicationControlled`]).
+    ApplicationControlled {
+        /// The container whose visibility the application binds.
+        ancestor: u64,
+    },
+    /// The target or one of its ancestors is hidden explicitly
+    /// ([`RevealRefusal::Hidden`]).
+    Hidden {
+        /// The explicitly hidden component.
+        component: u64,
+    },
+    /// An open modal surface blocks the target
+    /// ([`RevealRefusal::ModalBlocked`]).
+    ModalBlocked,
+}
+impl From<RevealRefusal> for RefusedReveal {
+    fn from(refusal: RevealRefusal) -> Self {
+        match refusal {
+            RevealRefusal::AncestorRefused { ancestor } => Self::AncestorRefused {
+                ancestor: ancestor.incarnation(),
+            },
+            RevealRefusal::ApplicationControlled { ancestor } => Self::ApplicationControlled {
+                ancestor: ancestor.incarnation(),
+            },
+            RevealRefusal::Hidden { component } => Self::Hidden {
+                component: component.incarnation(),
+            },
+            RevealRefusal::ModalBlocked => Self::ModalBlocked,
+        }
+    }
+}
+impl std::fmt::Display for RefusedReveal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AncestorRefused { ancestor } => {
+                write!(f, "component {ancestor}, which hides it, did not open")
+            }
+            Self::ApplicationControlled { ancestor } => write!(
+                f,
+                "the application controls the visibility of component {ancestor}, which hides it"
+            ),
+            Self::Hidden { component } => write!(f, "component {component} is hidden explicitly"),
+            Self::ModalBlocked => f.write_str("an open modal surface blocks it"),
+        }
+    }
+}
+
 /// Why a [`Driver`](super::Driver) step could not do what it was asked.
 ///
 /// A runtime failure keeps its one form, [`Self::Runtime`]; the other variants
 /// name what the driver refused or could not find. This is not an `AppError`:
 /// a test returns `Result<(), Box<dyn std::error::Error>>`, which both
 /// convert into.
+///
+/// It holds no handle to the runtime and is `Send + Sync`, so a tool of the
+/// application's own that drives a runtime can pass it on, for example in an
+/// [`ApplicationError`](crate::ApplicationError).
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum TestError {
@@ -108,14 +187,12 @@ pub enum TestError {
     },
     /// Revealing the target before a click stopped ([`Driver::click`](super::Driver::click),
     /// [`Driver::click_item`](super::Driver::click_item)).
-    /// The refusal's Debug uses historical identity without live mount state;
-    /// Display keeps that refusal text after unmount or runtime drop.
-    #[error("`{key}` could not be revealed: {refusal:?}")]
+    #[error("`{key}` could not be revealed: {refusal}")]
     NotRevealed {
         /// The target's key.
         key: String,
         /// Where and why the reveal stopped.
-        refusal: RevealRefusal,
+        refusal: RefusedReveal,
     },
     /// The target has no bounds to click after its reveal ([`Driver::click`](super::Driver::click)).
     ///

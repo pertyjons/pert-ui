@@ -411,12 +411,11 @@ impl Component for ProgressBar {
             .invalid(matches!(self.status, ProgressStatus::Failed(_)));
         details.semantics = Some(match self.status.fraction() {
             Some(value) => {
-                details.properties.insert(
-                    "fraction".into(),
-                    InspectValue::Number(crate::shared::number_format::decimal(value.get())),
-                );
+                details
+                    .properties
+                    .insert("fraction".into(), InspectValue::from(value.get()));
                 semantics.value(SemanticValue::Number {
-                    value: crate::shared::number_format::decimal(value.get()),
+                    value: InspectValue::decimal(value.get()),
                     minimum: Some(0.0),
                     maximum: Some(1.0),
                 })

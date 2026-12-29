@@ -419,9 +419,9 @@ impl Component for Level {
         ComponentDetails {
             semantics: Some(Semantics::new(SemanticRole::Slider).name("Level")
                 .value(SemanticValue::Number {
-                    value: f64::from(self.shown.0),
+                    value: InspectValue::decimal(self.shown.0),
                     minimum: Some(0.0),
-                    maximum: Some(f64::from(self.shown.1)),
+                    maximum: Some(InspectValue::decimal(self.shown.1)),
                 })
                 .actions([SemanticAction::Increment, SemanticAction::Decrement])),
             ..ComponentDetails::default()
@@ -623,7 +623,9 @@ the application with [`Element::with_label`] or a [`Field`]. Static text is a
 name; the value is an editable or stateful control's content. A value made of
 several numbers, such as a color, is [`SemanticValue::Text`] presenting the
 whole value plus one [`InspectValue::Number`] property per component, as
-[`ColorPicker`] reports its `hue`, `saturation`, `value` and `alpha`.
+[`ColorPicker`] reports its `hue`, `saturation`, `value` and `alpha`. Report an
+`f32` with [`InspectValue::decimal`] or `InspectValue::from`, so that 0.8 is read as
+0.8 and not as 0.800000011920929.
 
 # An inspector over an application document
 

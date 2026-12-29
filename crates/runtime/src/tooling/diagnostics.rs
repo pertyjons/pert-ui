@@ -89,6 +89,34 @@ pub enum InspectValue {
     /// Named nested observations.
     Object(BTreeMap<String, InspectValue>),
 }
+impl InspectValue {
+    /// `value` as the decimal it is written as: 0.8 rather than
+    /// 0.800000011920929, which is the same `f32`.
+    ///
+    /// The built-in controls report every `f32` this way. Use it where a
+    /// component of your own fills [`SemanticValue::Number`]; for a property,
+    /// `InspectValue::from(value)` does the same. `f64::from(value)` would report
+    /// the digits nobody chose. Infinities and NaN are kept.
+    ///
+    /// ```
+    /// use pert_ui_runtime::InspectValue;
+    /// let level = 0.8_f32;
+    /// assert_eq!(InspectValue::decimal(level), 0.8);
+    /// assert_eq!(InspectValue::from(level), InspectValue::Number(0.8));
+    /// assert_ne!(f64::from(level), 0.8);
+    /// ```
+    #[must_use]
+    pub fn decimal(value: f32) -> f64 {
+        value.to_string().parse().unwrap_or(f64::from(value))
+    }
+}
+/// A [`Number`](InspectValue::Number) with the [decimal](InspectValue::decimal)
+/// that `value` is written as.
+impl From<f32> for InspectValue {
+    fn from(value: f32) -> Self {
+        Self::Number(Self::decimal(value))
+    }
+}
 
 /// Optional geometry/style observations, reported by inspection and drawn by
 /// the [`DebugOverlay::Boxes`] development overlay.

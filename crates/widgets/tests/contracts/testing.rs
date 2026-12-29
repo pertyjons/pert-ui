@@ -4,9 +4,9 @@
 use pert_ui_widgets::testing::*;
 use pert_ui_widgets::{
     ApplicationError, CommandId, CommandKey, CommandSource, FailurePhase, HeldCancellation,
-    KeyEvent, KeyTransition, KeyboardState, NativeWindowOptions, ReadSignal, RevealRefusal,
-    SemanticValue, Show, Signal, Tab, Tabs, TextCommand, TextCommandOutcome, Toast,
-    ToastController, component::*, prelude::*,
+    KeyEvent, KeyTransition, KeyboardState, NativeWindowOptions, ParameterId, ParameterSpec,
+    ReadSignal, SemanticValue, Show, Signal, Slider, Tab, Tabs, TextCommand, TextCommandOutcome,
+    Toast, ToastController, component::*, prelude::*,
 };
 use std::{cell::Cell, cell::RefCell, rc::Rc, time::Duration};
 
@@ -357,6 +357,7 @@ fn click_refuses_another_window_and_a_refused_reveal() -> TestResult {
     ui.select_window(&primary)?;
     let hidden = ui.find(&root, &["hidden"])?.ok_or("hidden")?;
     ui.set_visible(&hidden, false)?;
+    let hidden_id = ui.inspection_id(&hidden)?;
     let mut driver = Driver::new(&mut ui);
     driver.settle()?;
 
@@ -377,8 +378,8 @@ fn click_refuses_another_window_and_a_refused_reveal() -> TestResult {
         driver.click(&hidden),
         Err(TestError::NotRevealed {
             key: "hidden".into(),
-            refusal: RevealRefusal::Hidden {
-                component: hidden.clone()
+            refusal: RefusedReveal::Hidden {
+                component: hidden_id
             },
         })
     );
@@ -2586,4 +2587,25 @@ mod pointer_actions {
         assert_eq!(releases.count(), 1, "{seen:?}");
         Ok(())
     }
+}
+
+#[test]
+fn a_slider_reports_the_decimal_of_its_f32() -> TestResult {
+    let mut ui = runtime()?;
+    let (level, _host) = ui.parameter(
+        ParameterId::new(1, 1, "level")?,
+        ParameterSpec::new("Level", 0.0, 1.0, 0.8)?,
+    )?;
+    let slider = ui.mount_tree(Element::new("slider", Slider::new(level)))?;
+    let mut driver = Driver::new(&mut ui);
+    driver.settle()?;
+    assert_eq!(
+        driver.semantics(&slider)?.value,
+        Some(SemanticValue::Number {
+            value: InspectValue::decimal(0.8),
+            minimum: Some(0.0),
+            maximum: Some(1.0),
+        })
+    );
+    Ok(())
 }

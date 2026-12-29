@@ -1,6 +1,5 @@
 //! Numeric parameter controls with shared edit sessions and readouts.
 use crate::shared::adopt::{SameSource, adopt, adopt_source};
-use crate::shared::number_format::decimal;
 use crate::shared::support::leaf;
 use crate::*;
 use crate::{
@@ -173,7 +172,7 @@ mod numeric {
             InspectValue::Number(Self::semantic(value))
         }
         fn semantic(value: Self) -> f64 {
-            crate::shared::number_format::decimal(value)
+            InspectValue::decimal(value)
         }
         fn from_semantic(spec: &ParameterSpec<Self>, number: f64, base: Self) -> Option<Self> {
             crate::shared::control_binding::rounded(spec, number, base)
@@ -1485,10 +1484,8 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         let mode = self.mode();
         mode.report(&mut d);
         d.properties.insert("value".into(), T::inspect(self.value));
-        d.properties.insert(
-            "normalized".into(),
-            InspectValue::Number(decimal(self.position())),
-        );
+        d.properties
+            .insert("normalized".into(), InspectValue::from(self.position()));
         if !self.field.inline() && self.show_value {
             d.properties
                 .insert("readout".into(), InspectValue::Text(self.value_text(true)));

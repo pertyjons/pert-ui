@@ -6,6 +6,18 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.3.232 (2026-12-29): Numbers and driver errors for an application's own tools
+
+- `InspectValue::decimal` and `From<f32> for InspectValue` give the number that the
+  built-in controls report for an `f32`, 0.8 and not 0.800000011920929, for the
+  inspection of an application's own components.
+- `testing::TestError` is `Send + Sync`, so `ApplicationError::new` takes it, and
+  the message of `TestError::NotRevealed` says in words what stopped the reveal.
+- **Breaking:** `TestError::NotRevealed` holds a `testing::RefusedReveal`, with the same
+  variants as `RevealRefusal` but inspection IDs in place of `WidgetId`s; compare with
+  `ui.inspection_id(&id)?`. `RevealRefusal` is no longer in `testing`; import it from
+  the crate root.
+
 ## 0.3.231 (2026-12-29): No more decimals than were meant
 
 - `ParameterSpec::with_decimals(2)` sets the decimals of what people enter. Every control

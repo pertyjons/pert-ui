@@ -86,7 +86,7 @@ mod every_name {
             Driver, ExposedPart, FlushReport, FocusDirection, FrameImage, HostIntegration,
             InputOutcome, InspectValue, InspectionQuery, InspectionReply, KeyAction, Magnification,
             NativeWindowId, Pending, PointerButton, PointerDrag, PointerEvent, PointerKind,
-            QueryResult, QuietReport, Rect, RevealRefusal, Selector, SemanticAction, SemanticItem,
+            QueryResult, QuietReport, Rect, RefusedReveal, Selector, SemanticAction, SemanticItem,
             SemanticRole, SemanticValue, Semantics, TestError, ValidationCode, ValidationIssue,
             ValidationMarker, ValidationReport, Viewport, WaitError,
         };

@@ -30,7 +30,7 @@
 //!   clicks;
 //! - what the driver's steps return: [`FlushReport`], which
 //!   [`Driver::settle`] and [`Driver::advance`] return, the
-//!   [`RevealRefusal`] that [`TestError::NotRevealed`] carries, the
+//!   [`RefusedReveal`] that [`TestError::NotRevealed`] carries, the
 //!   [`DrawError`] that [`TestError::Draw`] carries, and each
 //!   [`AddressChild`] that [`Driver::address_children`] lists;
 //! - semantics: [`Semantics`], which [`Driver::semantics`] returns, with
@@ -239,7 +239,7 @@ mod keys;
 mod lookup;
 mod pointer;
 
-pub use error::TestError;
+pub use error::{RefusedReveal, TestError};
 pub use lookup::{AddressChild, ExposedPart};
 pub use pointer::PointerDrag;
 
@@ -249,7 +249,7 @@ pub use crate::host::HostIntegration;
 #[doc(no_inline)]
 pub use crate::{
     ClickCounter, CommandKeyInput, DrawError, FlushReport, FocusDirection, InputOutcome, KeyAction,
-    Magnification, PointerButton, PointerEvent, PointerKind, RevealRefusal, SceneError, Viewport,
+    Magnification, PointerButton, PointerEvent, PointerKind, SceneError, Viewport,
 };
 // Reading what the runtime shows: semantics, queries and validation.
 #[doc(no_inline)]

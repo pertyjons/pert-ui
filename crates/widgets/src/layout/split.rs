@@ -905,10 +905,9 @@ impl Component for SplitPane {
             .properties
             .insert("rule".into(), InspectValue::Text(rule.into()));
         if let Some(extent) = extent {
-            details.properties.insert(
-                "extent".into(),
-                InspectValue::Number(crate::shared::number_format::decimal(extent)),
-            );
+            details
+                .properties
+                .insert("extent".into(), InspectValue::from(extent));
         }
         // Only two children that take space have a divider between them.
         details.semantics = (self.shares.get() == Shares::Both).then(|| {

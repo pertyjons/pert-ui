@@ -266,14 +266,12 @@ impl Component for Readout {
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
         if let Some(snapshot) = self.retained {
-            details.properties.insert(
-                "base".into(),
-                InspectValue::Number(f64::from(snapshot.base)),
-            );
-            details.properties.insert(
-                "effective".into(),
-                InspectValue::Number(f64::from(snapshot.effective)),
-            );
+            details
+                .properties
+                .insert("base".into(), InspectValue::from(snapshot.base));
+            details
+                .properties
+                .insert("effective".into(), InspectValue::from(snapshot.effective));
         }
         details
     }

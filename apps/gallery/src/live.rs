@@ -976,7 +976,7 @@ impl Component for LiveVisual {
         );
         details
             .properties
-            .insert("level".into(), InspectValue::Number(f64::from(self.level)));
+            .insert("level".into(), InspectValue::from(self.level));
         details.properties.insert(
             "freshness".into(),
             InspectValue::Text(format!("{:?}", self.freshness)),

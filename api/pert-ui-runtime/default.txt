@@ -1398,10 +1398,14 @@ pub pert_ui_runtime::component::InspectValue::List(alloc::vec::Vec<pert_ui_runti
 pub pert_ui_runtime::component::InspectValue::Number(f64)
 pub pert_ui_runtime::component::InspectValue::Object(alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::InspectValue>)
 pub pert_ui_runtime::component::InspectValue::Text(alloc::string::String)
+impl pert_ui_runtime::InspectValue
+pub fn pert_ui_runtime::InspectValue::decimal(f32) -> f64
 impl core::clone::Clone for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::eq(&self, &Self) -> bool
+impl core::convert::From<f32> for pert_ui_runtime::InspectValue
+pub fn pert_ui_runtime::InspectValue::from(f32) -> Self
 impl core::fmt::Debug for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::InspectValue
@@ -1959,6 +1963,8 @@ pub fn pert_ui_runtime::RevealRefusal::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::RevealRefusal
 impl core::cmp::PartialEq for pert_ui_runtime::RevealRefusal
 pub fn pert_ui_runtime::RevealRefusal::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::RevealRefusal> for pert_ui_runtime::testing::RefusedReveal
+pub fn pert_ui_runtime::testing::RefusedReveal::from(pert_ui_runtime::RevealRefusal) -> Self
 impl core::fmt::Debug for pert_ui_runtime::RevealRefusal
 pub fn pert_ui_runtime::RevealRefusal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::RevealRefusal
@@ -6515,10 +6521,14 @@ pub pert_ui_runtime::inspection::InspectValue::List(alloc::vec::Vec<pert_ui_runt
 pub pert_ui_runtime::inspection::InspectValue::Number(f64)
 pub pert_ui_runtime::inspection::InspectValue::Object(alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::InspectValue>)
 pub pert_ui_runtime::inspection::InspectValue::Text(alloc::string::String)
+impl pert_ui_runtime::InspectValue
+pub fn pert_ui_runtime::InspectValue::decimal(f32) -> f64
 impl core::clone::Clone for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::eq(&self, &Self) -> bool
+impl core::convert::From<f32> for pert_ui_runtime::InspectValue
+pub fn pert_ui_runtime::InspectValue::from(f32) -> Self
 impl core::fmt::Debug for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::InspectValue
@@ -10924,10 +10934,14 @@ pub pert_ui_runtime::testing::InspectValue::List(alloc::vec::Vec<pert_ui_runtime
 pub pert_ui_runtime::testing::InspectValue::Number(f64)
 pub pert_ui_runtime::testing::InspectValue::Object(alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::InspectValue>)
 pub pert_ui_runtime::testing::InspectValue::Text(alloc::string::String)
+impl pert_ui_runtime::InspectValue
+pub fn pert_ui_runtime::InspectValue::decimal(f32) -> f64
 impl core::clone::Clone for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::eq(&self, &Self) -> bool
+impl core::convert::From<f32> for pert_ui_runtime::InspectValue
+pub fn pert_ui_runtime::InspectValue::from(f32) -> Self
 impl core::fmt::Debug for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::InspectValue
@@ -11013,30 +11027,35 @@ impl core::marker::Unpin for pert_ui_runtime::PointerKind
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PointerKind
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PointerKind
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PointerKind
-#[non_exhaustive] pub enum pert_ui_runtime::testing::RevealRefusal
-pub pert_ui_runtime::testing::RevealRefusal::AncestorRefused
-pub pert_ui_runtime::testing::RevealRefusal::AncestorRefused::ancestor: pert_ui_runtime::WidgetId
-pub pert_ui_runtime::testing::RevealRefusal::ApplicationControlled
-pub pert_ui_runtime::testing::RevealRefusal::ApplicationControlled::ancestor: pert_ui_runtime::WidgetId
-pub pert_ui_runtime::testing::RevealRefusal::Hidden
-pub pert_ui_runtime::testing::RevealRefusal::Hidden::component: pert_ui_runtime::WidgetId
-pub pert_ui_runtime::testing::RevealRefusal::ModalBlocked
-impl core::clone::Clone for pert_ui_runtime::RevealRefusal
-pub fn pert_ui_runtime::RevealRefusal::clone(&self) -> Self
-impl core::cmp::Eq for pert_ui_runtime::RevealRefusal
-impl core::cmp::PartialEq for pert_ui_runtime::RevealRefusal
-pub fn pert_ui_runtime::RevealRefusal::eq(&self, &Self) -> bool
-impl core::fmt::Debug for pert_ui_runtime::RevealRefusal
-pub fn pert_ui_runtime::RevealRefusal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for pert_ui_runtime::RevealRefusal
-impl core::marker::Forget for pert_ui_runtime::RevealRefusal
-impl core::marker::Freeze for pert_ui_runtime::RevealRefusal
-impl !core::marker::Send for pert_ui_runtime::RevealRefusal
-impl !core::marker::Sync for pert_ui_runtime::RevealRefusal
-impl core::marker::Unpin for pert_ui_runtime::RevealRefusal
-impl core::marker::UnsafeUnpin for pert_ui_runtime::RevealRefusal
-impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::RevealRefusal
-impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::RevealRefusal
+#[non_exhaustive] pub enum pert_ui_runtime::testing::RefusedReveal
+pub pert_ui_runtime::testing::RefusedReveal::AncestorRefused
+pub pert_ui_runtime::testing::RefusedReveal::AncestorRefused::ancestor: u64
+pub pert_ui_runtime::testing::RefusedReveal::ApplicationControlled
+pub pert_ui_runtime::testing::RefusedReveal::ApplicationControlled::ancestor: u64
+pub pert_ui_runtime::testing::RefusedReveal::Hidden
+pub pert_ui_runtime::testing::RefusedReveal::Hidden::component: u64
+pub pert_ui_runtime::testing::RefusedReveal::ModalBlocked
+impl core::clone::Clone for pert_ui_runtime::testing::RefusedReveal
+pub fn pert_ui_runtime::testing::RefusedReveal::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::testing::RefusedReveal
+impl core::cmp::PartialEq for pert_ui_runtime::testing::RefusedReveal
+pub fn pert_ui_runtime::testing::RefusedReveal::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::RevealRefusal> for pert_ui_runtime::testing::RefusedReveal
+pub fn pert_ui_runtime::testing::RefusedReveal::from(pert_ui_runtime::RevealRefusal) -> Self
+impl core::fmt::Debug for pert_ui_runtime::testing::RefusedReveal
+pub fn pert_ui_runtime::testing::RefusedReveal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_runtime::testing::RefusedReveal
+pub fn pert_ui_runtime::testing::RefusedReveal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::testing::RefusedReveal
+impl core::marker::StructuralPartialEq for pert_ui_runtime::testing::RefusedReveal
+impl core::marker::Forget for pert_ui_runtime::testing::RefusedReveal
+impl core::marker::Freeze for pert_ui_runtime::testing::RefusedReveal
+impl core::marker::Send for pert_ui_runtime::testing::RefusedReveal
+impl core::marker::Sync for pert_ui_runtime::testing::RefusedReveal
+impl core::marker::Unpin for pert_ui_runtime::testing::RefusedReveal
+impl core::marker::UnsafeUnpin for pert_ui_runtime::testing::RefusedReveal
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::testing::RefusedReveal
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::testing::RefusedReveal
 pub enum pert_ui_runtime::testing::Selector
 pub pert_ui_runtime::testing::Selector::Children(alloc::vec::Vec<alloc::string::String>)
 pub pert_ui_runtime::testing::Selector::Descendants(alloc::vec::Vec<alloc::string::String>)
@@ -11225,7 +11244,7 @@ pub pert_ui_runtime::testing::TestError::NotLaidOut
 pub pert_ui_runtime::testing::TestError::NotLaidOut::key: alloc::string::String
 pub pert_ui_runtime::testing::TestError::NotRevealed
 pub pert_ui_runtime::testing::TestError::NotRevealed::key: alloc::string::String
-pub pert_ui_runtime::testing::TestError::NotRevealed::refusal: pert_ui_runtime::RevealRefusal
+pub pert_ui_runtime::testing::TestError::NotRevealed::refusal: pert_ui_runtime::testing::RefusedReveal
 pub pert_ui_runtime::testing::TestError::OtherWindow
 pub pert_ui_runtime::testing::TestError::OtherWindow::key: alloc::string::String
 pub pert_ui_runtime::testing::TestError::Runtime(pert_ui_runtime::RuntimeError)
@@ -11249,8 +11268,8 @@ pub fn pert_ui_runtime::testing::TestError::fmt(&self, &mut core::fmt::Formatter
 impl core::marker::StructuralPartialEq for pert_ui_runtime::testing::TestError
 impl core::marker::Forget for pert_ui_runtime::testing::TestError
 impl core::marker::Freeze for pert_ui_runtime::testing::TestError
-impl !core::marker::Send for pert_ui_runtime::testing::TestError
-impl !core::marker::Sync for pert_ui_runtime::testing::TestError
+impl core::marker::Send for pert_ui_runtime::testing::TestError
+impl core::marker::Sync for pert_ui_runtime::testing::TestError
 impl core::marker::Unpin for pert_ui_runtime::testing::TestError
 impl core::marker::UnsafeUnpin for pert_ui_runtime::testing::TestError
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::testing::TestError
@@ -14040,10 +14059,14 @@ pub pert_ui_runtime::InspectValue::List(alloc::vec::Vec<pert_ui_runtime::Inspect
 pub pert_ui_runtime::InspectValue::Number(f64)
 pub pert_ui_runtime::InspectValue::Object(alloc::collections::btree::map::BTreeMap<alloc::string::String, pert_ui_runtime::InspectValue>)
 pub pert_ui_runtime::InspectValue::Text(alloc::string::String)
+impl pert_ui_runtime::InspectValue
+pub fn pert_ui_runtime::InspectValue::decimal(f32) -> f64
 impl core::clone::Clone for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::eq(&self, &Self) -> bool
+impl core::convert::From<f32> for pert_ui_runtime::InspectValue
+pub fn pert_ui_runtime::InspectValue::from(f32) -> Self
 impl core::fmt::Debug for pert_ui_runtime::InspectValue
 pub fn pert_ui_runtime::InspectValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::InspectValue
@@ -15007,6 +15030,8 @@ pub fn pert_ui_runtime::RevealRefusal::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::RevealRefusal
 impl core::cmp::PartialEq for pert_ui_runtime::RevealRefusal
 pub fn pert_ui_runtime::RevealRefusal::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::RevealRefusal> for pert_ui_runtime::testing::RefusedReveal
+pub fn pert_ui_runtime::testing::RefusedReveal::from(pert_ui_runtime::RevealRefusal) -> Self
 impl core::fmt::Debug for pert_ui_runtime::RevealRefusal
 pub fn pert_ui_runtime::RevealRefusal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::RevealRefusal

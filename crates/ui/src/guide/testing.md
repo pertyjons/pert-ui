@@ -15,7 +15,7 @@ fontless environments. [`Runtime::with_fonts`] takes a [`FontSource`]
 explicitly so tests stay reproducible everywhere: use `FontSource::none()` when
 a test never lays out text, or pin deterministic font bytes with
 `FontSource::fixed(...)` (and `App::fonts(...)` for [`HeadlessApp`]). The
-examples below add `pert-ui-noto = "0.3.231"` under `[dev-dependencies]` in
+examples below add `pert-ui-noto = "0.3.232"` under `[dev-dependencies]` in
 `Cargo.toml` for deterministic Noto Sans and Noto Sans Mono bytes.
 
 [`testing`](crate::testing) holds [`Driver`](crate::testing::Driver), which
@@ -164,9 +164,9 @@ clipboard parts under `search`, rather than forwarding them to the chooser.
 [`Driver::click`](crate::testing::Driver::click) reveals the target, opening a
 closed container and scrolling it into view, then presses and releases the
 primary button at the middle of its bounds and settles. A reveal that stops is
-[`TestError::NotRevealed`](crate::testing::TestError::NotRevealed). The reveal
-flushes, so a revealed target has bounds; a target without them would be the
-driver's report of a broken layout invariant,
+[`TestError::NotRevealed`](crate::testing::TestError::NotRevealed), which says
+why. The reveal flushes, so a revealed target has bounds; a target without them
+would be the driver's report of a broken layout invariant,
 [`TestError::NotLaidOut`](crate::testing::TestError::NotLaidOut).
 Whether the press reaches the target is not checked: a surface covering it is a
 result to assert on.
