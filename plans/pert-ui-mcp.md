@@ -5,7 +5,8 @@ Status: Active
 Steps [0](#results-of-step-0), [1A](#results-of-step-1a),
 [1B](#results-of-step-1b), [2](#results-of-step-2) and
 [3](#results-of-step-3) are done on 2026-12-29, except for what step 2 lists as
-left. Step 4 is next.
+left. Step 4 has begun with
+[tools of the application's own](#application-owned-tools-in-the-gallery).
 
 An AI client should be able to start a test application, find a control by
 name, drag it, read the resulting value and inspect the rendered pixels.
@@ -402,3 +403,38 @@ Follow the [verification guide](../docs/verification.md) and
 the feature matrix, public API listings, MSRV, packaging, release behavior
 and independent review. Record native evidence separately from headless
 results. Decide publication only after the consumer trial and review.
+
+### Application-owned tools in the gallery
+
+The maintainer chose on 2026-12-29 to try them in the gallery before Studio.
+`ToolHost::add_tool` takes an `ApplicationTool`, and the gallery offers
+`gallery_pages` and `gallery_open_page`. Decisions:
+
+- The function gets the runtime on the UI thread, like a mailbox handler, and
+  JSON in and out. No SDK type is involved, so a transport of the application's
+  own gets the tools through `ToolSession` like the others.
+- A tool counts as changing something, and then needs the input grant, since both
+  can do what a user can. One that the application marks as read-only is for every
+  session.
+- A session keeps the tools it opened with. The adapter sends no notice that the
+  list has changed.
+- The adapter checks the names of arguments against `required`, `properties` and
+  `additionalProperties`, and leaves types and values to the function. A full
+  validator would be another dependency.
+- Clients are not told whether such a tool stays within the application, since the
+  adapter does not know.
+- Names that start with `ui_` are reserved, so that new tools of the adapter do
+  not collide with those of applications.
+
+Codex and Agy reviewed it. Repaired: a refused tool was dropped in the lock of
+the sessions, where its destructor could wait for itself, a request that broke off
+was reported as if it had not begun, and eight calls that had given up filled the
+queue. It has room for four times as many now. An interface that stands still
+for longer than that answers `busy` until its next flush.
+
+Questions for the Studio trial, which should be settled before a release since
+the answers can change the signature of the function: whether changing tools need
+a grant of their own beside input, whether an error needs a code that the
+application chooses, whether long work needs progress, cancellation or a time
+limit of its own, whether answers need images, and whether tools must come and go
+in an open session.

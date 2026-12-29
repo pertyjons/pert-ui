@@ -17,7 +17,7 @@ use crate::{
     HostKind, ToolDescription, ToolError, ToolGrants, ToolOutput, call::Slot,
     session::SessionShared,
 };
-use arguments::Arguments;
+pub(crate) use arguments::{Arguments, no_such_argument};
 pub(crate) use check::Checked;
 pub(crate) use inspect::Observation;
 use pert_ui::inspection::{InspectionReply, Pending};
@@ -128,10 +128,11 @@ impl Tool {
             Self::Resize => (resize::DESCRIPTION, resize::schema()),
         };
         ToolDescription {
-            name: self.name(),
-            description,
+            name: self.name().into(),
+            description: description.into(),
             input_schema,
             read_only: !matches!(self, Self::Input | Self::Clock | Self::Resize),
+            open_world: Some(false),
         }
     }
 

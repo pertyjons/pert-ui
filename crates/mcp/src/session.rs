@@ -2,6 +2,7 @@
 
 use crate::{
     ToolCall, ToolDescription, ToolError, ToolGrants, ToolHost, ToolOutput,
+    application::{self, Offered},
     call::Slot,
     host::HostShared,
     tools::{self, Checked, Deadline, Observation, Tool},
@@ -51,18 +52,58 @@ fn renew<T>(kept: &mut VecDeque<Arc<T>>, is: impl Fn(&T) -> bool) -> Option<Arc<
     Some(found)
 }
 
+/// A tool that a session offers.
+#[derive(Clone, Debug)]
+pub(crate) enum SessionTool {
+    Interface(Tool),
+    Application(Arc<Offered>),
+}
+
+impl SessionTool {
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Self::Interface(tool) => tool.name(),
+            Self::Application(tool) => tool.name(),
+        }
+    }
+
+    fn description(&self) -> ToolDescription {
+        match self {
+            Self::Interface(tool) => tool.description(),
+            Self::Application(tool) => tool.description(),
+        }
+    }
+
+    /// Runs the tool on a thread that may wait for the interface.
+    fn run(
+        &self,
+        session: &Arc<SessionShared>,
+        arguments: Value,
+        deadline: Deadline,
+        call: &Arc<Slot>,
+    ) -> Result<ToolOutput, ToolError> {
+        match self {
+            Self::Interface(tool) => tool.run(session, arguments, deadline, call),
+            Self::Application(tool) => application::run(tool, session, arguments, deadline, call),
+        }
+    }
+}
+
 /// What a session's handle and its running calls share.
 pub(crate) struct SessionShared {
     pub(crate) host: Arc<HostShared>,
     pub(crate) grants: ToolGrants,
+    /// The application's own tools that it may use.
+    own: Vec<Arc<Offered>>,
     state: Mutex<State>,
 }
 
 impl SessionShared {
-    pub(crate) fn new(host: Arc<HostShared>, grants: ToolGrants) -> Self {
+    pub(crate) fn new(host: Arc<HostShared>, grants: ToolGrants, own: Vec<Arc<Offered>>) -> Self {
         Self {
             host,
             grants,
+            own,
             state: Mutex::default(),
         }
     }
@@ -97,8 +138,10 @@ impl SessionShared {
     }
 
     /// The tools that this session may use.
-    pub(crate) fn granted(&self) -> impl Iterator<Item = Tool> + use<> {
-        tools::granted(self.grants, self.host.kind)
+    pub(crate) fn tools(&self) -> impl Iterator<Item = SessionTool> {
+        let own = self.own.iter().cloned().map(SessionTool::Application);
+        let interface = tools::granted(self.grants, self.host.kind);
+        interface.map(SessionTool::Interface).chain(own)
     }
 
     pub(crate) fn is_closed(&self) -> bool {
@@ -220,10 +263,7 @@ impl ToolSession {
     /// The tools this session may use. They stay the same while it is open.
     #[must_use]
     pub fn tools(&self) -> Vec<ToolDescription> {
-        self.shared
-            .granted()
-            .map(|tool| tool.description())
-            .collect()
+        self.shared.tools().map(|tool| tool.description()).collect()
     }
 
     /// What this session may do.
@@ -247,7 +287,7 @@ impl ToolSession {
     }
 
     fn start(&self, name: &str, arguments: Value, slot: &Arc<Slot>) -> Result<(), ToolError> {
-        let tool = self.shared.granted().find(|tool| tool.name() == name);
+        let tool = self.shared.tools().find(|tool| tool.name() == name);
         {
             let mut state = self.shared.state();
             if state.closed {
@@ -349,3 +389,6 @@ impl fmt::Debug for ToolSession {
             .finish_non_exhaustive()
     }
 }
+
+#[cfg(test)]
+mod tests;

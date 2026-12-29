@@ -142,10 +142,19 @@ impl InputRefusal {
     }
 }
 
+/// What had started when a call ended without knowing how it went.
+fn began(completed: Option<usize>) -> String {
+    completed.map_or_else(|| "it ".into(), |step| format!("step {step} "))
+}
+
 /// Why a tool call or a session failed.
 ///
 /// [`Self::code`] is stable and meant for programs, and the message for people
-/// and AI clients. Neither repeats argument values, which may be private.
+/// and AI clients. The messages of this crate do not repeat the values
+/// of texts in the arguments, which may be private, but can name an argument that
+/// a tool does not have. [`Self::Application`], [`Self::Runtime`] and
+/// [`Self::InputFailed`] pass on an error whose message the application may have
+/// written.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ToolError {
@@ -171,7 +180,8 @@ pub enum ToolError {
     /// comparison could miss changes.
     #[error("there is too much to compare, or it was not complete; use narrower filters")]
     IncompleteObservation,
-    /// Too many calls are unanswered. Wait for one, then try again.
+    /// Too many calls are unanswered, or the interface has not looked for so long
+    /// that those which gave up fill its queue. Wait, then try again.
     #[error("too many calls are waiting; wait for one to finish")]
     Busy,
     /// The interface did not answer in time. It may be busy, or its window may
@@ -208,6 +218,10 @@ pub enum ToolError {
     /// The runtime refused an operation.
     #[error(transparent)]
     Runtime(#[from] RuntimeError),
+    /// A tool of the application's own answered with an error. What it had done
+    /// by then depends on the tool.
+    #[error(transparent)]
+    Application(RuntimeError),
     /// The component that `ui_hit_test` was told to aim at cannot be aimed at.
     #[error("{0}")]
     Unreachable(InputRefusal),
@@ -248,12 +262,14 @@ pub enum ToolError {
         error: RuntimeError,
     },
     /// The time was up while the interface was carrying out a step of
-    /// `ui_input`, or an order of `ui_clock` or `ui_resize`. Inspect before
+    /// `ui_input`, an order of `ui_clock` or `ui_resize`, or a tool of the
+    /// application's own, or it broke off without an answer. Inspect before
     /// trying again.
-    #[error("step {completed} had started when the time was up; its outcome is unknown")]
+    #[error("{}had started when the call ended without an answer; its outcome is unknown", began(*.completed))]
     OutcomeUnknown {
-        /// The steps before it, which are done and stay done.
-        completed: usize,
+        /// The steps of `ui_input` before it, which are done and stay done.
+        /// `None` for tools without steps.
+        completed: Option<usize>,
     },
     /// The system could not start a thread.
     #[error("could not start a thread: {0}")]
@@ -279,6 +295,7 @@ impl ToolError {
             Self::ImageTooLarge { .. } => "image_too_large",
             Self::Unsupported => "unsupported",
             Self::Runtime(_) => "runtime",
+            Self::Application(_) => "application",
             Self::InputInUse => "input_in_use",
             Self::Unreachable(refusal) | Self::InputRefused { refusal, .. } => refusal.code(),
             Self::InputStopped { .. } => "input_stopped",
@@ -298,7 +315,9 @@ impl ToolError {
         if let Self::InputRefused { completed, .. }
         | Self::InputStopped { completed, .. }
         | Self::InputFailed { completed, .. }
-        | Self::OutcomeUnknown { completed } = self
+        | Self::OutcomeUnknown {
+            completed: Some(completed),
+        } = self
         {
             error["completed_steps"] = (*completed).into();
         }

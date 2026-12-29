@@ -6,13 +6,10 @@ use crate::{
     call::Slot,
     headless::{Obeyed, Order},
     session::SessionShared,
-    ticket::{GivenUp, Ticket},
+    ticket::Ticket,
 };
 use serde_json::{Map, Value, json};
-use std::{
-    sync::{Arc, mpsc::RecvTimeoutError},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 pub(super) const DESCRIPTION: &str = "\
 Stops the application's clock or moves it on, to look at what depends on time: \
@@ -55,17 +52,7 @@ pub(super) fn order(
 ) -> Result<Obeyed, ToolError> {
     let ticket = Ticket::new(session, call, deadline);
     let answer = session.host.control.order(order, ticket.clone())?;
-    match answer.recv_timeout(deadline.left()) {
-        Ok(obeyed) => Ok(obeyed?),
-        Err(RecvTimeoutError::Timeout) => match ticket.give_up() {
-            GivenUp::Withdrawn => Err(ToolError::TimedOut),
-            GivenUp::Running => Err(ToolError::OutcomeUnknown { completed: 0 }),
-            GivenUp::Finished => Ok(answer.recv().map_err(|_| ToolError::Closed)??),
-        },
-        // It was dropped, since it came too late or since the loop has ended.
-        Err(RecvTimeoutError::Disconnected) if ticket.is_late() => Err(ToolError::TimedOut),
-        Err(RecvTimeoutError::Disconnected) => Err(ToolError::Closed),
-    }
+    Ok(ticket.wait(&answer, false)??)
 }
 
 pub(super) fn run(

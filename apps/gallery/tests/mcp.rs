@@ -96,6 +96,20 @@ impl Client {
         Ok(found["components"][0].take())
     }
 
+    /// Whether the page `key` is in view. Other components may have the same key.
+    fn shows(&mut self, key: &Value) -> Checked<bool> {
+        let query = json!({ "key": key, "hidden": true });
+        let found = self.call("ui_inspect", query)?["structuredContent"].take();
+        let found = found["components"].as_array().ok_or("no components")?;
+        let end = [json!("category-pages"), key.clone()];
+        let mut page = found.iter().filter(|component| {
+            let path = component["path"].as_array();
+            path.is_some_and(|path| path.ends_with(&end))
+        });
+        let page = page.next().ok_or("there is no such page")?;
+        Ok(page["placement"] == "in_view")
+    }
+
     /// Closes the input, as a client that leaves, and waits for the process.
     fn leave(mut self) -> Checked<ExitStatus> {
         drop(self.input.take());
@@ -164,9 +178,14 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
         "ui_input",
         "ui_clock",
         "ui_resize",
+        "gallery_pages",
+        "gallery_open_page",
     ];
     assert_eq!(names, expected);
     assert_eq!(tools[7]["annotations"]["readOnlyHint"], false);
+    assert_eq!(tools[10]["annotations"]["readOnlyHint"], true);
+    assert_eq!(tools[11]["annotations"]["readOnlyHint"], false);
+    assert_eq!(tools[11]["inputSchema"]["required"][0], "page");
 
     let info = client.call("ui_info", json!({}))?["structuredContent"].take();
     assert_eq!(info["host"], "headless");
@@ -206,6 +225,63 @@ fn a_client_starts_the_gallery_looks_at_it_and_leaves() -> Checked {
     assert_eq!(gone["structuredContent"]["error"]["code"], "capture_failed");
     let unknown = json!({ "name": "ui_nothing", "arguments": {} });
     assert!(client.request("tools/call", unknown)?["error"].is_object());
+
+    assert!(client.leave()?.success());
+    Ok(())
+}
+
+/// Goes to pages with the gallery's own tools instead of through its page list.
+#[test]
+fn a_client_opens_pages_by_key() -> Checked {
+    let mut client = Client::start(&[])?;
+    client.initialize()?;
+    let info = client.call("ui_info", json!({}))?["structuredContent"].take();
+    let tools = info["tools"].as_array().ok_or("no tools")?;
+    assert!(tools.contains(&json!("gallery_open_page")), "{info}");
+
+    let pages = client.call("gallery_pages", json!({}))?["structuredContent"]["pages"].take();
+    let pages = pages.as_array().ok_or("no pages")?;
+    let known = |page: &Value| page["key"] == "gradients" && page["title"] == "Gradients";
+    assert!(pages.iter().any(known), "{pages:?}");
+    for page in pages {
+        let key = &page["key"];
+        let opened = client.call("gallery_open_page", json!({ "page": key }))?;
+        assert_eq!(&opened["structuredContent"]["page"], key);
+        // The page is there for the call that comes next.
+        assert!(client.shows(key)?, "{key}");
+    }
+
+    for (arguments, code) in [
+        (json!({ "page": "nowhere" }), "application"),
+        (json!({ "page": 3 }), "application"),
+        (json!({}), "invalid_arguments"),
+        (
+            json!({ "page": "gradients", "tab": 1 }),
+            "invalid_arguments",
+        ),
+    ] {
+        let refused = client.try_call("gallery_open_page", arguments)?;
+        assert_eq!(refused["isError"], true);
+        assert_eq!(refused["structuredContent"]["error"]["code"], code);
+        assert!(client.shows(&pages[pages.len() - 1]["key"])?);
+    }
+    let surplus = client.try_call("gallery_pages", json!({ "page": "plot" }))?;
+    let error = &surplus["structuredContent"]["error"];
+    assert_eq!(error["code"], "invalid_arguments");
+
+    // A dialog keeps the page behind it where it is.
+    client.call("gallery_open_page", json!({ "page": "surfaces" }))?;
+    let button = client.component(json!({ "role": "Button", "name": "Open dialog" }))?;
+    let click = json!({ "steps": [{ "do": "click", "id": button["id"] }] });
+    client.call("ui_input", click)?;
+    let refused = client.try_call("gallery_open_page", json!({ "page": "gradients" }))?;
+    let error = &refused["structuredContent"]["error"];
+    assert_eq!(error["code"], "application", "{refused}");
+    assert!(client.shows(&json!("surfaces"))? && !client.shows(&json!("gradients"))?);
+    let escape = json!({ "steps": [{ "do": "key", "key": "Escape" }] });
+    client.call("ui_input", escape)?;
+    client.call("gallery_open_page", json!({ "page": "gradients" }))?;
+    assert!(client.shows(&json!("gradients"))?);
 
     assert!(client.leave()?.success());
     Ok(())
@@ -357,13 +433,18 @@ fn a_client_that_disappears_ends_the_gallery() -> Checked {
     client.initialize()?;
     let arguments = json!({ "name": "never", "timeout_ms": 50_000 });
     let call = json!({ "name": "ui_wait", "arguments": arguments });
-    for id in 100..108 {
+    // More than there is room for, in case the question below takes a place.
+    for id in 100..116 {
         client
             .send(&json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": call }))?;
     }
     // There is no room for more calls once all of these are waiting.
     let started = Instant::now();
-    while client.try_call("ui_info", json!({}))?["isError"] == false {
+    loop {
+        let answer = client.try_call("ui_info", json!({}))?;
+        if answer["structuredContent"]["error"]["code"] == "busy" {
+            break;
+        }
         assert!(started.elapsed() < LIMIT);
     }
     let started = Instant::now();

@@ -4,14 +4,14 @@ use crate::ToolError;
 use serde_json::{Map, Value};
 
 /// The arguments that have not been read yet.
-pub(super) struct Arguments(Map<String, Value>);
+pub(crate) struct Arguments(Map<String, Value>);
 
 fn invalid(message: String) -> ToolError {
     ToolError::InvalidArguments(message)
 }
 
 impl Arguments {
-    pub(super) fn new(arguments: Value) -> Result<Self, ToolError> {
+    pub(crate) fn new(arguments: Value) -> Result<Self, ToolError> {
         match arguments {
             Value::Object(fields) => Ok(Self(fields)),
             Value::Null => Ok(Self(Map::new())),
@@ -123,16 +123,24 @@ impl Arguments {
         self.take(name, expected, |value| T::deserialize(value).ok())
     }
 
+    /// All of them, for a tool that reads them itself.
+    pub(crate) fn into_value(self) -> Value {
+        self.0.into()
+    }
+
     /// Refuses arguments that nothing has read.
     pub(super) fn finish(self) -> Result<(), ToolError> {
         match self.0.keys().next() {
             None => Ok(()),
-            Some(name) => {
-                let name: String = name.chars().take(40).collect();
-                Err(invalid(format!("there is no argument `{name}`")))
-            }
+            Some(name) => Err(no_such_argument(name)),
         }
     }
+}
+
+/// The error for an argument that the tool does not have.
+pub(crate) fn no_such_argument(name: &str) -> ToolError {
+    let name: String = name.chars().take(40).collect();
+    invalid(format!("there is no argument `{name}`"))
 }
 
 /// Refuses a call that uses two arguments which exclude each other.

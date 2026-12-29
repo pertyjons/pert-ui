@@ -524,7 +524,10 @@ fn a_press_without_an_answer_is_let_go_of() -> Checked {
     });
     let press = json!([{ "do": "press", "id": a }]);
     let answer = f.input(&session, press)?;
-    assert_eq!(answer, Err(ToolError::OutcomeUnknown { completed: 0 }));
+    assert_eq!(
+        answer,
+        Err(ToolError::OutcomeUnknown { completed: Some(0) })
+    );
     let started = Instant::now();
     while !f.is_neutral() {
         assert!(started.elapsed() < Duration::from_secs(5));

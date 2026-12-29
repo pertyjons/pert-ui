@@ -6,18 +6,28 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
-## Unreleased
+## 0.3.228 (2026-12-29): An application's own tools
 
 - System font discovery counts each face from a shared memory buffer only once
   toward the family limits.
 - `FrameImage::required_bytes` checks the RGBA8 frame budget before allocation.
   Both `pert_ui::testing` and `pert_ui_runtime::testing` re-export `LimitError`
   and `ResourceKind`.
-
 - **Breaking** `Viewport::with_scale` and `Viewport::with_physical` now return
   `Result<Self, GeometryError>`. Use `viewport.with_scale(scale)?` and
   `viewport.with_physical(extent)?` to propagate invalid scales and mismatched
   zero dimensions.
+- `pert-ui-mcp`: `ToolHost::add_tool` offers an `ApplicationTool`, a function of
+  the application's own that runs on the UI thread. One that may change something
+  needs a session with input. Added `ToolDefinitionError`,
+  `ToolError::Application`, whose code is `application`, and
+  `ToolDescription::open_world`. The README describes how to use the crate.
+- **Breaking** in `pert-ui-mcp`: `ToolDescription::name` and `description` are now
+  `String`: replace `tool.name` with `tool.name.as_str()`, or with
+  `tool.name.clone()` to keep it. `completed` of
+  `ToolError::OutcomeUnknown` is now an `Option`, `None` for tools without steps:
+  replace `completed: 0` with `completed: Some(0)` for `ui_input`.
+- The gallery offers MCP clients `gallery_pages` and `gallery_open_page`.
 
 ## 0.3.227 (2026-12-29): Safer tools for AI clients
 

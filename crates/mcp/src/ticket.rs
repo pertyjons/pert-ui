@@ -1,9 +1,10 @@
 //! A request on its way to the UI thread. It starts once and in time, or never.
 
-use crate::{call::Slot, session::SessionShared, tools::Deadline};
+use crate::{ToolError, call::Slot, session::SessionShared, tools::Deadline};
 use std::sync::{
     Arc,
     atomic::{AtomicU8, Ordering},
+    mpsc::{Receiver, RecvTimeoutError},
 };
 
 const QUEUED: u8 = 0;
@@ -74,6 +75,30 @@ impl Ticket {
     /// has waited for it. It waits for the answer after this, however long.
     pub(crate) fn finish(&self) -> bool {
         self.advance(STARTED, FINISHED)
+    }
+
+    /// Waits for the answer to a request that is carried out in one go, for as
+    /// long as the call has left. How far it had come when the time was up does
+    /// not matter if it is `harmless`.
+    pub(crate) fn wait<T>(&self, answer: &Receiver<T>, harmless: bool) -> Result<T, ToolError> {
+        let unknown = ToolError::OutcomeUnknown { completed: None };
+        let error = match answer.recv_timeout(self.deadline.left()) {
+            Ok(answer) => return Ok(answer),
+            Err(error) => error,
+        };
+        match self.give_up() {
+            GivenUp::Finished => answer.recv().map_err(|_| unknown),
+            GivenUp::Running if harmless && error == RecvTimeoutError::Timeout => {
+                Err(ToolError::TimedOut)
+            }
+            GivenUp::Running => Err(unknown),
+            // It was dropped before it came too late, so nobody takes requests
+            // any more.
+            GivenUp::Withdrawn if error == RecvTimeoutError::Disconnected && !self.is_late() => {
+                Err(ToolError::Closed)
+            }
+            GivenUp::Withdrawn => Err(ToolError::TimedOut),
+        }
     }
 
     /// Says that the caller stops waiting.
