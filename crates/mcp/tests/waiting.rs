@@ -1,6 +1,6 @@
 //! `ui_wait` and `ui_hit_test` as a client meets them, over timers, background
 //! work, surfaces and windows.
-use pert_ui::{Capacity, Viewport, component::*, host::HostIntegration, prelude::*};
+use pert_ui::{Capacity, Viewport, component::*, host::HostIntegration, prelude::*, windowing::*};
 use pert_ui_mcp::{
     HostKind, ToolCall, ToolError, ToolGrants, ToolHost, ToolOptions, ToolSession, run_headless,
 };
@@ -101,6 +101,30 @@ fn answer(ui: &mut Runtime, mut call: ToolCall) -> Checked<Result<Value, ToolErr
         }
         std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+/// The bar shows its help itself, for the row under the pointer.
+#[test]
+fn help_for_a_drawn_row_is_a_tooltip() -> Checked {
+    let mut ui = runtime()?;
+    let panel = Element::new("panel", Label::new("Nothing yet"));
+    let render = ToolWindow::new("render", "Render", panel).icon(Icon::Save);
+    let layout = ToolWindowLayout::new(Element::new("editor", Label::new("Song"))).window(render);
+    ui.mount_tree(Element::new("page", layout))?;
+    with_tool(&mut ui, |session| {
+        let bar = json!({ "role": "Toolbar", "name": "Left tool windows" });
+        let bar = ask(session, "ui_inspect", bar)?["components"][0]["id"].clone();
+        let hover = json!({ "do": "hover", "id": bar, "item_name": "Render" });
+        ask(session, "ui_input", json!({ "steps": [hover] }))?;
+        let help = json!({ "role": "Tooltip", "name": "Render", "within": bar });
+        let shown = ask(session, "ui_wait", help)?;
+        assert_eq!(shown["met"], true, "{shown}");
+        let away = json!([{ "do": "key", "key": "Escape" }]);
+        ask(session, "ui_input", json!({ "steps": away }))?;
+        let gone = json!({ "role": "Tooltip", "name": "Render", "until": "absent" });
+        assert_eq!(ask(session, "ui_wait", gone)?["met"], true);
+        Ok(())
+    })
 }
 
 /// A timer runs on the host's clock while a wait looks on, and a meter that

@@ -57,6 +57,13 @@ a `Tooltip` wrapping a non-structural layout container does not mark children
 inside that container. `Runtime::query` walks the same structural/composite
 ancestor chain so query results agree with full snapshots.
 
+Two kinds of components have the role `SemanticRole::Tooltip`. A `Tooltip` widget
+has it for itself, around its anchor: it reports `expanded` and no name, stays
+visible while closed, and its text is a `Label` inside it. The text that a
+truncated `Label`, `InlineToggle`, `InlineChoice`, a tool-window stripe,
+`PartTooltip` or `DragTooltip` shows has the role with the text as its name,
+reports no `expanded`, and is visible only while it shows.
+
 `Runtime::press_target` reports what a pointer press at a window-logical point
 would reach first (`PressTarget`) without flushing or changing hover, focus,
 capture, surfaces or the selected window, using the last committed layout and

@@ -648,7 +648,7 @@ impl<K: Eq> PartTooltip<K> {
 }
 
 fn help_child(key: &str, text: TextSource, shadow: Option<PanelShadow>) -> Element {
-    let label = Element::new("text", help_label(text));
+    let label = Element::new("text", help_label(text).for_help());
     Element::new(key, help_panel(label).with_shadow(shadow))
 }
 

@@ -75,6 +75,9 @@ pub struct Label {
     /// Whether a refusal clears the last prepared text instead of keeping it,
     /// for help, where stale text would mislead.
     clears_refused: bool,
+    /// Whether this is the text of a help surface, which inspection then reports
+    /// as a tooltip.
+    is_help: bool,
     /// Whether empty content still measures as one line of `format`.
     reserve_line: bool,
     help: HelpTimer,
@@ -111,6 +114,7 @@ impl Label {
             measured: Cell::new(None),
             refusal: RefCell::new(None),
             clears_refused: false,
+            is_help: false,
             reserve_line: false,
             help: HelpTimer::default(),
             shadow: None,
@@ -179,6 +183,10 @@ impl Label {
     /// whose stale text would mislead.
     pub(crate) fn clearing_refused(mut self) -> Self {
         self.clears_refused = true;
+        self
+    }
+    pub(crate) fn for_help(mut self) -> Self {
+        self.is_help = true;
         self
     }
     /// Chooses how text that does not fit is shown. Default
@@ -407,7 +415,7 @@ impl Component for Label {
         }
         // The help follows the same source as the label, so a bound label's
         // help changes with it without any state of its own.
-        let help = help_label(self.caption.source().clone());
+        let help = help_label(self.caption.source().clone()).for_help();
         vec![Element::new("help", help_panel(Element::new("text", help)))]
     }
     fn child_visible(&self, key: &str) -> bool {
@@ -431,6 +439,8 @@ impl Component for Label {
             // next arrangement replaces both, which a refusal does not.
             self.help = HelpTimer::default();
         }
+        // Only inspection tells it, so nothing is laid out or painted again.
+        self.is_help = next.is_help;
         let layout = overflow
             | self.caption.reconcile(next.caption)
             | adopt(&mut self.turn, next.turn)
@@ -603,8 +613,13 @@ impl Component for Label {
                 .insert("text_error".into(), InspectValue::Text(refusal.clone()));
         }
         details.box_model.foreground = self.painted_color.get().map(Color::channels);
+        let role = if self.is_help {
+            SemanticRole::Tooltip
+        } else {
+            SemanticRole::Label
+        };
         details.semantics = Some(
-            Semantics::new(SemanticRole::Label)
+            Semantics::new(role)
                 .name(self.caption.text())
                 .invalid(refusal.is_some()),
         );

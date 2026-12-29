@@ -80,7 +80,11 @@ pub enum SemanticRole {
     Alert,
     /// A stack of transient notifications.
     Notifications,
-    /// Delayed help for another component.
+    /// Delayed help for another component, or the readout of a drag. The
+    /// `Tooltip` widget reports it for itself around its anchor, with
+    /// [`Semantics::expanded`] and no name; its text is a [`Self::Label`]. The
+    /// help that other controls show reports it for the text, which is its name
+    /// and is visible only while the help shows.
     Tooltip,
     /// An anchored surface with arbitrary content.
     Popover,

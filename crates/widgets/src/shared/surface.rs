@@ -312,6 +312,7 @@ impl Component for SharedText {
         let mut d = ComponentDetails::default();
         d.properties
             .insert("text".into(), InspectValue::Text(self.text.clone()));
+        d.semantics = Some(Semantics::new(SemanticRole::Tooltip).name(&self.text));
         d
     }
 }

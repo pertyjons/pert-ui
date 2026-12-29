@@ -598,7 +598,7 @@ fn no_results_leave_no_list_and_an_opted_out_picker_is_never_found() -> TestResu
             true,
         ),
         (
-            Some(SemanticRole::Label),
+            Some(SemanticRole::Tooltip),
             ContentField::Name,
             "Alpha",
             path(&["app", "surface", "a", "help", "text"]),

@@ -12,6 +12,9 @@ on crates.io.
   number, the reverse of `Runtime::inspection_id`.
 - `HostIntegration::text_input_if_focused` sends text to one component only while it
   has the focus.
+- The text of the help that a truncated `Label`, an inline choice or toggle, a
+  tool-window stripe, `PartTooltip` and `DragTooltip` show has the role
+  `SemanticRole::Tooltip` in inspection, with the text as its name.
 - **Breaking** in `pert-ui-mcp`: `ToolHost::attach` takes no root, and tools reveal
   components wherever they are mounted, also after the application has replaced its
   interface: replace `ToolHost::attach(ui, &root, options)` with

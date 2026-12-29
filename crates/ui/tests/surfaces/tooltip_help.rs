@@ -35,6 +35,18 @@ fn bounds(ui: &Runtime, root: &WidgetId, key: &str) -> [f32; 4] {
         .values()
 }
 
+/// The names of the texts with the role of a tooltip that are visible now. The
+/// `Tooltip` widget has the role for its anchor, without a name.
+fn help_texts(ui: &Runtime) -> Vec<String> {
+    let components = ui.inspect().components.into_iter();
+    let shown = components.filter(|component| component.visible);
+    let texts = shown.filter_map(|component| component.details.semantics);
+    texts
+        .filter(|semantics| semantics.role == SemanticRole::Tooltip)
+        .filter_map(|semantics| semantics.name)
+        .collect()
+}
+
 /// Whether the only component with `key` is visible.
 fn shown(ui: &Runtime, root: &WidgetId, key: &str) -> bool {
     assert!(find(ui, root, key).is_some());
@@ -384,7 +396,9 @@ fn built_in_help_follows_the_same_rules() {
         [150.0, 120.0, 60.0, 20.0],
         Element::new("label", label),
     );
+    assert_eq!(help_texts(&ui), [""; 0]);
     hover(&mut ui, 205.0, 130.0);
+    assert_eq!(help_texts(&ui), ["A caption far too long for its place"]);
     let [x, y, _, h] = bounds(&ui, &root, "help");
     assert_eq!(x, 210.0 + GAP, "the right third prefers east");
     assert!((y + h / 2.0 - 130.0).abs() < 0.5);
@@ -399,9 +413,64 @@ fn built_in_help_follows_the_same_rules() {
         Element::new("toggle", InlineToggle::new(on, "Bypass")),
     );
     ui.focus(&find(&ui, &root, "toggle").unwrap()).unwrap();
+    assert_eq!(help_texts(&ui), [""; 0]);
     delay(&mut ui);
+    assert_eq!(help_texts(&ui), ["Bypass"]);
     let [_, y, _, h] = bounds(&ui, &root, "help");
     assert_eq!(y + h, 120.0 - GAP, "keyboard focus prefers north");
+    ui.clear_focus();
+    later(&mut ui, 0);
+    assert_eq!(help_texts(&ui), [""; 0]);
+}
+
+/// An owner can put help where an ordinary caption was, under the same key.
+#[test]
+fn a_caption_that_becomes_help_changes_its_role() {
+    struct Owner {
+        help: DragTooltip,
+        is_help: ReadSignal<bool>,
+    }
+    impl Component for Owner {
+        fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+            let child = if cx.read(&self.is_help)? {
+                self.help.panel()
+            } else {
+                let caption = Element::new("text", Label::new("Caption"));
+                Element::new("drag-tip", Container::new(caption))
+            };
+            cx.request_children(vec![child]);
+            Ok(())
+        }
+        fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+            Ok(Size::from([120, 30]))
+        }
+        fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+            cx.place(0, Rect::new(0.0, 0.0, size.width(), size.height())?)
+        }
+    }
+    let ui = ui();
+    let is_help = ui.signal(false);
+    let owner = Owner {
+        help: DragTooltip::new(&ui),
+        is_help: is_help.read_only(),
+    };
+    let at = [100.0, 120.0, 120.0, 30.0];
+    let (mut ui, root) = placed_element(ui, at, Element::new("owner", owner));
+    let text = find(&ui, &root, "text").unwrap();
+    for help in [true, false] {
+        is_help.set(help).unwrap();
+        later(&mut ui, 0);
+        assert_eq!(find(&ui, &root, "text").as_ref(), Some(&text));
+        let components = ui.inspect().components;
+        let text = components.iter().find(|c| c.key == "text").unwrap();
+        let role = text.details.semantics.as_ref().map(|s| s.role);
+        let expected = if help {
+            SemanticRole::Tooltip
+        } else {
+            SemanticRole::Label
+        };
+        assert_eq!(role, Some(expected));
+    }
 }
 
 #[test]
@@ -1080,6 +1149,7 @@ fn an_inline_choice_shows_help_beside_the_segment_it_names() {
     // The pointer in the middle of the last segment: help is north of that
     // segment, centered on it.
     hover(&mut ui, 225.0, 135.0);
+    assert_eq!(help_texts(&ui), ["Fill"]);
     let [x, y, w, h] = bounds(&ui, &root, "help");
     assert_eq!(y + h, 120.0 - GAP);
     assert!(
@@ -1205,6 +1275,7 @@ fn part_help_tracks_a_moving_hit_and_coexists_with_another_child() {
     assert!(find(&ui, &root, "help").is_none());
     reject.set(false).unwrap();
     later(&mut ui, 0);
+    assert_eq!(help_texts(&ui), ["Second"]);
     let [x, _, w, _] = bounds(&ui, &root, "help");
     assert_eq!(x + w / 2.0, 190.0);
     assert!(ui.paint().unwrap().commands().iter().any(
@@ -1344,6 +1415,7 @@ fn drag_help_remeasures_at_a_fixed_anchor_and_clamps_during_capture() {
             .any(|c| matches!(c, DrawCommand::DrawShadow{color,..} if *color == Color::SURFACE))
     );
     let wide = send(&mut ui, 170., PointerKind::Move);
+    assert_eq!(help_texts(&ui), ["123456789"]);
     assert!(wide[2] > short[2]);
     assert_eq!(wide[0] + wide[2] / 2., short[0] + short[2] / 2.);
     let count = layouts.get();
@@ -1359,6 +1431,7 @@ fn drag_help_remeasures_at_a_fixed_anchor_and_clamps_during_capture() {
     );
     later(&mut ui, 0);
     assert!(!shown(&ui, &root, "drag-tip"));
+    assert_eq!(help_texts(&ui), [""; 0]);
 }
 
 fn runtime() -> Runtime {
