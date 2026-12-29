@@ -495,12 +495,10 @@ impl Operator {
             }
             if disabled(found) && !matches!(action, Action::Reveal(_) | Action::Hover(_)) {
                 // One that was never shown does not know yet whether it is.
-                return Err(match found.visible {
-                    true => InputRefusal::Disabled { id },
-                    false if matches!(action, Action::SetValue { .. }) => {
-                        InputRefusal::Hidden { id }
-                    }
-                    false => InputRefusal::NotInView { id },
+                return Err(match (found.visible, action) {
+                    (true, _) => InputRefusal::Disabled { id },
+                    (false, Action::SetValue { .. }) => InputRefusal::Hidden { id },
+                    (false, _) => InputRefusal::NotInView { id },
                 }
                 .into());
             }

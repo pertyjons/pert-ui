@@ -104,17 +104,29 @@ fn answer(ui: &mut Runtime, mut call: ToolCall) -> Checked<Result<Value, ToolErr
     }
 }
 
-/// The bar shows its help itself, for the row under the pointer.
-#[test]
-fn help_for_a_drawn_row_is_a_tooltip() -> Checked {
+/// A tool window beside an editor, with a bar that draws the row "Render" for it.
+fn tool_windows() -> Checked<Runtime> {
     let mut ui = runtime()?;
     let panel = Element::new("panel", Label::new("Nothing yet"));
     let render = ToolWindow::new("render", "Render", panel).icon(Icon::Save);
     let layout = ToolWindowLayout::new(Element::new("editor", Label::new("Song"))).window(render);
     ui.mount_tree(Element::new("page", layout))?;
+    Ok(ui)
+}
+
+/// The id of the bar of [`tool_windows`].
+fn left_bar(session: &ToolSession) -> Checked<Value> {
+    let bar = json!({ "role": "Toolbar", "name": "Left tool windows" });
+    let found = ask(session, "ui_inspect", bar)?;
+    Ok(found["components"][0]["id"].clone())
+}
+
+/// The bar shows its help itself, for the row under the pointer.
+#[test]
+fn help_for_a_drawn_row_is_a_tooltip() -> Checked {
+    let mut ui = tool_windows()?;
     with_tool(&mut ui, |session| {
-        let bar = json!({ "role": "Toolbar", "name": "Left tool windows" });
-        let bar = ask(session, "ui_inspect", bar)?["components"][0]["id"].clone();
+        let bar = left_bar(session)?;
         let hover = json!({ "do": "hover", "id": bar, "item_name": "Render" });
         ask(session, "ui_input", json!({ "steps": [hover] }))?;
         let help = json!({ "role": "Tooltip", "name": "Render", "within": bar });
@@ -155,14 +167,9 @@ fn help_around_a_button_tells_what_it_says() -> Checked {
 /// A press on a drawn row that opens or closes something changes the bar.
 #[test]
 fn a_change_in_a_drawn_row_is_a_change() -> Checked {
-    let mut ui = runtime()?;
-    let panel = Element::new("panel", Label::new("Nothing yet"));
-    let render = ToolWindow::new("render", "Render", panel).icon(Icon::Save);
-    let layout = ToolWindowLayout::new(Element::new("editor", Label::new("Song"))).window(render);
-    ui.mount_tree(Element::new("page", layout))?;
+    let mut ui = tool_windows()?;
     with_tool(&mut ui, |session| {
-        let bar = json!({ "role": "Toolbar", "name": "Left tool windows" });
-        let bar = ask(session, "ui_inspect", bar)?["components"][0]["id"].clone();
+        let bar = left_bar(session)?;
         for (step, changed) in [("hover", false), ("click", true)] {
             let step = json!({ "do": step, "id": bar, "item_name": "Render" });
             let answer = ask(session, "ui_input", json!({ "steps": [step] }))?;

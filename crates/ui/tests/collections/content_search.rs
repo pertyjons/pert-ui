@@ -75,32 +75,22 @@ fn a_tooltip_does_not_come_between_a_search_and_its_control() {
     let button = Some(SemanticRole::Button);
     let help = Some(SemanticRole::Label);
     assert_eq!(found(&ui), [(button, true), (help, false)]);
-    let over = PointerEvent::new(Point::new(10.0, 10.0).unwrap(), PointerKind::Move);
-    ui.pointer_input(over).unwrap();
-    let now = ui.now();
-    ui.flush(now).unwrap();
-    ui.flush(now + Duration::from_millis(500)).unwrap();
+    crate::support::pointer(&mut ui, 10.0, 10.0, PointerKind::Move);
+    ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
     assert_eq!(found(&ui), [(button, true), (help, true)]);
 }
 
 /// Draws its help itself, so nothing inside it has the text.
 struct Drawn;
-impl component::Component for Drawn {
+impl Component for Drawn {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
-    fn measure(
-        &self,
-        _: &component::MeasureContext<'_>,
-        _: component::Constraints,
-    ) -> Result<Size, RuntimeError> {
-        Ok(Size::from([40, 20]))
-    }
-    fn inspect(&self) -> component::ComponentDetails {
+    fn inspect(&self) -> ComponentDetails {
         let help = Semantics::new(SemanticRole::Tooltip).name("Paging by hand");
-        component::ComponentDetails {
+        ComponentDetails {
             semantics: Some(help.expanded(true)),
-            ..Default::default()
+            ..ComponentDetails::default()
         }
     }
 }

@@ -461,11 +461,11 @@ pub(super) fn brief(record: &ComponentInspection) -> Value {
 /// except for where the focus is.
 fn changed(before: Option<&ComponentInspection>, after: Option<&ComponentInspection>) -> bool {
     let state = |record: Option<&ComponentInspection>| {
-        let (mut state, cut, items) = record.map(inspect::state)?;
+        let (mut state, left_out) = record.map(inspect::state)?;
         if let Value::Object(fields) = &mut state {
             fields.remove("focused");
         }
-        Some((state, cut, items))
+        Some((state, left_out))
     };
     state(before) != state(after)
 }
