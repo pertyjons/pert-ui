@@ -265,7 +265,12 @@ impl Fixture {
         self.act(|_, _| Ok(()));
         self.events();
         let b = self.id(session, "B")?;
-        self.input(session, json!([{ "do": "click", "id": b }]))??;
+        let started = Instant::now();
+        while let Err(error) = self.input(session, json!([{ "do": "click", "id": b }]))? {
+            // The thread of a cancelled call may still be on its way out.
+            assert_eq!(error, ToolError::InputInUse);
+            assert!(started.elapsed() < Duration::from_secs(5));
+        }
         assert_eq!(self.events(), [("B", Event::Press), ("B", Event::Release)]);
         assert!(self.is_neutral());
         Ok(())
