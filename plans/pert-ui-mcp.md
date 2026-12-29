@@ -413,16 +413,27 @@ The maintainer chose on 2026-12-29 to try them in the gallery before Studio.
 - The function gets the runtime on the UI thread, like a mailbox handler, and
   JSON in and out. No SDK type is involved, so a transport of the application's
   own gets the tools through `ToolSession` like the others.
-- A tool may change something unless the application says that it only reads. Then
-  it needs the input grant, since both can do what a user can.
+- A tool counts as changing something, and then needs the input grant, since both
+  can do what a user can. One that the application marks as read-only is for every
+  session.
 - A session keeps the tools it opened with. The adapter sends no notice that the
   list has changed.
-- The adapter refuses arguments for a tool without a schema, but does not check
-  others against the schema. A validator would be another dependency.
+- The adapter checks the names of arguments against `required`, `properties` and
+  `additionalProperties`, and leaves types and values to the function. A full
+  validator would be another dependency.
+- Clients are not told whether such a tool stays within the application, since the
+  adapter does not know.
 - Names that start with `ui_` are reserved, so that new tools of the adapter do
   not collide with those of applications.
 
-Questions for the Studio trial: whether changing tools need a grant of their own
-beside input, whether an error needs a code that the application chooses,
-whether long work needs more than starting it and asking again, and whether
-answers need images.
+Codex and Agy reviewed it. Repaired: a refused tool was dropped in the lock of
+the sessions, where its destructor could wait for itself, a request that broke off
+was reported as if it had not begun, and calls that had given up could fill the
+queue.
+
+Questions for the Studio trial, which should be settled before a release since
+the answers can change the signature of the function: whether changing tools need
+a grant of their own beside input, whether an error needs a code that the
+application chooses, whether long work needs progress, cancellation or a time
+limit of its own, whether answers need images, and whether tools must come and go
+in an open session.

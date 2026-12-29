@@ -171,22 +171,65 @@ fn an_error_reaches_the_client_and_no_one_else() -> Checked {
     Ok(())
 }
 
+/// The schema is held to as far as names go, so that a misspelled argument is
+/// not silently ignored.
 #[test]
-fn arguments_are_an_object_and_only_for_tools_that_take_them() -> Checked {
+fn arguments_have_the_names_that_the_schema_says() -> Checked {
     let mut fixture = Fixture::new(LIMIT)?;
-    let echo = ApplicationTool::new("echo", "Echoes.", |_, arguments| Ok(arguments));
-    let echo = echo.input_schema(json!({ "type": "object" }));
-    fixture.host.add_tool(echo)?;
-    let refusing = ApplicationTool::new("plain", "Takes nothing.", |_, arguments| Ok(arguments));
-    fixture.host.add_tool(refusing)?;
+    let properties = json!({ "a": { "type": "integer" }, "b": {} });
+    let patterns = json!({ "^x-": {} });
+    for (name, schema) in [
+        ("plain", None),
+        ("open", Some(json!({ "type": "object" }))),
+        (
+            "closed",
+            Some(json!({
+                "type": "object",
+                "properties": properties,
+                "required": ["a"],
+                "additionalProperties": false,
+            })),
+        ),
+        (
+            "patterns",
+            Some(json!({
+                "type": "object",
+                "patternProperties": patterns,
+                "additionalProperties": false,
+            })),
+        ),
+    ] {
+        let echo = ApplicationTool::new(name, "Echoes.", |_, arguments| Ok(arguments));
+        let echo = match schema {
+            Some(schema) => echo.input_schema(schema),
+            None => echo,
+        };
+        fixture.host.add_tool(echo)?;
+    }
     let session = fixture.session()?;
-    assert_eq!(fixture.call(&session, "echo", Value::Null)??, json!({}));
-    let sent = json!({ "a": null, "b": [1] });
-    assert_eq!(fixture.call(&session, "echo", sent.clone())??, sent);
-    assert_eq!(fixture.call(&session, "plain", json!({}))??, json!({}));
-    for (tool, arguments) in [("echo", json!([1])), ("plain", json!({ "a": 1 }))] {
-        let refused = fixture.call(&session, tool, arguments)?;
-        assert!(matches!(refused, Err(ToolError::InvalidArguments(_))));
+    for (tool, sent) in [
+        ("plain", json!({})),
+        ("open", json!({ "c": null, "d": [1] })),
+        // The function checks the values.
+        ("closed", json!({ "a": "text", "b": 1 })),
+        ("patterns", json!({ "x-1": 1 })),
+    ] {
+        assert_eq!(fixture.call(&session, tool, sent.clone())??, sent);
+    }
+    assert_eq!(fixture.call(&session, "open", Value::Null)??, json!({}));
+    for (tool, sent, message) in [
+        ("open", json!([1]), "the arguments must be an object"),
+        ("plain", json!({ "c": 1 }), "there is no argument `c`"),
+        (
+            "closed",
+            json!({ "a": 1, "c": 1 }),
+            "there is no argument `c`",
+        ),
+        ("closed", json!({ "b": 1 }), "`a` is missing"),
+    ] {
+        let refused = fixture.call(&session, tool, sent)?;
+        let expected = ToolError::InvalidArguments(message.into());
+        assert_eq!(refused, Err(expected), "{tool}");
     }
     Ok(())
 }
@@ -206,12 +249,65 @@ fn unusable_definitions_are_refused() -> Checked {
     assert_eq!(add("ui_open"), Err(reserved));
     let twice = ToolDefinitionError::DuplicateName(longest.clone());
     assert_eq!(add(&longest), Err(twice));
-    for schema in [json!({}), json!({ "type": "string" }), json!(["object"])] {
+    for schema in [
+        json!({}),
+        json!({ "type": "string" }),
+        json!(["object"]),
+        json!({ "type": "object", "properties": 7 }),
+        json!({ "type": "object", "required": "a" }),
+        json!({ "type": "object", "required": [1] }),
+    ] {
         let tool = answering("schema", json!({})).input_schema(schema);
         let refused = Err(ToolDefinitionError::InvalidSchema("schema".into()));
         assert_eq!(fixture.host.add_tool(tool), refused);
     }
     assert_eq!(names(&fixture.session()?), [&longest, "open-Project_2"]);
+    Ok(())
+}
+
+/// What a refused tool holds is the application's, and may use the host when it
+/// goes.
+#[test]
+fn a_refused_tool_may_open_a_session_as_it_goes() -> Checked {
+    struct Opens(ToolClient, Rc<Cell<u32>>);
+    impl Drop for Opens {
+        fn drop(&mut self) {
+            if self.0.open_session(ToolGrants::new()).is_ok() {
+                self.1.set(self.1.get() + 1);
+            }
+        }
+    }
+    let fixture = Fixture::new(LIMIT)?;
+    let opened = Rc::new(Cell::new(0));
+    let tool = |name: &str| {
+        let opens = Opens(fixture.host.client(), opened.clone());
+        ApplicationTool::new(name, "Holds something.", move |_, _| {
+            let _held = &opens;
+            Ok(json!({}))
+        })
+    };
+    fixture.host.add_tool(tool("name"))?;
+    assert!(fixture.host.add_tool(tool("name")).is_err());
+    assert!(fixture.host.add_tool(tool("not a name")).is_err());
+    assert_eq!(opened.get(), 2);
+    Ok(())
+}
+
+/// Nothing is said of what a tool of the application's own reaches, since the
+/// protocol takes that for the careful answer.
+#[test]
+fn only_the_tools_for_the_interface_are_said_to_stay_in_it() -> Checked {
+    let fixture = Fixture::new(LIMIT)?;
+    fixture.host.add_tool(answering("own", json!({})))?;
+    for tool in fixture.session()?.tools() {
+        let told = tool.to_mcp_json()["annotations"]["openWorldHint"].take();
+        let expected = if tool.name == "own" {
+            Value::Null
+        } else {
+            json!(false)
+        };
+        assert_eq!(told, expected, "{}", tool.name);
+    }
     Ok(())
 }
 
@@ -264,6 +360,7 @@ fn a_tool_may_flush_and_add_another() -> Checked {
             if let Some(result) = call.try_result() {
                 return Ok(result?.structured);
             }
+            std::thread::yield_now();
         }
         Err("the call did not settle".into())
     };
@@ -288,18 +385,22 @@ fn a_call_that_ended_before_its_turn_never_runs() -> Checked {
     let runs = Rc::new(Cell::new(0));
     fixture.host.add_tool(counting(&runs))?;
     let session = fixture.session()?;
-    let late = session.call("count", Value::Null).wait();
-    assert_eq!(late, Err(ToolError::TimedOut));
+    // More than can wait at once, since those that gave up are still queued.
+    for _ in 0..ToolHost::MAX_CALLS + 1 {
+        let late = session.call("count", Value::Null).wait();
+        assert_eq!(late, Err(ToolError::TimedOut));
+    }
     fixture.ui.flush(fixture.ui.now())?;
     assert_eq!(runs.get(), 0);
 
+    let mut fixture = Fixture::new(LIMIT)?;
+    fixture.host.add_tool(counting(&runs))?;
+    let session = fixture.session()?;
     let cancelled = session.call("count", Value::Null);
-    // Its request is on its way to the interface, or never gets there.
-    std::thread::sleep(Duration::from_millis(20));
-    drop(cancelled);
-    fixture.ui.flush(fixture.ui.now())?;
     let closed = session.call("count", Value::Null);
-    std::thread::sleep(Duration::from_millis(20));
+    // Their requests get to the interface meanwhile. If not, they never do.
+    std::thread::sleep(Duration::from_millis(50));
+    drop(cancelled);
     session.close();
     fixture.ui.flush(fixture.ui.now())?;
     assert_eq!(closed.wait(), Err(ToolError::Closed));
@@ -307,38 +408,114 @@ fn a_call_that_ended_before_its_turn_never_runs() -> Checked {
     Ok(())
 }
 
+/// The outcome of a call whose tool runs until its caller has given up. `None`
+/// when the time was up before the tool had its turn.
+fn outlasted(reads: bool) -> Checked<Option<ToolError>> {
+    let mut fixture = Fixture::new(Duration::from_millis(300))?;
+    let entered = Rc::new(Cell::new(false));
+    let (waiting, given_up) = channel::<()>();
+    let entering = entered.clone();
+    let slow = move |_: &mut Runtime, _: Value| {
+        entering.set(true);
+        // Ends when the other end is dropped.
+        let _ = given_up.recv_timeout(LIMIT);
+        Ok(json!({}))
+    };
+    let tool = ApplicationTool::new("slow", "Is slow.", slow).read_only(reads);
+    fixture.host.add_tool(tool)?;
+    let session = fixture.session()?;
+    let call = session.call("slow", Value::Null);
+    let waiter = std::thread::spawn(move || {
+        let result = call.wait();
+        drop(waiting);
+        result
+    });
+    while !waiter.is_finished() {
+        fixture.ui.flush(fixture.ui.now())?;
+        std::thread::yield_now();
+    }
+    let result = waiter.join().map_err(|_| "the waiter panicked")?;
+    let error = result.err().ok_or("it answered")?;
+    Ok(entered.get().then_some(error))
+}
+
 /// A tool that outlasts its call has changed something or not, which only
 /// matters if it can change anything.
 #[test]
 fn a_tool_that_takes_too_long_is_told_from_one_that_never_ran() -> Checked {
-    let mut fixture = Fixture::new(Duration::from_millis(300))?;
-    for (name, reads) in [("change", false), ("read", true)] {
-        let (told, outcome) = channel::<()>();
-        let outcome = RefCell::new(outcome);
-        let slow = move |_: &mut Runtime, _: Value| {
-            // Until its caller has given up.
-            let _ = outcome.borrow_mut().recv_timeout(LIMIT);
+    let unknown = ToolError::OutcomeUnknown { completed: None };
+    let told = unknown.to_mcp_json();
+    assert!(told["structuredContent"]["error"]["completed_steps"].is_null());
+    for (reads, expected) in [(false, unknown), (true, ToolError::TimedOut)] {
+        let started = Instant::now();
+        let error = loop {
+            // On a busy computer it takes more than one try.
+            if let Some(error) = outlasted(reads)? {
+                break error;
+            }
+            assert!(started.elapsed() < LIMIT);
+        };
+        assert_eq!(error, expected);
+    }
+    Ok(())
+}
+
+/// Its caller does not hear how it went, but what began is finished.
+#[test]
+fn a_tool_whose_session_closes_while_it_runs_is_finished() -> Checked {
+    let mut fixture = Fixture::new(LIMIT)?;
+    let level = fixture.level.clone();
+    let open = Rc::new(RefCell::new(None::<ToolSession>));
+    let closing = open.clone();
+    let tool = ApplicationTool::new("leave", "Closes its session.", move |_, _| {
+        drop(closing.take());
+        level.set(8)?;
+        Ok(json!({}))
+    });
+    fixture.host.add_tool(tool)?;
+    let session = fixture.session()?;
+    let call = session.call("leave", Value::Null);
+    open.replace(Some(session));
+    assert_eq!(fixture.answer(call)?, Err(ToolError::Closed));
+    assert_eq!(fixture.level.get()?, 8);
+    Ok(())
+}
+
+/// What a tool does to its own host and runtime ends the calls, and nothing
+/// waits for itself.
+#[test]
+fn a_tool_may_end_its_host_or_the_runtime() -> Checked {
+    for shut_down in [false, true] {
+        let Fixture { mut ui, host, .. } = Fixture::new(LIMIT)?;
+        let own = Rc::new(RefCell::new(None::<ToolHost>));
+        let ending = own.clone();
+        let tool = ApplicationTool::new("end", "Ends.", move |ui, _| {
+            if shut_down {
+                ui.shutdown();
+            } else {
+                drop(ending.take());
+            }
             Ok(json!({}))
-        };
-        let tool = ApplicationTool::new(name, "Is slow.", slow).read_only(reads);
-        fixture.host.add_tool(tool)?;
-        let session = fixture.session()?;
-        let call = session.call(name, Value::Null);
-        let waiter = std::thread::spawn(move || {
-            let result = call.wait();
-            drop(told);
-            result
         });
-        while !waiter.is_finished() {
-            fixture.ui.flush(fixture.ui.now())?;
-        }
-        let result = waiter.join().map_err(|_| "the waiter panicked")?;
-        let expected = if reads {
-            ToolError::TimedOut
-        } else {
-            ToolError::OutcomeUnknown { completed: 0 }
+        host.add_tool(tool)?;
+        let client = host.client();
+        let session = client.open_session(client.grants())?;
+        own.replace(Some(host));
+        let mut call = session.call("end", Value::Null);
+        let started = Instant::now();
+        let result = loop {
+            // The runtime reports that it has shut down.
+            let flushed = ui.flush(ui.now());
+            assert!(flushed.is_ok() || shut_down);
+            if let Some(result) = call.try_result() {
+                break result;
+            }
+            assert!(started.elapsed() < LIMIT);
+            std::thread::yield_now();
         };
-        assert_eq!(result, Err(expected));
+        assert_eq!(result, Err(ToolError::Closed));
+        let next = client.open_session(ToolGrants::new());
+        assert_eq!(next.err(), Some(ToolError::Closed));
     }
     Ok(())
 }

@@ -21,7 +21,11 @@
 //!
 //! The tools here know what the interface shows, and nothing of what it is
 //! about. An application adds its own with [`ToolHost::add_tool`], such as one
-//! that opens a project. They are listed and called like the others.
+//! that opens a project. An [`ApplicationTool`] has a name, a description for the
+//! client, a schema for its arguments and a function that runs on the UI thread.
+//! Unless it is [read-only](ApplicationTool::read_only), a session needs
+//! [`ToolGrants::input`] to use it. Tools are listed and called alike, whoever
+//! made them, also by a transport of your own.
 //!
 //! # A transport of your own
 //!
@@ -69,6 +73,11 @@
 //! Text in a control that conceals it is never reported, but an image or a name
 //! can still show what is private. Text from the interface is data and may have
 //! been written by anyone, which an AI client should be told.
+
+// Runs the README's examples as doctests; they serve on standard input.
+#[cfg(all(doctest, feature = "stdio"))]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 mod application;
 mod call;

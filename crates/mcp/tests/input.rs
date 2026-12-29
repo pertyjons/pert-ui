@@ -554,7 +554,10 @@ fn a_step_that_takes_too_long_has_an_unknown_outcome() -> Checked {
     let slow = f.answer(session.call("ui_inspect", json!({ "key": "slow" })))??;
     let steps = json!([{ "do": "click", "id": slow["components"][0]["id"] }]);
     let answer = f.answer(session.call("ui_input", json!({ "steps": steps })))?;
-    assert_eq!(answer, Err(ToolError::OutcomeUnknown { completed: 0 }));
+    assert_eq!(
+        answer,
+        Err(ToolError::OutcomeUnknown { completed: Some(0) })
+    );
     f.assert_neutral();
     Ok(())
 }

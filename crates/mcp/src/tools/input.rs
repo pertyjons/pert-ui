@@ -336,9 +336,9 @@ fn send(
         let outcome = match answer.recv_timeout(deadline.left()) {
             Ok(outcome) => outcome,
             Err(error) => match (ticket.give_up(), error) {
-                (GivenUp::Finished, _) => answer
-                    .recv()
-                    .map_err(|_| ToolError::OutcomeUnknown { completed })?,
+                (GivenUp::Finished, _) => answer.recv().map_err(|_| ToolError::OutcomeUnknown {
+                    completed: Some(completed),
+                })?,
                 (GivenUp::Withdrawn, RecvTimeoutError::Timeout) => {
                     return Err(refused(InputRefusal::Expired));
                 }
@@ -350,7 +350,11 @@ fn send(
                     return Err(ToolError::Closed);
                 }
                 // Slow, or the application ended or panicked in the middle.
-                (GivenUp::Running, _) => return Err(ToolError::OutcomeUnknown { completed }),
+                (GivenUp::Running, _) => {
+                    return Err(ToolError::OutcomeUnknown {
+                        completed: Some(completed),
+                    });
+                }
             },
         };
         match outcome {

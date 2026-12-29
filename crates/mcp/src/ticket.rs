@@ -80,17 +80,20 @@ impl Ticket {
     /// Waits for the answer to a request that is carried out in one go, for as
     /// long as the call has left.
     pub(crate) fn wait<T>(&self, answer: &Receiver<T>) -> Result<T, ToolError> {
-        match answer.recv_timeout(self.deadline.left()) {
-            Ok(answer) => Ok(answer),
-            Err(RecvTimeoutError::Timeout) => match self.give_up() {
-                GivenUp::Withdrawn => Err(ToolError::TimedOut),
-                GivenUp::Running => Err(ToolError::OutcomeUnknown { completed: 0 }),
-                GivenUp::Finished => answer.recv().map_err(|_| ToolError::Closed),
-            },
-            // It was dropped, since it came too late or since nobody takes
-            // requests any more.
-            Err(RecvTimeoutError::Disconnected) if self.is_late() => Err(ToolError::TimedOut),
-            Err(RecvTimeoutError::Disconnected) => Err(ToolError::Closed),
+        let unknown = ToolError::OutcomeUnknown { completed: None };
+        let error = match answer.recv_timeout(self.deadline.left()) {
+            Ok(answer) => return Ok(answer),
+            Err(error) => error,
+        };
+        match self.give_up() {
+            GivenUp::Finished => answer.recv().map_err(|_| unknown),
+            GivenUp::Running => Err(unknown),
+            // It was dropped before it came too late, so nobody takes requests
+            // any more.
+            GivenUp::Withdrawn if error == RecvTimeoutError::Disconnected && !self.is_late() => {
+                Err(ToolError::Closed)
+            }
+            GivenUp::Withdrawn => Err(ToolError::TimedOut),
         }
     }
 

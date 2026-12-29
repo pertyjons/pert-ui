@@ -22,8 +22,8 @@ with the Noto fonts and CPU rendering.
 /// Tells which pages there are, without opening them.
 fn list_pages() -> ApplicationTool {
     let description = "\
-Lists the gallery's pages: the key that `gallery_open_page` takes, the title, the \
-category, and what the page shows.";
+Lists the gallery's pages: the key that opens a page, the title, the category, \
+what the page is for and the components it shows.";
     ApplicationTool::new("gallery_pages", description, |_, _| {
         let pages = catalogue::pages().map(|(category, page)| {
             json!({
@@ -39,12 +39,12 @@ category, and what the page shows.";
     .read_only(true)
 }
 
-/// Opens a page of the gallery mounted at `root`, as choosing it in the page
-/// list does.
+/// Opens a page of the gallery mounted at `root`. The history that Back and
+/// Forward follow does not count it as a visit.
 fn show_page(root: WidgetId) -> ApplicationTool {
     let description = "\
-Opens a page of the gallery. `gallery_pages` lists the keys. Inspect afterwards: \
-components of the earlier page are then hidden.";
+Opens a page of the gallery. `gallery_pages` lists the keys. A page that has a \
+window of its own stays there. Inspect afterwards to see what the page holds.";
     let schema = json!({
         "type": "object",
         "properties": { "page": { "type": "string", "description": "The key of the page." } },

@@ -227,7 +227,8 @@ fn a_client_opens_pages_by_key() -> Checked {
 
     let pages = client.call("gallery_pages", json!({}))?["structuredContent"]["pages"].take();
     let pages = pages.as_array().ok_or("no pages")?;
-    assert!(pages.iter().all(|page| page["title"].is_string()));
+    let known = |page: &Value| page["key"] == "gradients" && page["title"] == "Gradients";
+    assert!(pages.iter().any(known), "{pages:?}");
     for page in pages {
         let key = &page["key"];
         let opened = client.call("gallery_open_page", json!({ "page": key }))?;
@@ -240,18 +241,31 @@ fn a_client_opens_pages_by_key() -> Checked {
         assert!(found.iter().any(shown), "{key}: {found:?}");
     }
 
-    for arguments in [
-        json!({ "page": "nowhere" }),
-        json!({ "page": 3 }),
-        json!({}),
+    for (arguments, code) in [
+        (json!({ "page": "nowhere" }), "application"),
+        (json!({ "page": 3 }), "application"),
+        (json!({}), "invalid_arguments"),
+        (json!({ "page": "plot", "tab": 1 }), "invalid_arguments"),
     ] {
         let refused = client.try_call("gallery_open_page", arguments)?;
         assert_eq!(refused["isError"], true);
-        assert_eq!(refused["structuredContent"]["error"]["code"], "application");
+        assert_eq!(refused["structuredContent"]["error"]["code"], code);
     }
     let surplus = client.try_call("gallery_pages", json!({ "page": "plot" }))?;
     let error = &surplus["structuredContent"]["error"];
     assert_eq!(error["code"], "invalid_arguments");
+
+    // A dialog keeps the page behind it where it is.
+    client.call("gallery_open_page", json!({ "page": "surfaces" }))?;
+    let button = client.component(json!({ "role": "Button", "name": "Open dialog" }))?;
+    let click = json!({ "steps": [{ "do": "click", "id": button["id"] }] });
+    client.call("ui_input", click)?;
+    let refused = client.try_call("gallery_open_page", json!({ "page": "gradients" }))?;
+    let error = &refused["structuredContent"]["error"];
+    assert_eq!(error["code"], "application", "{refused}");
+    let escape = json!({ "steps": [{ "do": "key", "key": "Escape" }] });
+    client.call("ui_input", escape)?;
+    client.call("gallery_open_page", json!({ "page": "gradients" }))?;
 
     assert!(client.leave()?.success());
     Ok(())

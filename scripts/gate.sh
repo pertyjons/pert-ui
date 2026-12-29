@@ -221,6 +221,8 @@ run_feature_matrix() {
     cargo clippy --locked -p pert-ui-mcp --all-targets -- -D warnings
     cargo test --locked -p pert-ui-mcp
     cargo clippy --locked -p pert-ui-mcp --no-default-features --all-targets -- -D warnings
+    # Without the desktop feature that its examples add.
+    cargo clippy --locked -p pert-ui-mcp --no-default-features -- -D warnings
     cargo test --locked -p pert-ui-mcp --no-default-features
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-mcp --no-default-features --no-deps
     local dependencies

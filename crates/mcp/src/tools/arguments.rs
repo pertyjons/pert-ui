@@ -129,15 +129,18 @@ impl Arguments {
     }
 
     /// Refuses arguments that nothing has read.
-    pub(crate) fn finish(self) -> Result<(), ToolError> {
+    pub(super) fn finish(self) -> Result<(), ToolError> {
         match self.0.keys().next() {
             None => Ok(()),
-            Some(name) => {
-                let name: String = name.chars().take(40).collect();
-                Err(invalid(format!("there is no argument `{name}`")))
-            }
+            Some(name) => Err(no_such_argument(name)),
         }
     }
+}
+
+/// The error for an argument that the tool does not have.
+pub(crate) fn no_such_argument(name: &str) -> ToolError {
+    let name: String = name.chars().take(40).collect();
+    invalid(format!("there is no argument `{name}`"))
 }
 
 /// Refuses a call that uses two arguments which exclude each other.

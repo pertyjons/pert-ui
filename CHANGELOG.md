@@ -19,10 +19,13 @@ on crates.io.
   zero dimensions.
 - `pert-ui-mcp`: `ToolHost::add_tool` offers an `ApplicationTool`, a function of
   the application's own that runs on the UI thread. One that may change something
-  needs a session with input. Added `ToolDefinitionError` and
-  `ToolError::Application`, whose code is `application`. `ToolDescription::name` and
-  `description` are now `String`: replace `tool.name` with `tool.name.clone()`
-  where the name is kept.
+  needs a session with input. Added `ToolDefinitionError`,
+  `ToolError::Application`, whose code is `application`, and
+  `ToolDescription::open_world`. The README describes how to use the crate.
+- **Breaking** in `pert-ui-mcp`: `ToolDescription::name` and `description` are now
+  `String`: replace `tool.name` with `tool.name.as_str()`. `completed` of
+  `ToolError::OutcomeUnknown` is now an `Option`, `None` for tools without steps:
+  replace `completed: 0` with `completed: Some(0)` for `ui_input`.
 - The gallery offers MCP clients `gallery_pages` and `gallery_open_page`.
 
 ## 0.3.227 (2026-12-29): Safer tools for AI clients

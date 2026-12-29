@@ -44,9 +44,11 @@ impl HostKind {
 /// What a session may do.
 ///
 /// Every session may read the interface: names, values, geometry and
-/// validation, and use the application's own tools that only read. Text that a control conceals is never part of that. Images are
-/// granted on their own, since an image shows whatever the window shows. So is
-/// input, which can do whatever a user can.
+/// validation. Text that a control conceals is never part of that. It may also use
+/// the [application's own tools](ApplicationTool) that only read, which tell what the
+/// application lets them. Images are granted on their own, since an image shows
+/// whatever the window shows. So is input, which can do whatever a user can, and
+/// with it the application's tools that change something.
 ///
 /// ```
 /// use pert_ui_mcp::ToolGrants;
@@ -198,6 +200,18 @@ pub(crate) struct HostShared {
 impl HostShared {
     fn sessions(&self) -> MutexGuard<'_, Sessions> {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Adds a tool for later sessions unless there is one with its name. Nothing
+    /// of the application's runs or is dropped in the lock.
+    fn offer(&self, tool: Offered) -> bool {
+        let mut sessions = self.sessions();
+        let mut others = sessions.tools.iter();
+        let free = others.all(|other| other.name() != tool.name());
+        if free {
+            sessions.tools.push(Arc::new(tool));
+        }
+        free
     }
 
     fn end(&self) {
@@ -364,7 +378,14 @@ impl ToolHost {
     /// [`ToolDefinitionError`] when the name or the schema is not usable. Nothing
     /// is added then.
     pub fn add_tool(&self, tool: ApplicationTool) -> Result<(), ToolDefinitionError> {
-        self.registry.add(tool, &mut self.shared.sessions().tools)
+        let (offered, function) = tool.define()?;
+        let name = offered.name().to_owned();
+        if !self.shared.offer(offered) {
+            return Err(ToolDefinitionError::DuplicateName(name));
+        }
+        // A call that comes before this waits for the UI thread, which is here.
+        self.registry.add(name, function);
+        Ok(())
     }
 
     pub(crate) fn control(&self) -> &Control {

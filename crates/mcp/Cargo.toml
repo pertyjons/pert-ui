@@ -28,6 +28,8 @@ rmcp = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 
 [dev-dependencies]
+# `App`, for the README's example in a window.
+pert-ui = { workspace = true, features = ["desktop"] }
 pert-ui-noto.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 

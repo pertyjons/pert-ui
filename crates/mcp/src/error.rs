@@ -142,10 +142,16 @@ impl InputRefusal {
     }
 }
 
+/// What had started when a call ended without knowing how it went.
+fn began(completed: Option<usize>) -> String {
+    completed.map_or_else(|| "it ".into(), |step| format!("step {step} "))
+}
+
 /// Why a tool call or a session failed.
 ///
 /// [`Self::code`] is stable and meant for programs, and the message for people
-/// and AI clients. Neither repeats argument values, which may be private.
+/// and AI clients. Neither repeats argument values, which may be private, except
+/// that the application writes the message of [`Self::Application`].
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ToolError {
@@ -253,11 +259,13 @@ pub enum ToolError {
     },
     /// The time was up while the interface was carrying out a step of
     /// `ui_input`, an order of `ui_clock` or `ui_resize`, or a tool of the
-    /// application's own. Inspect before trying again.
-    #[error("step {completed} had started when the time was up; its outcome is unknown")]
+    /// application's own, or it broke off without an answer. Inspect before
+    /// trying again.
+    #[error("{}had started but did not finish in time; its outcome is unknown", began(*.completed))]
     OutcomeUnknown {
-        /// The steps before it, which are done and stay done.
-        completed: usize,
+        /// The steps of `ui_input` before it, which are done and stay done.
+        /// `None` for tools without steps.
+        completed: Option<usize>,
     },
     /// The system could not start a thread.
     #[error("could not start a thread: {0}")]
@@ -303,7 +311,9 @@ impl ToolError {
         if let Self::InputRefused { completed, .. }
         | Self::InputStopped { completed, .. }
         | Self::InputFailed { completed, .. }
-        | Self::OutcomeUnknown { completed } = self
+        | Self::OutcomeUnknown {
+            completed: Some(completed),
+        } = self
         {
             error["completed_steps"] = (*completed).into();
         }

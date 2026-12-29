@@ -15,17 +15,25 @@ pub struct ToolDescription {
     pub input_schema: Value,
     /// Whether the tool leaves the application's state as it is.
     pub read_only: bool,
+    /// Whether the tool reaches things outside the application, such as a
+    /// network. `None` for the application's own tools, about which nothing is
+    /// known.
+    pub open_world: Option<bool>,
 }
 
 impl ToolDescription {
     /// This tool as an entry of an MCP `tools/list` response.
     #[must_use]
     pub fn to_mcp_json(&self) -> Value {
+        let mut annotations = json!({ "readOnlyHint": self.read_only });
+        if let Some(open_world) = self.open_world {
+            annotations["openWorldHint"] = open_world.into();
+        }
         json!({
             "name": self.name,
             "description": self.description,
             "inputSchema": self.input_schema,
-            "annotations": { "readOnlyHint": self.read_only, "openWorldHint": false },
+            "annotations": annotations,
         })
     }
 }
