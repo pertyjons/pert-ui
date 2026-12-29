@@ -64,7 +64,7 @@ a standalone application.
 | 13. Documents and diagrams | `text-editor`, `diagram-editor` | Trace dirty state, background file operations and errors. Check close confirmation in the text editor and undo, export and both property modes in the diagram editor. | done |
 | 14. Direct manipulation | `interval-editor`, `tone-curve` | Compare model and screen coordinates, rounding, snapping, drag previews and cancellation. Preserve linked views and point ordering. | done |
 | 15. Live controls | `live-mixer` | Follow edits, retries, undo and shutdown across the producer boundary. Keep lossy meter readings separate from committed changes and saved layout. | done |
-| 16. Collections | `log-explorer`, `inventory` | Trace row identity through sorting, filtering and updates. Check bounded mounting, worker delivery, validation and undo where applicable. | open |
+| 16. Collections | `log-explorer`, `inventory` | Trace row identity through sorting, filtering and updates. Check bounded mounting, worker delivery, validation and undo where applicable. | done |
 | 17. Plots | `plot-records` | Follow selection and edits across table, list and plot. Compare navigation, transforms and drawing in default, linked, frequency and dense modes. | open |
 
 ## Verification
@@ -120,3 +120,5 @@ Mark the row done when reviewed and account for any files left unchanged.
 **14.** The same point replacement now drives painting and release. Preserved interval geometry, grid stepping with snapping off and independent navigation. Formatting, Clippy, tests and both headless sessions passed, including cancellation and ordered points. Both reviewers found no behavior issues. Kept the generated facade listings separate as agy advised.
 
 **15.** Both hosts use the same gain and mute state, sample calculation, timestamps and interval. The worker queue and browser catch-up limit remain distinct. Both reviews flagged a redundant alias. Restored unit documentation and reused mount for native startup per Claude. Formatting, Clippy on native and wasm, package tests and the headless retry, undo and shutdown session passed.
+
+**16.** A single set tracks live identities across structural edits. Reject duplicate inserts before mutation so undo cannot delete the original. Added tests for rejection and remove/reinsert through undo and redo. Log filters own membership, and sorting only compares rows with an active sort. Both reviewers found no issues. Formatting, Clippy, tests and headless sessions with 10,000 lines and 2,000 items passed.

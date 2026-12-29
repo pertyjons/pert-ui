@@ -210,10 +210,7 @@ fn columns() -> Result<Vec<TableColumn>, Error> {
 
 /// Orders two lines by a table's sort, then by identity in the same
 /// direction so ties are deterministic across batches.
-fn compare(sort: Option<&TableSort>, a: &Entry, b: &Entry) -> Ordering {
-    let Some(sort) = sort else {
-        return a.id.cmp(&b.id);
-    };
+fn compare(sort: &TableSort, a: &Entry, b: &Entry) -> Ordering {
     let ordering = match sort.column.as_str() {
         "time" => a.time.cmp(&b.time),
         "level" => a.level.cmp(&b.level),
@@ -392,18 +389,6 @@ impl Explorer {
         Ok(explorer)
     }
 
-    fn accepts(&self, kind: Kind, entry: &Entry, filter: &Filter) -> bool {
-        match kind {
-            Kind::Errors => entry.level == Level::Error,
-            Kind::All => {
-                filter.levels.contains(&entry.level)
-                    && filter
-                        .source
-                        .as_ref()
-                        .is_none_or(|source| *source == entry.source)
-            }
-        }
-    }
     fn filter(&self) -> Result<Filter, RuntimeError> {
         Ok(Filter {
             levels: self.levels.get()?.into_iter().collect(),
@@ -504,20 +489,19 @@ impl Explorer {
             let mut order = view.order.borrow_mut();
             for position in first..store.entries.len() {
                 let entry = &store.entries[position];
-                if !self.accepts(view.kind, entry, &filter) {
+                if !filter.accepts(view.kind, entry) {
                     continue;
                 }
                 // Lines arrive in identity order, so an unsorted table only
                 // appends; a sorted one inserts each where it belongs.
-                let at = if sort.is_none() {
-                    order.len()
+                if let Some(sort) = sort.as_ref() {
+                    let at = order.partition_point(|other| {
+                        compare(sort, &store.entries[*other as usize], entry) == Ordering::Less
+                    });
+                    order.insert(at, position as u32);
                 } else {
-                    order.partition_point(|other| {
-                        compare(sort.as_ref(), &store.entries[*other as usize], entry)
-                            == Ordering::Less
-                    })
-                };
-                order.insert(at, position as u32);
+                    order.push(position as u32);
+                }
             }
         }
         self.republish()
@@ -530,15 +514,12 @@ impl Explorer {
         for view in [&self.all, &self.errors] {
             let store = self.store.borrow();
             let mut order: Vec<u32> = (0..store.entries.len() as u32)
-                .filter(|position| {
-                    self.accepts(view.kind, &store.entries[*position as usize], &filter)
-                })
+                .filter(|position| filter.accepts(view.kind, &store.entries[*position as usize]))
                 .collect();
-            let sort = view.sort.borrow();
-            if sort.is_some() {
+            if let Some(sort) = view.sort.borrow().as_ref() {
                 order.sort_by(|a, b| {
                     compare(
-                        sort.as_ref(),
+                        sort,
                         &store.entries[*a as usize],
                         &store.entries[*b as usize],
                     )
@@ -836,6 +817,21 @@ impl Explorer {
 struct Filter {
     levels: BTreeSet<Level>,
     source: Option<Rc<str>>,
+}
+
+impl Filter {
+    fn accepts(&self, kind: Kind, entry: &Entry) -> bool {
+        match kind {
+            Kind::Errors => entry.level == Level::Error,
+            Kind::All => {
+                self.levels.contains(&entry.level)
+                    && self
+                        .source
+                        .as_ref()
+                        .is_none_or(|source| *source == entry.source)
+            }
+        }
+    }
 }
 
 fn table(explorer: &Rc<Explorer>, kind: Kind) -> Result<Table, Error> {
