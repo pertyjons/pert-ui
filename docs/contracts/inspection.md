@@ -63,8 +63,9 @@ inside that container. `Runtime::query` walks the same structural/composite
 ancestor chain so query results agree with full snapshots.
 
 Two kinds of components have the role `SemanticRole::Tooltip`. A `Tooltip` widget
-has it for itself, around its anchor: it reports `expanded` and no name, stays
-visible while closed, and its text is a `Label` inside it. The text that a
+has it for itself, around its anchor: it reports `expanded`, stays
+visible while closed, and has the text as its name only while that shows. A `Label`
+inside it draws the text, and `Runtime::content_search` finds the text there. The text that a
 truncated `Label`, `InlineToggle`, `InlineChoice`, a tool-window stripe,
 `PartTooltip` or `DragTooltip` shows has the role with the text as its name,
 reports no `expanded`, and is visible only while it shows.

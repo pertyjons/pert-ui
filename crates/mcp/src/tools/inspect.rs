@@ -610,9 +610,12 @@ pub(super) fn summary(record: &ComponentInspection) -> Value {
     describe(record, &ESSENTIALS, None)
 }
 
-/// The same with [`Seen::cut`], to tell whether the component has changed.
-pub(super) fn state(record: &ComponentInspection) -> (Value, Vec<(&'static str, u64)>) {
-    (summary(record), ESSENTIALS.cut(record, None))
+/// The same with [`Seen::cut`] and the rows, to tell whether the component has
+/// changed. Where the rows are does not count, as for the component itself.
+pub(super) fn state(record: &ComponentInspection) -> (Value, Vec<(&'static str, u64)>, u64) {
+    let semantics = record.details.semantics.as_ref();
+    let items = values::digest_rows(semantics.map_or(&[], rows));
+    (summary(record), ESSENTIALS.cut(record, None), items)
 }
 
 /// The components that match `filter`, when they were read, and whatever

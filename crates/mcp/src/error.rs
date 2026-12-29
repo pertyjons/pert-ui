@@ -39,6 +39,14 @@ pub enum InputRefusal {
         /// The component.
         id: u64,
     },
+    /// The component is on a page, in a tab or in another place that is not open,
+    /// so its number cannot be set. Only the application can show it when its
+    /// whole window is hidden.
+    #[error("component {id} is hidden; reveal it first, unless its whole window is hidden")]
+    Hidden {
+        /// The hidden component.
+        id: u64,
+    },
     /// The component draws no such row, or more than one has the name.
     #[error("component {id} has no such item, or several with that name")]
     NoSuchItem {
@@ -154,6 +162,7 @@ impl InputRefusal {
             Self::Disabled { .. } => "disabled",
             Self::ReadOnly { .. } => "read_only",
             Self::NotInView { .. } => "not_in_view",
+            Self::Hidden { .. } => "hidden",
             Self::NoSuchItem { .. } => "no_such_item",
             Self::Covered { .. } => "covered",
             Self::Blocked { .. } => "blocked",

@@ -497,6 +497,9 @@ impl Operator {
                 // One that was never shown does not know yet whether it is.
                 return Err(match found.visible {
                     true => InputRefusal::Disabled { id },
+                    false if matches!(action, Action::SetValue { .. }) => {
+                        InputRefusal::Hidden { id }
+                    }
                     false => InputRefusal::NotInView { id },
                 }
                 .into());
@@ -788,7 +791,7 @@ fn set_value(
                 _ => InputRefusal::BeingEdited { id },
             }
         }
-        Err(RuntimeError::Hidden) => InputRefusal::NotInView { id },
+        Err(RuntimeError::Hidden) => InputRefusal::Hidden { id },
         Err(RuntimeError::ModalBlocked) => match ui.blocking_dialog(&target).map_err(unsent)? {
             Some(dialog) => InputRefusal::Blocked {
                 by: ui.inspection_id(&dialog).map_err(unsent)?,

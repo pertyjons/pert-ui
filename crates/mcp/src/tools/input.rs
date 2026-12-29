@@ -112,7 +112,8 @@ pub(super) fn schema() -> Value {
                 "type": "number",
                 "description": "For set_value: the number, in the unit and the range of the \
                                 component's `value`. The component needs neither the focus nor \
-                                to be in view."
+                                to be scrolled into view, but `reveal` it first when its \
+                                `placement` is hidden."
             }
         },
         "required": ["do"],
@@ -456,15 +457,15 @@ pub(super) fn brief(record: &ComponentInspection) -> Value {
     fields.into()
 }
 
-/// Whether `ui_inspect` would say something else about a component, except for
-/// where the focus is.
+/// Whether `ui_inspect` would say something else about a component or its items,
+/// except for where the focus is.
 fn changed(before: Option<&ComponentInspection>, after: Option<&ComponentInspection>) -> bool {
     let state = |record: Option<&ComponentInspection>| {
-        let (mut state, cut) = record.map(inspect::state)?;
+        let (mut state, cut, items) = record.map(inspect::state)?;
         if let Value::Object(fields) = &mut state {
             fields.remove("focused");
         }
-        Some((state, cut))
+        Some((state, cut, items))
     };
     state(before) != state(after)
 }

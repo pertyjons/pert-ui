@@ -270,6 +270,18 @@ the comparison passed again with both, and so did every check of
 gallery by its key with both, was refused while a dialog was open, and found a
 page that had a window of its own with GPU presentation.
 
+On 2026-12-29, with 0.3.229 on the same system, a scripted MCP client used the
+release build of `pert-ui-gallery --mcp`. With GPU presentation it typed into a
+concealed field and an inline number, set sliders, knobs and number fields to exact
+numbers, and typed into a page in a window of its own, whose title it read. It
+also cancelled a held drag, which restored the value. With both GPU and `--cpu`
+presentation it read the help of tool-window stripes, was refused behind an open
+dialog, and revealed and set a control on another page. The gallery does not
+replace its interface or stop its clock, so those repairs have only automated tests.
+With 0.3.230 and both kinds of presentation, it waited for a tooltip by what the
+help says, saw a tool-window stripe change when a click collapsed a window, and was
+told that a number field on another page was hidden.
+
 On 2026-12-21, the injected native drag check passed on Fedora 45 Workstation,
 GNOME/Wayland, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770,
 Mesa 26.3.2-2. The window scale was 1. The check verified opaque preview

@@ -56,6 +56,73 @@ fn widget(hit: &ContentHit) -> WidgetId {
     }
 }
 
+/// The control is found, not the tooltip around it. The help is found where it
+/// is drawn, and counts as hidden until it shows.
+#[test]
+fn a_tooltip_does_not_come_between_a_search_and_its_control() {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let back = Element::new("back", Button::new("Back", |_| Ok(())));
+    let tip = Element::new("tip", Tooltip::new(back, "Back to the list"));
+    ui.mount_tree(Element::new("page", Column::new([tip])))
+        .unwrap();
+    settle(&mut ui);
+    let found = |ui: &Runtime| -> Vec<_> {
+        let hits = search(ui, "Back").into_iter();
+        hits.map(|hit| (hit.role, hit.visible)).collect()
+    };
+    let button = Some(SemanticRole::Button);
+    let help = Some(SemanticRole::Label);
+    assert_eq!(found(&ui), [(button, true), (help, false)]);
+    let over = PointerEvent::new(Point::new(10.0, 10.0).unwrap(), PointerKind::Move);
+    ui.pointer_input(over).unwrap();
+    let now = ui.now();
+    ui.flush(now).unwrap();
+    ui.flush(now + Duration::from_millis(500)).unwrap();
+    assert_eq!(found(&ui), [(button, true), (help, true)]);
+}
+
+/// Draws its help itself, so nothing inside it has the text.
+struct Drawn;
+impl component::Component for Drawn {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(
+        &self,
+        _: &component::MeasureContext<'_>,
+        _: component::Constraints,
+    ) -> Result<Size, RuntimeError> {
+        Ok(Size::from([40, 20]))
+    }
+    fn inspect(&self) -> component::ComponentDetails {
+        let help = Semantics::new(SemanticRole::Tooltip).name("Paging by hand");
+        component::ComponentDetails {
+            semantics: Some(help.expanded(true)),
+            ..Default::default()
+        }
+    }
+}
+
+/// A name that the application gave a tooltip is searched like others.
+#[test]
+fn a_tooltip_that_the_application_names_is_found_by_that_name() {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let next = Element::new("next", Button::new("Next", |_| Ok(())));
+    let tip = Element::new("tip", Tooltip::new(next, "To the end"));
+    let drawn = Element::new("drawn", Drawn);
+    let page = Column::new([tip.with_label("Paging help"), drawn]);
+    ui.mount_tree(Element::new("page", page)).unwrap();
+    settle(&mut ui);
+    let hits = search(&ui, "Paging").into_iter();
+    let named: Vec<_> = hits.map(|hit| (hit.role, hit.text)).collect();
+    let help = |text: &str| (Some(SemanticRole::Tooltip), text.to_owned());
+    assert_eq!(named, [help("Paging help"), help("Paging by hand")]);
+}
+
 #[test]
 fn a_button_in_an_unselected_tab_is_found_and_the_jump_selects_the_tab() {
     let mut ui = crate::support::noto_runtime();

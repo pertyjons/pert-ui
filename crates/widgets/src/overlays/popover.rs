@@ -312,7 +312,8 @@ impl Tooltip {
     /// the help follows, for controls whose accessible name changes with their
     /// state. Text changes remeasure the help when needed and update
     /// [`Semantics::provides_help`] (true when the current content has
-    /// non-whitespace text or an inline icon). The panel follows
+    /// non-whitespace text or an inline icon). While the help is shown, the text
+    /// is the tooltip's name in inspection. The panel follows
     /// its content width, and its text wraps at `MetricRole::TooltipMaxWidth`
     /// or the window width; a wider anchor does not stretch short help text.
     /// Help text its [`Label`] cannot prepare, such
@@ -432,12 +433,13 @@ impl Component for Tooltip {
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
+        let open = self.timer.shown();
         let mut d = ComponentDetails::default();
-        d.properties
-            .insert("open".into(), InspectValue::Bool(self.timer.shown()));
+        d.properties.insert("open".into(), InspectValue::Bool(open));
         d.semantics = Some(
             Semantics::new(SemanticRole::Tooltip)
-                .expanded(self.timer.shown())
+                .name(if open { self.help_text.text() } else { "" })
+                .expanded(open)
                 .provides_help(self.help_text.has_visible_content()),
         );
         d

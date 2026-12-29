@@ -123,7 +123,8 @@ refused when that one does not have it. Without `id` they go to the window that
 window. `text` types
 characters and `key` presses a key, so digits for a number field go in `text`,
 followed by `Enter`. `set_value` gives a slider, a knob or a number field an exact
-number at once, without the focus. A refused step has pressed and typed nothing,
+number at once, without the focus; `reveal` one whose `placement` is `hidden`
+first. A refused step has pressed and typed nothing,
 though the pointer may have moved there. The error `input_stopped` says
 instead that a step was cut short, such as a double click whose first click took
 the control away. `reveal` brings a component into view first. An id follows its

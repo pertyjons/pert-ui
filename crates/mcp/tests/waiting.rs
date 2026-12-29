@@ -128,6 +128,50 @@ fn help_for_a_drawn_row_is_a_tooltip() -> Checked {
     })
 }
 
+/// What the help says is known without a look at what is inside it.
+#[test]
+fn help_around_a_button_tells_what_it_says() -> Checked {
+    let mut ui = runtime()?;
+    let save = Element::new("save", Button::new("Save", |_| Ok(())));
+    let tip = Element::new("tip", Tooltip::new(save, "Writes the song"));
+    ui.mount_tree(Element::new("page", Column::new([tip])))?;
+    with_tool(&mut ui, |session| {
+        let help = json!({ "role": "Tooltip", "name": "Writes the song" });
+        assert_eq!(ask(session, "ui_inspect", help.clone())?["matched"], 0);
+        // It is there while it is closed, and does not say what is not shown.
+        let closed = json!({ "role": "Tooltip", "hidden": true });
+        let closed = ask(session, "ui_inspect", closed)?["components"][0].take();
+        assert_eq!(closed["expanded"], false, "{closed}");
+        assert_eq!(closed.get("name"), None, "{closed}");
+        let hover = json!({ "do": "hover", "id": id(session, "save")? });
+        ask(session, "ui_input", json!({ "steps": [hover] }))?;
+        let shown = ask(session, "ui_wait", help)?;
+        assert_eq!(shown["met"], true, "{shown}");
+        assert_eq!(shown["matched"], 1);
+        Ok(())
+    })
+}
+
+/// A press on a drawn row that opens or closes something changes the bar.
+#[test]
+fn a_change_in_a_drawn_row_is_a_change() -> Checked {
+    let mut ui = runtime()?;
+    let panel = Element::new("panel", Label::new("Nothing yet"));
+    let render = ToolWindow::new("render", "Render", panel).icon(Icon::Save);
+    let layout = ToolWindowLayout::new(Element::new("editor", Label::new("Song"))).window(render);
+    ui.mount_tree(Element::new("page", layout))?;
+    with_tool(&mut ui, |session| {
+        let bar = json!({ "role": "Toolbar", "name": "Left tool windows" });
+        let bar = ask(session, "ui_inspect", bar)?["components"][0]["id"].clone();
+        for (step, changed) in [("hover", false), ("click", true)] {
+            let step = json!({ "do": step, "id": bar, "item_name": "Render" });
+            let answer = ask(session, "ui_input", json!({ "steps": [step] }))?;
+            assert_eq!(answer["steps"][0]["target_changed"], changed, "{answer}");
+        }
+        Ok(())
+    })
+}
+
 /// Conceals its rows, but does not know that they are told of. One is another
 /// each time that somebody looks.
 #[derive(Default)]
@@ -258,9 +302,13 @@ fn a_drawn_row_is_found_by_its_name() -> Checked {
             assert!(!all.to_string().contains("secret"), "{all}");
         }
 
-        // Pointing at a row does not tell whether it is there either.
+        // Pointing at a row does not tell whether it is there either, nor does a
+        // step that one of them has changed.
         let vault = ask(session, "ui_inspect", json!({ "name": "Vault" }))?;
         let vault = &vault["components"][0]["id"];
+        let hover = json!([{ "do": "hover", "id": vault }]);
+        let hover = ask(session, "ui_input", json!({ "steps": hover }))?;
+        assert_eq!(hover["steps"][0]["target_changed"], false, "{hover}");
         for row in [
             json!({ "id": vault, "item_name": "secret one" }),
             json!({ "id": vault, "item_name": "secret two" }),

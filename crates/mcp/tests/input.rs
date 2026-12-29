@@ -892,7 +892,7 @@ fn a_control_is_set_to_a_number() -> Checked {
     Ok(())
 }
 
-/// What keeps a number from being set is told as it is for the pointer.
+/// A number is set out of view, but not where the interface shows nothing.
 #[test]
 fn a_number_is_not_set_behind_a_dialog_or_out_of_sight() -> Checked {
     let mut f = Fixture::new()?;
@@ -902,7 +902,7 @@ fn a_number_is_not_set_behind_a_dialog_or_out_of_sight() -> Checked {
     f.ui.mount_tree(Element::new("tabs", tabs))?;
     f.dialog.open()?;
     f.with_tool(|session| {
-        for (key, code) in [("level", "blocked"), ("depth", "not_in_view")] {
+        for (key, code) in [("level", "blocked"), ("depth", "hidden")] {
             let found = session.call("ui_inspect", json!({ "key": key, "hidden": true }));
             let id = &found.wait()?.structured["components"][0]["id"];
             let step = json!([{ "do": "set_value", "id": id, "value": 0.25 }]);

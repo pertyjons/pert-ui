@@ -6,6 +6,16 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.3.230 (2026-12-29): Clearer answers from the MCP tools
+
+- The `Tooltip` widget has its text as its name in inspection while the help shows,
+  so `ui_wait` with the role `Tooltip` tells what it says.
+- `target_changed` of `ui_input` is true also when only the items of a component
+  changed, such as a tool window that a stripe collapses.
+- **Breaking** in `pert-ui-mcp`: `set_value` on a component that is hidden, such as one in
+  a tab that is not open, answers `hidden` (`InputRefusal::Hidden`), not
+  `not_in_view`; `reveal` it first.
+
 ## 0.3.229 (2026-12-29): What a first application asked of its tools
 
 - `Runtime::find_inspected` finds the component that inspection reports with a

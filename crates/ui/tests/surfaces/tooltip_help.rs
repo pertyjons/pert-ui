@@ -35,8 +35,8 @@ fn bounds(ui: &Runtime, root: &WidgetId, key: &str) -> [f32; 4] {
         .values()
 }
 
-/// The names of the texts with the role of a tooltip that are visible now. The
-/// `Tooltip` widget has the role for its anchor, without a name.
+/// The names of what has the role of a tooltip and shows its text now. The
+/// `Tooltip` widget has the role for its anchor, without a name while it is closed.
 fn help_texts(ui: &Runtime) -> Vec<String> {
     let components = ui.inspect().components.into_iter();
     let shown = components.filter(|component| component.visible);

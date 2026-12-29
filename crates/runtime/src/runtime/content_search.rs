@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     ContentField, ContentHit, ContentJump, ContentQuery, ContentSearch, ContentSearchError,
-    ContentStep, ContentTarget, ListRevealStatus, SemanticValue,
+    ContentStep, ContentTarget, ListRevealStatus, SemanticRole, SemanticValue,
     content_search::{ItemScan, RowScan, VisitedRows},
 };
 
@@ -381,6 +381,11 @@ impl Runtime {
         // through that child, which carries its name.
         if semantics.names_children || !self.modal_allows_in_own_window(entry.node.serial) {
             return (None, None);
+        }
+        // The text of a tooltip around a control is found in what draws it. A
+        // name that the application gave it is still its own.
+        if semantics.role == SemanticRole::Tooltip && semantics.provides_help {
+            semantics.name = None;
         }
         // As inspection does, so that a blank name of its own hides no other.
         semantics.normalize();

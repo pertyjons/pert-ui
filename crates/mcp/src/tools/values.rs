@@ -164,6 +164,17 @@ fn row(index: usize, item: &SemanticItem) -> Map<String, Value> {
     row
 }
 
+/// A number for all that [`items`] can say about `items`, except where they are.
+pub(super) fn digest_rows(items: &[SemanticItem]) -> u64 {
+    let told = |item: &SemanticItem| {
+        // Whole texts, also those that an answer cuts.
+        let texts = [&item.name, &item.group, &item.shortcut].map(Clone::clone);
+        let states = (item.selected, item.disabled, item.expanded, item.checked);
+        (texts, states)
+    };
+    digest(&items.iter().map(told).collect::<Vec<_>>())
+}
+
 /// The rows whose name was looked for.
 #[derive(Default)]
 pub(super) struct Matching {
