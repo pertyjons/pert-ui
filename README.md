@@ -49,7 +49,7 @@ Add the library to your `Cargo.toml`. It needs Rust 1.101 or later.
 
 ```toml
 [dependencies]
-pert-ui = "0.3"
+pert-ui = "0.4"
 ```
 
 Then open a window with a label and a button:

@@ -10,7 +10,7 @@ Add the facade to your application's `Cargo.toml`:
 
 ```toml
 [dependencies]
-pert-ui = { version = "0.3" }
+pert-ui = { version = "0.4" }
 ```
 
 If the version is not on crates.io yet, or to follow unreleased changes, depend

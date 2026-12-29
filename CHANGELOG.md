@@ -6,6 +6,27 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.4.0 (2026-12-30): Shortened captions, meant decimals and tools for AI clients
+
+The first release since 0.3.220. The sections 0.3.221 to 0.3.232 below were not
+published on their own and describe everything that is new in it. To upgrade,
+write `pert-ui = "0.4"` and check the breaking changes of the published packages:
+
+- **Breaking:** `decimal_places` is `decimals` on `Slider`, `InlineSlider`,
+  `DragControl`, `Knob`, `Fader`, `DecimalInput` and `InlineDecimal`: replace
+  `.decimal_places(1)` with `.decimals(1)`.
+- **Breaking:** `Viewport::with_scale` and `Viewport::with_physical` return a
+  `Result`: write `viewport.with_scale(scale)?`.
+- **Breaking:** a drag on a `Knob`, `Fader` or `DragControl` that never changed the
+  value ends as `Cancelled`, not as a commit. Drags, keys and wheel steps leave out
+  digits they cannot tell apart, so the same gesture can give a slightly other value.
+- **Breaking:** `testing::TestError::NotRevealed` holds a `testing::RefusedReveal`
+  with inspection IDs: compare with `ui.inspection_id(&id)?`. Import `RevealRefusal`
+  from the crate root, not from `testing`.
+- **Breaking (inspection schema 28):** `WindowInspection::title` is an `Option`, and an
+  `f32` is reported as the decimal it is shown as (`0.8`); convert with `as f32` to
+  compare.
+
 ## 0.3.232 (2026-12-29): Numbers and driver errors for an application's own tools
 
 - `InspectValue::decimal` and `From<f32> for InspectValue` give the number that the

@@ -225,7 +225,7 @@ snapshot, the profile, the validation report and the workspace document, and to
 everything they carry. The application chooses the format and the transport;
 deserialization validates through the same constructors as the ordinary API,
 and a non-finite diagnostic number is written as `"NaN"`, `"inf"` or `"-inf"`
-rather than lost. Enable it with `pert-ui = { version = "0.3", features = ["serde"] }`;
+rather than lost. Enable it with `pert-ui = { version = "0.4", features = ["serde"] }`;
 the [feature table](crate#cargo-features) lists every feature.
 
 A snapshot or a [`QueryResult`] of another schema revision than
