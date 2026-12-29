@@ -50,7 +50,7 @@ fn with_transport<T: Send + 'static>(
     transport: impl FnOnce(&ToolClient) -> Checked<T> + Send + 'static,
 ) -> Checked<T> {
     let (mut ui, root) = interface()?;
-    let host = ToolHost::attach(&ui, &root, options)?;
+    let host = ToolHost::attach(&mut ui, &root, options)?;
     host.set_application(|| {
         let document = InspectValue::Text("Untitled".into());
         BTreeMap::from([("document".to_owned(), document)])
@@ -96,9 +96,10 @@ fn a_closed_dialog_is_not_in_view() -> Checked {
     ui.mount_tree(Element::new("dialog", dialog))?;
     let show = ui.mailbox(pert_ui::Capacity::new(1)?, move |_, ()| controller.open())?;
     let sender = show.sender();
-    let host = ToolHost::attach(&ui, &root, options())?;
+    let host = ToolHost::attach(&mut ui, &root, options())?;
     let client = host.client();
     let tool = std::thread::spawn(move || -> Checked {
+        let _close = CloseOnDrop(client.clone());
         let session = client.open_session(ToolGrants::new())?;
         let dialogs = json!({ "role": "Dialog" });
         assert_eq!(read(&session, "ui_inspect", dialogs.clone())?["matched"], 0);
@@ -111,7 +112,6 @@ fn a_closed_dialog_is_not_in_view() -> Checked {
         sender.send(()).map_err(|_| "refused")?;
         let shown = read(&session, "ui_inspect", dialogs)?;
         assert_eq!(shown["components"][0]["expanded"], true);
-        client.request_close()?;
         Ok(())
     });
     run_headless(&mut ui, &host)?;
@@ -345,14 +345,15 @@ fn an_async_transport_with_overlapping_sessions() -> Checked {
         ));
         assert_eq!(block_on(info)?.structured["application"], "Test");
 
-        drop(second.call("ui_info", Value::Null));
-        let cancelled = second.call("ui_info", Value::Null);
+        // These have no answer yet when they end.
+        let never = json!({ "name": "Never" });
+        drop(second.call("ui_wait", never.clone()));
+        let cancelled = second.call("ui_wait", never.clone());
         cancelled.cancel();
-        assert!(matches!(
-            cancelled.wait(),
-            Err(ToolError::Cancelled) | Ok(_)
-        ));
+        assert_eq!(cancelled.wait(), Err(ToolError::Cancelled));
+        let lost = second.call("ui_wait", never);
         second.close();
+        assert_eq!(block_on(lost), Err(ToolError::Closed));
         let refused = read(&second, "ui_info", Value::Null);
         assert_eq!(refused, Err(ToolError::Closed));
         Ok(())
@@ -366,8 +367,8 @@ fn a_silent_interface_holds_nobody() -> Checked {
     let (mut ui, root) = interface()?;
     // The first layout can take longer than the calls below may.
     ui.flush(ui.now())?;
-    let options = options().call_timeout(Duration::from_millis(100));
-    let host = ToolHost::attach(&ui, &root, options)?;
+    let options = options().call_timeout(Duration::from_millis(500));
+    let host = ToolHost::attach(&mut ui, &root, options)?;
     let session = host.client().open_session(ToolGrants::new())?;
     let calls: Vec<_> = (0..ToolHost::MAX_CALLS)
         .map(|_| session.call("ui_info", Value::Null))
@@ -420,15 +421,15 @@ fn a_failed_flush_is_reported_and_does_not_end_the_loop() -> Checked {
     ui.mount_tree(Element::new("fragile", Fragile(broken.read_only())))?;
     let break_it = ui.mailbox(pert_ui::Capacity::new(1)?, move |_, ()| broken.set(true))?;
     let sender = break_it.sender();
-    let host = ToolHost::attach(&ui, &root, options())?;
+    let host = ToolHost::attach(&mut ui, &root, options())?;
     let client = host.client();
     let tool = std::thread::spawn(move || -> Checked<Value> {
+        let _close = CloseOnDrop(client.clone());
         let session = client.open_session(ToolGrants::new())?;
         let before = read(&session, "ui_inspect", json!({ "key": "save" }))?;
         assert!(before.get("flush_error").is_none());
         sender.send(()).map_err(|_| "refused")?;
         let after = read(&session, "ui_inspect", json!({ "key": "save" }))?;
-        client.request_close()?;
         Ok(after)
     });
     let ended = run_headless(&mut ui, &host);

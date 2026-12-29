@@ -96,7 +96,10 @@ pub(in crate::runtime) struct WindowData {
     /// cancellation so an embedded host never receives orphaned drags or
     /// releases.
     pub(in crate::runtime) claimed_buttons: std::collections::BTreeSet<crate::PointerButton>,
-    pub(in crate::runtime) buttons: std::collections::BTreeSet<crate::PointerButton>,
+    /// Held pointer buttons, each with the number of its press.
+    pub(in crate::runtime) buttons: BTreeMap<crate::PointerButton, u64>,
+    /// How many presses the window has been given.
+    pub(in crate::runtime) presses: u64,
     pub(in crate::runtime) pointer_target: Option<WidgetId>,
     pub(in crate::runtime) restore_focus: bool,
     /// Presentation ancestors, innermost first, of the component whose focus
@@ -129,7 +132,8 @@ impl WindowData {
             surface_focus: None,
             dismissed_buttons: BTreeSet::new(),
             claimed_buttons: BTreeSet::new(),
-            buttons: BTreeSet::new(),
+            buttons: BTreeMap::new(),
+            presses: 0,
             pointer_target: None,
             restore_focus: false,
             focus_fallback: Vec::new(),

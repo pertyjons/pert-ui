@@ -20,7 +20,9 @@ them as for `ui_inspect`; at least one filter is needed. `until` is `present` \
 (the default), optionally with the expected `value` or `enabled`, `absent`, or \
 `settled`, when what the filters match has stayed the same for `quiet_ms`. Only \
 the matching components count, so use `within` to leave out live meters and \
-clocks elsewhere. The answer has `met: false` when the time was up first.";
+clocks elsewhere. `met` and `components` tell what the last look found. That is \
+the first look that found it so, or the one when the time was up. In a busy \
+interface its answer can come a little after that, and still counts.";
 
 /// How long to wait when the call does not say.
 const TIME: u64 = 5000;
@@ -81,7 +83,13 @@ pub(super) fn schema() -> Value {
     ] {
         properties.insert(name.into(), property);
     }
-    json!({ "type": "object", "properties": properties, "additionalProperties": false })
+    json!({
+        "type": "object",
+        "properties": properties,
+        "additionalProperties": false,
+        // Something to wait for. Clients do not take a schema that says so.
+        "minProperties": 1
+    })
 }
 
 /// What a component's value is compared with.
@@ -219,7 +227,6 @@ pub(super) fn run(
         let time = Deadline::after(session.host.timeout);
         let mut reply = inspect::read(session, &filter, Detail::Semantics, time)?;
         let mut components = std::mem::take(&mut reply.value.1);
-        components.retain(|record| filter.matches(record));
         let (met, rest) = match until {
             Until::Present { .. } => {
                 let found = components.iter().any(|record| until.accepts(record));
@@ -236,9 +243,13 @@ pub(super) fn run(
                     _ => Instant::now(),
                 };
                 // Waiting for nothing to stay nothing is a mistake or a moment.
-                let met = !now.is_empty() && asked.saturating_duration_since(since) >= quiet;
+                let rested = asked.saturating_duration_since(since);
+                let some = !now.is_empty();
+                let met = some && rested >= quiet;
                 seen = Some((now, since));
-                (met, Some(quiet))
+                // The next look is when it may have rested for long enough.
+                let rest = quiet.saturating_sub(rested).max(Duration::from_millis(1));
+                (met, some.then_some(rest))
             }
         };
         let left = wait.left();

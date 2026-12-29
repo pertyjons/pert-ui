@@ -237,7 +237,10 @@ captured it meanwhile; cancelling restored the value and releasing kept it.
 Another window that opened and took the focus ended the gesture and restored the
 value. No native window was detached or hidden. On 2026-12-29 the client also
 captured the debug build's window with its controls marked, and compared the
-interface before and after a drag, with GPU and `--cpu` presentation.
+interface before and after a drag, with GPU and `--cpu` presentation. After the
+review repairs of 0.3.227 the held and the interrupted gestures, the marks and
+the comparison passed again with both, and so did every check of
+`pert-ui-native-checks`.
 
 On 2026-12-21, the injected native drag check passed on Fedora 45 Workstation,
 GNOME/Wayland, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770,

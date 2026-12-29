@@ -1217,3 +1217,29 @@ fn an_application_provider_may_install_its_successor() -> TestResult {
     assert_eq!(second.try_reply()?.value.application.len(), 1);
     Ok(())
 }
+
+/// A press is told from the next one of the same button, and from none.
+#[test]
+fn a_held_button_is_known_by_the_number_of_its_press() -> TestResult {
+    let mut ui = crate::noto_runtime();
+    let (primary, secondary) = (PointerButton::Primary, PointerButton::Secondary);
+    let mut send = |kind| {
+        ui.pointer_input(PointerEvent::new(Point::default(), kind))?;
+        Ok::<_, RuntimeError>({
+            let presses = ui.button_presses();
+            [primary, secondary].map(|button| presses.get(&button).copied())
+        })
+    };
+    let [first, none] = send(PointerKind::Press(primary))?;
+    assert!(first.is_some() && none.is_none());
+    let [same, other] = send(PointerKind::Press(secondary))?;
+    assert_eq!(same, first);
+    assert!(other.is_some() && other != first);
+    assert_eq!(send(PointerKind::Move)?, [first, other]);
+    assert_eq!(send(PointerKind::Release(primary))?, [None, other]);
+    let [again, _] = send(PointerKind::Press(primary))?;
+    assert!(again.is_some() && again != first);
+    ui.cancel_input()?;
+    assert!(ui.button_presses().is_empty());
+    Ok(())
+}

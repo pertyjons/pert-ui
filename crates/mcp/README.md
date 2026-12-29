@@ -37,21 +37,46 @@ The gallery closes when its client leaves.
 | `ui_clock` | Stops the clock or moves it on, to look at tooltips, animations and timers without waiting. Only without a window, and when the application grants input. |
 | `ui_resize` | Changes the size and scale of the interface. Only without a window, and when the application grants input. |
 
-Each step of `ui_input` names its component by the id that `ui_inspect` gave. It
-is refused, and nothing is sent, when the component is gone, disabled, out of
-view, covered or blocked by a dialog. The answer describes the component
-afterwards. Input can do whatever a user can, including deleting things, and the
-application cannot tell the two apart, so grant it only to clients you trust.
+Most steps of `ui_input` name their component by the id that `ui_inspect` gave.
+Such a step is refused when the component is gone. The pointer needs it in view,
+not covered or blocked by a dialog, and not disabled if the step would press it.
+Keys and text go to what has the focus, wherever that is, and are refused when the
+component they name does not have it. A refused step has pressed and typed nothing, though the pointer may
+have moved there. The error `input_stopped` says instead that a step was cut
+short, such as a double click whose first click took the control away. `reveal`
+brings a component into view first. An id follows its component into another
+window. The answer describes the component afterwards.
+
+Input can do whatever a user can, including deleting things, and the application
+cannot tell the two apart, so grant it only to clients you trust.
 
 With `press`, `move` and `release`, or `key_down` and `key_up`, a client can
-look at the interface in the middle of a gesture. What it holds is let go of,
-without completing anything, when the client cancels or leaves, after an error,
-and after 30 seconds without a step. A person who presses a key or a button
-takes over. A person who moves the mouse over the window moves what is held, so
-leave the mouse alone meanwhile.
+look at the interface in the middle of a gesture:
+
+```json
+{ "steps": [{ "do": "press", "id": 12 }, { "do": "move", "by": [40, 0] }] }
+```
+
+Then, after a `ui_capture`:
+
+```json
+{ "steps": [{ "do": "release" }] }
+```
+
+What the client holds is let go of, without completing anything, when it cancels
+or leaves, after a step that fails or stops halfway, and after 30 seconds without
+a step. A step that is merely refused keeps the hold. A person who
+presses a key or a button takes over: the client's next step is refused as
+`interrupted`, and the person presses once more for what they wanted. A person
+who moves the mouse over the window moves what is held, so leave the mouse alone
+meanwhile.
+
+A meter or another live reading can stand still while it is out of view, so
+`reveal` it before reading it.
 
 To see what a step led to, inspect first, take the step and then ask `ui_diff`
-with the number of the first answer.
+with the number of the first answer. A field that is `null` in a difference was
+missing on that side.
 
 ## In your application
 

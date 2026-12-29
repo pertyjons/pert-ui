@@ -2,11 +2,10 @@
 
 use super::{
     Arguments, Deadline, header,
-    inspect::{self, Observation, Seeing, Seen},
+    inspect::{self, Observation, Seeing, Seen, Tree},
     values,
 };
-use crate::{ToolError, ToolOutput, session::SessionShared};
-use pert_ui::inspection::{ComponentInspection, InspectionQuery, Selector};
+use crate::{ToolError, ToolOutput, call::Slot, session::SessionShared};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -21,7 +20,7 @@ same filters and compares what that answer reported, so ask for `geometry`, \
 `appeared`, `disappeared`, `replaced` when another component has taken the \
 place of one, or `no_longer_matches` when a component is still there but the \
 filters leave it out, for example since it was hidden. `fields` tells the old \
-and new state. `same` is true when nothing changed. Leave out what changes all \
+and new state. `same` is true when nothing else has changed than what you left out. Leave out what changes all \
 the time with `ignore` and `ignore_ids`. The answer is an observation too.";
 
 /// The fields that can be left out of a comparison.
@@ -59,8 +58,8 @@ pub(super) fn schema() -> Value {
             json!({
                 "type": "integer",
                 "minimum": 1,
-                "description": "`observation` of the answer to compare with. The latest \
-                                answers are kept."
+                "description": "`observation` of the answer to compare with. The \
+                                latest answers are kept, and those in use."
             }),
         ),
         (
@@ -83,7 +82,13 @@ pub(super) fn schema() -> Value {
     ] {
         properties.insert(name.into(), property);
     }
-    json!({ "type": "object", "properties": properties, "additionalProperties": false })
+    json!({
+        "type": "object",
+        "properties": properties,
+        "additionalProperties": false,
+        // `since` or `cursor`. Clients do not take a schema that says so.
+        "minProperties": 1
+    })
 }
 
 /// What a comparison leaves out.
@@ -91,8 +96,6 @@ pub(super) fn schema() -> Value {
 struct Ignored {
     fields: BTreeSet<String>,
     ids: BTreeSet<u64>,
-    /// The places of `ids`, which hold what is inside them.
-    paths: Vec<Vec<Value>>,
 }
 
 impl Ignored {
@@ -104,6 +107,7 @@ impl Ignored {
                 Some("geometry") => {
                     fields.extend(["bounds", "visible_bounds"].map(str::to_owned));
                 }
+                Some("items") => fields.extend(["items", "item_count"].map(str::to_owned)),
                 Some(field) => {
                     fields.insert(field.to_owned());
                 }
@@ -115,39 +119,18 @@ impl Ignored {
         Ok(Self {
             fields,
             ids: ids.ok_or_else(|| invalid("`ignore_ids` must list ids"))?,
-            paths: Vec::new(),
         })
     }
 
-    /// Finds out where the ignored components are or were.
-    fn locate<'a>(
-        &mut self,
-        session: &SessionShared,
-        seen: impl Iterator<Item = &'a Seen>,
-        deadline: Deadline,
-    ) -> Result<(), ToolError> {
-        let mut unknown = self.ids.clone();
-        for seen in seen.filter(|seen| self.ids.contains(&seen.id)) {
-            unknown.remove(&seen.id);
-            self.paths.extend(path(&seen.value).cloned());
-        }
-        for id in unknown {
-            let query = InspectionQuery::components(Selector::id(id));
-            let reply = deadline.reply(&session.host.inspection.query(query)?)?;
-            let found = reply.value.components.into_iter();
-            let paths = found.filter_map(|record| record.path);
-            self.paths
-                .extend(paths.map(|path| path.into_iter().map(Value::from).collect()));
-        }
-        Ok(())
-    }
-
-    fn covers(&self, seen: &Seen) -> bool {
-        let parent = seen.value["parent"].as_u64();
-        self.ids.contains(&seen.id)
-            || parent.is_some_and(|parent| self.ids.contains(&parent))
-            || path(&seen.value)
-                .is_some_and(|path| self.paths.iter().any(|ignored| path.starts_with(ignored)))
+    /// Whether a component is one of those to ignore, or in one. What is gone was
+    /// in what it was in when it was seen.
+    fn covers(&self, seen: &Seen, tree: &Tree<'_>) -> bool {
+        let is_ignored = |id: u64| self.ids.contains(&id);
+        is_ignored(seen.id)
+            || match tree.get(seen.id) {
+                Some(_) => tree.around(seen.id).any(is_ignored),
+                None => seen.around.iter().copied().any(is_ignored),
+            }
     }
 }
 
@@ -171,18 +154,20 @@ fn differences(old: &Seen, new: &Seen, ignored: &BTreeSet<String>) -> Map<String
     let (Value::Object(from), Value::Object(to)) = (&old.value, &new.value) else {
         return Map::new();
     };
+    let mut differing = BTreeSet::new();
     let names: BTreeSet<_> = from.keys().chain(to.keys()).collect();
     for name in names {
         let skipped = match name.as_str() {
             "id" => true,
             // The parent of a replaced component was often replaced as well.
-            "parent" => old.id != new.id,
+            "parent" => old.id != new.id || ignored.contains("parent"),
             name => ignored.contains(name),
         };
         if skipped {
             continue;
         }
         let (from, to) = (from.get(name), to.get(name));
+        let told = found.fields.len() + found.more;
         // Large fields are compared part by part.
         if matches!(name.as_str(), "items" | "properties")
             && let (Some(from), Some(to)) = (from, to)
@@ -191,17 +176,29 @@ fn differences(old: &Seen, new: &Seen, ignored: &BTreeSet<String>) -> Map<String
         } else if from != to {
             found.add(name, from, to);
         }
+        if found.fields.len() + found.more > told {
+            differing.insert(name.as_str());
+        }
     }
     // What was cut can differ where the reported part does not.
     for (name, whole) in &new.cut {
         let before = old.cut.iter().find(|(cut, _)| cut == name);
         let differs = before.is_none_or(|(_, before)| before != whole);
-        if differs && !ignored.contains(*name) && !found.names(name) {
-            let unseen = json!({ "differs_beyond_what_is_reported": true });
-            found.fields.insert((*name).into(), unseen);
+        if differs && !ignored.contains(*name) && !differing.contains(name) {
+            found.tell(name, json!({ "differs_beyond_what_is_reported": true }));
         }
     }
     found.finish()
+}
+
+/// The name of what `key` holds in `name`. A key that can be taken for several
+/// is quoted: `properties["a.b"]`.
+fn inside(name: &str, key: &str) -> String {
+    if key.is_empty() || key.contains(['.', '[', ']', '"']) {
+        format!("{name}[{}]", Value::from(key))
+    } else {
+        format!("{name}.{key}")
+    }
 }
 
 #[derive(Default)]
@@ -213,9 +210,12 @@ struct Differences {
 
 impl Differences {
     fn add(&mut self, name: &str, from: Option<&Value>, to: Option<&Value>) {
+        self.tell(name, json!({ "from": from, "to": to }));
+    }
+
+    fn tell(&mut self, name: &str, difference: Value) {
         if self.fields.len() < DIFFERENCES {
-            self.fields
-                .insert(name.into(), json!({ "from": from, "to": to }));
+            self.fields.insert(name.into(), difference);
         } else {
             self.more += 1;
         }
@@ -226,7 +226,7 @@ impl Differences {
             (Value::Object(old), Value::Object(new)) => {
                 let keys: BTreeSet<_> = old.keys().chain(new.keys()).collect();
                 for key in keys {
-                    let name = format!("{name}.{key}");
+                    let name = inside(name, key);
                     match (old.get(key), new.get(key)) {
                         (Some(from), Some(to)) => self.compare(&name, from, to),
                         (from, to) => self.add(&name, from, to),
@@ -246,12 +246,6 @@ impl Differences {
             _ if from != to => self.add(name, Some(from), Some(to)),
             _ => {}
         }
-    }
-
-    /// Whether a difference in the field `name` is told.
-    fn names(&self, name: &str) -> bool {
-        let mut fields = self.fields.keys();
-        fields.any(|field| field.split('.').next() == Some(name))
     }
 
     fn finish(mut self) -> Map<String, Value> {
@@ -352,19 +346,19 @@ fn compare<'a>(
 }
 
 pub(super) fn run(
-    session: &SessionShared,
+    session: &Arc<SessionShared>,
     mut arguments: Arguments,
     deadline: Deadline,
+    call: &Slot,
 ) -> Result<ToolOutput, ToolError> {
     let limit = inspect::read_limit(&mut arguments)?;
-    if let Some(page) = inspect::later_page(session, &mut arguments, limit)? {
-        arguments.finish()?;
+    if let Some(page) = inspect::later_page(session, &mut arguments, limit, true)? {
         return Ok(page);
     }
     let since = arguments
-        .number("since")?
+        .observation("since")?
         .ok_or_else(|| ToolError::InvalidArguments("`since` is missing".into()))?;
-    let mut ignored = Ignored::read(&mut arguments)?;
+    let ignored = Ignored::read(&mut arguments)?;
     arguments.finish()?;
     let baseline = session.kept(since).ok_or(ToolError::ExpiredObservation)?;
     let seeing: &Arc<Seeing> = &baseline.seeing;
@@ -372,45 +366,36 @@ pub(super) fn run(
         return Err(ToolError::IncompleteObservation);
     }
 
-    let reply = inspect::look(session, seeing, deadline)?;
+    // Everything at once: what matches, where it is, and what else is there.
+    let reply = deadline.reply(&session.host.inspection.snapshot()?)?;
     let mut header = header(session, &reply);
-    let (at, seen, matched) = reply.value;
+    let tree = Tree::new(&reply.value.components);
+    let found = seeing.filter.pick(&reply.value.components, &tree);
+    let (seen, matched) = (inspect::see(seeing, &found, &tree), found.len());
     if seen.len() < matched {
         return Err(ToolError::IncompleteObservation);
     }
-    ignored.locate(session, baseline.seen.iter().chain(&seen), deadline)?;
-    let counted = |seen: &&Seen| !ignored.covers(seen);
+    let counted = |seen: &&Seen| !ignored.covers(seen, &tree);
     let old: Vec<_> = baseline.seen.iter().filter(counted).collect();
     let new: Vec<_> = seen.iter().filter(counted).collect();
     let (mut changes, gone) = compare(&old, &new, &ignored.fields);
-    if !gone.is_empty() {
-        // Whether they are still mounted, wherever that is.
-        let reply = deadline.reply(&session.host.inspection.snapshot()?)?;
-        let mounted: BTreeMap<u64, &ComponentInspection> = reply
-            .value
-            .components
-            .iter()
-            .map(|record| (record.id, record))
-            .collect();
-        for was in gone {
-            changes.push(match mounted.get(&was.id) {
-                None => (Kind::Disappeared, entry(Kind::Disappeared, was, [])),
-                Some(record) => {
-                    let now = seeing.see(record);
-                    let fields = differences(was, &now, &ignored.fields).into();
-                    let more = [("fields", fields)];
-                    let entry = entry(Kind::NoLongerMatches, &now, more);
-                    (Kind::NoLongerMatches, entry)
-                }
-            });
-        }
+    for was in gone {
+        changes.push(match tree.get(was.id) {
+            None => (Kind::Disappeared, entry(Kind::Disappeared, was, [])),
+            Some(record) => {
+                let now = seeing.see(record, &tree);
+                let fields = differences(was, &now, &ignored.fields).into();
+                let entry = entry(Kind::NoLongerMatches, &now, [("fields", fields)]);
+                (Kind::NoLongerMatches, entry)
+            }
+        });
     }
 
     let mut counts = BTreeMap::new();
     for (kind, _) in &changes {
         *counts.entry(kind.name()).or_insert(0_usize) += 1;
     }
-    header.insert("runtime_ms".into(), values::milliseconds(at));
+    header.insert("runtime_ms".into(), values::milliseconds(reply.value.at));
     header.insert("since".into(), since.into());
     header.insert("matched".into(), matched.into());
     header.insert("same".into(), changes.is_empty().into());
@@ -424,7 +409,7 @@ pub(super) fn run(
         changes: Some(changes.into_iter().map(|(_, entry)| entry).collect()),
     };
     let page = observation.page(0, limit);
-    session.keep(Arc::new(observation));
+    session.keep(observation, call);
     Ok(page)
 }
 

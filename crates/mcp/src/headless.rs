@@ -1,6 +1,6 @@
 //! An event loop for an application without windows.
 
-use crate::{ToolError, ToolHost, call::Slot, session::SessionShared};
+use crate::{ToolError, ToolHost, session::SessionShared, ticket::Ticket};
 use pert_ui::{
     PresentationAction, PresentationStatus, Runtime, RuntimeError, Viewport, WindowError,
     cpu::CpuRenderer, host::HostIntegration,
@@ -9,6 +9,7 @@ use std::{
     collections::VecDeque,
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
     time::{Duration, Instant},
@@ -22,6 +23,8 @@ const RETRY: Duration = Duration::from_millis(100);
 pub(crate) struct Wake {
     due: Mutex<bool>,
     changed: Condvar,
+    /// Nobody waits any more.
+    ended: AtomicBool,
 }
 
 impl Wake {
@@ -100,14 +103,15 @@ pub(crate) enum Order {
 pub(crate) struct Obeyed {
     pub(crate) now: Duration,
     pub(crate) advanced: Duration,
+    /// Whether the clock was moved on as far as asked.
+    pub(crate) complete: bool,
     pub(crate) paused: bool,
     pub(crate) viewport: Viewport,
 }
 
 struct Request {
     order: Order,
-    /// Settled when nobody waits for the answer.
-    call: Arc<Slot>,
+    ticket: Ticket,
     reply: Sender<Result<Obeyed, RuntimeError>>,
 }
 
@@ -116,8 +120,8 @@ struct Loop {
     /// Wakes the loop, while one runs.
     wake: Option<Arc<Wake>>,
     requests: VecDeque<Request>,
-    /// The session that has stopped the clock, by its address.
-    paused_by: Option<usize>,
+    /// The open sessions that have stopped the clock, by their addresses.
+    paused_by: Vec<usize>,
 }
 
 /// How tools reach the loop that [`run_headless`] runs.
@@ -133,25 +137,19 @@ impl Control {
     pub(crate) fn order(
         &self,
         order: Order,
-        call: Arc<Slot>,
-        session: &Arc<SessionShared>,
+        ticket: Ticket,
     ) -> Result<Receiver<Result<Obeyed, RuntimeError>>, ToolError> {
         let (reply, answer) = channel();
         let mut state = self.state();
         let wake = state.wake.clone().ok_or(ToolError::Unsupported)?;
-        if let Order::Clock {
-            paused: Some(paused),
-            ..
-        } = order
-        {
-            state.paused_by = paused.then_some(Arc::as_ptr(session) as usize);
-        }
-        state.requests.push_back(Request { order, call, reply });
+        // Callers give up while the loop is busy, and more come after them.
+        state.requests.retain(|request| request.ticket.is_wanted());
+        state.requests.push_back(Request {
+            order,
+            ticket,
+            reply,
+        });
         drop(state);
-        if session.is_closed() {
-            // It closed before the order and did not let go of the clock.
-            self.release(Arc::as_ptr(session));
-        }
         wake.set();
         Ok(answer)
     }
@@ -159,17 +157,36 @@ impl Control {
     /// `None` when no loop of [`run_headless`] runs.
     pub(crate) fn is_paused(&self) -> Option<bool> {
         let state = self.state();
-        state.wake.as_ref().map(|_| state.paused_by.is_some())
+        state.wake.as_ref().map(|_| !state.paused_by.is_empty())
     }
 
-    /// Lets the clock run again if `session`, which has closed, had stopped it.
+    /// Stops the clock for `session`, or lets it run for everyone.
+    fn pause(&self, paused: bool, session: &Arc<SessionShared>) {
+        let by = Arc::as_ptr(session) as usize;
+        {
+            let mut state = self.state();
+            if !paused {
+                state.paused_by.clear();
+            } else if !state.paused_by.contains(&by) {
+                state.paused_by.push(by);
+            }
+        }
+        // One that closed before that did not find anything to release.
+        if session.is_closed() {
+            self.release(Arc::as_ptr(session));
+        }
+    }
+
+    /// Lets the clock run again if only `session`, which has closed, had
+    /// stopped it.
     pub(crate) fn release(&self, session: *const SessionShared) {
         let mut state = self.state();
-        if state.paused_by == Some(session as usize) {
-            state.paused_by = None;
-            if let Some(wake) = &state.wake {
-                wake.set();
-            }
+        let stopped = state.paused_by.len();
+        state.paused_by.retain(|by| *by != session as usize);
+        if state.paused_by.len() < stopped
+            && let Some(wake) = &state.wake
+        {
+            wake.set();
         }
     }
 }
@@ -180,7 +197,10 @@ struct Obeying<'a>(&'a Control);
 impl Drop for Obeying<'_> {
     fn drop(&mut self) {
         // The requests that are left are dropped, which tells their callers.
-        *self.0.state() = Loop::default();
+        let ended = std::mem::take(&mut *self.0.state());
+        if let Some(wake) = &ended.wake {
+            wake.ended.store(true, Ordering::Release);
+        }
     }
 }
 
@@ -189,6 +209,8 @@ struct Headless<'a> {
     ui: &'a mut Runtime,
     renderer: CpuRenderer,
     clock: Clock,
+    /// Whether the main window has been told that it is closed.
+    closed: bool,
     first_error: Option<RuntimeError>,
 }
 
@@ -198,15 +220,82 @@ const FRAME: Duration = Duration::from_millis(16);
 const FOLLOW_UPS: usize = 8;
 
 impl Headless<'_> {
-    /// Flushes at the present time. Returns whether the main window closed.
-    fn turn(&mut self) -> Result<(bool, Result<(), RuntimeError>), RuntimeError> {
-        let flushed = self.ui.flush_windows(self.clock.now()).map(drop);
+    fn is_closed(&self) -> bool {
+        self.closed || self.ui.is_closed()
+    }
+
+    /// The present time. The application can have flushed at a later one, which
+    /// the clock then follows, since a runtime's time never goes back.
+    fn now(&mut self) -> Duration {
+        let now = self.clock.now();
+        let flushed = self.ui.now();
+        if flushed <= now {
+            return now;
+        }
+        self.clock.set(flushed, self.clock.running.is_some());
+        flushed
+    }
+
+    /// Flushes at the present time and does what a host with windows would.
+    fn turn(&mut self) -> Result<(), RuntimeError> {
+        let now = self.now();
+        let flushed = self.ui.flush_windows(now).map(drop);
         self.renderer.serve_captures(self.ui);
-        let closed = answer_window_requests(self.ui)?;
-        if let Err(error) = &flushed {
+        let answered = self.answer_window_requests();
+        let done = flushed.and(answered);
+        if let Err(error) = &done {
             self.first_error.get_or_insert_with(|| error.clone());
         }
-        Ok((closed, flushed))
+        done
+    }
+
+    /// Answers what only a host with windows could do.
+    fn answer_window_requests(&mut self) -> Result<(), RuntimeError> {
+        if self.is_closed() {
+            return Ok(());
+        }
+        let main = self.ui.primary_window();
+        let mut done = Ok(());
+        for request in self.ui.take_presentation_requests()? {
+            let status = match request.action() {
+                PresentationAction::Close(window) if *window == main => {
+                    self.closed = true;
+                    let left = self.leave();
+                    done = done.and(left.clone());
+                    match left {
+                        Ok(()) => PresentationStatus::Closed,
+                        // It ends all the same, and says what was not saved.
+                        Err(error) => PresentationStatus::Failed(error.into()),
+                    }
+                }
+                PresentationAction::Close(_) => PresentationStatus::CloseRejected,
+                PresentationAction::Retitle { window, .. } => {
+                    PresentationStatus::Presented(window.clone())
+                }
+                PresentationAction::Activate(window) => {
+                    PresentationStatus::ActivationUnsupported(window.clone())
+                }
+                PresentationAction::Detach { .. } => PresentationStatus::Failed(
+                    WindowError::Creation("a headless application has no other windows".into()),
+                ),
+                _ => PresentationStatus::Failed(WindowError::Cancelled),
+            };
+            done = done.and(request.complete(status));
+        }
+        done
+    }
+
+    /// Takes the focus from every editor, which saves its draft then.
+    fn leave(&mut self) -> Result<(), RuntimeError> {
+        let selected = self.ui.current_window();
+        for window in self.ui.native_windows() {
+            self.ui.select_window(&window)?;
+            self.ui.clear_focus();
+            self.ui.forget_suspended_focus();
+        }
+        self.ui.select_window(&selected)?;
+        let now = self.now();
+        self.ui.flush_windows(now).map(drop)
     }
 
     /// Whether something waits for another flush at the present time.
@@ -218,25 +307,31 @@ impl Headless<'_> {
     }
 
     /// Moves the clock on, flushing whenever something is due on the way, as if
-    /// the time had passed. Stops early after `effort`, an error or a close.
-    fn advance(&mut self, by: Duration, effort: Duration) -> Result<bool, RuntimeError> {
+    /// the time had passed. Stops early after `effort`, an error or a close, or
+    /// when nobody waits any more, and then returns `false`.
+    fn advance(
+        &mut self,
+        by: Duration,
+        effort: Duration,
+        ticket: &Ticket,
+    ) -> Result<bool, RuntimeError> {
         let started = Instant::now();
-        let end = self.clock.now().saturating_add(by);
-        let mut now = self.clock.now();
+        let mut now = self.now();
+        let end = now.saturating_add(by);
         loop {
             self.clock.set(now, false);
             for _ in 0..FOLLOW_UPS {
-                let (closed, flushed) = self.turn()?;
-                flushed?;
-                if closed {
-                    return Ok(true);
+                self.turn()?;
+                if self.is_closed() || started.elapsed() >= effort || !ticket.is_wanted() {
+                    return Ok(self.now() >= end);
                 }
                 if !self.is_due() {
                     break;
                 }
             }
-            if now >= end || started.elapsed() >= effort {
-                return Ok(false);
+            now = self.now();
+            if now >= end {
+                return Ok(true);
             }
             now = match self.ui.application_deadline() {
                 Some(due) if due > now => due.min(end),
@@ -246,71 +341,103 @@ impl Headless<'_> {
         }
     }
 
+    /// Runs `act` with the main window selected.
+    fn in_main<T>(
+        &mut self,
+        act: impl FnOnce(&mut Runtime) -> Result<T, RuntimeError>,
+    ) -> Result<T, RuntimeError> {
+        let (main, selected) = (self.ui.primary_window(), self.ui.current_window());
+        self.ui.select_window(&main)?;
+        let done = act(self.ui);
+        if self.ui.contains_window(&selected) {
+            self.ui.select_window(&selected)?;
+        }
+        done
+    }
+
+    fn main_viewport(&mut self) -> Result<Viewport, RuntimeError> {
+        self.in_main(|ui| Ok(ui.viewport()))
+    }
+
+    /// Sizes are before the user's zoom, as those of a window are.
     fn resize(
         &mut self,
         width: Option<f32>,
         height: Option<f32>,
         scale: Option<f64>,
-    ) -> Result<bool, RuntimeError> {
-        let (main, selected) = (self.ui.primary_window(), self.ui.current_window());
-        self.ui.select_window(&main)?;
-        let zoom = self.ui.ui_settings().zoom()?.get();
-        let shown = self.ui.viewport();
-        let viewport = Viewport::new(
-            width.unwrap_or(shown.width() * zoom as f32),
-            height.unwrap_or(shown.height() * zoom as f32),
-            scale.unwrap_or(shown.scale() / zoom),
-        )?;
-        self.ui.set_viewport(viewport)?;
-        if self.ui.contains_window(&selected) {
-            self.ui.select_window(&selected)?;
-        }
-        let (closed, flushed) = self.turn()?;
-        flushed.map(|()| closed)
+    ) -> Result<(), RuntimeError> {
+        self.in_main(|ui| {
+            let zoom = ui.ui_settings().zoom()?.get();
+            let shown = ui.viewport();
+            let viewport = Viewport::new(
+                width.unwrap_or(shown.width() * zoom as f32),
+                height.unwrap_or(shown.height() * zoom as f32),
+                scale.unwrap_or(shown.scale() / zoom),
+            )?;
+            ui.set_viewport(viewport)
+        })?;
+        self.turn()
     }
 
-    /// Carries out what tools have asked for. Returns whether the main window
-    /// closed meanwhile.
-    fn obey(&mut self, control: &Control) -> Result<bool, RuntimeError> {
-        loop {
-            // A cancelled order to pause counts, and so does a session that has
-            // closed, so this follows what is said last and not the orders.
-            let paused = control.state().paused_by.is_some();
-            self.clock.set(self.clock.now(), !paused);
-            let Some(request) = control.state().requests.pop_front() else {
-                return Ok(false);
+    /// Carries out what tools have asked for.
+    fn obey(&mut self, control: &Control) {
+        while !self.is_closed() {
+            let next = {
+                let mut state = control.state();
+                (state.requests.pop_front(), state.paused_by.is_empty())
             };
-            if request.call.is_settled() {
+            // The sessions that had stopped the clock may have closed.
+            self.run_clock(next.1);
+            let Some(request) = next.0 else {
+                return;
+            };
+            if !request.ticket.start() {
                 continue;
             }
-            let before = self.clock.now();
+            let before = self.now();
             let done = match request.order {
-                Order::Clock { advance, .. } if advance.is_zero() => Ok(false),
                 Order::Clock {
-                    advance, effort, ..
+                    paused,
+                    advance,
+                    effort,
                 } => {
-                    let done = self.advance(advance, effort);
-                    self.clock.set(self.clock.now(), !paused);
+                    if let Some(paused) = paused {
+                        control.pause(paused, &request.ticket.session);
+                    }
+                    let done = if advance.is_zero() {
+                        Ok(true)
+                    } else {
+                        self.advance(advance, effort, &request.ticket)
+                    };
+                    self.run_clock(control.is_paused() != Some(true));
                     done
                 }
                 Order::Resize {
                     width,
                     height,
                     scale,
-                } => self.resize(width, height, scale),
+                } => self.resize(width, height, scale).map(|()| true),
             };
-            let closed = matches!(done, Ok(true)) || self.ui.is_closed();
-            let now = self.clock.now();
+            let now = self.now();
+            let viewport = self.main_viewport();
+            let obeyed = done.and_then(|complete| {
+                Ok(Obeyed {
+                    now,
+                    advanced: now.saturating_sub(before),
+                    complete,
+                    paused: self.clock.running.is_none(),
+                    viewport: viewport?,
+                })
+            });
+            request.ticket.finish();
             // Without a receiver, the caller has given up.
-            let _ = request.reply.send(done.map(|_| Obeyed {
-                now,
-                advanced: now.saturating_sub(before),
-                paused: self.clock.running.is_none(),
-                viewport: self.ui.viewport(),
-            }));
-            if closed {
-                return Ok(true);
-            }
+            let _ = request.reply.send(obeyed);
+        }
+    }
+
+    fn run_clock(&mut self, run: bool) {
+        if run != self.clock.running.is_some() {
+            self.clock.set(self.clock.now(), run);
         }
     }
 }
@@ -322,11 +449,16 @@ impl Headless<'_> {
 /// first. The loop follows the system's clock, sleeps while nothing is due and
 /// is woken by calls from other threads. It ends when the application or
 /// [`ToolClient::request_close`] closes the main window, or when the runtime is
-/// shut down. There are no other windows: a request to detach a view fails.
+/// shut down. Closing takes the focus from an editor first, which saves its
+/// draft as it does when a window closes. Nothing is left open for a draft that
+/// cannot be saved, since nobody sees it: the loop ends and returns the error,
+/// and the receipt of the request to close has failed. There are no other
+/// windows, so a request to detach a view fails.
 ///
 /// A session of `host` that may send input can also stop the clock and move it
 /// on with `ui_clock`, and change the size and scale of the main window with
-/// `ui_resize`. The clock runs again when that session closes.
+/// `ui_resize`. Any such session can let the clock run again, and it does so by
+/// itself when every session that stopped it has closed.
 ///
 /// The caller still shuts the runtime down. A custom host reads
 /// [`HostIntegration::take_shutdown_errors`] afterwards.
@@ -334,15 +466,17 @@ impl Headless<'_> {
 /// [`ToolClient::request_close`]: crate::ToolClient::request_close
 ///
 /// # Errors
-/// A flush that fails does not end the loop, since a tool gets its error in the
-/// answer and can look at what is left. The first such error is returned when
-/// the loop ends.
+/// [`RuntimeError::ForeignRuntime`], at once, when `host` is attached to another
+/// runtime. A flush that fails does not end the loop, since a tool gets its
+/// error in the answer and can look at what is left. The first such error is
+/// returned when the loop ends.
 pub fn run_headless(ui: &mut Runtime, host: &ToolHost) -> Result<(), RuntimeError> {
+    host.check(ui)?;
     let wake = Arc::new(Wake::default());
     let deliver = wake.clone();
     ui.set_wake_delivery(move || {
         deliver.set();
-        true
+        !deliver.ended.load(Ordering::Acquire)
     });
     ui.set_capture_support(true);
     let control = host.control();
@@ -356,54 +490,26 @@ pub fn run_headless(ui: &mut Runtime, host: &ToolHost) -> Result<(), RuntimeErro
         ui,
         renderer: CpuRenderer::new(),
         clock,
+        closed: false,
         first_error: None,
     };
-    while !headless.ui.is_closed() {
-        let (closed, flushed) = headless.turn()?;
-        if closed || headless.obey(control)? {
+    while !headless.is_closed() {
+        let flushed = headless.turn();
+        headless.obey(control);
+        if headless.is_closed() {
             break;
         }
-        let ui = &headless.ui;
+        // The application can have flushed at a later time.
+        headless.now();
         let limit = if flushed.is_err() {
             Some(RETRY)
-        } else if ui.has_presentation_requests() || ui.has_command_requests() {
+        } else if headless.is_due() {
             Some(Duration::ZERO)
         } else {
-            ui.application_deadline()
-                .and_then(|due| headless.clock.until(due))
+            let due = headless.ui.application_deadline();
+            due.and_then(|due| headless.clock.until(due))
         };
         wake.wait(limit);
     }
     headless.first_error.map_or(Ok(()), Err)
-}
-
-/// Answers what only a host with windows could do. Returns whether the main
-/// window closed.
-fn answer_window_requests(ui: &mut Runtime) -> Result<bool, RuntimeError> {
-    if ui.is_closed() {
-        return Ok(true);
-    }
-    let main = ui.primary_window();
-    let mut closed = false;
-    for request in ui.take_presentation_requests()? {
-        let status = match request.action() {
-            PresentationAction::Close(window) if *window == main => {
-                closed = true;
-                PresentationStatus::Closed
-            }
-            PresentationAction::Close(_) => PresentationStatus::CloseRejected,
-            PresentationAction::Retitle { window, .. } => {
-                PresentationStatus::Presented(window.clone())
-            }
-            PresentationAction::Activate(window) => {
-                PresentationStatus::ActivationUnsupported(window.clone())
-            }
-            PresentationAction::Detach { .. } => PresentationStatus::Failed(WindowError::Creation(
-                "a headless application has no other windows".into(),
-            )),
-            _ => PresentationStatus::Failed(WindowError::Cancelled),
-        };
-        request.complete(status)?;
-    }
-    Ok(closed)
 }

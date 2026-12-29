@@ -8,11 +8,12 @@ use crate::{
 };
 use serde_json::Value;
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     fmt,
     future::Future,
+    pin::Pin,
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, atomic::Ordering},
-    task::{Poll, Waker},
+    task::{Context, Poll, Waker},
 };
 
 /// How many answers of each kind a session keeps.
@@ -22,7 +23,12 @@ const KEPT_OBSERVATIONS: usize = 8;
 struct State {
     closed: bool,
     calls: Vec<Weak<Slot>>,
-    closed_wakers: Vec<Waker>,
+    /// Who waits for the end, by the number of the waiting future.
+    closed_wakers: BTreeMap<u64, Waker>,
+    /// How many such futures there have been.
+    waiting: u64,
+    /// A call that held input ended without its caller hearing of it.
+    gave_up: bool,
     /// The number of the latest observation; the first is 1.
     observations: u64,
     kept: VecDeque<Arc<Observation>>,
@@ -34,6 +40,15 @@ fn keep<T>(kept: &mut VecDeque<T>, new: T) {
         kept.pop_front();
     }
     kept.push_back(new);
+}
+
+/// Finds a kept answer and makes it the last to be dropped, so that a client can
+/// go on comparing with the same one.
+fn renew<T>(kept: &mut VecDeque<Arc<T>>, is: impl Fn(&T) -> bool) -> Option<Arc<T>> {
+    let found = kept.iter().position(|kept| is(kept))?;
+    let found = kept.remove(found)?;
+    kept.push_back(found.clone());
+    Some(found)
 }
 
 /// What a session's handle and its running calls share.
@@ -76,7 +91,7 @@ impl SessionShared {
         // After `closed` is set, which is what the UI thread looks at.
         self.host.watch.hasten();
         self.host.control.release(self);
-        for waker in ended.closed_wakers {
+        for waker in ended.closed_wakers.into_values() {
             waker.wake();
         }
     }
@@ -90,6 +105,24 @@ impl SessionShared {
         self.state().closed
     }
 
+    /// Runs `act` unless the session is closed, which it is not meanwhile.
+    pub(crate) fn while_open(&self, act: impl FnOnce() -> bool) -> bool {
+        let state = self.state();
+        !state.closed && act()
+    }
+
+    /// Has the UI thread let go of what the session holds, since the call that
+    /// began to hold it has ended without an answer.
+    pub(crate) fn give_up(&self) {
+        self.state().gave_up = true;
+        self.host.watch.hasten();
+    }
+
+    /// Whether [`Self::give_up`] was called since the last time.
+    pub(crate) fn take_given_up(&self) -> bool {
+        std::mem::take(&mut self.state().gave_up)
+    }
+
     /// The number of a new observation.
     pub(crate) fn observe(&self) -> u64 {
         let mut state = self.state();
@@ -97,29 +130,41 @@ impl SessionShared {
         state.observations
     }
 
-    /// Keeps an observation, in place of the oldest one.
-    pub(crate) fn keep(&self, observation: Arc<Observation>) {
-        let mut state = self.state();
-        if !state.closed {
-            keep(&mut state.kept, observation);
-        }
+    /// Keeps an observation, in place of the oldest one, if the caller gets the
+    /// answer.
+    pub(crate) fn keep(self: &Arc<Self>, observation: Observation, call: &Slot) {
+        self.keep_answered(call, move |state| {
+            keep(&mut state.kept, Arc::new(observation));
+        });
     }
 
-    /// Keeps the findings of a check, in place of the oldest ones.
-    pub(crate) fn keep_check(&self, checked: Arc<Checked>) {
-        let mut state = self.state();
-        if !state.closed {
-            keep(&mut state.checks, checked);
-        }
+    /// Keeps the findings of a check in the same way.
+    pub(crate) fn keep_check(self: &Arc<Self>, checked: Checked, call: &Slot) {
+        self.keep_answered(call, move |state| {
+            keep(&mut state.checks, Arc::new(checked));
+        });
+    }
+
+    fn keep_answered(
+        self: &Arc<Self>,
+        call: &Slot,
+        keep: impl FnOnce(&mut State) + Send + 'static,
+    ) {
+        let session = self.clone();
+        call.at_end(move |answered| {
+            let mut state = session.state();
+            if answered && !state.closed {
+                keep(&mut state);
+            }
+        });
     }
 
     pub(crate) fn kept_check(&self, id: u64) -> Option<Arc<Checked>> {
-        let state = self.state();
-        state.checks.iter().find(|kept| kept.id == id).cloned()
+        renew(&mut self.state().checks, |kept| kept.id == id)
     }
 
     pub(crate) fn kept(&self, id: u64) -> Option<Arc<Observation>> {
-        self.state().kept.iter().find(|kept| kept.id == id).cloned()
+        renew(&mut self.state().kept, |kept| kept.id == id)
     }
 }
 
@@ -150,7 +195,9 @@ struct Unanswered(Arc<Slot>);
 
 impl Drop for Unanswered {
     fn drop(&mut self) {
+        // First, so that the tool does not take this for its answer.
         self.0.settle(Err(ToolError::Cancelled));
+        self.0.finish(Err(ToolError::Cancelled));
     }
 }
 
@@ -213,16 +260,22 @@ impl ToolSession {
         let active = Active::begin(&self.shared.host)?;
         let deadline = Deadline::after(self.shared.host.timeout);
         let session = self.shared.clone();
-        let unanswered = Unanswered(slot.clone());
+        let slot = slot.clone();
         std::thread::Builder::new()
             .name("pert-ui-mcp-call".into())
             .spawn(move || {
+                // Made here, so that a thread that does not start says so.
+                let unanswered = Unanswered(slot);
+                // Goes first in any case, so that whoever hears of the outcome
+                // can start another call at once.
+                let active = active;
+                if unanswered.0.is_settled() {
+                    return;
+                }
                 let outcome: Result<ToolOutput, ToolError> =
                     tool.run(&session, arguments, deadline, &unanswered.0);
-                // Before the caller hears of the outcome, so that it can start
-                // another call at once.
                 drop(active);
-                unanswered.0.settle(outcome);
+                unanswered.0.finish(outcome);
             })
             .map_err(|error| ToolError::Thread(error.to_string()))?;
         Ok(())
@@ -237,21 +290,48 @@ impl ToolSession {
     /// application ended. A transport then ends its connection. The future is
     /// independent of the session's lifetime and works with any executor.
     pub fn closed(&self) -> impl Future<Output = ()> + Send + use<> {
+        Closed {
+            shared: self.shared.clone(),
+            number: None,
+        }
+    }
+}
+
+/// Waits for the end of a session.
+struct Closed {
+    shared: Arc<SessionShared>,
+    /// Where its waker is, once it waits.
+    number: Option<u64>,
+}
+
+impl Future for Closed {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
         let shared = self.shared.clone();
-        std::future::poll_fn(move |cx| {
-            let mut state = shared.state();
-            if state.closed {
-                return Poll::Ready(());
-            }
-            if !state
-                .closed_wakers
-                .iter()
-                .any(|waker| waker.will_wake(cx.waker()))
-            {
-                state.closed_wakers.push(cx.waker().clone());
-            }
-            Poll::Pending
-        })
+        let mut state = shared.state();
+        if state.closed {
+            return Poll::Ready(());
+        }
+        let number = *self.number.get_or_insert_with(|| {
+            state.waiting += 1;
+            state.waiting
+        });
+        let earlier = state.closed_wakers.insert(number, cx.waker().clone());
+        drop(state);
+        // Outside the lock, as below.
+        drop(earlier);
+        Poll::Pending
+    }
+}
+
+impl Drop for Closed {
+    fn drop(&mut self) {
+        if let Some(number) = self.number {
+            let waker = self.shared.state().closed_wakers.remove(&number);
+            // A waker can run code of its own when it goes, so not in the lock.
+            drop(waker);
+        }
     }
 }
 

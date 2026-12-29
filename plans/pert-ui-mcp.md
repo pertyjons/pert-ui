@@ -326,7 +326,7 @@ the initial contract.
 
 - **Differences.** `ui_diff` takes the number of a kept `ui_inspect` or `ui_diff`
   answer and looks again with its filters, so a baseline of another scope cannot
-  be given. A session keeps its latest eight. Another component in the same
+  be given. A session keeps the eight that were made or used last. Another component in the same
   place is `replaced` only if both were alone there. One that is still mounted
   but no longer matches is told from one that is gone. `ignore` and `ignore_ids`
   leave out live values. Texts and lists that are reported in part are compared
@@ -347,6 +347,48 @@ the initial contract.
 [`tests/marking.rs`](../crates/mcp/tests/marking.rs) and
 [`tests/timing.rs`](../crates/mcp/tests/timing.rs) cover this, with tooltip timing,
 double clicks and layout at two scales.
+
+### Review of steps 0 to 3
+
+Codex and Agy each reviewed the whole branch in four parts. Every finding was
+checked against the code. Codex then reviewed the repairs, and found races and
+edge cases in them, which were fixed too. The largest repairs:
+
+- **A press has a number.** `HostIntegration::button_presses` tells a tool's press
+  from a person's press of the same button on the same control.
+- **A hold concerns its owner.** One that is lost no longer refuses other
+  sessions, and any failing gesture lets go of its button.
+- **One look per answer.** Differences, checks and marks each read all they need
+  from one moment on the UI thread. Lists have a size limit in bytes.
+- **A target is checked again on the way.** The second click of a double click, a
+  drop, and keys after a focus change go only where they were meant to.
+- **An answer counts once.** A call that is cancelled or late starts nothing, and
+  leaves neither a hold nor a kept observation behind.
+- **Endings.** Sessions close with the runtime. A clock stopped by several
+  sessions runs when the last of them has closed. `run_headless` returns also
+  when a flush fails on the way out.
+
+Decided, and not to be changed without a new reason:
+
+- An unlabeled `Plot` has no name, like a text field without one.
+- An id follows its component into another window.
+- A person who takes over presses again for what they wanted, since what they
+  pressed first has been cancelled along with the hold.
+- A person who presses a key that only a tool holds cannot be told from the
+  tool.
+- Tool schemas have no `anyOf`, `oneOf` or `allOf` at the top, which some AI
+  services refuse. They have `minProperties`, and the tool checks the rest.
+- A drop also counts when a component around the target takes it, which may be
+  how that component makes room.
+- One component can take more than a page of an answer, up to its own limits, so
+  that every point of a plot can be read.
+- What a wait finds in its last look counts, also when that look comes late.
+- An interface that has more to do after sixteen rounds of its own work gets its
+  keys all the same.
+- A step's allowed combinations of fields are checked by the tool and not told in
+  the schema.
+- Encoding an image comes on top of the call timeout. The thread that reads
+  standard input lives until the process ends or its client leaves.
 
 ## 4. Application extensions and release decision
 

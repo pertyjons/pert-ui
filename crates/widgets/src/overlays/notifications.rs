@@ -498,6 +498,11 @@ impl ToastController {
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
+/// The stack is always named by
+/// [`StringRole::Notifications`](crate::StringRole::Notifications). The host is
+/// a wrapper around the content and reports nothing itself, so a label on its
+/// element ([`Element::with_label`]) names neither.
+///
 /// Mark the host's own element with [`Element::with_pass_through`] to let the
 /// pointer through where its content does. Toasts still claim the pointer.
 #[must_use]

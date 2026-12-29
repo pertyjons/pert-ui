@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BTreeMap;
 
 #[test]
 fn long_text_is_cut_between_characters() {
@@ -17,6 +18,40 @@ fn properties_are_bounded_in_number() {
     let written = written.to_string();
     assert!(written.matches("true").count() < VALUES);
     assert!(written.matches('…').count() < 2 * ENTRIES);
+}
+
+/// Nor by long texts or names.
+#[test]
+fn properties_and_rows_are_bounded_in_size() {
+    let long = "x".repeat(TEXT);
+    let named = |index: usize| format!("{index}{long}");
+    let values = (0..ENTRIES).map(|index| (named(index), InspectValue::Text(long.clone())));
+    let values: std::collections::BTreeMap<_, _> = values.collect();
+    let written = properties(&values).to_string();
+    assert!(written.len() < BYTES + 3 * TEXT, "{}", written.len());
+
+    let row = |index: usize| SemanticItem::new(named(index));
+    let rows: Vec<_> = (0..ENTRIES).map(row).collect();
+    let mut record = Map::new();
+    items(&mut record, &rows);
+    assert_eq!(record["item_count"], ENTRIES);
+    let written = record["items"].as_array().map(Vec::len);
+    assert!(written.is_some_and(|written| (30..50).contains(&written)));
+    assert!(cut_items(&rows).is_some());
+}
+
+/// Only what is left out needs a number, and a place is rounded in it.
+#[test]
+fn rows_that_are_told_in_full_are_not_cut() {
+    let at = |x: f32| {
+        let mut row = SemanticItem::new("Row");
+        row.bounds = Some([x, 0.0, 10.0, 10.0]);
+        row
+    };
+    assert_eq!(cut_items(&[at(10.001)]), None);
+    let many = |x: f32| cut_items(&vec![at(x); ENTRIES + 1]);
+    assert_eq!(many(10.001), many(10.004));
+    assert_ne!(many(10.0), many(11.0));
 }
 
 #[test]
@@ -41,4 +76,41 @@ fn properties_are_bounded_in_length_and_depth() {
         innermost = &innermost[0];
     }
     assert_eq!(innermost, "…");
+}
+
+/// Two names that begin alike, and one that looks like what is left out, keep
+/// their own values.
+#[test]
+fn names_that_are_cut_stay_apart() {
+    let long = |end: &str| format!("{}{end}", "n".repeat(TEXT));
+    let names = [long("a"), long("b"), "…".to_owned()];
+    let values: BTreeMap<_, _> = (1..)
+        .map(|number| InspectValue::Number(f64::from(number)))
+        .zip(names)
+        .map(|(value, name)| (name, value))
+        .collect();
+    let all = properties(&values);
+    let all = all.as_object().map(Map::len);
+    assert_eq!(all, Some(3));
+
+    // The mark at the end replaces nothing either.
+    let text = InspectValue::Text("t".repeat(TEXT));
+    let mut values: BTreeMap<_, _> = (0..90).map(|n| (format!("{n:02}"), text.clone())).collect();
+    values.insert("…".into(), InspectValue::Bool(true));
+    let some = properties(&values);
+    assert!(some.get("…").is_none(), "it had no room");
+    assert_eq!(some["……"], "…");
+}
+
+/// The limit is on what is written.
+#[test]
+fn rows_are_measured_in_bytes() {
+    for text in ["🎵", "\u{1}"] {
+        let row = SemanticItem::new(text.repeat(TEXT));
+        let mut record = Map::new();
+        items(&mut record, &vec![row; 40]);
+        let written = Value::from(record).to_string().len();
+        assert!(written < BYTES + 5000, "{written}");
+    }
+    assert_eq!(size("a\"\n\u{1}å"), r#"a\"\n\u0001å"#.len());
 }

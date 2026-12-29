@@ -274,6 +274,10 @@ impl Runtime {
             text_input_active: self.has_text_input_focus(),
         }
     }
+    // Documented on `crate::host::HostIntegration::button_presses`.
+    pub(crate) fn button_presses(&self) -> std::collections::BTreeMap<crate::PointerButton, u64> {
+        self.window.buttons.clone()
+    }
     // Documented on `crate::host::HostIntegration::cursor_icon`.
     pub(crate) fn cursor_icon(&self) -> crate::CursorIcon {
         if let Some(icon) = self.drag_cursor() {
@@ -413,7 +417,7 @@ impl Runtime {
         let notifications = super::notify::InputNotificationGuard::new(self.shared.clone());
         notifications.activate();
         let terminal = matches!(event.kind(), PointerKind::Release(button)
-            if self.window.buttons.contains(&button) && self.window.buttons.len() == 1);
+            if self.window.buttons.contains_key(&button) && self.window.buttons.len() == 1);
         if self.drag_in_window() {
             let dispatch = self.drag_pointer(event)?;
             // A notification a participant requested fails the session as the
@@ -482,7 +486,8 @@ impl Runtime {
         let mut released_claimed = false;
         match event.kind() {
             PointerKind::Press(button) => {
-                window.buttons.insert(button);
+                window.presses = window.presses.wrapping_add(1);
+                window.buttons.insert(button, window.presses);
             }
             PointerKind::Release(button) => {
                 window.buttons.remove(&button);

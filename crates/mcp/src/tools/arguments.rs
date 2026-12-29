@@ -58,6 +58,18 @@ impl Arguments {
         self.take(name, "a whole number of at least 0", Value::as_u64)
     }
 
+    /// The number of an earlier answer.
+    pub(super) fn observation(&mut self, name: &str) -> Result<Option<u64>, ToolError> {
+        self.take(name, "a whole number of at least 1", |value| {
+            value.as_u64().filter(|number| *number > 0)
+        })
+    }
+
+    /// Whether everything has been read.
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub(super) fn text(&mut self, name: &str) -> Result<Option<String>, ToolError> {
         self.take(name, "a string", |value| value.as_str().map(str::to_owned))
     }

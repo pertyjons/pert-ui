@@ -6,6 +6,31 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.3.227 (2026-12-29): Safer tools for AI clients
+
+- Added `HostIntegration::button_presses`, the pointer buttons that are down, each
+  with the number of its press. A host that sends input of its own can tell its press from a
+  person's.
+- Content search finds a component by its label or default name also when its own
+  name is blank, as inspection does.
+- `pert-ui-mcp`: `ToolHost::attach` takes the runtime mutably: replace
+  `ToolHost::attach(&ui, …)` with `ToolHost::attach(&mut ui, …)`. Its sessions
+  close with the runtime. `run_headless` refuses a host of another runtime.
+- `ui_input` lets go of the button after any failing gesture, presses modifiers
+  before their key, and sends no keys past an application dialog. A hold that is
+  lost stops no other session. A step that is cut short, such as a double click
+  whose first click takes the control away or a drop that would reach another
+  target, fails with the new `ToolError::InputStopped`, whose code is
+  `input_stopped` and which has a `reason`.
+- Dropping a `ToolHost` lets go of what a session holds.
+- `ui_inspect` and `ui_diff` answers have a size limit in bytes besides the
+  number of components. A path that is too long is left out and reported as
+  `path_too_long`. `ui_diff` leaves out descendants of `ignore_ids`.
+  `ui_check` has the status `gone` for a part that is no longer there.
+- `run_headless` returns when the interface fails while it closes, and the
+  receipt of the request to close has then failed.
+- `pert-ui-gallery-mcp` refuses a repeated or empty `--page` or `--size`.
+
 ## 0.3.226 (2026-12-28): Labels name every component
 
 - `Element::with_label` names `Breadcrumb`, `CollectionFilter`, `ColorPicker`,
@@ -27,8 +52,8 @@ on crates.io.
   their ids. Without a window, `ui_clock` stops the clock or moves it on and
   `ui_resize` changes size and scale; `run_headless` therefore takes the
   `ToolHost`: replace `run_headless(&mut ui)` with
-  `run_headless(&mut ui, &host)`. `InputRefusal` has `TooSoon`. `ToolError` has `ExpiredObservation`,
-  `IncompleteObservation` and `Unsupported`.
+  `run_headless(&mut ui, &host)`. `InputRefusal` has `TooSoon`. `ToolError` has
+  `ExpiredObservation`, `IncompleteObservation` and `Unsupported`.
 
 ## 0.3.225 (2026-12-28): Tools for AI clients
 

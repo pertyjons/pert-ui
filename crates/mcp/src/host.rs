@@ -3,7 +3,7 @@
 use crate::{
     ToolError, ToolSession,
     headless::Control,
-    input::{Message, Operator, Probe, Watch},
+    input::{Desk, Message, Probe, Watch},
     session::SessionShared,
 };
 use pert_ui::{
@@ -13,6 +13,7 @@ use pert_ui::{
 use std::{
     collections::BTreeMap,
     fmt,
+    rc::Rc,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError, Weak,
         atomic::{AtomicBool, AtomicUsize},
@@ -139,7 +140,8 @@ impl ToolOptions {
 
     /// How long a call waits for the interface before it fails with
     /// [`ToolError::TimedOut`]. This also bounds calls that arrive before the
-    /// first window is shown.
+    /// first window is shown. Writing the answer comes on top, which takes a
+    /// moment for a large image.
     pub const fn call_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
@@ -204,6 +206,17 @@ impl HostShared {
     }
 }
 
+/// Closes the sessions when the runtime shuts down and drops it.
+struct EndWithRuntime(Weak<HostShared>);
+
+impl Drop for EndWithRuntime {
+    fn drop(&mut self) {
+        if let Some(shared) = self.0.upgrade() {
+            shared.end();
+        }
+    }
+}
+
 /// Asks the application to close its main window.
 struct CloseRequest;
 
@@ -212,11 +225,11 @@ struct CloseRequest;
 /// Keep it for as long as tools may be used, for example in the application
 /// state that an [`App`](https://docs.rs/pert-ui/latest/pert_ui/struct.App.html)
 /// initializer returns, or with [`Runtime::keep_alive`]. Dropping it closes
-/// every session, but cannot let go of a key or button that one holds; call
-/// [`HostIntegration::cancel_input`](pert_ui::host::HostIntegration::cancel_input)
-/// if the interface goes on without tools. It starts no thread and opens nothing: a client reaches it
-/// through a transport that the application starts, such as
-/// `serve_stdio` or its own.
+/// every session, as shutting the runtime down does. If the interface goes on
+/// without tools, a key or button that a session held is let go of soon after,
+/// in a flush. It starts no thread and opens nothing: a client reaches it
+/// through a transport that the application starts, such as `serve_stdio` or
+/// its own.
 ///
 /// ```
 /// use pert_ui::prelude::*;
@@ -230,7 +243,7 @@ struct CloseRequest;
 /// # }
 /// let mut ui = Runtime::with_fonts(fonts()?);
 /// let root = ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
-/// let host = ToolHost::attach(&ui, &root, ToolOptions::new("Mixer", HostKind::Headless))?;
+/// let host = ToolHost::attach(&mut ui, &root, ToolOptions::new("Mixer", HostKind::Headless))?;
 ///
 /// // A transport takes the client to its own thread and calls tools there.
 /// let client = host.client();
@@ -251,9 +264,11 @@ struct CloseRequest;
 #[must_use = "dropping the host closes its sessions"]
 pub struct ToolHost {
     shared: Arc<HostShared>,
+    /// What the application attached, which also tells the runtime.
+    root: WidgetId,
     service: InspectionService,
+    desk: Rc<Desk>,
     _close: Mailbox<CloseRequest>,
-    _input: Mailbox<Message>,
     _probe: Mailbox<Probe>,
 }
 
@@ -271,7 +286,7 @@ impl ToolHost {
     /// `root` that is not mounted in `ui`, and the errors of
     /// [`Runtime::inspection_service`], such as `Closed` after shutdown.
     pub fn attach(
-        ui: &Runtime,
+        ui: &mut Runtime,
         root: &WidgetId,
         options: ToolOptions,
     ) -> Result<Self, RuntimeError> {
@@ -286,11 +301,8 @@ impl ToolHost {
         })?;
         // One call sends input at a time, one step at a time. The rest is for
         // steps that were given up and wait to be dropped.
-        let mut operator = Operator::new(root.clone());
-        let input = ui.mailbox(Capacity::new(Self::MAX_CALLS)?, move |ui, message| {
-            operator.run(ui, message)
-        })?;
-        let watch = Arc::new(Watch::new(input.sender(), options.hold_timeout));
+        let (desk, input) = Desk::open(ui, root, Capacity::new(Self::MAX_CALLS)?)?;
+        let watch = Arc::new(Watch::new(input.clone(), options.hold_timeout));
         let probe = ui.mailbox(Capacity::new(Self::MAX_CALLS)?, |ui, probe: Probe| {
             probe.answer(ui)
         })?;
@@ -301,7 +313,7 @@ impl ToolHost {
             timeout: options.timeout,
             primary_window: ui.primary_window().id(),
             active: AtomicUsize::new(0),
-            input: input.sender(),
+            input,
             watch,
             control: Control::default(),
             probe: probe.sender(),
@@ -313,11 +325,14 @@ impl ToolHost {
                 open: Vec::new(),
             }),
         });
+        // Sessions end with the runtime, also when the host outlives it.
+        ui.keep_alive(EndWithRuntime(Arc::downgrade(&shared)));
         Ok(Self {
             shared,
+            root: root.clone(),
             service,
+            desk,
             _close: close,
-            _input: input,
             _probe: probe,
         })
     }
@@ -333,6 +348,15 @@ impl ToolHost {
         &self.shared.control
     }
 
+    /// Refuses another runtime than the one it is attached to.
+    pub(crate) fn check(&self, ui: &Runtime) -> Result<(), RuntimeError> {
+        match ui.inspection_id(&self.root) {
+            Err(RuntimeError::ForeignRuntime) => Err(RuntimeError::ForeignRuntime),
+            // The application may have replaced its interface.
+            _ => Ok(()),
+        }
+    }
+
     /// A handle that a transport uses from its own thread.
     #[must_use]
     pub fn client(&self) -> ToolClient {
@@ -345,6 +369,7 @@ impl ToolHost {
 impl Drop for ToolHost {
     fn drop(&mut self) {
         self.shared.end();
+        self.desk.end();
     }
 }
 

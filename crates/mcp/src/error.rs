@@ -223,6 +223,18 @@ pub enum ToolError {
         /// Why.
         refusal: InputRefusal,
     },
+    /// A step of `ui_input` was given up when some of it was done: a click made
+    /// something else appear where the next one of a double click was due, a key
+    /// moved the focus away, what a drag was meant for went away, or only some
+    /// of the containers around a component could be opened. Keys and buttons
+    /// have been let go of, without completing a drag.
+    #[error("step {completed} was stopped when some of it was done: {refusal}")]
+    InputStopped {
+        /// The steps before it, which are done and stay done.
+        completed: usize,
+        /// What got in the way.
+        refusal: InputRefusal,
+    },
     /// The application reported an error during a step of `ui_input`. Keys and
     /// buttons have been let go of, without completing a drag.
     #[error("step {completed} failed: {error}")]
@@ -236,7 +248,8 @@ pub enum ToolError {
         error: RuntimeError,
     },
     /// The time was up while the interface was carrying out a step of
-    /// `ui_input`. Inspect before trying again.
+    /// `ui_input`, or an order of `ui_clock` or `ui_resize`. Inspect before
+    /// trying again.
     #[error("step {completed} had started when the time was up; its outcome is unknown")]
     OutcomeUnknown {
         /// The steps before it, which are done and stay done.
@@ -268,6 +281,7 @@ impl ToolError {
             Self::Runtime(_) => "runtime",
             Self::InputInUse => "input_in_use",
             Self::Unreachable(refusal) | Self::InputRefused { refusal, .. } => refusal.code(),
+            Self::InputStopped { .. } => "input_stopped",
             Self::InputFailed { .. } => "input_failed",
             Self::OutcomeUnknown { .. } => "outcome_unknown",
             Self::Thread(_) => "thread",
@@ -282,10 +296,14 @@ impl ToolError {
     pub fn to_mcp_json(&self) -> Value {
         let mut error = json!({ "code": self.code(), "message": self.to_string() });
         if let Self::InputRefused { completed, .. }
+        | Self::InputStopped { completed, .. }
         | Self::InputFailed { completed, .. }
         | Self::OutcomeUnknown { completed } = self
         {
             error["completed_steps"] = (*completed).into();
+        }
+        if let Self::InputStopped { refusal, .. } = self {
+            error["reason"] = refusal.code().into();
         }
         if let Self::InputFailed { sent, .. } = self {
             error["sent"] = (*sent).into();

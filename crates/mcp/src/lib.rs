@@ -27,30 +27,36 @@
 //! - [`ToolSession::tools`] and [`ToolSession::call`] correspond to MCP's
 //!   `tools/list` and `tools/call`. [`ToolDescription::to_mcp_json`],
 //!   [`ToolOutput::to_mcp_json`] and [`ToolError::to_mcp_json`] write the
-//!   protocol's JSON.
+//!   protocol's JSON. MCP reports a tool that does not exist as an error of the
+//!   protocol, so treat [`ToolError::UnknownTool`] that way.
 //! - A [`ToolCall`] is a future for any executor. Dropping it cancels the call,
 //!   so a client that disappears needs no other handling.
 //! - [`ToolSession::closed`] tells when to end the connection.
 //!
 //! The transport is responsible for who may connect. Anyone who opens a session
-//! can read what the interface shows, and operate it if input is granted, so a network transport should listen on
-//! the local machine only, require a secret from the client, and refuse
-//! requests whose `Origin` header names a web page.
+//! can read what the interface shows, and operate it if input is granted, so a
+//! network transport should listen on the local machine only, require a secret
+//! from the client, and refuse requests whose `Origin` header names a web page.
 //!
 //! # Input
 //!
-//! `ui_input` sends the same events as a keyboard and a pointer. Each step names
-//! its component by the number that `ui_inspect` gave, and is refused, before
-//! anything is sent, when that component is gone, disabled, out of view, covered
-//! or blocked by a dialog. One call sends input at a time. A step that has not
-//! started when its call ends never runs. Steps that are done are not undone.
+//! `ui_input` sends the same events as a keyboard and a pointer. Most steps name
+//! their component by the number that `ui_inspect` gave. Such a step is refused
+//! when that component is gone. The pointer needs it in view, not covered or
+//! blocked by a dialog, and not disabled if the step would press it. Keys and
+//! text need it to have the focus. A refused step has
+//! pressed and typed nothing, though the pointer may have moved. If something
+//! gets in the way later in a step, it ends with [`ToolError::InputStopped`].
+//! One call sends input at a time. A step that has not started when its call
+//! ends never runs. Steps that are done are not undone.
 //!
 //! A session can hold a key or a button over several calls, to look at the
 //! interface in the middle of a gesture. It is let go of, without completing
-//! the gesture, after an error, when the session closes, and when no step has
+//! the gesture, after a step that fails or stops halfway, when the session closes, and when no step has
 //! come for [`ToolOptions::hold_timeout`]. The same happens at the session's next
-//! step if the window has lost the focus or a person has pressed something. A
-//! person who only moves the mouse over the window moves what is held.
+//! step if the window has lost the focus or a person has pressed something, and
+//! that person then has to press again. A person who only moves the mouse over
+//! the window moves what is held.
 //!
 //! # Privacy
 //!
@@ -67,6 +73,7 @@ mod output;
 mod session;
 #[cfg(feature = "stdio")]
 mod stdio;
+mod ticket;
 mod tools;
 
 pub use call::ToolCall;

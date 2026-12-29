@@ -5971,6 +5971,7 @@ pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<
 pub fn pert_ui_runtime::Runtime::ui_settings(&self) -> pert_ui_runtime::UiSettings
 impl pert_ui_runtime::host::HostIntegration for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::application_deadline(&self) -> core::option::Option<core::time::Duration>
+pub fn pert_ui_runtime::Runtime::button_presses(&self) -> alloc::collections::btree::map::BTreeMap<pert_ui_runtime::PointerButton, u64>
 pub fn pert_ui_runtime::Runtime::cancel_input(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::capture_scene(&mut self, &pert_ui_runtime::CaptureJob) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::CaptureError>
 pub fn pert_ui_runtime::Runtime::captures_supported(&self) -> bool
@@ -6098,6 +6099,7 @@ pub fn pert_ui_runtime::host::FontDiscovery::fallback(&mut self, &pert_ui_runtim
 pub fn pert_ui_runtime::host::FontDiscovery::role(&mut self, pert_ui_runtime::FontRole) -> core::result::Result<core::option::Option<pert_ui_runtime::DiscoveredFamily>, pert_ui_runtime::FontDiscoveryError>
 pub trait pert_ui_runtime::host::HostIntegration: pert_ui_runtime::host::sealed::HostIntegrationSeal
 pub fn pert_ui_runtime::host::HostIntegration::application_deadline(&self) -> core::option::Option<core::time::Duration>
+pub fn pert_ui_runtime::host::HostIntegration::button_presses(&self) -> alloc::collections::btree::map::BTreeMap<pert_ui_runtime::PointerButton, u64>
 pub fn pert_ui_runtime::host::HostIntegration::cancel_input(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::capture_scene(&mut self, &pert_ui_runtime::CaptureJob) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::CaptureError>
 pub fn pert_ui_runtime::host::HostIntegration::captures_supported(&self) -> bool
@@ -6142,6 +6144,7 @@ pub fn pert_ui_runtime::host::HostIntegration::text_preedit(&mut self, &pert_ui_
 pub fn pert_ui_runtime::host::HostIntegration::text_preedit_to(&mut self, &pert_ui_runtime::WidgetId, u64, &pert_ui_runtime::TextPreedit) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::host::HostIntegration for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::application_deadline(&self) -> core::option::Option<core::time::Duration>
+pub fn pert_ui_runtime::Runtime::button_presses(&self) -> alloc::collections::btree::map::BTreeMap<pert_ui_runtime::PointerButton, u64>
 pub fn pert_ui_runtime::Runtime::cancel_input(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::capture_scene(&mut self, &pert_ui_runtime::CaptureJob) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::CaptureError>
 pub fn pert_ui_runtime::Runtime::captures_supported(&self) -> bool
@@ -10353,6 +10356,7 @@ pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<
 pub fn pert_ui_runtime::Runtime::ui_settings(&self) -> pert_ui_runtime::UiSettings
 impl pert_ui_runtime::host::HostIntegration for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::application_deadline(&self) -> core::option::Option<core::time::Duration>
+pub fn pert_ui_runtime::Runtime::button_presses(&self) -> alloc::collections::btree::map::BTreeMap<pert_ui_runtime::PointerButton, u64>
 pub fn pert_ui_runtime::Runtime::cancel_input(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::capture_scene(&mut self, &pert_ui_runtime::CaptureJob) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::CaptureError>
 pub fn pert_ui_runtime::Runtime::captures_supported(&self) -> bool
@@ -11943,6 +11947,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ValidationRepo
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ValidationReport
 pub trait pert_ui_runtime::testing::HostIntegration: pert_ui_runtime::host::sealed::HostIntegrationSeal
 pub fn pert_ui_runtime::testing::HostIntegration::application_deadline(&self) -> core::option::Option<core::time::Duration>
+pub fn pert_ui_runtime::testing::HostIntegration::button_presses(&self) -> alloc::collections::btree::map::BTreeMap<pert_ui_runtime::PointerButton, u64>
 pub fn pert_ui_runtime::testing::HostIntegration::cancel_input(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::capture_scene(&mut self, &pert_ui_runtime::CaptureJob) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::CaptureError>
 pub fn pert_ui_runtime::testing::HostIntegration::captures_supported(&self) -> bool
@@ -11987,6 +11992,7 @@ pub fn pert_ui_runtime::testing::HostIntegration::text_preedit(&mut self, &pert_
 pub fn pert_ui_runtime::testing::HostIntegration::text_preedit_to(&mut self, &pert_ui_runtime::WidgetId, u64, &pert_ui_runtime::TextPreedit) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 impl pert_ui_runtime::host::HostIntegration for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::application_deadline(&self) -> core::option::Option<core::time::Duration>
+pub fn pert_ui_runtime::Runtime::button_presses(&self) -> alloc::collections::btree::map::BTreeMap<pert_ui_runtime::PointerButton, u64>
 pub fn pert_ui_runtime::Runtime::cancel_input(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::capture_scene(&mut self, &pert_ui_runtime::CaptureJob) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::CaptureError>
 pub fn pert_ui_runtime::Runtime::captures_supported(&self) -> bool
@@ -19321,6 +19327,7 @@ pub fn pert_ui_runtime::Runtime::signal<T>(&self, T) -> pert_ui_runtime::Signal<
 pub fn pert_ui_runtime::Runtime::ui_settings(&self) -> pert_ui_runtime::UiSettings
 impl pert_ui_runtime::host::HostIntegration for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::application_deadline(&self) -> core::option::Option<core::time::Duration>
+pub fn pert_ui_runtime::Runtime::button_presses(&self) -> alloc::collections::btree::map::BTreeMap<pert_ui_runtime::PointerButton, u64>
 pub fn pert_ui_runtime::Runtime::cancel_input(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::capture_scene(&mut self, &pert_ui_runtime::CaptureJob) -> core::result::Result<pert_ui_scene::display_list::DisplayList, pert_ui_runtime::CaptureError>
 pub fn pert_ui_runtime::Runtime::captures_supported(&self) -> bool

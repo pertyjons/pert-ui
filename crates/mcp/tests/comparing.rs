@@ -7,8 +7,21 @@ use std::time::Duration;
 
 type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
+/// Puts its children on top of each other, which is an error.
+struct Pile(Vec<Element>);
+impl pert_ui::Component for Pile {
+    fn update(&mut self, _: &mut pert_ui::component::UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.0)
+    }
+}
+
 struct Fixture {
     ui: Runtime,
+    mode: Signal<u32>,
+    piled: Signal<bool>,
     on: Signal<bool>,
     meter: Signal<String>,
     notes: Signal<String>,
@@ -27,7 +40,13 @@ impl Fixture {
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
         let (on, generation) = (ui.signal(false), ui.signal(0));
         let (meter, notes) = (ui.signal("0 dB".to_owned()), ui.signal(String::new()));
-        let meters = Column::new([Element::new("level", Label::new(meter.read_only()))]);
+        let (mode, piled) = (ui.signal(0), ui.signal(false));
+        let modes = [Choice::new(0, "Slow"), Choice::new(1, "Fast")];
+        let meters = Column::new([
+            Element::new("level", Label::new(meter.read_only())),
+            // It works through a part without a path of its own.
+            Element::new("mode", Select::new(&ui, mode.clone(), modes)?),
+        ]);
         let page = Column::new([
             Element::new("on", Checkbox::new(on.clone(), "Enabled")),
             Element::new("notes", TextField::new(notes.clone())).with_label("Notes"),
@@ -45,6 +64,19 @@ impl Fixture {
                 }),
             ),
         ]);
+        let pile = Dynamic::new(piled.read_only(), |_, piled| {
+            let label = |key: &str| Element::new(key, Button::new(key, |_| Ok(())));
+            let children = if *piled {
+                vec![label("one"), label("two")]
+            } else {
+                vec![label("one")]
+            };
+            let key = if *piled { "pile" } else { "single" };
+            let inner = Element::new("inner", Pile(children));
+            Element::new(key, Column::new([inner]))
+        });
+        let far = Element::new("k".repeat(5000), Button::new("Far", |_| Ok(())));
+        let page = Column::new([Element::new("rest", page), Element::new("piles", pile), far]);
         let tabs = Tabs::new([
             Tab::new("first", "First", Element::new("page", page)),
             Tab::new("second", "Second", Element::new("note", Label::new("Note"))),
@@ -54,10 +86,12 @@ impl Fixture {
         let options = ToolOptions::new("Test", HostKind::Headless)
             .grants(ToolGrants::new().input(true))
             .call_timeout(Duration::from_secs(5));
-        let tools = ToolHost::attach(&ui, &root, options)?;
+        let tools = ToolHost::attach(&mut ui, &root, options)?;
         let session = tools.client().open_session(tools.client().grants())?;
         Ok(Self {
             ui,
+            mode,
+            piled,
             on,
             meter,
             notes,
@@ -130,16 +164,19 @@ fn live_values_can_be_left_out() -> Checked {
     let meters = f.id("meters")?;
     let before = f.ask("ui_inspect", json!({}))?["observation"].take();
     f.meter.set("-6 dB".to_owned())?;
+    f.mode.set(1)?;
     let diff = |more: Value| {
         let mut arguments = more;
         arguments["since"] = before.clone();
         arguments
     };
     let all = f.ask("ui_diff", diff(json!({})))?;
-    assert_eq!(all["counts"], json!({ "changed": 1 }));
+    let changed = all["counts"]["changed"].as_u64();
+    assert!(changed >= Some(2), "{all}");
     // The container was not in the answer, which has only what has a role.
     let without = f.ask("ui_diff", diff(json!({ "ignore_ids": [meters] })))?;
     assert_eq!(without["same"], true, "{without}");
+    f.mode.set(0)?;
     let text = json!({ "ignore": ["name", "value"] });
     assert_eq!(f.ask("ui_diff", diff(text))?["same"], true);
     let wrong = f.try_ask("ui_diff", diff(json!({ "ignore": ["colour"] })))?;
@@ -151,7 +188,8 @@ fn live_values_can_be_left_out() -> Checked {
 fn what_went_away_is_told_from_what_is_hidden() -> Checked {
     let mut f = Fixture::new()?;
     let before = f.ask("ui_inspect", json!({ "role": "Button" }))?;
-    let item = before["components"][0]["id"].clone();
+    let item = f.ask("ui_inspect", json!({ "name": "Item" }))?["components"][0]["id"].take();
+    assert!(item.is_number());
     // Mounted anew twice: the same place, another component.
     for generation in [1, 2] {
         f.generation.set(generation)?;
@@ -206,8 +244,37 @@ fn only_a_kept_observation_is_compared_with() -> Checked {
     }
     let old = f.try_ask("ui_diff", json!({ "since": first["observation"] }))?;
     assert_eq!(old, Err(ToolError::ExpiredObservation));
-    let missing = f.try_ask("ui_diff", json!({}))?;
-    assert!(matches!(missing, Err(ToolError::InvalidArguments(_))));
+    // One that is in use stays, though each comparison is kept as well.
+    let first = f.ask("ui_inspect", json!({ "key": "on" }))?;
+    let check = f.ask("ui_check", Value::Null)?;
+    for _ in 0..20 {
+        f.ask("ui_diff", json!({ "since": first["observation"] }))?;
+        f.ask("ui_check", json!({ "since": check["observation"] }))?;
+    }
+    // The tools do not take each other's cursors, nor a cursor and a filter.
+    let first = f.ask("ui_inspect", json!({ "limit": 1 }))?;
+    let since = first["observation"].clone();
+    let cursor = &first["next_cursor"];
+    f.on.set(true)?;
+    f.meter.set("1 dB".to_owned())?;
+    let changes = f.ask("ui_diff", json!({ "since": since, "limit": 1 }))?;
+    let other = &changes["next_cursor"];
+    let rest = f.ask("ui_diff", json!({ "cursor": other }))?;
+    assert_eq!(rest["changes"].as_array().map(Vec::len), Some(1));
+    for (tool, arguments) in [
+        ("ui_diff", json!({})),
+        ("ui_diff", json!({ "since": 0 })),
+        ("ui_check", json!({ "since": 0 })),
+        ("ui_diff", json!({ "cursor": cursor })),
+        ("ui_inspect", json!({ "cursor": other })),
+        ("ui_inspect", json!({ "cursor": cursor, "role": "Button" })),
+    ] {
+        let wrong = f.try_ask(tool, arguments.clone())?;
+        assert!(
+            matches!(wrong, Err(ToolError::InvalidArguments(_))),
+            "{arguments}"
+        );
+    }
     Ok(())
 }
 
@@ -257,5 +324,63 @@ fn a_check_tells_what_a_change_broke_and_repaired() -> Checked {
     let other = f.ask("ui_inspect", json!({ "key": "on" }))?["observation"].take();
     let unknown = f.try_ask("ui_check", json!({ "since": other }))?;
     assert_eq!(unknown, Err(ToolError::ExpiredObservation));
+    Ok(())
+}
+
+/// What was wrong with a part that has been taken away was wrong there.
+#[test]
+fn a_problem_goes_away_with_its_component() -> Checked {
+    let mut f = Fixture::new()?;
+    f.piled.set(true)?;
+    let before = f.ask("ui_check", Value::Null)?;
+    if !cfg!(debug_assertions) {
+        assert_eq!(before["status"], "unavailable");
+        return Ok(());
+    }
+    assert_eq!(before["status"], "issues", "{before}");
+    let (piles, rest, pile) = (f.id("piles")?, f.id("rest")?, f.id("pile")?);
+    f.piled.set(false)?;
+    let since = &before["observation"];
+    let there = f.ask("ui_check", json!({ "since": since, "within": piles }))?;
+    assert_eq!(there["status"], "clean", "{there}");
+    assert_eq!(there["resolved"], before["errors"]);
+    assert_eq!(there["resolved_count"], before["error_count"]);
+    assert_eq!(there["resolved_elsewhere"], 0);
+    let elsewhere = f.ask("ui_check", json!({ "since": since, "within": rest }))?;
+    assert_eq!(elsewhere["resolved_count"], 0);
+    assert_eq!(elsewhere["resolved_elsewhere"], before["error_count"]);
+    // What is not there is not clean.
+    let gone = f.ask("ui_check", json!({ "since": since, "within": pile }))?;
+    assert_eq!(gone["status"], "gone");
+    assert_eq!(gone["resolved_count"], before["error_count"]);
+    Ok(())
+}
+
+/// Also when nobody asked for what was between them, and all of it is gone.
+#[test]
+fn what_is_ignored_stays_so_when_it_is_gone() -> Checked {
+    let mut f = Fixture::new()?;
+    f.piled.set(true)?;
+    let before = f.ask("ui_inspect", json!({ "role": "Button" }))?;
+    let pile = f.id("pile")?;
+    f.piled.set(false)?;
+    let since = &before["observation"];
+    let all = f.ask("ui_diff", json!({ "since": since }))?;
+    assert_eq!(all["counts"], json!({ "appeared": 1, "disappeared": 2 }));
+    let rest = json!({ "since": since, "ignore_ids": [pile] });
+    let rest = f.ask("ui_diff", rest)?;
+    assert_eq!(rest["counts"], json!({ "appeared": 1 }), "{rest}");
+    Ok(())
+}
+
+/// A path that would fill the answer is left out, since a part of it is none.
+#[test]
+fn a_path_without_end_is_not_told() -> Checked {
+    let mut f = Fixture::new()?;
+    let found = f.ask("ui_inspect", json!({ "name": "Far" }))?;
+    let found = &found["components"][0];
+    assert_eq!(found["path_too_long"], true, "{found}");
+    assert!(found.get("path").is_none());
+    assert!(found.to_string().len() < 2000);
     Ok(())
 }

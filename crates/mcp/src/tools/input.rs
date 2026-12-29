@@ -6,10 +6,11 @@ use crate::{
     call::Slot,
     host::HostShared,
     input::{
-        Action, Aim, Command, Destination, Done, Holding, Key, Message, Place, Progress, Stop,
-        held_keys, modifiers,
+        Action, Aim, Command, Destination, Done, Holding, Key, Message, Place, Stop, held_keys,
+        modifiers,
     },
     session::SessionShared,
+    ticket::{GivenUp, Ticket},
 };
 use pert_ui::{Modifiers, PointerButton, SendError, inspection::ComponentInspection};
 use serde_json::{Map, Value, json};
@@ -22,14 +23,17 @@ use std::sync::{
 pub(super) const DESCRIPTION: &str = "\
 Operates the interface as a user would: a list of `steps`, each a click, hover, \
 drag, scroll, key, text or reveal. Every step checks its target first and is \
-refused, with nothing sent, when the target is gone, disabled, out of view or \
-covered. The steps before it stay done; `completed_steps` tells how many. \
+refused when the target is gone, when the pointer would not reach it because it \
+is out of view or covered, when it is disabled and the step would press it, or \
+when it does not have the focus that keys and text need. A refused step has pressed and typed nothing, though the pointer may have moved \
+there. The steps before it stay done; `completed_steps` tells how many. With \
+`input_stopped`, part of a step was done before something got in the way. \
 To fill in a text field: click it, press `Primary+A`, then send `text` and \
 `Enter`. Use `reveal` for a component that is out of view. To look at the \
 interface in the middle of a gesture, `press`, `move` and `release`, or \
 `key_down` and `key_up`, in as many calls as you need. What you hold is let go \
-of without completing it by `cancel`, by an error, after `lets_go_after_ms` \
-without a step, or when a person takes over. The answer describes \
+of without completing it by `cancel`, by a step that fails or stops halfway, \
+after `lets_go_after_ms` without a step, or when a person takes over. The answer describes \
 the last step's target afterwards. `handled` is false when nothing reacted. When \
 `pending` is true the interface has more to do; inspect again. After the error \
 `outcome_unknown` or `input_failed`, inspect before you try again.";
@@ -277,18 +281,18 @@ fn read_steps(mut arguments: Arguments) -> Result<Vec<Action>, ToolError> {
 }
 
 /// The right to send input, which one call has at a time.
-struct Lease<'a>(&'a HostShared);
+struct Lease(Arc<HostShared>);
 
-impl<'a> Lease<'a> {
-    fn take(host: &'a HostShared) -> Result<Self, ToolError> {
+impl Lease {
+    fn take(host: &Arc<HostShared>) -> Result<Self, ToolError> {
         if host.input_in_use.swap(true, Ordering::AcqRel) {
             return Err(ToolError::InputInUse);
         }
-        Ok(Self(host))
+        Ok(Self(host.clone()))
     }
 }
 
-impl Drop for Lease<'_> {
+impl Drop for Lease {
     fn drop(&mut self) {
         self.0.input_in_use.store(false, Ordering::Release);
     }
@@ -307,18 +311,19 @@ fn send(
         host.watch.start()?;
     }
     let refused = |refusal| ToolError::InputRefused { completed, refusal };
+    // Whether the step met something held, which it then has to meet again.
+    let mut holding = false;
     loop {
         // A cancelled call has its outcome already.
         if call.is_settled() {
             return Err(ToolError::Cancelled);
         }
         let (reply, answer) = channel();
-        let progress = Progress::default();
+        let ticket = Ticket::new(session, call, deadline);
         let command = Command {
-            session: session.clone(),
+            ticket: ticket.clone(),
             action: action.clone(),
-            call: call.clone(),
-            progress: progress.clone(),
+            holding,
             reply,
         };
         host.input
@@ -330,22 +335,30 @@ fn send(
             })?;
         let outcome = match answer.recv_timeout(deadline.left()) {
             Ok(outcome) => outcome,
-            Err(RecvTimeoutError::Timeout) if progress.expire() => {
-                return Err(refused(InputRefusal::Expired));
-            }
-            Err(RecvTimeoutError::Timeout) => return Err(ToolError::OutcomeUnknown { completed }),
-            // Dropped without starting. A cancelled call has its outcome already.
-            Err(RecvTimeoutError::Disconnected) if progress.expire() => {
-                return Err(ToolError::Closed);
-            }
-            // The application ended or panicked in the middle of the step.
-            Err(RecvTimeoutError::Disconnected) => {
-                return Err(ToolError::OutcomeUnknown { completed });
-            }
+            Err(error) => match (ticket.give_up(), error) {
+                (GivenUp::Finished, _) => answer
+                    .recv()
+                    .map_err(|_| ToolError::OutcomeUnknown { completed })?,
+                (GivenUp::Withdrawn, RecvTimeoutError::Timeout) => {
+                    return Err(refused(InputRefusal::Expired));
+                }
+                // Dropped without starting: too late, or the host is gone.
+                (GivenUp::Withdrawn, RecvTimeoutError::Disconnected) if ticket.is_late() => {
+                    return Err(refused(InputRefusal::Expired));
+                }
+                (GivenUp::Withdrawn, RecvTimeoutError::Disconnected) => {
+                    return Err(ToolError::Closed);
+                }
+                // Slow, or the application ended or panicked in the middle.
+                (GivenUp::Running, _) => return Err(ToolError::OutcomeUnknown { completed }),
+            },
         };
         match outcome {
             Ok(done) => return Ok(done),
             Err(Stop::Refused(refusal)) => return Err(refused(refusal)),
+            Err(Stop::Broken(refusal)) => {
+                return Err(ToolError::InputStopped { completed, refusal });
+            }
             Err(Stop::Failed { sent, error }) => {
                 return Err(ToolError::InputFailed {
                     completed,
@@ -353,13 +366,20 @@ fn send(
                     error,
                 });
             }
-            Err(Stop::Later(wait)) if host.control.is_paused() == Some(true) => {
+            Err(Stop::Later { wait, .. }) if host.control.is_paused() == Some(true) => {
                 return Err(refused(InputRefusal::TooSoon { wait }));
             }
-            Err(Stop::Later(wait)) if wait >= deadline.left() => {
+            Err(Stop::Later { wait, .. }) if wait >= deadline.left() => {
                 return Err(refused(InputRefusal::Expired));
             }
-            Err(Stop::Later(wait)) => std::thread::sleep(wait),
+            // Ends early when the call is cancelled.
+            Err(Stop::Later {
+                wait,
+                holding: held,
+            }) => {
+                holding = held;
+                call.pause(wait);
+            }
         }
     }
 }
@@ -379,13 +399,17 @@ pub(super) fn brief(record: &ComponentInspection) -> Value {
     fields.into()
 }
 
-/// What `ui_inspect` says about a component, except for where the focus is.
-fn state(record: Option<&ComponentInspection>) -> Value {
-    let mut state = record.map_or(Value::Null, inspect::summary);
-    if let Value::Object(fields) = &mut state {
-        fields.remove("focused");
-    }
-    state
+/// Whether `ui_inspect` would say something else about a component, except for
+/// where the focus is.
+fn changed(before: Option<&ComponentInspection>, after: Option<&ComponentInspection>) -> bool {
+    let state = |record: Option<&ComponentInspection>| {
+        let (mut state, cut) = record.map(inspect::state)?;
+        if let Value::Object(fields) = &mut state {
+            fields.remove("focused");
+        }
+        Some((state, cut))
+    };
+    state(before) != state(after)
 }
 
 fn report(action: &Action, done: &Done) -> Value {
@@ -410,14 +434,15 @@ fn report(action: &Action, done: &Done) -> Value {
         fields.insert("recipient".into(), brief(recipient));
     }
     if let Some(at) = done.at {
-        let at = [at.x(), at.y()].map(|side| values::number(f64::from(side.round())));
+        // As it was sent, since a rounded one can be in the next component.
+        let at = [at.x(), at.y()].map(|side| values::number(f64::from(side)));
         fields.insert("at".into(), at.to_vec().into());
     }
     if let Some(handled) = done.handled {
         fields.insert("handled".into(), handled.into());
     }
     if done.target.is_some() {
-        let changed = state(done.before.as_ref()) != state(done.after.as_ref());
+        let changed = changed(done.before.as_ref(), done.after.as_ref());
         fields.insert("target_changed".into(), changed.into());
     }
     fields.into()
@@ -450,11 +475,30 @@ pub(super) fn run(
     call: &Arc<Slot>,
 ) -> Result<ToolOutput, ToolError> {
     let steps = read_steps(arguments)?;
-    let _lease = Lease::take(&session.host)?;
+    let lease = Lease::take(&session.host)?;
+    let holder = session.clone();
+    call.at_end(move |answered| {
+        // Until this is settled, no other call can begin to hold something.
+        let _lease = lease;
+        if !answered {
+            // A caller that does not get the answer does not know what it holds.
+            holder.give_up();
+        }
+    });
     let mut reports = Vec::new();
     let mut last = Done::default();
     for action in &steps {
-        last = send(session, call, action, reports.len(), deadline)?;
+        last = send(session, call, action, reports.len(), deadline).inspect_err(|error| {
+            // The client does not know what it holds, so it holds nothing. After
+            // another refusal it can still choose how to go on.
+            let known = matches!(
+                error,
+                ToolError::InputRefused { refusal, .. } if *refusal != InputRefusal::Expired
+            );
+            if !known {
+                session.give_up();
+            }
+        })?;
         reports.push(report(action, &last));
     }
     let mut answer = Map::new();

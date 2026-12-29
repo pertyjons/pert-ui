@@ -21,7 +21,7 @@ with the Noto fonts and CPU rendering.
 /// Offers the mounted gallery to the client. What it shows is made up, so
 /// everything is granted.
 fn serve(
-    ui: &Runtime,
+    ui: &mut Runtime,
     root: &WidgetId,
     kind: HostKind,
 ) -> Result<(ToolHost, StdioServer), Box<dyn Error>> {
@@ -65,31 +65,33 @@ struct Options {
 
 /// Reads the arguments after the program name; `None` asks for help.
 fn options(arguments: impl IntoIterator<Item = OsString>) -> Result<Option<Options>, String> {
-    let mut options = Options {
-        page: None,
-        size: (1280.0, 800.0),
-    };
+    let (mut page, mut size) = (None, None);
     let mut arguments = arguments.into_iter();
     while let Some(argument) = arguments.next() {
         let mut value = |what: &str| {
             let value = arguments.next().and_then(|value| value.into_string().ok());
+            let value = value.filter(|value| !value.is_empty() && !value.starts_with("--"));
             value.ok_or_else(|| format!("{what} is missing"))
         };
         match argument.to_str() {
             Some("--help" | "-h") => return Ok(None),
-            Some("--page") => options.page = Some(value("the page")?),
-            Some("--size") => {
-                let size = value("the size")?;
-                let parsed = size.split_once('x').and_then(|(width, height)| {
+            Some("--page") if page.is_none() => page = Some(value("the page")?),
+            Some("--size") if size.is_none() => {
+                let text = value("the size")?;
+                let parsed = text.split_once('x').and_then(|(width, height)| {
                     let side = |text: &str| text.parse::<u16>().ok().filter(|side| *side > 0);
                     Some((f32::from(side(width)?), f32::from(side(height)?)))
                 });
-                options.size = parsed.ok_or("--size needs a size such as 1280x800")?;
+                size = Some(parsed.ok_or("--size needs a size such as 1280x800")?);
             }
+            Some("--page" | "--size") => return Err(format!("{argument:?} is given twice")),
             _ => return Err(format!("unknown argument {argument:?}")),
         }
     }
-    Ok(Some(options))
+    Ok(Some(Options {
+        page,
+        size: size.unwrap_or((1280.0, 800.0)),
+    }))
 }
 
 fn run(options: &Options) -> Result<(), Box<dyn Error>> {
@@ -101,7 +103,7 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
     {
         return Err(format!("there is no page {page}").into());
     }
-    let (host, server) = serve(&ui, gallery.root(), HostKind::Headless)?;
+    let (host, server) = serve(&mut ui, gallery.root(), HostKind::Headless)?;
     let result = run_headless(&mut ui, &host);
     drop(host);
     let served = server.join();

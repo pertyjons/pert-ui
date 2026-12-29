@@ -95,6 +95,7 @@ run_workspace_dev() {
 
 run_workspace_release() {
     cargo test --locked --release --workspace
+    cargo test --locked --release -p pert-ui-gallery --no-default-features --features mcp --test mcp
 }
 
 run_loom() {
@@ -222,13 +223,17 @@ run_feature_matrix() {
     cargo clippy --locked -p pert-ui-mcp --no-default-features --all-targets -- -D warnings
     cargo test --locked -p pert-ui-mcp --no-default-features
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-mcp --no-default-features --no-deps
-    if cargo tree --locked -p pert-ui-mcp --no-default-features -e normal | grep -qE '(rmcp|tokio) v'; then
+    local dependencies
+    # On its own, so that a failing `cargo tree` is not taken for a clean one.
+    dependencies="$(cargo tree --locked -p pert-ui-mcp --no-default-features -e normal)"
+    if grep -qE '(rmcp|tokio) v' <<<"$dependencies"; then
         echo "ERROR: pert-ui-mcp --no-default-features pulled in the MCP SDK or Tokio" >&2
         exit 1
     fi
     cargo clippy --locked -p pert-ui-gallery --features mcp --all-targets -- -D warnings
     cargo clippy --locked -p pert-ui-gallery --no-default-features --features mcp --all-targets -- -D warnings
-    cargo test --locked -p pert-ui-gallery --no-default-features --features mcp --test mcp
+    cargo test --locked -p pert-ui-gallery --no-default-features --features mcp --lib --test mcp
+    cargo test --locked -p pert-ui-gallery --features mcp --lib cli::
     section_end
 
     section_start "pert-ui-wgpu (wgpu31, wgpu30, wgpu30+wgpu31, default + wgpu30)"

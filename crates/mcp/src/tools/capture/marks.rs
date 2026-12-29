@@ -33,32 +33,41 @@ pub(super) struct Canvas {
     width: u32,
     height: u32,
     rgba: Vec<u8>,
-    scale: f32,
+    /// Pixels per logical pixel, across and down.
+    scale: [f64; 2],
+    /// The pixels of the window before the first one of the image.
+    before: [f64; 2],
     /// The size of a digit's pixel, and the thickness of a frame.
     unit: u32,
     framed: Vec<(Area, u64)>,
 }
 
 impl Canvas {
-    pub(super) fn new(image: &FrameImage, scale: f64) -> Self {
-        let scale = scale as f32;
+    /// An image that begins at `corner` in the window's logical pixels.
+    pub(super) fn new(image: &FrameImage, scale: [f64; 2], corner: [f32; 2]) -> Self {
         Self {
             width: image.width(),
             height: image.height(),
             rgba: image.pixels().to_vec(),
             scale,
-            unit: ((2.0 * scale).round() as u32).max(2),
+            // An image begins with a whole pixel.
+            before: [0, 1].map(|axis| (f64::from(corner[axis]) * scale[axis]).floor()),
+            unit: ((2.0 * scale[0]).round() as u32).max(2),
             framed: Vec::new(),
         }
     }
 
-    /// The part of the image that shows an area in logical pixels, measured
-    /// from the image's corner.
+    /// The part of the image that shows an area in the window's logical pixels.
     pub(super) fn place(&self, [x, y, width, height]: [f32; 4]) -> Area {
         // `as` keeps what is outside at the nearest edge.
-        let edge = |value: f32, most: u32| ((value * self.scale).round() as u32).min(most);
-        let (left, top) = (edge(x, self.width), edge(y, self.height));
-        let (right, bottom) = (edge(x + width, self.width), edge(y + height, self.height));
+        let edge = |value: f32, axis: usize, most: u32| {
+            let pixel = (f64::from(value) * self.scale[axis]).round();
+            ((pixel - self.before[axis]) as u32).min(most)
+        };
+        let across = |value| edge(value, 0, self.width);
+        let down = |value| edge(value, 1, self.height);
+        let (left, top) = (across(x), down(y));
+        let (right, bottom) = (across(x + width), down(y + height));
         [left, top, right - left, bottom - top]
     }
 
@@ -76,12 +85,12 @@ impl Canvas {
     pub(super) fn frame(&mut self, area: Area, number: u64) {
         let color = COLORS[self.framed.len() % COLORS.len()];
         let [x, y, width, height] = area;
-        let line = self.unit;
+        let (across, down) = (self.unit.min(width), self.unit.min(height));
         let (right, bottom) = (x + width, y + height);
-        self.fill([x, y, width, line.min(height)], color);
-        self.fill([x, bottom - line.min(height), width, line], color);
-        self.fill([x, y, line.min(width), height], color);
-        self.fill([right - line.min(width), y, line, height], color);
+        self.fill([x, y, width, down], color);
+        self.fill([x, bottom - down, width, down], color);
+        self.fill([x, y, across, height], color);
+        self.fill([right - across, y, across, height], color);
         self.framed.push((area, number));
     }
 

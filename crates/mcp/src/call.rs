@@ -12,12 +12,16 @@ use std::{
 
 type Outcome = Result<ToolOutput, ToolError>;
 
+type AtEnd = Box<dyn FnOnce(bool) + Send>;
+
 #[derive(Default)]
 struct State {
     outcome: Option<Outcome>,
     /// Set by the first outcome; a later one changes nothing.
     settled: bool,
     waker: Option<Waker>,
+    /// See [`Slot::at_end`].
+    at_end: Option<AtEnd>,
 }
 
 /// Where a call's outcome arrives, once.
@@ -47,9 +51,43 @@ impl Slot {
         !paused.unwrap_or_else(PoisonError::into_inner).0.settled
     }
 
+    /// Runs `act` unless nobody waits for an outcome any more, which does not
+    /// change meanwhile.
+    pub(crate) fn while_waiting(&self, act: impl FnOnce() -> bool) -> bool {
+        let state = self.lock();
+        !state.settled && act()
+    }
+
+    /// Has `act` told, when the tool is done, whether its answer is the outcome.
+    /// If so, nobody has seen the answer yet. Otherwise the call was cancelled
+    /// or closed first. A session may be locked in `act`, but not a call.
+    pub(crate) fn at_end(&self, act: impl FnOnce(bool) + Send + 'static) {
+        self.lock().at_end = Some(Box::new(act));
+    }
+
+    /// Settles a call that still waits with what the tool answered.
+    pub(crate) fn finish(&self, outcome: Outcome) {
+        let mut state = self.lock();
+        let at_end = state.at_end.take();
+        if state.settled {
+            drop(state);
+            if let Some(act) = at_end {
+                act(false);
+            }
+            return;
+        }
+        if let Some(act) = at_end {
+            act(true);
+        }
+        self.settle_in(state, outcome);
+    }
+
     /// Settles a call that still waits, and wakes whoever waits for it.
     pub(crate) fn settle(&self, outcome: Outcome) {
-        let mut state = self.lock();
+        self.settle_in(self.lock(), outcome);
+    }
+
+    fn settle_in(&self, mut state: MutexGuard<'_, State>, outcome: Outcome) {
         if state.settled {
             return;
         }
@@ -68,9 +106,10 @@ impl Slot {
 ///
 /// It is a [`Future`] that works with any executor and blocks no thread of it.
 /// Without an executor, [`Self::wait`] blocks and [`Self::try_result`] asks
-/// whether the answer is there. Every call settles, at the latest when
-/// [`ToolOptions::call_timeout`](crate::ToolOptions::call_timeout) has passed
-/// or, for `ui_wait`, that long after the time it was told to wait.
+/// whether the answer is there. Every call settles, soon after
+/// [`ToolOptions::call_timeout`](crate::ToolOptions::call_timeout) at the latest
+/// or, for `ui_wait`, that long after the time it was told to wait. An image is
+/// encoded after that, which takes longer the larger it is.
 /// The result is handed out once; after that the call reports
 /// [`ToolError::Cancelled`].
 ///
@@ -140,3 +179,6 @@ impl fmt::Debug for ToolCall {
             .finish()
     }
 }
+
+#[cfg(test)]
+mod tests;

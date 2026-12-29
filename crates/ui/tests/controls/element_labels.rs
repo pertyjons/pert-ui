@@ -56,7 +56,8 @@ fn pick(ui: &Runtime) -> QuickPick {
 
 type Describe = fn(&Runtime) -> Checked<Element>;
 
-/// Every public component that reports a name of the library's.
+/// Every public component that reports a name of the library's. The part of a
+/// `ToastHost` that shows toasts has one that cannot be replaced.
 const DEFAULTS: [(&str, Describe); 9] = [
     ("Breadcrumb", |_| {
         let segments = [BreadcrumbSegment::new("home", "Home")];
@@ -165,9 +166,21 @@ fn a_description_can_give_up_its_name() -> Checked {
 fn a_component_is_found_by_its_label() -> Checked {
     let mut ui = noto_runtime();
     let swatch = Element::new("it", ColorSwatch::new(Color::WHITE)).with_label("Track color");
-    ui.mount_tree(swatch)?;
+    let split = |key: &str| {
+        let pane = SplitPane::new(SplitAxis::LeftRight, text("left"), text("right"));
+        Element::new(key, pane)
+    };
+    let splits = [split("plain"), split("labeled").with_label("Browser width")];
+    let row = Column::new([swatch].into_iter().chain(splits));
+    ui.mount_tree(Element::new("root", row))?;
     ui.flush(Duration::ZERO)?;
-    for (query, count) in [("Track color", 1), ("Color picker", 0)] {
+    // The library's name finds only the pane that has no other.
+    for (query, count) in [
+        ("Track color", 1),
+        ("Browser width", 1),
+        ("Resize panes", 1),
+        ("Color picker", 0),
+    ] {
         let mut search = ui.content_search(ContentQuery::new(query)?);
         let mut hits = 0;
         while !search.is_done() {

@@ -3,8 +3,9 @@
 use super::{Aim, Stop, lineage, locate, record, select, unsent, visit};
 use crate::{InputRefusal, call::Slot};
 use pert_ui::{
-    ModalScope, Point, PressTarget, Runtime, RuntimeError, host::HostIntegration,
-    inspection::ComponentInspection,
+    ModalScope, Point, PressTarget, Runtime, RuntimeError,
+    host::HostIntegration,
+    inspection::{ComponentInspection, Detail, InspectionQuery, Selector},
 };
 use std::sync::{
     Arc,
@@ -78,25 +79,23 @@ impl Probe {
     }
 }
 
-/// Which of the components a press at the middle of its box would reach.
-pub(crate) fn reachable(
-    ui: &mut Runtime,
-    window: u64,
-    boxes: &[(u64, [f32; 4])],
-) -> Result<Vec<bool>, Stop> {
+/// The components of a window. They are as the latest layout left them, which is
+/// also what [`reaches`] looks at.
+pub(crate) fn components(ui: &mut Runtime, window: u64) -> Result<Vec<ComponentInspection>, Stop> {
     select(ui, window)?;
-    ui.flush(ui.now()).map_err(unsent)?;
-    let window = ui.current_window();
-    let reach = |&(id, [x, y, width, height]): &(u64, [f32; 4])| {
-        let at = Point::new(x + width / 2.0, y + height / 2.0)?;
-        let hit = match ui.press_target(&window, at) {
-            Ok(PressTarget::Component(hit)) => ui.inspection_id(&hit).map_err(unsent)?,
-            Ok(_) | Err(RuntimeError::Hidden) => return Ok(false),
-            Err(error) => return Err(unsent(error)),
-        };
-        Ok(hit == id || lineage(ui, hit).iter().any(|record| record.id == id))
-    };
-    boxes.iter().map(reach).collect()
+    let query = InspectionQuery::components(Selector::Window(window)).detail(Detail::Semantics);
+    Ok(ui.query(&query).components)
+}
+
+/// Which component a press at the middle of `area` would reach, in the selected
+/// window.
+pub(crate) fn reaches(ui: &Runtime, [x, y, width, height]: [f32; 4]) -> Result<Option<u64>, Stop> {
+    let at = Point::new(x + width / 2.0, y + height / 2.0)?;
+    match ui.press_target(&ui.current_window(), at) {
+        Ok(PressTarget::Component(hit)) => ui.inspection_id(&hit).map(Some).map_err(unsent),
+        Ok(_) | Err(RuntimeError::Hidden) => Ok(None),
+        Err(error) => Err(unsent(error)),
+    }
 }
 
 pub(crate) fn find(ui: &mut Runtime, subject: &Subject) -> Result<Found, Stop> {
@@ -110,6 +109,10 @@ pub(crate) fn find(ui: &mut Runtime, subject: &Subject) -> Result<Found, Stop> {
     let at = match subject {
         Subject::Aim(aim) => {
             let target = record(ui, aim.id).ok_or(InputRefusal::Gone)?;
+            if target.window != window {
+                // It moved to another window just now.
+                return Err(InputRefusal::NotInView { id: aim.id }.into());
+            }
             locate(&target, &aim.place)?
         }
         Subject::Point { at: [x, y], .. } => Point::new(*x, *y)?,

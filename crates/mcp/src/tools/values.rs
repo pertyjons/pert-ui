@@ -16,6 +16,8 @@ const ENTRIES: usize = 100;
 const LEVELS: usize = 8;
 /// The most values in all properties of one component: a plot of a dozen series.
 const VALUES: usize = 4000;
+/// The most bytes of text in the properties or in the rows of one component.
+const BYTES: usize = 40_000;
 
 /// A text, which ends in an ellipsis when it is cut.
 pub(super) fn text(text: &str) -> Value {
@@ -23,6 +25,25 @@ pub(super) fn text(text: &str) -> Value {
         None => text.into(),
         Some((end, _)) => format!("{}…", &text[..end]).into(),
     }
+}
+
+/// The bytes of what [`text`] makes of `text` when it is written as JSON.
+pub(super) fn size(text: &str) -> usize {
+    let (shown, mark) = match text.char_indices().nth(TEXT) {
+        None => (text, 0),
+        Some((end, _)) => (&text[..end], '…'.len_utf8()),
+    };
+    whole_size(shown) + mark
+}
+
+/// How many bytes text takes in an answer that has all of it.
+pub(super) fn whole_size(text: &str) -> usize {
+    let written = text.bytes().map(|byte| match byte {
+        b'"' | b'\\' | b'\n' | b'\t' | b'\r' => 2,
+        0..0x20 => 6,
+        _ => 1,
+    });
+    written.sum()
 }
 
 /// Whether [`text`] leaves something out.
@@ -109,7 +130,20 @@ pub(super) fn items(record: &mut Map<String, Value>, items: &[SemanticItem]) {
     if items.is_empty() {
         return;
     }
-    let rows = items.iter().enumerate().take(ENTRIES).map(|(index, item)| {
+    let mut left = BYTES;
+    let shown = items
+        .iter()
+        .enumerate()
+        .take(ENTRIES)
+        .take_while(|(_, item)| {
+            let texts = [&item.name, &item.group, &item.shortcut];
+            let bytes = texts.into_iter().flatten().map(|text| size(text));
+            let first = left == BYTES;
+            let (after, over) = left.overflowing_sub(bytes.sum());
+            left = after;
+            first || !over
+        });
+    let rows = shown.map(|(index, item)| {
         let mut row = Map::new();
         row.insert("index".into(), index.into());
         for (name, value) in [
@@ -136,48 +170,120 @@ pub(super) fn items(record: &mut Map<String, Value>, items: &[SemanticItem]) {
         }
         Value::from(row)
     });
-    record.insert("items".into(), rows.collect::<Vec<_>>().into());
-    if items.len() > ENTRIES {
+    let rows: Vec<_> = rows.collect();
+    let shown = rows.len();
+    record.insert("items".into(), rows.into());
+    if items.len() > shown {
         record.insert("item_count".into(), items.len().into());
     }
 }
 
-/// Values that a component or the application exposes under names. Whatever is
-/// beyond [`VALUES`] or [`LEVELS`] becomes an ellipsis.
+/// A number for all of `items` if [`items`] leaves some of them out, or some of
+/// their text.
+pub(super) fn cut_items(items: &[SemanticItem]) -> Option<u64> {
+    let mut left = BYTES;
+    let whole = items.len() <= ENTRIES
+        && items.iter().all(|item| {
+            let mut texts = [&item.name, &item.group, &item.shortcut]
+                .into_iter()
+                .flatten();
+            texts.all(|text| {
+                let bytes = left.checked_sub(size(text));
+                left = bytes.unwrap_or(0);
+                bytes.is_some() && !is_cut(text)
+            })
+        });
+    if whole {
+        return None;
+    }
+    // Places as exact as they are reported.
+    let rounded = |item: &SemanticItem| {
+        let mut item = item.clone();
+        item.bounds = item
+            .bounds
+            .map(|area| area.map(|side| (side * 100.0).round() / 100.0));
+        item
+    };
+    Some(digest(&items.iter().map(rounded).collect::<Vec<_>>()))
+}
+
+/// Values that a component or the application exposes under names. Where they
+/// are beyond [`VALUES`], [`BYTES`] or [`LEVELS`], an ellipsis takes their place.
 pub(super) fn properties<'a>(
     values: impl IntoIterator<Item = (&'a String, &'a InspectValue)>,
 ) -> Value {
-    object(values, LEVELS, &mut { VALUES })
+    let mut room = Room {
+        values: VALUES,
+        bytes: BYTES,
+    };
+    object(values, LEVELS, &mut room)
+}
+
+/// What there is still room for.
+struct Room {
+    values: usize,
+    bytes: usize,
+}
+
+impl Room {
+    const fn is_used_up(&self) -> bool {
+        self.values == 0 || self.bytes == 0
+    }
+
+    fn text(&mut self, value: &str) -> Value {
+        self.bytes = self.bytes.saturating_sub(size(value));
+        text(value)
+    }
 }
 
 fn object<'a>(
     values: impl IntoIterator<Item = (&'a String, &'a InspectValue)>,
     levels: usize,
-    left: &mut usize,
+    room: &mut Room,
 ) -> Value {
-    let values = values.into_iter().take(ENTRIES);
-    let fields: Map<_, _> = values
-        .map(|(name, value)| (name.clone(), property(value, levels, left)))
-        .collect();
+    let values: Vec<_> = values.into_iter().collect();
+    let mut fields = Map::new();
+    // Another ellipsis tells a name that is cut from one that is there already.
+    let unique = |mut name: String, fields: &Map<String, Value>| {
+        while fields.contains_key(&name) || values.iter().any(|(whole, _)| **whole == name) {
+            name.push('…');
+        }
+        name
+    };
+    for (name, value) in values.iter().take(ENTRIES) {
+        if room.is_used_up() {
+            fields.insert(unique("…".into(), &fields), "…".into());
+            break;
+        }
+        room.bytes = room.bytes.saturating_sub(size(name));
+        let name = match text(name) {
+            Value::String(cut) if cut != **name => unique(cut, &fields),
+            _ => (*name).clone(),
+        };
+        fields.insert(name, property(value, levels, room));
+    }
     fields.into()
 }
 
-fn property(value: &InspectValue, levels: usize, left: &mut usize) -> Value {
-    if *left == 0 {
-        return "…".into();
-    }
-    *left -= 1;
+fn property(value: &InspectValue, levels: usize, room: &mut Room) -> Value {
+    room.values = room.values.saturating_sub(1);
     match value {
         InspectValue::Bool(value) => (*value).into(),
         InspectValue::Number(value) => number(*value),
-        InspectValue::Text(value) => text(value),
+        InspectValue::Text(value) => room.text(value),
         InspectValue::List(_) | InspectValue::Object(_) if levels == 0 => "…".into(),
         InspectValue::List(values) => {
-            let values = values.iter().take(ENTRIES);
-            let values = values.map(|value| property(value, levels - 1, left));
-            values.collect::<Vec<_>>().into()
+            let mut list = Vec::new();
+            for value in values.iter().take(ENTRIES) {
+                if room.is_used_up() {
+                    list.push("…".into());
+                    break;
+                }
+                list.push(property(value, levels - 1, room));
+            }
+            list.into()
         }
-        InspectValue::Object(values) => object(values, levels - 1, left),
+        InspectValue::Object(values) => object(values, levels - 1, room),
     }
 }
 

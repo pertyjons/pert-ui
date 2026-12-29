@@ -9,7 +9,8 @@ pub(super) const DESCRIPTION: &str = "\
 Changes the size or the scale of the application's main window, to look at \
 layouts for other screens. What is not given stays. `width` and `height` are in \
 logical pixels; `scale` is how many image pixels each of them has, such as 1, \
-1.25 or 2. Bounds from earlier answers no longer hold.";
+1.25 or 2. The answer has the size and scale that components are laid out in, \
+which differ when the user has zoomed. Bounds from earlier answers no longer hold.";
 
 /// The largest side of a window, in logical pixels.
 const SIDE: f32 = 10_000.0;
@@ -36,7 +37,8 @@ pub(super) fn schema() -> Value {
                 "description": "Physical pixels per logical pixel, before the user's zoom."
             }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "minProperties": 1
     })
 }
 

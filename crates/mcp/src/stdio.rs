@@ -75,6 +75,10 @@ impl StdioServer {
     /// Waits until the server has ended. On the UI thread, only do so after the
     /// [`ToolHost`](crate::ToolHost) was dropped.
     ///
+    /// When the application ends the server while the client says nothing, one
+    /// thread that reads standard input can stay behind until the process ends,
+    /// since not every platform and kind of input can interrupt it.
+    ///
     /// # Errors
     /// Why the server ended before the client left; see [`StdioError`].
     pub fn join(self) -> Result<(), StdioError> {
@@ -105,7 +109,7 @@ impl StdioServer {
 /// let root = ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
 ///
 /// let grants = ToolGrants::new().images(true);
-/// let host = ToolHost::attach(&ui, &root, ToolOptions::new("Mixer", HostKind::Headless).grants(grants))?;
+/// let host = ToolHost::attach(&mut ui, &root, ToolOptions::new("Mixer", HostKind::Headless).grants(grants))?;
 /// let server = serve_stdio(&host.client(), grants, OnDisconnect::CloseApplication)?;
 /// run_headless(&mut ui, &host)?;
 /// drop(host);

@@ -3,6 +3,7 @@ use super::*;
 fn seen(value: Value) -> Seen {
     Seen {
         id: 0,
+        around: Vec::new(),
         value,
         cut: Vec::new(),
     }

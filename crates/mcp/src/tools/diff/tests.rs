@@ -5,6 +5,7 @@ fn seen(id: u64, value: Value) -> Seen {
     value["id"] = id.into();
     Seen {
         id,
+        around: Vec::new(),
         value,
         cut: Vec::new(),
     }
@@ -65,6 +66,35 @@ fn large_fields_are_compared_part_by_part() {
     assert_eq!((found.len(), &found["more"]), (DIFFERENCES + 1, &json!(3)));
 }
 
+/// A key with a dot is not taken for two keys.
+#[test]
+fn a_key_that_looks_like_a_path_is_quoted() {
+    let of = |value: u64| {
+        let properties = json!({ "a.b": value, "a": { "b": 1, "": value } });
+        seen(1, json!({ "properties": properties }))
+    };
+    let found = differences(&of(1), &of(2), &BTreeSet::new());
+    let names: Vec<_> = found.keys().map(String::as_str).collect();
+    assert_eq!(names, [r#"properties.a[""]"#, r#"properties["a.b"]"#]);
+}
+
+/// What is left out for lack of room is only counted, once.
+#[test]
+fn the_most_differences_hold_for_cut_fields() {
+    let of = |value: u64, text: &str| Seen {
+        cut: vec![("value", value)],
+        ..seen(
+            1,
+            json!({ "items": vec![value; DIFFERENCES], "value": text }),
+        )
+    };
+    let none = BTreeSet::new();
+    for text in ["a…", "b…"] {
+        let found = differences(&of(1, "a…"), &of(2, text), &none);
+        assert_eq!((found.len(), &found["more"]), (DIFFERENCES + 1, &json!(1)));
+    }
+}
+
 /// A long text is reported in part, and can differ in the rest.
 #[test]
 fn a_difference_beyond_the_report_is_not_missed() {
@@ -78,4 +108,19 @@ fn a_difference_beyond_the_report_is_not_missed() {
     assert_eq!(found["value"]["differs_beyond_what_is_reported"], true);
     let ignored = BTreeSet::from(["value".to_owned()]);
     assert!(differences(&text(1), &text(2), &ignored).is_empty());
+}
+
+/// What belongs to a field that is left out is left out with it.
+#[test]
+fn rows_are_ignored_with_their_number() -> Result<(), ToolError> {
+    let of = |rows: u64| {
+        let value = json!({ "items": [{ "index": 0 }], "item_count": rows, "parent": rows });
+        seen(1, value)
+    };
+    let mut arguments = Arguments::new(json!({ "ignore": ["items", "parent"] }))?;
+    let ignored = Ignored::read(&mut arguments)?;
+    assert!(differences(&of(101), &of(102), &ignored.fields).is_empty());
+    let found = differences(&of(101), &of(102), &BTreeSet::new());
+    assert_eq!(found.len(), 2);
+    Ok(())
 }

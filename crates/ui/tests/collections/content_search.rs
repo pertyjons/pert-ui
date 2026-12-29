@@ -1960,3 +1960,78 @@ fn record_adapters_search_unmounted_rows_without_building_them() {
         }
     }
 }
+
+/// Reports a name of its own that says nothing.
+struct Unnamed;
+impl Component for Unnamed {
+    fn update(&mut self, _: &mut component::UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let mut semantics = Semantics::new(SemanticRole::Readout).default_name("Clock");
+        semantics.name = Some(String::new());
+        ComponentDetails {
+            semantics: Some(semantics),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
+/// Has no name at all.
+struct Part;
+impl Component for Part {
+    fn update(&mut self, _: &mut component::UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn inspect(&self) -> ComponentDetails {
+        ComponentDetails {
+            semantics: Some(Semantics::new(SemanticRole::Readout)),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
+/// Gives its parts the name that it does not have itself.
+struct Group(Vec<Element>);
+impl Component for Group {
+    fn update(&mut self, _: &mut component::UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.0)
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let mut semantics = Semantics::new(SemanticRole::Group).names_children();
+        semantics.name = Some(String::new());
+        ComponentDetails {
+            semantics: Some(semantics),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
+#[test]
+fn a_blank_name_hides_neither_the_label_nor_the_default() {
+    let mut ui = crate::support::noto_runtime();
+    let labeled = Element::new("labeled", Unnamed).with_label("Lap time");
+    let page = Column::new([labeled, Element::new("plain", Unnamed)]);
+    ui.mount_tree(Element::new("page", page)).unwrap();
+    settle(&mut ui);
+    assert_eq!(search(&ui, "Lap time").len(), 1);
+    assert_eq!(search(&ui, "Clock").len(), 1);
+
+    // Nor the label that a part takes from what it is a part of.
+    let mut ui = crate::support::noto_runtime();
+    let part = Element::new("part", Part);
+    let group = Element::new("group", Group(vec![part])).with_label("Routing");
+    ui.mount_tree(Element::new("page", Column::new([group])))
+        .unwrap();
+    settle(&mut ui);
+    let snapshot = ui.inspect();
+    let named = |record: &&inspection::ComponentInspection| {
+        let semantics = record.details.semantics.as_ref();
+        semantics.and_then(|semantics| semantics.name.as_deref()) == Some("Routing")
+    };
+    let named = snapshot.components.iter().filter(named).count();
+    assert_eq!(search(&ui, "Routing").len(), named - 1, "not the group");
+}

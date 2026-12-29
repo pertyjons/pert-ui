@@ -157,13 +157,16 @@ fn a_wait_ends_with_a_background_result() -> Checked {
         done.set(text)?;
         idle.set(true)
     })?;
+    let (go, wait) = std::sync::mpsc::channel::<()>();
     let start = {
         let (sender, ready) = (mailbox.sender(), ready.clone());
+        let wait = std::cell::RefCell::new(Some(wait));
         move |_: &mut EventContext| {
             ready.set(false)?;
-            let sender = sender.clone();
+            let (sender, wait) = (sender.clone(), wait.take());
+            // Counts until the test has seen that it does.
             std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(100));
+                wait.map(|wait| wait.recv());
                 sender.send("42 files".to_owned())
             });
             Ok(())
@@ -183,7 +186,7 @@ fn a_wait_ends_with_a_background_result() -> Checked {
         ),
     ]);
     let root = ui.mount_tree(Element::new("page", page))?;
-    with_tool(&mut ui, &root, |session| {
+    with_tool(&mut ui, &root, move |session| {
         let click = |key: &str| {
             let steps = json!([{ "do": "click", "id": id(session, key)? }]);
             ask(session, "ui_input", json!({ "steps": steps }))
@@ -191,7 +194,10 @@ fn a_wait_ends_with_a_background_result() -> Checked {
         click("start")?;
         let disabled = json!({ "key": "start", "enabled": false });
         assert_eq!(ask(session, "ui_wait", disabled)?["met"], true);
-        let counted = ask(session, "ui_wait", json!({ "name": "42 files" }))?;
+        let counted = session.call("ui_wait", json!({ "name": "42 files" }));
+        std::thread::sleep(Duration::from_millis(50));
+        drop(go);
+        let counted = counted.wait()?.structured;
         assert_eq!(
             (&counted["met"], &counted["matched"]),
             (&json!(true), &json!(1))

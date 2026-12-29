@@ -321,8 +321,9 @@ enum Part {
 ///
 /// # Inspection
 ///
-/// The picker is a [`SemanticRole::Group`] named by [`ColorPicker::name`]
-/// ("Color picker" without one) whose value is the bound color's hex text.
+/// The picker is a [`SemanticRole::Group`] named by [`ColorPicker::name`], or
+/// else by the element's label ([`Element::with_label`](crate::Element::with_label))
+/// or a [`Field`](crate::Field) around it ("Color picker" without any), whose value is the bound color's hex text.
 /// The area and strips are [`SemanticRole::Slider`]s: the area's value is
 /// text naming its saturation and value, a strip's value is a number (hue in
 /// degrees, alpha as a fraction). All report `hue`, `saturation`, `value` and

@@ -42,7 +42,7 @@ impl Deadline {
         }
     }
 
-    fn left(self) -> Duration {
+    pub(crate) fn left(self) -> Duration {
         self.timeout.saturating_sub(self.started.elapsed())
     }
 
@@ -147,10 +147,10 @@ impl Tool {
         let arguments = Arguments::new(arguments)?;
         match self {
             Self::Info => info::run(session, arguments, deadline),
-            Self::Inspect => inspect::run(session, arguments, deadline),
-            Self::Diff => diff::run(session, arguments, deadline),
+            Self::Inspect => inspect::run(session, arguments, deadline, call),
+            Self::Diff => diff::run(session, arguments, deadline, call),
             Self::Capture => capture::run(session, arguments, deadline, call),
-            Self::Check => check::run(session, arguments, deadline),
+            Self::Check => check::run(session, arguments, deadline, call),
             Self::HitTest => hit_test::run(session, arguments, deadline, call),
             Self::Wait => wait::run(session, arguments, call),
             Self::Input => input::run(session, arguments, deadline, call),

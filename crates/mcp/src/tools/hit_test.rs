@@ -46,7 +46,9 @@ pub(super) fn schema() -> Value {
             "point": pair("[x, y] in the window's logical pixels."),
             "window": id("With `point`: the window. The main window when missing.")
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        // `id` or `point`. Clients do not take a schema that says so.
+        "minProperties": 1
     })
 }
 
@@ -114,9 +116,11 @@ pub(super) fn ask<T: Send + 'static>(
     match answer.recv_timeout(deadline.left()) {
         Ok(Ok(found)) => Ok(found),
         Ok(Err(Stop::Failed { error, .. })) => Err(ToolError::Runtime(error)),
-        Ok(Err(Stop::Refused(refusal))) => Err(ToolError::Unreachable(refusal)),
+        Ok(Err(Stop::Refused(refusal) | Stop::Broken(refusal))) => {
+            Err(ToolError::Unreachable(refusal))
+        }
         // A question never waits for another press.
-        Ok(Err(Stop::Later(_))) | Err(RecvTimeoutError::Timeout) => Err(ToolError::TimedOut),
+        Ok(Err(Stop::Later { .. })) | Err(RecvTimeoutError::Timeout) => Err(ToolError::TimedOut),
         Err(RecvTimeoutError::Disconnected) => Err(ToolError::Closed),
     }
 }

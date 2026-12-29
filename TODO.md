@@ -35,7 +35,13 @@ without instruction.
 
 ## Open on the development platform
 
-None known.
+- [ ] 2026-12-29 `apps/gallery` headless and `--mcp` without a window — a
+  tool can press "Detach" although `run_headless` has no other windows. The
+  gallery then only says that it failed. Disable the control when the host has
+  one window, and test it.
+- [ ] 2026-12-29 `crates/system-fonts/src/tests.rs` `broken` — every test run
+  leaves two folders named `pert-ui-fonts-*` in the system's temporary
+  directory. Return a guard that removes the folder when the test ends.
 
 ## Needs another platform
 

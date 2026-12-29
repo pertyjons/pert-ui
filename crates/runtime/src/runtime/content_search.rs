@@ -382,6 +382,8 @@ impl Runtime {
         if semantics.names_children || !self.modal_allows_in_own_window(entry.node.serial) {
             return (None, None);
         }
+        // As inspection does, so that a blank name of its own hides no other.
+        semantics.normalize();
         let default = semantics.take_default_name();
         let name = semantics
             .name
@@ -462,10 +464,11 @@ impl Runtime {
         let (mut parts, mut wrappers) = (true, true);
         loop {
             let parent = self.entries.get(&child.node.logical_parent_serial()?)?;
-            if let Some(semantics) = parent.component.inspect().semantics {
+            if let Some(mut semantics) = parent.component.inspect().semantics {
                 if !semantics.names_children {
                     return None;
                 }
+                semantics.normalize();
                 let name = semantics.name.or_else(|| self.element_label_name(parent));
                 if name.is_some() {
                     return name;

@@ -41,6 +41,33 @@ fn each_mode_parses_and_none_opens_the_gallery() {
     assert_eq!(parse(&["--headless", "--help"]), Ok(Mode::Help));
 }
 
+#[cfg(feature = "mcp")]
+#[test]
+fn a_native_gallery_can_be_served_to_a_client() {
+    let served = |page: Option<&str>, software| {
+        Ok(Mode::Mcp {
+            page: page.map(str::to_owned),
+            software,
+            fonts: FontChoice::System,
+        })
+    };
+    assert_eq!(parse(&["--mcp"]), served(None, false));
+    assert_eq!(
+        parse(&["--page", "plot", "--mcp", "--cpu"]),
+        served(Some("plot"), true)
+    );
+    for refused in [&["--mcp", "--mcp"][..], &["--mcp", "--headless"]] {
+        assert!(parse(refused).is_err());
+    }
+}
+
+#[cfg(not(feature = "mcp"))]
+#[test]
+fn a_gallery_without_the_feature_says_so() {
+    let refused = parse(&["--mcp"]);
+    assert!(refused.is_err_and(|message| message.contains("mcp feature")));
+}
+
 #[test]
 fn unknown_conflicting_and_incomplete_arguments_are_usage_errors() {
     for arguments in [

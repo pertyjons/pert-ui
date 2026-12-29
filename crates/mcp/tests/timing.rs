@@ -83,7 +83,7 @@ fn interface(zoom: f64) -> Checked<(Runtime, ToolHost)> {
     let options = ToolOptions::new("Test", HostKind::Headless)
         .grants(ToolGrants::new().input(true).images(true))
         .call_timeout(Duration::from_secs(10));
-    let host = ToolHost::attach(&ui, &root, options)?;
+    let host = ToolHost::attach(&mut ui, &root, options)?;
     Ok((ui, host))
 }
 

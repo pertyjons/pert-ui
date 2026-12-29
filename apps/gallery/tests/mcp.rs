@@ -77,12 +77,23 @@ impl Client {
         Ok(answer)
     }
 
+    fn try_call(&mut self, tool: &str, arguments: Value) -> Checked<Value> {
+        let params = json!({ "name": tool, "arguments": arguments });
+        Ok(self.request("tools/call", params)?["result"].take())
+    }
+
     /// Calls a tool that is expected to answer.
     fn call(&mut self, tool: &str, arguments: Value) -> Checked<Value> {
-        let params = json!({ "name": tool, "arguments": arguments });
-        let result = self.request("tools/call", params)?["result"].take();
+        let result = self.try_call(tool, arguments)?;
         assert_eq!(result["isError"], false, "{result}");
         Ok(result)
+    }
+
+    /// The only component that `filters` match.
+    fn component(&mut self, filters: Value) -> Checked<Value> {
+        let mut found = self.call("ui_inspect", filters)?["structuredContent"].take();
+        assert_eq!(found["matched"], 1, "{found}");
+        Ok(found["components"][0].take())
     }
 
     /// Closes the input, as a client that leaves, and waits for the process.
@@ -267,10 +278,34 @@ fn the_points_of_a_plot_can_be_read() -> Checked {
 fn a_page_with_live_data_answers_and_ends() -> Checked {
     let mut client = Client::start(&["--page", "meters", "--size", "900x600"])?;
     client.initialize()?;
-    for _ in 0..5 {
-        let info = client.call("ui_info", json!({}))?["structuredContent"].take();
-        assert_eq!(info["windows"][0]["height"], 600.0);
+    let run = client.component(json!({ "role": "Switch", "name": "Run" }))?;
+    client.call(
+        "ui_input",
+        json!({ "steps": [{ "do": "click", "id": run["id"] }] }),
+    )?;
+    let on = json!({ "id": run["id"], "value": true });
+    assert_eq!(
+        client.call("ui_wait", on)?["structuredContent"]["met"],
+        true
+    );
+    // Only what is in view is read. It goes on while questions are answered.
+    let readings = json!({ "role": "Readout", "name": "Synthetic level" });
+    let look = client.call("ui_inspect", readings)?["structuredContent"].take();
+    let reveal = json!({ "do": "reveal", "id": look["components"][0]["id"] });
+    client.call("ui_input", json!({ "steps": [reveal] }))?;
+    let since = &look["observation"];
+    let started = Instant::now();
+    loop {
+        let changed =
+            client.call("ui_diff", json!({ "since": since }))?["structuredContent"].take();
+        let changes = changed["changes"].as_array().ok_or("no changes")?;
+        let value = |change: &Value| change["fields"].get("value").is_some();
+        if changes.iter().any(value) {
+            break;
+        }
+        assert!(started.elapsed() < LIMIT, "{changed}");
     }
+    // It is still running.
     assert!(client.leave()?.success());
     Ok(())
 }
@@ -285,7 +320,25 @@ fn a_client_that_disappears_ends_the_gallery() -> Checked {
     client.send(&json!({ "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": call }))?;
     assert!(client.leave()?.success());
 
+    // Also while a call waits for what does not happen.
+    let mut client = Client::start(&[])?;
+    client.initialize()?;
+    let arguments = json!({ "name": "never", "timeout_ms": 50_000 });
+    let call = json!({ "name": "ui_wait", "arguments": arguments });
+    for id in 100..108 {
+        client
+            .send(&json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": call }))?;
+    }
+    // There is no room for more calls once all of these are waiting.
+    let started = Instant::now();
+    while client.try_call("ui_info", json!({}))?["isError"] == false {
+        assert!(started.elapsed() < LIMIT);
+    }
+    let started = Instant::now();
+    assert!(client.leave()?.success());
+    assert!(started.elapsed() < Duration::from_secs(30));
+
     // The exit status tells that no session began.
-    Client::start(&[])?.leave()?;
+    assert!(!Client::start(&[])?.leave()?.success());
     Ok(())
 }

@@ -26,6 +26,10 @@ fn wrong_arguments_are_refused() {
         &["--size", "0x480"],
         &["--size", "axb"],
         &["--page"],
+        &["--page", ""],
+        &["--page", "--help"],
+        &["--page", "plot", "--page", "gradients"],
+        &["--size", "640x480", "--size", "800x600"],
         &["gradients"],
     ] {
         assert!(parse(arguments).is_err(), "{arguments:?}");

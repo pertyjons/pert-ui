@@ -95,7 +95,11 @@ impl Fixture {
                 Select::new(
                     &ui,
                     mode,
-                    [Choice::new(0, "Slowly"), Choice::new(1, "Fast")],
+                    [
+                        Choice::new(0, "Slowly"),
+                        Choice::new(1, "Fast"),
+                        Choice::new(2, "Never").disabled(),
+                    ],
                 )?,
             ),
             Element::new(
@@ -133,11 +137,11 @@ impl Fixture {
         })
     }
 
-    fn attach(&self, timeout: Duration) -> Checked<ToolHost> {
+    fn attach(&mut self, timeout: Duration) -> Checked<ToolHost> {
         let options = ToolOptions::new("Test", HostKind::Headless)
             .grants(ToolGrants::new().images(true).input(true))
             .call_timeout(timeout);
-        Ok(ToolHost::attach(&self.ui, &self.root, options)?)
+        Ok(ToolHost::attach(&mut self.ui, &self.root, options)?)
     }
 
     /// Runs the interface while `tool` uses a session on another thread.
@@ -171,6 +175,28 @@ impl Fixture {
                 return Ok(result.map(|output| output.structured));
             }
             std::thread::yield_now();
+        }
+    }
+
+    /// Starts a call when no other is sending input, and returns once its step
+    /// waits for the interface.
+    fn on_its_way(&mut self, call: impl Fn() -> ToolCall) -> Checked<ToolCall> {
+        let started = std::time::Instant::now();
+        loop {
+            let mut call = call();
+            // A request that waits makes a flush due.
+            while self.ui.application_deadline().is_none() {
+                match call.try_result() {
+                    // The thread of an earlier call may still be on its way out.
+                    Some(Err(ToolError::InputInUse)) => break,
+                    Some(other) => return Err(format!("answered: {other:?}").into()),
+                    None => std::thread::yield_now(),
+                }
+                assert!(started.elapsed() < Duration::from_secs(10));
+            }
+            if self.ui.application_deadline().is_some() {
+                return Ok(call);
+            }
         }
     }
 
@@ -285,7 +311,13 @@ fn a_choice_is_made_in_a_composite_control() -> Checked {
         assert_eq!(reason.code(), "would_dismiss");
 
         let list = find(session, "ListBox", None)?;
-        let missing = json!([{ "do": "click", "id": list["id"], "item_name": "Never" }]);
+        // A row that cannot be chosen can still be looked at.
+        let never = json!({ "id": list["id"], "item_name": "Never" });
+        let hit = session.call("ui_hit_test", never).wait()?.structured;
+        assert_eq!(hit["reaches_target"], true);
+        let never = json!([{ "do": "click", "id": list["id"], "item_name": "Never" }]);
+        assert_eq!(refusal(input(session, never))?.1.code(), "disabled");
+        let missing = json!([{ "do": "click", "id": list["id"], "item_name": "Other" }]);
         assert_eq!(refusal(input(session, missing))?.1.code(), "no_such_item");
         let moved = json!([{ "do": "click", "id": list["id"], "item": 0, "item_name": "Fast" }]);
         assert_eq!(refusal(input(session, moved))?.1.code(), "no_such_item");
@@ -478,25 +510,28 @@ fn a_step_that_was_given_up_never_runs() -> Checked {
     f.ui.flush(f.ui.now())?;
     assert_eq!(f.saves.get()?, 0);
 
-    // The client cancels its call, or leaves.
-    let pause = Duration::from_millis(10);
-    let cancelled = click(&session);
-    std::thread::sleep(pause);
-    let refused = click(&session).wait();
-    assert_eq!(refused, Err(ToolError::InputInUse));
-    cancelled.cancel();
-    assert_eq!(cancelled.wait(), Err(ToolError::Cancelled));
-    f.ui.flush(f.ui.now())?;
-    std::thread::sleep(pause);
-    let lost = click(&session);
-    std::thread::sleep(pause);
-    drop(session);
-    f.ui.flush(f.ui.now())?;
-    assert_eq!(lost.wait(), Err(ToolError::Closed));
-    assert_eq!(f.saves.get()?, 0);
+    // The client cancels its call, or leaves, when the step is on its way.
+    drop(host);
+    let host = f.attach(Duration::from_secs(20))?;
+    let client = host.client();
+    let session = open(&client)?;
+    for leaves in [false, true] {
+        let session = open(&client)?;
+        let sent = f.on_its_way(|| click(&session))?;
+        assert_eq!(click(&session).wait(), Err(ToolError::InputInUse));
+        let expected = if leaves {
+            session.close();
+            ToolError::Closed
+        } else {
+            sent.cancel();
+            ToolError::Cancelled
+        };
+        assert_eq!(sent.wait(), Err(expected));
+        f.ui.flush(f.ui.now())?;
+        assert_eq!(f.saves.get()?, 0);
+    }
 
     // The next one works.
-    let session = open(&client)?;
     let clicked = loop {
         match f.answer(click(&session))? {
             // The thread of the lost call may still be on its way out.

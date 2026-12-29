@@ -55,7 +55,7 @@
 //! host must do.
 //!
 //! [contracts.md's custom hosts]: https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/component-and-host-authors.md#custom-hosts
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 mod ime;
 mod settle;
@@ -144,6 +144,7 @@ pub use crate::{
 /// - Native input: [`dispatch_pointer`](Self::dispatch_pointer),
 ///   [`pointer_hits_ui`](Self::pointer_hits_ui),
 ///   [`interaction_state`](Self::interaction_state),
+///   [`button_presses`](Self::button_presses),
 ///   [`text_preedit`](Self::text_preedit),
 ///   [`text_preedit_to`](Self::text_preedit_to),
 ///   [`text_input_to`](Self::text_input_to),
@@ -604,6 +605,15 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// of the viewport.
     #[must_use]
     fn interaction_state(&self) -> InteractionState;
+    /// The pointer buttons that are down in the selected window, whatever they
+    /// were pressed over, each with the number of its press. Every press in a
+    /// window has another number, so a host that also sends input of its own,
+    /// such as a tool, can tell its press from a later one by a person. A second
+    /// press of a button that is down replaces the first, and
+    /// [`Self::cancel_input`] and losing the window's focus let go of every
+    /// button.
+    #[must_use]
+    fn button_presses(&self) -> BTreeMap<PointerButton, u64>;
     /// Dispatches temporary IME composition to the current focused component.
     /// Flushes pending binding changes first. No focus ignores
     /// the event. Adapters must discard native events from a previous focus owner,
@@ -954,6 +964,9 @@ impl HostIntegration for Runtime {
     }
     fn interaction_state(&self) -> InteractionState {
         Runtime::interaction_state(self)
+    }
+    fn button_presses(&self) -> BTreeMap<PointerButton, u64> {
+        Runtime::button_presses(self)
     }
     fn text_preedit(&mut self, preedit: &TextPreedit) -> Result<(), RuntimeError> {
         Runtime::text_preedit(self, preedit)

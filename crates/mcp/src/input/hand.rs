@@ -35,6 +35,8 @@ pub(super) struct Hand<'a> {
     pub(super) ui: &'a mut Runtime,
     /// Whether anything has been sent.
     pub(super) sent: bool,
+    /// Whether some of that was more than moving the pointer.
+    acted: bool,
     pub(super) handled: Option<bool>,
     pub(super) grasp: Grasp,
 }
@@ -44,6 +46,7 @@ impl<'a> Hand<'a> {
         Self {
             ui,
             sent: false,
+            acted: false,
             handled: None,
             grasp,
         }
@@ -56,11 +59,12 @@ impl<'a> Hand<'a> {
         }
     }
 
-    /// Corrects an error that is reported as if nothing had been sent. A
-    /// refusal stays one: moving the pointer is no action.
-    pub(super) fn moved(&self, stop: Stop) -> Stop {
+    /// Corrects what is reported as if nothing had been sent. A refusal stays
+    /// one after a move, which is no action.
+    pub(super) fn stopped(&self, stop: Stop) -> Stop {
         match stop {
             Stop::Failed { error, .. } => self.failed(error),
+            Stop::Refused(refusal) if self.acted => Stop::Broken(refusal),
             stop => stop,
         }
     }
@@ -71,6 +75,7 @@ impl<'a> Hand<'a> {
 
     fn pointer(&mut self, at: Point, kind: PointerKind) -> Result<(), RuntimeError> {
         self.sent = true;
+        self.acted |= kind != PointerKind::Move;
         let outcome = self.ui.pointer_input(PointerEvent::new(at, kind))?;
         // A move over a component that ignores it says nothing about the step.
         if kind != PointerKind::Move {
@@ -102,13 +107,24 @@ impl<'a> Hand<'a> {
         Ok(())
     }
 
+    pub(super) fn click(&mut self, at: Point, button: PointerButton) -> Result<(), RuntimeError> {
+        self.press(at, button)?;
+        self.release()
+    }
+
     pub(super) fn scroll(&mut self, at: Point, by: Point) -> Result<(), RuntimeError> {
         self.pointer(at, PointerKind::Scroll(by))
     }
 
-    pub(super) fn text(&mut self, text: &str) -> Result<(), RuntimeError> {
+    /// Types into the editor that has the focus, when nothing is pending that
+    /// could move it. Returns `false`, with nothing typed, if it moves still.
+    pub(super) fn text(&mut self, text: &str) -> Result<bool, RuntimeError> {
         self.sent = true;
-        self.ui.text_input(text)
+        match self.ui.text_input_state() {
+            Some((editor, state)) => self.ui.text_input_to(&editor, state.session, text),
+            // The caret is scrolled out of view, so nothing tells the session.
+            None => self.ui.text_input(text).map(|()| true),
+        }
     }
 
     fn key(
@@ -118,6 +134,7 @@ impl<'a> Hand<'a> {
         action: KeyAction,
     ) -> Result<bool, RuntimeError> {
         self.sent = true;
+        self.acted = true;
         let input = CommandKeyInput::new(code, action, key);
         Ok(self.ui.command_key_input(input)?.handled)
     }
@@ -126,8 +143,8 @@ impl<'a> Hand<'a> {
     pub(super) fn tap(&mut self, key: Key) -> Result<(), RuntimeError> {
         let pressed = self.key(key.code, key.key, KeyAction::Press);
         let released = self.key(key.code, key.key, KeyAction::Release);
-        let handled = pressed?;
-        released?;
+        // Some components act when the key comes up.
+        let handled = [pressed?, released?].contains(&true);
         self.note(handled);
         self.ui.flush(self.ui.now())?;
         Ok(())
@@ -137,10 +154,9 @@ impl<'a> Hand<'a> {
     pub(super) fn key_down(&mut self, key: HeldKey) -> Result<(), RuntimeError> {
         // Before the press: one that fails can still have been admitted.
         self.grasp.keys.push(key);
-        let handled = self.key(key.0, key.1, KeyAction::Press);
-        let told = self.tell_modifiers(key.0);
-        let handled = handled?;
-        told?;
+        // First, as an operating system does, so that the press has its own.
+        self.tell_modifiers(key.0)?;
+        let handled = self.key(key.0, key.1, KeyAction::Press)?;
         if !is_modifier(key.0) {
             self.note(handled);
         }
@@ -148,9 +164,15 @@ impl<'a> Hand<'a> {
     }
 
     pub(super) fn key_up(&mut self, key: HeldKey) -> Result<(), RuntimeError> {
+        // The modifiers go first here too. One that fails is still down.
+        let mut left = self.grasp.keys.clone();
+        left.retain(|held| held.0 != key.0);
+        if is_modifier(key.0) {
+            let left = modifiers_of(left.iter().map(|key| key.0));
+            self.ui.native_modifiers(left)?;
+        }
         let handled = self.key(key.0, key.1, KeyAction::Release)?;
-        self.grasp.keys.retain(|held| held.0 != key.0);
-        self.tell_modifiers(key.0)?;
+        self.grasp.keys = left;
         if !is_modifier(key.0) {
             self.note(handled);
         }
@@ -170,21 +192,17 @@ impl<'a> Hand<'a> {
     pub(super) fn holding(
         &mut self,
         modifiers: Modifiers,
-        act: impl FnOnce(&mut Self) -> Result<(), RuntimeError>,
+        act: impl FnOnce(&mut Self) -> Result<(), Stop>,
     ) -> Result<(), Stop> {
         let wanted: Vec<_> = modifier_keys(without(modifiers, self.grasp.modifiers())).collect();
-        let run = || {
-            for &key in &wanted {
-                self.key_down(key)?;
-            }
-            act(self)?;
-            for &key in wanted.iter().rev() {
-                self.key_up(key)?;
-            }
-            Ok(())
-        };
-        let result = run();
-        result.map_err(|error| self.failed(error))
+        for &key in &wanted {
+            self.key_down(key).map_err(|error| self.failed(error))?;
+        }
+        act(self).map_err(|stop| self.stopped(stop))?;
+        for &key in wanted.iter().rev() {
+            self.key_up(key).map_err(|error| self.failed(error))?;
+        }
+        Ok(())
     }
 
     /// Lets go of everything without completing anything. The button is

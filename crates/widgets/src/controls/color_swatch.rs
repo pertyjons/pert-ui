@@ -65,9 +65,10 @@ pub(crate) fn paint_checkerboard(painter: &mut Painter, rect: Rect) -> Result<()
 /// Escape, focus loss, hiding and removal cancel. It is then reported as a
 /// [`SemanticRole::Button`].
 ///
-/// Either way the inspection name is the [`ColorSwatch::name`] text, or the
-/// color's [`Color::to_hex`] text when none is set, and the semantic value is
-/// the hex text. The `color` property holds the same text and the box model's
+/// Either way the inspection name is the [`ColorSwatch::name`] text, or else the
+/// element's label ([`Element::with_label`](crate::Element::with_label)), that of
+/// a [`Field`](crate::Field) around it, or the color's [`Color::to_hex`] text,
+/// and the semantic value is the hex text. The `color` property holds the same text and the box model's
 /// `background` the linear channels.
 ///
 /// Default size is a square of the theme's `MetricRole::ControlHeight`; a

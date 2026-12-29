@@ -1,13 +1,13 @@
 //! `ui_inspect`: the components that match a description, page by page.
 
 use super::{Arguments, Deadline, arguments::exclusive, header, values};
-use crate::{ToolError, ToolOutput, session::SessionShared};
+use crate::{ToolError, ToolOutput, call::Slot, session::SessionShared};
 use pert_ui::inspection::{
     ComponentInspection, Depth, Detail, InspectionQuery, InspectionReply, Selector, SemanticRole,
     SemanticValue,
 };
 use serde_json::{Map, Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 pub(super) const DESCRIPTION: &str = "\
 Finds components of the interface and reports their id, key path, role, name, \
@@ -15,17 +15,21 @@ value and state. A component must match every filter given. Without filters it \
 lists everything that has a role and is shown, so filter by `role`, `name` \
 or `within` in a large interface. An id belongs to one mounted component: when \
 that is replaced, the id finds nothing. `placement` says whether a component is \
-in view, partly clipped or out of view, not whether something covers it. When \
+in view, partly clipped or out of view, not whether something covers it. A \
+meter or another live reading can stand still while it is out of view. When \
 `next_cursor` is present there are more matches; pass it as `cursor` to get the \
 next page of the same observation. After a change, pass `observation` to \
 `ui_diff` to see what became different.";
 
 const PAGE: usize = 50;
 const LARGEST_PAGE: usize = 200;
-/// The most components kept for later pages.
+/// The most components kept for later pages, and the most bytes of them.
 const MATCHES: usize = 5000;
+const KEPT_BYTES: usize = 8_000_000;
 /// A page ends early when its text grows beyond this.
 const PAGE_BYTES: usize = 60_000;
+/// The most bytes of keys in a path.
+const PATH_BYTES: usize = 4000;
 
 const ROLES: &str = "a role such as Button, Checkbox, ComboBox, Dialog, Label, Link, ListBox, \
      Menu, NumberInput, Slider, Switch, TabList, Table, TextInput or Tree";
@@ -128,6 +132,8 @@ pub(super) fn filters() -> Map<String, Value> {
 #[derive(Clone, Debug)]
 pub(super) struct Seen {
     pub(super) id: u64,
+    /// The ids of what it is in, from the inside out.
+    pub(super) around: Vec<u64>,
     pub(super) value: Value,
     /// Fields that may be reported in part, with a number for the whole.
     pub(super) cut: Vec<(&'static str, u64)>,
@@ -135,14 +141,15 @@ pub(super) struct Seen {
 
 /// What an answer looked for and reported, so that it can be looked at again.
 pub(super) struct Seeing {
-    filter: Filter,
+    pub(super) filter: Filter,
     sections: Sections,
 }
 
 impl Seeing {
-    pub(super) fn see(&self, record: &ComponentInspection) -> Seen {
+    pub(super) fn see(&self, record: &ComponentInspection, tree: &Tree<'_>) -> Seen {
         Seen {
             id: record.id,
+            around: tree.around(record.id).collect(),
             value: describe(record, &self.sections),
             cut: self.sections.cut(record),
         }
@@ -192,11 +199,16 @@ impl Observation {
 /// Whether this is a surface that is not open. Its component stays mounted and
 /// has the place of the content that opens it.
 pub(super) fn closed(record: &ComponentInspection) -> bool {
-    use SemanticRole::{AlertDialog, Dialog, Popover, Tooltip};
+    use SemanticRole::{AlertDialog, Dialog, Menu, Popover, Tooltip};
     let semantics = record.details.semantics.as_ref();
     semantics.is_some_and(|semantics| {
-        matches!(semantics.role, AlertDialog | Dialog | Popover | Tooltip)
-            && semantics.expanded == Some(false)
+        let surface = match semantics.role {
+            AlertDialog | Dialog | Popover | Tooltip => true,
+            // The title of a menu in a menu bar can be opened, or is disabled.
+            Menu => semantics.actions.is_empty() && !semantics.disabled,
+            _ => false,
+        };
+        surface && semantics.expanded == Some(false)
     })
 }
 
@@ -295,7 +307,23 @@ impl Filter {
         Some(query)
     }
 
-    pub(super) fn matches(&self, record: &ComponentInspection) -> bool {
+    /// The components in `all`, a whole interface, that match.
+    pub(super) fn pick<'a>(
+        &self,
+        all: &'a [ComponentInspection],
+        tree: &Tree<'_>,
+    ) -> Vec<&'a ComponentInspection> {
+        let inside = |record: &&ComponentInspection| match self.within {
+            None => true,
+            Some(within) if self.children => record.parent == Some(within),
+            Some(within) => tree.is_inside(record.id, within),
+        };
+        let all = all.iter().filter(|record| self.matches(record));
+        all.filter(inside).collect()
+    }
+
+    /// Whether a component matches, except that `within` is not looked at.
+    fn matches(&self, record: &ComponentInspection) -> bool {
         fn is<T: PartialEq>(wanted: &Option<T>, actual: Option<&T>) -> bool {
             wanted.is_none() || wanted.as_ref() == actual
         }
@@ -321,6 +349,29 @@ impl Filter {
     }
 }
 
+/// Finds components of a whole interface by their ids.
+pub(super) struct Tree<'a>(BTreeMap<u64, &'a ComponentInspection>);
+
+impl<'a> Tree<'a> {
+    pub(super) fn new(all: &'a [ComponentInspection]) -> Self {
+        Self(all.iter().map(|record| (record.id, record)).collect())
+    }
+
+    pub(super) fn get(&self, id: u64) -> Option<&'a ComponentInspection> {
+        self.0.get(&id).copied()
+    }
+
+    /// The numbers of what `id` is in, from the inside out.
+    pub(super) fn around(&self, id: u64) -> impl Iterator<Item = u64> {
+        let parent = |id: u64| self.get(id)?.parent;
+        std::iter::successors(parent(id), move |id| parent(*id))
+    }
+
+    pub(super) fn is_inside(&self, id: u64, outer: u64) -> bool {
+        self.around(id).any(|id| id == outer)
+    }
+}
+
 /// What to report about each component besides the essentials.
 struct Sections {
     geometry: bool,
@@ -333,21 +384,36 @@ impl Sections {
     fn cut(&self, record: &ComponentInspection) -> Vec<(&'static str, u64)> {
         let mut cut = Vec::new();
         if let Some(semantics) = &record.details.semantics {
-            let value = match &semantics.value {
-                Some(SemanticValue::Text(text)) if !semantics.protected => Some(text),
-                _ => None,
+            let value = semantics.value.as_ref().filter(|_| !semantics.protected);
+            let values = match value {
+                Some(SemanticValue::Text(text)) => [Some(text), None],
+                Some(SemanticValue::Choice { label, group, .. }) => {
+                    [label.as_ref(), group.as_ref()]
+                }
+                _ => [None, None],
             };
-            for (name, text) in [
-                ("name", semantics.name.as_ref()),
-                ("description", semantics.description.as_ref()),
-                ("value", value),
+            for (name, texts) in [
+                ("name", [semantics.name.as_ref(), None]),
+                ("description", [semantics.description.as_ref(), None]),
+                ("value", values),
             ] {
-                if let Some(text) = text.filter(|text| values::is_cut(text)) {
-                    cut.push((name, values::digest(text)));
+                if texts.iter().flatten().any(|text| values::is_cut(text)) {
+                    cut.push((name, values::digest(&texts)));
                 }
             }
-            if self.items && !semantics.items.is_empty() {
-                cut.push(("items", values::digest(&semantics.items)));
+            if self.items
+                && let Some(all) = values::cut_items(&semantics.items)
+            {
+                cut.push(("items", all));
+            }
+        }
+        if let Some(path) = record.path.as_ref().filter(|path| too_long(path)) {
+            cut.push(("path_too_long", values::digest(path)));
+        }
+        let key = path(record).is_none().then_some(&record.key);
+        for (name, text) in [("key", key), ("part", record.exposed_part.as_ref())] {
+            if let Some(text) = text.filter(|text| values::is_cut(text)) {
+                cut.push((name, values::digest(text)));
             }
         }
         if self.properties && !record.details.properties.is_empty() {
@@ -357,13 +423,28 @@ impl Sections {
     }
 }
 
+fn too_long(path: &[String]) -> bool {
+    path.iter()
+        .map(|key| values::whole_size(key))
+        .sum::<usize>()
+        > PATH_BYTES
+}
+
+/// The path, if it is reported. One that is cut would lead nowhere.
+fn path(record: &ComponentInspection) -> Option<&Vec<String>> {
+    record.path.as_ref().filter(|path| !too_long(path))
+}
+
 fn describe(record: &ComponentInspection, sections: &Sections) -> Value {
     let mut fields = Map::new();
     fields.insert("id".into(), record.id.into());
-    if let Some(path) = &record.path {
+    if let Some(path) = path(record) {
         fields.insert("path".into(), path.clone().into());
     } else {
         fields.insert("key".into(), values::text(&record.key));
+        if record.path.is_some() {
+            fields.insert("path_too_long".into(), true.into());
+        }
     }
     if let Some(parent) = record.parent {
         fields.insert("parent".into(), parent.into());
@@ -429,17 +510,23 @@ fn describe(record: &ComponentInspection, sections: &Sections) -> Value {
     fields.into()
 }
 
+const ESSENTIALS: Sections = Sections {
+    geometry: false,
+    items: false,
+    properties: false,
+};
+
 /// The essentials about one component.
 pub(super) fn summary(record: &ComponentInspection) -> Value {
-    let sections = Sections {
-        geometry: false,
-        items: false,
-        properties: false,
-    };
-    describe(record, &sections)
+    describe(record, &ESSENTIALS)
 }
 
-/// The components that `filter` may match, when they were read, and whatever
+/// The same with [`Seen::cut`], to tell whether the component has changed.
+pub(super) fn state(record: &ComponentInspection) -> (Value, Vec<(&'static str, u64)>) {
+    (summary(record), ESSENTIALS.cut(record))
+}
+
+/// The components that match `filter`, when they were read, and whatever
 /// went wrong in that flush.
 pub(super) fn read(
     session: &SessionShared,
@@ -448,22 +535,18 @@ pub(super) fn read(
     deadline: Deadline,
 ) -> Result<InspectionReply<(Duration, Vec<ComponentInspection>)>, ToolError> {
     let inspection = &session.host.inspection;
-    match filter.query() {
+    let (mut value, flush_error) = match filter.query() {
         Some(query) => {
             let reply = deadline.reply(&inspection.query(query.detail(detail))?)?;
-            Ok(InspectionReply {
-                value: (reply.value.at, reply.value.components),
-                flush_error: reply.flush_error,
-            })
+            ((reply.value.at, reply.value.components), reply.flush_error)
         }
         None => {
             let reply = deadline.reply(&inspection.snapshot()?)?;
-            Ok(InspectionReply {
-                value: (reply.value.at, reply.value.components),
-                flush_error: reply.flush_error,
-            })
+            ((reply.value.at, reply.value.components), reply.flush_error)
         }
-    }
+    };
+    value.1.retain(|record| filter.matches(record));
+    Ok(InspectionReply { value, flush_error })
 }
 
 /// Reads `next_cursor` again: the observation and where to go on.
@@ -483,58 +566,49 @@ pub(super) fn read_limit(arguments: &mut Arguments) -> Result<usize, ToolError> 
     }
 }
 
-/// The page that `cursor` asks for, if it is given.
+/// The page that `cursor` asks for, if it is given. `changes` is whether the
+/// tool answers with changes.
 pub(super) fn later_page(
     session: &SessionShared,
     arguments: &mut Arguments,
     limit: usize,
+    changes: bool,
 ) -> Result<Option<ToolOutput>, ToolError> {
+    let invalid = |message: &str| ToolError::InvalidArguments(message.into());
     let Some(cursor) = arguments.text("cursor")? else {
         return Ok(None);
     };
-    let (id, start) = parse_cursor(&cursor)
-        .ok_or_else(|| ToolError::InvalidArguments("`cursor` is not a cursor".into()))?;
+    if !arguments.is_empty() {
+        return Err(invalid("only `limit` goes with `cursor`"));
+    }
+    let (id, start) = parse_cursor(&cursor).ok_or_else(|| invalid("`cursor` is not a cursor"))?;
     let observation = session.kept(id).ok_or(ToolError::ExpiredCursor)?;
+    if observation.changes.is_some() != changes {
+        return Err(invalid("`cursor` is from another tool"));
+    }
     Ok(Some(observation.page(start, limit)))
 }
 
-type Look = (Duration, Vec<Seen>, usize);
-
-/// Looks at the components that `seeing` means: when, what was seen, and how
-/// many there are, which can be more.
-pub(super) fn look(
-    session: &SessionShared,
-    seeing: &Seeing,
-    deadline: Deadline,
-) -> Result<InspectionReply<Look>, ToolError> {
-    let detail = if seeing.sections.properties {
-        Detail::Full
-    } else {
-        Detail::Semantics
-    };
-    let reply = read(session, &seeing.filter, detail, deadline)?;
-    let (at, components) = reply.value;
-    let found: Vec<_> = components
-        .iter()
-        .filter(|record| seeing.filter.matches(record))
-        .collect();
-    let matched = found.len();
-    let seen = found.into_iter().take(MATCHES);
-    let seen = seen.map(|record| seeing.see(record)).collect();
-    Ok(InspectionReply {
-        value: (at, seen, matched),
-        flush_error: reply.flush_error,
-    })
+/// What to keep of the components that were found: as many as there is room for.
+pub(super) fn see(seeing: &Seeing, found: &[&ComponentInspection], tree: &Tree<'_>) -> Vec<Seen> {
+    let mut bytes = 0;
+    let found = found.iter().take(MATCHES);
+    let seen = found.map(|record| seeing.see(record, tree));
+    let kept = seen.take_while(|seen| {
+        bytes += seen.value.to_string().len() + size_of_val(seen.around.as_slice());
+        bytes <= KEPT_BYTES
+    });
+    kept.collect()
 }
 
 pub(super) fn run(
-    session: &SessionShared,
+    session: &Arc<SessionShared>,
     mut arguments: Arguments,
     deadline: Deadline,
+    call: &Slot,
 ) -> Result<ToolOutput, ToolError> {
     let limit = read_limit(&mut arguments)?;
-    if let Some(page) = later_page(session, &mut arguments, limit)? {
-        arguments.finish()?;
+    if let Some(page) = later_page(session, &mut arguments, limit, false)? {
         return Ok(page);
     }
     let seeing = Seeing {
@@ -547,15 +621,18 @@ pub(super) fn run(
     };
     arguments.finish()?;
 
-    let reply = look(session, &seeing, deadline)?;
+    // Everything, since a comparison also asks what each component was in.
+    let reply = deadline.reply(&session.host.inspection.snapshot()?)?;
     let mut header = header(session, &reply);
-    let (at, seen, matched) = reply.value;
-    header.insert("runtime_ms".into(), values::milliseconds(at));
+    let tree = Tree::new(&reply.value.components);
+    let found = seeing.filter.pick(&reply.value.components, &tree);
+    let (seen, matched) = (see(&seeing, &found, &tree), found.len());
+    header.insert("runtime_ms".into(), values::milliseconds(reply.value.at));
     header.insert("matched".into(), matched.into());
     let complete = seen.len() == matched;
     if !complete {
         // Later pages end here; a narrower question finds the rest.
-        header.insert("truncated_at".into(), MATCHES.into());
+        header.insert("truncated_at".into(), seen.len().into());
     }
     let observation = Observation {
         id: header["observation"].as_u64().unwrap_or_default(),
@@ -566,7 +643,7 @@ pub(super) fn run(
         changes: None,
     };
     let page = observation.page(0, limit);
-    session.keep(Arc::new(observation));
+    session.keep(observation, call);
     Ok(page)
 }
 

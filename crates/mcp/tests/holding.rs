@@ -68,7 +68,7 @@ impl Fixture {
             .grants(ToolGrants::new().input(true))
             .call_timeout(Duration::from_secs(5))
             .hold_timeout(hold);
-        let tools = ToolHost::attach(&ui, &root, options)?;
+        let tools = ToolHost::attach(&mut ui, &root, options)?;
         Ok(Self {
             ui,
             level,
@@ -203,6 +203,7 @@ fn a_cancelled_gesture_changes_nothing() -> Checked {
     f.grab(&session)?;
     let cancelled = f.input(&session, json!([{ "do": "cancel" }]))??;
     assert_eq!(cancelled["target"]["value"]["number"], 0.5);
+    assert_eq!(cancelled["steps"][0]["target_changed"], true);
     assert!(f.is_neutral());
     assert_eq!(f.level()?, 0.5);
     // Nothing is held, and that is what was asked for.
