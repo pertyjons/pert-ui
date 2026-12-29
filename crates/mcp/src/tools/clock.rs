@@ -52,7 +52,7 @@ pub(super) fn order(
 ) -> Result<Obeyed, ToolError> {
     let ticket = Ticket::new(session, call, deadline);
     let answer = session.host.control.order(order, ticket.clone())?;
-    Ok(ticket.wait(&answer)??)
+    Ok(ticket.wait(&answer, false)??)
 }
 
 pub(super) fn run(

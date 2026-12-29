@@ -363,13 +363,7 @@ pub(crate) fn run(
             SendError::Full(_) => ToolError::Busy,
             SendError::Closed(_) => ToolError::Closed,
         })?;
-    let outcome = match ticket.wait(&answer) {
-        // It changes nothing, so it does not matter how far it came.
-        Err(ToolError::OutcomeUnknown { .. }) if tool.description.read_only && ticket.is_late() => {
-            return Err(ToolError::TimedOut);
-        }
-        outcome => outcome?,
-    };
+    let outcome = ticket.wait(&answer, tool.description.read_only)?;
     match outcome.map_err(ToolError::Application)? {
         object @ Value::Object(_) => Ok(ToolOutput::new(object)),
         other => Ok(ToolOutput::new(json!({ "result": other }))),

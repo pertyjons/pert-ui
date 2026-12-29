@@ -401,7 +401,8 @@ fn a_client_that_disappears_ends_the_gallery() -> Checked {
     client.initialize()?;
     let arguments = json!({ "name": "never", "timeout_ms": 50_000 });
     let call = json!({ "name": "ui_wait", "arguments": arguments });
-    for id in 100..108 {
+    // More than there is room for, in case the question below takes a place.
+    for id in 100..116 {
         client
             .send(&json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": call }))?;
     }

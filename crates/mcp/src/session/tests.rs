@@ -72,7 +72,7 @@ fn a_request_without_an_answer_says_whether_it_had_begun() -> Result<(), Runtime
         begin(&fixture.ticket);
         let (reply, answer) = channel::<()>();
         drop(reply);
-        Ok::<_, RuntimeError>(fixture.ticket.wait(&answer))
+        Ok::<_, RuntimeError>(fixture.ticket.wait(&answer, false))
     };
     assert_eq!(dropped(LONG, |_| ())?, Err(ToolError::Closed));
     assert_eq!(dropped(Duration::ZERO, |_| ())?, Err(ToolError::TimedOut));
@@ -81,23 +81,44 @@ fn a_request_without_an_answer_says_whether_it_had_begun() -> Result<(), Runtime
     let finished = dropped(LONG, |ticket| assert!(ticket.start() && ticket.finish()))?;
     assert_eq!(finished, unknown);
 
-    // The time is up in the middle of it, and just before the answer comes.
-    let running = Fixture::new(Duration::from_millis(200))?;
-    let (_reply, answer) = channel::<()>();
-    if running.ticket.start() {
-        assert_eq!(running.ticket.wait(&answer), unknown);
+    // Breaking off is not being late, also for a tool that only reads.
+    let fixture = Fixture::new(LONG)?;
+    assert!(fixture.ticket.start());
+    let (reply, answer) = channel::<()>();
+    drop(reply);
+    assert_eq!(fixture.ticket.wait(&answer, true), unknown);
+    Ok(())
+}
+
+/// A request that has begun, and has little time left.
+fn begun() -> Result<Fixture, RuntimeError> {
+    loop {
+        let fixture = Fixture::new(Duration::from_millis(200))?;
+        // On a busy computer the time can be up before this.
+        if fixture.ticket.start() {
+            return Ok(fixture);
+        }
+    }
+}
+
+#[test]
+fn time_that_runs_out_during_a_request_is_told() -> Result<(), RuntimeError> {
+    let unknown = ToolError::OutcomeUnknown { completed: None };
+    for (harmless, expected) in [(false, unknown), (true, ToolError::TimedOut)] {
+        let running = begun()?;
+        let (_reply, answer) = channel::<()>();
+        assert_eq!(running.ticket.wait(&answer, harmless), Err(expected));
         assert!(!running.ticket.finish());
     }
-    let finishing = Fixture::new(Duration::from_millis(200))?;
+    // Only the answer is left when the time is up, so it is waited for.
+    let finishing = begun()?;
+    assert!(finishing.ticket.finish());
     let (reply, answer) = channel();
-    if finishing.ticket.start() {
-        assert!(finishing.ticket.finish());
-        let sending = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(400));
-            reply.send(7)
-        });
-        assert_eq!(finishing.ticket.wait(&answer), Ok(7));
-        assert!(sending.join().is_ok_and(|sent| sent.is_ok()));
-    }
+    let sending = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(400));
+        reply.send(7)
+    });
+    assert_eq!(finishing.ticket.wait(&answer, false), Ok(7));
+    assert!(sending.join().is_ok_and(|sent| sent.is_ok()));
     Ok(())
 }

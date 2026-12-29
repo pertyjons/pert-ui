@@ -85,7 +85,7 @@ value, and `ui_capture` shows how it looks.
 | `ui_capture` | Returns a PNG image of a component, a region or a window, with the controls framed and numbered if wanted. Only in a session with images. |
 | `ui_check` | Reports what validation has found, in the whole interface or in one part, and what is new or resolved since an earlier check. A release build has none, and says so. |
 | `ui_hit_test` | Tells what a press would reach at a place, and so what covers a control. |
-| `ui_wait` | Waits until a component is there, has a value, is gone or has come to rest: five seconds unless the client asks for more, at most 50. Then it answers `met: false`. |
+| `ui_wait` | Waits until a component is there, has a value, is gone or has come to rest: five seconds unless the client asks for more, at most 50. Then it looks a last time and answers `met: false` if nothing has come. |
 | `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text and reveals what is out of view, in up to 20 steps. Can hold a button or a key from one call to the next. Only in a session with input. |
 | `ui_clock` | Stops the clock or moves it on, to look at tooltips, animations and timers without waiting. Only without a window, in a session with input. |
 | `ui_resize` | Changes the size and scale of the interface. Only without a window, in a session with input. |
@@ -143,34 +143,24 @@ A meter or another live reading can stand still while it is out of view, so
 
 ## Add it to your application
 
-Make the crate an optional dependency behind a feature of your own, so that
-ordinary builds do without it:
-
 ```toml
-[features]
-mcp = ["dep:pert-ui-mcp"]
-
 [dependencies]
 pert-ui = { path = "../pert-ui/crates/ui" }
-pert-ui-mcp = { path = "../pert-ui/crates/mcp", optional = true }
+pert-ui-mcp = { path = "../pert-ui/crates/mcp" }
 # For tools of your own.
 serde_json = "1"
+# Only for the fonts of the example without a window.
+pert-ui-noto = { path = "../pert-ui/crates/noto" }
 ```
 
 Take `pert-ui` from the same checkout. The one on crates.io is another package to
 Cargo, and its `Runtime` does not fit.
 
-Leave `mcp` out of builds for a web browser, as the web gallery does. No client
-can start a web page as a process, and the crate needs threads and a clock that
-`wasm32-unknown-unknown` does not have, also without its `stdio` feature.
-
 ### In a window
 
 Attach a `ToolHost` once the interface is mounted, and return it from the
 initializer of `App`, which keeps it for as long as the application runs. A flag
-decides whether this run serves a client. This is the whole program with the
-feature on. Put what uses `pert_ui_mcp` in a module behind
-`#[cfg(feature = "mcp")]`, so that builds without it compile too:
+decides whether this run serves a client:
 
 ```rust,no_run
 use pert_ui::{App, prelude::*};
@@ -237,17 +227,62 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     drop(host);
     let served = server.join();
     ui.shutdown();
+    let failures = ui.take_shutdown_errors();
+    for failure in &failures {
+        eprintln!("while closing: {failure}");
+    }
     // Only now, so that nothing above is skipped.
     ended?;
     served?;
-    match ui.take_shutdown_errors().into_iter().next() {
-        Some(error) => Err(error.into()),
-        None => Ok(()),
-    }
+    if failures.is_empty() { Ok(()) } else { Err("closing failed".into()) }
 }
 ```
 
 The gallery does both in [`mcp.rs`](../../apps/gallery/src/mcp.rs).
+
+### Only in some builds
+
+An ordinary build can do without the crate and what it brings with it. Make it
+optional, behind a feature of your own:
+
+```toml
+[features]
+mcp = ["dep:pert-ui-mcp"]
+
+[dependencies]
+pert-ui-mcp = { path = "../pert-ui/crates/mcp", optional = true }
+```
+
+Then put `offer_tools` and what it imports in a module, here `src/mcp.rs`, and
+use it only when the feature is on:
+
+```rust,no_run
+use pert_ui::{App, prelude::*};
+
+#[cfg(feature = "mcp")]
+mod mcp;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    App::new("Mixer", |ui| {
+        let _root = ui.mount_tree(Element::new("title", Label::new("Mixer")))?;
+        #[cfg(feature = "mcp")]
+        let host = if std::env::args().any(|argument| argument == "--mcp") {
+            Some(mcp::offer_tools(ui, &_root)?)
+        } else {
+            None
+        };
+        #[cfg(not(feature = "mcp"))]
+        let host = ();
+        Ok(host)
+    })
+    .run()?;
+    Ok(())
+}
+```
+
+Leave the feature out of builds for a web browser, as the web gallery does. No
+client can start a web page as a process, and the crate needs threads and a clock
+that `wasm32-unknown-unknown` does not have, also without its `stdio` feature.
 
 ### Telling about the application's state
 
@@ -354,16 +389,16 @@ its list.
 ## When a call fails
 
 The client gets a result with `isError`, whose `structuredContent.error` has a
-`code` that stays the same and a `message` to read. `ui_input` adds
-`completed_steps`. Only a tool that the session does not have is an error of the
+`code` that stays the same and a `message` to read. When a step of `ui_input` has
+failed, `completed_steps` tells how many were done before it. Only a tool that the session does not have is an error of the
 protocol instead. Codes that need some thought:
 
 | Code | Meaning |
 |---|---|
-| `timed_out` | The interface did not answer in time, ten seconds unless `ToolOptions::call_timeout` says otherwise. Nothing was changed. A step of `ui_input` says `expired` instead. |
+| `timed_out` | The interface did not answer in time, ten seconds unless `ToolOptions::call_timeout` says otherwise. Nothing was changed, if a tool of your own that says it only reads does so. A step of `ui_input` says `expired` instead. |
 | `outcome_unknown` | The work had begun when the call ended without an answer. Look at the interface before trying again. |
 | `cancelled`, `closed` | The client gave up, or the session ended. Work that had begun may still have been done. |
-| `busy`, `input_in_use` | Too many calls at once, or another one is sending input. Try again. |
+| `busy`, `input_in_use` | Too many calls at once, or another one is sending input. Also when the interface has stood still while many calls gave up. Try again after a while. |
 | `invalid_arguments` | An argument is missing or unknown, or wrong for one of the tools here. The message names it. |
 | `application` | One of the application's own tools answered with an error, for example since it does not accept a value. The message is the application's. |
 

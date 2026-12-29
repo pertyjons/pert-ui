@@ -78,8 +78,9 @@ impl Ticket {
     }
 
     /// Waits for the answer to a request that is carried out in one go, for as
-    /// long as the call has left.
-    pub(crate) fn wait<T>(&self, answer: &Receiver<T>) -> Result<T, ToolError> {
+    /// long as the call has left. How far it had come when the time was up does
+    /// not matter if it is `harmless`.
+    pub(crate) fn wait<T>(&self, answer: &Receiver<T>, harmless: bool) -> Result<T, ToolError> {
         let unknown = ToolError::OutcomeUnknown { completed: None };
         let error = match answer.recv_timeout(self.deadline.left()) {
             Ok(answer) => return Ok(answer),
@@ -87,6 +88,9 @@ impl Ticket {
         };
         match self.give_up() {
             GivenUp::Finished => answer.recv().map_err(|_| unknown),
+            GivenUp::Running if harmless && error == RecvTimeoutError::Timeout => {
+                Err(ToolError::TimedOut)
+            }
             GivenUp::Running => Err(unknown),
             // It was dropped before it came too late, so nobody takes requests
             // any more.

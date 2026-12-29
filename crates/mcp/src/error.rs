@@ -150,8 +150,9 @@ fn began(completed: Option<usize>) -> String {
 /// Why a tool call or a session failed.
 ///
 /// [`Self::code`] is stable and meant for programs, and the message for people
-/// and AI clients. The messages of this crate do not repeat texts from the
-/// arguments, which may be private. [`Self::Application`], [`Self::Runtime`] and
+/// and AI clients. The messages of this crate do not repeat the values
+/// of texts in the arguments, which may be private, but can name an argument that
+/// a tool does not have. [`Self::Application`], [`Self::Runtime`] and
 /// [`Self::InputFailed`] pass on an error whose message the application may have
 /// written.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
