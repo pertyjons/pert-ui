@@ -97,7 +97,7 @@ fn options(arguments: impl IntoIterator<Item = OsString>) -> Result<Option<Optio
 fn run(options: &Options) -> Result<(), Box<dyn Error>> {
     let mut ui = Runtime::with_fonts(noto_fonts());
     ui.set_viewport(Viewport::new(options.size.0, options.size.1, 1.0)?)?;
-    let gallery = MountedGallery::mount(&mut ui)?;
+    let gallery = MountedGallery::mount_for_host(&mut ui, None, false)?;
     if let Some(page) = &options.page
         && !gallery.open_page(&mut ui, page)?
     {

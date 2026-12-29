@@ -658,6 +658,7 @@ impl Component for OutputTitle {
 pub(crate) fn floating_windows(
     ui: &Runtime,
     desk: &ThemeDesk,
+    can_detach: bool,
 ) -> Result<Element, crate::GalleryError> {
     let message = ui.signal("Drag a title bar; resize at the bottom-right corner.".to_owned());
     let value = ui.signal(1.0_f64);
@@ -838,7 +839,7 @@ pub(crate) fn floating_windows(
                     ),
                 ),
             ])
-            .detachable(crate::SUPPORTS_DETACH),
+            .detachable(can_detach),
         ),
     )
     .position(Point::new(320.0, 140.0)?)?

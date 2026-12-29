@@ -180,7 +180,11 @@ const HISTORY_HELP: &str = "Open the strip's places one after another, then go b
 
 /// The history demo: a strip whose user selections a history records, and
 /// the controls that move through it.
-fn history_demo(ui: &Runtime, targets: &NavigationTargets) -> Result<Element, RuntimeError> {
+fn history_demo(
+    ui: &Runtime,
+    targets: &NavigationTargets,
+    can_detach: bool,
+) -> Result<Element, RuntimeError> {
     let history = NavigationHistory::new(ui)?;
     history.visit("alpha", "Turrican")?;
     let shown = ui.signal(String::from("Showing Turrican"));
@@ -202,7 +206,7 @@ fn history_demo(ui: &Runtime, targets: &NavigationTargets) -> Result<Element, Ru
             label("gamma-text", "C64 · Transfer to another droid."),
         ),
     ])
-    .detachable(crate::SUPPORTS_DETACH)
+    .detachable(can_detach)
     .on_select(move |_, change| {
         let Some(key) = change.selected.as_deref() else {
             return Ok(());
@@ -404,6 +408,7 @@ pub(crate) fn navigation(
     ui: &Runtime,
     targets: &NavigationTargets,
     select_by_key: &CommandId,
+    can_detach: bool,
 ) -> Result<Element, RuntimeError> {
     let advanced = ui.signal(false);
     let receipt = ui.signal(None::<RevealReceipt>);
@@ -546,7 +551,7 @@ pub(crate) fn navigation(
                                 ),
                             ),
                         ])
-                        .detachable(crate::SUPPORTS_DETACH)
+                        .detachable(can_detach)
                         .on_select(move |_, change| {
                             record_selection.set(describe_selection(change))?;
                             Ok(())
@@ -556,7 +561,7 @@ pub(crate) fn navigation(
                 ),
             ],
         ),
-        history_demo(ui, targets)?,
+        history_demo(ui, targets, can_detach)?,
         custom_container_demo(ui, targets)?,
         palette_demo(ui)?,
         section(

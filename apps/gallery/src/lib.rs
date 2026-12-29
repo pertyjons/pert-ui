@@ -28,9 +28,6 @@ mod workspace;
 use pert_ui::{Runtime, WidgetId};
 use std::{fmt, time::Duration};
 
-/// Whether detaching views into separate OS windows is available on this target.
-pub(crate) const SUPPORTS_DETACH: bool = !cfg!(target_arch = "wasm32");
-
 /// Shared error type for gallery page constructors: [`pert_ui::AppError`] on
 /// native builds and a boxed error when built without the `native` feature.
 #[cfg(feature = "native")]
@@ -118,6 +115,7 @@ impl fmt::Debug for MountedGallery {
 impl MountedGallery {
     /// Mounts the complete component gallery tree into `ui`.
     ///
+    /// Native hosts are expected to handle requests for separate windows.
     /// On `wasm32`, detaching views into separate OS windows is disabled,
     /// and synthetic live data is driven on the UI thread through
     /// [`Self::tick_live`].
@@ -132,7 +130,8 @@ impl MountedGallery {
     /// Mounts the complete component gallery tree into `ui`, optionally
     /// supplying an explicit [`pert_ui::FontData`] for the Fonts & icons page's
     /// custom-font demonstration (useful when `noto` is disabled and fonts were
-    /// fetched externally).
+    /// fetched externally). As with [`Self::mount`], native hosts are expected
+    /// to handle requests for separate windows.
     ///
     /// # Errors
     /// Returns [`GalleryMountError`] when constructing or mounting any gallery
@@ -141,6 +140,14 @@ impl MountedGallery {
         ui: &mut Runtime,
         alternate_font: Option<pert_ui::FontData>,
     ) -> Result<Self, GalleryMountError> {
+        Self::mount_for_host(ui, alternate_font, !cfg!(target_arch = "wasm32"))
+    }
+
+    fn mount_for_host(
+        ui: &mut Runtime,
+        alternate_font: Option<pert_ui::FontData>,
+        can_detach: bool,
+    ) -> Result<Self, GalleryMountError> {
         let mut gallery =
             gallery::Gallery::new().map_err(|error| GalleryMountError(error.to_string()))?;
         if let Some(font) = alternate_font {
@@ -148,7 +155,7 @@ impl MountedGallery {
         }
         let producer = gallery.producer();
         let root = gallery
-            .mount(ui)
+            .mount_for_host(ui, can_detach)
             .map_err(|error| GalleryMountError(error.to_string()))?;
         Ok(Self { root, producer })
     }

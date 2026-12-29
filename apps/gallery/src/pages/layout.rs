@@ -474,6 +474,7 @@ pub(crate) fn state(
     commands: [&CommandId; 2],
     receipt: ReadSignal<Option<PresentationReceipt>>,
     note: ReadSignal<String>,
+    can_detach: bool,
 ) -> Result<Element, RuntimeError> {
     let shown = ui.signal(true);
     let running = ui.signal(false);
@@ -489,9 +490,9 @@ pub(crate) fn state(
             [
                 intro(
                     "help",
-                    "Each tab has its own counter. Switch and return. Arrow keys select focused tabs; Ctrl+Tab switches from their content. Narrow titles scroll with arrows or the wheel. Drag a title along the strip, or press Alt with Left or Right, to reorder; drag it off the strip to detach it.",
+                    "Each tab has its own counter. Switch and return. Arrow keys select focused tabs; Ctrl+Tab switches from their content. Narrow titles scroll with arrows or the wheel. Drag a title along the strip, or press Alt with Left or Right, to reorder. In the desktop app you can also drag a detachable tab off the strip to open a window.",
                 ),
-                stage("tabs-stage", 200, nested_tabs(ui)?),
+                stage("tabs-stage", 200, nested_tabs(ui, can_detach)?),
             ],
         ),
         section(
@@ -524,10 +525,10 @@ pub(crate) fn state(
             [
                 intro(
                     "detach-help",
-                    if crate::SUPPORTS_DETACH {
+                    if can_detach {
                         "The first view moves to a window of its own, and its counter keeps counting there. Any mounted view can, not only a tab; closing the window docks it again. The second View sets Element::with_detachable(false), so the identical request is refused."
                     } else {
-                        "Detaching views into separate OS windows is disabled in the browser demo. Tab reordering and in-view Floating windows remain active."
+                        "Detaching views into separate OS windows is unavailable in this host. Tab reordering and in-view Floating windows remain active."
                     },
                 ),
                 Wrap::new([
@@ -540,7 +541,7 @@ pub(crate) fn state(
                             )?;
                             invocation.set(Some(receipt))
                         })
-                        .enabled(crate::SUPPORTS_DETACH),
+                        .enabled(can_detach),
                     ),
                     Element::new(
                         "guarded-action",
@@ -551,7 +552,7 @@ pub(crate) fn state(
                             )?;
                             guarded_invocation.set(Some(receipt))
                         })
-                        .enabled(crate::SUPPORTS_DETACH),
+                        .enabled(can_detach),
                     ),
                 ])
                 .gap(MetricRole::ItemGap)
@@ -610,7 +611,7 @@ pub(crate) fn state(
 /// Six retained views in a strip that is both detachable and reorderable. The
 /// application owns the order: a move edits it and describes the tabs again,
 /// and each view keeps its key, and with it its count.
-fn nested_tabs(ui: &Runtime) -> Result<Element, RuntimeError> {
+fn nested_tabs(ui: &Runtime, can_detach: bool) -> Result<Element, RuntimeError> {
     let counts: Rc<Vec<Signal<u64>>> = Rc::new((0..6).map(|_| ui.signal(0u64)).collect());
     let order = Rc::new(RefCell::new((0..6).collect::<Vec<usize>>()));
     let describe = {
@@ -625,7 +626,7 @@ fn nested_tabs(ui: &Runtime) -> Result<Element, RuntimeError> {
                         counter_of(counts[i].clone(), "counter")?,
                     )
                     // The last view is excluded, so one strip shows both states.
-                    .detachable(crate::SUPPORTS_DETACH && i < 5))
+                    .detachable(can_detach && i < 5))
                 })
                 .collect()
         }
@@ -634,7 +635,7 @@ fn nested_tabs(ui: &Runtime) -> Result<Element, RuntimeError> {
     Ok(Element::new(
         "nested-tabs",
         Tabs::new(tabs)
-            .detachable(crate::SUPPORTS_DETACH)
+            .detachable(can_detach)
             .reorderable(move |cx, drop| {
                 let index = |key: &str| key.strip_prefix("view-")?.parse::<usize>().ok();
                 let Some(moved) = drop.items().first().and_then(|key| index(key)) else {

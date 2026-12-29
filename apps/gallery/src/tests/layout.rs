@@ -1246,12 +1246,16 @@ fn the_tool_windows_page_floats_a_tool_window_and_asks_for_its_own_window() {
     let floating = ui.bounds(&files).unwrap().unwrap();
     assert_ne!(floating, docked, "the panel floats over the layout");
     assert!(shown_in(&ui, &stage, "files-body"));
+    assert!(!crate::workspace::needs_separate_windows(
+        &ui.capture_workspace().unwrap()
+    ));
     menu(&mut ui);
     press(&mut ui, KeyCode::Enter);
     assert_eq!(
         text(&ui, "last-change"),
         ["Files was set to open in its own window by the user.".to_owned()]
     );
+    let layout = ui.capture_workspace().unwrap().encode();
     let requests = ui.take_presentation_requests().unwrap();
     assert!(
         requests
@@ -1259,6 +1263,35 @@ fn the_tool_windows_page_floats_a_tool_window_and_asks_for_its_own_window() {
             .any(|request| matches!(request.action(), PresentationAction::Detach { view, .. } if *view == files)),
         "the panel asks for its own native window"
     );
+
+    // Import the desktop capture into a host that cannot reopen the panel.
+    let mut single = crate::noto_runtime();
+    let root = crate::gallery::Gallery::new()
+        .unwrap()
+        .mount_for_host(&mut single, false)
+        .unwrap();
+    single
+        .set_viewport(Viewport::new(1208.0, 640.0, 1.0).unwrap())
+        .unwrap();
+    settle(&mut single);
+    open(&mut single, &root, "workspace");
+    let workspace = page(&single, &root, "workspace");
+    let document = find(&single, &workspace, "document");
+    single.focus(&document).unwrap();
+    single
+        .key_input(KeyCode::primary(), KeyAction::Press)
+        .unwrap();
+    press(&mut single, KeyCode::KeyA);
+    single
+        .key_input(KeyCode::primary(), KeyAction::Release)
+        .unwrap();
+    single.text_input(&layout).unwrap();
+    settle(&mut single);
+    let restore = find(&single, &workspace, "restore");
+    click(&mut single, &restore);
+    settle(&mut single);
+    let status = text(&single, "workspace-status");
+    assert!(status[0].contains("needs separate windows"), "{status:?}");
 }
 
 /// The border box of the widget keyed `key` below `parent`.

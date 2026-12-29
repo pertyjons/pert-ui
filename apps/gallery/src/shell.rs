@@ -530,14 +530,14 @@ impl PageList {
 
 /// The top of every page: what it is for, what to try first and
 /// where to go next.
-pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory) -> Element {
+pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory, can_detach: bool) -> Element {
     let mut rows = Vec::new();
     let mut title_items = vec![
         Label::new(entry.title)
             .style(TextStyle::Heading)
             .key("page-title"),
     ];
-    if crate::SUPPORTS_DETACH {
+    if can_detach {
         let places_of = places.clone();
         let detach = Tooltip::new(
             Button::icon(

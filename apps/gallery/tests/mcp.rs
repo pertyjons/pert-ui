@@ -252,6 +252,38 @@ fn a_client_drags_a_slider() -> Checked {
     Ok(())
 }
 
+#[test]
+fn the_headless_gallery_does_not_offer_separate_windows() -> Checked {
+    let mut client = Client::start(&["--page", "state"])?;
+    client.initialize()?;
+    for name in [
+        "Open this view in a window (Primary+D)",
+        "Try the protected view",
+    ] {
+        let button = client.component(json!({ "role": "Button", "name": name }))?;
+        assert_eq!(button["disabled"], true, "{button}");
+    }
+    let header = client.call("ui_inspect", json!({ "key": "detach-page" }))?;
+    assert_eq!(header["structuredContent"]["matched"], 0);
+
+    let status = json!({ "key": "detach-status", "properties": true });
+    let before = client.component(status.clone())?;
+    let input = client.call(
+        "ui_input",
+        json!({ "steps": [{ "do": "key", "key": "Primary+D" }] }),
+    )?;
+    assert_eq!(input["structuredContent"]["completed_steps"], 1);
+    let after = client.component(status)?;
+    assert_eq!(
+        after["properties"]["text"]
+            .as_str()
+            .ok_or("missing status")?,
+        before["properties"]["text"]
+    );
+    assert!(client.leave()?.success());
+    Ok(())
+}
+
 /// A plot reports the points it draws, with a gap as a gap.
 #[test]
 fn the_points_of_a_plot_can_be_read() -> Checked {

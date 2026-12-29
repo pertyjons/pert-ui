@@ -35,10 +35,7 @@ without instruction.
 
 ## Open on the development platform
 
-- [ ] 2026-12-29 `apps/gallery` headless and `--mcp` without a window — a
-  tool can press "Detach" although `run_headless` has no other windows. The
-  gallery then only says that it failed. Disable the control when the host has
-  one window, and test it.
+None known.
 
 ## Needs another platform
 

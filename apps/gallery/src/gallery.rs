@@ -126,14 +126,23 @@ impl Gallery {
     pub(super) fn producer(&self) -> crate::live::ProducerHandle {
         self.producer.clone()
     }
+    #[cfg(feature = "native")]
     pub(super) fn mount(self, ui: &mut Runtime) -> Result<WidgetId, GalleryError> {
+        self.mount_for_host(ui, true)
+    }
+
+    pub(super) fn mount_for_host(
+        self,
+        ui: &mut Runtime,
+        can_detach: bool,
+    ) -> Result<WidgetId, GalleryError> {
         ui.set_profiling(true)?;
         let status = ui.signal("Toggle the page list at the top left.".to_owned());
         // Detaching is not limited to tabs: any mounted view can move to its own
         // native window. The command needs the identity, which exists after mount.
         let detach_receipt = ui.signal(None::<PresentationReceipt>);
         let detach_note = ui.signal(
-            if crate::SUPPORTS_DETACH {
+            if can_detach {
                 "Choose a view to open in a separate window."
             } else {
                 "Detaching views into separate OS windows is available in the desktop app."
@@ -161,11 +170,6 @@ impl Gallery {
             CommandScope::Application,
             vec![KeyChord::primary('d')],
             move |ui, _| {
-                if !crate::SUPPORTS_DETACH {
-                    return command_status(
-                        "Separate OS windows are disabled in the browser demo.".to_owned(),
-                    );
-                }
                 let Some(view) = command_view.borrow().clone() else {
                     return command_status("The view to detach is not mounted yet.".to_owned());
                 };
@@ -195,6 +199,9 @@ impl Gallery {
                 })
             },
         )?;
+        for command in [&detach_command, &guarded_command] {
+            ui.command_enabled(command, move |_, _| Ok(can_detach))?;
+        }
         // Selecting a tab by key needs the runtime, which a command action has.
         let navigation_targets = NavigationTargets::default();
         let select_targets = navigation_targets.clone();
@@ -318,8 +325,11 @@ impl Gallery {
                         [&detach_command, &guarded_command],
                         detach_receipt.read_only(),
                         detach_note.read_only(),
+                        can_detach,
                     )?,
-                    Page::Navigation => navigation(ui, &navigation_targets, &select_by_key)?,
+                    Page::Navigation => {
+                        navigation(ui, &navigation_targets, &select_by_key, can_detach)?
+                    }
                     Page::Breadcrumbs => {
                         page([crate::pages::chips::breadcrumb_section(ui, &status)?])
                     }
@@ -344,8 +354,8 @@ impl Gallery {
                     Page::Menus => menu_bar(ui)?,
                     Page::Popups => crate::pages::controls::popups(ui)?,
                     Page::Surfaces => transient_surfaces(ui)?,
-                    Page::Windows => floating_windows(ui, &desk)?,
-                    Page::ToolWindows => tool_windows(ui)?,
+                    Page::Windows => floating_windows(ui, &desk, can_detach)?,
+                    Page::ToolWindows => tool_windows(ui, can_detach)?,
                     Page::Progress => progress(ui)?,
                     Page::Collections => collections(ui)?,
                     Page::Tracker => crate::pages::tracker::pattern(ui)?,
@@ -383,7 +393,7 @@ impl Gallery {
                     Page::Vectors => crate::pages::animation::vectors(ui)?,
                     Page::Scrollers => crate::pages::animation::scrollers(ui)?,
                     Page::Particles => crate::pages::animation::particles(ui)?,
-                    Page::Workspace => workspace_page(ui, &places)?,
+                    Page::Workspace => workspace_page(ui, &places, can_detach)?,
                     Page::Profiling => profiling(ui, &places),
                     Page::Overlay => debug_overlay(ui)?,
                     Page::Live => Container::new(workload.element()?)
@@ -392,7 +402,7 @@ impl Gallery {
                         .structural(),
                     Page::TextRendering => text_rendering_page(ui)?,
                 };
-                let header = shell::header(entry, &places);
+                let header = shell::header(entry, &places, can_detach);
                 let children = [header, content.with_grow(1)];
                 let body = Element::new("example-page", ExamplePage::new(children)).structural();
                 let mut tab = places.page(entry.key, entry.title, body);
@@ -737,7 +747,7 @@ const SHORTCUTS: &[&str] = &[
     "F10 focuses this menu bar. Left and Right move between menus, Down opens one and Escape closes one level.",
     "Right-click or Shift+F10 opens a context menu where a page offers one.",
     "Alt+Left and Alt+Right (Cmd+[ and Cmd+] on macOS), or the mouse's side buttons, go back and forward through the pages visited; the clock icon at the right of the menu bar lists them.",
-    "Ctrl+D (Cmd+D on macOS) moves the single view on State & tabs into its own window.",
+    "In the desktop app, Ctrl+D (Cmd+D on macOS) moves the single view on State & tabs into its own window.",
     "Ctrl+Shift+P (Cmd+Shift+P on macOS) opens the command palette: type to filter, Up and Down to choose, Enter to run. Its Go to commands open every gallery page.",
     "Ctrl+Shift+F (Cmd+Shift+F on macOS) searches the gallery's content and commands together: choose a button, a label, a field's value or a table row on any page to open the page and focus it.",
     "Escape closes this dialog.",
@@ -746,7 +756,7 @@ const GUIDE: &[&str] = &[
     "The list at the left holds every page. Type there to find a component by its name, such as MultiSelect or FileDialog.",
     "Each page says what its components are for and what to try first. Pages that start with a workbench let you change a component's options and copy the code that builds it.",
     "Open Code below an example to see the source it was built from, with the values and helpers it uses.",
-    "The button beside a page's title opens the page in its own window; closing the window brings it back.",
+    "In the desktop app, the button beside a page's title opens the page in its own window; closing the window brings it back.",
     "Settings changes the color theme, density, motion and text rendering and turns on the debug overlay. Zoom is at the right end of the status bar, which also reports what actions did.",
 ];
 

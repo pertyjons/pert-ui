@@ -146,7 +146,7 @@ impl Allowed {
     }
 }
 
-pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
+pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, RuntimeError> {
     let names = ui.signal(false);
     let changes = ui.signal("No change yet.".to_owned());
     let selected = ui.signal("README.md".to_owned());
@@ -386,7 +386,7 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
         .draggable(allowed.permission(ui, "Drag buttons"))
         .overlayable(allowed.permission(ui, "Overlay"))
         .floatable(allowed.permission(ui, "Float"))
-        .detachable(if crate::SUPPORTS_DETACH {
+        .detachable(if can_detach {
             allowed.permission(ui, "Own window")
         } else {
             Permission::from(false)
@@ -420,7 +420,7 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             .with_label("Inner editor"),
     )
     .center_min_width(Length::from(120))
-    .detachable(crate::SUPPORTS_DETACH)
+    .detachable(can_detach)
     .window(
         ToolWindow::new(
             "nested-outline",
@@ -448,7 +448,7 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             .edge(ToolEdge::Right)
             .extent(Length::from(360)),
     )
-    .detachable(crate::SUPPORTS_DETACH);
+    .detachable(can_detach);
     Ok(wide_page([
         section(
             "tool-window-demo",

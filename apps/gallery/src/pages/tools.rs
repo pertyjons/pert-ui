@@ -247,6 +247,7 @@ fn capture_layout(
 pub(crate) fn workspace_page(
     ui: &Runtime,
     places: &crate::history::GalleryHistory,
+    can_detach: bool,
 ) -> Result<Element, crate::GalleryError> {
     let editor = ui.signal(TextDocument::new("").map_err(pert_ui::ApplicationError::new)?);
     let status = ui.signal(String::new());
@@ -279,6 +280,9 @@ pub(crate) fn workspace_page(
                     let text = editor.get()?.to_string();
                     match crate::workspace::decode(&text) {
                         Err(error) => status.set(format!("Document rejected: {error}"))?,
+                        Ok((workspace, _)) if !can_detach && crate::workspace::needs_separate_windows(&workspace) => {
+                            status.set("Document rejected: this layout needs separate windows. Open it in the desktop app.".to_owned())?;
+                        }
                         Ok((workspace, _)) => match ui.restore_workspace(&workspace) {
                             Err(error) => status.set(format!("Restore failed: {error}"))?,
                             Ok(report) => status.set(format!(
@@ -314,8 +318,7 @@ pub(crate) fn workspace_page(
                         Element::new("second-body", Label::new("This selection is captured.")),
                     ),
                 ])
-                // Every tab strip in the gallery offers detachment on desktop.
-                .detachable(crate::SUPPORTS_DETACH),
+                .detachable(can_detach),
             ),
             Element::new(
                 "right",

@@ -3,6 +3,17 @@ use crate::catalogue::CATEGORIES;
 use pert_ui::{ViewState, Workspace, WorkspaceError, WorkspacePath, WorkspaceValue};
 use std::collections::BTreeMap;
 
+/// A restored tool in window mode starts collapsed, but expanding it later
+/// requests a native window even when the user cannot change modes.
+pub(crate) fn needs_separate_windows(workspace: &Workspace) -> bool {
+    workspace.entries().any(|(_, state)| {
+        state.kind() == "tool-windows"
+            && state
+                .map("modes")
+                .is_ok_and(|modes| modes.values().any(|mode| mode.as_text() == Some("window")))
+    })
+}
+
 const TABS: &[&str] = &[
     "gallery",
     "command-palette",
