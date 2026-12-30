@@ -1,5 +1,5 @@
-//! What does not fit where it is shown: controls that are cut off for good, and
-//! texts that are shortened or larger than their box. It is read from an
+//! What does not fit where it is shown: controls and labels that are cut off for
+//! good, and texts that are shortened or larger than their box. It is read from an
 //! inspection, so a release build finds it too.
 
 use super::{
@@ -7,7 +7,7 @@ use super::{
     Finding,
 };
 use pert_ui::{
-    ComponentInspection, SemanticRole,
+    ComponentInspection, SemanticAction, SemanticRole,
     inspection::{InspectValue, ValidationSeverity},
 };
 
@@ -17,6 +17,10 @@ const PIXEL: f32 = 1.0;
 /// The most shortened texts of one component that a message quotes.
 const QUOTED: usize = 3;
 
+/// The code of a component that is out of view for good. It comes first in the
+/// finding, and then what cuts it off, where that is known.
+pub(super) const CUT_OFF: &str = "cut_off";
+
 type Area = [f32; 4];
 
 pub(super) fn findings(all: &[ComponentInspection], tree: &Tree<'_>) -> Vec<Finding> {
@@ -24,8 +28,9 @@ pub(super) fn findings(all: &[ComponentInspection], tree: &Tree<'_>) -> Vec<Find
     for record in all.iter().filter(|record| record.visible) {
         found.extend(cut_off(record, tree));
         if in_view(record).is_some_and(has_area) {
-            found.extend(overflowing(record));
-            found.extend(shortened(record));
+            // Rich text that has no room is reported as shortened as well, though
+            // it has no ellipsis.
+            found.extend(overflowing(record).or_else(|| shortened(record)));
         }
     }
     found
@@ -50,18 +55,18 @@ fn has_area([_, _, width, height]: Area) -> bool {
     width > 0.0 && height > 0.0
 }
 
-/// A control that is partly or wholly outside what shows it, where nothing
-/// scrolls that could bring it into view.
-fn cut_off(record: &ComponentInspection, tree: &Tree<'_>) -> Option<Finding> {
-    if !record.details.validation.interactive || inspect::closed(record) {
+/// A control or label that is partly or wholly outside what shows it, where
+/// nothing scrolls that could bring it into view.
+fn cut_off<'a>(record: &'a ComponentInspection, tree: &Tree<'a>) -> Option<Finding> {
+    let read = record.details.validation.interactive || has_role(record, SemanticRole::Label);
+    if !read || inspect::closed(record) {
         return None;
     }
     let (whole, seen) = (bounds(record)?, in_view(record)?);
     if !has_area(whole) {
         return None;
     }
-    let around = || tree.around(record.id).filter_map(|id| tree.get(id));
-    let mut scrolling = around().filter(|outer| scrolls(outer));
+    let mut scrolling = around(record, tree).filter(|outer| scrolls(outer));
     // Scrolling moves what is cut at the edge of what scrolls, and not what
     // something inside it has cut already. Where both have the same edge, and
     // for what is wholly out of view, it cannot be told, and is taken to scroll:
@@ -77,10 +82,20 @@ fn cut_off(record: &ComponentInspection, tree: &Tree<'_>) -> Option<Finding> {
         let meets = |area: Option<Area>, side: usize| {
             area.is_some_and(|area| (edges(area)[side] - cut_at[side]).abs() < PIXEL)
         };
-        if scrolling.any(|outer| sides.iter().all(|side| meets(in_view(outer), *side))) {
+        // A table scrolls sideways and the list in it up and down. The columns
+        // that scroll end at the ones that stay, inside the table.
+        let scrolling: Vec<_> = scrolling.collect();
+        let moves = |side: usize| {
+            scrolling.iter().any(|outer| {
+                let sideways = side % 2 == 0 && has_role(outer, SemanticRole::Table);
+                sideways || meets(in_view(outer), side)
+            })
+        };
+        if sides.iter().all(|side| moves(*side)) {
             return None;
         }
-        let by = around().find(|outer| sides.iter().any(|side| meets(bounds(outer), *side)));
+        let by =
+            around(record, tree).find(|outer| sides.iter().any(|side| meets(bounds(outer), *side)));
         let part = format!(
             "only {} x {} of its {} x {} pixels are in view",
             seen[2].round(),
@@ -97,7 +112,7 @@ fn cut_off(record: &ComponentInspection, tree: &Tree<'_>) -> Option<Finding> {
     };
     let place = by.map_or_else(String::new, |by| format!(" at the edge of {}", called(by)));
     Some(Finding {
-        code: "cut_off".to_owned(),
+        code: CUT_OFF.to_owned(),
         severity: ValidationSeverity::Error,
         components: std::iter::once(record.id)
             .chain(by.map(|by| by.id))
@@ -109,18 +124,29 @@ fn cut_off(record: &ComponentInspection, tree: &Tree<'_>) -> Option<Finding> {
     })
 }
 
-/// Whether a person can move what is in a component.
+/// Whether there is more in a component than it shows, and a person can scroll
+/// to it.
 fn scrolls(record: &ComponentInspection) -> bool {
     let semantics = record.details.semantics.as_ref();
-    let moving = |name: &String| {
-        let parts = ["scroll", "pan", "zoom"];
-        parts.iter().any(|part| {
-            let rest = name.strip_prefix(part);
-            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
-        })
+    semantics.is_some_and(|semantics| semantics.actions.contains(&SemanticAction::Scroll))
+}
+
+fn has_role(record: &ComponentInspection, role: SemanticRole) -> bool {
+    let semantics = record.details.semantics.as_ref();
+    semantics.is_some_and(|semantics| semantics.role == role)
+}
+
+/// What a component is shown in, from the inside out. What is behind an open
+/// dialog or menu, or in another window, neither scrolls it nor cuts it off.
+fn around<'a>(
+    record: &'a ComponentInspection,
+    tree: &Tree<'a>,
+) -> impl Iterator<Item = &'a ComponentInspection> {
+    let outer = |inner: &&'a ComponentInspection| {
+        let on_top = inner.details.properties.contains_key("presentation_layer");
+        tree.get(inner.presentation_parent.filter(|_| !on_top)?)
     };
-    semantics.is_some_and(|semantics| semantics.role == SemanticRole::ScrollArea)
-        || record.details.properties.keys().any(moving)
+    std::iter::successors(Some(record), outer).skip(1)
 }
 
 /// A text that is larger than its box and has no ellipsis to tell so.
@@ -136,11 +162,13 @@ fn overflowing(record: &ComponentInspection) -> Option<Finding> {
     })
 }
 
-/// Texts that end in an ellipsis for lack of room, which is often intended.
+/// Texts that end in an ellipsis for lack of room, which is often intended. A
+/// control with a value beside its label tells of the label on its own.
 fn shortened(record: &ComponentInspection) -> Option<Finding> {
     let concealed =
         (record.details.semantics.as_ref()).is_some_and(|semantics| semantics.protected);
-    if !is(record, "truncated") || concealed {
+    let short = is(record, "truncated") || is(record, "label_truncated");
+    if !short || concealed {
         return None;
     }
     let texts: Vec<&str> = match record.details.properties.get("shown") {

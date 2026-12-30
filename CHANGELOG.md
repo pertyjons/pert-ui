@@ -12,11 +12,12 @@ on crates.io.
   to answer, so the next key works. Until then it is read-only and no longer
   disabled: `Semantics::read_only` is true, and `disabled` is false. It lost the
   focus after every change before. An authority that is unknown or disconnected
-  still disables it.
+  still disables it. Number inputs were read-only in all these cases already, and
+  still are.
 - A `Label` has the property `text_overflows` in inspection: its text is larger than
   its box, so a part of it is cut off or outside.
-- `pert-ui-mcp`: `ui_check` also reports what does not fit: a control that is cut off
-  where nothing scrolls (`cut_off`), a label's text that is larger than its box
+- `pert-ui-mcp`: `ui_check` also reports what does not fit: a control or label that is cut
+  off where nothing scrolls (`cut_off`), a label's text that is larger than its box
   (`text_overflows`) and, with `advisories`, texts that end in an ellipsis
   (`shortened_text`). It does so in a release build too, where `status` can now be
   `issues` or `gone` and not only `unavailable`.

@@ -14,8 +14,9 @@ pub(crate) struct Reading<T> {
     /// The value to display: a parameter's preview or base, or the signal value.
     pub(crate) value: T,
     /// What the binding allows: always editable for a signal. A parameter is
-    /// read-only by its specification, and unavailable while its host is gone,
-    /// its delivery is faulted or its authority is not ready.
+    /// read-only by its specification or while its authority has yet to answer,
+    /// and unavailable while its host or authority is gone or its delivery is
+    /// faulted.
     pub(crate) mode: Mode,
     /// The parameter revision observed, the expected revision of the next edit.
     pub(crate) revision: Revision,

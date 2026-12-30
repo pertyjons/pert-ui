@@ -15,7 +15,7 @@ use std::{
 pub(super) const DESCRIPTION: &str = "\
 Reports problems that the interface's own validation has found, such as \
 overlapping or unnamed controls, and what does not fit: `cut_off` is a control \
-that is partly or wholly out of view where nothing scrolls, and `text_overflows` \
+or label that is partly or wholly out of view where nothing scrolls, and `text_overflows` \
 a text larger than its box. `status` is `issues`, `clean`, \
 `pending` when a change has not been checked yet, or `unavailable` in a \
 release build, which has no validation: then only what does not fit is known. \
@@ -99,9 +99,13 @@ impl Checked {
 }
 
 /// What tells one problem from another. Messages also tell sizes, which can
-/// change while the problem stays.
+/// change while the problem stays. So can what cuts a component off.
 fn problem(issue: &Finding) -> (&str, &[u64]) {
-    (&issue.code, &issue.components)
+    let whose = match issue.code.as_str() {
+        fit::CUT_OFF => &issue.components[..1],
+        _ => &issue.components,
+    };
+    (&issue.code, whose)
 }
 
 fn problems(issues: &[Finding]) -> BTreeSet<(&str, &[u64])> {

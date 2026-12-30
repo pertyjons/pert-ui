@@ -158,15 +158,14 @@ over the window moves what is held, so leave the mouse alone meanwhile.
 
 | Code | Meaning |
 |---|---|
-| `cut_off` | A control is partly or wholly out of view, and nothing scrolls to the rest. The second component, if there is one, is where it was cut. |
+| `cut_off` | A control or label is partly or wholly out of view, and nothing scrolls to the rest. The second component, if there is one, is where it was cut. |
 | `text_overflows` | A label's text is larger than its box, so a part of it is cut off or outside. |
 | `shortened_text` | A text ends in an ellipsis. This is often intended, so it is listed only with `advisories`. |
 
-A component of your own that moves its content should have the role `ScrollArea`,
-or a property whose name is `scroll`, `pan` or `zoom` or starts with one of them and
-`_`, such as `scroll_y`. Otherwise what it has scrolled away counts as cut off. What
-a component draws itself is not judged, nor whether content is too wide for something
-that only scrolls up and down.
+A component of your own that scrolls should offer the action `Scroll` in its
+semantics while there is more to scroll to, as the built-in ones do. Otherwise what
+it has scrolled away counts as cut off. What a component draws itself is not judged,
+nor whether content is too wide for something that only scrolls up and down.
 
 ### Seeing what changed
 

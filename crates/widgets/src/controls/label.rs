@@ -281,6 +281,10 @@ impl Label {
         self.reserve_line = reserve;
         self
     }
+    fn is_blank(&self) -> bool {
+        let content = self.caption.display();
+        content.is_empty() || content.as_plain().is_some_and(str::is_empty)
+    }
     /// Whether the text is larger than the box the label was given, so a part of
     /// it is cut off or lands outside. Rounding leaves less than half a pixel.
     fn overflows(&self) -> bool {
@@ -289,6 +293,10 @@ impl Label {
             .as_ref()
             .zip(self.arranged.get())
             .is_some_and(|(text, area)| {
+                // Without text, the prepared line still has its height.
+                if self.is_blank() {
+                    return false;
+                }
                 let drawn = self.turn.turned(text.size());
                 drawn.width() > area.width() + 0.5 || drawn.height() > area.height() + 0.5
             })
@@ -486,10 +494,7 @@ impl Component for Label {
     ) -> Result<Size, RuntimeError> {
         // Empty plain text takes no space by default, as an empty `Field`
         // block does, unless `reserve_line` keeps one line of its text style.
-        let content = self.caption.display();
-        if !self.reserve_line
-            && (content.is_empty() || content.as_plain().is_some_and(str::is_empty))
-        {
+        if !self.reserve_line && self.is_blank() {
             self.measured.set(Some(Size::ZERO));
             return Ok(Size::ZERO);
         }
