@@ -190,9 +190,9 @@ impl InlineToggle {
     /// icon or glyph is set, the shown character. Activation follows
     /// [`Toggle::for_parameter`]: one begin/commit pair per changed value at the
     /// revision observed at press. A read-only parameter is shown and takes
-    /// focus without accepting edits; the toggle is disabled while the
-    /// parameter is unavailable, faulted, or has pending/unknown/disconnected
-    /// remote authority.
+    /// focus without accepting edits, as does one whose remote authority has
+    /// yet to answer a proposal; the toggle is disabled while the parameter is
+    /// unavailable, faulted, or has unknown/disconnected remote authority.
     /// [`Self::name`] replaces the parameter's name, and [`Self::icon`] or
     /// [`Self::glyph`] decorates the control without replacing it.
     pub fn for_parameter(parameter: Parameter<bool>) -> Self {

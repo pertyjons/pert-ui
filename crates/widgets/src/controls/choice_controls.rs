@@ -369,8 +369,9 @@ impl RadioGroup<ChoiceId> {
     /// observed when the interaction started; a revision change in between
     /// cancels the activation instead of retargeting it. Choosing the selected
     /// option is a no-op. A read-only parameter is shown and takes focus
-    /// without accepting edits; the group is disabled while the parameter is
-    /// unavailable, faulted, or has pending/unknown/disconnected remote authority.
+    /// without accepting edits, as does one whose remote authority has yet to
+    /// answer a proposal; the group is disabled while the parameter is
+    /// unavailable, faulted, or has unknown/disconnected remote authority.
     /// The specification is the only option source. A parameter-bound control
     /// cannot be given a separate list; use [`Self::bound`] with a local signal
     /// for an application-owned dynamic list.

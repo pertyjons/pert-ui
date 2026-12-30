@@ -395,8 +395,9 @@ impl Select<ChoiceId> {
     /// Creates a closed dropdown bound to a choice parameter; the specification
     /// supplies options, labels and order, and replacing it updates the list.
     /// A read-only parameter is shown and takes focus, and its list does not
-    /// open. The anchor is disabled while the parameter is unavailable or
-    /// has a delivery fault, or its remote authority is pending, unknown or
+    /// open; nor does it while a remote authority has yet to answer a proposal.
+    /// The anchor is disabled while the parameter is unavailable or
+    /// has a delivery fault, or its remote authority is unknown or
     /// disconnected. `ui` supplies internal UI-local open state and must
     /// own the parameter. The specification's name is the anchor's
     /// accessible name and follows a replaced specification, as for

@@ -350,8 +350,9 @@ macro_rules! boolean_widget {
             /// the revision observed when the press started; a revision change in
             /// between cancels the activation instead of retargeting it. The
             /// control shows a read-only parameter and takes focus without
-            /// accepting edits; it is disabled while the parameter is unavailable
-            /// or has a delivery fault, or while remote authority is pending, unknown
+            /// accepting edits, as it does while a remote authority has yet to
+            /// answer a proposal; it is disabled while the parameter is unavailable
+            /// or has a delivery fault, or while remote authority is unknown
             /// or disconnected. Keep the `ParameterHost` alive for as
             /// long as editing is available.
             pub fn for_parameter(parameter: Parameter<bool>) -> Self {

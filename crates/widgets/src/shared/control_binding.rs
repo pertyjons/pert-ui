@@ -121,27 +121,25 @@ impl ValueBinding<bool> for Controlled {
     }
 }
 
-/// Local bindings and connected remote bindings with no pending proposal allow edits.
-fn authority_allows_edit<T>(status: Option<&AuthorityStatus<T>>) -> bool {
-    matches!(
-        status,
-        None | Some(AuthorityStatus::Ready | AuthorityStatus::Resolved { .. })
-    )
-}
-
 /// What a parameter lets a control do. A dropped host, a faulted delivery and
-/// a remote authority that is not ready make it unavailable, which is not
-/// read-only.
+/// a remote authority that is gone make it unavailable. While a connected
+/// authority has yet to answer a proposal, the control keeps the focus and
+/// refuses changes, as a read-only one does.
 fn mode_of<T: ParameterValue>(
     available: bool,
     delivery: DeliveryStatus,
     authority: Option<&AuthorityStatus<T>>,
     spec: &ParameterSpec<T>,
 ) -> Mode {
-    if available && delivery != DeliveryStatus::Faulted && authority_allows_edit(authority) {
-        Mode::Editable.restricted(spec.is_editable())
-    } else {
-        Mode::Unavailable
+    if !available || delivery == DeliveryStatus::Faulted {
+        return Mode::Unavailable;
+    }
+    match authority {
+        None | Some(AuthorityStatus::Ready | AuthorityStatus::Resolved { .. }) => {
+            Mode::Editable.restricted(spec.is_editable())
+        }
+        Some(AuthorityStatus::Pending(_)) => Mode::ReadOnly,
+        Some(AuthorityStatus::Unknown(_) | AuthorityStatus::Disconnected) => Mode::Unavailable,
     }
 }
 

@@ -603,12 +603,12 @@ fn remote_pending_control<T: ParameterValue, C: Component + 'static>(
     let semantics_now = semantics(&ui, "control")?;
     presented(&semantics_now, request.value());
     assert!(
-        semantics_now.disabled || semantics_now.read_only,
-        "pending control must refuse new edits: {semantics_now:?}"
+        semantics_now.read_only && !semantics_now.disabled,
+        "a pending control is focused but refuses new edits: {semantics_now:?}"
     );
     assert!(!semantics_now.invalid, "pending is not an input error");
+    assert_eq!(ui.focused().as_ref(), Some(&control));
     ui.clear_event_history();
-    ui.focus(&control)?;
     for &action in actions {
         key(&mut ui, action);
     }
@@ -631,7 +631,8 @@ fn remote_pending_control<T: ParameterValue, C: Component + 'static>(
     let restored = semantics(&ui, "control")?;
     assert!(!restored.disabled && !restored.read_only);
     presented(&restored, &original);
-    ui.focus(&control)?;
+    // The next key works without another press or Tab.
+    assert_eq!(ui.focused().as_ref(), Some(&control));
     for &action in actions {
         key(&mut ui, action);
     }
@@ -667,7 +668,7 @@ fn numeric_presented(semantics: &Semantics, expected: f64) {
     );
 }
 #[test]
-fn remote_continuous_controls_display_proposals_and_disable_pending_edits() -> TestResult {
+fn remote_continuous_controls_display_proposals_and_refuse_pending_edits() -> TestResult {
     let spec = || ParameterSpec::new("Remote amount", 0.0, 1.0, 0.25);
     remote_pending_control(spec()?, Slider::new, &[KeyCode::ArrowRight], |s, v| {
         numeric_presented(s, f64::from(*v))
@@ -687,7 +688,7 @@ fn remote_continuous_controls_display_proposals_and_disable_pending_edits() -> T
     Ok(())
 }
 #[test]
-fn remote_integer_fields_keep_the_submitted_value_and_disable_pending_edits() -> TestResult {
+fn remote_integer_fields_keep_the_submitted_value_and_refuse_pending_edits() -> TestResult {
     let spec = || ParameterSpec::stepped("Remote integer", 0, 10, 4);
     remote_pending_control(
         spec()?,
@@ -704,7 +705,7 @@ fn remote_integer_fields_keep_the_submitted_value_and_disable_pending_edits() ->
     Ok(())
 }
 #[test]
-fn remote_boolean_and_choice_controls_disable_pending_edits() -> TestResult {
+fn remote_boolean_and_choice_controls_refuse_pending_edits() -> TestResult {
     remote_pending_control(
         ParameterSpec::boolean("Remote toggle", false)?,
         Toggle::for_parameter,
@@ -748,6 +749,12 @@ fn remote_boolean_and_choice_controls_disable_pending_edits() -> TestResult {
         InlineChoice::for_parameter,
         &[KeyCode::ArrowRight],
         choice,
+    )?;
+    remote_pending_control(
+        ParameterSpec::boolean("Remote inline toggle", false)?,
+        InlineToggle::for_parameter,
+        &[KeyCode::Space],
+        |s, v| assert_eq!(s.value, Some(SemanticValue::Bool(*v))),
     )?;
     Ok(())
 }
@@ -956,7 +963,7 @@ fn inline_integer_pointer_previews_survive_frames_and_release_local_or_remote() 
 }
 
 #[test]
-fn remote_select_disables_pending_anchor_and_an_open_list_without_admission() -> TestResult {
+fn remote_select_refuses_pending_edits_and_disables_an_open_list_without_admission() -> TestResult {
     let mut ui = crate::support::noto_runtime();
     ui.set_debug_mode(DebugMode::Inspect);
     let (parameter, host) =
@@ -972,13 +979,20 @@ fn remote_select_disables_pending_anchor_and_an_open_list_without_admission() ->
     let request = host.request().expect("selection submitted");
     assert_eq!(parameter.snapshot().get()?.base, id("sine")?);
     assert_eq!(request.value(), &id("saw")?);
-    assert!(semantics(&ui, "select")?.disabled);
-    host.respond(&request, AuthorityResponse::Rejected)?;
-    frame(&mut ui);
-    assert!(!semantics(&ui, "select")?.disabled);
     let anchor_container = ui.children(&control)?[0].clone();
     let anchor = ui.children(&anchor_container)?[0].clone();
-    ui.focus(&anchor)?;
+    let pending = semantics(&ui, "select")?;
+    assert!(pending.read_only && !pending.disabled);
+    // The focus is back where the list opened, and the list stays closed.
+    assert_eq!(ui.focused().as_ref(), Some(&anchor));
+    key(&mut ui, KeyCode::ArrowDown);
+    frame(&mut ui);
+    assert_eq!(semantics(&ui, "select")?.expanded, Some(false));
+    host.respond(&request, AuthorityResponse::Rejected)?;
+    frame(&mut ui);
+    let answered = semantics(&ui, "select")?;
+    assert!(!answered.read_only && !answered.disabled);
+    assert_eq!(ui.focused().as_ref(), Some(&anchor));
     key(&mut ui, KeyCode::ArrowDown);
     frame(&mut ui);
     assert_eq!(semantics(&ui, "select")?.expanded, Some(true));

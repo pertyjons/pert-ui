@@ -526,9 +526,12 @@ parameter whose specification is read-only makes the control read-only: it
 stays a Tab stop, shows its value at the text's contrast without the accent,
 takes no hover or pressed state, refuses every edit and leaves its keys to the
 enclosing commands; its semantics report `read_only`, not `disabled`, and
-offer no action. A dropdown in that state does not open. A dropped host, a
-faulted delivery, a remote authority that is not ready and revoked enablement
-make the control unavailable instead: muted, not focusable and `disabled`.
+offer no action. A dropdown in that state does not open. A control whose
+connected remote authority has yet to answer a proposal is in the same state
+until it does, so the focus stays where the person left it. A dropped host, a
+faulted delivery, a remote authority that is unknown or disconnected and revoked
+enablement make the control unavailable instead: muted, not focusable and
+`disabled`.
 Checkbox, Toggle, InlineToggle, RadioGroup, SegmentedControl, InlineChoice,
 Select, InlineSelect, Slider, DragControl, Knob, Fader and InlineSlider follow this, and report
 `enabled` and `read_only` properties as editors do.

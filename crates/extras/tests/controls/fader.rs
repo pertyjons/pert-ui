@@ -271,6 +271,52 @@ fn stepped_remote_edit_waits_for_authority() {
     }
 }
 
+/// An arrow key works again after the answer, without another press or Tab, and
+/// changes nothing before it.
+#[test]
+fn the_focus_stays_while_a_remote_edit_waits_for_authority() {
+    for dial in [false, true] {
+        let mut ui = crate::noto_runtime();
+        ui.set_viewport(Viewport::new(100., 140., 1.).unwrap())
+            .unwrap();
+        let (p, host) = ui
+            .remote_parameter(
+                ParameterId::new(1, 1, "count").unwrap(),
+                ParameterSpec::stepped("Count", 0, 10, 5).unwrap(),
+            )
+            .unwrap();
+        let control = if dial {
+            Element::new("c", Knob::new(p.clone()))
+        } else {
+            Element::new("c", Fader::new(p.clone()))
+        };
+        let row = ui
+            .mount_tree(Element::new("row", Row::new([control])))
+            .unwrap();
+        settle(&mut ui);
+        let control = ui.children(&row).unwrap()[0].clone();
+        ui.focus(&control).unwrap();
+        for expected in [6, 7] {
+            Driver::new(&mut ui).key(KeyCode::ArrowUp).unwrap();
+            settle(&mut ui);
+            assert_eq!(ui.focused().as_ref(), Some(&control));
+            let request = host.request().unwrap();
+            assert_eq!(*request.value(), expected);
+            Driver::new(&mut ui).key(KeyCode::ArrowUp).unwrap();
+            assert_eq!(host.request().as_ref(), Some(&request));
+            host.respond(&request, AuthorityResponse::Accepted(expected))
+                .unwrap();
+            settle(&mut ui);
+            assert_eq!(ui.focused().as_ref(), Some(&control));
+            assert_eq!(p.snapshot().get().unwrap().base, expected);
+        }
+        // An authority that is gone is another matter.
+        host.disconnect().unwrap();
+        settle(&mut ui);
+        assert!(!ui.can_focus(&control).unwrap());
+    }
+}
+
 #[test]
 fn interrupted_drags_discard_the_preview() {
     for action in ["focus", "hide", "unmount", "escape", "rebind"] {

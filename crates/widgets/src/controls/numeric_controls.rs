@@ -1598,8 +1598,10 @@ macro_rules! numeric_widget {
         impl $(<$t: DragValue,$f:DragFace>)? $name $(<$t,$f>)? {
             /// Creates an enabled control sharing the parameter and its edit protocol.
             /// Keep the separate host alive for as long as editing is available.
-            /// Displays editable preview/base; remote proposals remain visible with
-            /// input disabled while authority is pending, unknown or disconnected.
+            /// Displays editable preview/base; remote proposals remain visible.
+            /// Until the authority answers one, the control keeps the focus and
+            /// is read-only; it is disabled while authority is unknown or
+            /// disconnected.
             /// Effective overlays are separate read-only data for custom displays.
             pub fn new(parameter: Parameter<$value> $(, $face:$f)?) -> Self {
                 Self(NumericControl::new(parameter, $inline, $shape))
