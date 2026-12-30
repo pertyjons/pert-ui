@@ -191,6 +191,9 @@ impl Label {
     }
     /// Chooses how text that does not fit is shown. Default
     /// [`TextOverflow::Wrap`] wraps at the allocated width.
+    /// A wrapped text can still be higher than its box, or a word wider. A part
+    /// of it is then cut off or drawn outside, without an ellipsis to tell so,
+    /// and the `text_overflows` property is true in inspection.
     ///
     /// With [`TextOverflow::Ellipsis`] or [`TextOverflow::MiddleEllipsis`] the
     /// label stays on one line: plain text loses the grapheme clusters that do
@@ -277,6 +280,18 @@ impl Label {
     pub fn reserve_line(mut self, reserve: bool) -> Self {
         self.reserve_line = reserve;
         self
+    }
+    /// Whether the text is larger than the box the label was given, so a part of
+    /// it is cut off or lands outside. Rounding leaves less than half a pixel.
+    fn overflows(&self) -> bool {
+        let prepared = self.prepared.borrow();
+        prepared
+            .as_ref()
+            .zip(self.arranged.get())
+            .is_some_and(|(text, area)| {
+                let drawn = self.turn.turned(text.size());
+                drawn.width() > area.width() + 0.5 || drawn.height() > area.height() + 0.5
+            })
     }
     /// Prepares the label's content for a line `line` logical pixels long,
     /// returning the layout and the shown text when it was truncated.
@@ -606,6 +621,10 @@ impl Component for Label {
                 .properties
                 .insert("help_open".into(), InspectValue::Bool(self.help.shown()));
         }
+        details.properties.insert(
+            "text_overflows".into(),
+            InspectValue::Bool(self.overflows()),
+        );
         let refusal = self.refusal.borrow();
         if let Some(refusal) = refusal.as_ref() {
             details

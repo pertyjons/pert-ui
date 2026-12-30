@@ -328,7 +328,9 @@ the initial contract.
   leave out live values. Texts and lists that are reported in part are compared
   whole. Too many matches are refused.
 - **Checks.** `ui_check` takes `within` and `since`. Findings are the same when
-  their code and components are, since messages also tell sizes.
+  their code and components are, since messages also tell sizes. Since 0.4.1 it
+  also tells what does not fit (`cut_off`, `text_overflows`, `shortened_text`).
+  That is read from the inspection, and so works in a release build.
 - **Marks.** `ui_capture` frames the controls that a press would reach, at most
   100, and labels them with their ids. Capture and inspection are two requests,
   so it inspects before and after and tries three times to get the same answer.

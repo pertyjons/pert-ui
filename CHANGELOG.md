@@ -6,6 +6,21 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.4.1 (2026-12-30): Focus that stays, and text that does not fit
+
+- A control bound to a `remote_parameter` keeps the focus while the authority has yet
+  to answer, so the next key works. Until then it is read-only and no longer
+  disabled: `Semantics::read_only` is true, and `disabled` is false. It lost the
+  focus after every change before. An authority that is unknown or disconnected
+  still disables it.
+- A `Label` has the property `text_overflows` in inspection: its text is larger than
+  its box, so a part of it is cut off or outside.
+- `pert-ui-mcp`: `ui_check` also reports what does not fit: a control that is cut off
+  where nothing scrolls (`cut_off`), a label's text that is larger than its box
+  (`text_overflows`) and, with `advisories`, texts that end in an ellipsis
+  (`shortened_text`). It does so in a release build too, where `status` can now be
+  `issues` or `gone` and not only `unavailable`.
+
 ## 0.4.0 (2026-12-30): Shortened captions, meant decimals and tools for AI clients
 
 The first release since 0.3.220. The sections 0.3.221 to 0.3.232 below were not

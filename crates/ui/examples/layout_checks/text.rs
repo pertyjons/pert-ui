@@ -50,8 +50,9 @@ impl Text<'_> {
     }
     /// How the label shows its text in a box of `size`.
     ///
-    /// Inspection of a mounted label reports an ellipsis but not wrapped text
-    /// higher than its box, so the label is laid out again on its own. That
+    /// Inspection of a mounted label reports an ellipsis, and with
+    /// `text_overflows` text larger than its box. This asks before there is a
+    /// mounted label, so the label is laid out on its own. That
     /// covers one paragraph without icons at scale 1 with the default fonts,
     /// density and zoom; an interface that changes those lays it out there.
     pub fn shown(&self, size: [f32; 2]) -> Checked<Shown> {
@@ -105,6 +106,10 @@ pub fn check() -> Checked {
         let label = component(&ui, &["texts", key, "text"])?;
         let [_, _, width, height] = label.details.box_model.border_box.ok_or("not laid out")?;
         assert_eq!(text.shown([width, height])?, expected, "{key}");
+        // The mounted label says itself that a part of its text is not shown.
+        let overflows = label.details.properties.get("text_overflows");
+        let cut_off = expected == Shown::CutOff;
+        assert_eq!(overflows, Some(&InspectValue::Bool(cut_off)), "{key}");
         // The whole text stays available whichever part of it is drawn.
         let name = label.details.semantics.and_then(|semantics| semantics.name);
         assert_eq!(name.as_deref(), Some(TEXT));
@@ -117,14 +122,8 @@ pub fn check() -> Checked {
     };
     assert!(refused.shown([600.0, 30.0]).is_err());
 
-    // Why the second layout is needed: the cut label looks like the others,
-    // and development validation (in builds with debug assertions) is silent.
-    let cut = component(&ui, &["texts", "too-low", "text"])?;
-    assert_eq!(
-        cut.details.validation.clip,
-        cut.details.box_model.border_box
-    );
-    assert!(!cut.details.properties.contains_key("truncated"));
+    // Development validation (in builds with debug assertions) does not judge
+    // text, since an application may want it cut.
     assert!(ui.validation_report().issues.is_empty());
     Ok(())
 }

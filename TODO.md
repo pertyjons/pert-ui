@@ -35,7 +35,12 @@ without instruction.
 
 ## Open on the development platform
 
-Nothing open.
+- [ ] **GALLERY-01** 2026-12-30 `apps/gallery/src/pages/tools.rs`, the Themes
+  page's color roles — In a window of 900 by 600, the tiles are too narrow for the
+  word "Secondary", and its last letter is cut in half. `ui_check` of
+  `pert-ui-gallery-mcp --page theme --size 900x600` reports both labels as
+  `text_overflows`. Give the tiles a minimum width that holds the word, so that
+  they wrap to more rows instead.
 
 ## Needs another platform
 

@@ -1,4 +1,7 @@
-//! `ui_check`: what the runtime's own validation has found.
+//! `ui_check`: what the runtime's own validation has found, and what does not
+//! fit where it is shown.
+
+mod fit;
 
 use super::{Arguments, Deadline, header, inspect::Tree, values};
 use crate::{ToolError, ToolOutput, call::Slot, session::SessionShared};
@@ -11,9 +14,13 @@ use std::{
 
 pub(super) const DESCRIPTION: &str = "\
 Reports problems that the interface's own validation has found, such as \
-overlapping, clipped or unnamed controls. `status` is `issues`, `clean`, \
+overlapping or unnamed controls, and what does not fit: `cut_off` is a control \
+that is partly or wholly out of view where nothing scrolls, and `text_overflows` \
+a text larger than its box. `status` is `issues`, `clean`, \
 `pending` when a change has not been checked yet, or `unavailable` in a \
-release build, which has no validation: then nothing is known. `within` keeps \
+release build, which has no validation: then only what does not fit is known. \
+`advisories` also lists texts that end in an ellipsis, as `shortened_text`. \
+What a component draws itself is not judged. `within` keeps \
 to one part of the interface, and `status` is `gone` when that is not there any \
 more. To see what a change led to, pass `observation` of \
 an earlier `ui_check` as `since`: `new` lists what was not found then, and \
@@ -29,7 +36,7 @@ pub(super) fn schema() -> Value {
         "properties": {
             "advisories": {
                 "type": "boolean",
-                "description": "Also list advice about usability and consistency."
+                "description": "Also list advice about usability and consistency, and shortened texts."
             },
             "within": {
                 "type": "integer",
@@ -46,18 +53,44 @@ pub(super) fn schema() -> Value {
     })
 }
 
+/// One problem, from the runtime's validation or from [`fit`].
+struct Finding {
+    code: String,
+    severity: ValidationSeverity,
+    /// First the one that has the problem.
+    components: Vec<u64>,
+    message: String,
+}
+
+impl Finding {
+    fn of(issue: &ValidationIssue) -> Self {
+        Self {
+            code: values::name(&issue.code)
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            severity: issue.severity(),
+            components: issue.components.clone(),
+            message: issue.message.clone(),
+        }
+    }
+    fn is_error(&self) -> bool {
+        self.severity == ValidationSeverity::Error
+    }
+}
+
 /// What one check found in the whole interface.
 pub(crate) struct Checked {
     pub(crate) id: u64,
     pending: bool,
-    issues: Vec<ValidationIssue>,
+    issues: Vec<Finding>,
     /// What each component with an issue was in, from the inside out.
     around: BTreeMap<u64, Vec<u64>>,
 }
 
 impl Checked {
     /// Whether an issue was about `outer` or something inside it.
-    fn concerns(&self, issue: &ValidationIssue, outer: u64) -> bool {
+    fn concerns(&self, issue: &Finding, outer: u64) -> bool {
         issue.components.iter().any(|id| {
             let around = self.around.get(id);
             *id == outer || around.is_some_and(|around| around.contains(&outer))
@@ -67,18 +100,18 @@ impl Checked {
 
 /// What tells one problem from another. Messages also tell sizes, which can
 /// change while the problem stays.
-fn problem(issue: &ValidationIssue) -> (String, &[u64]) {
-    (values::name(&issue.code).to_string(), &issue.components)
+fn problem(issue: &Finding) -> (&str, &[u64]) {
+    (&issue.code, &issue.components)
 }
 
-fn problems(issues: &[ValidationIssue]) -> BTreeSet<(String, &[u64])> {
+fn problems(issues: &[Finding]) -> BTreeSet<(&str, &[u64])> {
     issues.iter().map(problem).collect()
 }
 
-fn findings<'a>(issues: impl Iterator<Item = &'a ValidationIssue>) -> Value {
+fn listed<'a>(issues: impl Iterator<Item = &'a Finding>) -> Value {
     let issues = issues.take(FINDINGS).map(|issue| {
         json!({
-            "code": values::name(&issue.code),
+            "code": issue.code,
             "message": values::text(&issue.message),
             "components": issue.components,
         })
@@ -112,24 +145,37 @@ pub(super) fn run(
     let mut answer = header(session, &reply);
     let report = &reply.value.validation;
     let tree = Tree::new(&reply.value.components);
-    let concerned = report.issues.iter().flat_map(|issue| &issue.components);
+    let mut issues: Vec<_> = report.issues.iter().map(Finding::of).collect();
+    issues.extend(fit::findings(&reply.value.components, &tree));
+    let concerned = issues.iter().flat_map(|issue| &issue.components);
     let around = concerned.map(|id| (*id, tree.around(*id).collect()));
     let now = Checked {
         id: answer["observation"].as_u64().unwrap_or_default(),
         pending: report.pending,
         around: around.collect(),
-        issues: report.issues.clone(),
+        issues,
     };
-    let concerns = |issue: &&ValidationIssue| within.is_none_or(|outer| now.concerns(issue, outer));
-    let wanted =
-        |issue: &&ValidationIssue| advisories || issue.severity() == ValidationSeverity::Error;
+    let concerns = |issue: &&Finding| within.is_none_or(|outer| now.concerns(issue, outer));
+    let wanted = |issue: &&Finding| advisories || issue.is_error();
+    let errors = || {
+        now.issues
+            .iter()
+            .filter(|issue| issue.is_error())
+            .filter(concerns)
+    };
+    let advice = || {
+        now.issues
+            .iter()
+            .filter(|issue| !issue.is_error())
+            .filter(concerns)
+    };
     let gone = within.is_some_and(|outer| tree.get(outer).is_none());
-    let status = if !report.enabled {
-        "unavailable"
-    } else if gone {
+    let status = if gone {
         "gone"
-    } else if report.errors().any(|issue| concerns(&issue)) {
+    } else if errors().next().is_some() {
         "issues"
+    } else if !report.enabled {
+        "unavailable"
     } else if report.pending {
         "pending"
     } else {
@@ -137,20 +183,15 @@ pub(super) fn run(
     };
     answer.insert("status".into(), status.into());
     answer.insert("pending".into(), report.pending.into());
-    answer.insert(
-        "error_count".into(),
-        report.errors().filter(concerns).count().into(),
-    );
-    let advice = report.advisories().filter(concerns).count();
-    answer.insert("advisory_count".into(), advice.into());
-    answer.insert("errors".into(), findings(report.errors().filter(concerns)));
+    answer.insert("error_count".into(), errors().count().into());
+    answer.insert("advisory_count".into(), advice().count().into());
+    answer.insert("errors".into(), listed(errors()));
     if advisories {
-        let advice = report.advisories().filter(concerns);
-        answer.insert("advisories".into(), findings(advice));
+        answer.insert("advisories".into(), listed(advice()));
     }
     if let Some(earlier) = earlier.filter(|_| !report.pending) {
-        let (then, found) = (problems(&earlier.issues), problems(&report.issues));
-        let new = report.issues.iter().filter(wanted).filter(concerns);
+        let (then, found) = (problems(&earlier.issues), problems(&now.issues));
+        let new = now.issues.iter().filter(wanted).filter(concerns);
         let new: Vec<_> = new
             .filter(|issue| !then.contains(&problem(issue)))
             .collect();
@@ -167,7 +208,7 @@ pub(super) fn run(
         }
         for (name, issues) in [("new", new), ("resolved", resolved)] {
             answer.insert(format!("{name}_count"), issues.len().into());
-            answer.insert(name.into(), findings(issues.into_iter()));
+            answer.insert(name.into(), listed(issues.into_iter()));
         }
     }
     if let Some(error) = &report.logging_error {

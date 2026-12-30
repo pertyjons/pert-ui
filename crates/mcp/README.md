@@ -83,7 +83,7 @@ value, and `ui_capture` shows how it looks.
 | `ui_inspect` | Lists components that match a role, name, key, path, window or parent, with value and state, page by page. |
 | `ui_diff` | Compares with an earlier `ui_inspect` answer: what changed, appeared, went away, was replaced or was hidden. |
 | `ui_capture` | Returns a PNG image of a component, a region or a window, with the controls framed and numbered if wanted. Only in a session with images. |
-| `ui_check` | Reports what validation has found, in the whole interface or in one part, and what is new or resolved since an earlier check. A release build has none, and says so. |
+| `ui_check` | Reports what validation has found and what does not fit where it is shown, in the whole interface or in one part, and what is new or resolved since an earlier check. A release build has no validation, and says so. |
 | `ui_hit_test` | Tells what a press would reach at a place, and so what covers a control. |
 | `ui_wait` | Waits until a component is there, has a value, is gone or has come to rest: five seconds unless the client asks for more, at most 50. Then it looks a last time and answers `met: false` if nothing has come. |
 | `ui_input` | Clicks, hovers, drags, scrolls, presses keys, types text, sets a slider or number field to an exact number and reveals what is out of view, in up to 20 steps. Can hold a button or a key from one call to the next. Only in a session with input. |
@@ -151,6 +151,22 @@ is refused as `expired`. A person who presses a key
 or a button takes over: the client's next step is refused as `interrupted`, and
 the person presses once more for what they wanted. A person who moves the mouse
 over the window moves what is held, so leave the mouse alone meanwhile.
+
+### What does not fit
+
+`ui_check` also looks for these, in a release build too:
+
+| Code | Meaning |
+|---|---|
+| `cut_off` | A control is partly or wholly out of view, and nothing scrolls to the rest. The second component, if there is one, is where it was cut. |
+| `text_overflows` | A label's text is larger than its box, so a part of it is cut off or outside. |
+| `shortened_text` | A text ends in an ellipsis. This is often intended, so it is listed only with `advisories`. |
+
+A component of your own that moves its content should have the role `ScrollArea`,
+or a property whose name is `scroll`, `pan` or `zoom` or starts with one of them and
+`_`, such as `scroll_y`. Otherwise what it has scrolled away counts as cut off. What
+a component draws itself is not judged, nor whether content is too wide for something
+that only scrolls up and down.
 
 ### Seeing what changed
 
