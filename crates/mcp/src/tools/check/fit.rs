@@ -1,5 +1,5 @@
-//! What does not fit where it is shown: controls and labels that are cut off for
-//! good, and texts that are shortened or larger than their box. It is read from an
+//! What does not fit where it is shown: controls that are cut off for good, and
+//! texts that are shortened or larger than their box. It is read from an
 //! inspection, so a release build finds it too.
 
 use super::{
@@ -7,7 +7,7 @@ use super::{
     Finding,
 };
 use pert_ui::{
-    ComponentInspection, SemanticAction, SemanticRole,
+    ComponentInspection, SemanticAction,
     inspection::{InspectValue, ValidationSeverity},
 };
 
@@ -55,15 +55,17 @@ fn has_area([_, _, width, height]: Area) -> bool {
     width > 0.0 && height > 0.0
 }
 
-/// A control or label that is partly or wholly outside what shows it, where
+/// A control that is partly or wholly outside what shows it, where
 /// nothing scrolls that could bring it into view.
 fn cut_off<'a>(record: &'a ComponentInspection, tree: &Tree<'a>) -> Option<Finding> {
-    let read = record.details.validation.interactive || has_role(record, SemanticRole::Label);
-    if !read || inspect::closed(record) {
+    if !record.details.validation.interactive || inspect::closed(record) {
         return None;
     }
     let (whole, seen) = (bounds(record)?, in_view(record)?);
-    if !has_area(whole) {
+    // A layout hides what it has no room for on purpose with an area that is
+    // empty both ways, such as the actions of a narrow tool window.
+    let hidden = seen[2] <= 0.0 && seen[3] <= 0.0;
+    if hidden || !has_area(whole) {
         return None;
     }
     let mut scrolling = around(record, tree).filter(|outer| scrolls(outer));
@@ -82,13 +84,14 @@ fn cut_off<'a>(record: &'a ComponentInspection, tree: &Tree<'a>) -> Option<Findi
         let meets = |area: Option<Area>, side: usize| {
             area.is_some_and(|area| (edges(area)[side] - cut_at[side]).abs() < PIXEL)
         };
-        // A table scrolls sideways and the list in it up and down. The columns
-        // that scroll end at the ones that stay, inside the table.
+        // A table scrolls sideways and the list in it up and down, so each side
+        // is looked for on its own.
         let scrolling: Vec<_> = scrolling.collect();
         let moves = |side: usize| {
             scrolling.iter().any(|outer| {
-                let sideways = side % 2 == 0 && has_role(outer, SemanticRole::Table);
-                sideways || meets(in_view(outer), side)
+                let behind = side == 0
+                    && frozen_edge(outer).is_some_and(|edge| (edge - cut_at[0]).abs() < PIXEL);
+                behind || meets(in_view(outer), side)
             })
         };
         if sides.iter().all(|side| moves(*side)) {
@@ -131,9 +134,22 @@ fn scrolls(record: &ComponentInspection) -> bool {
     semantics.is_some_and(|semantics| semantics.actions.contains(&SemanticAction::Scroll))
 }
 
-fn has_role(record: &ComponentInspection, role: SemanticRole) -> bool {
-    let semantics = record.details.semantics.as_ref();
-    semantics.is_some_and(|semantics| semantics.role == role)
+/// Where the columns of a table that stay end, and the ones that scroll go in
+/// behind them.
+fn frozen_edge(table: &ComponentInspection) -> Option<f32> {
+    let properties = &table.details.properties;
+    let Some(InspectValue::Number(count)) = properties.get("frozen_columns") else {
+        return None;
+    };
+    let Some(InspectValue::List(widths)) = properties.get("column_widths") else {
+        return None;
+    };
+    let width = |width: &InspectValue| match width {
+        InspectValue::Number(width) => *width as f32,
+        _ => 0.0,
+    };
+    let frozen: f32 = widths.iter().take(*count as usize).map(width).sum();
+    Some(bounds(table)?[0] + frozen * table.view_scale)
 }
 
 /// What a component is shown in, from the inside out. What is behind an open

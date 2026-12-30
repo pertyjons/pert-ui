@@ -796,7 +796,7 @@ impl Component for Stripe {
                 "menu" => cx.place(index, Rect::from_size(size))?,
                 _ => {
                     // Without room it keeps its measured box, with nothing of
-                    // it visible.
+                    // it visible in either direction.
                     let offered = (room > 0.0).then_some(room);
                     let natural = cx.measure(index, Constraints::new(offered, Some(across))?)?;
                     let width = offered.unwrap_or(natural.width());
@@ -807,7 +807,8 @@ impl Component for Stripe {
                     };
                     let y = centered(across, height);
                     let area = Rect::new(content_x, y, width, height)?;
-                    let clip = Rect::new(content_x, 0.0, room, across)?;
+                    let tall = if offered.is_some() { across } else { 0.0 };
+                    let clip = Rect::new(content_x, 0.0, room, tall)?;
                     cx.place_clipped(index, area, clip)?;
                 }
             }

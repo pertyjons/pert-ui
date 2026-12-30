@@ -1,5 +1,8 @@
 //! What `ui_check` says of controls and texts that do not fit where they are.
-use pert_ui::{PointerKind, Viewport, prelude::*, testing::Driver};
+use pert_ui::{
+    EdgeMode, PointerKind, ToolEdge, ToolWindow, ToolWindowController, ToolWindowLayout, Viewport,
+    prelude::*, testing::Driver,
+};
 use pert_ui_mcp::{HostKind, ToolGrants, ToolHost, ToolOptions, ToolSession};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -206,7 +209,8 @@ fn a_popover_is_not_in_what_scrolls_behind_it() -> Checked {
     Ok(())
 }
 
-struct Buttons;
+/// Rows with these buttons in every cell.
+struct Buttons(&'static [&'static str]);
 impl TableItems for Buttons {
     fn len(&self) -> usize {
         40
@@ -215,28 +219,33 @@ impl TableItems for Buttons {
         (index < self.len()).then(|| format!("r{index}"))
     }
     fn cell(&self, index: usize, column: &str) -> Option<Element> {
-        (index < self.len()).then(|| button(column))
+        let buttons = self.0.iter().map(|name| button(name));
+        (index < self.len()).then(|| Element::new(column, Row::new(buttons)))
     }
+}
+
+fn table(names: &'static [&'static str], frozen: usize) -> Checked<Page> {
+    Page::new(|ui| {
+        let column = |key: &str| Ok(TableColumn::new(key, key).width(Length::new(150.0)?));
+        let columns: Checked<Vec<_>> = ["a", "b", "c", "d"].into_iter().map(column).collect();
+        let state = TableController::new(
+            ui,
+            ListSelection::new(ui, SelectionMode::Single),
+            columns?,
+            TableSource::new(Buttons(names)),
+        )?;
+        let table = Table::new(&state, 32.0)?.frozen_columns(frozen);
+        Ok(Element::new("table", table))
+    })
 }
 
 /// The columns that scroll go in behind the ones that stay.
 #[test]
 fn a_scrolled_table_cuts_nothing_off() -> Checked {
     for frozen in [0, 1] {
-        let mut page = Page::new(|ui| {
-            let column = |key: &str| Ok(TableColumn::new(key, key).width(Length::new(150.0)?));
-            let columns: Checked<Vec<_>> = ["a", "b", "c", "d"].into_iter().map(column).collect();
-            let state = TableController::new(
-                ui,
-                ListSelection::new(ui, SelectionMode::Single),
-                columns?,
-                TableSource::new(Buttons),
-            )?;
-            let table = Table::new(&state, 32.0)?.frozen_columns(frozen);
-            Ok(Element::new("table", table))
-        })?;
+        let mut page = table(&["Edit"], frozen)?;
         // Halfway into a button, sideways and then down.
-        for by in [Point::new(80.0, 0.0)?, Point::new(0.0, 45.0)?] {
+        for by in [Point::new(40.0, 0.0)?, Point::new(0.0, 45.0)?] {
             let mut driver = Driver::new(&mut page.ui);
             driver.pointer(Point::new(250.0, 150.0)?, PointerKind::Scroll(by))?;
         }
@@ -246,28 +255,57 @@ fn a_scrolled_table_cuts_nothing_off() -> Checked {
     Ok(())
 }
 
+/// Scrolling moves the cell, and not what is too wide for it.
 #[test]
-fn a_label_can_be_cut_off_and_an_empty_one_has_nothing_to_cut() -> Checked {
-    let found = check(
-        |_| {
-            let lines = ["one", "two", "three"].map(|key| Element::new(key, Label::new(key)));
-            let limits = SizeLimits::new(Size::ZERO, Constraints::new(None, Some(26.0))?)?;
-            let low = Container::new(Element::new("lines", Column::new(lines)));
-            let empty = |label: Label| sized(Element::new("text", label), 100.0, 6.0);
-            Ok(Element::new(
-                "page",
-                Column::new([
-                    Element::new("low", low.size_limits(limits)),
-                    Element::new("empty", empty(Label::new(""))?),
-                    Element::new("reserved", empty(Label::new("").reserve_line(true))?),
-                ]),
-            ))
-        },
-        json!({}),
-    )?;
-    let errors = codes(&found["errors"]);
-    assert!(!errors.is_empty(), "{found}");
-    assert!(errors.iter().all(|code| *code == "cut_off"), "{found}");
+fn a_cell_that_is_too_narrow_cuts_off_what_is_in_it() -> Checked {
+    for frozen in [0, 1] {
+        let found = table(&["Edit", "Duplicate", "Delete"], frozen)?.check(json!({}))?;
+        assert_ne!(found["error_count"], 0, "{frozen} {found}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_empty_label_overflows_nothing() -> Checked {
+    let empty = |label: Label| sized(Element::new("text", label), 100.0, 6.0);
+    let labels = |_: &mut Runtime| -> Checked<Element> {
+        Ok(Element::new(
+            "page",
+            Column::new([
+                Element::new("empty", empty(Label::new(""))?),
+                Element::new("reserved", empty(Label::new("").reserve_line(true))?),
+            ]),
+        ))
+    };
+    assert_eq!(check(labels, json!({}))?["error_count"], 0);
+    Ok(())
+}
+
+/// A tool window that is too narrow for its actions leaves them out.
+#[test]
+fn what_a_narrow_tool_window_hides_is_not_cut_off() -> Checked {
+    for (width, hidden) in [(240.0, false), (90.0, true)] {
+        let controller = ToolWindowController::new();
+        let mut page = Page::new(|_| {
+            let refresh = Button::icon(Icon::Search, "Refresh", |_| Ok(()));
+            let files = ToolWindow::new("files", "Files and folders", button("body"))
+                .icon(Icon::Folder)
+                .actions(Element::new("refresh", refresh))
+                .extent(Length::new(width)?);
+            let layout = ToolWindowLayout::new(button("main"))
+                .edge(ToolEdge::Left, EdgeMode::Stripe)
+                .window(files)
+                .controller(&controller);
+            Ok(Element::new("layout", layout))
+        })?;
+        controller.expand("files")?;
+        let found = page.check(json!({}))?;
+        let all = page.ui.inspect().components;
+        let refresh = all.iter().find(|component| component.key == "refresh");
+        let clip = refresh.and_then(|refresh| refresh.details.validation.clip);
+        assert_eq!(clip.map(|clip| clip[2] <= 0.0), Some(hidden), "{width}");
+        assert_eq!(codes(&found["errors"]), [""; 0], "{width} {found}");
+    }
     Ok(())
 }
 

@@ -16,8 +16,8 @@ on crates.io.
   still are.
 - A `Label` has the property `text_overflows` in inspection: its text is larger than
   its box, so a part of it is cut off or outside.
-- `pert-ui-mcp`: `ui_check` also reports what does not fit: a control or label that is cut
-  off where nothing scrolls (`cut_off`), a label's text that is larger than its box
+- `pert-ui-mcp`: `ui_check` also reports what does not fit: a control that is cut off
+  where nothing scrolls (`cut_off`), a label's text that is larger than its box
   (`text_overflows`) and, with `advisories`, texts that end in an ellipsis
   (`shortened_text`). It does so in a release build too, where `status` can now be
   `issues` or `gone` and not only `unavailable`.
