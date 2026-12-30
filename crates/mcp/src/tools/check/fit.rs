@@ -23,7 +23,7 @@ pub(super) fn findings(all: &[ComponentInspection], tree: &Tree<'_>) -> Vec<Find
     let mut found = Vec::new();
     for record in all.iter().filter(|record| record.visible) {
         found.extend(cut_off(record, tree));
-        if shown(record).is_some_and(|[_, _, width, height]| width > 0.0 && height > 0.0) {
+        if in_view(record).is_some_and(has_area) {
             found.extend(overflowing(record));
             found.extend(shortened(record));
         }
@@ -40,14 +40,14 @@ fn bounds(record: &ComponentInspection) -> Option<Area> {
     record.details.box_model.border_box
 }
 
-/// The part of a component that everything around it leaves in view, which can
-/// be empty.
-fn shown(record: &ComponentInspection) -> Option<Area> {
-    let outer = edges(bounds(record)?);
-    let clip = edges(record.details.validation.clip?);
-    let (left, top) = (outer[0].max(clip[0]), outer[1].max(clip[1]));
-    let (right, bottom) = (outer[2].min(clip[2]), outer[3].min(clip[3]));
-    Some([left, top, (right - left).max(0.0), (bottom - top).max(0.0)])
+/// The part of its bounds that everything around a component leaves in view,
+/// which can be empty.
+fn in_view(record: &ComponentInspection) -> Option<Area> {
+    record.details.validation.clip
+}
+
+fn has_area([_, _, width, height]: Area) -> bool {
+    width > 0.0 && height > 0.0
 }
 
 /// A control that is partly or wholly outside what shows it, where nothing
@@ -56,51 +56,44 @@ fn cut_off(record: &ComponentInspection, tree: &Tree<'_>) -> Option<Finding> {
     if !record.details.validation.interactive || inspect::closed(record) {
         return None;
     }
-    let (whole, seen) = (bounds(record)?, shown(record)?);
-    let [_, _, width, height] = whole;
-    let [_, _, seen_width, seen_height] = seen;
-    if width <= 0.0 || height <= 0.0 {
+    let (whole, seen) = (bounds(record)?, in_view(record)?);
+    if !has_area(whole) {
         return None;
     }
-    let in_view = seen_width > 0.0 && seen_height > 0.0;
-    let cut_at = edges(seen);
-    let full = edges(whole);
-    // The sides where something is missing.
-    let sides = (0..4).filter(|side| (full[*side] - cut_at[*side]).abs() >= PIXEL);
-    let sides: Vec<usize> = sides.collect();
-    if in_view && sides.is_empty() {
-        return None;
-    }
-    let meets = |area: Option<Area>, side: usize| {
-        area.is_some_and(|area| (edges(area)[side] - cut_at[side]).abs() < PIXEL)
-    };
     let around = || tree.around(record.id).filter_map(|id| tree.get(id));
+    let mut scrolling = around().filter(|outer| scrolls(outer));
     // Scrolling moves what is cut at the edge of what scrolls, and not what
     // something inside it has cut already. Where both have the same edge, and
     // for what is wholly out of view, it cannot be told, and is taken to scroll:
     // a client should be able to trust an error.
-    let reachable = around().filter(|outer| scrolls(outer)).any(|outer| {
-        !in_view
-            || sides
-                .iter()
-                .all(|side| meets(outer.details.validation.clip, *side))
-    });
-    if reachable {
-        return None;
-    }
-    let by = around()
-        .find(|outer| sides.iter().any(|side| meets(bounds(outer), *side)))
-        .filter(|_| in_view);
-    let part = if in_view {
-        format!(
+    let (by, part) = if has_area(seen) {
+        let (full, cut_at) = (edges(whole), edges(seen));
+        // The sides where something is missing.
+        let sides = (0..4).filter(|side| (full[*side] - cut_at[*side]).abs() >= PIXEL);
+        let sides: Vec<usize> = sides.collect();
+        if sides.is_empty() {
+            return None;
+        }
+        let meets = |area: Option<Area>, side: usize| {
+            area.is_some_and(|area| (edges(area)[side] - cut_at[side]).abs() < PIXEL)
+        };
+        if scrolling.any(|outer| sides.iter().all(|side| meets(in_view(outer), *side))) {
+            return None;
+        }
+        let by = around().find(|outer| sides.iter().any(|side| meets(bounds(outer), *side)));
+        let part = format!(
             "only {} x {} of its {} x {} pixels are in view",
-            seen_width.round(),
-            seen_height.round(),
-            width.round(),
-            height.round()
-        )
+            seen[2].round(),
+            seen[3].round(),
+            whole[2].round(),
+            whole[3].round()
+        );
+        (by, part)
     } else {
-        "none of it is in view".to_owned()
+        if scrolling.next().is_some() {
+            return None;
+        }
+        (None, "none of it is in view".to_owned())
     };
     let place = by.map_or_else(String::new, |by| format!(" at the edge of {}", called(by)));
     Some(Finding {

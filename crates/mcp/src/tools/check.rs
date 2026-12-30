@@ -108,8 +108,8 @@ fn problems(issues: &[Finding]) -> BTreeSet<(&str, &[u64])> {
     issues.iter().map(problem).collect()
 }
 
-fn listed<'a>(issues: impl Iterator<Item = &'a Finding>) -> Value {
-    let issues = issues.take(FINDINGS).map(|issue| {
+fn listed(issues: &[&Finding]) -> Value {
+    let issues = issues.iter().take(FINDINGS).map(|issue| {
         json!({
             "code": issue.code,
             "message": values::text(&issue.message),
@@ -157,22 +157,15 @@ pub(super) fn run(
     };
     let concerns = |issue: &&Finding| within.is_none_or(|outer| now.concerns(issue, outer));
     let wanted = |issue: &&Finding| advisories || issue.is_error();
-    let errors = || {
-        now.issues
-            .iter()
-            .filter(|issue| issue.is_error())
-            .filter(concerns)
-    };
-    let advice = || {
-        now.issues
-            .iter()
-            .filter(|issue| !issue.is_error())
-            .filter(concerns)
-    };
+    let (errors, advice): (Vec<_>, Vec<_>) = now
+        .issues
+        .iter()
+        .filter(concerns)
+        .partition(|issue| issue.is_error());
     let gone = within.is_some_and(|outer| tree.get(outer).is_none());
     let status = if gone {
         "gone"
-    } else if errors().next().is_some() {
+    } else if !errors.is_empty() {
         "issues"
     } else if !report.enabled {
         "unavailable"
@@ -183,11 +176,11 @@ pub(super) fn run(
     };
     answer.insert("status".into(), status.into());
     answer.insert("pending".into(), report.pending.into());
-    answer.insert("error_count".into(), errors().count().into());
-    answer.insert("advisory_count".into(), advice().count().into());
-    answer.insert("errors".into(), listed(errors()));
+    answer.insert("error_count".into(), errors.len().into());
+    answer.insert("advisory_count".into(), advice.len().into());
+    answer.insert("errors".into(), listed(&errors));
     if advisories {
-        answer.insert("advisories".into(), listed(advice()));
+        answer.insert("advisories".into(), listed(&advice));
     }
     if let Some(earlier) = earlier.filter(|_| !report.pending) {
         let (then, found) = (problems(&earlier.issues), problems(&now.issues));
@@ -208,7 +201,7 @@ pub(super) fn run(
         }
         for (name, issues) in [("new", new), ("resolved", resolved)] {
             answer.insert(format!("{name}_count"), issues.len().into());
-            answer.insert(name.into(), listed(issues.into_iter()));
+            answer.insert(name.into(), listed(&issues));
         }
     }
     if let Some(error) = &report.logging_error {
