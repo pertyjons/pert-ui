@@ -132,9 +132,11 @@ pub(super) enum Capability {
     Float,
     /// Open it in its own native window and return it from there.
     Detach,
+    /// Maximize it over the layout. The only one a tool window must ask for.
+    Maximize,
 }
 impl Capability {
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 9] = [
         Self::Resize,
         Self::Toggle,
         Self::Move,
@@ -143,6 +145,7 @@ impl Capability {
         Self::Overlay,
         Self::Float,
         Self::Detach,
+        Self::Maximize,
     ];
     /// Those the options menu has rows for.
     pub(super) const OPTIONS: [Self; 5] = [
@@ -175,6 +178,7 @@ pub(super) struct Permissions {
     overlay: Permission,
     float: Permission,
     detach: Permission,
+    maximize: Permission,
 }
 impl Permissions {
     /// Every capability allowed.
@@ -188,7 +192,21 @@ impl Permissions {
             overlay: Permission::allowed(),
             float: Permission::allowed(),
             detach: Permission::allowed(),
+            maximize: Permission::allowed(),
         }
+    }
+    /// Those a tool window starts with: every capability but maximizing, which
+    /// its description turns on with [`Self::offer_maximize`].
+    pub(super) fn of_window() -> Self {
+        Self {
+            maximize: Permission::denied(),
+            ..Self::allowed()
+        }
+    }
+    /// Sets the permission to maximize, instead of combining with the denial a
+    /// tool window starts with.
+    pub(super) fn offer_maximize(&mut self, permission: impl Into<Permission>) {
+        self.maximize = permission.into();
     }
     pub(super) fn get(&self, capability: Capability) -> &Permission {
         match capability {
@@ -200,6 +218,7 @@ impl Permissions {
             Capability::Overlay => &self.overlay,
             Capability::Float => &self.float,
             Capability::Detach => &self.detach,
+            Capability::Maximize => &self.maximize,
         }
     }
     /// Combines `permission` into the capability's, the stricter winning.
@@ -213,6 +232,7 @@ impl Permissions {
             Capability::Overlay => &mut self.overlay,
             Capability::Float => &mut self.float,
             Capability::Detach => &mut self.detach,
+            Capability::Maximize => &mut self.maximize,
         };
         *slot = slot.clone().and(permission);
     }
@@ -351,6 +371,9 @@ pub(super) struct ResizeGeometry {
 /// never across a call into application code.
 pub(super) struct Model {
     pub(super) windows: Vec<Window>,
+    /// The tool window that fills the layout for now, and is all that shows of
+    /// it. Expanded, and never one in window mode.
+    pub(super) maximized: Option<String>,
     pub(super) edges: PerEdge<EdgeMode>,
     /// Optional configured minimum extents for the center along each axis.
     pub(super) center_min_width: Option<Length>,
@@ -429,6 +452,7 @@ impl Model {
     pub(super) fn new() -> Self {
         Self {
             windows: Vec::new(),
+            maximized: None,
             edges: PerEdge::default(),
             center_min_width: None,
             center_min_height: None,
@@ -484,6 +508,27 @@ impl Model {
     }
     pub(super) fn is_expanded(&self, key: &str) -> bool {
         self.window(key).is_some_and(|window| window.expanded)
+    }
+    pub(super) fn is_maximized(&self, key: &str) -> bool {
+        self.maximized.as_deref() == Some(key)
+    }
+    /// Whether this tool window can fill the layout: it is one of the layout's
+    /// and not in window mode.
+    pub(super) fn can_maximize(&self, key: &str) -> bool {
+        self.window(key)
+            .is_some_and(|window| window.mode != ToolWindowMode::Window)
+    }
+    /// Whether this tool window is presented as a floating frame: one that is
+    /// maximized is presented as a docked panel.
+    pub(super) fn floats(&self, key: &str) -> bool {
+        self.window(key)
+            .is_some_and(|window| window.mode == ToolWindowMode::Floating)
+            && !self.is_maximized(key)
+    }
+    /// Whether the user may be able to maximize this tool window: its header
+    /// then has the button.
+    pub(super) fn offers_maximize(&self, key: &str) -> bool {
+        self.permission(key, Capability::Maximize).fixed() != Some(false)
     }
     /// The set of tool window keys currently expanded in this layout.
     pub(super) fn expanded_keys(&self) -> BTreeSet<String> {
@@ -658,12 +703,63 @@ impl Model {
             window.group,
             window.mode == ToolWindowMode::Docked,
         );
+        if expanded || self.is_maximized(key) {
+            self.end_maximized(origin);
+        }
         if expanded && docked {
             self.collapse_group_peers(key, edge, group, origin);
         }
         self.apply(key, expanded, origin);
         self.request();
         true
+    }
+    /// Lets a tool window fill the layout, expanding it when it is collapsed,
+    /// or shows the layout as it was. One in window mode cannot. Returns
+    /// whether anything changed.
+    pub(super) fn set_maximized(
+        &mut self,
+        key: &str,
+        maximized: bool,
+        origin: ChangeOrigin,
+    ) -> bool {
+        if self.is_maximized(key) == maximized {
+            return false;
+        }
+        if !maximized {
+            return self.end_maximized(origin);
+        }
+        if !self.can_maximize(key) {
+            return false;
+        }
+        self.end_maximized(origin);
+        self.set_expanded(key, true, origin);
+        self.maximized = Some(key.to_owned());
+        self.record(key, ToolWindowChangeKind::Maximization, origin);
+        self.request();
+        true
+    }
+    /// Shows the layout as it was before a tool window was maximized. Returns
+    /// whether one was.
+    pub(super) fn end_maximized(&mut self, origin: ChangeOrigin) -> bool {
+        let Some(key) = self.maximized.take() else {
+            return false;
+        };
+        // The overlays show again as they were, wherever focus went meanwhile:
+        // only focus that enters one from now on hides it when it leaves.
+        for window in &mut self.windows {
+            window.focus_entered = self.focused_panel.as_deref() == Some(window.key.as_str());
+        }
+        self.record(&key, ToolWindowChangeKind::Maximization, origin);
+        self.request();
+        true
+    }
+    /// Ends a maximization, which would hide where the tool window `key` is about
+    /// to be shown, when that one is expanded. Called before it changes, so that
+    /// the report has it where it was.
+    fn uncover(&mut self, key: &str, origin: ChangeOrigin) {
+        if self.is_expanded(key) {
+            self.end_maximized(origin);
+        }
     }
     fn apply(&mut self, key: &str, expanded: bool, origin: ChangeOrigin) {
         if let Some(window) = self.window_mut(key) {
@@ -690,6 +786,7 @@ impl Model {
             .with_placement(window.edge, window.group)
             .with_overlay(window.overlay)
             .with_mode(window.mode)
+            .with_maximized(self.is_maximized(key))
             .with_geometry(window.extent, window.floating)
             .with_group_split(self.split_share(window.edge));
         self.presentation_dirty = true;
@@ -733,6 +830,7 @@ impl Model {
                 return false;
             }
         }
+        self.uncover(key, origin);
         let mut window = self.windows.remove(from);
         window.edge = edge;
         window.group = group;
@@ -768,7 +866,9 @@ impl Model {
     /// holds focus no longer, unless focus is on one of the layout's stripes.
     /// Called at each delivery.
     pub(super) fn hide_left_overlays(&mut self) {
-        if self.stripe_focus {
+        // While one is maximized no overlay is left: they all show again as
+        // they were when it ends.
+        if self.stripe_focus || self.maximized.is_some() {
             return;
         }
         // Focus on an edge's own overlay handle or overlay split, or a
@@ -799,14 +899,17 @@ impl Model {
     /// Switches a tool window between docked and overlay. Returns whether
     /// anything changed.
     pub(super) fn set_overlay(&mut self, key: &str, overlay: bool, origin: ChangeOrigin) -> bool {
-        let Some(window) = self.window_mut(key) else {
-            return false;
-        };
-        if window.overlay == overlay {
+        if self
+            .window(key)
+            .is_none_or(|window| window.overlay == overlay)
+        {
             return false;
         }
-        window.overlay = overlay;
-        window.mode_chosen = true;
+        self.uncover(key, origin);
+        if let Some(window) = self.window_mut(key) {
+            window.overlay = overlay;
+            window.mode_chosen = true;
+        }
         self.record(key, ToolWindowChangeKind::Mode, origin);
         self.request();
         true
@@ -820,12 +923,13 @@ impl Model {
         mode: ToolWindowMode,
         origin: ChangeOrigin,
     ) -> bool {
+        if self.window(key).is_none_or(|window| window.mode == mode) {
+            return false;
+        }
+        self.uncover(key, origin);
         let Some(window) = self.window_mut(key) else {
             return false;
         };
-        if window.mode == mode {
-            return false;
-        }
         window.mode = mode;
         window.mode_chosen = true;
         let (edge, group, expanded) = (window.edge, window.group, window.expanded);

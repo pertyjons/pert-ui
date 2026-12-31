@@ -222,6 +222,27 @@ impl ToolWindowController {
         self.set(key, None)?;
         self.is_expanded(key)
     }
+    /// Lets a tool window fill the layout (true), expanding it when it is
+    /// collapsed, or returns it to where it was (false), whether or not it has
+    /// the button for it ([`ToolWindow::maximizable`]). What else returns it is
+    /// under **Maximizing** in [`ToolWindowLayout`]. One in window mode
+    /// ([`ToolWindowMode::Window`]) cannot be maximized. Returns whether
+    /// anything changed.
+    ///
+    /// # Errors
+    /// As [`Self::expand`].
+    pub fn set_maximized(&self, key: &str, maximized: bool) -> Result<bool, RuntimeError> {
+        self.change_window(key, |model, key| {
+            model.set_maximized(key, maximized, ChangeOrigin::Application)
+        })
+    }
+    /// Whether a tool window fills the layout.
+    ///
+    /// # Errors
+    /// As [`Self::is_expanded`].
+    pub fn is_maximized(&self, key: &str) -> Result<bool, RuntimeError> {
+        self.read(key, |model, window| model.is_maximized(&window.key))
+    }
     /// Whether a tool window is expanded.
     ///
     /// # Errors

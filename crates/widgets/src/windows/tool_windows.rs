@@ -239,6 +239,11 @@ pub enum ToolWindowChangeKind {
     /// geometry within one flush are delivered once, with the last value and
     /// origin.
     Geometry,
+    /// The tool window was maximized over its layout or returned from there;
+    /// see [`ToolWindowChange::maximized`]. What ends a maximization by itself,
+    /// such as collapsing the tool window or expanding another one, is
+    /// reported as its own change after this one.
+    Maximization,
 }
 
 /// Whether a tool window is expanded or collapsed, as
@@ -270,6 +275,9 @@ pub struct ToolWindowChange {
     pub overlay: bool,
     /// Where it is presented now.
     pub mode: ToolWindowMode,
+    /// Whether it fills the layout now. [`Self::mode`] and the geometry are
+    /// those it returns to.
+    pub maximized: bool,
     /// The extent of its docked panel across its edge, in logical pixels,
     /// that a resize, the application or a restore chose; `None` while the
     /// described or default extent applies.
@@ -300,6 +308,7 @@ impl ToolWindowChange {
             group: StripeGroup::Start,
             overlay: false,
             mode: ToolWindowMode::Docked,
+            maximized: false,
             extent: None,
             floating: None,
             group_split: None,
@@ -329,6 +338,12 @@ impl ToolWindowChange {
     #[must_use]
     pub fn with_mode(mut self, mode: ToolWindowMode) -> Self {
         self.mode = mode;
+        self
+    }
+    /// Sets whether the tool window fills the layout.
+    #[must_use]
+    pub fn with_maximized(mut self, maximized: bool) -> Self {
+        self.maximized = maximized;
         self
     }
     /// Sets the docked panel extent across its edge, in logical pixels, and the
@@ -438,8 +453,8 @@ impl ToolWindowOptionIcons {
 ///
 /// The key identifies the tool window for expansion, workspace persistence,
 /// reveals and the [`ToolWindowController`]; the title and icon are
-/// presentation. The content's own element key must not be `actions`, `options`
-/// or `hide`, which the panel uses for its header.
+/// presentation. The content's own element key must not be `actions`, `options`,
+/// `maximize` or `hide`, which the panel uses for its header.
 #[must_use]
 pub struct ToolWindow {
     window: Window,
@@ -476,7 +491,7 @@ impl ToolWindow {
                 preview_extent: None,
                 restored: None,
                 described_extent: None,
-                permissions: model::Permissions::allowed(),
+                permissions: model::Permissions::of_window(),
                 overlay: false,
                 mode: ToolWindowMode::Docked,
                 floating: None,
@@ -532,6 +547,53 @@ impl ToolWindow {
         self.window
             .permissions
             .restrict(Capability::Detach, permission);
+        self
+    }
+    /// Gives the panel's header a button, between its options menu and its hide
+    /// button, that lets the tool window fill the layout for a while and then
+    /// returns it to where it was; see **Maximizing** in [`ToolWindowLayout`].
+    /// Off by default: without this call, or with `false`, there is no button.
+    ///
+    /// A bound permission disables the button while it reads false. It does not
+    /// end a maximization, and the button then still restores the tool window.
+    /// The last call applies, and [`ToolWindowLayout::locked`] denies it. The
+    /// application's own calls to [`ToolWindowController::set_maximized`] are
+    /// not restricted.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::prelude::*;
+    /// use pert_ui::windowing::*;
+    /// use pert_ui::Viewport;
+    /// use std::time::Duration;
+    ///
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
+    /// ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
+    /// let controller = ToolWindowController::new();
+    /// let layout = ToolWindowLayout::new(Element::new("editor", Label::new("Main content")))
+    ///     .window(
+    ///         ToolWindow::new("log", "Log", Element::new("lines", Label::new("Started")))
+    ///             .edge(ToolEdge::Bottom)
+    ///             .expanded(true)
+    ///             .maximizable(true),
+    ///     )
+    ///     .controller(&controller);
+    /// let frame = ui.mount_tree(Element::new("frame", layout))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// let log = ui.find_descendant(&frame, "log")?.ok_or(RuntimeError::Unmounted)?;
+    /// let docked = ui.bounds(&log)?;
+    ///
+    /// // What the button does, from a command of the application.
+    /// controller.set_maximized("log", true)?;
+    /// ui.flush(Duration::ZERO)?;
+    /// assert_eq!(ui.bounds(&log)?, ui.bounds(&frame)?);
+    /// controller.set_maximized("log", false)?;
+    /// ui.flush(Duration::ZERO)?;
+    /// assert_eq!(ui.bounds(&log)?, docked);
+    /// # Ok::<(), RuntimeError>(())
+    /// ```
+    pub fn maximizable(mut self, permission: impl Into<Permission>) -> Self {
+        self.window.permissions.offer_maximize(permission);
         self
     }
     /// Restricts whether the user may move this tool window to another edge

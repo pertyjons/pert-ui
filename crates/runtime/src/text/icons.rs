@@ -98,6 +98,10 @@ crate::tables::roles! {
         VolumeOff = '\u{e04f}',
         /// Open the same content in a separate window.
         OpenInNew = '\u{e89e}',
+        /// Let a part of the window fill it: arrows pointing out.
+        Maximize = '\u{f1ce}',
+        /// Return a maximized part to its place: arrows pointing in.
+        Restore = '\u{f1cf}',
         /// A folder or directory.
         Folder = '\u{e2c7}',
         /// A file or document.

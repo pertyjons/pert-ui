@@ -26,8 +26,8 @@ supported"), so a snapshot of another revision does not decode as this one.
 The version is a snapshot's first field, so an order-keeping serializer writes
 it first; a tool that reads several revisions compares it before decoding.
 For `ToolWindowLayout`, read the `panels` inspection property by exact tool
-key for placement, mode, expansion, overlay, detachment and any committed
-extent. Comma- and colon-separated summaries are display text only. Tool
+key for placement, mode, expansion, overlay, maximization, detachment and any
+committed extent. Comma- and colon-separated summaries are display text only. Tool
 keys may contain those delimiters.
 
 `Element::expose_part` declares scoped UI-local part metadata independently of

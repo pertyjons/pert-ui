@@ -27,10 +27,11 @@ struct Header {
     /// The room the title has before the header's controls.
     title_width: f32,
     icon: Option<Rect>,
-    /// Whether the header had room for the application's actions and for
-    /// the options menu.
+    /// Whether the header had room for the application's actions, for the
+    /// options menu and for the maximize button.
     actions: bool,
     options: bool,
+    maximize: bool,
 }
 
 /// One of the controls at the end of the header, as measured.
@@ -44,7 +45,7 @@ struct HeaderControl {
 
 /// The header's children in the order they lie, whose keys the content may not
 /// use. The hide button is at the end.
-const HEADER_KEYS: [&str; 3] = ["actions", "options", "hide"];
+const HEADER_KEYS: [&str; 4] = ["actions", "options", "maximize", "hide"];
 pub(super) fn header_key(key: &str) -> bool {
     HEADER_KEYS.contains(&key)
 }
@@ -78,14 +79,16 @@ pub(super) struct Panel {
 }
 impl Panel {
     /// Builds the panel of `window`. The hide button exists unless the user
-    /// may never toggle the tool window.
+    /// may never toggle the tool window, and the maximize button unless they
+    /// may never maximize it.
     ///
     /// # Errors
-    /// Returns the error of deriving the hide button's enabled binding.
+    /// Returns the error of deriving a button's enabled binding.
     pub(super) fn new(
         link: Rc<Link>,
         window: &Window,
         toggles: Permission,
+        maximize: Permission,
         options: bool,
         content: Element,
         actions: Option<Element>,
@@ -112,15 +115,22 @@ impl Panel {
                 .structural(),
             );
         }
-        if toggles.fixed() != Some(false) {
-            let hide = HideButton {
+        for (key, action, permission) in [
+            ("maximize", HeaderAction::Maximize, &maximize),
+            ("hide", HeaderAction::Hide, &toggles),
+        ] {
+            if permission.fixed() == Some(false) {
+                continue;
+            }
+            let button = HeaderButton {
                 link: link.clone(),
                 key: window.key.clone(),
                 title: Caption::new(window.title_source.clone()),
-                enabled: toggles.signal()?,
+                action,
+                enabled: permission.signal()?,
                 described: None,
             };
-            children.push(Element::new("hide", hide).structural());
+            children.push(Element::new(key, button).structural());
         }
         Ok(Self {
             link,
@@ -139,17 +149,29 @@ impl Panel {
     }
 }
 
-/// The hide button, named from the installed string table: it describes its
-/// button again when another table is installed or the title changes.
-struct HideButton {
+/// What a button of the header does.
+#[derive(Clone, Copy)]
+enum HeaderAction {
+    /// Lets the tool window fill the layout, or returns it from there.
+    Maximize,
+    /// Collapses the tool window.
+    Hide,
+}
+
+/// A button at the end of the header, named from the installed string table: it
+/// describes its button again when another table is installed, the title changes
+/// or the tool window is maximized or restored.
+struct HeaderButton {
     link: Rc<Link>,
     key: String,
     title: Caption,
+    action: HeaderAction,
     enabled: Option<ReadSignal<bool>>,
-    /// The table and title the button was last described with.
-    described: Option<(UiStrings, String)>,
+    /// The table and title the button was last described with, and whether the
+    /// tool window was maximized.
+    described: Option<(UiStrings, String, bool)>,
 }
-impl Component for HideButton {
+impl Component for HeaderButton {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         self.title.reconcile(next.title);
         self.enabled = next.enabled;
@@ -159,29 +181,73 @@ impl Component for HideButton {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let strings = cx.strings()?;
         self.title.update_paint(cx)?;
-        let described = (strings, self.title.text().to_owned());
+        let maximized = match self.action {
+            HeaderAction::Maximize => {
+                let model = self.link.model();
+                let revision = model::revision(&model, cx);
+                cx.read(&revision)?;
+                model.borrow().is_maximized(&self.key)
+            }
+            HeaderAction::Hide => false,
+        };
+        let described = (strings, self.title.text().to_owned(), maximized);
         if self.described.as_ref() == Some(&described) {
             return Ok(());
         }
-        let name = described.0.format(UiMessage::ToolWindowHide {
-            title: self.title.text(),
-        });
+        let title = self.title.text();
+        let (icon, message) = match self.action {
+            HeaderAction::Hide => (Icon::Remove, UiMessage::ToolWindowHide { title }),
+            HeaderAction::Maximize if maximized => {
+                (Icon::Restore, UiMessage::ToolWindowRestore { title })
+            }
+            HeaderAction::Maximize => (Icon::Maximize, UiMessage::ToolWindowMaximize { title }),
+        };
+        let name = described.0.format(message);
         let help = name.clone();
-        let (action_link, key) = (self.link.clone(), self.key.clone());
-        let mut button =
-            Button::icon(Icon::Remove, name, move |cx| hide(&action_link, &key, cx)).frameless();
-        if let Some(enabled) = &self.enabled {
+        let (link, key, action) = (self.link.clone(), self.key.clone(), self.action);
+        let mut button = Button::icon(icon, name, move |cx| match action {
+            HeaderAction::Maximize => maximize(&link, &key),
+            HeaderAction::Hide => hide(&link, &key, cx),
+        })
+        .frameless();
+        // The way back is always open.
+        if let Some(enabled) = &self.enabled
+            && !maximized
+        {
             button = button.enabled(enabled.clone());
         }
+        let [help_key, button_key] = match self.action {
+            HeaderAction::Maximize => ["maximize-help", "maximize-button"],
+            HeaderAction::Hide => ["hide-help", "hide-button"],
+        };
         // Named by help, as the options trigger beside it is.
         cx.request_children(vec![Element::new(
-            "hide-help",
-            Tooltip::new(Element::new("hide-button", button), help),
+            help_key,
+            Tooltip::new(Element::new(button_key, button), help),
         )]);
         cx.request_layout();
         self.described = Some(described);
         Ok(())
     }
+}
+
+/// The maximize button's action: maximizes the tool window when the user may, or
+/// restores it.
+fn maximize(link: &Link, key: &str) -> Result<(), RuntimeError> {
+    let model = link.model();
+    let maximized = model.borrow().is_maximized(key);
+    model::act(
+        &model,
+        |model| {
+            if maximized {
+                Permission::allowed()
+            } else {
+                model.permission(key, Capability::Maximize)
+            }
+        },
+        |model| model.set_maximized(key, !maximized, ChangeOrigin::User),
+    )
+    .map(drop)
 }
 
 /// The hide button's action: collapses the tool window when the user may,
@@ -201,21 +267,16 @@ fn hide(link: &Link, key: &str, cx: &mut EventContext) -> Result<(), RuntimeErro
 }
 
 impl Panel {
-    fn mode(&self) -> ToolWindowMode {
-        self.link
-            .model()
-            .borrow()
-            .window(&self.key)
-            .map_or(ToolWindowMode::Docked, |window| window.mode)
+    /// Whether the panel is presented as a floating frame.
+    fn floats(&self) -> bool {
+        self.link.model().borrow().floats(&self.key)
     }
     /// Whether the panel is a floating frame the user may move and resize
     /// now.
     fn floating_frame(&self) -> bool {
         let model = self.link.model();
         let model = model.borrow();
-        model
-            .window(&self.key)
-            .is_some_and(|window| window.mode == ToolWindowMode::Floating)
+        model.floats(&self.key)
             && model
                 .permission(&self.key, Capability::Float)
                 .get()
@@ -302,6 +363,10 @@ impl Component for Panel {
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)
     }
+    fn child_visible(&self, key: &str) -> bool {
+        // A native window is maximized by its own controls.
+        key != "maximize" || self.link.model().borrow().can_maximize(&self.key)
+    }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if self.title.update(cx)? {
             cx.request_layout();
@@ -340,12 +405,9 @@ impl Component for Panel {
         {
             model.request();
         }
-        let floating = model
-            .window(&self.key)
-            .is_some_and(|window| window.mode == ToolWindowMode::Floating);
         // A frame the user can no longer move or resize shows no hover, and a
         // move or resize of it ends.
-        if !(floating && floatable) {
+        if !(model.floats(&self.key) && floatable) {
             self.hover = None;
             if self.drag.take().is_some() {
                 model.release_frame(&self.key);
@@ -544,7 +606,7 @@ impl Component for Panel {
         // order, so none is drawn over another: application actions go first
         // before squeezing the title below a readable width, then the title
         // shortens to an ellipsis and to nothing, then the icon goes, then the
-        // options menu; the hide button stays.
+        // options menu, then the maximize button; the hide button stays.
         let title = self.title.text();
         let readable_title = if title.is_empty() {
             0.0
@@ -573,13 +635,16 @@ impl Component for Panel {
         // Drop options if the remaining controls still do not fit.
         let (controls, _) = control_room(&kept, gap);
         drop_unless(controls <= inner, "options", &mut kept);
-        let options_ok = dropped.iter().all(|control| control.key != "options");
+        let (controls, _) = control_room(&kept, gap);
+        drop_unless(controls <= inner, "maximize", &mut kept);
+        // The icon and the title went before these, and stay away.
+        let lead_ok = dropped.iter().all(|control| control.key == "actions");
         // Decide the icon after actions/options drop so narrow panels with
         // wide actions still keep their icon and title.
         let (controls, before) = control_room(&kept, gap);
-        let show_icon = options_ok && has_icon && icon + before + controls <= inner;
+        let show_icon = lead_ok && has_icon && icon + before + controls <= inner;
         let lead = padding_x + if show_icon { icon + gap } else { 0.0 };
-        let title_width = if options_ok && (!has_icon || show_icon) {
+        let title_width = if lead_ok && (!has_icon || show_icon) {
             (size.width() - lead - padding_x - controls - before).max(0.0)
         } else {
             0.0
@@ -634,11 +699,7 @@ impl Component for Panel {
         }
         // A floating frame keeps a strip below the content for its corner
         // grip, so the grip is never covered.
-        let grip = if self.mode() == ToolWindowMode::Floating {
-            height / 2.0
-        } else {
-            0.0
-        };
+        let grip = if self.floats() { height / 2.0 } else { 0.0 };
         // The content is the child that is no part of the header, which the
         // application can hide or take out.
         for index in 0..cx.len() {
@@ -664,6 +725,7 @@ impl Component for Panel {
                 .transpose()?,
             actions: kept.iter().any(|control| control.key == "actions"),
             options: kept.iter().any(|control| control.key == "options"),
+            maximize: kept.iter().any(|control| control.key == "maximize"),
         });
         *self.text.borrow_mut() = Some(text);
         Ok(())
@@ -673,7 +735,7 @@ impl Component for Panel {
         let [w, h] = [header.size.width(), header.size.height()];
         // A floating frame is painted as a floating window is, with the
         // hover paint while the pointer is where a press moves it.
-        let floating = self.mode() == ToolWindowMode::Floating;
+        let floating = self.floats();
         let bar = Rect::new(0.0, 0.0, w, header.height)?;
         if floating {
             frame::paint_frame(p, header.size, header.height, None)?;
@@ -718,7 +780,7 @@ impl Component for Panel {
         Ok(())
     }
     fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
-        if self.mode() != ToolWindowMode::Floating {
+        if !self.floats() {
             return Ok(());
         }
         frame::paint_border(p, self.header.get().size, self.focus_within)?;
@@ -762,11 +824,15 @@ impl Component for Panel {
         if control != KeyCode::Escape || event.transition != KeyTransition::Pressed {
             return Ok(InputOutcome::Ignored);
         }
-        // A panel in its own native window has no center beside it: the key
-        // is left to that window, and no focus moves in the layout's window.
+        // A panel in its own native window has no center beside it, and a
+        // maximized one hides it: the key is left to the window, and no focus
+        // moves in the layout's window.
         let model = self.link.model();
-        let away = model.borrow().is_away(&self.key, &cx.native_window());
-        if away {
+        let alone = {
+            let model = model.borrow();
+            model.is_away(&self.key, &cx.native_window()) || model.is_maximized(&self.key)
+        };
+        if alone {
             return Ok(InputOutcome::Ignored);
         }
         let center = model.borrow().center.clone();
@@ -801,6 +867,7 @@ impl Component for Panel {
             ("icon", header.icon.is_some()),
             ("actions", header.actions),
             ("options", header.options),
+            ("maximize", header.maximize),
         ]
         .into_iter()
         .filter_map(|(part, shown)| shown.then_some(part))
@@ -811,10 +878,9 @@ impl Component for Panel {
         // Like a label's: whether the header shows less than the title, and
         // what it shows then (nothing when there is no room at all).
         report_fit(self.title_shown.borrow().as_deref(), &mut details);
-        let (overlay, mode) = self
-            .link
-            .model()
-            .borrow()
+        let model = self.link.model();
+        let model = model.borrow();
+        let (overlay, mode) = model
             .window(&self.key)
             .map_or((false, ToolWindowMode::Docked), |window| {
                 (window.overlay, window.mode)
@@ -822,6 +888,10 @@ impl Component for Panel {
         details
             .properties
             .insert("overlay".into(), InspectValue::Bool(overlay));
+        details.properties.insert(
+            "maximized".into(),
+            InspectValue::Bool(model.is_maximized(&self.key)),
+        );
         details
             .properties
             .insert("mode".into(), InspectValue::Text(mode.name().to_owned()));

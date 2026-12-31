@@ -1294,6 +1294,7 @@ pub pert_ui_runtime::component::Icon::Info
 pub pert_ui_runtime::component::Icon::Last
 pub pert_ui_runtime::component::Icon::Link
 pub pert_ui_runtime::component::Icon::MatchCase
+pub pert_ui_runtime::component::Icon::Maximize
 pub pert_ui_runtime::component::Icon::Microphone
 pub pert_ui_runtime::component::Icon::MoreHorizontal
 pub pert_ui_runtime::component::Icon::MoreVertical
@@ -1311,6 +1312,7 @@ pub pert_ui_runtime::component::Icon::Redo
 pub pert_ui_runtime::component::Icon::Refresh
 pub pert_ui_runtime::component::Icon::Remove
 pub pert_ui_runtime::component::Icon::Repeat
+pub pert_ui_runtime::component::Icon::Restore
 pub pert_ui_runtime::component::Icon::Save
 pub pert_ui_runtime::component::Icon::Search
 pub pert_ui_runtime::component::Icon::Settings
@@ -9026,6 +9028,7 @@ pub pert_ui_runtime::prelude::Icon::Info
 pub pert_ui_runtime::prelude::Icon::Last
 pub pert_ui_runtime::prelude::Icon::Link
 pub pert_ui_runtime::prelude::Icon::MatchCase
+pub pert_ui_runtime::prelude::Icon::Maximize
 pub pert_ui_runtime::prelude::Icon::Microphone
 pub pert_ui_runtime::prelude::Icon::MoreHorizontal
 pub pert_ui_runtime::prelude::Icon::MoreVertical
@@ -9043,6 +9046,7 @@ pub pert_ui_runtime::prelude::Icon::Redo
 pub pert_ui_runtime::prelude::Icon::Refresh
 pub pert_ui_runtime::prelude::Icon::Remove
 pub pert_ui_runtime::prelude::Icon::Repeat
+pub pert_ui_runtime::prelude::Icon::Restore
 pub pert_ui_runtime::prelude::Icon::Save
 pub pert_ui_runtime::prelude::Icon::Search
 pub pert_ui_runtime::prelude::Icon::Settings
@@ -13933,6 +13937,7 @@ pub pert_ui_runtime::Icon::Info
 pub pert_ui_runtime::Icon::Last
 pub pert_ui_runtime::Icon::Link
 pub pert_ui_runtime::Icon::MatchCase
+pub pert_ui_runtime::Icon::Maximize
 pub pert_ui_runtime::Icon::Microphone
 pub pert_ui_runtime::Icon::MoreHorizontal
 pub pert_ui_runtime::Icon::MoreVertical
@@ -13950,6 +13955,7 @@ pub pert_ui_runtime::Icon::Redo
 pub pert_ui_runtime::Icon::Refresh
 pub pert_ui_runtime::Icon::Remove
 pub pert_ui_runtime::Icon::Repeat
+pub pert_ui_runtime::Icon::Restore
 pub pert_ui_runtime::Icon::Save
 pub pert_ui_runtime::Icon::Search
 pub pert_ui_runtime::Icon::Settings
@@ -15612,6 +15618,7 @@ pub pert_ui_runtime::StringRole::ToolWindowGroupLeft
 pub pert_ui_runtime::StringRole::ToolWindowGroupRight
 pub pert_ui_runtime::StringRole::ToolWindowGroupTop
 pub pert_ui_runtime::StringRole::ToolWindowHide
+pub pert_ui_runtime::StringRole::ToolWindowMaximize
 pub pert_ui_runtime::StringRole::ToolWindowMove
 pub pert_ui_runtime::StringRole::ToolWindowMoveBottom
 pub pert_ui_runtime::StringRole::ToolWindowMoveLeft
@@ -15628,6 +15635,7 @@ pub pert_ui_runtime::StringRole::ToolWindowResizeBottom
 pub pert_ui_runtime::StringRole::ToolWindowResizeLeft
 pub pert_ui_runtime::StringRole::ToolWindowResizeRight
 pub pert_ui_runtime::StringRole::ToolWindowResizeTop
+pub pert_ui_runtime::StringRole::ToolWindowRestore
 pub pert_ui_runtime::StringRole::ToolWindowSplitBottom
 pub pert_ui_runtime::StringRole::ToolWindowSplitLeft
 pub pert_ui_runtime::StringRole::ToolWindowSplitRight
@@ -16226,8 +16234,12 @@ pub pert_ui_runtime::UiMessage::RemoveItem
 pub pert_ui_runtime::UiMessage::RemoveItem::item: &'a str
 pub pert_ui_runtime::UiMessage::ToolWindowHide
 pub pert_ui_runtime::UiMessage::ToolWindowHide::title: &'a str
+pub pert_ui_runtime::UiMessage::ToolWindowMaximize
+pub pert_ui_runtime::UiMessage::ToolWindowMaximize::title: &'a str
 pub pert_ui_runtime::UiMessage::ToolWindowOptions
 pub pert_ui_runtime::UiMessage::ToolWindowOptions::title: &'a str
+pub pert_ui_runtime::UiMessage::ToolWindowRestore
+pub pert_ui_runtime::UiMessage::ToolWindowRestore::title: &'a str
 impl pert_ui_runtime::UiMessage<'_>
 pub const fn pert_ui_runtime::UiMessage<'_>::role(&self) -> pert_ui_runtime::StringRole
 impl<'a> core::clone::Clone for pert_ui_runtime::UiMessage<'a>

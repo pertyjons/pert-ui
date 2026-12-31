@@ -44,7 +44,7 @@ tables) while preserving CFF outlines, hinting and metrics identically.
 
 | File | Bytes | SHA-256 |
 |---|---|---|
-| `MaterialIconsOutlined-Builtin.otf` | 6,080 | `b1180cc4ee65f8f0c8f9dcd9d0086122bf2b6a9b552385171030185318dfafa5` |
+| `MaterialIconsOutlined-Builtin.otf` | 6,224 | `0100cf5254c11758052cece9f3988a7273ba1c5e84f30eb789edb92c97db5923` |
 | `LICENSE-MaterialIcons.txt` | 11,357 | `58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd` |
 
 Library `Icon` roles map to glyphs in this built-in subset. Applications can

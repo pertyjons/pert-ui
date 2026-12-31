@@ -879,6 +879,14 @@ supplies an effective default without mutating the chosen split that
 expanded-key snapshot in delivery before queued `on_change` callbacks run,
 staying synchronized across mount, pre-flush restore and `replace_root`.
 
+A maximized tool window (`ToolWindow::maximizable`) is a temporary state of the
+layout beside each tool window's mode, place and size, which it leaves alone and a
+workspace leaves out. The layout hides everything else through `child_visible`
+instead of covering it, so nothing behind takes focus or does work. Anything that
+must be seen in the layout ends it first and is reported after it. The header's
+button is the one capability a tool window has to ask for, and it always leads
+back, also when its permission was revoked meanwhile.
+
 Tab and Shift+Tab stop at focusable components whose `Component::tab_stop`
 allows it; a component whose focus moves by other keys, such as menu-bar
 titles in menu mode, is focusable but not a tab stop, and Tab continues from

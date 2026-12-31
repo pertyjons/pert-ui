@@ -374,7 +374,9 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
     let order = |(key, kind): &(String, ToolWindowChangeKind)| {
         let rank = match kind {
             ToolWindowChangeKind::Placement => 0,
-            ToolWindowChangeKind::Mode | ToolWindowChangeKind::Geometry => 1,
+            ToolWindowChangeKind::Mode
+            | ToolWindowChangeKind::Geometry
+            | ToolWindowChangeKind::Maximization => 1,
             ToolWindowChangeKind::Expansion => {
                 if model.is_expanded(key) {
                     3
@@ -386,6 +388,9 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
         (rank, key.clone())
     };
     changes.sort_by_key(order);
+    // The document describes the whole arrangement, which a maximized tool
+    // window would hide.
+    model.end_maximized(ChangeOrigin::Restore);
     for (key, kind) in changes {
         model.record(&key, kind, ChangeOrigin::Restore);
     }

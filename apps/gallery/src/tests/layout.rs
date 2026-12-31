@@ -1181,6 +1181,32 @@ fn the_tool_windows_page_shows_a_workspace_its_switches_restrict() {
 }
 
 #[test]
+fn the_maximize_example_gives_the_output_the_layout_and_keeps_its_toolbar() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "tool-windows");
+    let demo = page(&ui, &root, "tool-windows");
+    let stage = find(&ui, &demo, "maximize-stage");
+    let output = find(&ui, &stage, "output");
+    ui.reveal(&output).unwrap();
+    settle(&mut ui);
+    let before = ui.bounds(&output).unwrap().unwrap();
+    // The header's button, and then the toolbar's, which says what it does.
+    let button = find(&ui, &output, "maximize-button");
+    ui.focus(&button).unwrap();
+    press(&mut ui, KeyCode::Enter);
+    settle(&mut ui);
+    let layout = find(&ui, &stage, "maximize-layout");
+    assert_eq!(ui.bounds(&output).unwrap(), ui.bounds(&layout).unwrap());
+    assert!(!shown_in(&ui, &stage, "maximize-work"));
+    assert_eq!(text(&ui, "maximize-command"), ["Restore build output"]);
+    ui.focus(&find(&ui, &stage, "maximize-command")).unwrap();
+    press(&mut ui, KeyCode::Enter);
+    settle(&mut ui);
+    assert_eq!(ui.bounds(&output).unwrap(), Some(before));
+    assert!(shown_in(&ui, &stage, "maximize-work"));
+}
+
+#[test]
 fn the_tool_windows_page_moves_tool_windows_and_hides_its_overlay() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "tool-windows");

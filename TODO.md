@@ -41,6 +41,14 @@ without instruction.
   `pert-ui-gallery-mcp --page theme --size 900x600` reports both labels as
   `text_overflows`. Give the tiles a minimum width that holds the word, so that
   they wrap to more rows instead.
+- [ ] **OVERLAY-01** 2026-12-31 `crates/widgets/src/windows/tool_windows/model.rs`
+  `Model::set_overlay` — An overlay tool window hides when focus leaves it, and
+  `focus_entered` remembers that focus was there since it expanded. A docked panel
+  sets it too. So when focus has visited a docked tool window and is elsewhere, and
+  the application makes it an overlay (`ToolWindowController::set_overlay`), it
+  hides at once instead of showing as an overlay. Set `focus_entered` in
+  `set_overlay` to whether focus is in the panel now, and test it with focus in
+  the center.
 
 ## Needs another platform
 

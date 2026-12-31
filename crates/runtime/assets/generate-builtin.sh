@@ -41,9 +41,9 @@ import re
 import sys
 
 src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
-matches = re.findall(r"Self::\w+\s*=>\s*'\\u\{([0-9a-fA-F]+)\}'", src)
+matches = re.findall(r"^\s+[A-Z]\w*\s*=\s*'\\u\{([0-9a-fA-F]+)\}'", src, re.M)
 if not matches:
-    raise SystemExit("no Icon::character mappings found")
+    raise SystemExit("no Icon roles found")
 print(",".join(f"U+{h.upper()}" for h in matches))
 EOF
 )"

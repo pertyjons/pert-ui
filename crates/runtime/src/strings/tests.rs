@@ -28,6 +28,8 @@ fn every_message_fills_every_placeholder_of_its_role() {
         },
         UiMessage::ToolWindowOptions { title: "x" },
         UiMessage::ToolWindowHide { title: "x" },
+        UiMessage::ToolWindowMaximize { title: "x" },
+        UiMessage::ToolWindowRestore { title: "x" },
         UiMessage::NumberOutOfRange { min: "x", max: "x" },
         UiMessage::NumberOffStep { step: "x" },
         UiMessage::FileDialogChoose { name: "x" },

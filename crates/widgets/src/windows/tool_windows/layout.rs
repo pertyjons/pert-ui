@@ -61,6 +61,16 @@ fn reserved(key: &str) -> bool {
     key == "center" || ToolEdge::part(key).is_some()
 }
 
+/// Whether the layout shows its child `key` while no tool window is maximized.
+fn shows(model: &Model, key: &str) -> bool {
+    match (model.window(key), ToolEdge::part(key)) {
+        (Some(window), _) => window.expanded,
+        (None, Some((edge, EdgePart::Stripe))) => *model.edges.get(edge) == EdgeMode::Stripe,
+        (None, Some((edge, EdgePart::Divider(kind)))) => !model.resized_by(edge, kind).is_empty(),
+        (None, None) => key == "center",
+    }
+}
+
 /// What the parts placed so far leave free inside the layout: the start and
 /// end of the space along each axis.
 #[derive(Clone, Copy)]
@@ -317,22 +327,23 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// drafts and scroll positions and its last size, as an unselected tab does.
 ///
 /// **Panels.** A panel has a header with the tool window's icon and title, the
-/// optional [`ToolWindow::actions`], an options menu and a hide button, and
-/// its content below. A header too narrow for all of them gives them up in a
-/// fixed order, so none is drawn over another: the application's actions go
-/// first before squeezing the title below a readable width, then the title
-/// shortens to an ellipsis and to nothing, then the icon goes, then the
-/// options menu; the hide button stays. Only shown controls contribute to the
-/// header's height. A control given up is neither
-/// shown nor a Tab stop nor a pointer target, and comes back when the panel
-/// widens; one that held focus keeps it until the user moves on. The panel's
-/// inspection reports, as its text property `header`, which of `icon`,
-/// `actions` and `options` are shown, separated by spaces (empty when only the
-/// hide button is left); the title's state is its `truncated` and `shown`
-/// properties. Escape inside a panel that its content does not handle returns
-/// focus to the first focusable component of the center, as does collapsing a
-/// tool window that holds focus. A panel in its own native window leaves that
-/// Escape unhandled: the center is in another window.
+/// optional [`ToolWindow::actions`], an options menu, a maximize button when it
+/// is [`ToolWindow::maximizable`] and a hide button, and its content below. A
+/// header too narrow for all of them gives them up in a fixed order, so none is
+/// drawn over another: the application's actions go first before squeezing the
+/// title below a readable width, then the title shortens to an ellipsis and to
+/// nothing, then the icon goes, then the options menu, then the maximize
+/// button; the hide button stays. Only shown controls contribute to the
+/// header's height. A control given up is neither shown nor a Tab stop nor a
+/// pointer target, and comes back when the panel widens; one that held focus
+/// keeps it until the user moves on. The panel's inspection reports, as its
+/// text property `header`, which of `icon`, `actions`, `options` and `maximize`
+/// are shown, separated by spaces (empty when only the hide button is left);
+/// the title's state is its `truncated` and `shown` properties. Escape inside a
+/// panel that its content does not handle returns focus to the first focusable
+/// component of the center, as does collapsing a tool window that holds focus.
+/// A panel in its own native window leaves that Escape unhandled: the center is
+/// in another window.
 ///
 /// **Moving.** The options menu's Move submenu moves a tool window to another
 /// edge that holds panels, to the other group of its stripe, or one position
@@ -424,6 +435,27 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// [`ToolWindow::detachable`] says, since that restricts the user, as
 /// [`ToolWindowController::set_mode`] is.
 ///
+/// **Maximizing.** A tool window described with [`ToolWindow::maximizable`] has a
+/// button beside its options menu that lets it fill the whole layout, stripes
+/// included, and then returns it. What is outside the layout, such as a menu bar
+/// above it, stays visible. A maximized panel looks like a docked one, also when
+/// it floats, and cannot be moved or resized until it is back at its place and
+/// size. It is the same component, so its content keeps its state; a scroll
+/// position near the end of the content can move, as when a panel grows.
+///
+/// Everything else in the layout is hidden meanwhile, not only covered: it keeps
+/// its state but is not laid out, updated or painted, is no Tab stop, and its
+/// live widgets drain nothing, as in a collapsed tool window. That includes a
+/// dialog or a toast inside the center, so mount those around the layout.
+/// Panels in their own native windows are not affected. Escape is left to the
+/// application, since nothing beside the panel can take the focus.
+///
+/// One tool window is maximized at a time. That ends with the button, when the tool
+/// window is collapsed, when any tool window of the layout is expanded, when an
+/// expanded one is moved or changes mode, when something hidden is revealed, and
+/// with a workspace restore. A workspace does not store it. A tool window in
+/// window mode has no use for the button and does not show it.
+///
 /// **Stripe buttons.** The buttons of one stripe are equally wide in a
 /// vertical stripe and equally tall in a horizontal one, whatever their names.
 /// A vertical stripe cuts a long name with an ellipsis. A button that shows no
@@ -474,26 +506,27 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// options menu when moving, reordering and every switch of mode are all
 /// denied outright. [`Self::locked`] denies everything, leaving an arrangement
 /// the user can only use; the default allows everything, and since permissions
-/// only restrict, no builder lifts a restriction. A bound permission is read
-/// at each update: revoking resizing during a held resize cancels it and
-/// restores the size from before it. Revoking floating during a frame move or
-/// resize cancels it and restores its previous preference. Permissions
-/// restrict the user only; the application's own changes through a controller,
-/// a reveal or a workspace restore still apply.
+/// only restrict, no builder lifts a restriction. Maximizing is the exception:
+/// it is denied until [`ToolWindow::maximizable`] allows it, and the last call
+/// of that applies. A bound permission is read at each update: revoking resizing
+/// during a held resize cancels it and restores the size from before it.
+/// Revoking floating during a frame move or resize cancels it and restores its
+/// previous preference. Permissions restrict the user only; the application's
+/// own changes through a controller, a reveal or a workspace restore still apply.
 ///
 /// **Reveals** ([`Runtime::reveal`], [`EventContext::request_reveal`]) of
 /// content inside a collapsed tool window expand it, also through a layout
 /// nested in another layout's center or tool window: the reveal opens the path
 /// from the outermost layout inwards.
 ///
-/// **Changes** of expansion, placement, mode and geometry are reported to
-/// [`Self::on_change`] as a [`ToolWindowChange`] with its
+/// **Changes** of expansion, placement, mode, maximization and geometry are
+/// reported to [`Self::on_change`] as a [`ToolWindowChange`] with its
 /// [`ToolWindowChangeKind`] and [`ChangeOrigin`]: [`ChangeOrigin::User`] for
-/// stripe buttons, hide buttons, the options menu, drags, divider/floating
-/// geometry commits and an overlay hiding when focus leaves it,
+/// stripe buttons, hide and maximize buttons, the options menu, drags,
+/// divider/floating geometry commits and an overlay hiding when focus leaves it,
 /// [`ChangeOrigin::Reveal`], [`ChangeOrigin::Restore`],
 /// [`ChangeOrigin::Redescription`] when a new description collapses a tool
-/// window, [`ChangeOrigin::Presentation`] when a native window closes or a
+/// window or ends a maximization, [`ChangeOrigin::Presentation`] when a native window closes or a
 /// detach fails, and [`ChangeOrigin::Application`] for controller calls.
 ///
 /// **Workspace.** The layout takes part in [`Workspace`] persistence as the
@@ -555,8 +588,8 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// whether the user may toggle it), each panel as a [`SemanticRole::Group`]
 /// named by its title, and each divider as a [`SemanticRole::Splitter`].
 /// The `panels` inspection property maps each exact tool key to its `edge`,
-/// `group`, `mode`, `expanded`, `overlay` and `detached` values. An optional
-/// `extent` is the committed size preference in logical pixels. Use this
+/// `group`, `mode`, `expanded`, `overlay`, `maximized` and `detached` values. An
+/// optional `extent` is the committed size preference in logical pixels. Use this
 /// object for tooling. The `expanded`, `overlay`, `modes`, `detached` and
 /// `placement` text summaries are for display only and do not escape
 /// commas or colons in keys.
@@ -567,8 +600,8 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// [`LayoutError::DuplicateKey`] for a key two tool windows share,
 /// [`LayoutError::ReservedKey`] for a reserved tool window key (`center`,
 /// `stripe-<edge>`, `divider-<edge>`, `overlay-divider-<edge>`,
-/// `split-<edge>`) or content keyed `actions`, `options` or `hide`, and
-/// [`LayoutError::UnavailableEdge`] for a tool window on an edge
+/// `split-<edge>`) or content keyed `actions`, `options`, `maximize` or `hide`,
+/// and [`LayoutError::UnavailableEdge`] for a tool window on an edge
 /// [`ToolWindowLayout::edge`] set to [`EdgeMode::None`]. Returns the original
 /// signal error, including `ForeignRuntime`, when building combined
 /// layout/item permissions fails; the mounted layout is preserved.
@@ -828,8 +861,8 @@ impl ToolWindowLayout {
     }
     /// Denies every user capability: resizing, expanding or collapsing,
     /// moving, reordering, dragging, switching between docked and overlay,
-    /// floating and detaching. An arrangement the user can only use; the
-    /// application can still change it through a [`ToolWindowController`].
+    /// floating, detaching and maximizing. An arrangement the user can only use;
+    /// the application can still change it through a [`ToolWindowController`].
     pub fn locked(self) -> Self {
         Capability::ALL
             .into_iter()
@@ -860,11 +893,11 @@ impl ToolWindowLayout {
         self.persist = persist;
         self
     }
-    /// Reports each expansion, placement, mode and geometry change after it
-    /// took effect, with its origin,
-    /// from an event phase as [`Component::deliver_notifications`] describes.
-    /// A new description replaces the callback; a description without one
-    /// discards changes not yet delivered.
+    /// Reports each expansion, placement, mode, maximization and geometry change
+    /// after it took effect, with its origin, from an event phase as
+    /// [`Component::deliver_notifications`] describes. A new description
+    /// replaces the callback; a description without one discards changes
+    /// not yet delivered.
     ///
     /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
     ///
@@ -973,6 +1006,11 @@ impl Component for ToolWindowLayout {
         {
             let model = self.model();
             let mut model = model.borrow_mut();
+            // The maximized tool window, when it has the button.
+            let offered = model
+                .maximized
+                .clone()
+                .filter(|key| model.offers_maximize(key));
             let previous = std::mem::take(&mut model.windows);
             let order: Vec<String> = previous.iter().map(|old| old.key.clone()).collect();
             let rank = |key: &str| order.iter().position(|old| old == key);
@@ -1019,6 +1057,16 @@ impl Component for ToolWindowLayout {
             model.described_split = described.described_split;
             model.permissions = described.permissions;
             model.option_icons = described.option_icons;
+            // A maximized tool window that is gone or in window mode now, or
+            // whose button the description took away, fills the layout no more.
+            let withdrawn = offered.is_some_and(|key| !model.offers_maximize(&key));
+            let unable = model
+                .maximized
+                .as_deref()
+                .is_some_and(|key| !model.can_maximize(key));
+            if withdrawn || unable {
+                model.end_maximized(ChangeOrigin::Redescription);
+            }
             // A removed tool window leaves nothing for one that later has its
             // key.
             let keys: BTreeSet<String> = model.windows.iter().map(|w| w.key.clone()).collect();
@@ -1089,6 +1137,8 @@ impl Component for ToolWindowLayout {
         let model = self.model();
         let model = model.borrow();
         match model.window(key) {
+            // The frame of one waiting for its native window lies over it.
+            Some(_) if model.is_maximized(key) => 0,
             Some(window) if window.mode != ToolWindowMode::Docked => 3,
             Some(window) if window.overlay => 1,
             Some(_) => 0,
@@ -1136,13 +1186,18 @@ impl Component for ToolWindowLayout {
     fn child_visible(&self, key: &str) -> bool {
         let model = self.model();
         let model = model.borrow();
-        match (model.window(key), ToolEdge::part(key)) {
-            (Some(window), _) => window.expanded,
-            (None, Some((edge, EdgePart::Stripe))) => *model.edges.get(edge) == EdgeMode::Stripe,
-            (None, Some((edge, EdgePart::Divider(kind)))) => {
-                !model.resized_by(edge, kind).is_empty()
+        // Everything behind a maximized tool window is hidden, not only
+        // covered: it takes no focus or pointer and does no work. A panel in its
+        // own native window, or on its way there, is not behind it.
+        match &model.maximized {
+            Some(maximized) => {
+                key == maximized
+                    || model.detached.contains_key(key)
+                    || model.window(key).is_some_and(|window| {
+                        window.expanded && window.mode == ToolWindowMode::Window
+                    })
             }
-            (None, None) => key == "center",
+            None => shows(&model, key),
         }
     }
     fn reveal_child(
@@ -1188,6 +1243,14 @@ impl Component for ToolWindowLayout {
             if model.pair_on(edge).is_none() {
                 *model.geometry.get_mut(edge).get_mut(DividerKind::Split) = None;
             }
+        }
+        // A maximized tool window is all that shows, but for one on its way to
+        // its own native window.
+        let maximized = model.borrow().maximized.clone();
+        if let Some(key) = maximized {
+            let area = Free::new(size).area()?;
+            place_part(cx, &key, area, area)?;
+            return self.place_frames(cx, size);
         }
         let mut free = Free::new(size);
         // Stripes take the outer edges: left and right at full height first.
@@ -1295,13 +1358,7 @@ impl Component for ToolWindowLayout {
             place_part(cx, edge.key(EdgePart::Divider(kind)), line, line)?;
         }
         // Floating frames lie over the whole layout.
-        let frames = model.borrow_mut().floating_frames();
-        for (key, frame, cascade) in frames {
-            if let Some(index) = child_index(cx.measurement(), &key)? {
-                cx.place(index, floating_frame(frame, size, cascade)?)?;
-            }
-        }
-        Ok(())
+        self.place_frames(cx, size)
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         let model = self.model();
@@ -1452,6 +1509,10 @@ impl Component for ToolWindowLayout {
                     ("expanded".into(), InspectValue::Bool(window.expanded)),
                     ("overlay".into(), InspectValue::Bool(window.overlay)),
                     (
+                        "maximized".into(),
+                        InspectValue::Bool(model.is_maximized(&window.key)),
+                    ),
+                    (
                         "detached".into(),
                         InspectValue::Bool(model.detached.contains_key(&window.key)),
                     ),
@@ -1538,6 +1599,7 @@ impl ToolWindowLayout {
                 self.link.clone(),
                 window,
                 model.permission(&key, Capability::Toggle),
+                model.permission(&key, Capability::Maximize),
                 options,
                 content,
                 actions,
@@ -1569,6 +1631,20 @@ impl ToolWindowLayout {
             }
         }
         Ok(children)
+    }
+    /// Places the floating frames that show, over the whole layout.
+    fn place_frames(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let model = self.model();
+        let frames = model.borrow_mut().floating_frames();
+        for (key, frame, cascade) in frames {
+            if model.borrow().is_maximized(&key) || !self.child_visible(&key) {
+                continue;
+            }
+            if let Some(index) = child_index(cx.measurement(), &key)? {
+                cx.place(index, floating_frame(frame, size, cascade)?)?;
+            }
+        }
+        Ok(())
     }
     /// Places the panels expanded in one layer of an edge in `strip`: one fills
     /// it, and two share its length around the split divider between them.
@@ -1667,14 +1743,17 @@ impl ToolWindowLayout {
         let shared = self.model();
         let mut model = shared.borrow_mut();
         if model.window(key).is_none_or(|window| window.expanded) {
-            drop(model);
-            return Ok(if self.child_visible(key) {
-                ChildReveal::AlreadyVisible
-            } else {
-                ChildReveal::Refused
-            });
+            if !shows(&model, key) {
+                return Ok(ChildReveal::Refused);
+            }
+            if model.maximized.is_none() || model.is_maximized(key) {
+                return Ok(ChildReveal::AlreadyVisible);
+            }
+            // Only the maximized tool window hides it.
+            model.end_maximized(ChangeOrigin::Reveal);
+        } else {
+            model.set_expanded(key, true, ChangeOrigin::Reveal);
         }
-        model.set_expanded(key, true, ChangeOrigin::Reveal);
         cx.invalidate(Invalidation::Layout);
         Ok(ChildReveal::Changed)
     }

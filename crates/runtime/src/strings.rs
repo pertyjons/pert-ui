@@ -294,6 +294,12 @@ crate::tables::roles! {
         ToolWindowOptions = "{title} options",
         /// The name of a tool window's hide button: `{title}` is its title.
         ToolWindowHide = "Hide {title}",
+        /// The name of the button that lets a tool window fill its layout:
+        /// `{title}` is its title.
+        ToolWindowMaximize = "Maximize {title}",
+        /// The name of the same button while the tool window fills its layout:
+        /// `{title}` is its title.
+        ToolWindowRestore = "Restore {title}",
         /// The tool window options-menu row that docks a floating or detached
         /// tool window at its edge.
         ToolWindowDock = "Dock",
@@ -710,6 +716,16 @@ messages! {
         },
         /// [`StringRole::ToolWindowHide`].
         ToolWindowHide {
+            /// The tool window's title.
+            title: &'a str,
+        },
+        /// [`StringRole::ToolWindowMaximize`].
+        ToolWindowMaximize {
+            /// The tool window's title.
+            title: &'a str,
+        },
+        /// [`StringRole::ToolWindowRestore`].
+        ToolWindowRestore {
             /// The tool window's title.
             title: &'a str,
         },

@@ -7,7 +7,9 @@ use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 use pert_ui_extras::document::{Document, TextDocument};
 
-const HELP: &str = "Open tools from the stripes, drag a divider, and use a panel's three-dot menu or a stripe button's context menu to move, overlay or float it.";
+const HELP: &str = "Open tools from the stripes, drag a divider, and use a panel's three-dot menu or a stripe button's context menu to move, overlay or float it. Log can also fill the layout.";
+const MAXIMIZE_HELP: &str = "Build output is cramped at its edge. Press the arrows in its header, beside the three-dot menu, to let it fill the layout. Press them again to put it back.";
+const MAXIMIZE_TRY: &str = "Type 3 in Filter or scroll first: it is still so afterwards. The toolbar stays, since it is outside the layout. Notes did not ask for the button.";
 const NESTED_HELP: &str = "Structure holds a second layout. Escape in its Outline returns to the inner editor, and a reveal opens both.";
 
 /// The sample workspace's files: path, kind, lines and what the editor shows.
@@ -112,6 +114,8 @@ fn sentence(change: &ToolWindowChange) -> String {
             });
             format!("resized (extent {extent}, split {split})")
         }
+        ToolWindowChangeKind::Maximization if change.maximized => "maximized".to_owned(),
+        ToolWindowChangeKind::Maximization => "returned to its place".to_owned(),
         _ if change.expanded => "expanded".to_owned(),
         _ => "collapsed".to_owned(),
     };
@@ -144,6 +148,107 @@ impl Allowed {
         self.switches.push(switch(title, &allowed));
         Permission::from(&allowed).and(&self.locked)
     }
+}
+
+/// One tool window that can fill its layout, one that cannot, and a toolbar
+/// around them whose button does the same as the one in the header.
+fn maximize_example(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let filter = ui.signal(String::new());
+    let lines = Dynamic::new(filter.read_only(), |_, filter| {
+        let lines = (1..=40).filter_map(|step| {
+            let text = format!("[{step:>2}/40] Compiling module {step}");
+            text.contains(filter.as_str()).then(|| {
+                Label::new(text)
+                    .style(TextStyle::Monospace)
+                    .key(format!("step-{step}"))
+            })
+        });
+        Column::new(lines).key("steps")
+    });
+    let output = Column::new([
+        TextField::new(&filter)
+            .placeholder("Filter")
+            .key("output-filter")
+            .with_label("Filter build output"),
+        ScrollArea::new(lines.key("lines"))
+            .key("output-scroll")
+            .with_grow(1),
+    ])
+    .align(Align::Stretch);
+    let output =
+        Container::new(output.key("output-content").structural()).padding(MetricRole::GroupPadding);
+
+    // The header's button and the toolbar's change the same state, and every
+    // change is reported here.
+    let controller = ToolWindowController::new();
+    let maximized = ui.signal(false);
+    let reported = maximized.clone();
+    let layout = ToolWindowLayout::new(padded(
+        "maximize-editor",
+        [label("maximize-work", "The editor, where the work is.")],
+    ))
+    .window(
+        ToolWindow::new("output", "Build output", output.key("output-body"))
+            .icon(Icon::Info)
+            .edge(ToolEdge::Bottom)
+            .extent(Length::from(130))
+            .expanded(true)
+            // The button is there because of this line.
+            .maximizable(true),
+    )
+    .window(
+        ToolWindow::new(
+            "maximize-notes",
+            "Notes",
+            padded(
+                "maximize-notes-body",
+                [label("maximize-note", "No arrows here.")],
+            ),
+        )
+        .icon(Icon::Edit)
+        .edge(ToolEdge::Right)
+        .extent(Length::from(180))
+        .expanded(true),
+    )
+    .controller(&controller)
+    .on_change(move |_, change| match change.key.as_str() {
+        "output" => reported.set(change.maximized),
+        _ => Ok(()),
+    });
+
+    let command = maximized.read_only().map(|on| {
+        let verb = if *on { "Restore" } else { "Maximize" };
+        format!("{verb} build output")
+    })?;
+    let state = maximized.read_only().map(|on| {
+        let state = if *on {
+            "Build output fills the layout. The rest is hidden and does no work."
+        } else {
+            "Build output is in its place."
+        };
+        state.to_owned()
+    })?;
+    let toolbar = Row::new([
+        Button::new(command, move |_| {
+            let maximized = controller.is_maximized("output")?;
+            controller.set_maximized("output", !maximized).map(|_| ())
+        })
+        .key("maximize-command"),
+        Label::new(state)
+            .style(TextStyle::Caption)
+            .key("maximize-state"),
+    ])
+    .align(Align::Center);
+    let window = Column::new([
+        Container::new(toolbar.key("toolbar"))
+            .padding(MetricRole::GroupPadding)
+            .key("toolbar-area"),
+        layout.key("maximize-layout").with_grow(1),
+    ]);
+    Ok(Container::new(window.key("window").structural())
+        .preferred_size(Size::from([0, 380]))
+        .border_role(ColorRole::PanelBorder)
+        .key("maximize-stage"))
 }
 
 pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, RuntimeError> {
@@ -345,6 +450,7 @@ pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, Ru
             )
             .icon(Icon::Info)
             .edge(ToolEdge::Bottom)
+            .maximizable(allowed.permission(ui, "Maximize"))
             .actions(clear_log.key("clear-log")),
         )
         .window(
@@ -459,6 +565,18 @@ pub(crate) fn tool_windows(ui: &Runtime, can_detach: bool) -> Result<Element, Ru
                     .detail_first()
                     .key("workspace"),
                 label("last-change", changes.read_only()),
+            ],
+        ),
+        section(
+            "maximize-demo",
+            "Maximize a tool window",
+            [
+                intro("maximize-help", MAXIMIZE_HELP),
+                // A weighted track gives the stage its card's width.
+                Grid::new([Track::weighted(1.0)?], [maximize_example(ui)?])?
+                    .key("maximize-width")
+                    .structural(),
+                intro("maximize-try", MAXIMIZE_TRY),
             ],
         ),
         section(

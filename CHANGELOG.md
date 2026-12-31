@@ -6,6 +6,21 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.4.2 (2026-12-31): Tool windows that fill their layout
+
+- `ToolWindow::maximizable(true)` adds a button to a tool window's header that lets it
+  fill the whole `ToolWindowLayout`, and then returns it to its place and size with
+  its state. Off by default. The rest of the layout is hidden meanwhile and does no
+  work. `ToolWindowController::set_maximized` and `is_maximized` do the same from a
+  command. A workspace does not store it.
+- `ToolWindowChange::maximized`, `ToolWindowChange::with_maximized` and
+  `ToolWindowChangeKind::Maximization` report it, and inspection has the property
+  `maximized`.
+- `Icon::Maximize`, `Icon::Restore`, `StringRole::ToolWindowMaximize` and
+  `StringRole::ToolWindowRestore`, with their `UiMessage`s.
+- The content of a tool window cannot have the key `maximize`: the header uses it, as
+  it uses `actions`, `options` and `hide`.
+
 ## 0.4.1 (2026-12-30): Focus that stays, and text that does not fit
 
 - A control bound to a `remote_parameter` keeps the focus while the authority has yet

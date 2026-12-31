@@ -5776,6 +5776,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ToolEdge
 #[non_exhaustive] pub enum pert_ui_widgets::windowing::ToolWindowChangeKind
 pub pert_ui_widgets::windowing::ToolWindowChangeKind::Expansion
 pub pert_ui_widgets::windowing::ToolWindowChangeKind::Geometry
+pub pert_ui_widgets::windowing::ToolWindowChangeKind::Maximization
 pub pert_ui_widgets::windowing::ToolWindowChangeKind::Mode
 pub pert_ui_widgets::windowing::ToolWindowChangeKind::Placement
 impl core::clone::Clone for pert_ui_widgets::ToolWindowChangeKind
@@ -6012,6 +6013,7 @@ pub fn pert_ui_widgets::ToolWindow::extent(self, pert_ui_scene::primitives::Leng
 pub fn pert_ui_widgets::ToolWindow::floatable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindow::group(self, pert_ui_widgets::StripeGroup) -> Self
 pub fn pert_ui_widgets::ToolWindow::icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindow::maximizable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindow::mode(self, pert_ui_widgets::ToolWindowMode) -> Self
 pub fn pert_ui_widgets::ToolWindow::movable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindow::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<pert_ui_runtime::text::source::TextSource>, pert_ui_runtime::layout::element::Element) -> Self
@@ -6039,6 +6041,7 @@ pub pert_ui_widgets::windowing::ToolWindowChange::group: pert_ui_widgets::Stripe
 pub pert_ui_widgets::windowing::ToolWindowChange::group_split: core::option::Option<pert_ui_core::normalized::NormalizedValue>
 pub pert_ui_widgets::windowing::ToolWindowChange::key: alloc::string::String
 pub pert_ui_widgets::windowing::ToolWindowChange::kind: pert_ui_widgets::ToolWindowChangeKind
+pub pert_ui_widgets::windowing::ToolWindowChange::maximized: bool
 pub pert_ui_widgets::windowing::ToolWindowChange::mode: pert_ui_widgets::ToolWindowMode
 pub pert_ui_widgets::windowing::ToolWindowChange::origin: pert_ui_runtime::runtime::notify::ChangeOrigin
 pub pert_ui_widgets::windowing::ToolWindowChange::overlay: bool
@@ -6047,6 +6050,7 @@ pub fn pert_ui_widgets::ToolWindowChange::new(alloc::string::String, pert_ui_wid
 pub fn pert_ui_widgets::ToolWindowChange::with_geometry(self, core::option::Option<f32>, core::option::Option<pert_ui_scene::primitives::Rect>) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_group_split(self, core::option::Option<pert_ui_core::normalized::NormalizedValue>) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_kind(self, pert_ui_widgets::ToolWindowChangeKind) -> Self
+pub fn pert_ui_widgets::ToolWindowChange::with_maximized(self, bool) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_mode(self, pert_ui_widgets::ToolWindowMode) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_overlay(self, bool) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_placement(self, pert_ui_widgets::ToolEdge, pert_ui_widgets::StripeGroup) -> Self
@@ -6074,6 +6078,7 @@ pub fn pert_ui_widgets::ToolWindowController::extent(&self, &str) -> core::resul
 pub fn pert_ui_widgets::ToolWindowController::floating_frame(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::group_split(&self, pert_ui_widgets::ToolEdge) -> core::result::Result<core::option::Option<pert_ui_core::normalized::NormalizedValue>, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::is_expanded(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::ToolWindowController::is_maximized(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::is_overlay(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::mode(&self, &str) -> core::result::Result<pert_ui_widgets::ToolWindowMode, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::move_to(&self, &str, pert_ui_widgets::ToolEdge, pert_ui_widgets::StripeGroup) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
@@ -6086,6 +6091,7 @@ pub fn pert_ui_widgets::ToolWindowController::reset_group_split(&self, pert_ui_w
 pub fn pert_ui_widgets::ToolWindowController::set_extent(&self, &str, pert_ui_scene::primitives::Length) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_floating_frame(&self, &str, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_group_split(&self, pert_ui_widgets::ToolEdge, pert_ui_core::normalized::NormalizedValue) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::ToolWindowController::set_maximized(&self, &str, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_mode(&self, &str, pert_ui_widgets::ToolWindowMode) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_overlay(&self, &str, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_show_names(&self, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
@@ -7590,6 +7596,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ToolEdge
 #[non_exhaustive] pub enum pert_ui_widgets::ToolWindowChangeKind
 pub pert_ui_widgets::ToolWindowChangeKind::Expansion
 pub pert_ui_widgets::ToolWindowChangeKind::Geometry
+pub pert_ui_widgets::ToolWindowChangeKind::Maximization
 pub pert_ui_widgets::ToolWindowChangeKind::Mode
 pub pert_ui_widgets::ToolWindowChangeKind::Placement
 impl core::clone::Clone for pert_ui_widgets::ToolWindowChangeKind
@@ -12119,6 +12126,7 @@ pub fn pert_ui_widgets::ToolWindow::extent(self, pert_ui_scene::primitives::Leng
 pub fn pert_ui_widgets::ToolWindow::floatable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindow::group(self, pert_ui_widgets::StripeGroup) -> Self
 pub fn pert_ui_widgets::ToolWindow::icon(self, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>) -> Self
+pub fn pert_ui_widgets::ToolWindow::maximizable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindow::mode(self, pert_ui_widgets::ToolWindowMode) -> Self
 pub fn pert_ui_widgets::ToolWindow::movable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindow::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<pert_ui_runtime::text::source::TextSource>, pert_ui_runtime::layout::element::Element) -> Self
@@ -12146,6 +12154,7 @@ pub pert_ui_widgets::ToolWindowChange::group: pert_ui_widgets::StripeGroup
 pub pert_ui_widgets::ToolWindowChange::group_split: core::option::Option<pert_ui_core::normalized::NormalizedValue>
 pub pert_ui_widgets::ToolWindowChange::key: alloc::string::String
 pub pert_ui_widgets::ToolWindowChange::kind: pert_ui_widgets::ToolWindowChangeKind
+pub pert_ui_widgets::ToolWindowChange::maximized: bool
 pub pert_ui_widgets::ToolWindowChange::mode: pert_ui_widgets::ToolWindowMode
 pub pert_ui_widgets::ToolWindowChange::origin: pert_ui_runtime::runtime::notify::ChangeOrigin
 pub pert_ui_widgets::ToolWindowChange::overlay: bool
@@ -12154,6 +12163,7 @@ pub fn pert_ui_widgets::ToolWindowChange::new(alloc::string::String, pert_ui_wid
 pub fn pert_ui_widgets::ToolWindowChange::with_geometry(self, core::option::Option<f32>, core::option::Option<pert_ui_scene::primitives::Rect>) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_group_split(self, core::option::Option<pert_ui_core::normalized::NormalizedValue>) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_kind(self, pert_ui_widgets::ToolWindowChangeKind) -> Self
+pub fn pert_ui_widgets::ToolWindowChange::with_maximized(self, bool) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_mode(self, pert_ui_widgets::ToolWindowMode) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_overlay(self, bool) -> Self
 pub fn pert_ui_widgets::ToolWindowChange::with_placement(self, pert_ui_widgets::ToolEdge, pert_ui_widgets::StripeGroup) -> Self
@@ -12181,6 +12191,7 @@ pub fn pert_ui_widgets::ToolWindowController::extent(&self, &str) -> core::resul
 pub fn pert_ui_widgets::ToolWindowController::floating_frame(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Rect>, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::group_split(&self, pert_ui_widgets::ToolEdge) -> core::result::Result<core::option::Option<pert_ui_core::normalized::NormalizedValue>, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::is_expanded(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::ToolWindowController::is_maximized(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::is_overlay(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::mode(&self, &str) -> core::result::Result<pert_ui_widgets::ToolWindowMode, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::move_to(&self, &str, pert_ui_widgets::ToolEdge, pert_ui_widgets::StripeGroup) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
@@ -12193,6 +12204,7 @@ pub fn pert_ui_widgets::ToolWindowController::reset_group_split(&self, pert_ui_w
 pub fn pert_ui_widgets::ToolWindowController::set_extent(&self, &str, pert_ui_scene::primitives::Length) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_floating_frame(&self, &str, pert_ui_scene::primitives::Rect) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_group_split(&self, pert_ui_widgets::ToolEdge, pert_ui_core::normalized::NormalizedValue) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
+pub fn pert_ui_widgets::ToolWindowController::set_maximized(&self, &str, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_mode(&self, &str, pert_ui_widgets::ToolWindowMode) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_overlay(&self, &str, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::set_show_names(&self, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::error::RuntimeError>

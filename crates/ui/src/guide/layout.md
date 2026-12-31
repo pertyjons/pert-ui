@@ -826,10 +826,19 @@ same component in every mode, so its content keeps its state. The user switches
 between them in the options menu; the application describes a start with
 [`ToolWindow::mode`] and changes it with [`ToolWindowController::set_mode`].
 
+**Maximizing.** [`ToolWindow::maximizable`]`(true)` adds a button to the panel's
+header that lets it fill the layout for a while, for a log or a plot that is
+cramped at its edge, and then returns it to where it was. The rest of the layout
+is hidden meanwhile: it keeps its state but does no work, so a live trace in the
+center starts over when it shows again. A menu bar, dialogs and toasts that
+should stay belong around the layout, not in its center. The application
+maximizes and restores with [`ToolWindowController::set_maximized`].
+
 **Permissions.** Each thing the user may do has a builder that takes a
 [`Permission`]: toggling, resizing, moving, reordering, dragging stripe
 buttons, overlaying, floating and detaching, on the layout for every tool
 window and on a [`ToolWindow`] for one; the stricter of the two applies.
+Maximizing is the exception: it is off until a [`ToolWindow`] turns it on.
 [`ToolWindowLayout::locked`] denies them all. A permission bound to a signal
 follows it, and revoking one during a held resize or move cancels the gesture.
 Permissions never restrict the controller, a reveal or a workspace restore.

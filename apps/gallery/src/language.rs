@@ -114,6 +114,8 @@ pub(crate) fn swedish() -> Result<UiStrings, RuntimeError> {
         (ToolWindowSplitBottom, "Fördela nedre verktygsfönster"),
         (ToolWindowOptions, "Alternativ för {title}"),
         (ToolWindowHide, "Dölj {title}"),
+        (ToolWindowMaximize, "Maximera {title}"),
+        (ToolWindowRestore, "Återställ {title}"),
         (NotANumber, "Skriv ett tal"),
         (NotAWholeNumber, "Skriv ett heltal"),
         (NumberOutOfRange, "Skriv ett tal från {min} till {max}"),
