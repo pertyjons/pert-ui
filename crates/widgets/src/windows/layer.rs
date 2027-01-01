@@ -846,7 +846,7 @@ impl WindowFrame {
         if g.title.x() + g.title.width() >= g.size.width() - border - 0.5 {
             shape = shape.with_corner(CornerPosition::TopRight, corner);
         }
-        p.fill_shape(g.title, shape, overlay)
+        p.with_part(PaintPart::Frame, |p| p.fill_shape(g.title, shape, overlay))
     }
     fn part_at(&self, point: Point) -> Option<FramePart> {
         let g = self.geometry.get()?;

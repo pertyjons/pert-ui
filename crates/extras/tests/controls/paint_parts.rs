@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
+#[cfg(any(feature = "plot", feature = "document"))]
 const FRAME: Option<PaintPart> = Some(PaintPart::Frame);
 const TRACK: Option<PaintPart> = Some(PaintPart::Track);
 const FILL: Option<PaintPart> = Some(PaintPart::Fill);
@@ -34,7 +35,7 @@ fn marked(ui: &mut Runtime, key: &str) -> Result<Vec<Option<PaintPart>>, DrawErr
 fn fader_knob_range_slider_and_gauge_mark_their_parts() -> Outcome {
     let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
-    let (gain, _gain_host) = ui.parameter(
+    let (gain, gain_host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
         ParameterSpec::new("Gain", 0.0, 1.0, 0.5)?,
     )?;
@@ -86,6 +87,13 @@ fn fader_knob_range_slider_and_gauge_mark_their_parts() -> Outcome {
     }
     assert_eq!(marked(&mut ui, "gauge_linear")?, [TRACK]);
     assert_eq!(marked(&mut ui, "gauge_dial")?, [TRACK]);
+
+    // At the origin, Orbit omits the empty fill arc while keeping its track and handles.
+    gain_host.write_base(0.0)?;
+    assert_eq!(
+        marked(&mut ui, "knob_orbit")?,
+        [HANDLE, HANDLE, TRACK, HANDLE]
+    );
     Ok(())
 }
 

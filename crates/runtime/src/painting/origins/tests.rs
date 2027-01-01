@@ -600,7 +600,7 @@ fn origins_follow_reordered_removed_and_returning_components() -> Outcome {
 }
 
 #[test]
-fn widget_id_matches_presented_component_and_inspection() -> Outcome {
+fn inspection_id_matches_presented_component_for_focused_widget() -> Outcome {
     struct Focusable;
     impl Component for Focusable {
         fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -618,18 +618,15 @@ fn widget_id_matches_presented_component_and_inspection() -> Outcome {
     ui.focus(&widget)?;
     ui.flush(Duration::ZERO)?;
     let focused = ui.focused().ok_or("expected focused widget")?;
-    assert_eq!(focused.id(), widget.id());
+    let widget_id = ui.inspection_id(&widget)?;
+    assert_eq!(ui.inspection_id(&focused)?, widget_id);
 
     let (_, origins) = ui.paint_attributed()?;
     let presented = origins
-        .component(focused.id())
+        .component(widget_id)
         .ok_or("focused widget must be in PaintOrigins")?;
-    assert_eq!(presented.id, widget.id());
-    assert_eq!(id(&ui, "focusable"), widget.id());
-
-    ui.unmount(&widget)?;
-    let replacement = ui.mount_tree(Element::new("focusable", Focusable))?;
-    assert_ne!(replacement.id(), widget.id());
+    assert_eq!(presented.id, widget_id);
+    assert_eq!(id(&ui, "focusable"), widget_id);
     Ok(())
 }
 

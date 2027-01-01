@@ -27,39 +27,7 @@ use std::{
 pub struct WidgetId(pub(crate) Rc<Node>);
 
 impl WidgetId {
-    /// The incarnation number inspection and scene attribution report for this
-    /// component: [`ComponentInspection::id`](crate::ComponentInspection::id),
-    /// [`PresentedComponent::id`](crate::PresentedComponent::id) and
-    /// [`OriginRun::component_id`](crate::OriginRun::component_id).
-    ///
-    /// Distinct for every component mount in one runtime. Never reused after
-    /// unmount, never persistable across sessions and never comparable across
-    /// runtimes.
-    ///
-    /// ```
-    /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{
-    ///     Component, Element, FontSource, Runtime, RuntimeError, UpdateContext, Viewport,
-    /// };
-    ///
-    /// struct Leaf;
-    /// impl Component for Leaf {
-    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
-    ///         Ok(())
-    ///     }
-    /// }
-    ///
-    /// let mut ui = Runtime::with_fonts(FontSource::none());
-    /// ui.set_viewport(Viewport::new(80.0, 24.0, 1.0)?)?;
-    /// let widget = ui.mount_tree(Element::new("leaf", Leaf))?;
-    /// ui.flush(std::time::Duration::ZERO)?;
-    /// let (_, origins) = ui.paint_attributed()?;
-    /// assert!(origins.component(widget.id()).is_some());
-    /// assert_eq!(ui.inspect().components[0].id, widget.id());
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    #[must_use]
-    pub fn id(&self) -> u64 {
+    pub(crate) fn incarnation(&self) -> u64 {
         self.0.serial
     }
     /// Whether this component is currently mounted and visible.

@@ -151,9 +151,11 @@ impl DragFace for Dial {
                 p.with_part(PaintPart::Track, |p| {
                     arc(p, 0.82, (0.0, 1.0), stroke * 0.45, outline)
                 })?;
-                p.with_part(PaintPart::Fill, |p| {
-                    arc(p, 0.82, (n.min(origin), n.max(origin)), stroke, active)
-                })?;
+                if n != origin {
+                    p.with_part(PaintPart::Fill, |p| {
+                        arc(p, 0.82, (n.min(origin), n.max(origin)), stroke, active)
+                    })?;
+                }
                 p.with_part(PaintPart::Handle, |p| {
                     disc(p, at(n, 0.82)?, stroke.min(radius * 0.17), active)
                 })?;

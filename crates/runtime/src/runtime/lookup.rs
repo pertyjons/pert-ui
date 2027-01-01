@@ -298,7 +298,7 @@ impl Runtime {
             .filter_map(|(declared, id)| (declared == name).then_some(id))
             .collect();
         only(matches, || RuntimeError::AmbiguousExposedPart {
-            owner: owner.id(),
+            owner: owner.incarnation(),
             name: name.to_owned(),
         })
     }
@@ -359,8 +359,11 @@ impl Runtime {
     }
 
     /// Returns the [`ComponentInspection::id`](crate::ComponentInspection::id)
-    /// of a mounted component, so a test or tool finds that component's entry
-    /// in a snapshot of this runtime without matching keys.
+    /// of a mounted component (the same number reported as
+    /// [`PresentedComponent::id`](crate::PresentedComponent::id) and
+    /// [`OriginRun::component_id`](crate::OriginRun::component_id)), so a host,
+    /// test or tool finds that component's entry in a snapshot or
+    /// [`PaintOrigins`](crate::PaintOrigins) without matching keys.
     ///
     /// The value names this incarnation only: it is unique within the runtime,
     /// is never reused for another component, and a component mounted again
@@ -412,7 +415,7 @@ impl Runtime {
     /// ```
     pub fn inspection_id(&self, id: &WidgetId) -> Result<u64, RuntimeError> {
         self.check(id)?;
-        Ok(id.id())
+        Ok(id.incarnation())
     }
 
     /// The mounted component that inspection reports as `id`, the reverse of

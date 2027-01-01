@@ -405,7 +405,7 @@ fn compare_reports(
         snapshot
             .components
             .iter()
-            .find(|component| component.id == id.id())
+            .find(|component| component.id == id.incarnation())
             .map(|component| component.details.clone())
     };
     match (details(&retained), details(&fresh)) {
