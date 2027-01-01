@@ -79,61 +79,37 @@ fn host_drag_cannot_be_stolen_by_unarmed_handled_mixed_buttons_failing_press_or_
 
     // 1. Host press in empty pass-through space dragged over & released on a
     // control returning Handled on unarmed Move and Release.
-    assert!(
-        !ui.dispatch_pointer(PointerEvent::new(
-            empty,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap()
-        .claimed_by_ui
-    );
-    let drag_move = ui
-        .dispatch_pointer(PointerEvent::new(on_unarmed, PointerKind::Move))
-        .unwrap();
+    assert!(!dispatch(&mut ui, empty, PointerKind::Press(PointerButton::Primary)).claimed_by_ui);
+    let drag_move = dispatch(&mut ui, on_unarmed, PointerKind::Move);
     assert!(!drag_move.claimed_by_ui);
-    let drag_release = ui
-        .dispatch_pointer(PointerEvent::new(
-            on_unarmed,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+    let drag_release = dispatch(
+        &mut ui,
+        on_unarmed,
+        PointerKind::Release(PointerButton::Primary),
+    );
     assert!(!drag_release.claimed_by_ui);
 
     // 2. Mixed buttons: host holds Secondary in empty space, then Primary
     // presses a capturing UI control. Secondary's release stays unclaimed.
+    assert!(!dispatch(&mut ui, empty, PointerKind::Press(PointerButton::Secondary)).claimed_by_ui);
     assert!(
-        !ui.dispatch_pointer(PointerEvent::new(
-            empty,
-            PointerKind::Press(PointerButton::Secondary),
-        ))
-        .unwrap()
-        .claimed_by_ui
-    );
-    assert!(
-        ui.dispatch_pointer(PointerEvent::new(
+        dispatch(
+            &mut ui,
             on_capture,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap()
+            PointerKind::Press(PointerButton::Primary)
+        )
         .claimed_by_ui
     );
     assert!(ui.interaction_state().pointer_captured);
     assert!(
-        !ui.dispatch_pointer(PointerEvent::new(
+        !dispatch(
+            &mut ui,
             on_capture,
-            PointerKind::Release(PointerButton::Secondary),
-        ))
-        .unwrap()
+            PointerKind::Release(PointerButton::Secondary)
+        )
         .claimed_by_ui
     );
-    assert!(
-        ui.dispatch_pointer(PointerEvent::new(
-            empty,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap()
-        .claimed_by_ui
-    );
+    assert!(dispatch(&mut ui, empty, PointerKind::Release(PointerButton::Primary)).claimed_by_ui);
     assert_eq!(releases.get(), 1);
 
     // 3. Failing press callback on a UI control still latches button ownership.
@@ -145,36 +121,14 @@ fn host_drag_cannot_be_stolen_by_unarmed_handled_mixed_buttons_failing_press_or_
         .is_err()
     );
     assert!(ui.interaction_state().pointer_buttons_claimed);
-    assert!(
-        ui.dispatch_pointer(PointerEvent::new(empty, PointerKind::Move))
-            .unwrap()
-            .claimed_by_ui
-    );
-    assert!(
-        ui.dispatch_pointer(PointerEvent::new(
-            empty,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap()
-        .claimed_by_ui
-    );
+    assert!(dispatch(&mut ui, empty, PointerKind::Move).claimed_by_ui);
+    assert!(dispatch(&mut ui, empty, PointerKind::Release(PointerButton::Primary)).claimed_by_ui);
     assert!(!ui.interaction_state().pointer_buttons_claimed);
 
     // 4. Detaching a hovered panel while holding a host-owned button does not
     // hijack the host button's release.
-    assert!(
-        !ui.dispatch_pointer(PointerEvent::new(
-            empty,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap()
-        .claimed_by_ui
-    );
-    assert!(
-        !ui.dispatch_pointer(PointerEvent::new(on_detachable, PointerKind::Move))
-            .unwrap()
-            .claimed_by_ui
-    );
+    assert!(!dispatch(&mut ui, empty, PointerKind::Press(PointerButton::Primary)).claimed_by_ui);
+    assert!(!dispatch(&mut ui, on_detachable, PointerKind::Move).claimed_by_ui);
     let detachable = ui.find(&root, &["detachable"]).unwrap().unwrap();
     let prepared = ui
         .prepare_detach(&detachable, NativeWindowOptions::new("Detached").unwrap())
@@ -182,14 +136,7 @@ fn host_drag_cannot_be_stolen_by_unarmed_handled_mixed_buttons_failing_press_or_
     let detached = ui.commit_detach(prepared).unwrap();
     let primary = ui.primary_window();
     ui.select_window(&primary).unwrap();
-    assert!(
-        !ui.dispatch_pointer(PointerEvent::new(
-            empty,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap()
-        .claimed_by_ui
-    );
+    assert!(!dispatch(&mut ui, empty, PointerKind::Release(PointerButton::Primary)).claimed_by_ui);
     ui.redock(&detached).unwrap();
 }
 
@@ -286,36 +233,25 @@ fn drag_session_arbitration_and_pass_through_drop_target_redescription() {
     let on_target = Point::new(55.0, 15.0).unwrap();
 
     // Host holds Secondary in empty space while UI starts a Primary drag.
+    assert!(!dispatch(&mut ui, empty, PointerKind::Press(PointerButton::Secondary)).claimed_by_ui);
     assert!(
-        !ui.dispatch_pointer(PointerEvent::new(
-            empty,
-            PointerKind::Press(PointerButton::Secondary),
-        ))
-        .unwrap()
-        .claimed_by_ui
-    );
-    assert!(
-        ui.dispatch_pointer(PointerEvent::new(
+        dispatch(
+            &mut ui,
             on_source,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap()
+            PointerKind::Press(PointerButton::Primary)
+        )
         .claimed_by_ui
     );
-    assert!(
-        ui.dispatch_pointer(PointerEvent::new(on_target, PointerKind::Move))
-            .unwrap()
-            .claimed_by_ui
-    );
+    assert!(dispatch(&mut ui, on_target, PointerKind::Move).claimed_by_ui);
     assert!(ui.interaction_state().dragging);
 
     // Releasing the host-owned Secondary button during the UI drag must stay unclaimed.
     assert!(
-        !ui.dispatch_pointer(PointerEvent::new(
+        !dispatch(
+            &mut ui,
             on_target,
-            PointerKind::Release(PointerButton::Secondary),
-        ))
-        .unwrap()
+            PointerKind::Release(PointerButton::Secondary)
+        )
         .claimed_by_ui
     );
     assert!(ui.interaction_state().dragging);
@@ -337,11 +273,11 @@ fn drag_session_arbitration_and_pass_through_drop_target_redescription() {
     .unwrap();
     ui.flush(Duration::ZERO).unwrap();
     assert!(
-        ui.dispatch_pointer(PointerEvent::new(
+        dispatch(
+            &mut ui,
             on_target,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap()
+            PointerKind::Release(PointerButton::Primary)
+        )
         .claimed_by_ui
     );
     assert!(!ui.interaction_state().dragging);
@@ -353,13 +289,12 @@ fn drag_session_arbitration_and_pass_through_drop_target_redescription() {
 
     // Start a second drag while target is pass-through, then disable pass-through
     // beneath the stationary pointer -> Drop now reaches the target.
-    ui.dispatch_pointer(PointerEvent::new(
+    dispatch(
+        &mut ui,
         on_source,
         PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.dispatch_pointer(PointerEvent::new(on_target, PointerKind::Move))
-        .unwrap();
+    );
+    dispatch(&mut ui, on_target, PointerKind::Move);
     assert!(ui.interaction_state().dragging);
     ui.reconcile_children(
         &root,
@@ -376,11 +311,11 @@ fn drag_session_arbitration_and_pass_through_drop_target_redescription() {
     )
     .unwrap();
     ui.flush(Duration::ZERO).unwrap();
-    ui.dispatch_pointer(PointerEvent::new(
+    dispatch(
+        &mut ui,
         on_target,
         PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    );
     assert_eq!(
         drops.get(),
         1,

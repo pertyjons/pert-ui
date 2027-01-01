@@ -162,10 +162,8 @@ impl TextService {
                 }
                 pending
             });
-            if pass == MAX_FALLBACK_PASSES && !defects.is_empty() {
-                budget.hit_limit = true;
-            }
             if defects.is_empty() || pass == MAX_FALLBACK_PASSES {
+                budget.hit_limit |= !defects.is_empty();
                 return Ok(Shaped {
                     layout,
                     cacheable: !budget.hit_limit,

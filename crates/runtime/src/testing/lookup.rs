@@ -90,7 +90,7 @@ impl Driver<'_> {
         }
         Err(TestError::ExposedPartNotFound {
             owner: self.runtime.inspection_id(owner)?,
-            key: self.runtime.key(owner)?.to_owned(),
+            key: self.key_of(owner)?,
             name: name.to_owned(),
             available: self
                 .runtime

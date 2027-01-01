@@ -109,16 +109,22 @@ fn has_table(data: &FontData, tables: [&[u8; 4]; 3]) -> bool {
 pub(super) fn drawable_faces(faces: &[FontData]) -> Vec<FontData> {
     let mut inspector = Inspector::new();
     let mut seen = Vec::new();
-    let mut drawable = |data: &&FontData| {
-        let attributes = check_outline_face(data, FontSource::MAX_DISCOVERED_FACE_BYTES)
-            .ok()
-            .filter(|()| !has_table(data, [b"sbix", b"CBDT", b"CBLC"]))
-            .and_then(|()| inspector.attributes(data).ok())
-            .filter(|attributes| !seen.contains(attributes));
-        seen.extend(attributes);
-        attributes.is_some()
-    };
-    faces.iter().filter(&mut drawable).cloned().collect()
+    let mut drawable = Vec::new();
+    for data in faces {
+        if check_outline_face(data, FontSource::MAX_DISCOVERED_FACE_BYTES).is_err()
+            || has_table(data, [b"sbix", b"CBDT", b"CBLC"])
+        {
+            continue;
+        }
+        let Ok(attributes) = inspector.attributes(data) else {
+            continue;
+        };
+        if !seen.contains(&attributes) {
+            seen.push(attributes);
+            drawable.push(data.clone());
+        }
+    }
+    drawable
 }
 
 /// Checks that every face is a readable single-face outline font and that no

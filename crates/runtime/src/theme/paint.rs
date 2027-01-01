@@ -461,10 +461,7 @@ impl ThemePaint {
             };
             before.color(color) != after.color(color)
         };
-        match &self.0 {
-            Recipe::Solid([(_, s)]) => changed(*s),
-            Recipe::Ramp(r) => r.stops.iter().any(|(_, s)| changed(*s)),
-        }
+        self.stops().iter().any(|(_, source)| changed(*source))
     }
     pub(crate) fn resolve_with(
         &self,

@@ -12,10 +12,10 @@ use std::{
 use pert_ui_runtime::{
     AnyParameter, AnyParameterHost, AnySpec, AnyTerminalEvent, AnyValue, AuthorityStatus,
     BindingError, ChoiceId, ChoiceOption, Component, DeliveryError, DeliveryResolution,
-    DeliveryStatus, EditError, EditOutcome, EditSequence, Parameter, ParameterFamily, ParameterId,
-    ParameterSpec, PreviewEvent, PreviewOutcome, RemoteCommit, RemoteHost, Revision, Runtime,
-    RuntimeError, SinkError, SinkErrorKind, SubmissionDelivery, TerminalEvent, UpdateContext,
-    WidgetId,
+    DeliveryStatus, EditError, EditOutcome, EditSequence, Parameter, ParameterFamily,
+    ParameterHost, ParameterId, ParameterSpec, PreviewEvent, PreviewOutcome, RemoteCommit,
+    RemoteHost, Revision, Runtime, RuntimeError, SinkError, SinkErrorKind, SubmissionDelivery,
+    TerminalEvent, UpdateContext, WidgetId,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -31,15 +31,27 @@ fn widget(ui: &mut Runtime, key: &str) -> Result<WidgetId, RuntimeError> {
     ui.mount_tree(Element::new(key, Idle))
 }
 
+/// A parameter from 0 to 1 that starts at `initial`.
+fn amount_parameter(
+    ui: &mut Runtime,
+    initial: f32,
+) -> Result<(Parameter<f32>, ParameterHost<f32>), Box<dyn std::error::Error>> {
+    Ok(ui.parameter(
+        ParameterId::new(1, 1, "amount")?,
+        ParameterSpec::new("Amount", 0.0, 1.0, initial)?,
+    )?)
+}
+
+fn delivery(error: DeliveryError) -> RuntimeError {
+    RuntimeError::Binding(BindingError::Delivery(error))
+}
+
 type Log<T> = Rc<RefCell<Vec<T>>>;
 
 #[test]
 fn events_follow_publication_in_order_with_correlation_data() -> TestResult {
     let mut ui = crate::noto_runtime();
-    let (amount, host) = ui.parameter(
-        ParameterId::new(1, 1, "amount")?,
-        ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?,
-    )?;
+    let (amount, host) = amount_parameter(&mut ui, 0.5)?;
     let terminals: Log<TerminalEvent<f32>> = Rc::default();
     let previews: Log<PreviewEvent<f32>> = Rc::default();
     let observed_bases: Log<f32> = Rc::default();
@@ -112,9 +124,7 @@ fn registration_is_explicit_and_never_replaces_an_observer() -> TestResult {
     )?;
     assert_eq!(
         host.on_preview(|_| Ok(())),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::NoOutcomeSink
-        )))
+        Err(delivery(DeliveryError::NoOutcomeSink))
     );
     let monitor = host.on_outcome(|_| Ok(()))?;
     assert!(matches!(
@@ -126,18 +136,11 @@ fn registration_is_explicit_and_never_replaces_an_observer() -> TestResult {
     host.on_preview(|_| Ok(()))?;
     assert_eq!(
         host.on_preview(|_| Ok(())),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::AlreadyRegistered
-        )))
+        Err(delivery(DeliveryError::AlreadyRegistered))
     );
     let id = widget(&mut ui, "control")?;
     let edit = ui.event(&id, |cx| flag.begin_edit(cx, Revision::INITIAL))??;
-    assert_eq!(
-        host.clear_sinks(),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::ActiveEdit
-        )))
-    );
+    assert_eq!(host.clear_sinks(), Err(delivery(DeliveryError::ActiveEdit)));
     edit.commit(true)?;
     host.clear_sinks()?;
     assert!(!monitor.snapshot().registered);
@@ -190,10 +193,7 @@ fn sinks_cannot_write_during_delivery() -> TestResult {
 #[test]
 fn terminal_failure_is_retained_blocks_edits_and_recovers_explicitly() -> TestResult {
     let mut ui = crate::noto_runtime();
-    let (amount, host) = ui.parameter(
-        ParameterId::new(1, 1, "amount")?,
-        ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
-    )?;
+    let (amount, host) = amount_parameter(&mut ui, 0.0)?;
     let failures = Rc::new(RefCell::new(2));
     let calls: Log<EditOutcome<f32>> = Rc::default();
     let (remaining, log) = (failures.clone(), calls.clone());
@@ -237,28 +237,19 @@ fn terminal_failure_is_retained_blocks_edits_and_recovers_explicitly() -> TestRe
         monitor.snapshot().terminal.map(|event| event.outcome),
         Some(outcome)
     );
-    assert!(matches!(
-        host.clear_sinks(),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::Faulted
-        )))
-    ));
+    assert_eq!(host.clear_sinks(), Err(delivery(DeliveryError::Faulted)));
     // A wrong token changes nothing.
     let other = ParameterId::new(1, 2, "other")?;
     let (other, _other_host) = ui.parameter(other, ParameterSpec::new("O", 0.0, 1.0, 0.0)?)?;
     let foreign = ui.event(&id, |cx| other.begin_edit(cx, Revision::INITIAL))??;
     assert_eq!(
         host.retry_outcome(foreign.token()),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::UnknownEdit
-        )))
+        Err(delivery(DeliveryError::UnknownEdit))
     );
     // First retry fails again and replaces only the last error.
     assert_eq!(
         host.retry_outcome(&token),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::SinkFailed
-        )))
+        Err(delivery(DeliveryError::SinkFailed))
     );
     assert!(monitor.snapshot().is_faulted());
     host.retry_outcome(&token)?;
@@ -269,9 +260,7 @@ fn terminal_failure_is_retained_blocks_edits_and_recovers_explicitly() -> TestRe
     assert_eq!(calls.borrow().len(), 3);
     assert_eq!(
         host.retry_outcome(&token),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::NotFaulted
-        )))
+        Err(delivery(DeliveryError::NotFaulted))
     );
     Ok(())
 }
@@ -279,10 +268,7 @@ fn terminal_failure_is_retained_blocks_edits_and_recovers_explicitly() -> TestRe
 #[test]
 fn preview_failure_ends_the_edit_and_attempts_its_terminal_once() -> TestResult {
     let mut ui = crate::noto_runtime();
-    let (amount, host) = ui.parameter(
-        ParameterId::new(1, 1, "amount")?,
-        ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
-    )?;
+    let (amount, host) = amount_parameter(&mut ui, 0.0)?;
     let terminals: Log<EditOutcome<f32>> = Rc::default();
     let log = terminals.clone();
     let monitor = host.on_outcome(move |event| {
@@ -316,18 +302,14 @@ fn preview_failure_ends_the_edit_and_attempts_its_terminal_once() -> TestResult 
     assert_eq!(failed.value, 0.3);
     assert_eq!(
         host.retry_outcome(&failed.token),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::AlreadyDelivered
-        )))
+        Err(delivery(DeliveryError::AlreadyDelivered))
     );
     drop(edit);
     host.resolve_delivery(&failed.token, DeliveryResolution::Reconciled)?;
     assert!(!monitor.snapshot().is_faulted());
     assert_eq!(
         host.resolve_delivery(&failed.token, DeliveryResolution::Reconciled),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::NotFaulted
-        )))
+        Err(delivery(DeliveryError::NotFaulted))
     );
     Ok(())
 }
@@ -335,10 +317,7 @@ fn preview_failure_ends_the_edit_and_attempts_its_terminal_once() -> TestResult 
 #[test]
 fn lifecycle_cancellation_is_notified_at_the_next_safe_point() -> TestResult {
     let mut ui = crate::noto_runtime();
-    let (amount, host) = ui.parameter(
-        ParameterId::new(1, 1, "amount")?,
-        ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
-    )?;
+    let (amount, host) = amount_parameter(&mut ui, 0.0)?;
     let terminals: Log<EditOutcome<f32>> = Rc::default();
     let log = terminals.clone();
     let _monitor = host.on_outcome(move |event| {
@@ -377,10 +356,7 @@ fn lifecycle_cancellation_is_notified_at_the_next_safe_point() -> TestResult {
 #[test]
 fn removal_keeps_sinks_for_recovery_and_retirement_requires_it() -> TestResult {
     let mut ui = crate::noto_runtime();
-    let (amount, host) = ui.parameter(
-        ParameterId::new(1, 1, "amount")?,
-        ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
-    )?;
+    let (amount, host) = amount_parameter(&mut ui, 0.0)?;
     let monitor =
         host.on_outcome(|_| Err(SinkError::new(SinkErrorKind::Other, "engine offline")))?;
     let id = widget(&mut ui, "control")?;
@@ -390,9 +366,7 @@ fn removal_keeps_sinks_for_recovery_and_retirement_requires_it() -> TestResult {
     drop(edit);
     assert_eq!(
         host.resolve_delivery(&token, DeliveryResolution::Retired),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::NotRemoved
-        )))
+        Err(delivery(DeliveryError::NotRemoved))
     );
     host.remove()?;
     assert!(monitor.snapshot().registered);
@@ -405,10 +379,7 @@ fn removal_keeps_sinks_for_recovery_and_retirement_requires_it() -> TestResult {
 #[test]
 fn host_drop_delivers_then_releases_and_shutdown_notifies_before_closing() -> TestResult {
     let mut ui = crate::noto_runtime();
-    let (amount, host) = ui.parameter(
-        ParameterId::new(1, 1, "amount")?,
-        ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
-    )?;
+    let (amount, host) = amount_parameter(&mut ui, 0.0)?;
     let terminals: Log<EditOutcome<f32>> = Rc::default();
     let log = terminals.clone();
     let monitor = host.on_outcome(move |event| {
@@ -566,10 +537,7 @@ fn a_released_preview_sink_drops_before_deferred_events_are_delivered() -> TestR
 #[test]
 fn a_sink_that_drops_its_owner_and_fails_reports_the_failure_in_both_views() -> TestResult {
     let mut ui = crate::noto_runtime();
-    let (amount, host) = ui.parameter(
-        ParameterId::new(1, 1, "amount")?,
-        ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?,
-    )?;
+    let (amount, host) = amount_parameter(&mut ui, 0.5)?;
     let owner = Rc::new(RefCell::new(Some(host)));
     let released = owner.clone();
     let monitor = owner
@@ -661,10 +629,7 @@ fn erased_handles_check_the_family_before_any_mutation() -> TestResult {
 #[test]
 fn a_delivered_deferred_notification_leaves_nothing_due() -> TestResult {
     let mut ui = crate::noto_runtime();
-    let (amount, host) = ui.parameter(
-        ParameterId::new(1, 1, "amount")?,
-        ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
-    )?;
+    let (amount, host) = amount_parameter(&mut ui, 0.0)?;
     let delivered = Rc::new(Cell::new(0));
     let count = delivered.clone();
     let _monitor = host.on_outcome(move |_| {
@@ -818,9 +783,7 @@ fn a_retry_without_a_submission_sink_is_refused_without_change() -> TestResult {
     let before = parameter.snapshot().get()?;
     assert_eq!(
         host.retry_submission(&request),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::NoSubmissionSink
-        )))
+        Err(delivery(DeliveryError::NoSubmissionSink))
     );
     assert_eq!(parameter.snapshot().get()?, before);
     assert_eq!(host.request(), Some(request));
@@ -870,9 +833,7 @@ fn a_retry_whose_sink_fails_again_keeps_the_proposal_and_the_new_error() -> Test
     let before = parameter.snapshot().get()?;
     assert_eq!(
         host.retry_submission(&request),
-        Err(RuntimeError::Binding(BindingError::Delivery(
-            DeliveryError::SinkFailed
-        )))
+        Err(delivery(DeliveryError::SinkFailed))
     );
     assert_eq!(attempts.get(), 2);
     assert_eq!(
@@ -909,10 +870,7 @@ fn an_idle_disconnect_reports_disconnected_and_makes_the_binding_unavailable() -
 #[test]
 fn binding_handles_format_their_identity() -> TestResult {
     let mut ui = crate::noto_runtime();
-    let (parameter, host) = ui.parameter(
-        ParameterId::new(1, 1, "amount")?,
-        ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?,
-    )?;
+    let (parameter, host) = amount_parameter(&mut ui, 0.5)?;
     let monitor = host.on_outcome(|_| Ok(()))?;
     for text in [
         format!("{parameter:?}"),

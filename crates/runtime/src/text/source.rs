@@ -98,11 +98,6 @@ impl TextSource {
     /// initial text for a default role, or empty text for an application
     /// binding.
     pub fn initial_content(&self) -> RichText {
-        self.initial()
-    }
-    /// The content shown before the first read: fixed content, the library's
-    /// initial text, or nothing for an application binding.
-    fn initial(&self) -> RichText {
         match &self.0 {
             Source::Fixed(content) | Source::Role(_, Some(content)) => content.clone(),
             Source::Plain(_) | Source::Rich(_) | Source::Role(_, None) => RichText::default(),

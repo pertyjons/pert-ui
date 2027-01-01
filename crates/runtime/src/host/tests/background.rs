@@ -2,6 +2,11 @@
 
 use super::*;
 
+fn theme_background(ui: &Runtime, mode: ThemeMode) -> Color {
+    let palette = ui.theme().palette(mode).unwrap();
+    palette.color(ColorRole::Background)
+}
+
 #[test]
 fn scene_background_defaults_to_theme_and_overrides_without_mutating_palette() {
     let mut ui = runtime_with_viewport();
@@ -10,11 +15,7 @@ fn scene_background_defaults_to_theme_and_overrides_without_mutating_palette() {
     ui.flush(Duration::ZERO).unwrap();
 
     assert_eq!(ui.scene_background(), None);
-    let theme_bg = ui
-        .theme()
-        .palette(ThemeMode::Dark)
-        .unwrap()
-        .color(ColorRole::Background);
+    let theme_bg = theme_background(&ui, ThemeMode::Dark);
     let baseline = ui.paint().unwrap();
     assert_eq!(baseline.background(), theme_bg);
     assert!(!ui.needs_paint());
@@ -50,11 +51,7 @@ fn scene_background_defaults_to_theme_and_overrides_without_mutating_palette() {
     // Switching themes while overridden still invalidates widgets subscribed to
     // ColorRole::Background while keeping the composed scene background transparent.
     ui.theme().set_mode(ThemeMode::Light).unwrap();
-    let light_bg = ui
-        .theme()
-        .palette(ThemeMode::Light)
-        .unwrap()
-        .color(ColorRole::Background);
+    let light_bg = theme_background(&ui, ThemeMode::Light);
     assert_ne!(light_bg, theme_bg);
     assert!(ui.needs_paint());
     ui.flush(Duration::ZERO).unwrap();
@@ -110,11 +107,7 @@ fn theme_background_change_dirties_only_non_overridden_windows() {
 
     ui.select_window(&detached).unwrap();
     assert!(ui.needs_paint());
-    let light_bg = ui
-        .theme()
-        .palette(ThemeMode::Light)
-        .unwrap()
-        .color(ColorRole::Background);
+    let light_bg = theme_background(&ui, ThemeMode::Light);
     assert_eq!(ui.paint().unwrap().background(), light_bg);
 }
 
@@ -154,11 +147,7 @@ fn scene_background_is_per_window_across_detach_and_redock() {
         .unwrap();
     let detached = ui.commit_detach(prepared).unwrap();
     assert_eq!(ui.scene_background(), None);
-    let theme_bg = ui
-        .theme()
-        .palette(ThemeMode::Dark)
-        .unwrap()
-        .color(ColorRole::Background);
+    let theme_bg = theme_background(&ui, ThemeMode::Dark);
     ui.flush(Duration::ZERO).unwrap();
     assert_eq!(ui.paint().unwrap().background(), theme_bg);
 

@@ -355,14 +355,16 @@ impl Registry {
         let admissible = !faces.is_empty()
             && count <= FontSource::MAX_DISCOVERED_FACES
             && !(is_fallback && self.fallback_families_full());
-        let added = admissible.then(|| {
+        let added = if admissible {
             self.discovered.adding(
                 &faces,
                 FontSource::MAX_DISCOVERED_FACE_BYTES,
                 FontSource::MAX_DISCOVERED_TOTAL_BYTES,
             )
-        });
-        let Some(added) = added.flatten() else {
+        } else {
+            None
+        };
+        let Some(added) = added else {
             self.rejected_admission_ids.insert(provider_id);
             return None;
         };

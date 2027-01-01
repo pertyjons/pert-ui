@@ -46,77 +46,58 @@ fn pass_through_and_dispatch_pointer_arbitrate_panels_and_host_drags() {
     assert!(ui.pointer_hits_ui(on_fg));
 
     // Press in empty pass-through space, drag across panel, release on panel: host keeps entire gesture.
-    let host_press = ui
-        .dispatch_pointer(PointerEvent::new(
-            empty,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap();
+    let host_press = dispatch(&mut ui, empty, PointerKind::Press(PointerButton::Primary));
     assert_eq!(host_press.outcome, InputOutcome::Ignored);
     assert!(!host_press.claimed_by_ui);
     assert!(!ui.interaction_state().pointer_buttons_claimed);
 
-    let host_drag = ui
-        .dispatch_pointer(PointerEvent::new(on_panel, PointerKind::Move))
-        .unwrap();
+    let host_drag = dispatch(&mut ui, on_panel, PointerKind::Move);
     assert!(!host_drag.claimed_by_ui);
 
-    let host_release = ui
-        .dispatch_pointer(PointerEvent::new(
-            on_panel,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+    let host_release = dispatch(
+        &mut ui,
+        on_panel,
+        PointerKind::Release(PointerButton::Primary),
+    );
     assert!(!host_release.claimed_by_ui);
 
     // Press on plain panel (returns Ignored), drag off into empty space, release in empty space: UI claims all.
-    let ui_press = ui
-        .dispatch_pointer(PointerEvent::new(
-            on_panel,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap();
+    let ui_press = dispatch(
+        &mut ui,
+        on_panel,
+        PointerKind::Press(PointerButton::Primary),
+    );
     assert_eq!(ui_press.outcome, InputOutcome::Ignored);
     assert!(ui_press.claimed_by_ui);
     assert!(ui.interaction_state().pointer_buttons_claimed);
 
-    let ui_drag = ui
-        .dispatch_pointer(PointerEvent::new(empty, PointerKind::Move))
-        .unwrap();
+    let ui_drag = dispatch(&mut ui, empty, PointerKind::Move);
     assert!(ui_drag.claimed_by_ui);
 
-    let ui_release = ui
-        .dispatch_pointer(PointerEvent::new(
-            empty,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+    let ui_release = dispatch(&mut ui, empty, PointerKind::Release(PointerButton::Primary));
     assert!(ui_release.claimed_by_ui);
     assert!(!ui.interaction_state().pointer_buttons_claimed);
 
     // Scroll over panel is claimed; scroll over empty space is not.
-    let scroll_panel = ui
-        .dispatch_pointer(PointerEvent::new(
-            on_panel,
-            PointerKind::Scroll(Point::new(0.0, 10.0).unwrap()),
-        ))
-        .unwrap();
+    let scroll_panel = dispatch(
+        &mut ui,
+        on_panel,
+        PointerKind::Scroll(Point::new(0.0, 10.0).unwrap()),
+    );
     assert!(scroll_panel.claimed_by_ui);
-    let scroll_empty = ui
-        .dispatch_pointer(PointerEvent::new(
-            empty,
-            PointerKind::Scroll(Point::new(0.0, 10.0).unwrap()),
-        ))
-        .unwrap();
+    let scroll_empty = dispatch(
+        &mut ui,
+        empty,
+        PointerKind::Scroll(Point::new(0.0, 10.0).unwrap()),
+    );
     assert!(!scroll_empty.claimed_by_ui);
 
     // cancel_input clears claimed buttons.
-    let _ = ui
-        .dispatch_pointer(PointerEvent::new(
-            on_panel,
-            PointerKind::Press(PointerButton::Secondary),
-        ))
-        .unwrap();
+    let _ = dispatch(
+        &mut ui,
+        on_panel,
+        PointerKind::Press(PointerButton::Secondary),
+    );
     assert!(ui.interaction_state().pointer_buttons_claimed);
     ui.cancel_input().unwrap();
     assert!(!ui.interaction_state().pointer_buttons_claimed);
@@ -150,9 +131,7 @@ fn pass_through_redescription_refreshes_stationary_hover_without_layout() {
     ui.flush(Duration::ZERO).unwrap();
 
     let inside = Point::new(25.0, 25.0).unwrap();
-    let _ = ui
-        .dispatch_pointer(PointerEvent::new(inside, PointerKind::Move))
-        .unwrap();
+    let _ = dispatch(&mut ui, inside, PointerKind::Move);
     assert!(hovered.get());
     let before_measures = measures.get();
 
@@ -231,24 +210,18 @@ fn popover_outside_press_dismissal_and_matching_release_are_claimed_by_ui() {
     let outside = Point::new(110.0, 70.0).unwrap();
     assert!(!ui.pointer_hits_ui(outside));
 
-    let press = ui
-        .dispatch_pointer(PointerEvent::new(
-            outside,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap();
+    let press = dispatch(&mut ui, outside, PointerKind::Press(PointerButton::Primary));
     assert_eq!(press.outcome, InputOutcome::Handled);
     assert!(press.claimed_by_ui);
     assert_eq!(dismissed.get(), 1);
     assert!(ui.interaction_state().pointer_buttons_claimed);
 
     // The matching release is also claimed by the UI even though the popup is gone.
-    let release = ui
-        .dispatch_pointer(PointerEvent::new(
-            outside,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+    let release = dispatch(
+        &mut ui,
+        outside,
+        PointerKind::Release(PointerButton::Primary),
+    );
     assert_eq!(release.outcome, InputOutcome::Handled);
     assert!(release.claimed_by_ui);
     assert!(!ui.interaction_state().pointer_buttons_claimed);
@@ -277,21 +250,19 @@ fn captured_pointer_final_release_stays_claimed_by_ui() {
     .unwrap();
     ui.flush(Duration::ZERO).unwrap();
 
-    let press = ui
-        .dispatch_pointer(PointerEvent::new(
-            Point::new(20.0, 15.0).unwrap(),
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap();
+    let press = dispatch(
+        &mut ui,
+        Point::new(20.0, 15.0).unwrap(),
+        PointerKind::Press(PointerButton::Primary),
+    );
     assert!(press.claimed_by_ui);
     assert!(ui.interaction_state().pointer_captured);
 
-    let release = ui
-        .dispatch_pointer(PointerEvent::new(
-            Point::new(100.0, 70.0).unwrap(),
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+    let release = dispatch(
+        &mut ui,
+        Point::new(100.0, 70.0).unwrap(),
+        PointerKind::Release(PointerButton::Primary),
+    );
     assert_eq!(releases.get(), 1);
     assert!(release.claimed_by_ui);
     assert!(!ui.interaction_state().pointer_captured);
@@ -332,29 +303,26 @@ fn modal_scopes_arbitrate_view_window_and_cross_window_application_modals() {
 
     // Inside owning view (outside dialog): blocked by view modal.
     let inside_view = Point::new(5.0, 5.0).unwrap();
-    let scroll_in_view = ui
-        .dispatch_pointer(PointerEvent::new(
-            inside_view,
-            PointerKind::Scroll(Point::new(0.0, 5.0).unwrap()),
-        ))
-        .unwrap();
+    let scroll_in_view = dispatch(
+        &mut ui,
+        inside_view,
+        PointerKind::Scroll(Point::new(0.0, 5.0).unwrap()),
+    );
     assert!(scroll_in_view.claimed_by_ui);
 
     // Outside owning view in pass-through HUD area: free for the host.
     let outside_view = Point::new(100.0, 40.0).unwrap();
-    let press_outside = ui
-        .dispatch_pointer(PointerEvent::new(
-            outside_view,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap();
+    let press_outside = dispatch(
+        &mut ui,
+        outside_view,
+        PointerKind::Press(PointerButton::Primary),
+    );
     assert!(!press_outside.claimed_by_ui);
-    let _ = ui
-        .dispatch_pointer(PointerEvent::new(
-            outside_view,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+    let _ = dispatch(
+        &mut ui,
+        outside_view,
+        PointerKind::Release(PointerButton::Primary),
+    );
 
     // Window-modal (`SurfaceKind::Dialog`) blocks the entire window including pass-through space.
     let mut win_ui = runtime_with_viewport();
@@ -385,19 +353,17 @@ fn modal_scopes_arbitrate_view_window_and_cross_window_application_modals() {
         .unwrap();
     win_ui.flush(Duration::ZERO).unwrap();
     assert_eq!(win_ui.interaction_state().modal_scope, ModalScope::Window);
-    let win_press = win_ui
-        .dispatch_pointer(PointerEvent::new(
-            outside_view,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap();
+    let win_press = dispatch(
+        &mut win_ui,
+        outside_view,
+        PointerKind::Press(PointerButton::Primary),
+    );
     assert!(win_press.claimed_by_ui);
-    let win_release = win_ui
-        .dispatch_pointer(PointerEvent::new(
-            outside_view,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+    let win_release = dispatch(
+        &mut win_ui,
+        outside_view,
+        PointerKind::Release(PointerButton::Primary),
+    );
     assert!(win_release.claimed_by_ui);
 
     // Application-modal on another native window blocks the selected window too.
@@ -463,18 +429,16 @@ fn modal_scopes_arbitrate_view_window_and_cross_window_application_modals() {
         app_ui.interaction_state().modal_scope,
         ModalScope::Application
     );
-    let blocked_press = app_ui
-        .dispatch_pointer(PointerEvent::new(
-            Point::new(10.0, 10.0).unwrap(),
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap();
+    let blocked_press = dispatch(
+        &mut app_ui,
+        Point::new(10.0, 10.0).unwrap(),
+        PointerKind::Press(PointerButton::Primary),
+    );
     assert!(blocked_press.claimed_by_ui);
-    let blocked_release = app_ui
-        .dispatch_pointer(PointerEvent::new(
-            Point::new(10.0, 10.0).unwrap(),
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+    let blocked_release = dispatch(
+        &mut app_ui,
+        Point::new(10.0, 10.0).unwrap(),
+        PointerKind::Release(PointerButton::Primary),
+    );
     assert!(blocked_release.claimed_by_ui);
 }

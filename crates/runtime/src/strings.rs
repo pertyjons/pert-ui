@@ -605,10 +605,8 @@ impl UiStrings {
     /// Fills in the template of `message`'s role with its arguments.
     #[must_use]
     pub fn format(&self, message: UiMessage<'_>) -> String {
-        let role = message.role();
         let mut out = String::new();
-        let template = self.text(role);
-        let mut rest = template;
+        let mut rest = self.text(message.role());
         while let Some(position) = rest.find(['{', '}']) {
             out.push_str(&rest[..position]);
             let tail = &rest[position..];

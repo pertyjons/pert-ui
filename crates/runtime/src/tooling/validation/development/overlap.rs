@@ -45,61 +45,17 @@ pub(super) fn overlap_issues(subjects: &Subjects<'_>, issues: &mut Vec<Validatio
         Some(subject) => subject.to_string(),
         None => format!("\"\" (#{id})"),
     };
+    let pair = |&(a, b): &(u64, u64)| format!("{} and {}", named(a), named(b));
     let mut comparisons = 0;
-    for ((_, parent), mut group) in groups {
-        if group.len() < 2 {
-            continue;
-        }
-        let spread = |start: fn(&Rect) -> f64| {
-            let (low, high) = group.iter().fold(
-                (f64::INFINITY, f64::NEG_INFINITY),
-                |(low, high), (_, rect)| (low.min(start(rect)), high.max(start(rect))),
-            );
-            high - low
-        };
-        let horizontal = spread(|rect| rect.x) >= spread(|rect| rect.y);
-        let span = |rect: &Rect| {
-            if horizontal {
-                (rect.x, rect.right())
-            } else {
-                (rect.y, rect.bottom())
-            }
-        };
-        group.sort_by(|(a, first), (b, second)| {
-            span(first).0.total_cmp(&span(second).0).then(a.cmp(b))
-        });
-        let mut listed: Vec<(u64, u64)> = Vec::new();
-        let mut pairs = 0_usize;
-        let mut members = BTreeSet::new();
-        for (index, &(a, first)) in group.iter().enumerate() {
-            let end = span(&first).1;
-            for &(b, second) in &group[index + 1..] {
-                // Later peers start later still, so none shares more than the
-                // tolerance with `first` along the sweep axis.
-                if span(&second).0 >= end - OVERLAP_TOLERANCE {
-                    break;
-                }
-                comparisons += 1;
-                if first.intersect(second).is_some_and(|shared| {
-                    shared.w > OVERLAP_TOLERANCE && shared.h > OVERLAP_TOLERANCE
-                }) {
-                    pairs += 1;
-                    members.insert(a);
-                    members.insert(b);
-                    if listed.len() <= OVERLAP_PAIRS_LISTED {
-                        listed.push((a.min(b), a.max(b)));
-                    }
-                }
-            }
-        }
-        listed.sort_unstable();
-        let pair = |&(a, b): &(u64, u64)| format!("{} and {}", named(a), named(b));
-        if pairs <= OVERLAP_PAIRS_LISTED {
-            for (a, b) in listed {
+    for ((_, parent), group) in groups {
+        let found = sweep(group);
+        comparisons += found.comparisons;
+        if found.pairs <= OVERLAP_PAIRS_LISTED {
+            for listed in &found.listed {
                 issues.push(ValidationIssue {
                     code: ValidationCode::UnexpectedOverlap,
-                    components: vec![a, b],
-                    message: format!("Components {} overlap; {OVERLAP_ADVICE}", pair(&(a, b))),
+                    components: vec![listed.0, listed.1],
+                    message: format!("Components {} overlap; {OVERLAP_ADVICE}", pair(listed)),
                 });
             }
         } else {
@@ -107,7 +63,8 @@ pub(super) fn overlap_issues(subjects: &Subjects<'_>, issues: &mut Vec<Validatio
                 || "at the window's root".to_owned(),
                 |parent| format!("under {}", named(parent)),
             );
-            let sample: Vec<String> = listed
+            let sample: Vec<String> = found
+                .listed
                 .iter()
                 .take(OVERLAP_PAIRS_SAMPLED)
                 .map(pair)
@@ -115,13 +72,77 @@ pub(super) fn overlap_issues(subjects: &Subjects<'_>, issues: &mut Vec<Validatio
             issues.push(ValidationIssue {
                 code: ValidationCode::UnexpectedOverlap,
                 message: format!(
-                    "{pairs} pairs of components overlap {under}, among {} components; first pairs: {}; {OVERLAP_ADVICE}",
-                    members.len(),
+                    "{} pairs of components overlap {under}, among {} components; first pairs: {}; {OVERLAP_ADVICE}",
+                    found.pairs,
+                    found.members.len(),
                     sample.join(", "),
                 ),
-                components: members.into_iter().collect(),
+                components: found.members.into_iter().collect(),
             });
         }
     }
     comparisons
+}
+
+/// The overlaps among the peers of one window and parent.
+#[derive(Default)]
+struct Overlaps {
+    /// How many candidate pairs were compared.
+    comparisons: usize,
+    /// How many of them overlap.
+    pairs: usize,
+    /// The first overlapping pairs met, ascending: all of them up to
+    /// [`OVERLAP_PAIRS_LISTED`], and one more otherwise.
+    listed: Vec<(u64, u64)>,
+    /// Every component in an overlapping pair.
+    members: BTreeSet<u64>,
+}
+
+/// Compares the peers of one `group` along the axis on which their starts
+/// spread more.
+fn sweep(mut group: Vec<(u64, Rect)>) -> Overlaps {
+    let mut found = Overlaps::default();
+    if group.len() < 2 {
+        return found;
+    }
+    let spread = |start: fn(&Rect) -> f64| {
+        let (low, high) = group.iter().fold(
+            (f64::INFINITY, f64::NEG_INFINITY),
+            |(low, high), (_, rect)| (low.min(start(rect)), high.max(start(rect))),
+        );
+        high - low
+    };
+    let horizontal = spread(|rect| rect.x) >= spread(|rect| rect.y);
+    let span = |rect: &Rect| {
+        if horizontal {
+            (rect.x, rect.right())
+        } else {
+            (rect.y, rect.bottom())
+        }
+    };
+    group
+        .sort_by(|(a, first), (b, second)| span(first).0.total_cmp(&span(second).0).then(a.cmp(b)));
+    for (index, &(a, first)) in group.iter().enumerate() {
+        let end = span(&first).1;
+        for &(b, second) in &group[index + 1..] {
+            // Later peers start later still, so none shares more than the
+            // tolerance with `first` along the sweep axis.
+            if span(&second).0 >= end - OVERLAP_TOLERANCE {
+                break;
+            }
+            found.comparisons += 1;
+            if first
+                .intersect(second)
+                .is_some_and(|shared| shared.w > OVERLAP_TOLERANCE && shared.h > OVERLAP_TOLERANCE)
+            {
+                found.pairs += 1;
+                found.members.extend([a, b]);
+                if found.listed.len() <= OVERLAP_PAIRS_LISTED {
+                    found.listed.push((a.min(b), a.max(b)));
+                }
+            }
+        }
+    }
+    found.listed.sort_unstable();
+    found
 }

@@ -2,8 +2,8 @@
 //! due where nothing can serve it.
 use pert_ui_runtime::testing::HostIntegration;
 use pert_ui_runtime::{
-    CommandScope, CommandSource, CommandStatus, RuntimeError, TextCommand, TextCommandOutcome,
-    component::*,
+    CommandScope, CommandSource, CommandStatus, Runtime, RuntimeError, TextCommand,
+    TextCommandOutcome, component::*,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -78,6 +78,18 @@ impl Component for Hovered {
     }
 }
 
+/// Mounts one component that only counts the text commands it receives.
+fn mount_target(ui: &mut Runtime, received: Rc<Cell<u32>>) -> Result<WidgetId, RuntimeError> {
+    ui.mount_tree(Element::new(
+        "target",
+        Hovered {
+            target: Target::default(),
+            forwards: Rc::default(),
+            received,
+        },
+    ))
+}
+
 /// A text command requested by the hover a new layout causes, after the flush
 /// delivered its earlier ones, belongs to the same flush, as do the commands
 /// its delivery requests.
@@ -133,14 +145,7 @@ fn hidden_windows_leave_text_commands_undue_until_one_is_shown() -> TestResult {
     let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let received = Rc::new(Cell::new(0));
-    let id = ui.mount_tree(Element::new(
-        "target",
-        Hovered {
-            target: Target::default(),
-            forwards: Rc::default(),
-            received: received.clone(),
-        },
-    ))?;
+    let id = mount_target(&mut ui, received.clone())?;
     ui.flush(Duration::ZERO)?;
     ui.event(&id, |cx| {
         cx.request_text_command(&id, TextCommand::SelectAll)
@@ -163,14 +168,7 @@ fn hidden_windows_leave_text_commands_undue_until_one_is_shown() -> TestResult {
 fn hidden_windows_still_finish_waiting_commands() -> TestResult {
     let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
-    let id = ui.mount_tree(Element::new(
-        "target",
-        Hovered {
-            target: Target::default(),
-            forwards: Rc::default(),
-            received: Rc::default(),
-        },
-    ))?;
+    let id = mount_target(&mut ui, Rc::default())?;
     let runs = Rc::new(Cell::new(0));
     let count = runs.clone();
     let command = ui.register_command(
@@ -202,14 +200,7 @@ fn hidden_windows_still_finish_waiting_commands() -> TestResult {
 fn a_waiting_command_does_not_take_the_services_error() -> TestResult {
     let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
-    let id = ui.mount_tree(Element::new(
-        "target",
-        Hovered {
-            target: Target::default(),
-            forwards: Rc::default(),
-            received: Rc::default(),
-        },
-    ))?;
+    let id = mount_target(&mut ui, Rc::default())?;
     let command =
         ui.register_command("Idle", CommandScope::Application, Vec::new(), |_, _| Ok(()))?;
     ui.flush(Duration::ZERO)?;

@@ -188,7 +188,7 @@ struct MockLog {
     fallback_calls: Mutex<Vec<String>>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Default)]
 struct ScriptedDiscovery {
     log: Arc<MockLog>,
     body: Option<DiscoveredFamily>,
@@ -241,11 +241,22 @@ impl FontDiscovery for ScriptedDiscovery {
     }
 }
 
+/// A source whose every session starts from `discovery`.
+fn scripted(discovery: ScriptedDiscovery) -> FontSource {
+    FontSource::with_discovery(move || Ok(Box::new(discovery.clone())))
+}
+
+/// A family of one regular face: ASCII and possibly `extra`, a character and
+/// whether its glyph is blank.
+fn family(id: u64, extra: Option<(char, bool)>) -> DiscoveredFamily {
+    DiscoveredFamily::new(id, [build_synthetic_font(extra, None, 500)]).unwrap()
+}
+
 #[test]
 fn lazy_discovery_stays_dormant_for_icons_overrides_and_cloned_sources() {
     let log = Arc::new(MockLog::default());
     let log_factory = Arc::clone(&log);
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
+    let body = family(1, None);
     let mono = DiscoveredFamily::new(2, [build_synthetic_font(None, None, 600)]).unwrap();
     let source = FontSource::with_discovery(move || {
         log_factory.factory_calls.fetch_add(1, Ordering::SeqCst);
@@ -330,17 +341,11 @@ fn empty_partial_and_erroring_discovery_keep_typed_errors_and_atomic_reset() {
 
     // 2. Partial roles: Body present, Monospace absent -> NoFont for Monospace.
     let log = Arc::new(MockLog::default());
-    let log_factory = Arc::clone(&log);
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
-    let partial = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::clone(&log_factory),
-            body: Some(body.clone()),
-            mono: None,
-            fallbacks: Vec::new(),
-            exhaust_budget: false,
-            role_error: None,
-        }))
+    let body = family(1, None);
+    let partial = scripted(ScriptedDiscovery {
+        log: Arc::clone(&log),
+        body: Some(body),
+        ..ScriptedDiscovery::default()
     });
     let ui = crate::Runtime::with_fonts(partial);
     assert!(ui.fonts().default_font(FontRole::Body).is_ok());
@@ -357,16 +362,10 @@ fn empty_partial_and_erroring_discovery_keep_typed_errors_and_atomic_reset() {
 
     // 3. Atomic reset_default: if discovery fails on reset, prior override stays intact!
     let fail_on_role = Arc::new(MockLog::default());
-    let f_log = Arc::clone(&fail_on_role);
-    let source = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::clone(&f_log),
-            body: None,
-            mono: None,
-            fallbacks: Vec::new(),
-            exhaust_budget: false,
-            role_error: Some(FontDiscoveryError::Backend("boom".to_owned())),
-        }))
+    let source = scripted(ScriptedDiscovery {
+        log: Arc::clone(&fail_on_role),
+        role_error: Some(FontDiscoveryError::Backend("boom".to_owned())),
+        ..ScriptedDiscovery::default()
     });
     let ui = crate::Runtime::with_fonts(source);
     let custom = ui
@@ -392,19 +391,14 @@ fn empty_partial_and_erroring_discovery_keep_typed_errors_and_atomic_reset() {
 #[test]
 fn notdef_cluster_fallback_works_in_text_layout_and_paragraph_layout() {
     let log = Arc::new(MockLog::default());
-    let log_factory = Arc::clone(&log);
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
-    let star_fb =
-        DiscoveredFamily::new(10, [build_synthetic_font(Some(('★', false)), None, 500)]).unwrap();
-    let source = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::clone(&log_factory),
-            body: Some(body.clone()),
-            mono: Some(body.clone()),
-            fallbacks: vec![('★', star_fb.clone())],
-            exhaust_budget: false,
-            role_error: None,
-        }))
+    let body = family(1, None);
+    let star_fb = family(10, Some(('★', false)));
+    let source = scripted(ScriptedDiscovery {
+        log: Arc::clone(&log),
+        body: Some(body.clone()),
+        mono: Some(body),
+        fallbacks: vec![('★', star_fb)],
+        ..ScriptedDiscovery::default()
     });
 
     let mut service = TextService::with_test_source(&source).unwrap();
@@ -461,30 +455,21 @@ fn notdef_cluster_fallback_works_in_text_layout_and_paragraph_layout() {
 fn covered_blank_glyph_repairs_via_range_override_and_bitmap_color_is_rejected() {
     // 1. Bitmap-color font carrying `sbix` or `CBDT` is rejected at discovered admission.
     let log = Arc::new(MockLog::default());
-    let log_factory = Arc::clone(&log);
     let sbix_font = build_synthetic_font(Some(('★', false)), Some((b"sbix", vec![0; 16])), 500);
     let cbdt_font = build_synthetic_font(Some(('★', false)), Some((b"CBDT", vec![0; 16])), 500);
     let real_body = build_synthetic_font(None, None, 500);
-    let mixed_body = DiscoveredFamily::new(1, [sbix_font, cbdt_font, real_body]).unwrap();
+    let mixed_body = DiscoveredFamily::new(1, [sbix_font, cbdt_font, real_body.clone()]).unwrap();
 
     // 2. Covered-blank primary font maps `★` to a non-zero gid with empty `glyf`,
     //    while fallback family 20 provides real outline ink for `★`.
-    let covered_blank = build_synthetic_font(Some(('★', true)), None, 500);
-    let blank_body = DiscoveredFamily::new(2, [covered_blank]).unwrap();
-    let drawable_star =
-        DiscoveredFamily::new(20, [build_synthetic_font(Some(('★', false)), None, 500)]).unwrap();
+    let blank_body = family(2, Some(('★', true)));
+    let drawable_star = family(20, Some(('★', false)));
 
     // First verify bitmap-color faces are filtered out while real face in the same family admits.
-    let lf1 = Arc::clone(&log_factory);
-    let s1 = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::clone(&lf1),
-            body: Some(mixed_body.clone()),
-            mono: None,
-            fallbacks: Vec::new(),
-            exhaust_budget: false,
-            role_error: None,
-        }))
+    let s1 = scripted(ScriptedDiscovery {
+        log: Arc::clone(&log),
+        body: Some(mixed_body),
+        ..ScriptedDiscovery::default()
     });
     let mut svc1 = TextService::with_test_source(&s1).unwrap();
     let body_id = svc1
@@ -492,23 +477,24 @@ fn covered_blank_glyph_repairs_via_range_override_and_bitmap_color_is_rejected()
         .default_family_id(&mut svc1.fonts, FontRole::Body)
         .unwrap()
         .unwrap();
+    let faces = svc1.registry.families[body_id.index].faces.clone();
     assert_eq!(
-        svc1.registry.families[body_id.index].faces.len(),
+        faces.len(),
         1,
         "sbix and CBDT faces must be filtered out at discovered admission"
     );
+    assert_eq!(
+        svc1.registry.faces[faces.start].data.bytes(),
+        real_body.as_bytes()
+    );
 
     // Now test covered-blank repair via range-scoped override across TextLayout & ParagraphLayout.
-    let lf2 = Arc::clone(&log);
-    let s2 = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::clone(&lf2),
-            body: Some(blank_body.clone()),
-            mono: Some(blank_body.clone()),
-            fallbacks: vec![('★', drawable_star.clone())],
-            exhaust_budget: false,
-            role_error: None,
-        }))
+    let s2 = scripted(ScriptedDiscovery {
+        log: Arc::clone(&log),
+        body: Some(blank_body.clone()),
+        mono: Some(blank_body),
+        fallbacks: vec![('★', drawable_star)],
+        ..ScriptedDiscovery::default()
     });
     let mut svc2 = TextService::with_test_source(&s2).unwrap();
     let layout = svc2.prepare("A★B", None, 1.0, TextStyle::Body).unwrap();
@@ -598,17 +584,12 @@ fn covered_blank_glyph_repairs_via_range_override_and_bitmap_color_is_rejected()
 fn missing_glyph_negative_cache_budget_exhaustion_and_custom_counters() {
     // 1. Definitive not_found is negative-cached and leaves graceful .notdef (no TextError::Font).
     let log = Arc::new(MockLog::default());
-    let lf = Arc::clone(&log);
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
-    let source = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::clone(&lf),
-            body: Some(body.clone()),
-            mono: Some(body.clone()),
-            fallbacks: Vec::new(),
-            exhaust_budget: false,
-            role_error: None,
-        }))
+    let body = family(1, None);
+    let source = scripted(ScriptedDiscovery {
+        log: Arc::clone(&log),
+        body: Some(body.clone()),
+        mono: Some(body),
+        ..ScriptedDiscovery::default()
     });
     let mut service = TextService::with_test_source(&source).unwrap();
     // Repeated identical missing clusters in one pass deduplicate to a single query!
@@ -622,17 +603,13 @@ fn missing_glyph_negative_cache_budget_exhaustion_and_custom_counters() {
 
     // 2. Budget exhaustion is NOT permanently negative-cached and NOT permanently cached.
     let log2 = Arc::new(MockLog::default());
-    let lf2 = Arc::clone(&log2);
-    let body2 = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
-    let exhausted_source = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::clone(&lf2),
-            body: Some(body2.clone()),
-            mono: Some(body2.clone()),
-            fallbacks: Vec::new(),
-            exhaust_budget: true,
-            role_error: None,
-        }))
+    let body2 = family(1, None);
+    let exhausted_source = scripted(ScriptedDiscovery {
+        log: Arc::clone(&log2),
+        body: Some(body2.clone()),
+        mono: Some(body2),
+        exhaust_budget: true,
+        ..ScriptedDiscovery::default()
     });
     let mut svc2 = TextService::with_test_source(&exhausted_source).unwrap();
     let _ = svc2.prepare("A★", None, 1.0, TextStyle::Body).unwrap();
@@ -728,9 +705,8 @@ fn role_error_is_latched_and_resumable_fallback_reaches_past_first_budget() {
         }
     }
 
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
-    let star_fb =
-        DiscoveredFamily::new(99, [build_synthetic_font(Some(('★', false)), None, 500)]).unwrap();
+    let body = family(1, None);
+    let star_fb = family(99, Some(('★', false)));
     let calls = Arc::new(AtomicUsize::new(0));
     let c1 = Arc::clone(&calls);
     let b1 = body.clone();
@@ -788,62 +764,28 @@ fn multi_weight_fallback_family_preserves_regular_and_bold_in_both_orders() {
     let regular_star = build_synthetic_font_weighted(Some(('★', false)), 400, 400);
     let bold_star = build_synthetic_font_weighted(Some(('★', false)), 700, 750);
     let star_family = DiscoveredFamily::new(50, [regular_star, bold_star]).unwrap();
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
+    let body = family(1, None);
 
     for bold_first in [false, true] {
-        let log = Arc::new(MockLog::default());
-        let lf = Arc::clone(&log);
-        let b = body.clone();
-        let sf = star_family.clone();
-        let source = FontSource::with_discovery(move || {
-            Ok(Box::new(ScriptedDiscovery {
-                log: Arc::clone(&lf),
-                body: Some(b.clone()),
-                mono: Some(b.clone()),
-                fallbacks: vec![('★', sf.clone())],
-                exhaust_budget: false,
-                role_error: None,
-            }))
+        let source = scripted(ScriptedDiscovery {
+            body: Some(body.clone()),
+            mono: Some(body.clone()),
+            fallbacks: vec![('★', star_family.clone())],
+            ..ScriptedDiscovery::default()
         });
         let mut svc = TextService::with_test_source(&source).unwrap();
         let reg_fmt = TextFormat::new(TextStyle::Body).with_weight(FontWeight::NORMAL);
         let bold_fmt = TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD);
+        let mut width = |format: TextFormat| {
+            let reads = crate::runtime::Roles::default();
+            let layout = svc.prepare_plain("★", TextRequest::new(format, 14.0, &reads));
+            layout.unwrap().size().width()
+        };
         let (reg_w, bold_w) = if bold_first {
-            let bw = svc
-                .prepare_plain(
-                    "★",
-                    TextRequest::new(bold_fmt, 14.0, &crate::runtime::Roles::default()),
-                )
-                .unwrap()
-                .size()
-                .width();
-            let rw = svc
-                .prepare_plain(
-                    "★",
-                    TextRequest::new(reg_fmt, 14.0, &crate::runtime::Roles::default()),
-                )
-                .unwrap()
-                .size()
-                .width();
-            (rw, bw)
+            let bold = width(bold_fmt);
+            (width(reg_fmt), bold)
         } else {
-            let rw = svc
-                .prepare_plain(
-                    "★",
-                    TextRequest::new(reg_fmt, 14.0, &crate::runtime::Roles::default()),
-                )
-                .unwrap()
-                .size()
-                .width();
-            let bw = svc
-                .prepare_plain(
-                    "★",
-                    TextRequest::new(bold_fmt, 14.0, &crate::runtime::Roles::default()),
-                )
-                .unwrap()
-                .size()
-                .width();
-            (rw, bw)
+            (width(reg_fmt), width(bold_fmt))
         };
         assert!(
             bold_w > reg_w + 1.0,

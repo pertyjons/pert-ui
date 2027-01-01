@@ -405,7 +405,7 @@ impl TextService {
         budget: &mut fallback::FallbackBudget,
     ) -> Result<TextLayout, RuntimeError> {
         let mut key = self.key(resolved, request)?;
-        // Whether a gap is too wide, or not even finite at this scale.
+        // A gap that is not even finite at this scale does not fit either.
         let scale = key.scale as f32;
         let fits = |(_, gap): &(usize, f32)| *gap * scale <= MAX_SIDE as f32;
         if !key.resolved.gaps.iter().all(fits) {

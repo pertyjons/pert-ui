@@ -250,22 +250,21 @@ impl HintingCache {
         }
         let font_slot = self.font(key, data)?;
         let (base, autohint) = self.fonts[font_slot].font.clone()?;
-        // A location already in use keeps its variation data for every size.
-        let varied = (!coords.is_empty())
-            .then(|| {
-                self.scalers
-                    .iter()
-                    .find(|entry| entry.font == key && entry.coords.as_slice() == coords)
-                    .map(|entry| entry.scaler.font().clone())
-            })
-            .flatten();
-        let font = match varied {
-            Some(font) => font,
-            None if coords.is_empty() => base,
-            None => base
-                .instance_builder()
-                .normalized_coords(coords.iter().copied())
-                .build(),
+        let font = if coords.is_empty() {
+            base
+        } else {
+            // A location already in use keeps its variation data for every size.
+            let same_location = self
+                .scalers
+                .iter()
+                .find(|entry| entry.font == key && entry.coords.as_slice() == coords);
+            match same_location {
+                Some(entry) => entry.scaler.font().clone(),
+                None => base
+                    .instance_builder()
+                    .normalized_coords(coords.iter().copied())
+                    .build(),
+            }
         };
         let options = hint_options(autohint);
         self.serial += 1;

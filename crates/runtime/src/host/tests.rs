@@ -3,7 +3,8 @@ use crate::{
     DrawCommand, DrawError, Element, EventContext, FontSource, InputOutcome, MeasureContext,
     ModalScope, NativeWindowOptions, Painter, PhysicalExtent, Point, PointerButton, PointerEvent,
     PointerKind, Rect, Runtime, RuntimeError, Signal, Size, SurfaceKind, ThemeMode, UpdateContext,
-    Viewport, host::HostIntegration,
+    Viewport,
+    host::{HostIntegration, PointerDispatch},
 };
 use std::{
     cell::{Cell, RefCell},
@@ -45,6 +46,11 @@ fn runtime_with_viewport() -> Runtime {
     ui.set_viewport(Viewport::from_physical(PhysicalExtent::new(120, 80), 1.0).unwrap())
         .unwrap();
     ui
+}
+
+/// Dispatches one pointer event, which must not fail.
+fn dispatch(ui: &mut Runtime, at: Point, kind: PointerKind) -> PointerDispatch {
+    ui.dispatch_pointer(PointerEvent::new(at, kind)).unwrap()
 }
 
 struct FixedPlacementHost {

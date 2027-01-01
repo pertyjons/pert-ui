@@ -222,8 +222,8 @@ impl Lch {
             ..self
         }
     }
-    fn from_linear([red, green, blue]: [f64; 3]) -> Self {
-        let [lightness, a, b] = crate::theme::paint::oklab_from_linear([red, green, blue]);
+    fn from_linear(rgb: [f64; 3]) -> Self {
+        let [lightness, a, b] = crate::theme::paint::oklab_from_linear(rgb);
         Self {
             lightness,
             chroma: a.hypot(b),

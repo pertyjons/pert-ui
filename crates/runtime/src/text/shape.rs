@@ -95,11 +95,10 @@ impl TextService {
             Vec::new()
         };
         let layout = self.build_parley(key, families, &hidden, direction)?;
-        let mixed = if hidden.is_empty() {
-            Vec::new()
-        } else {
-            tabs::mixed_tabs(&layout, text)
-        };
+        if hidden.is_empty() {
+            return Ok(layout);
+        }
+        let mixed = tabs::mixed_tabs(&layout, text);
         if mixed.is_empty() {
             return Ok(layout);
         }

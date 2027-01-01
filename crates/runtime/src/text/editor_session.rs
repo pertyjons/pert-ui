@@ -250,8 +250,7 @@ impl EditorAttachment {
             return;
         }
         if outcome.is_terminal() {
-            self.session.0.active.set(false);
-            self.session.0.start.borrow_mut().take();
+            self.session.end();
         }
         self.session
             .0

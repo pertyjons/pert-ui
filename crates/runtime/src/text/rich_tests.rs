@@ -40,6 +40,13 @@ fn rich(
         )
         .unwrap()
 }
+/// Prepares unwrapped plain text at 14 logical pixels and scale one.
+fn prepare(service: &mut TextService, text: &str, format: impl Into<TextFormat>) -> TextLayout {
+    let reads = crate::runtime::Roles::default();
+    service
+        .prepare_plain(text, TextRequest::new(format, 14.0, &reads))
+        .unwrap()
+}
 fn ink_center(part: &MaskPart, scale: f32) -> f32 {
     let width = part.image.width() as usize;
     let rows: Vec<_> = part

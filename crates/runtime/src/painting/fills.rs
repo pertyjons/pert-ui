@@ -111,20 +111,18 @@ impl Painter {
     /// empty intersection is a zero-area rectangle, never a negative one, and
     /// produces no pixels. Compare [`Self::draw_mask`], which must carry its clip.
     pub fn fill_rect(&mut self, rect: Rect, paint: impl Into<crate::Paint>) {
-        let color = match paint.into() {
-            crate::Paint::Solid(c) => c,
-            gradient @ crate::Paint::Gradient(_) => {
-                if !rect.is_empty() {
-                    let fill = self.intern_paint(gradient);
-                    let shape = crate::Shape::RECTANGLE;
-                    let area = crate::ShapeGeometry::Rect { rect, shape };
-                    self.push_shape(area, Some(fill), None);
-                }
-                return;
+        match paint.into() {
+            crate::Paint::Solid(color) => {
+                let rect = self.clipped(rect);
+                self.list.push(DrawCommand::FillRect { rect, color });
             }
-            _ => return,
-        };
-        let rect = self.clipped(rect);
-        self.list.push(DrawCommand::FillRect { rect, color });
+            gradient @ crate::Paint::Gradient(_) if !rect.is_empty() => {
+                let fill = self.intern_paint(gradient);
+                let shape = crate::Shape::RECTANGLE;
+                let area = crate::ShapeGeometry::Rect { rect, shape };
+                self.push_shape(area, Some(fill), None);
+            }
+            _ => {}
+        }
     }
 }

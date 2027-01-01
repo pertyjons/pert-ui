@@ -717,8 +717,7 @@ impl Painter {
             rect,
             shape,
             ShapeStyle::fill(fill).with_border(Length::new(self.metric(width))?, self.color(role)),
-        )?;
-        Ok(())
+        )
     }
     /// Strokes a silhouette inward, without changing layout or painting its center.
     /// Width is a validated logical length.

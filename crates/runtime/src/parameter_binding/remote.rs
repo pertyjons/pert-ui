@@ -252,9 +252,6 @@ impl<T: ParameterValue> RemoteState<T> {
         if !self.connected.get() {
             return Err(EditError::Unavailable.into());
         }
-        if let Some(value) = self.submitted(token) {
-            return Ok(EditOutcome::Submitted { value });
-        }
         let invalid = parameter.state.borrow().spec().validate(&value).is_err();
         if invalid {
             return parameter.change(EventKind::EditCommit, |state| {
@@ -618,13 +615,12 @@ impl<T: ParameterValue> RemoteHost<T> {
         self.host.inner.shared.writable()?;
         self.state.disconnect();
         if self.state.pending.borrow().is_none() {
-            let tracked = self.host.inner.tracked.borrow();
+            let parameter = &self.host.inner;
+            let tracked = parameter.tracked.borrow();
             let token = tracked.as_ref().map(|tracked| tracked.token.clone());
             drop(tracked);
             if let Some(token) = token {
-                self.host
-                    .inner
-                    .change(EventKind::EditCancel, |state| state.cancel(&token))?;
+                parameter.change(EventKind::EditCancel, |state| state.cancel(&token))?;
             }
         }
         self.host.inner.publish();

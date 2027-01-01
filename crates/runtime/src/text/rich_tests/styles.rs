@@ -2,6 +2,20 @@
 
 use super::*;
 
+/// Fits plain text at 14 logical pixels into `width` with an ellipsis.
+fn fit(
+    service: &mut TextService,
+    text: &str,
+    format: impl Into<TextFormat>,
+    width: f32,
+) -> FittedText {
+    let reads = crate::runtime::Roles::default();
+    let request = TextRequest::new(format, 14.0, &reads);
+    service
+        .fit_plain(text, request, width, TextOverflow::Ellipsis)
+        .unwrap()
+}
+
 #[test]
 fn font_weight_validation_ordering_and_text_format() {
     assert_eq!(FontWeight::default(), FontWeight::NORMAL);
@@ -65,12 +79,7 @@ fn variable_font_weights_clamping_and_cache_isolation() {
         FontWeight::MAX,
     ] {
         let format = TextFormat::new(TextStyle::Body).with_weight(weight);
-        let layout = service
-            .prepare_plain(
-                "Hello World",
-                TextRequest::new(format, 14.0, &crate::runtime::Roles::default()),
-            )
-            .unwrap();
+        let layout = prepare(&mut service, "Hello World", format);
         sums.push(ink_sum(&mut service, &layout));
         layouts.push(layout);
     }
@@ -86,22 +95,12 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     assert_eq!(sums[3], sums[4]);
     // Distinct keys for 400 vs 700 hit find_plain independently without aliasing.
     let shapings_before = service.probe.shapings.get();
-    let normal_again = service
-        .prepare_plain(
-            "Hello World",
-            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
-    let bold_again = service
-        .prepare_plain(
-            "Hello World",
-            TextRequest::new(
-                TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD),
-                14.0,
-                &crate::runtime::Roles::default(),
-            ),
-        )
-        .unwrap();
+    let normal_again = prepare(&mut service, "Hello World", TextStyle::Body);
+    let bold_again = prepare(
+        &mut service,
+        "Hello World",
+        TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD),
+    );
     assert_eq!(service.probe.shapings.get(), shapings_before);
     assert_ne!(
         normal_again.signature.runs[0].font.coordinates,
@@ -127,44 +126,20 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     // Fit BOLD first so `self.fits` holds a cached cut before testing NORMAL.
     let sample = "MMMM MMMM MMMM";
     let bold_format = TextFormat::new(TextStyle::Body).with_weight(FontWeight::BOLD);
-    let normal_full = service
-        .prepare_plain(
-            sample,
-            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
-    let bold_full = service
-        .prepare_plain(
-            sample,
-            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
+    let normal_full = prepare(&mut service, sample, TextStyle::Body);
+    let bold_full = prepare(&mut service, sample, bold_format);
     assert!(
         bold_full.size().width() > normal_full.size().width(),
         "bold should be wider than normal for {sample:?}"
     );
     let tight = normal_full.size().width();
     let searches_before = service.probe.fit_searches.get();
-    let fit_bold = service
-        .fit_plain(
-            sample,
-            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default()),
-            tight,
-            TextOverflow::Ellipsis,
-        )
-        .unwrap();
+    let fit_bold = fit(&mut service, sample, bold_format, tight);
     assert!(fit_bold.is_truncated());
     assert!(fit_bold.layout().size().width() <= tight);
     assert_eq!(service.probe.fit_searches.get(), searches_before + 1);
     // Normal must NOT reuse the cached bold cut at `tight`.
-    let fit_normal = service
-        .fit_plain(
-            sample,
-            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
-            tight,
-            TextOverflow::Ellipsis,
-        )
-        .unwrap();
+    let fit_normal = fit(&mut service, sample, TextStyle::Body, tight);
     assert!(!fit_normal.is_truncated());
     assert_eq!(service.probe.fit_searches.get(), searches_before + 1);
 
@@ -172,43 +147,15 @@ fn variable_font_weights_clamping_and_cache_isolation() {
     // weight searches independently and reuses its own warm cache entry.
     let narrow = normal_full.size().width() * 0.65;
     let s0 = service.probe.fit_searches.get();
-    let narrow_bold_1 = service
-        .fit_plain(
-            sample,
-            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default()),
-            narrow,
-            TextOverflow::Ellipsis,
-        )
-        .unwrap();
+    let narrow_bold_1 = fit(&mut service, sample, bold_format, narrow);
     assert_eq!(service.probe.fit_searches.get(), s0 + 1);
-    let narrow_bold_2 = service
-        .fit_plain(
-            sample,
-            TextRequest::new(bold_format, 14.0, &crate::runtime::Roles::default()),
-            narrow,
-            TextOverflow::Ellipsis,
-        )
-        .unwrap();
+    let narrow_bold_2 = fit(&mut service, sample, bold_format, narrow);
     assert_eq!(service.probe.fit_searches.get(), s0 + 1);
     assert_eq!(narrow_bold_1.shown(), narrow_bold_2.shown());
 
-    let narrow_normal_1 = service
-        .fit_plain(
-            sample,
-            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
-            narrow,
-            TextOverflow::Ellipsis,
-        )
-        .unwrap();
+    let narrow_normal_1 = fit(&mut service, sample, TextStyle::Body, narrow);
     assert_eq!(service.probe.fit_searches.get(), s0 + 2);
-    let narrow_normal_2 = service
-        .fit_plain(
-            sample,
-            TextRequest::new(TextStyle::Body, 14.0, &crate::runtime::Roles::default()),
-            narrow,
-            TextOverflow::Ellipsis,
-        )
-        .unwrap();
+    let narrow_normal_2 = fit(&mut service, sample, TextStyle::Body, narrow);
     assert_eq!(service.probe.fit_searches.get(), s0 + 2);
     assert_eq!(narrow_normal_1.shown(), narrow_normal_2.shown());
     assert!(narrow_normal_1.is_truncated() && narrow_bold_1.is_truncated());
@@ -404,30 +351,10 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
     let oblique_fmt = upright_fmt.with_font_style(FontStyle::Oblique);
     let bold_italic_fmt = italic_fmt.with_weight(FontWeight::BOLD);
 
-    let upright = service
-        .prepare_plain(
-            "Hello",
-            TextRequest::new(upright_fmt, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
-    let italic = service
-        .prepare_plain(
-            "Hello",
-            TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
-    let oblique = service
-        .prepare_plain(
-            "Hello",
-            TextRequest::new(oblique_fmt, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
-    let bold_italic = service
-        .prepare_plain(
-            "Hello",
-            TextRequest::new(bold_italic_fmt, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
+    let upright = prepare(&mut service, "Hello", upright_fmt);
+    let italic = prepare(&mut service, "Hello", italic_fmt);
+    let oblique = prepare(&mut service, "Hello", oblique_fmt);
+    let bold_italic = prepare(&mut service, "Hello", bold_italic_fmt);
     assert_eq!(upright.signature.runs[0].font.skew, 0);
     assert_eq!(italic.signature.runs[0].font.skew, 14.0_f32.to_bits());
     assert_eq!(oblique.signature.runs[0].font.skew, 14.0_f32.to_bits());
@@ -447,58 +374,20 @@ fn font_style_true_italic_synthetic_oblique_and_cache_isolation() {
 
     // Warm plain cache distinguishes Normal vs Italic without reshaping.
     let shapings = service.probe.shapings.get();
-    let u2 = service
-        .prepare_plain(
-            "Hello",
-            TextRequest::new(upright_fmt, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
-    let i2 = service
-        .prepare_plain(
-            "Hello",
-            TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
+    let u2 = prepare(&mut service, "Hello", upright_fmt);
+    let i2 = prepare(&mut service, "Hello", italic_fmt);
     assert_eq!(service.probe.shapings.get(), shapings);
     assert_eq!(u2.signature.runs[0].font.skew, 0);
     assert_eq!(i2.signature.runs[0].font.skew, 14.0_f32.to_bits());
 
     // FitKey isolates Italic vs Normal (fit Italic first so `self.fits` is populated).
     let sample = "HHHHHHHHHH";
-    let normal_w = service
-        .prepare_plain(
-            sample,
-            TextRequest::new(upright_fmt, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap()
-        .size()
-        .width();
-    let italic_w = service
-        .prepare_plain(
-            sample,
-            TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap()
-        .size()
-        .width();
+    let normal_w = prepare(&mut service, sample, upright_fmt).size().width();
+    let italic_w = prepare(&mut service, sample, italic_fmt).size().width();
     assert!(italic_w > normal_w);
-    let fit_i = service
-        .fit_plain(
-            sample,
-            TextRequest::new(italic_fmt, 14.0, &crate::runtime::Roles::default()),
-            normal_w,
-            TextOverflow::Ellipsis,
-        )
-        .unwrap();
+    let fit_i = fit(&mut service, sample, italic_fmt, normal_w);
     assert!(fit_i.is_truncated());
-    let fit_u = service
-        .fit_plain(
-            sample,
-            TextRequest::new(upright_fmt, 14.0, &crate::runtime::Roles::default()),
-            normal_w,
-            TextOverflow::Ellipsis,
-        )
-        .unwrap();
+    let fit_u = fit(&mut service, sample, upright_fmt, normal_w);
     assert!(!fit_u.is_truncated());
 
     // Inline icons inside an italic TextFormat stay upright (skew == 0).

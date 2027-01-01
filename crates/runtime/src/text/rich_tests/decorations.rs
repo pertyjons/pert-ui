@@ -8,12 +8,7 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
     let both = TextFormat::new(TextStyle::Body)
         .with_underline(true)
         .with_strikethrough(true);
-    let layout = service
-        .prepare_plain(
-            "Hello",
-            TextRequest::new(both, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
+    let layout = prepare(&mut service, "Hello", both);
     assert_eq!(layout.decorations.len(), 2);
     let baseline = layout.first_baseline().unwrap() - layout.origin[1];
     let (strike, under) = if layout.decorations[0].y < layout.decorations[1].y {
@@ -103,26 +98,16 @@ fn text_decorations_metrics_inheritance_merging_tabs_icons_and_hanging_whitespac
     // PreparedCache isolates decoration color changes (literal-to-literal & role-to-role).
     let red = Color::from_srgb8(255, 0, 0, 255);
     let blue = Color::from_srgb8(0, 0, 255, 255);
-    let l_red = service
-        .prepare_plain(
-            "Color",
-            TextRequest::new(
-                TextFormat::new(TextStyle::Body).with_underline_color(TextColor::Literal(red)),
-                14.0,
-                &crate::runtime::Roles::default(),
-            ),
-        )
-        .unwrap();
-    let l_blue = service
-        .prepare_plain(
-            "Color",
-            TextRequest::new(
-                TextFormat::new(TextStyle::Body).with_underline_color(TextColor::Literal(blue)),
-                14.0,
-                &crate::runtime::Roles::default(),
-            ),
-        )
-        .unwrap();
+    let l_red = prepare(
+        &mut service,
+        "Color",
+        TextFormat::new(TextStyle::Body).with_underline_color(TextColor::Literal(red)),
+    );
+    let l_blue = prepare(
+        &mut service,
+        "Color",
+        TextFormat::new(TextStyle::Body).with_underline_color(TextColor::Literal(blue)),
+    );
     assert_eq!(l_red.decorations[0].color, TextColor::Literal(red));
     assert_eq!(l_blue.decorations[0].color, TextColor::Literal(blue));
 
@@ -172,18 +157,8 @@ fn phase_line_cache_isolates_decoration_extended_canvas_origin() {
         let mut service = TextService::with_test_source(&source).unwrap();
         let plain_fmt = TextFormat::new(TextStyle::Body);
         let dec_fmt = plain_fmt.with_strikethrough(true);
-        let plain = service
-            .prepare_plain(
-                "aa",
-                TextRequest::new(plain_fmt, 14.0, &crate::runtime::Roles::default()),
-            )
-            .unwrap();
-        let dec = service
-            .prepare_plain(
-                "aa",
-                TextRequest::new(dec_fmt, 14.0, &crate::runtime::Roles::default()),
-            )
-            .unwrap();
+        let plain = prepare(&mut service, "aa", plain_fmt);
+        let dec = prepare(&mut service, "aa", dec_fmt);
         assert_eq!(plain.signature, dec.signature);
         assert!(
             dec.canvas[1] < plain.canvas[1],
@@ -248,49 +223,20 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
         assert_eq!(dec.size().width(), plain.size().width());
 
         let exact_width = plain.size().width();
-        let (fit_first, fit_second) = if decorated_first {
-            (
-                service
-                    .fit_plain(
-                        "a",
-                        TextRequest::new(dec_fmt, 33.6, &crate::runtime::Roles::default())
-                            .scale(1.25),
-                        exact_width,
-                        TextOverflow::Ellipsis,
-                    )
-                    .unwrap(),
-                service
-                    .fit_plain(
-                        "a",
-                        TextRequest::new(plain_fmt, 33.6, &crate::runtime::Roles::default())
-                            .scale(1.25),
-                        exact_width,
-                        TextOverflow::Ellipsis,
-                    )
-                    .unwrap(),
-            )
+        let (first, second) = if decorated_first {
+            (dec_fmt, plain_fmt)
         } else {
-            (
-                service
-                    .fit_plain(
-                        "a",
-                        TextRequest::new(plain_fmt, 33.6, &crate::runtime::Roles::default())
-                            .scale(1.25),
-                        exact_width,
-                        TextOverflow::Ellipsis,
-                    )
-                    .unwrap(),
-                service
-                    .fit_plain(
-                        "a",
-                        TextRequest::new(dec_fmt, 33.6, &crate::runtime::Roles::default())
-                            .scale(1.25),
-                        exact_width,
-                        TextOverflow::Ellipsis,
-                    )
-                    .unwrap(),
-            )
+            (plain_fmt, dec_fmt)
         };
+        let fit = |service: &mut TextService, text: &str, format: TextFormat, width: f32| {
+            let reads = crate::runtime::Roles::default();
+            let request = TextRequest::new(format, 33.6, &reads).scale(1.25);
+            service
+                .fit_plain(text, request, width, TextOverflow::Ellipsis)
+                .unwrap()
+        };
+        let fit_first = fit(&mut service, "a", first, exact_width);
+        let fit_second = fit(&mut service, "a", second, exact_width);
         assert!(!fit_first.is_truncated());
         assert!(!fit_second.is_truncated());
 
@@ -299,49 +245,8 @@ fn decoration_bounds_preserve_exact_physical_width_and_fit_cache_isolation() {
         let searches_before = service.probe.fit_searches.get();
         let fits_before = service.fits.len();
         let narrow = exact_width * 2.0;
-        let (trunc_first, trunc_second) = if decorated_first {
-            (
-                service
-                    .fit_plain(
-                        "aaaa",
-                        TextRequest::new(dec_fmt, 33.6, &crate::runtime::Roles::default())
-                            .scale(1.25),
-                        narrow,
-                        TextOverflow::Ellipsis,
-                    )
-                    .unwrap(),
-                service
-                    .fit_plain(
-                        "aaaa",
-                        TextRequest::new(plain_fmt, 33.6, &crate::runtime::Roles::default())
-                            .scale(1.25),
-                        narrow,
-                        TextOverflow::Ellipsis,
-                    )
-                    .unwrap(),
-            )
-        } else {
-            (
-                service
-                    .fit_plain(
-                        "aaaa",
-                        TextRequest::new(plain_fmt, 33.6, &crate::runtime::Roles::default())
-                            .scale(1.25),
-                        narrow,
-                        TextOverflow::Ellipsis,
-                    )
-                    .unwrap(),
-                service
-                    .fit_plain(
-                        "aaaa",
-                        TextRequest::new(dec_fmt, 33.6, &crate::runtime::Roles::default())
-                            .scale(1.25),
-                        narrow,
-                        TextOverflow::Ellipsis,
-                    )
-                    .unwrap(),
-            )
-        };
+        let trunc_first = fit(&mut service, "aaaa", first, narrow);
+        let trunc_second = fit(&mut service, "aaaa", second, narrow);
         assert!(trunc_first.is_truncated());
         assert!(trunc_second.is_truncated());
         assert_eq!(
@@ -368,12 +273,7 @@ fn zero_valued_font_decoration_metrics_fall_back_off_baseline() {
     let fmt = TextFormat::new(TextStyle::Body)
         .with_underline(true)
         .with_strikethrough(true);
-    let layout = service
-        .prepare_plain(
-            "Hello",
-            TextRequest::new(fmt, 14.0, &crate::runtime::Roles::default()),
-        )
-        .unwrap();
+    let layout = prepare(&mut service, "Hello", fmt);
     assert_eq!(layout.decorations.len(), 2);
     let baseline = layout.first_baseline().unwrap() - layout.origin[1];
     let (strike, under) = if layout.decorations[0].y < layout.decorations[1].y {

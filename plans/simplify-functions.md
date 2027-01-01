@@ -28,7 +28,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 3. MCP adapter | `mcp` | done |
 | 4. Renderers | `cpu`, `wgpu` | open |
 | 5. Runtime tree | `runtime` — `runtime/` | open |
-| 6. Runtime services | `runtime` — everything else | open |
+| 6. Runtime services | `runtime` — everything else | done |
 | 7. Hosts | `ui`, `web` | open |
 | 8. Shared layer and controls | `widgets` — `shared/`, `controls/` | open |
 | 9. Text | `widgets` — `text/` | open |
@@ -71,3 +71,9 @@ same before and after, apart from real-time countdowns that also vary between
 runs of the old code. Both reviewers saw that every visible control looked up its
 scrolling ancestors; it does so only when it is cut off again. A cancelled gesture no
 longer asks what the pointer is over before it ends, an answer nothing used.
+
+**6.** Little was left after the earlier review. The search for the longest cut
+of a text and the sweep for overlapping components are functions of their own, and
+a submitted token was checked twice in a row. Most of what is gone was repeated setup
+in tests. Both reviewers approved. Codex found that the test for bitmap fonts
+would pass if the wrong face was the one kept, and it checks the face now.

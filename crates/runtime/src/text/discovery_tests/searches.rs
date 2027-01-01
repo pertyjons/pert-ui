@@ -72,9 +72,8 @@ impl FontDiscovery for SlowDiscovery {
 fn run_star(needs: Option<usize>, paints: bool) -> (usize, usize, usize, bool) {
     let calls = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&calls);
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
-    let star =
-        DiscoveredFamily::new(2, [build_synthetic_font(Some(('★', false)), None, 500)]).unwrap();
+    let body = family(1, None);
+    let star = family(2, Some(('★', false)));
     let mut ui = crate::Runtime::with_fonts(FontSource::with_discovery(move || {
         Ok(Box::new(SlowDiscovery {
             body: body.clone(),
@@ -125,21 +124,17 @@ fn a_provider_that_never_gets_further_is_given_up() {
 #[test]
 fn a_family_refused_at_admission_leaves_the_search_going() {
     let log = Arc::new(MockLog::default());
-    let seen = Arc::clone(&log);
     let star = Some(('★', false));
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
+    let body = family(1, None);
     let bitmap = build_synthetic_font(star, Some((b"sbix", vec![0; 8])), 500);
     let refused = DiscoveredFamily::new(2, [bitmap]).unwrap();
-    let good = DiscoveredFamily::new(3, [build_synthetic_font(star, None, 500)]).unwrap();
-    let source = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::clone(&seen),
-            body: Some(body.clone()),
-            mono: Some(body.clone()),
-            fallbacks: vec![('★', refused.clone()), ('★', good.clone())],
-            exhaust_budget: false,
-            role_error: None,
-        }))
+    let good = family(3, star);
+    let source = scripted(ScriptedDiscovery {
+        log: Arc::clone(&log),
+        body: Some(body.clone()),
+        mono: Some(body),
+        fallbacks: vec![('★', refused), ('★', good)],
+        ..ScriptedDiscovery::default()
     });
     let mut service = TextService::with_test_source(&source).unwrap();
     let _ = service.prepare("A★", None, 1.0, TextStyle::Body).unwrap();
@@ -170,7 +165,7 @@ fn a_skipped_unreadable_fallback_font_is_listed_once() {
             &std::io::ErrorKind::PermissionDenied.into(),
         )
     }
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
+    let body = family(1, None);
     let source = FontSource::with_discovery(move || Ok(Box::new(Broken(body.clone()))));
     let mut service = TextService::with_test_source(&source).unwrap();
     for text in ["★", "☆"] {
@@ -207,9 +202,8 @@ impl FontDiscovery for TwoDiscovery {
 fn two_searches() -> (TextService, Arc<Mutex<Vec<String>>>) {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&calls);
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
-    let second =
-        DiscoveredFamily::new(2, [build_synthetic_font(Some(('②', false)), None, 500)]).unwrap();
+    let body = family(1, None);
+    let second = family(2, Some(('②', false)));
     let source = FontSource::with_discovery(move || {
         Ok(Box::new(TwoDiscovery {
             body: body.clone(),
@@ -266,21 +260,15 @@ fn a_search_that_was_given_up_leaves_later_ones_their_turns() {
 #[test]
 fn absence_is_remembered_after_admitted_families_stayed_blank() {
     let log = Arc::new(MockLog::default());
-    let seen = Arc::clone(&log);
     // Every font maps the character to a blank glyph.
-    let blank = |id| {
-        DiscoveredFamily::new(id, [build_synthetic_font(Some(('★', true)), None, 500)]).unwrap()
-    };
+    let blank = |id| family(id, Some(('★', true)));
     let (body, other) = (blank(1), blank(2));
-    let source = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::clone(&seen),
-            body: Some(body.clone()),
-            mono: Some(body.clone()),
-            fallbacks: vec![('★', other.clone())],
-            exhaust_budget: false,
-            role_error: None,
-        }))
+    let source = scripted(ScriptedDiscovery {
+        log: Arc::clone(&log),
+        body: Some(body.clone()),
+        mono: Some(body),
+        fallbacks: vec![('★', other)],
+        ..ScriptedDiscovery::default()
     });
     let mut service = TextService::with_test_source(&source).unwrap();
     for text in ["★", "A★", "B★"] {
@@ -295,7 +283,7 @@ fn absence_is_remembered_after_admitted_families_stayed_blank() {
 
 #[test]
 fn a_removed_text_leaves_no_wake_for_its_search() {
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
+    let body = family(1, None);
     let mut ui = crate::Runtime::with_fonts(FontSource::with_discovery(move || {
         Ok(Box::new(SlowDiscovery {
             body: body.clone(),
@@ -357,7 +345,7 @@ fn turns_of(texts: Vec<String>, ends: bool) -> usize {
             })
         }
     }
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
+    let body = family(1, None);
     let mut ui = crate::Runtime::with_fonts(FontSource::with_discovery(move || {
         Ok(Box::new(Nothing(body.clone(), ends)))
     }));
@@ -435,7 +423,7 @@ fn a_search_put_off_by_another_also_waits_for_the_next_turn() {
 fn endless_star(paints: bool) -> (crate::Runtime, crate::WidgetId, Arc<AtomicUsize>) {
     let calls = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&calls);
-    let body = DiscoveredFamily::new(1, [build_synthetic_font(None, None, 500)]).unwrap();
+    let body = family(1, None);
     let mut ui = crate::Runtime::with_fonts(FontSource::with_discovery(move || {
         Ok(Box::new(SlowDiscovery {
             body: body.clone(),
@@ -583,26 +571,19 @@ fn a_finished_run_is_forgotten_by_the_first_flush_after_a_pause() {
 
 #[test]
 fn admitted_families_that_do_not_map_a_blank_character_cost_no_pass() {
-    let family = |id, ch, blank| {
-        DiscoveredFamily::new(id, [build_synthetic_font(Some((ch, blank)), None, 500)]).unwrap()
-    };
     let others: Vec<char> = ('①'..='⑮').collect();
     let mut fallbacks: Vec<_> = (100..)
         .zip(&others)
-        .map(|(id, &ch)| (ch, family(id, ch, false)))
+        .map(|(id, &ch)| (ch, family(id, Some((ch, false)))))
         .collect();
-    fallbacks.push(('★', family(50, '★', false)));
+    fallbacks.push(('★', family(50, Some(('★', false)))));
     // The primary font maps the star to a blank glyph.
-    let body = family(1, '★', true);
-    let source = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::default(),
-            body: Some(body.clone()),
-            mono: Some(body.clone()),
-            fallbacks: fallbacks.clone(),
-            exhaust_budget: false,
-            role_error: None,
-        }))
+    let body = family(1, Some(('★', true)));
+    let source = scripted(ScriptedDiscovery {
+        body: Some(body.clone()),
+        mono: Some(body),
+        fallbacks,
+        ..ScriptedDiscovery::default()
     });
     let mut service = TextService::with_test_source(&source).unwrap();
     for ch in &others {
@@ -616,19 +597,15 @@ fn admitted_families_that_do_not_map_a_blank_character_cost_no_pass() {
 
 #[test]
 fn an_admitted_family_that_has_a_letter_and_its_accent_repairs_the_blank_whole() {
-    let family = |id, ch, blank| {
-        DiscoveredFamily::new(id, [build_synthetic_font(Some((ch, blank)), None, 500)]).unwrap()
-    };
-    let (body, accent) = (family(1, 'é', true), family(2, '\u{301}', false));
-    let source = FontSource::with_discovery(move || {
-        Ok(Box::new(ScriptedDiscovery {
-            log: Arc::default(),
-            body: Some(body.clone()),
-            mono: Some(body.clone()),
-            fallbacks: vec![('\u{301}', accent.clone())],
-            exhaust_budget: false,
-            role_error: None,
-        }))
+    let (body, accent) = (
+        family(1, Some(('é', true))),
+        family(2, Some(('\u{301}', false))),
+    );
+    let source = scripted(ScriptedDiscovery {
+        body: Some(body.clone()),
+        mono: Some(body),
+        fallbacks: vec![('\u{301}', accent)],
+        ..ScriptedDiscovery::default()
     });
     let mut service = TextService::with_test_source(&source).unwrap();
     let mut ink = |text| {

@@ -355,37 +355,17 @@ impl TextService {
         if self.registry.fallback_generation() != generation {
             return Ok(None);
         }
-        // The widest line that can be prepared: ink may reach a little outside it.
-        let scale = request.checked_scale([request.font_size])?;
-        let widest = f64::from(crate::TextLimit::MAX_RASTER_SIDE) * 0.98 / scale;
-        let mut kept = match remembered {
-            Some(kept) => kept,
+        let found = match remembered {
+            Some(kept) => Some(kept),
             None => {
-                #[cfg(test)]
-                self.probe
-                    .fit_searches
-                    .set(self.probe.fit_searches.get() + 1);
-                let (mut low, mut high) = (0, line.most());
-                while low < high {
-                    let middle = (low + high).div_ceil(2);
-                    let fits = match line.candidate(middle, overflow) {
-                        Some(shown) => {
-                            let advance = self.plain_shape(&shown, request, budget)?.0;
-                            advance <= width.min(widest as f32)
-                        }
-                        None => false,
-                    };
-                    if self.registry.fallback_generation() != generation {
-                        return Ok(None);
-                    }
-                    if fits {
-                        low = middle;
-                    } else {
-                        high = middle - 1;
-                    }
-                }
-                low
+                // The widest line that can be prepared: ink may reach a little outside it.
+                let side = f64::from(crate::TextLimit::MAX_RASTER_SIDE);
+                let advance = width.min((side * 0.98 / key.line.scale) as f32);
+                self.longest_cut(line, request, advance, overflow, generation, budget)?
             }
+        };
+        let Some(mut kept) = found else {
+            return Ok(None);
         };
         // The search measures advances; the prepared layout also counts glyph
         // overhangs, so step back while the result is still too wide.
@@ -414,6 +394,40 @@ impl TextService {
             }
             kept -= 1;
         }
+    }
+    /// How much of `line` a cut can keep with at most `advance` logical pixels
+    /// of advance: zero when nothing fits, not even the ellipsis alone. `None`
+    /// once the fallback fonts are no longer those of `generation`.
+    fn longest_cut(
+        &mut self,
+        line: &Line<'_>,
+        request: TextRequest<'_>,
+        advance: f32,
+        overflow: TextOverflow,
+        generation: u64,
+        budget: &mut FallbackBudget,
+    ) -> Result<Option<usize>, RuntimeError> {
+        #[cfg(test)]
+        self.probe
+            .fit_searches
+            .set(self.probe.fit_searches.get() + 1);
+        let (mut low, mut high) = (0, line.most());
+        while low < high {
+            let middle = (low + high).div_ceil(2);
+            let fits = match line.candidate(middle, overflow) {
+                Some(shown) => self.plain_shape(&shown, request, budget)?.0 <= advance,
+                None => false,
+            };
+            if self.registry.fallback_generation() != generation {
+                return Ok(None);
+            }
+            if fits {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        Ok(Some(low))
     }
     /// Shapes plain text unwrapped without rasterizing, and returns its
     /// logical width with what it resolved to and its shape.
