@@ -567,14 +567,6 @@ impl Component for Container {
     fn cursor(&self, _: crate::Point) -> Option<crate::CursorIcon> {
         self.cursor
     }
-    fn keyboard_event(
-        &mut self,
-        _: &mut crate::EventContext,
-        _: crate::KeyEvent,
-        _: &crate::KeyboardState,
-    ) -> Result<crate::InputOutcome, RuntimeError> {
-        Ok(crate::InputOutcome::Ignored)
-    }
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)
     }

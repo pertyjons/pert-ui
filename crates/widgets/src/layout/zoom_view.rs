@@ -506,7 +506,7 @@ impl Component for ZoomView {
         {
             return Err(RestoreRejection::OutOfRange("scale".to_owned()));
         }
-        let scale = ViewScale::new(number("scale")?)
+        let scale = ViewScale::new(raw_scale as f32)
             .map_err(|_| RestoreRejection::OutOfRange("scale".to_owned()))?;
         let offset = Point::new(number("x")?, number("y")?)
             .map_err(|_| RestoreRejection::OutOfRange("x".to_owned()))?;
@@ -708,7 +708,7 @@ impl Component for ZoomView {
         self.focused = false;
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let (Some(spacing), size) = (self.grid, painter.size()) else {
+        let Some(spacing) = self.grid else {
             return Ok(());
         };
         if self.grid_opacity.is_transparent() {
@@ -723,7 +723,7 @@ impl Component for ZoomView {
         if !width.is_finite() || width <= 0.0 {
             return Ok(());
         }
-        let bounds = Rect::from_size(size);
+        let bounds = Rect::from_size(painter.size());
         let visible = painter
             .clip_rect()
             .map_or(bounds, |clip| bounds.intersection(clip));

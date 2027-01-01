@@ -7,6 +7,7 @@ use crate::shared::{
     change_queue::ChangeQueue,
     chrome::control_shape,
     drag_scroll::DragScroll,
+    hover::set_hovered,
     keys::{SetKey, alt_only},
     labeled::{Title, check_labeled, with_leading_icon},
     manipulation::AUTOSCROLL_STEP,
@@ -197,6 +198,26 @@ struct Header {
     text: TextLayout,
     /// Unscrolled arrangement; painting, targeting and inspection add the live offset.
     rect: Rect,
+}
+/// The strip's measures while it is painted.
+#[derive(Clone, Copy)]
+struct Strip {
+    height: f32,
+    /// The thickness of the baseline under the titles.
+    border: f32,
+    radius: f32,
+    /// A title's outline: rounded above, square where it meets the baseline.
+    shape: Shape,
+    /// The width of each overflow arrow.
+    inset: f32,
+    /// The width the titles have between the arrows.
+    width: f32,
+}
+impl Strip {
+    /// Where the baseline starts.
+    fn base(&self) -> f32 {
+        self.height - self.border
+    }
 }
 /// Keyed views with first-tab selection, a themed tab strip (at least 36 logical pixels at Standard) and retained inactive state.
 ///
@@ -649,6 +670,11 @@ impl Tabs {
     fn same_tab(&self, id: &TabId) -> Option<&Entry> {
         self.tab(&id.key).filter(|tab| tab.id == *id)
     }
+    /// The tab this strip's drag session carries, unless its view has been
+    /// replaced since.
+    fn dragged(&self) -> Option<&Entry> {
+        self.same_tab(self.dragging.as_ref()?)
+    }
     fn selected_index(&self) -> Option<usize> {
         self.position(self.selected.as_ref()?)
     }
@@ -843,6 +869,56 @@ impl Tabs {
             })
             .map(|header| Target::Tab(header.id.clone()))
     }
+    /// Reads the tabs as they are described now. When one cannot be read, the
+    /// last valid titles stay, for what each tab is now.
+    fn read_tabs(&mut self, cx: &mut UpdateContext) -> Result<Vec<Entry>, RuntimeError> {
+        // Each tab's own permission is read here too, so a bound one moves the
+        // affordance without polling; reconciling fixed metadata already
+        // invalidates the strip's layout.
+        let permissions: Vec<Permission> = cx
+            .children()
+            .iter()
+            .map(|child| child.detach_permission().clone())
+            .collect();
+        let mut unread = None;
+        let movable: Vec<bool> = permissions
+            .iter()
+            .map(|permission| {
+                permission.read(cx).unwrap_or_else(|error| {
+                    unread.get_or_insert(error);
+                    false
+                })
+            })
+            .collect();
+        let children = || cx.children().iter().zip(&movable);
+        let described = children()
+            .map(|(child, movable)| {
+                Ok(Entry {
+                    id: TabId {
+                        key: child.key().to_owned(),
+                        view: child.id().clone(),
+                    },
+                    title: Title::of(child)?,
+                    window: child.detached_window(),
+                    movable: *movable,
+                })
+            })
+            .collect::<Result<Vec<_>, LayoutError>>()
+            .map_err(RuntimeError::from);
+        let error = match unread.map_or(described, Err) {
+            Ok(tabs) => return Ok(tabs),
+            Err(error) => error,
+        };
+        for tab in &mut self.tabs {
+            let now = children().find(|(child, _)| child.key() == tab.id.key);
+            tab.window = now.and_then(|(child, _)| child.detached_window());
+            tab.movable = now.is_some_and(|(_, movable)| *movable);
+            if let Some((child, _)) = now {
+                tab.id.view = child.id().clone();
+            }
+        }
+        Err(error)
+    }
     fn scroll(&self, cx: &mut EventContext, delta: f32) -> bool {
         let (_, width) = self.header_space();
         let next = (self.offset.get() + delta).clamp(0.0, (self.total.get() - width).max(0.0));
@@ -852,6 +928,165 @@ impl Tabs {
             cx.invalidate(Invalidation::Layout);
         }
         moved
+    }
+    /// Paints a title as far as it shows between the arrows. The selected one
+    /// returns the part of the baseline it leaves open, so that the tab and the
+    /// content beneath it read as one surface.
+    fn paint_title(
+        &self,
+        painter: &mut Painter,
+        strip: Strip,
+        header: &Header,
+    ) -> Result<Option<(f32, f32)>, DrawError> {
+        let Metrics { padding, icon, .. } = self.metrics.get();
+        let [x, _, w, _] = self.displayed_header(header)?.values();
+        if x + w <= strip.inset || x >= strip.inset + strip.width {
+            return Ok(None);
+        }
+        let base = strip.base();
+        let selected = self.selected.as_ref() == Some(&header.id.key);
+        let tab = self.tab(&header.id.key);
+        // Its content is in a window, or a release would move it there.
+        let away = tab.is_some_and(|tab| tab.window.is_some())
+            || (self.detaching && self.dragging.as_ref() == Some(&header.id));
+        let hovered = matches!(&self.hover, Some(Target::Tab(id)) if *id == header.id);
+        let gap = painter.metric(MetricRole::TabGap).min(w);
+        let rect = Rect::new(x + gap / 2.0, 0.0, (w - gap).max(0.0), base)?;
+        // The selected tab's silhouette runs on below the strip, where the
+        // strip's clip ends it: its sides come down to the baseline and nothing
+        // closes it underneath. It runs far enough that neither its corners, its
+        // border nor the focus outline and its clearance reach back up into the
+        // strip.
+        let below = strip.radius
+            + strip.border
+            + painter.metric(MetricRole::FocusWidth)
+            + Painter::FOCUS_CONTRAST_WIDTH;
+        let open = Rect::new(rect.x(), 0.0, rect.width(), strip.height + below)?;
+        let mut opening = None;
+        if away {
+            // An emptied slot reads as static content, not as a tab.
+            painter.draw_shape(
+                rect,
+                strip.shape,
+                ShapeStyle::fill(painter.color(ColorRole::SurfaceContainer)).with_border(
+                    Length::new(strip.border)?,
+                    painter.color(ColorRole::PanelBorder),
+                ),
+            )?;
+        } else if selected {
+            Self::paint_selected(painter, strip, open)?;
+            // The baseline ends at the outline's outer edges, which snap as its
+            // own do at any scale; the outline's sides fill the baseline's rows
+            // between.
+            let from = rect.x().max(strip.inset);
+            let to = (rect.x() + rect.width()).min(strip.inset + strip.width);
+            opening = (to > from).then_some((from, to));
+        } else if hovered {
+            painter.fill_shape(rect, strip.shape, painter.color(ColorRole::SurfaceHover))?;
+        }
+        let (text, marker) = if away {
+            (ColorRole::Muted, ColorRole::Primary)
+        } else {
+            (ColorRole::OnTab, ColorRole::Muted)
+        };
+        header.text.paint(
+            painter,
+            Point::new(x + padding, centered(base, header.text.size().height()))?,
+            painter.color(text),
+        )?;
+        let side = icon.min(w - 2.0 * padding).min(base);
+        let offered = away || (hovered && tab.is_some_and(|tab| self.movable(tab)));
+        if self.detach_allowed && offered && side > 0.0 {
+            painter.icon(
+                Icon::OpenInNew,
+                Rect::new(x + w - padding - side, centered(base, side), side, side)?,
+                painter.color(marker),
+            )?;
+        }
+        if self.focused && selected {
+            painter.focus_ring(open, strip.shape)?;
+        }
+        Ok(opening)
+    }
+    /// Paints the outline of the selected title, whose silhouette is `open`
+    /// below, and the accent along its upper edge.
+    fn paint_selected(painter: &mut Painter, strip: Strip, open: Rect) -> Result<(), DrawError> {
+        if strip.border > 0.0 {
+            painter.draw_shape(
+                open,
+                strip.shape,
+                ShapeStyle::border(
+                    Length::new(strip.border)?,
+                    painter.color(ColorRole::Divider),
+                ),
+            )?;
+        }
+        let accent = painter.metric(MetricRole::FocusWidth).min(strip.base());
+        if accent > 0.0 {
+            let edge = Rect::new(open.x(), 0.0, open.width(), accent)?;
+            painter.with_clip(edge, |painter| {
+                painter.fill_shape(open, strip.shape, painter.color(ColorRole::Primary))
+            })?;
+        }
+        Ok(())
+    }
+    /// Paints where the dragged title would go, between two titles.
+    fn paint_insertion_line(&self, painter: &mut Painter, strip: Strip) -> Result<(), DrawError> {
+        let Some(point) = self.drop_point else {
+            return Ok(());
+        };
+        let headers = self.headers.borrow();
+        let edge = match (headers.get(self.boundary_at(point.x())), headers.last()) {
+            (Some(next), _) => self.displayed_header(next)?.x(),
+            (None, Some(last)) => {
+                let displayed = self.displayed_header(last)?;
+                displayed.x() + displayed.width()
+            }
+            (None, None) => return Ok(()),
+        };
+        let thickness = painter.metric(MetricRole::FocusWidth);
+        let last = (strip.inset + strip.width - thickness).max(strip.inset);
+        let x = (edge - thickness / 2.0).clamp(strip.inset, last);
+        painter.fill_rect(
+            Rect::new(x, 0.0, thickness, strip.base())?,
+            painter.color(ColorRole::Primary),
+        );
+        Ok(())
+    }
+    /// Paints the arrows at both ends while the titles overflow.
+    fn paint_arrows(&self, painter: &mut Painter, strip: Strip) -> Result<(), DrawError> {
+        let Strip { height, inset, .. } = strip;
+        if inset <= 0.0 {
+            return Ok(());
+        }
+        let side = painter.metric(MetricRole::IconSize).min(inset).min(height);
+        for (x, icon, target) in [
+            (0.0, Icon::ChevronLeft, Target::Previous),
+            (
+                self.viewport.get().width() - inset,
+                Icon::ChevronRight,
+                Target::Next,
+            ),
+        ] {
+            if self.hover == Some(target) {
+                painter.fill_shape(
+                    Rect::new(x, 0.0, inset, strip.base())?,
+                    control_shape(painter)?,
+                    painter.color(ColorRole::SurfaceHover),
+                )?;
+            }
+            painter.icon(
+                icon,
+                Rect::new(
+                    x + centered(inset, side),
+                    centered(height, side),
+                    side,
+                    side,
+                )?,
+                painter.color(ColorRole::OnTab),
+            )?;
+        }
+        Ok(())
     }
 }
 /// The keys of the children that no window of their own shows.
@@ -996,8 +1231,8 @@ impl Component for Tabs {
         }
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        if !hovered && self.hover.take().is_some() {
-            cx.invalidate(Invalidation::Paint);
+        if !hovered {
+            set_hovered(cx, &mut self.hover, None);
         }
     }
     fn take_children(&mut self) -> Vec<Element> {
@@ -1044,54 +1279,7 @@ impl Component for Tabs {
             Some(permission) => permission.read(cx)?,
             None => false,
         };
-        // Each tab's own permission is read here too, so a bound one moves the
-        // affordance without polling; reconciling fixed metadata already
-        // invalidates the strip's layout.
-        let permissions: Vec<Permission> = cx
-            .children()
-            .iter()
-            .map(|child| child.detach_permission().clone())
-            .collect();
-        let mut unread = None;
-        let movable: Vec<bool> = permissions
-            .iter()
-            .map(|permission| {
-                permission.read(cx).unwrap_or_else(|error| {
-                    unread.get_or_insert(error);
-                    false
-                })
-            })
-            .collect();
-        let children = || cx.children().iter().zip(&movable);
-        let described = children()
-            .map(|(child, movable)| {
-                Ok(Entry {
-                    id: TabId {
-                        key: child.key().to_owned(),
-                        view: child.id().clone(),
-                    },
-                    title: Title::of(child)?,
-                    window: child.detached_window(),
-                    movable: *movable,
-                })
-            })
-            .collect::<Result<Vec<_>, LayoutError>>()
-            .map_err(RuntimeError::from);
-        let tabs = match unread.map_or(described, Err) {
-            Ok(tabs) => tabs,
-            Err(error) => {
-                // The last valid titles stay, for what each tab is now.
-                for tab in &mut self.tabs {
-                    let now = children().find(|(child, _)| child.key() == tab.id.key);
-                    tab.window = now.and_then(|(child, _)| child.detached_window());
-                    tab.movable = now.is_some_and(|(_, movable)| *movable);
-                    if let Some((child, _)) = now {
-                        tab.id.view = child.id().clone();
-                    }
-                }
-                return Err(error);
-            }
-        };
+        let tabs = self.read_tabs(cx)?;
         let windows = tabs.iter().filter_map(|tab| {
             Some((
                 tab.id.key.clone(),
@@ -1222,9 +1410,7 @@ impl Component for Tabs {
         };
         let inside = !event.is_outside() && cx.pointer_inside();
         let target = self.target(point).filter(|_| inside);
-        if adopt(&mut self.hover, target.clone()) {
-            cx.invalidate(Invalidation::Paint);
-        }
+        set_hovered(cx, &mut self.hover, target.clone());
         match event.kind() {
             PointerKind::Press(PointerButton::Primary) if target.is_some() => {
                 self.armed = target.map(|target| (target, event.position()));
@@ -1359,24 +1545,17 @@ impl Component for Tabs {
         event: &DragEvent<'_>,
     ) -> Result<DropResponse, RuntimeError> {
         // Only this strip's own drag concerns it.
-        if event.role() != DragRole::Candidate
-            || event.source() != &cx.id()
-            || event
-                .payload()
-                .downcast_ref::<DraggedTab>()
-                .is_none_or(|tab| self.dragging.as_ref().map(|id| &id.key) != Some(&tab.0))
-        {
+        let payload = event.payload().downcast_ref::<DraggedTab>();
+        let carried = payload
+            .zip(self.dragging.as_ref())
+            .is_some_and(|(tab, id)| tab.0 == id.key);
+        if event.role() != DragRole::Candidate || event.source() != &cx.id() || !carried {
             return Ok(DropResponse::Rejected);
         }
         let point = cx
             .to_local(event.position())
             .filter(|point| event.phase() != DragPhase::Leave && self.near_strip(*point));
-        let detaching = point.is_none()
-            && self
-                .dragging
-                .as_ref()
-                .and_then(|id| self.same_tab(id))
-                .is_some_and(|tab| self.movable(tab));
+        let detaching = point.is_none() && self.dragged().is_some_and(|tab| self.movable(tab));
         if adopt(&mut self.detaching, detaching) {
             cx.invalidate(Invalidation::Paint);
         }
@@ -1392,13 +1571,12 @@ impl Component for Tabs {
         };
         if event.phase() == DragPhase::Drop {
             self.end_drop_indication(cx);
-            let dragged = self.dragging.as_ref().and_then(|id| self.same_tab(id));
-            let Some(id) = dragged.map(|tab| tab.id.clone()) else {
+            let Some(key) = self.dragged().map(|tab| tab.id.key.clone()) else {
                 return Ok(DropResponse::Rejected);
             };
             let position =
                 ListDropPosition::at(self.boundary_at(point.x()), |index| self.key_at(index));
-            let performed = self.request_move(cx, &id.key, position)?;
+            let performed = self.request_move(cx, &key, position)?;
             return Ok(if performed {
                 DropResponse::Accepted(DropOperation::Move)
             } else {
@@ -1460,179 +1638,40 @@ impl Component for Tabs {
         }
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let size = self.viewport.get();
         if self.tabs.is_empty() {
             return Ok(());
         }
-        let Metrics {
-            height,
-            padding,
-            icon,
-            ..
-        } = self.metrics.get();
-        let border = painter.metric(MetricRole::BorderWidth).min(height);
-        let base = height - border;
+        let height = self.metrics.get().height;
         let radius = painter.metric(MetricRole::CornerRadius);
-        // Rounded above, square where the tab meets the strip baseline.
-        let shape = Shape::rounded_top(Length::new(radius)?);
         let (inset, width) = self.header_space();
-        // The part of the baseline the selected tab leaves open, so that the
-        // tab and the content beneath it read as one surface.
+        let strip = Strip {
+            height,
+            border: painter.metric(MetricRole::BorderWidth).min(height),
+            radius,
+            shape: Shape::rounded_top(Length::new(radius)?),
+            inset,
+            width,
+        };
         let mut opening = None;
         painter.with_clip(Rect::new(inset, 0.0, width, height)?, |painter| {
             for header in self.headers.borrow().iter() {
-                let [x, _, w, _] = self.displayed_header(header)?.values();
-                if x + w <= inset || x >= inset + width {
-                    continue;
-                }
-                let selected = self.selected.as_ref() == Some(&header.id.key);
-                let tab = self.tab(&header.id.key);
-                // Its content is in a window, or a release would move it there.
-                let away = tab.is_some_and(|tab| tab.window.is_some())
-                    || (self.detaching && self.dragging.as_ref() == Some(&header.id));
-                let hovered = matches!(&self.hover, Some(Target::Tab(id)) if *id == header.id);
-                let gap = painter.metric(MetricRole::TabGap).min(w);
-                let rect = Rect::new(x + gap / 2.0, 0.0, (w - gap).max(0.0), base)?;
-                // The selected tab's silhouette runs on below the strip,
-                // where the strip's clip ends it: its sides come down to
-                // the baseline and nothing closes it underneath.
-                // Far enough that neither its corners, its border nor the
-                // focus outline and its clearance reach back up into the strip.
-                let below = radius
-                    + border
-                    + painter.metric(MetricRole::FocusWidth)
-                    + Painter::FOCUS_CONTRAST_WIDTH;
-                let open = Rect::new(rect.x(), 0.0, rect.width(), height + below)?;
-                if away {
-                    // An emptied slot reads as static content, not as a tab.
-                    painter.draw_shape(
-                        rect,
-                        shape,
-                        ShapeStyle::fill(painter.color(ColorRole::SurfaceContainer)).with_border(
-                            Length::new(border)?,
-                            painter.color(ColorRole::PanelBorder),
-                        ),
-                    )?;
-                } else if selected {
-                    if border > 0.0 {
-                        painter.draw_shape(
-                            open,
-                            shape,
-                            ShapeStyle::border(
-                                Length::new(border)?,
-                                painter.color(ColorRole::Divider),
-                            ),
-                        )?;
-                    }
-                    let accent = painter.metric(MetricRole::FocusWidth).min(base);
-                    if accent > 0.0 {
-                        painter.with_clip(
-                            Rect::new(rect.x(), 0.0, rect.width(), accent)?,
-                            |painter| {
-                                painter.fill_shape(open, shape, painter.color(ColorRole::Primary))
-                            },
-                        )?;
-                    }
-                    // The baseline ends at the outline's outer edges,
-                    // which snap as its own do at any scale; the
-                    // outline's sides fill the baseline's rows between.
-                    let from = rect.x().max(inset);
-                    let to = (rect.x() + rect.width()).min(inset + width);
-                    if to > from {
-                        opening = Some((from, to));
-                    }
-                } else if hovered {
-                    painter.fill_shape(rect, shape, painter.color(ColorRole::SurfaceHover))?;
-                }
-                header.text.paint(
-                    painter,
-                    crate::Point::new(x + padding, centered(base, header.text.size().height()))?,
-                    painter.color(if away {
-                        ColorRole::Muted
-                    } else {
-                        ColorRole::OnTab
-                    }),
-                )?;
-                let side = icon.min(w - 2.0 * padding).min(base);
-                let offered = away || (hovered && tab.is_some_and(|tab| self.movable(tab)));
-                if self.detach_allowed && offered && side > 0.0 {
-                    painter.icon(
-                        Icon::OpenInNew,
-                        Rect::new(x + w - padding - side, centered(base, side), side, side)?,
-                        painter.color(if away {
-                            ColorRole::Primary
-                        } else {
-                            ColorRole::Muted
-                        }),
-                    )?;
-                }
-                if self.focused && selected {
-                    painter.focus_ring(open, shape)?;
-                }
+                opening = self.paint_title(painter, strip, header)?.or(opening);
             }
-            if let Some(point) = self.drop_point {
-                // Where the dragged title would go, between two titles.
-                let headers = self.headers.borrow();
-                let boundary = self.boundary_at(point.x());
-                let edge = match headers.get(boundary) {
-                    Some(header) => Some(self.displayed_header(header)?.x()),
-                    None => headers
-                        .last()
-                        .map(|header| {
-                            let displayed = self.displayed_header(header)?;
-                            Ok::<_, DrawError>(displayed.x() + displayed.width())
-                        })
-                        .transpose()?,
-                };
-                if let Some(edge) = edge {
-                    let thickness = painter.metric(MetricRole::FocusWidth);
-                    let x = (edge - thickness / 2.0)
-                        .clamp(inset, (inset + width - thickness).max(inset));
-                    painter.fill_rect(
-                        Rect::new(x, 0.0, thickness, height - border)?,
-                        painter.color(ColorRole::Primary),
-                    );
-                }
-            }
-            Ok::<(), DrawError>(())
+            self.paint_insertion_line(painter, strip)
         })?;
         // Plain rectangles: the tabs' shapes snap their edges by the same
         // pixel-center rule and meet this line without a gap.
-        let (from, to) = opening.unwrap_or((size.width(), size.width()));
-        for (start, end) in [(0.0, from), (to, size.width())] {
-            if border > 0.0 && end > start {
+        let end = self.viewport.get().width();
+        let (from, to) = opening.unwrap_or((end, end));
+        for (start, end) in [(0.0, from), (to, end)] {
+            if strip.border > 0.0 && end > start {
                 painter.fill_rect(
-                    Rect::new(start, base, end - start, border)?,
+                    Rect::new(start, strip.base(), end - start, strip.border)?,
                     painter.color(ColorRole::Divider),
                 );
             }
         }
-        if inset > 0.0 {
-            let side = painter.metric(MetricRole::IconSize).min(inset).min(height);
-            for (base, icon, target) in [
-                (0.0, Icon::ChevronLeft, Target::Previous),
-                (size.width() - inset, Icon::ChevronRight, Target::Next),
-            ] {
-                if self.hover == Some(target) {
-                    painter.fill_shape(
-                        Rect::new(base, 0.0, inset, height - border)?,
-                        control_shape(painter)?,
-                        painter.color(ColorRole::SurfaceHover),
-                    )?;
-                }
-                painter.icon(
-                    icon,
-                    Rect::new(
-                        base + centered(inset, side),
-                        centered(height, side),
-                        side,
-                        side,
-                    )?,
-                    painter.color(ColorRole::OnTab),
-                )?;
-            }
-        }
-        Ok(())
+        self.paint_arrows(painter, strip)
     }
     fn inspect(&self) -> ComponentDetails {
         let count = |which: &dyn Fn(&Entry) -> bool| {

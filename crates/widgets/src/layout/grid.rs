@@ -464,43 +464,12 @@ impl Grid {
             Columns::Tracks(tracks) => (tracks.len(), 1),
             Columns::Equal { count, .. } => (usize::from(count.get()), usize::from(count.get())),
         };
-        let mut cells = Vec::with_capacity(cx.len());
-        let (mut row, mut column) = (0, 0);
-        for index in 0..cx.len() {
-            // A child another parent describes is not checked by the grid; an
-            // oversized span takes what a span can.
-            let span = usize::from(cx.column_span(index)?.get()).min(widest);
-            if column + span > count {
-                row += 1;
-                column = 0;
-            }
-            cells.push(Cell { row, column, span });
-            column += span;
-        }
+        let cells = assign_cells(cx, count, widest)?;
         let gaps = self.resolved_gaps(cx);
         let widths = match &self.columns {
             // Without children there is nothing to keep apart.
             Columns::Tracks(_) if cells.is_empty() => Widths::Each(Vec::new()),
-            Columns::Tracks(tracks) => {
-                let mut widths: Vec<f32> = tracks
-                    .iter()
-                    .map(|track| match track.0 {
-                        TrackKind::Fixed(extent) => extent.get(),
-                        TrackKind::Content | TrackKind::Weight(_) => 0.0,
-                    })
-                    .collect();
-                for (index, cell) in cells.iter().enumerate() {
-                    // A content column is laid out at its children's intrinsic
-                    // widths whatever width the grid is given.
-                    let width = if tracks[cell.column].0 == TrackKind::Content {
-                        cx.measure(index, Constraints::default())?.width()
-                    } else {
-                        cx.limits(index)?.minimum().width()
-                    };
-                    widths[cell.column] = widths[cell.column].max(width);
-                }
-                Widths::Each(widths)
-            }
+            Columns::Tracks(tracks) => Widths::Each(narrowest_tracks(cx, tracks, &cells)?),
             Columns::Equal { minimum, .. } => {
                 let mut width = minimum.resolve(cx)?;
                 for (index, cell) in cells.iter().enumerate() {
@@ -527,48 +496,7 @@ impl Grid {
         let gap = layout.gaps.column;
         match (&self.columns, &mut layout.widths) {
             (Columns::Tracks(tracks), Widths::Each(widths)) => {
-                let weights: Vec<Share> = tracks
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, track)| match track.0 {
-                        TrackKind::Weight(weight) => Some(Share {
-                            index,
-                            weight: f64::from(weight),
-                            room: f64::INFINITY,
-                        }),
-                        _ => None,
-                    })
-                    .collect();
-                if weights.is_empty() {
-                    return Ok(());
-                }
-                let extra = match available {
-                    Some(width) => {
-                        let gaps = gap * widths.len().saturating_sub(1) as f32;
-                        let used: f64 = widths.iter().map(|width| f64::from(*width)).sum();
-                        f64::from(width) - used - f64::from(gaps)
-                    }
-                    // The intrinsic widths of the weighted columns make up a
-                    // finite budget, which their weights then divide.
-                    None => {
-                        let mut intrinsic = widths.clone();
-                        for (index, cell) in layout.cells.iter().enumerate() {
-                            if matches!(tracks[cell.column].0, TrackKind::Weight(_)) {
-                                let width = cx.measure(index, Constraints::default())?.width();
-                                intrinsic[cell.column] = intrinsic[cell.column].max(width);
-                            }
-                        }
-                        intrinsic
-                            .iter()
-                            .zip(widths.iter())
-                            .map(|(intrinsic, width)| f64::from(intrinsic - width))
-                            .sum()
-                    }
-                };
-                let (extra, _) = distribute(extra, widths.len(), weights);
-                for (width, extra) in widths.iter_mut().zip(extra) {
-                    *width += extra as f32;
-                }
+                widen_tracks(cx, tracks, widths, &layout.cells, gap, available)?;
             }
             (_, Widths::Equal { count, width }) => {
                 let shared = match available {
@@ -696,6 +624,109 @@ impl Cells {
         Ok(Rows { placed, height: y })
     }
 }
+/// Gives the visible children their cells, in order, in rows of `count`
+/// columns, of which one child spans at most `widest`.
+fn assign_cells(
+    cx: &MeasureContext<'_>,
+    count: usize,
+    widest: usize,
+) -> Result<Vec<Cell>, RuntimeError> {
+    let mut cells = Vec::with_capacity(cx.len());
+    let (mut row, mut column) = (0, 0);
+    for index in 0..cx.len() {
+        // A child another parent describes is not checked by the grid; an
+        // oversized span takes what a span can.
+        let span = usize::from(cx.column_span(index)?.get()).min(widest);
+        if column + span > count {
+            row += 1;
+            column = 0;
+        }
+        cells.push(Cell { row, column, span });
+        column += span;
+    }
+    Ok(cells)
+}
+
+/// The width each of `tracks` keeps whatever width the grid is given.
+fn narrowest_tracks(
+    cx: &MeasureContext<'_>,
+    tracks: &[Track],
+    cells: &[Cell],
+) -> Result<Vec<f32>, RuntimeError> {
+    let mut widths: Vec<f32> = tracks
+        .iter()
+        .map(|track| match track.0 {
+            TrackKind::Fixed(extent) => extent.get(),
+            TrackKind::Content | TrackKind::Weight(_) => 0.0,
+        })
+        .collect();
+    for (index, cell) in cells.iter().enumerate() {
+        // A content column is laid out at its children's intrinsic widths.
+        let width = if tracks[cell.column].0 == TrackKind::Content {
+            cx.measure(index, Constraints::default())?.width()
+        } else {
+            cx.limits(index)?.minimum().width()
+        };
+        widths[cell.column] = widths[cell.column].max(width);
+    }
+    Ok(widths)
+}
+
+/// Shares what `available` leaves, or without a bound what the children's
+/// intrinsic widths add, among the weighted columns.
+fn widen_tracks(
+    cx: &MeasureContext<'_>,
+    tracks: &[Track],
+    widths: &mut [f32],
+    cells: &[Cell],
+    gap: f32,
+    available: Option<f32>,
+) -> Result<(), RuntimeError> {
+    let weights: Vec<Share> = tracks
+        .iter()
+        .enumerate()
+        .filter_map(|(index, track)| match track.0 {
+            TrackKind::Weight(weight) => Some(Share {
+                index,
+                weight: f64::from(weight),
+                room: f64::INFINITY,
+            }),
+            TrackKind::Content | TrackKind::Fixed(_) => None,
+        })
+        .collect();
+    if weights.is_empty() {
+        return Ok(());
+    }
+    let extra = match available {
+        Some(width) => {
+            let gaps = gap * widths.len().saturating_sub(1) as f32;
+            let used: f64 = widths.iter().map(|width| f64::from(*width)).sum();
+            f64::from(width) - used - f64::from(gaps)
+        }
+        // The intrinsic widths of the weighted columns make up a finite
+        // budget, which their weights then divide.
+        None => {
+            let mut intrinsic = widths.to_vec();
+            for (index, cell) in cells.iter().enumerate() {
+                if matches!(tracks[cell.column].0, TrackKind::Weight(_)) {
+                    let width = cx.measure(index, Constraints::default())?.width();
+                    intrinsic[cell.column] = intrinsic[cell.column].max(width);
+                }
+            }
+            intrinsic
+                .iter()
+                .zip(widths.iter())
+                .map(|(intrinsic, width)| f64::from(intrinsic - width))
+                .sum()
+        }
+    };
+    let (extra, _) = distribute(extra, widths.len(), weights);
+    for (width, extra) in widths.iter_mut().zip(extra) {
+        *width += extra as f32;
+    }
+    Ok(())
+}
+
 /// The column width at which `span` columns and the gaps between them hold
 /// `width`.
 fn per_column(width: f32, span: usize, gap: f32) -> f32 {
@@ -750,14 +781,6 @@ impl Component for Grid {
     }
     fn clips_children(&self) -> bool {
         false
-    }
-    fn keyboard_event(
-        &mut self,
-        _: &mut crate::EventContext,
-        _: crate::KeyEvent,
-        _: &crate::KeyboardState,
-    ) -> Result<crate::InputOutcome, RuntimeError> {
-        Ok(crate::InputOutcome::Ignored)
     }
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)

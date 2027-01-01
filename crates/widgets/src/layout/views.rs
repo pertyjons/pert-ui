@@ -1,11 +1,11 @@
 //! Opinionated content boundaries, groups and scrolling viewports.
-use crate::shared::adopt::{SameSource, adopt, adopt_source};
-use crate::shared::axis::Axis;
-use crate::shared::ended::Ended;
-use crate::shared::geometry_report::GeometryReport;
 use crate::shared::{
+    adopt::{SameSource, adopt, adopt_source},
+    axis::Axis,
+    ended::Ended,
+    geometry_report::GeometryReport,
     scrollbar,
-    support::rect,
+    support::{only_child_limits, rect},
     thumb_drag::{Bars, ThumbDrag, ThumbInput, bar_at},
 };
 use crate::*;
@@ -68,8 +68,7 @@ impl View {
     /// refuses with [`RevealRefusal::ApplicationControlled`](crate::RevealRefusal::ApplicationControlled)
     /// while it reads false.
     pub fn visible_signal(mut self, shown: impl Into<ReadSignal<bool>>) -> Self {
-        let shown: ReadSignal<bool> = shown.into();
-        self.shown = Some(shown);
+        self.shown = Some(shown.into());
         self
     }
 }
@@ -91,7 +90,7 @@ impl Component for View {
         true
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        crate::shared::support::only_child_limits(cx)
+        only_child_limits(cx)
     }
     fn clips_children(&self) -> bool {
         false
@@ -139,7 +138,7 @@ impl Component for View {
 /// reconcile by key.
 #[must_use]
 pub struct Group {
-    title: crate::shared::caption::Caption,
+    title: Caption,
     inner: Container,
     framed: bool,
 }
@@ -148,7 +147,7 @@ impl Group {
     /// Creates an untitled group.
     pub fn new(content: Element) -> Self {
         Self {
-            title: crate::shared::caption::Caption::new(TextSource::default()),
+            title: Caption::new(TextSource::default()),
             framed: true,
             inner: Container::new(content)
                 .background_paint_role(PaintRole::PanelBackground)
@@ -205,7 +204,7 @@ impl Group {
             )
             .structural(),
         );
-        group.title = crate::shared::caption::Caption::new(title);
+        group.title = Caption::new(title);
         group
     }
 }
@@ -313,17 +312,14 @@ impl SameSource for ScrollBinding {
 }
 impl ScrollBinding {
     fn read(&self, cx: &mut UpdateContext, local: f32) -> Result<(), RuntimeError> {
-        if let Some(signal) = &self.signal {
-            let value = cx.read(signal)?;
-            if self
-                .requested
-                .replace(Some(value))
-                .map_or(local, Length::get)
-                != value.get()
-            {
-                self.pending.set(true);
-            }
+        let Some(signal) = &self.signal else {
+            return Ok(());
+        };
+        let value = cx.read(signal)?;
+        if self.desired(local) != value.get() {
+            self.pending.set(true);
         }
+        self.requested.set(Some(value));
         Ok(())
     }
     fn write(&self, before: f32, after: f32) -> Result<(), RuntimeError> {
@@ -337,6 +333,7 @@ impl ScrollBinding {
         }
         Ok(())
     }
+    /// The offset last requested, or the `local` one without a request.
     fn desired(&self, local: f32) -> f32 {
         self.requested.get().map_or(local, Length::get)
     }

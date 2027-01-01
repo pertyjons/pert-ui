@@ -32,7 +32,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 7. Hosts | `ui`, `web` | done |
 | 8. Shared layer and controls | `widgets` — `shared/`, `controls/` | done |
 | 9. Text | `widgets` — `text/` | done |
-| 10. Layout | `widgets` — `layout/` | open |
+| 10. Layout | `widgets` — `layout/` | done |
 | 11. Collections | `widgets` — `collections/` | done |
 | 12. Overlays | `widgets` — `overlays/` | done |
 | 13. Windows | `widgets` — `windows/` | done |
@@ -122,6 +122,15 @@ search and a number's step were each decided in several places. 384,000 steps of
 input over 16 text components gave the same drawing, inspection and callbacks. Both
 reviewers approved it. Committing a number evaluates its draft once and not twice, so a
 normalizer, which has to be pure, runs fewer times.
+
+**10.** A region layout built its regions, splits and lone region in one function that
+asked whether a key was "center", and has a function for each. A grid's tracks and a
+toolbar's shrinking groups are computed apart from placing them, and a tab strip is
+painted part by part. Every child measurement, placement, drawing and inspection of the
+tests was logged before and after, and all were equal except in eleven tests that show
+timings or wait for background work. Five containers had a key handler that only
+declined the key, as the trait's default does. Both reviewers found no change in
+behavior.
 
 **11.** The virtual list and the table answered updates, layout, pointers and keys in
 long functions, which call named steps in the same order. A reveal ended in five copies

@@ -334,7 +334,95 @@ impl RegionLayout {
         self.on_resize.set(Some(Box::new(on_resize)));
         self
     }
+    /// The axes along which the frame and its regions scroll.
+    fn scroll_axes(&self) -> ScrollAxes {
+        if self.fixed_viewport {
+            ScrollAxes::None
+        } else {
+            ScrollAxes::Both
+        }
+    }
+    /// The center around `content`. It fills what the edges leave, also when it
+    /// is empty; an open one leaves out the background and lets the pointer
+    /// through.
+    fn center_region(&self, content: Element) -> Element {
+        let open = self.center_pass_through;
+        let region = region(content, Size::from([64, 64]), self.scroll_axes(), open);
+        let region = if open {
+            region
+        } else {
+            region.background_role(ColorRole::Surface)
+        };
+        Element::new("center", region)
+            .slot("center")
+            .with_pass_through(open)
+    }
+    /// The region at `edge` around `content`.
+    fn edge_region(&self, edge: Edge, content: Element) -> Element {
+        let region = region(content, edge.minimum(), self.scroll_axes(), false)
+            .framing_content()
+            .background_role(ColorRole::Surface);
+        Element::new(edge.name(), region).slot(edge.name())
+    }
+    /// Keeps the extent of the only region on its axis, at `edge`.
+    fn lone_region(&self, edge: Edge, region: Element) -> Element {
+        let lone = LoneRegion {
+            child: Some(region),
+            edge,
+            extent: *self.fixed.get(edge),
+        };
+        Element::new("lone-region", lone)
+            .structural()
+            .with_pass_through(self.center_pass_through)
+    }
+    /// The split between the `region` at `edge` and what is `beside` it, whose
+    /// divider takes its sizing and permission from `controller`, the edge on
+    /// one of its sides.
+    fn split(
+        &mut self,
+        edge: Edge,
+        region: Element,
+        beside: Element,
+        controller: Edge,
+    ) -> SplitPane {
+        let sizing = match (controller.is_leading(), *self.fixed.get(controller)) {
+            (true, Some(extent)) => SplitSizing::first(extent),
+            (false, Some(extent)) => SplitSizing::second(extent),
+            (true, None) => SplitSizing::CONTENT_FIRST,
+            (false, None) => SplitSizing::CONTENT_SECOND,
+        };
+        let split = if edge.is_leading() {
+            SplitPane::new(edge.axis(), region, beside)
+        } else {
+            SplitPane::new(edge.axis(), beside, region)
+        }
+        .sizing(sizing);
+        let split = match self.resize.get_mut(controller).take() {
+            Some(permission) => split.resizable(permission.and(self.all.clone())),
+            None => split.locked(),
+        };
+        // A divider forwards only while the layout has a callback, so a
+        // description without one removes the divider's too, which drops the
+        // changes it recorded.
+        if !self.on_resize.is_installed() {
+            return split;
+        }
+        let slot = self.on_resize.clone();
+        split.on_resize(move |cx, sizing, origin| {
+            slot.call(|handler| handler(cx, controller, sizing, origin))
+        })
+    }
 }
+
+/// A region that scrolls `content` and is at least `minimum` large. `open` lets
+/// the pointer through where the content is not.
+fn region(content: Element, minimum: Size, axes: ScrollAxes, open: bool) -> Container {
+    let viewport = Element::new("viewport", ScrollArea::new(content).axes(axes))
+        .part("viewport")
+        .with_pass_through(open);
+    Container::new(viewport).size_limits(SizeLimits::at_least(minimum))
+}
+
 impl Component for RegionLayout {
     fn presence(&self, children: &[Presence]) -> Presence {
         Presence::combined(children)
@@ -364,50 +452,19 @@ impl Component for RegionLayout {
         None
     }
     fn take_children(&mut self) -> Vec<Element> {
-        /// `open` leaves out the background and lets the pointer through.
-        fn region(
-            key: &str,
-            content: Element,
-            minimum: Size,
-            axes: ScrollAxes,
-            open: bool,
-        ) -> Element {
-            let viewport = Element::new("viewport", ScrollArea::new(content).axes(axes))
-                .part("viewport")
-                .with_pass_through(open);
-            let region = Container::new(viewport).size_limits(SizeLimits::at_least(minimum));
-            // The center fills what the edges leave, also when it is empty.
-            let region = if key == "center" {
-                region
-            } else {
-                region.framing_content()
-            };
-            let region = if open {
-                region
-            } else {
-                region.background_role(ColorRole::Surface)
-            };
-            Element::new(key, region).slot(key).with_pass_through(open)
-        }
         let open = self.center_pass_through;
-        let axes = if self.fixed_viewport {
-            ScrollAxes::None
-        } else {
-            ScrollAxes::Both
-        };
-        let mut body = self
-            .center
-            .take()
-            .map(|content| region("center", content, Size::from([64, 64]), axes, open));
-        let centered = body.is_some();
+        let center = self.center.take();
+        let centered = center.is_some();
+        let mut body = center.map(|content| self.center_region(content));
+        // The edge of the only region so far, without a center.
         let mut lone_edge = None;
         for edge in Edge::WRAPPING {
             let Some(content) = self.edges.get_mut(edge).take() else {
                 continue;
             };
-            let edge_region = region(edge.name(), content, edge.minimum(), axes, false);
+            let region = self.edge_region(edge, content);
             let Some(previous) = body.take() else {
-                body = Some(edge_region);
+                body = Some(region);
                 lone_edge = Some(edge);
                 continue;
             };
@@ -424,55 +481,20 @@ impl Component for RegionLayout {
             // The sizing says whether the controlling edge keeps its space while
             // it is empty. The part beside it does when it is the center or has
             // an extent of its own.
-            let beside = if controller == edge {
+            let yielding = if controller == edge {
                 let sized = seed.is_some_and(|seed| self.fixed.get(seed).is_some());
                 (!centered && !sized).then_some(edge.side().other())
             } else {
                 let sized = self.fixed.get(edge).is_some();
                 (!sized).then_some(edge.side())
             };
-            let previous = if let Some(seed) = seed.filter(|seed| seed.axis() != edge.axis()) {
-                Element::new(
-                    "lone-region",
-                    LoneRegion {
-                        child: Some(previous),
-                        edge: seed,
-                        extent: *self.fixed.get(seed),
-                    },
-                )
-                .structural()
-                .with_pass_through(open)
-            } else {
-                previous
+            let previous = match seed {
+                Some(seed) if seed.axis() != edge.axis() => self.lone_region(seed, previous),
+                _ => previous,
             };
-            let sizing = match (controller.is_leading(), *self.fixed.get(controller)) {
-                (true, Some(extent)) => SplitSizing::first(extent),
-                (false, Some(extent)) => SplitSizing::second(extent),
-                (true, None) => SplitSizing::CONTENT_FIRST,
-                (false, None) => SplitSizing::CONTENT_SECOND,
-            };
-            let split = if edge.is_leading() {
-                SplitPane::new(edge.axis(), edge_region, previous)
-            } else {
-                SplitPane::new(edge.axis(), previous, edge_region)
-            }
-            .sizing(sizing)
-            .yielding(beside);
-            let split = match self.resize.get_mut(controller).take() {
-                Some(permission) => split.resizable(permission.and(self.all.clone())),
-                None => split.locked(),
-            };
-            // A divider forwards only while the layout has a callback, so a
-            // description without one removes the divider's too, which drops
-            // the changes it recorded.
-            let split = if self.on_resize.is_installed() {
-                let slot = self.on_resize.clone();
-                split.on_resize(move |cx, sizing, origin| {
-                    slot.call(|handler| handler(cx, controller, sizing, origin))
-                })
-            } else {
-                split
-            };
+            let split = self
+                .split(edge, region, previous, controller)
+                .yielding(yielding);
             body = Some(
                 Element::new(format!("split-{}", edge.name()), split)
                     .part(format!("{}-divider", edge.name()))
@@ -480,35 +502,20 @@ impl Component for RegionLayout {
             );
         }
         if let Some(edge) = lone_edge {
-            body = Some(
-                Element::new(
-                    "lone-region",
-                    LoneRegion {
-                        child: body,
-                        edge,
-                        extent: *self.fixed.get(edge),
-                    },
-                )
-                .structural()
-                .with_pass_through(open),
-            );
+            body = body.map(|region| self.lone_region(edge, region));
         }
+        let body = body.unwrap_or_else(|| {
+            Element::new("empty", Column::new([]))
+                .structural()
+                .with_pass_through(open)
+        });
+        let regions = Element::new("regions", View::new(body))
+            .structural()
+            .with_pass_through(open);
         vec![
             Element::new(
                 "shell-viewport",
-                ScrollArea::new(
-                    Element::new(
-                        "regions",
-                        View::new(body.unwrap_or_else(|| {
-                            Element::new("empty", crate::Column::new([]))
-                                .structural()
-                                .with_pass_through(open)
-                        })),
-                    )
-                    .structural()
-                    .with_pass_through(open),
-                )
-                .axes(axes),
+                ScrollArea::new(regions).axes(self.scroll_axes()),
             )
             .part("shell")
             .with_pass_through(open),

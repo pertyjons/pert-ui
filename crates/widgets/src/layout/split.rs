@@ -209,7 +209,7 @@ pub struct SplitPane {
     focused: bool,
     hovered: bool,
     eligible: bool,
-    /// The child the last arrangement gave the whole split, if any.
+    /// Which children took space in the last arrangement.
     shares: Cell<Shares>,
     /// A child that takes no space while empty although the other one's extent
     /// decides the sizing: an edge of a `RegionLayout` without its own extent.
@@ -267,7 +267,7 @@ impl SplitPane {
         self.report.know(sizing);
         self
     }
-    /// The child at `index` takes no space while it is empty, whatever the sizing.
+    /// The child on `side` takes no space while it is empty, whatever the sizing.
     pub(crate) fn yielding(mut self, side: Option<Side>) -> Self {
         self.yielding = side;
         self
@@ -345,7 +345,6 @@ impl SplitPane {
     /// The committed preference, ignoring a resize in progress.
     fn committed(&self) -> SplitSizing {
         self.drag
-            .as_ref()
             .map(|drag| drag.original)
             .or(self.key_origin)
             .unwrap_or(self.sizing.get())
@@ -755,12 +754,9 @@ impl Component for SplitPane {
         let (first, second) = self.allocate(available, limits, extent);
         let across = self.axis.across(size);
         let band = |start: f32, extent: f32| self.axis.rect((start, 0.0), (extent, across));
-        for (index, band) in [band(0.0, first)?, band(first + divider, second)?]
-            .into_iter()
-            .enumerate()
-        {
-            cx.place_clipped(index, band, band)?;
-        }
+        let (leading, trailing) = (band(0.0, first)?, band(first + divider, second)?);
+        cx.place_clipped(0, leading, leading)?;
+        cx.place_clipped(1, trailing, trailing)?;
         self.geometry.set(Some(Geometry {
             first,
             available,
@@ -872,24 +868,25 @@ impl Component for SplitPane {
         cx.release_pointer();
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        if let Some(geometry) = self.geometry.get() {
-            let divider = geometry.divider;
-            let thickness = painter
-                .metric(MetricRole::BorderWidth)
-                .min(divider.width().min(divider.height()));
-            let rest = if self.enabled() {
-                ColorRole::ResizeHandle
-            } else {
-                ColorRole::Divider
-            };
-            let hovered = self.hovered && self.enabled();
-            let color = painter.color(divider_role(self.focused, self.resizing(), hovered, rest));
-            // One shared line owns the boundary; child panels need no duplicate
-            // edge. A plain rectangle: the grip is aligned to its pixel phase.
-            painter.fill_rect(divider_line(self.axis, divider, thickness, 0.5)?, color);
-            if self.enabled() {
-                paint_divider_grip(painter, self.axis, divider, thickness, color)?;
-            }
+        let Some(Geometry { divider, .. }) = self.geometry.get() else {
+            return Ok(());
+        };
+        let enabled = self.enabled();
+        let thickness = painter
+            .metric(MetricRole::BorderWidth)
+            .min(divider.width().min(divider.height()));
+        let rest = if enabled {
+            ColorRole::ResizeHandle
+        } else {
+            ColorRole::Divider
+        };
+        let hovered = self.hovered && enabled;
+        let color = painter.color(divider_role(self.focused, self.resizing(), hovered, rest));
+        // One shared line owns the boundary; child panels need no duplicate
+        // edge. A plain rectangle: the grip is aligned to its pixel phase.
+        painter.fill_rect(divider_line(self.axis, divider, thickness, 0.5)?, color);
+        if enabled {
+            paint_divider_grip(painter, self.axis, divider, thickness, color)?;
         }
         Ok(())
     }

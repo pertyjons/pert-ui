@@ -259,10 +259,13 @@ fn measure_column(
     for index in 0..cx.len() {
         let size = cx.measure(index, offered)?;
         across = across.max(size.width());
-        let width = available.width().map_or(Ok(size.width()), |width| {
-            let minimum = cx.limits(index)?.minimum().width();
-            Ok::<_, RuntimeError>(size.width().min(width).max(minimum))
-        })?;
+        let width = match available.width() {
+            Some(width) => {
+                let minimum = cx.limits(index)?.minimum().width();
+                size.width().min(width).max(minimum)
+            }
+            None => size.width(),
+        };
         sizes.push(Size::new(width, size.height())?);
     }
     let (heights, fit) = shrink(cx, &sizes, gaps, available.height(), Axis::Vertical)?;
@@ -336,6 +339,29 @@ fn measure_row(
     })
 }
 
+/// The claims of the grown children on spare space, none above its maximum.
+fn growing_children(
+    cx: &MeasureContext<'_>,
+    lengths: &[f32],
+    main: Axis,
+) -> Result<Vec<Share>, RuntimeError> {
+    let mut growing = Vec::new();
+    for (index, length) in lengths.iter().enumerate() {
+        let weight = cx.grow(index)?;
+        if weight > 0 {
+            let maximum = main.bound(cx.limits(index)?.maximum());
+            growing.push(Share {
+                index,
+                weight: f64::from(weight),
+                room: maximum.map_or(f64::INFINITY, |maximum| {
+                    f64::from((maximum - length).max(0.0))
+                }),
+            });
+        }
+    }
+    Ok(growing)
+}
+
 /// Places children along a row or column: measures them, shares spare space
 /// among the grown ones, and justifies and aligns the result.
 fn line_rects(
@@ -359,20 +385,7 @@ fn line_rects(
         _ => total(&sizes, gaps, main),
     };
     let mut spare = limit.map_or(0.0, |limit| (f64::from(limit) - used).max(0.0));
-    let mut growing = Vec::new();
-    for (index, length) in lengths.iter().enumerate() {
-        let weight = cx.grow(index)?;
-        if weight > 0 {
-            let maximum = main.bound(cx.limits(index)?.maximum());
-            growing.push(Share {
-                index,
-                weight: f64::from(weight),
-                room: maximum.map_or(f64::INFINITY, |maximum| {
-                    f64::from((maximum - length).max(0.0))
-                }),
-            });
-        }
-    }
+    let growing = growing_children(cx, &lengths, main)?;
     let grows = !growing.is_empty();
     // A line that shrank grows no child back.
     if fit == Fit::Natural {
@@ -455,9 +468,7 @@ macro_rules! flow_component {
             pub fn new(children: impl IntoIterator<Item = Element>) -> Self {
                 Self {
                     children: children.into_iter().collect(),
-                    gap: None,
-                    justify: Justify::Start,
-                    align: None,
+                    ..Self::default()
                 }
             }
             /// Appends one child after those already supplied, before keying the container.
@@ -526,14 +537,6 @@ macro_rules! flow_component {
             }
             fn presence(&self, children: &[Presence]) -> Presence {
                 Presence::combined(children)
-            }
-            fn keyboard_event(
-                &mut self,
-                _: &mut crate::EventContext,
-                _: crate::KeyEvent,
-                _: &crate::KeyboardState,
-            ) -> Result<crate::InputOutcome, RuntimeError> {
-                Ok(crate::InputOutcome::Ignored)
             }
             fn take_children(&mut self) -> Vec<Element> {
                 std::mem::take(&mut self.children)

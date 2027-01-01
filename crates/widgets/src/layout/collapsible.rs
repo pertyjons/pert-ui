@@ -9,7 +9,7 @@ use crate::shared::{
     keys::SetKey,
     labeled::{Title, check_labeled, with_leading_icon},
     press::Press,
-    support::{centered, invalidation},
+    support::{centered, child_index, invalidation},
 };
 use crate::*;
 use std::{cell::RefCell, collections::BTreeSet};
@@ -50,10 +50,16 @@ impl Metrics {
     fn lead(self) -> f32 {
         self.padding_x + self.icon + self.gap
     }
-    /// The title's wrapping width inside a header of `width`, or `None`
-    /// when the width is unbounded.
-    fn text_width(self, width: Option<f32>) -> Option<f32> {
-        width.map(|width| (width - self.lead() - self.padding_x).max(0.0))
+    /// The title of `row`, wrapped inside a header of `width` unless that is
+    /// unbounded.
+    fn title(
+        self,
+        cx: &MeasureContext<'_>,
+        row: &Row,
+        width: Option<f32>,
+    ) -> Result<TextLayout, RuntimeError> {
+        let width = width.map(|width| (width - self.lead() - self.padding_x).max(0.0));
+        wrapped_lines(cx, &row.title.content, width, TextStyle::Body)
     }
     fn header_height(self, text: &TextLayout) -> f32 {
         self.control.height(text.size().height())
@@ -148,15 +154,10 @@ impl Headers {
         let mut width: f32 = 0.0;
         let mut height = 0.0;
         for row in &self.rows {
-            let text = wrapped_lines(
-                cx,
-                &row.title.content,
-                metrics.text_width(available.width()),
-                TextStyle::Body,
-            )?;
+            let text = metrics.title(cx, row, available.width())?;
             width = width.max(metrics.lead() + text.size().width() + metrics.padding_x);
             height += metrics.header_height(&text);
-            if let Some(index) = visible_index(cx, &row.key)? {
+            if let Some(index) = child_index(cx, &row.key)? {
                 let content = cx.measure(index, content_space)?;
                 width = width.max(content.width());
                 height += content_gap(cx, index)? + content.height();
@@ -169,12 +170,7 @@ impl Headers {
         let mut placed = Vec::with_capacity(self.rows.len());
         let mut y = 0.0;
         for row in &self.rows {
-            let text = wrapped_lines(
-                cx.measurement(),
-                &row.title.content,
-                metrics.text_width(Some(size.width())),
-                TextStyle::Body,
-            )?;
+            let text = metrics.title(cx.measurement(), row, Some(size.width()))?;
             let height = metrics.header_height(&text);
             placed.push(Placed {
                 key: row.key.clone(),
@@ -182,7 +178,7 @@ impl Headers {
                 text,
             });
             y += height;
-            if let Some(index) = visible_index(cx.measurement(), &row.key)? {
+            if let Some(index) = child_index(cx.measurement(), &row.key)? {
                 y += content_gap(cx.measurement(), index)?;
                 let content = cx.measure(
                     index,
@@ -306,11 +302,7 @@ impl Headers {
                     None => item,
                 };
                 if enabled {
-                    item.action(if open {
-                        SemanticAction::Collapse
-                    } else {
-                        SemanticAction::Expand
-                    })
+                    item.action(expansion_action(open))
                 } else {
                     item
                 }
@@ -319,7 +311,6 @@ impl Headers {
     }
 }
 
-/// The visible child index holding `key`, if that child is shown.
 /// The space between a header and its open content: none while the content has
 /// nothing to show.
 fn content_gap(cx: &MeasureContext<'_>, index: usize) -> Result<f32, RuntimeError> {
@@ -329,13 +320,13 @@ fn content_gap(cx: &MeasureContext<'_>, index: usize) -> Result<f32, RuntimeErro
         0.0
     })
 }
-fn visible_index(cx: &MeasureContext<'_>, key: &str) -> Result<Option<usize>, RuntimeError> {
-    for index in 0..cx.len() {
-        if cx.key(index)? == key {
-            return Ok(Some(index));
-        }
+/// What a header offers to do with its content, which is `open` or not.
+fn expansion_action(open: bool) -> SemanticAction {
+    if open {
+        SemanticAction::Collapse
+    } else {
+        SemanticAction::Expand
     }
-    Ok(None)
 }
 
 /// A header that shows and hides one content element.
@@ -486,8 +477,7 @@ impl Collapsible {
     /// stays out of workspace persistence, since the signal is application
     /// state. [`Self::expanded`] is ignored for a bound section.
     pub fn bind_expanded(mut self, expanded: impl Into<Signal<bool>>) -> Self {
-        let expanded: Signal<bool> = expanded.into();
-        self.binding = Some(expanded);
+        self.binding = Some(expanded.into());
         self
     }
     /// Takes part in workspace persistence (`true`, the default) or stays out
@@ -536,6 +526,7 @@ impl Collapsible {
     fn is_open(&self) -> bool {
         self.headers.open.contains(self.header_key())
     }
+    /// Shows or hides the content, and returns whether that changed anything.
     fn set_open(&mut self, open: bool) -> bool {
         let key = self.header_key().to_owned();
         if open {
@@ -546,15 +537,14 @@ impl Collapsible {
     }
     /// The one expansion transition, shared by the header and the reveal
     /// hook: changes the local state, writes a bound signal, and invalidates.
-    fn set_expanded(&mut self, cx: &mut EventContext, open: bool) -> Result<bool, RuntimeError> {
+    fn set_expanded(&mut self, cx: &mut EventContext, open: bool) -> Result<(), RuntimeError> {
         if let Some(binding) = &self.binding {
             binding.set(open)?;
         }
-        let changed = self.set_open(open);
-        if changed {
+        if self.set_open(open) {
             cx.invalidate(Invalidation::Layout);
         }
-        Ok(changed)
+        Ok(())
     }
 }
 impl Component for Collapsible {
@@ -653,8 +643,7 @@ impl Component for Collapsible {
     ) -> Result<InputOutcome, RuntimeError> {
         let (activated, outcome) = self.headers.pointer(cx, event)?;
         if activated.is_some() {
-            let open = !self.is_open();
-            self.set_expanded(cx, open)?;
+            self.set_expanded(cx, !self.is_open())?;
         }
         Ok(outcome)
     }
@@ -666,8 +655,7 @@ impl Component for Collapsible {
     ) -> Result<InputOutcome, RuntimeError> {
         let (activated, outcome) = self.headers.keyboard(cx, event, keys);
         if activated.is_some() {
-            let open = !self.is_open();
-            self.set_expanded(cx, open)?;
+            self.set_expanded(cx, !self.is_open())?;
         }
         Ok(outcome)
     }
@@ -699,15 +687,12 @@ impl Component for Collapsible {
     }
     fn inspect(&self) -> ComponentDetails {
         let open = self.is_open();
+        let enabled = self.headers.is_enabled();
         let mut semantics = Semantics::new(SemanticRole::Group)
             .name(self.title.text())
-            .actions(self.headers.is_enabled().then_some(if open {
-                SemanticAction::Collapse
-            } else {
-                SemanticAction::Expand
-            }));
+            .actions(enabled.then_some(expansion_action(open)));
         semantics.expanded = Some(open);
-        semantics.disabled = !self.headers.is_enabled();
+        semantics.disabled = !enabled;
         let mut details = ComponentDetails {
             semantics: Some(semantics),
             ..ComponentDetails::default()
@@ -1026,30 +1011,18 @@ impl Accordion {
         self.headers.open.len() != before
     }
     /// The one expansion transition, shared by the headers and the reveal
-    /// hook, under the accordion's policy.
-    fn set_open(&mut self, cx: &mut EventContext, key: &str, open: bool) -> bool {
-        let changed = if open {
+    /// hook, under the accordion's policy: opens a closed section or closes an
+    /// open one.
+    fn toggle(&mut self, cx: &mut EventContext, key: &str, origin: ChangeOrigin) {
+        let open = &mut self.headers.open;
+        if !open.remove(key) {
             if self.mode == ExpandMode::Single {
-                let was = std::mem::take(&mut self.headers.open);
-                self.headers.open.insert(key.to_owned());
-                was.len() != 1 || !was.contains(key)
-            } else {
-                self.headers.open.insert(key.to_owned())
+                open.clear();
             }
-        } else {
-            self.headers.open.remove(key)
-        };
-        if changed {
-            cx.invalidate(Invalidation::Layout);
+            open.insert(key.to_owned());
         }
-        changed
-    }
-    fn toggle(&mut self, cx: &mut EventContext, key: &str) -> Result<(), RuntimeError> {
-        let open = !self.headers.open.contains(key);
-        if self.set_open(cx, key, open) {
-            self.record(ChangeOrigin::User);
-        }
-        Ok(())
+        cx.invalidate(Invalidation::Layout);
+        self.record(origin);
     }
     fn record(&mut self, origin: ChangeOrigin) {
         if self.on_change.is_some() {
@@ -1059,13 +1032,14 @@ impl Accordion {
                 .record(ExpansionChange::new(expanded.cloned().collect(), origin));
         }
     }
+    /// Moves the active header by `key`, and returns whether there is one.
     fn step(&mut self, cx: &mut EventContext, key: SetKey) -> bool {
         let rows = &self.headers.rows;
         let active = self.headers.active.as_ref();
-        let current = active.and_then(|key| self.headers.position(key));
-        let Some((current, next)) =
-            current.and_then(|current| Some((current, key.lead(current, rows.len(), |_| true)?)))
-        else {
+        let Some(current) = active.and_then(|key| self.headers.position(key)) else {
+            return false;
+        };
+        let Some(next) = key.lead(current, rows.len(), |_| true) else {
             return false;
         };
         if next != current {
@@ -1188,9 +1162,7 @@ impl Component for Accordion {
         if self.headers.open.contains(key) {
             return Ok(ChildReveal::AlreadyVisible);
         }
-        if self.set_open(cx, key, true) {
-            self.record(ChangeOrigin::Reveal);
-        }
+        self.toggle(cx, key, ChangeOrigin::Reveal);
         Ok(ChildReveal::Changed)
     }
     fn focusable(&self) -> bool {
@@ -1253,7 +1225,7 @@ impl Component for Accordion {
     ) -> Result<InputOutcome, RuntimeError> {
         let (activated, outcome) = self.headers.pointer(cx, event)?;
         if let Some(key) = activated {
-            self.toggle(cx, &key)?;
+            self.toggle(cx, &key, ChangeOrigin::User);
         }
         Ok(outcome)
     }
@@ -1275,7 +1247,7 @@ impl Component for Accordion {
         }
         let (activated, outcome) = self.headers.keyboard(cx, event, keyboard);
         if let Some(key) = activated {
-            self.toggle(cx, &key)?;
+            self.toggle(cx, &key, ChangeOrigin::User);
         }
         Ok(outcome)
     }
@@ -1332,16 +1304,6 @@ impl Component for Accordion {
         }
         details
     }
-}
-
-/// The open keys an accordion of this description starts with, for tests.
-#[cfg(test)]
-fn initial_open(accordion: &Accordion) -> std::collections::BTreeMap<String, bool> {
-    accordion
-        .keys
-        .iter()
-        .map(|key| (key.clone(), accordion.headers.open.contains(key)))
-        .collect()
 }
 
 #[cfg(test)]

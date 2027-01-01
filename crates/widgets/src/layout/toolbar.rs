@@ -131,8 +131,7 @@ impl ToolGroup {
     /// after it hides with it. Changes take effect on the next flush without
     /// rebuilding or moving the group.
     pub fn visible_signal(mut self, shown: impl Into<ReadSignal<bool>>) -> Self {
-        let shown: ReadSignal<bool> = shown.into();
-        self.item.shown = Some(shown);
+        self.item.shown = Some(shown.into());
         self
     }
     /// Keeps this group in the strip regardless of available width.
@@ -280,12 +279,14 @@ impl Shared {
     fn index(&self, key: &str) -> Option<usize> {
         self.items.iter().position(|item| item.key == key)
     }
+    /// Whether `key` names an item of `kind`.
+    fn is_kind(&self, key: &str, kind: ItemKind) -> bool {
+        self.index(key)
+            .is_some_and(|index| self.items[index].kind == kind)
+    }
     /// Records the identity of `child` if it is a group.
     fn hold(&self, child: &ChildInfo) {
-        if self
-            .index(child.key())
-            .is_some_and(|index| self.items[index].is_group())
-        {
+        if self.is_kind(child.key(), ItemKind::Group) {
             let id = child.id().clone();
             self.ids.borrow_mut().insert(child.key().to_owned(), id);
         }
@@ -436,8 +437,9 @@ pub struct Toolbar {
     policy: ToolbarOverflow,
     below: bool,
     applied: Vec<bool>,
-    present: Shown,
-    shown: bool,
+    shown: Shown,
+    /// Whether the overflow surface is open and has groups to show.
+    open: bool,
     sizes: Vec<Cell<ItemSize>>,
     more_width: Cell<Option<f32>>,
     oversized: Cell<usize>,
@@ -516,7 +518,7 @@ impl Toolbar {
                     children: overflow,
                     shared: shared.clone(),
                     applied: vec![false; count],
-                    present: Shown::all(count),
+                    shown: Shown::all(count),
                     frame: Container::transient_frame(),
                 },
             )
@@ -528,8 +530,8 @@ impl Toolbar {
             policy: ToolbarOverflow::Collapse,
             below: false,
             applied: vec![false; count],
-            present: Shown::all(count),
-            shown: false,
+            shown: Shown::all(count),
+            open: false,
             sizes: vec![Cell::default(); count],
             more_width: Cell::new(None),
             oversized: Cell::new(0),
@@ -607,6 +609,63 @@ impl Toolbar {
             _ => 0.0,
         }
     }
+    /// The widths of a line's items that do not get their natural one: a
+    /// spacer's share of the spare width, and what a shrinkable group keeps.
+    /// `trailing` is the width of a "More" button that ends the line.
+    ///
+    /// When the natural widths exceed `inner`, shrinkable groups give up width
+    /// proportionally to their shrinkable room down to their floor; any space
+    /// freed by collapsing other groups is kept by remaining shrinkable groups
+    /// up to their natural widths.
+    fn resized(
+        &self,
+        entries: &[Placement],
+        inner: f32,
+        gap: f32,
+        trailing: Option<f32>,
+    ) -> Vec<Option<f32>> {
+        let mut previous = None;
+        let items: f32 = entries
+            .iter()
+            .map(|entry| self.width(entry.item) + self.gap_before(&mut previous, entry.item, gap))
+            .sum();
+        let fixed = items
+            + match trailing {
+                Some(more) => more + if previous.is_none() { 0.0 } else { gap },
+                None => 0.0,
+            };
+        let is_spacer = |entry: &Placement| self.shared.items[entry.item].kind == ItemKind::Spacer;
+        let spacers = entries.iter().filter(|entry| is_spacer(entry)).count();
+        let deficit = (f64::from(fixed) - f64::from(inner)).max(0.0);
+        let rooms = entries
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| {
+                let room = f64::from(self.width(entry.item)) - f64::from(self.floor(entry.item));
+                Share {
+                    index,
+                    weight: room,
+                    room,
+                }
+            })
+            .filter(|share| share.room > 0.0)
+            .collect();
+        let (taken, _) = distribute(deficit, entries.len(), rooms);
+        entries
+            .iter()
+            .zip(taken)
+            .map(|(entry, taken)| {
+                if is_spacer(entry) {
+                    Some((inner - fixed).max(0.0) / spacers as f32)
+                } else if taken > 0.0 {
+                    let natural = f64::from(self.width(entry.item));
+                    Some(((natural - taken) as f32).max(self.floor(entry.item)))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
     /// Remeasures every visible child inside the ControlHeight band, retaining
     /// natural widths and effective minimum widths (including ungrown siblings
     /// in multi-control shrinkable groups) so hidden or shrunk groups still
@@ -653,7 +712,7 @@ impl Toolbar {
             .iter()
             .enumerate()
             .map(|(index, item)| {
-                item.collapse != Collapse::Never && self.present.present[index] && !vacant[index]
+                item.collapse != Collapse::Never && self.shown.present[index] && !vacant[index]
             })
             .collect()
     }
@@ -669,10 +728,7 @@ impl Toolbar {
         let mut total = 0.0;
         let mut previous = None;
         for index in 0..self.shared.items.len() {
-            if !self
-                .shared
-                .visible_on(collapsed, &self.present, index, false)
-            {
+            if !self.shared.visible_on(collapsed, &self.shown, index, false) {
                 continue;
             }
             total += self.gap_before(&mut previous, index, gap);
@@ -813,8 +869,8 @@ impl Component for Toolbar {
             policy,
             below,
             applied: _,
-            present: _,
             shown: _,
+            open: _,
             sizes: _,
             more_width: _,
             oversized: _,
@@ -834,15 +890,11 @@ impl Component for Toolbar {
             .ids
             .borrow()
             .iter()
-            .filter(|(key, _)| {
-                shared
-                    .index(key)
-                    .is_some_and(|index| shared.items[index].is_group())
-            })
+            .filter(|(key, _)| shared.is_kind(key, ItemKind::Group))
             .map(|(key, id)| (key.clone(), id.clone()))
             .collect();
         self.applied = shared.remap(previous, &self.applied, false);
-        self.present = self.present.remap(&shared, previous);
+        self.shown = self.shown.remap(&shared, previous);
         self.sizes = shared.remap(previous, &self.sizes, Cell::default());
         self.shared = shared;
         self.policy = policy;
@@ -850,14 +902,14 @@ impl Component for Toolbar {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let _ = cx.read(&self.shared.open_revision())?;
-        let present = self.shared.read_shown(cx)?;
+        let shown = self.shared.read_shown(cx)?;
         let desired = self.shared.desired.borrow().clone();
-        let mut changed = adopt(&mut self.present, present) | adopt(&mut self.applied, desired);
+        let mut changed = adopt(&mut self.shown, shown) | adopt(&mut self.applied, desired);
         let collapsed = self.collapses();
         if !collapsed {
             self.shared.open.set(false);
         }
-        changed |= adopt(&mut self.shown, self.shared.open.get() && collapsed);
+        changed |= adopt(&mut self.open, self.shared.open.get() && collapsed);
         if self.move_groups(cx)? || changed {
             cx.request_layout();
         }
@@ -868,11 +920,11 @@ impl Component for Toolbar {
             return self.collapses();
         }
         if key == OVERFLOW {
-            return self.shown;
+            return self.open;
         }
         self.shared.index(key).is_none_or(|index| {
             self.shared
-                .visible_on(&self.applied, &self.present, index, false)
+                .visible_on(&self.applied, &self.shown, index, false)
         })
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
@@ -884,7 +936,7 @@ impl Component for Toolbar {
         _: SurfaceDismissal,
     ) -> Result<(), RuntimeError> {
         self.shared.set_open(false)?;
-        self.shown = false;
+        self.open = false;
         Ok(())
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
@@ -958,59 +1010,22 @@ impl Component for Toolbar {
         let mut oversized = 0;
         let mut placements: Vec<(usize, Rect)> = Vec::new();
         for (line, entries) in lines.iter().enumerate() {
-            let mut before = None;
-            let fixed: f32 = entries
-                .iter()
-                .map(|entry| self.width(entry.item) + self.gap_before(&mut before, entry.item, gap))
-                .sum::<f32>()
-                + if more_visible && line + 1 == lines.len() {
-                    more + if before.is_none() { 0.0 } else { gap }
-                } else {
-                    0.0
-                };
-            let spacers = entries
-                .iter()
-                .filter(|e| self.shared.items[e.item].kind == ItemKind::Spacer)
-                .count();
-            let spare = if spacers > 0 {
-                (inner - fixed).max(0.0) / spacers as f32
-            } else {
-                0.0
-            };
-            // When the line's natural widths exceed `inner`, shrinkable groups
-            // give up width proportionally to their shrinkable room down to
-            // their floor; any space freed by collapsing other groups is kept
-            // by remaining shrinkable groups up to their natural widths.
-            let deficit = (f64::from(fixed) - f64::from(inner)).max(0.0);
-            let rooms = entries
-                .iter()
-                .enumerate()
-                .map(|(index, entry)| {
-                    let room =
-                        f64::from(self.width(entry.item)) - f64::from(self.floor(entry.item));
-                    Share {
-                        index,
-                        weight: room,
-                        room,
-                    }
-                })
-                .filter(|share| share.room > 0.0)
-                .collect();
-            let (taken, _) = distribute(deficit, entries.len(), rooms);
+            let trailing = (more_visible && line + 1 == lines.len()).then_some(more);
+            let resized = self.resized(entries, inner, gap, trailing);
             let top = pad_y + line as f32 * (band + gap);
             let mut x = pad_x;
             let mut previous = None;
-            for (&Placement { child, item: index }, taken) in entries.iter().zip(taken) {
+            for (&Placement { child, item: index }, resized) in entries.iter().zip(resized) {
                 let ItemSize { width, height, .. } = self.sizes[index].get();
                 x += self.gap_before(&mut previous, index, gap);
-                let (width, height) = if self.shared.items[index].kind == ItemKind::Spacer {
-                    (spare, height)
-                } else if taken > 0.0 {
-                    let width = ((f64::from(width) - taken) as f32).max(self.floor(index));
-                    let offered = Constraints::new(Some(width), Some(band))?;
-                    (width, m.measure(child, offered)?.height())
-                } else {
-                    (width, height)
+                let (width, height) = match resized {
+                    None => (width, height),
+                    // A spacer has no content to measure at its width.
+                    Some(width) if !self.shared.items[index].is_group() => (width, height),
+                    Some(width) => {
+                        let offered = Constraints::new(Some(width), Some(band))?;
+                        (width, m.measure(child, offered)?.height())
+                    }
                 };
                 if height > band {
                     oversized += 1;
@@ -1050,7 +1065,7 @@ impl Component for Toolbar {
             cx.place(child, bounds)?;
         }
         // Either surface can have found a group that emptied or filled.
-        if *self.shared.vacant.borrow() != self.present.vacant {
+        if *self.shared.vacant.borrow() != self.shown.vacant {
             cx.request_update();
         }
         Ok(())
@@ -1078,7 +1093,7 @@ impl Component for Toolbar {
         );
         d.properties.insert(
             "hidden".into(),
-            InspectValue::Number(self.present.present.iter().filter(|p| !**p).count() as f64),
+            InspectValue::Number(self.shown.present.iter().filter(|p| !**p).count() as f64),
         );
         d.properties.insert(
             "collapsed_keys".into(),
@@ -1093,7 +1108,7 @@ impl Component for Toolbar {
             ),
         );
         d.properties
-            .insert("overflow_open".into(), InspectValue::Bool(self.shown));
+            .insert("overflow_open".into(), InspectValue::Bool(self.open));
         d.properties.insert(
             "policy".into(),
             InspectValue::Text(format!("{:?}", self.policy)),
@@ -1120,7 +1135,7 @@ struct OverflowColumn {
     children: Vec<Element>,
     shared: Rc<Shared>,
     applied: Vec<bool>,
-    present: Shown,
+    shown: Shown,
     frame: Container,
 }
 impl OverflowColumn {
@@ -1153,11 +1168,11 @@ impl Component for OverflowColumn {
             children: _,
             shared,
             applied: _,
-            present: _,
+            shown: _,
             frame: _,
         } = next;
         self.applied = shared.remap(&self.shared, &self.applied, false);
-        self.present = self.present.remap(&shared, &self.shared);
+        self.shown = self.shown.remap(&shared, &self.shared);
         let changed = shared.differs(&self.shared);
         self.shared = shared;
         changed.then_some(Invalidation::Layout)
@@ -1169,7 +1184,7 @@ impl Component for OverflowColumn {
         false
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let present = self.shared.read_shown(cx)?;
+        let shown = self.shared.read_shown(cx)?;
         let desired = self.shared.desired.borrow().clone();
         // Record the groups held here, and keep children in item order: a new
         // description may reorder groups that stay collapsed here.
@@ -1194,7 +1209,7 @@ impl Component for OverflowColumn {
                 current.insert(position.min(current.len()), moved);
             }
         }
-        if adopt(&mut self.applied, desired) | adopt(&mut self.present, present) {
+        if adopt(&mut self.applied, desired) | adopt(&mut self.shown, shown) {
             cx.request_layout();
         }
         Ok(())
@@ -1202,7 +1217,7 @@ impl Component for OverflowColumn {
     fn child_visible(&self, key: &str) -> bool {
         self.shared.index(key).is_some_and(|index| {
             self.shared
-                .visible_on(&self.applied, &self.present, index, true)
+                .visible_on(&self.applied, &self.shown, index, true)
         })
     }
     fn measure(
@@ -1231,7 +1246,7 @@ impl Component for OverflowColumn {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if *self.shared.desired.borrow() != self.applied
-            || *self.shared.vacant.borrow() != self.present.vacant
+            || *self.shared.vacant.borrow() != self.shown.vacant
         {
             cx.request_update();
         }
@@ -1246,11 +1261,7 @@ impl Component for OverflowColumn {
         let mut gaps = Gaps::new(gap);
         for i in 0..cx.len() {
             let key = cx.measurement().key(i)?;
-            let is_separator = self
-                .shared
-                .index(key)
-                .is_some_and(|index| self.shared.items[index].kind == ItemKind::Separator);
-            let (child, width) = if is_separator {
+            let (child, width) = if self.shared.is_kind(key, ItemKind::Separator) {
                 let child = cx.measure(i, Constraints::new(Some(inner), None)?)?;
                 (child, child.width().max(inner))
             } else {
