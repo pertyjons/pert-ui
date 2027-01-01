@@ -178,11 +178,9 @@ impl Component for TableRow {
         self.selected = cx
             .read_paint(&self.shared.selection.selected())?
             .contains(&self.key);
-        self.active = is_active
-            .then_some(column)
-            .flatten()
-            .and_then(|key| self.shared.column_index(&key));
+        self.active = None;
         if is_active {
+            self.active = column.and_then(|key| self.shared.column_index(&key));
             // F2 moves focus into the active cell's resting content.
             *self.shared.editing.active_cells.borrow_mut() = cx
                 .children()
@@ -255,31 +253,31 @@ impl Component for TableRow {
         // A press names the cell's column and is then left unhandled, so the list
         // still makes this row active and selects it. The second press of an
         // unmodified double-click on one cell also asks the table to edit it.
-        if event.kind() == PointerKind::Press(PointerButton::Primary)
-            && let Some(point) = cx.to_local(event.position())
-        {
-            let column = self.shared.column_at(point.x());
-            if let Some(column) = column {
-                let key = self.shared.columns.borrow()[column].key.clone();
-                // Range gestures need the previous column until the body
-                // resolves both coordinates, including on Shift-click.
-                if !self.shared.range_enabled.get() || !plain_or_shift(cx.modifiers()) {
-                    self.shared.active_column.set(Some(key.clone()))?;
-                }
-                let unmodified = cx.modifiers() == crate::Modifiers::default();
-                if !unmodified || self.clicked.as_deref() != Some(key.as_str()) {
-                    self.clicks.reset();
-                }
-                let count = self.clicks.press_event(cx, event);
-                self.clicked = unmodified.then_some(key.clone());
-                if unmodified && count == Some(2) {
-                    self.shared.editing.request(
-                        self.key.clone(),
-                        key,
-                        crate::EditorStart::CaretAtEnd,
-                    );
-                }
-            }
+        if event.kind() != PointerKind::Press(PointerButton::Primary) {
+            return Ok(InputOutcome::Ignored);
+        }
+        let Some(column) = cx
+            .to_local(event.position())
+            .and_then(|point| self.shared.column_at(point.x()))
+        else {
+            return Ok(InputOutcome::Ignored);
+        };
+        let key = self.shared.columns.borrow()[column].key.clone();
+        // Range gestures need the previous column until the body
+        // resolves both coordinates, including on Shift-click.
+        if !self.shared.range_enabled.get() || !plain_or_shift(cx.modifiers()) {
+            self.shared.active_column.set(Some(key.clone()))?;
+        }
+        let unmodified = cx.modifiers() == crate::Modifiers::default();
+        if !unmodified || self.clicked.as_deref() != Some(key.as_str()) {
+            self.clicks.reset();
+        }
+        let count = self.clicks.press_event(cx, event);
+        self.clicked = unmodified.then_some(key.clone());
+        if unmodified && count == Some(2) {
+            self.shared
+                .editing
+                .request(self.key.clone(), key, crate::EditorStart::CaretAtEnd);
         }
         Ok(InputOutcome::Ignored)
     }

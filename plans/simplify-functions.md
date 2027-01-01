@@ -33,7 +33,7 @@ reviews left out: the MCP adapter and `apps/`.
 | 8. Shared layer and controls | `widgets` — `shared/`, `controls/` | done |
 | 9. Text | `widgets` — `text/` | done |
 | 10. Layout | `widgets` — `layout/` | open |
-| 11. Collections | `widgets` — `collections/` | open |
+| 11. Collections | `widgets` — `collections/` | done |
 | 12. Overlays | `widgets` — `overlays/` | done |
 | 13. Windows | `widgets` — `windows/` | done |
 | 14. Files and navigation | `widgets` — `files/`, `navigation/` | done |
@@ -122,6 +122,15 @@ search and a number's step were each decided in several places. 384,000 steps of
 input over 16 text components gave the same drawing, inspection and callbacks. Both
 reviewers approved it. Committing a number evaluates its draft once and not twice, so a
 normalizer, which has to be pure, runs fewer times.
+
+**11.** The virtual list and the table answered updates, layout, pointers and keys in
+long functions, which call named steps in the same order. A reveal ended in five copies
+of the same lines. A table's header target is an enum and not a pair of an index and a
+flag, and a cell edit that closes is handed to its caller instead of read again. The
+drawing, inspection and flushes of 3,565 tests were recorded before and after: all but
+eight are equal, and those eight also differ between two runs of the old code. A table
+that is not sorted no longer repaints its header when only the icon size changes. Both
+reviewers saw that a filtered tree looked up children twice; it does so once.
 
 **12.** Menu branches, option lists and toast stacks did several things in one
 function each and are split by what they read, lay out and draw. A menu's items are

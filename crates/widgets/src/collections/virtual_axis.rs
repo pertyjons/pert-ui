@@ -250,9 +250,8 @@ impl VirtualAxis {
     // holds exactly below 2^29 lines: an `f32` extent has 24 significant bits
     // and the product fits in the 53 of an `f64`.
     fn line_start(&self, line: usize) -> f64 {
-        let fixed = line as f64 * f64::from(self.item_extent);
         match &self.measured {
-            None => fixed,
+            None => line as f64 * f64::from(self.item_extent),
             Some(measured) => measured.before(line),
         }
     }

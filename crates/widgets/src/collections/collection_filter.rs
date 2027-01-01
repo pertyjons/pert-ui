@@ -11,11 +11,7 @@ use crate::{
         restrict,
     },
 };
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    time::Duration,
-};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 /// A filtered view of a [`VirtualList`](crate::VirtualList)'s rows.
 ///
@@ -366,9 +362,10 @@ pub struct CollectionFilter {
     debounce: Option<Duration>,
     collection: Option<Element>,
     parts: Rc<RefCell<Parts>>,
-    /// The query, offer and source last applied; a change requests delivery.
+    /// The query and a list's source last applied; a change requests delivery.
     applied: Option<(String, Option<ListSource>)>,
-    /// The query, offer and source the latest update read.
+    /// The query and a list's source the latest update read; the query is empty
+    /// while the field is not offered.
     wanted: (String, Option<ListSource>),
     /// A table's or tree's latest source replacement the update read, and
     /// the revision last handled.
@@ -378,7 +375,7 @@ pub struct CollectionFilter {
     hidden_active: HiddenActive,
     shown_field: bool,
     collection_focused: bool,
-    counts: Cell<FilterCounts>,
+    counts: FilterCounts,
     notifier: Option<crate::Notifier>,
 }
 description_debug!(CollectionFilter);
@@ -421,7 +418,7 @@ impl CollectionFilter {
             hidden_active: HiddenActive::Keep,
             shown_field: true,
             collection_focused: false,
-            counts: Cell::new(FilterCounts::default()),
+            counts: FilterCounts::default(),
             notifier: None,
         }
     }
@@ -540,12 +537,9 @@ impl CollectionFilter {
     /// nothing.
     fn gap_before_collection(cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
         Ok(match cx.presence(1)? {
-            Presence::Shown => Self::gap(cx),
+            Presence::Shown => cx.metric(MetricRole::ItemGap),
             Presence::Empty | Presence::Hidden => 0.0,
         })
-    }
-    fn gap(cx: &MeasureContext<'_>) -> f32 {
-        cx.metric(MetricRole::ItemGap)
     }
     /// Applies `policy` to the active row after a filter change; `hidden` is
     /// what the change hid.
@@ -555,15 +549,12 @@ impl CollectionFilter {
         policy: HiddenActive,
         hidden: Option<Hidden>,
     ) -> Result<(), RuntimeError> {
-        let follows = match policy {
-            HiddenActive::Keep => return Ok(()),
+        let follows = match (policy, hidden) {
+            (HiddenActive::Keep, _) | (HiddenActive::Nearest, None) => return Ok(()),
             // Only the transition this change made.
-            HiddenActive::Nearest => match hidden {
-                Some(hidden) => Some(hidden),
-                None => return Ok(()),
-            },
+            (HiddenActive::Nearest, Some(hidden)) => Some(hidden),
             // A state rule: whenever it became hidden.
-            HiddenActive::Clear => None,
+            (HiddenActive::Clear, _) => None,
         };
         let Some(active) = selection.active().get()? else {
             return Ok(());
@@ -680,7 +671,7 @@ impl Component for CollectionFilter {
         } else {
             return Ok(());
         };
-        self.counts.set(counts);
+        self.counts = counts;
         cx.invalidate(Invalidation::Paint);
         if let Some(selection) = self.target.selection() {
             // While the collection has focus the query or source changed
@@ -746,7 +737,7 @@ impl Component for CollectionFilter {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
-        let counts = self.counts.get();
+        let counts = self.counts;
         let query = self
             .applied
             .as_ref()
@@ -805,15 +796,16 @@ impl Component for FilterField {
             return Ok(());
         }
         let parts = self.parts.clone();
-        let mut field = SearchField::new(self.query.clone()).on_key(move |cx, key| {
-            if key == SearchKey::Down
-                && let Some(collection) = parts.borrow().collection.clone()
-            {
-                cx.request_focus_within(&collection)?;
-            }
-            Ok(())
-        });
-        field = field.placeholder(placeholder);
+        let mut field = SearchField::new(self.query.clone())
+            .placeholder(placeholder)
+            .on_key(move |cx, key| {
+                if key == SearchKey::Down
+                    && let Some(collection) = parts.borrow().collection.clone()
+                {
+                    cx.request_focus_within(&collection)?;
+                }
+                Ok(())
+            });
         if let Some(delay) = self.debounce {
             field = field.debounce(delay);
         }

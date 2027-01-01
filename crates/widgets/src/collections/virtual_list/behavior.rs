@@ -21,7 +21,7 @@ use crate::{
         axis::Axis,
         chrome::{active_outline, outline},
         hover::rested,
-        keys::plain_or_shift,
+        keys::{alt_only, plain_or_shift},
         scrollbar,
         thumb_drag::{ThumbInput, bar_at},
     },
@@ -104,6 +104,545 @@ impl Drop for Unserved {
     }
 }
 
+impl VirtualList {
+    /// Ends an armed or active reorder once the callback or the permission,
+    /// as last read, is gone: reordering needs both.
+    fn revoke_reorder(&mut self, cx: &mut UpdateContext) {
+        if self.is_reorderable() {
+            return;
+        }
+        self.mark = None;
+        if self.armed.take().is_some() | std::mem::take(&mut self.reordering) {
+            self.drag_scroll.reset();
+            cx.cancel_input();
+        } else if self.range_drag.is_none() {
+            // A drag from elsewhere scrolls no list it cannot drop in.
+            self.drag_scroll.stop_in_update(cx);
+        }
+    }
+
+    /// Reads the controller's markers and its request to follow the end or
+    /// stop. Returns whether following was requested for this update.
+    fn read_controller(&mut self, cx: &mut UpdateContext) -> Result<bool, RuntimeError> {
+        let (Some(state), Some(controller)) = (&mut self.scroll_state, &self.controller) else {
+            return Ok(false);
+        };
+        let markers = cx.read_paint(&controller.markers)?;
+        self.markers = (!markers.is_empty()).then_some(markers);
+        let (serial, enabled) = cx.read(&controller.follow)?;
+        if state.seen == Some(serial) {
+            return Ok(false);
+        }
+        state.seen = Some(serial);
+        state.awaiting_viewport.set(false);
+        state.follow.set(if enabled {
+            ListFollow::Following
+        } else {
+            ListFollow::Off
+        });
+        if serial != 0 {
+            state.origin.set(Some(ChangeOrigin::Application));
+            cx.request_layout();
+        }
+        if enabled {
+            self.active_awaited.set(false);
+            // A parent layout error can leave placement pending even
+            // after the row's mount receipt has completed.
+            self.placement.set(None);
+            self.end_reveal(ListRevealStatus::Superseded);
+        }
+        Ok(enabled)
+    }
+
+    /// Has the geometry describe `items`, even if building its rows later
+    /// fails; whether the rows were built is tracked separately for search.
+    fn adopt_source(&mut self, cx: &mut UpdateContext, items: &ListSource, replaced: bool) {
+        // A replaced source, such as a filtered one, keeps the row at the top
+        // of the viewport where it was, by key, rather than the numeric
+        // offset, which would now show another row.
+        let anchor = match (&self.snapshot, replaced) {
+            (Some(previous), true) if !self.following() && self.offset.get() > 0.0 => {
+                let axis = self.axis.borrow();
+                let index = axis.line_at(self.offset.get()) * axis.lanes();
+                previous
+                    .key(index)
+                    .map(|key| (key, self.offset.get() - axis.line_offset(index)))
+            }
+            _ => None,
+        };
+        let axis = self.axis.get_mut();
+        axis.set_count(items.len());
+        // A position may now hold another row, so its measurement is stale.
+        if replaced {
+            axis.forget();
+        }
+        if let Some((key, within)) = anchor
+            && let Some(index) = items.index_of(&key)
+        {
+            self.offset.set(axis.line_offset(index) + within);
+            cx.request_layout();
+        }
+        self.snapshot = Some(items.clone());
+    }
+
+    /// Reads the selection, and shows an active item that changed. `follows`
+    /// says that following the end was requested for the same update.
+    fn read_selection(
+        &mut self,
+        cx: &mut UpdateContext,
+        items: &ListSource,
+        replaced: bool,
+        follows: bool,
+    ) -> Result<(), RuntimeError> {
+        let Some(selection) = self.selection.clone() else {
+            return Ok(());
+        };
+        let active = cx.read_paint(&selection.active())?;
+        self.selected = cx.read_paint(&selection.selected())?;
+        self.observe_selection(active.clone());
+        // The position is resolved only when the key or the source changed,
+        // since a source may answer `index_of` in linear time.
+        let changed = active != self.active;
+        if !replaced && !changed {
+            return Ok(());
+        }
+        self.active_index = active.as_deref().and_then(|key| items.index_of(key));
+        // An active item set from outside, by the application or an owner
+        // such as a tree, is shown like one reached by the keyboard. One
+        // the source does not have yet is shown when it arrives.
+        let shows = changed || self.active_awaited.get();
+        // Following the end, requested for the same update, comes first.
+        self.active_awaited
+            .set(shows && !follows && active.is_some() && self.active_index.is_none());
+        if shows && let Some(index) = self.active_index {
+            let origin = selection.last_origin();
+            let offset = self.axis().reveal(index, self.offset.get(), self.main());
+            self.navigate(offset, origin);
+            // Even an item that fits by the estimate may move out of
+            // view once the lines before it are measured.
+            self.settle(Placement::nearest(index, origin));
+            cx.request_layout();
+        }
+        self.active = active;
+        Ok(())
+    }
+
+    /// Takes a new reveal request, and aims a pending one again when the row
+    /// height it was aimed with changed.
+    fn read_reveal(
+        &mut self,
+        cx: &mut UpdateContext,
+        items: &ListSource,
+    ) -> Result<(), RuntimeError> {
+        if let Some(controller) = &self.controller
+            && let Some(request) = cx.read(&controller.reveal)?
+            && request.serial != self.reveal_seen.seen
+        {
+            self.reveal_seen.seen = request.serial;
+            self.active_awaited.set(false);
+            request.claimed.set(true);
+            self.end_reveal(ListRevealStatus::Superseded);
+            if let Some(index) = items.index_of(&request.key) {
+                self.placement.set(None);
+                self.aim(Placement {
+                    index,
+                    alignment: request.alignment,
+                    origin: ChangeOrigin::Reveal,
+                });
+                cx.request_layout();
+                self.revealing.0 = Some(PendingReveal {
+                    key: request.key,
+                    receipt: request.receipt,
+                    alignment: Cell::new(Some(request.alignment)),
+                });
+            } else {
+                request.receipt.finish(ListRevealStatus::NotFound);
+            }
+        }
+        if self.extent_changed.take()
+            && let Some(request) = &self.revealing.0
+            && let Some(alignment) = request.alignment.get()
+            && let Some(index) = items.index_of(&request.key)
+        {
+            self.aim(Placement {
+                index,
+                alignment,
+                origin: ChangeOrigin::Reveal,
+            });
+            cx.request_layout();
+        }
+        Ok(())
+    }
+
+    /// Requests the rows in and around the viewport, and those pinned outside
+    /// it, when they differ from the ones requested last.
+    fn mount_rows(
+        &mut self,
+        cx: &mut UpdateContext,
+        items: &ListSource,
+        replaced: bool,
+    ) -> Result<(), RuntimeError> {
+        let (start, end) = self.wanted();
+        let count = self.axis().count();
+        let (start, end) = (start.min(count), end.min(count));
+        // Items outside the range stay mounted while they own focus or a
+        // gesture, or while the owner keeps them.
+        let kept = match &self.keep {
+            Some(key) => cx.read(key)?.and_then(|key| items.index_of(&key)),
+            None => None,
+        };
+        let pinned = cx
+            .children()
+            .iter()
+            .filter(|child| child.focus_within() || child.captures_pointer())
+            .filter_map(|child| items.index_of(child.key()))
+            .chain(kept);
+        let mut wanted = Vec::new();
+        for index in self.axis().mount_order(start..end, pinned) {
+            wanted.push((index, items.key(index).ok_or(LayoutError::InvalidChild)?));
+        }
+        // A rejected request leaves the previous children mounted, so the
+        // rows are requested again until the runtime adopts them, even when
+        // the wanted rows are the ones requested last.
+        if replaced || wanted != self.mounted || !cx.children_adopted() {
+            let mut elements = Vec::with_capacity(wanted.len());
+            for (index, key) in &wanted {
+                let row = items.build(*index).ok_or(LayoutError::InvalidChild)?;
+                elements.push(row.into_element(key.clone()));
+            }
+            // A row entering or leaving the requested rows keeps no record,
+            // so a newly mounted row never inherits a rectangle. Records only
+            // exist for rows requested before, so this keeps the rows that
+            // stay requested, and with them their retained components.
+            let staying: HashSet<&str> = wanted.iter().map(|(_, key)| key.as_str()).collect();
+            self.placed
+                .get_mut()
+                .retain(|key, _| staying.contains(key.as_str()));
+            cx.request_children(elements);
+            self.mounted = wanted;
+            cx.request_layout();
+        } else if self.placement.get().is_some() && self.range != (start, end) {
+            // Pinned rows can keep the mounted set unchanged across a range
+            // change. Still finish the placement in this layout cycle.
+            cx.request_layout();
+        }
+        self.range = (start, end);
+        Ok(())
+    }
+
+    /// Completes the receipt of a requested row once it is mounted and stays
+    /// wanted; mounting it schedules the next update, which finds it.
+    fn finish_reveal(&mut self, cx: &mut UpdateContext, items: &ListSource) {
+        let Some(pending) = &self.revealing.0 else {
+            return;
+        };
+        let Some(index) = items.index_of(&pending.key) else {
+            self.end_reveal(ListRevealStatus::NotFound);
+            return;
+        };
+        if !self.mounted.iter().any(|(_, key)| *key == pending.key) {
+            // A competing navigation displaced the target. Before first
+            // layout the window is empty and the request still stands.
+            if self.main() > 0. {
+                self.end_reveal(ListRevealStatus::Superseded);
+            }
+            return;
+        }
+        let mut children = cx.children().iter();
+        let Some(child) = children.find(|child| child.key() == pending.key) else {
+            return;
+        };
+        let (child, alignment) = (child.id().clone(), pending.alignment.get());
+        self.end_reveal(ListRevealStatus::Mounted(child));
+        if let Some(alignment) = alignment
+            && (alignment != RevealAlignment::Nearest || self.axis().is_estimated())
+        {
+            // The initial offset may have used estimates or an empty
+            // viewport. Finish placement with the adopted row's size.
+            self.placement.set(Some(Placement {
+                index,
+                alignment,
+                origin: ChangeOrigin::Reveal,
+            }));
+            cx.request_layout();
+        }
+    }
+
+    /// Ends the pending reveal, if any, with what became of it.
+    fn end_reveal(&mut self, status: ListRevealStatus) {
+        if let Some(pending) = self.revealing.0.take() {
+            pending.receipt.finish(status);
+        }
+    }
+
+    /// Places every child. Returns the part each row shows in the viewport and
+    /// whether the children are the rows last requested, which they are unless
+    /// the runtime rejected that request.
+    fn place_rows(
+        &self,
+        cx: &mut ArrangeContext<'_>,
+        size: Size,
+    ) -> Result<(HashMap<String, Rect>, bool), RuntimeError> {
+        let shown = Rect::from_size(size);
+        let mut placed = HashMap::with_capacity(cx.len());
+        let mut adopted = cx.children_adopted();
+        for child in 0..cx.len() {
+            let key = cx.measurement().key(child)?;
+            let Some(index) = self.mounted_index(key) else {
+                // A row left mounted by a request the runtime rejected. It is
+                // no longer wanted, so it is laid out where it shows nothing,
+                // and the next update requests the rows again.
+                adopted = false;
+                cx.place_clipped(child, shown, Rect::from_size(Size::ZERO))?;
+                continue;
+            };
+            let key = key.to_owned();
+            let slot = self.slot(index)?;
+            let visible = slot.intersection(shown);
+            if !visible.is_empty() {
+                placed.insert(key, visible);
+            }
+            // A fixed-extent list gives every line the same extent along its
+            // axis, so an item that needs more is cut off: declaring the slot
+            // lets development validation report it. An estimated list sizes
+            // its lines from its items.
+            if self.axis().is_estimated() {
+                cx.place_clipped(child, slot, slot)?;
+            } else {
+                cx.place_fixed_slot(child, slot, slot, self.direction.into())?;
+            }
+        }
+        Ok((placed, adopted))
+    }
+
+    /// A primary press at `point`, which is `position` in the window: arms a
+    /// reorder, selects the row and reports the press.
+    fn press_row(
+        &mut self,
+        cx: &mut EventContext,
+        position: Point,
+        point: Point,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let item = self.item_at(point);
+        let key = item
+            .filter(|_| self.is_reorderable())
+            .and_then(|index| self.key_at(index));
+        let modifiers = cx.modifiers();
+        // Pressing one of several selected items keeps them all, so they
+        // can be dragged together; a plain release narrows it instead.
+        let deferred = !modifiers.shift
+            && !modifiers.control
+            && self.selected.len() > 1
+            && key.as_ref().is_some_and(|key| self.selected.contains(key));
+        if let Some(key) = key {
+            cx.capture_pointer()?;
+            self.armed = Some(Armed {
+                origin: position,
+                key,
+                deferred,
+            });
+        }
+        let selected = item.filter(|_| self.selection.is_some());
+        if let Some(index) = selected {
+            self.select_pressed(cx, index, point, deferred)?;
+        }
+        let placed = item
+            .filter(|_| self.row_press.is_some())
+            .and_then(|index| self.mounted_key(index))
+            .filter(|key| {
+                let placed = self.placed.borrow();
+                placed.get(*key).is_some_and(|slot| slot.contains(point))
+            })
+            .map(str::to_owned);
+        if let (Some(press), Some(key)) = (&mut self.row_press, placed) {
+            press(cx, &key)?;
+            return Ok(InputOutcome::Handled);
+        }
+        Ok(if selected.is_some() || self.armed.is_some() {
+            InputOutcome::Handled
+        } else {
+            InputOutcome::Ignored
+        })
+    }
+
+    /// Selects the pressed item, unless that is `deferred` to the release.
+    /// With cell ranges a press also starts or extends one.
+    fn select_pressed(
+        &mut self,
+        cx: &mut EventContext,
+        index: usize,
+        point: Point,
+        deferred: bool,
+    ) -> Result<(), RuntimeError> {
+        cx.request_focus();
+        let modifiers = cx.modifiers();
+        let mut extending = false;
+        if let Some(range) = &self.ranges
+            && plain_or_shift(modifiers)
+        {
+            extending = modifiers.shift;
+            if range.select(index, Some(point.x()), extending)? {
+                cx.capture_pointer()?;
+                self.range_drag = Some(RangeDrag {
+                    origin: point,
+                    pointer: None,
+                });
+            }
+        }
+        let gesture = if extending {
+            Gesture::Move {
+                extend: false,
+                keep: true,
+            }
+        } else if deferred {
+            return Ok(());
+        } else {
+            Gesture::Press {
+                extend: modifiers.shift,
+                toggle: modifiers.control,
+            }
+        };
+        self.choose(cx, index, gesture)
+    }
+
+    /// Turns the armed press into a drag of its item, or of the selection the
+    /// item belongs to.
+    fn drag_armed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        // The pressed item by key; it may have moved or gone.
+        let armed = self.armed.take();
+        let Some(index) = armed.and_then(|armed| self.index_of(&armed.key)) else {
+            cx.release_pointer();
+            return Ok(());
+        };
+        let keys = self.dragged_keys(index);
+        if keys.is_empty() {
+            return Ok(());
+        }
+        let preview = match (keys.len(), self.snapshot.as_ref()) {
+            (1, Some(items)) => {
+                keyed_row(items, index).map_or_else(DragPreview::none, DragPreview::element)
+            }
+            (count, _) => DragPreview::element(Element::new(
+                "items",
+                Label::new(
+                    cx.strings()
+                        .format(crate::UiMessage::DragItemCount { count }),
+                ),
+            )),
+        };
+        cx.start_drag(
+            DragPayload::new(ListDragItems::new(keys)),
+            self.drag_operations,
+            preview,
+        )?;
+        self.reordering = true;
+        Ok(())
+    }
+
+    /// A key that went down on a list with a selection.
+    fn selection_key(
+        &mut self,
+        cx: &mut EventContext,
+        event: KeyEvent,
+        keys: &KeyboardState,
+        control: KeyCode,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let pressed = event.transition == KeyTransition::Pressed;
+        let modifiers = keys.chord_modifiers(event);
+        // The keyboard equivalent of dragging the active item one place.
+        // Without permission it moves the active item instead.
+        let reorders = self
+            .direction
+            .arrow(control)
+            .filter(|_| self.reorder.is_some() && alt_only(modifiers));
+        if let Some(forward) = reorders.filter(|_| self.is_reorderable()) {
+            self.move_by_key(cx, forward)?;
+            return Ok(InputOutcome::Handled);
+        }
+        match (control, self.active_index) {
+            // Allow unmodified Space and Ctrl+Space (non-contiguous toggle
+            // while holding Control during keyboard navigation), leaving
+            // Shift/Alt/Super chords to command bindings.
+            (KeyCode::Space, Some(index))
+                if pressed && !(modifiers.shift || modifiers.alt || modifiers.super_key) =>
+            {
+                self.choose(cx, index, Gesture::Toggle)?;
+                return Ok(InputOutcome::Handled);
+            }
+            (KeyCode::Enter, Some(_)) if pressed && modifiers == crate::Modifiers::default() => {
+                if let (Some(activate), Some(key)) = (&mut self.activate, &self.active) {
+                    activate(cx, key)?;
+                    return Ok(InputOutcome::Handled);
+                }
+                return Ok(InputOutcome::Ignored);
+            }
+            _ => {}
+        }
+        // Shift extends and Control keeps. Other chords are left to command
+        // bindings.
+        if modifiers.super_key || (modifiers.alt && reorders.is_none()) {
+            return Ok(InputOutcome::Ignored);
+        }
+        let Some(index) = self.destination(control) else {
+            return Ok(InputOutcome::Ignored);
+        };
+        let mut extending = false;
+        if let Some(range) = &self.ranges
+            && !modifiers.control
+        {
+            extending = modifiers.shift;
+            range.select(index, None, extending)?;
+        }
+        self.choose(
+            cx,
+            index,
+            Gesture::Move {
+                extend: modifiers.shift && !extending,
+                keep: modifiers.control || extending,
+            },
+        )?;
+        Ok(InputOutcome::Handled)
+    }
+
+    /// An unmodified key that went down on a list without a selection, which
+    /// scrolls it.
+    fn scroll_key(
+        &mut self,
+        cx: &mut EventContext,
+        control: KeyCode,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let old = self.offset.get();
+        let page = f64::from(self.main() * scrollbar::PAGE_STEP_FRACTION);
+        let step = f64::from(self.axis().item_extent());
+        let next = match (control, self.direction.arrow(control)) {
+            (_, Some(true)) => old + step,
+            (_, Some(false)) => old - step,
+            (KeyCode::PageDown, _) => old + page,
+            (KeyCode::PageUp, _) => old - page,
+            (KeyCode::Home, _) => 0.0,
+            (KeyCode::End, _) => self.axis().extent(),
+            _ => return Ok(InputOutcome::Ignored),
+        };
+        let moved = self.scroll(cx, next, ChangeOrigin::User)?;
+        if moved
+            && control == KeyCode::End
+            && let Some(last) = self.axis().count().checked_sub(1)
+        {
+            // The far end is an estimate until its lines are measured.
+            self.settle(Placement {
+                index: last,
+                alignment: RevealAlignment::End,
+                origin: ChangeOrigin::User,
+            });
+        }
+        Ok(if moved {
+            InputOutcome::Handled
+        } else {
+            InputOutcome::Ignored
+        })
+    }
+}
+
 impl Component for VirtualList {
     fn collection_extent(&self) -> Option<crate::CollectionExtent> {
         Some(self.extent_for_validation())
@@ -177,19 +716,8 @@ impl Component for VirtualList {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.apply_gate();
         self.notices.get_mut().connect(|| cx.notifier());
-        // Reordering needs both the callback and the permission; losing
-        // either ends an armed or active reorder.
         self.reorder_access.read(cx)?;
-        if !self.is_reorderable() {
-            self.mark = None;
-            if self.armed.take().is_some() | std::mem::take(&mut self.reordering) {
-                self.drag_scroll.reset();
-                cx.cancel_input();
-            } else if self.range_drag.is_none() {
-                // A drag from elsewhere scrolls no list it cannot drop in.
-                self.drag_scroll.stop_in_update(cx);
-            }
-        }
+        self.revoke_reorder(cx);
         // Reading focus subscribes the list to focus moving into, out of or
         // within it, so a row that loses focus stops being pinned promptly.
         let _ = cx.focus_within();
@@ -216,66 +744,8 @@ impl Component for VirtualList {
             self.search.take();
             self.replacement_pending.set(true);
         }
-        let mut follows = false;
-        if let (Some(state), Some(controller)) = (&mut self.scroll_state, &self.controller) {
-            let markers = cx.read_paint(&controller.markers)?;
-            self.markers = (!markers.is_empty()).then_some(markers);
-            let (serial, enabled) = cx.read(&controller.follow)?;
-            if state.seen != Some(serial) {
-                state.seen = Some(serial);
-                state.awaiting_viewport.set(false);
-                state.follow.set(if enabled {
-                    ListFollow::Following
-                } else {
-                    ListFollow::Off
-                });
-                if enabled {
-                    follows = true;
-                    self.active_awaited.set(false);
-                    // A parent layout error can leave placement pending even
-                    // after the row's mount receipt has completed.
-                    self.placement.set(None);
-                    if let Some(request) = self.revealing.0.take() {
-                        request.receipt.finish(ListRevealStatus::Superseded);
-                    }
-                }
-                if serial != 0 {
-                    state.origin.set(Some(ChangeOrigin::Application));
-                    cx.request_layout();
-                }
-            }
-        }
-        // A replaced source, such as a filtered one, keeps the row at the top
-        // of the viewport where it was, by key, rather than the numeric
-        // offset, which would now show another row.
-        let anchor = match (&self.snapshot, replaced) {
-            (Some(previous), true) if !self.following() && self.offset.get() > 0.0 => {
-                let axis = self.axis.borrow();
-                let index = axis.line_at(self.offset.get()) * axis.lanes();
-                previous
-                    .key(index)
-                    .map(|key| (key, self.offset.get() - axis.line_offset(index)))
-            }
-            _ => None,
-        };
-        {
-            let mut axis = self.axis.borrow_mut();
-            axis.set_count(items.len());
-            // A position may now hold another row, so its measurement is stale.
-            if replaced {
-                axis.forget();
-            }
-        }
-        if let Some((key, within)) = anchor
-            && let Some(index) = items.index_of(&key)
-        {
-            let start = self.axis.borrow().line_offset(index);
-            self.offset.set(start + within);
-            cx.request_layout();
-        }
-        // Geometry and the anchor now describe this source, even if building
-        // its rows later fails. Track row construction separately for search.
-        self.snapshot = Some(items.clone());
+        let follows = self.read_controller(cx)?;
+        self.adopt_source(cx, &items, replaced);
         // A list without an application controller keeps its own, so content
         // search can reveal a row that is not mounted through the same
         // keyed request as an application would.
@@ -287,75 +757,8 @@ impl Component for VirtualList {
             };
             self.controller = Some(controller);
         }
-        if let Some(selection) = self.selection.clone() {
-            let active = cx.read_paint(&selection.active())?;
-            self.selected = cx.read_paint(&selection.selected())?;
-            self.observe_selection(active.clone());
-            // The position is resolved only when the key or the source changed,
-            // since a source may answer `index_of` in linear time.
-            if replaced || active != self.active {
-                self.active_index = active.as_deref().and_then(|key| items.index_of(key));
-                // An active item set from outside, by the application or an owner
-                // such as a tree, is shown like one reached by the keyboard. One
-                // the source does not have yet is shown when it arrives.
-                let shows = active != self.active || self.active_awaited.get();
-                // Following the end, requested for the same update, comes first.
-                self.active_awaited
-                    .set(shows && !follows && active.is_some() && self.active_index.is_none());
-                if shows && let Some(index) = self.active_index {
-                    let origin = selection.last_origin();
-                    self.navigate(
-                        self.axis().reveal(index, self.offset.get(), self.main()),
-                        origin,
-                    );
-                    // Even an item that fits by the estimate may move out of
-                    // view once the lines before it are measured.
-                    self.settle(Placement::nearest(index, origin));
-                    cx.request_layout();
-                }
-                self.active = active;
-            }
-        }
-        if let Some(controller) = &self.controller
-            && let Some(request) = cx.read(&controller.reveal)?
-            && request.serial != self.reveal_seen.seen
-        {
-            self.reveal_seen.seen = request.serial;
-            self.active_awaited.set(false);
-            request.claimed.set(true);
-            if let Some(older) = self.revealing.0.take() {
-                older.receipt.finish(ListRevealStatus::Superseded);
-            }
-            if let Some(index) = items.index_of(&request.key) {
-                self.placement.set(None);
-                self.aim(Placement {
-                    index,
-                    alignment: request.alignment,
-                    origin: ChangeOrigin::Reveal,
-                });
-                cx.request_layout();
-                self.revealing.0 = Some(PendingReveal {
-                    key: request.key,
-                    receipt: request.receipt,
-                    alignment: Cell::new(Some(request.alignment)),
-                });
-            } else {
-                request.receipt.finish(ListRevealStatus::NotFound);
-            }
-        }
-        // A reveal aimed with the earlier row height is aimed again.
-        if self.extent_changed.take()
-            && let Some(request) = &self.revealing.0
-            && let Some(alignment) = request.alignment.get()
-            && let Some(index) = items.index_of(&request.key)
-        {
-            self.aim(Placement {
-                index,
-                alignment,
-                origin: ChangeOrigin::Reveal,
-            });
-            cx.request_layout();
-        }
+        self.read_selection(cx, &items, replaced, follows)?;
+        self.read_reveal(cx, &items)?;
         // Resolve navigation against the prior viewport before following.
         // Compute the range here because navigation can invalidate the window
         // that prompted this update.
@@ -365,88 +768,8 @@ impl Component for VirtualList {
                 cx.request_layout();
             }
         }
-        let (start, end) = self.wanted();
-        let count = self.axis().count();
-        let (start, end) = (start.min(count), end.min(count));
-        // Items outside the range stay mounted while they own focus or a
-        // gesture, or while the owner keeps them.
-        let kept = match &self.keep {
-            Some(key) => cx.read(key)?.and_then(|key| items.index_of(&key)),
-            None => None,
-        };
-        let pinned = cx
-            .children()
-            .iter()
-            .filter(|child| child.focus_within() || child.captures_pointer())
-            .filter_map(|child| items.index_of(child.key()))
-            .chain(kept);
-        let mut wanted = Vec::new();
-        for index in self.axis().mount_order(start..end, pinned) {
-            wanted.push((index, items.key(index).ok_or(LayoutError::InvalidChild)?));
-        }
-        // A rejected request leaves the previous children mounted, so the
-        // rows are requested again until the runtime adopts them, even when
-        // the wanted rows are the ones requested last.
-        if replaced || wanted != self.mounted || !cx.children_adopted() {
-            let mut elements = Vec::with_capacity(wanted.len());
-            for (index, key) in &wanted {
-                let row = items.build(*index).ok_or(LayoutError::InvalidChild)?;
-                elements.push(row.into_element(key.clone()));
-            }
-            // A row entering or leaving the requested rows keeps no record,
-            // so a newly mounted row never inherits a rectangle. Records only
-            // exist for rows requested before, so this keeps the rows that
-            // stay requested, and with them their retained components.
-            let staying: HashSet<&str> = wanted.iter().map(|(_, key)| key.as_str()).collect();
-            self.placed
-                .get_mut()
-                .retain(|key, _| staying.contains(key.as_str()));
-            cx.request_children(elements);
-            self.mounted = wanted;
-            cx.request_layout();
-        } else if self.placement.get().is_some() && self.range != (start, end) {
-            // Pinned rows can keep the mounted set unchanged across a range
-            // change. Still finish the placement in this layout cycle.
-            cx.request_layout();
-        }
-        self.range = (start, end);
-        // A requested row completes its receipt once it is mounted and stays
-        // wanted; mounting it schedules the next update, which finds it.
-        if let Some(PendingReveal {
-            key,
-            receipt,
-            alignment,
-        }) = &self.revealing.0
-        {
-            let wanted = self.mounted.iter().any(|(_, wanted)| wanted == key);
-            let index = items.index_of(key);
-            if index.is_none() {
-                receipt.finish(ListRevealStatus::NotFound);
-                self.revealing.0 = None;
-            } else if !wanted && self.main() > 0. {
-                // A competing navigation displaced the target. Before first
-                // layout the window is empty and the request still stands.
-                receipt.finish(ListRevealStatus::Superseded);
-                self.revealing.0 = None;
-            } else if wanted
-                && let Some(child) = cx.children().iter().find(|child| child.key() == key)
-            {
-                receipt.finish(ListRevealStatus::Mounted(child.id().clone()));
-                if let Some(alignment) = alignment.get()
-                    && (alignment != RevealAlignment::Nearest || self.axis().is_estimated())
-                {
-                    // The initial offset may have used estimates or an empty
-                    // viewport. Finish placement with the adopted row's size.
-                    self.placement.set(index.map(|index| Placement {
-                        index,
-                        alignment,
-                        origin: ChangeOrigin::Reveal,
-                    }));
-                    cx.request_layout();
-                }
-                self.revealing.0 = None;
-            }
-        }
+        self.mount_rows(cx, &items, replaced)?;
+        self.finish_reveal(cx, &items);
         self.rows_current = true;
         Ok(())
     }
@@ -530,37 +853,7 @@ impl Component for VirtualList {
             state.follow.set(ListFollow::Following);
         }
         drop(axis);
-        let shown = Rect::from_size(size);
-        let mut placed = HashMap::with_capacity(cx.len());
-        // Whether the children are the rows last requested, which they are
-        // unless the runtime rejected that request.
-        let mut adopted = cx.children_adopted();
-        for child in 0..cx.len() {
-            let key = cx.measurement().key(child)?;
-            let Some(index) = self.mounted_index(key) else {
-                // A row left mounted by a request the runtime rejected. It is
-                // no longer wanted, so it is laid out where it shows nothing,
-                // and the next update requests the rows again.
-                adopted = false;
-                cx.place_clipped(child, shown, Rect::from_size(Size::ZERO))?;
-                continue;
-            };
-            let key = key.to_owned();
-            let slot = self.slot(index)?;
-            let visible = slot.intersection(shown);
-            if !visible.is_empty() {
-                placed.insert(key, visible);
-            }
-            // A fixed-extent list gives every line the same extent along its
-            // axis, so an item that needs more is cut off: declaring the slot
-            // lets development validation report it. An estimated list sizes
-            // its lines from its items.
-            if self.axis().is_estimated() {
-                cx.place_clipped(child, slot, slot)?;
-            } else {
-                cx.place_fixed_slot(child, slot, slot, self.direction.into())?;
-            }
-        }
+        let (mut placed, adopted) = self.place_rows(cx, size)?;
         if adopted {
             self.replacement_pending.set(false);
         } else {
@@ -648,127 +941,27 @@ impl Component for VirtualList {
             PointerKind::Press(PointerButton::Primary)
                 if cx.pointer_inside() && !event.is_outside() =>
             {
-                let item = self.item_at(point);
-                let key = item
-                    .filter(|_| self.is_reorderable())
-                    .and_then(|index| self.key_at(index));
-                let modifiers = cx.modifiers();
-                // Pressing one of several selected items keeps them all, so they
-                // can be dragged together; a plain release narrows it instead.
-                let deferred = !modifiers.shift
-                    && !modifiers.control
-                    && self.selected.len() > 1
-                    && key.as_ref().is_some_and(|key| self.selected.contains(key));
-                if let Some(key) = key {
-                    cx.capture_pointer()?;
-                    self.armed = Some(Armed {
-                        origin: event.position(),
-                        key,
-                        deferred,
-                    });
-                }
-                if self.selection.is_some()
-                    && let Some(index) = item
-                {
-                    cx.request_focus();
-                    let mut extending = false;
-                    if let Some(range) = &self.ranges
-                        && plain_or_shift(modifiers)
-                    {
-                        extending = modifiers.shift;
-                        if range.select(index, Some(point.x()), extending)? {
-                            cx.capture_pointer()?;
-                            self.range_drag = Some(RangeDrag {
-                                origin: point,
-                                pointer: None,
-                            });
-                        }
-                    }
-                    if extending {
-                        self.choose(
-                            cx,
-                            index,
-                            Gesture::Move {
-                                extend: false,
-                                keep: true,
-                            },
-                        )?;
-                    } else if !deferred {
-                        self.choose(
-                            cx,
-                            index,
-                            Gesture::Press {
-                                extend: modifiers.shift,
-                                toggle: modifiers.control,
-                            },
-                        )?;
-                    }
-                }
-                let placed = item
-                    .filter(|_| self.row_press.is_some())
-                    .and_then(|index| self.mounted_key(index))
-                    .filter(|key| {
-                        let placed = self.placed.borrow();
-                        placed.get(*key).is_some_and(|slot| slot.contains(point))
-                    })
-                    .map(str::to_owned);
-                if let (Some(press), Some(key)) = (&mut self.row_press, placed) {
-                    press(cx, &key)?;
-                    return Ok(InputOutcome::Handled);
-                }
-                if (item.is_some() && self.selection.is_some()) || self.armed.is_some() {
-                    return Ok(InputOutcome::Handled);
-                }
+                return self.press_row(cx, event.position(), point);
             }
-            PointerKind::Move if self.armed.is_some() => {
-                if let Some(armed) = &self.armed
-                    && event.position().distance(armed.origin) >= crate::DRAG_THRESHOLD
-                {
-                    // The pressed item by key; it may have moved or gone.
-                    let index = self.index_of(&armed.key);
-                    self.armed = None;
-                    let Some(index) = index else {
-                        cx.release_pointer();
-                        return Ok(InputOutcome::Handled);
-                    };
-                    let keys = self.dragged_keys(index);
-                    let preview = match (keys.len(), self.snapshot.as_ref()) {
-                        (1, Some(items)) => keyed_row(items, index)
-                            .map_or_else(DragPreview::none, DragPreview::element),
-                        (count, _) => DragPreview::element(Element::new(
-                            "items",
-                            Label::new(
-                                cx.strings()
-                                    .format(crate::UiMessage::DragItemCount { count }),
-                            ),
-                        )),
-                    };
-                    if !keys.is_empty() {
-                        cx.start_drag(
-                            DragPayload::new(ListDragItems::new(keys)),
-                            self.drag_operations,
-                            preview,
-                        )?;
-                        self.reordering = true;
-                    }
+            PointerKind::Move if let Some(armed) = &self.armed => {
+                if event.position().distance(armed.origin) >= crate::DRAG_THRESHOLD {
+                    self.drag_armed(cx)?;
                 }
                 return Ok(InputOutcome::Handled);
             }
-            PointerKind::Release(PointerButton::Primary) if self.armed.is_some() => {
-                if let Some(armed) = self.armed.take() {
-                    cx.release_pointer();
-                    if armed.deferred
-                        && let Some(index) = self.index_of(&armed.key)
-                    {
-                        self.choose(
-                            cx,
-                            index,
-                            Gesture::Press {
-                                extend: false,
-                                toggle: false,
-                            },
-                        )?;
-                    }
+            PointerKind::Release(PointerButton::Primary) => {
+                let Some(armed) = self.armed.take() else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                cx.release_pointer();
+                if armed.deferred
+                    && let Some(index) = self.index_of(&armed.key)
+                {
+                    let gesture = Gesture::Press {
+                        extend: false,
+                        toggle: false,
+                    };
+                    self.choose(cx, index, gesture)?;
                 }
                 return Ok(InputOutcome::Handled);
             }
@@ -818,97 +1011,13 @@ impl Component for VirtualList {
             return Ok(InputOutcome::Handled);
         }
         if self.selection.is_some() {
-            let pressed = event.transition == KeyTransition::Pressed;
-            let modifiers = keys.chord_modifiers(event);
-            // The keyboard equivalent of dragging the active item one place.
-            // Without permission it moves the active item instead.
-            let reorders = self
-                .direction
-                .arrow(control)
-                .filter(|_| self.reorder.is_some() && crate::shared::keys::alt_only(modifiers));
-            if let Some(forward) = reorders.filter(|_| self.is_reorderable()) {
-                self.move_by_key(cx, forward)?;
-                return Ok(InputOutcome::Handled);
-            }
-            match (control, self.active_index) {
-                // Allow unmodified Space and Ctrl+Space (non-contiguous toggle
-                // while holding Control during keyboard navigation), leaving
-                // Shift/Alt/Super chords to command bindings.
-                (KeyCode::Space, Some(index))
-                    if pressed && !(modifiers.shift || modifiers.alt || modifiers.super_key) =>
-                {
-                    self.choose(cx, index, Gesture::Toggle)?;
-                    return Ok(InputOutcome::Handled);
-                }
-                (KeyCode::Enter, Some(_))
-                    if pressed && modifiers == crate::Modifiers::default() =>
-                {
-                    if let (Some(activate), Some(key)) = (&mut self.activate, &self.active) {
-                        activate(cx, key)?;
-                        return Ok(InputOutcome::Handled);
-                    }
-                    return Ok(InputOutcome::Ignored);
-                }
-                _ => {}
-            }
-            // Shift extends and Control keeps. Other chords are left to command
-            // bindings.
-            if modifiers.super_key || (modifiers.alt && reorders.is_none()) {
-                return Ok(InputOutcome::Ignored);
-            }
-            let Some(index) = self.destination(control) else {
-                return Ok(InputOutcome::Ignored);
-            };
-            let mut extending = false;
-            if let Some(range) = &self.ranges
-                && !modifiers.control
-            {
-                extending = modifiers.shift;
-                range.select(index, None, extending)?;
-            }
-            self.choose(
-                cx,
-                index,
-                Gesture::Move {
-                    extend: modifiers.shift && !extending,
-                    keep: modifiers.control || extending,
-                },
-            )?;
-            return Ok(InputOutcome::Handled);
+            return self.selection_key(cx, event, keys, control);
         }
         // Modified scrolling chords are left to command bindings.
         if cx.modifiers() != crate::Modifiers::default() {
             return Ok(InputOutcome::Ignored);
         }
-        let old = self.offset.get();
-        let page = f64::from(self.main() * scrollbar::PAGE_STEP_FRACTION);
-        let step = f64::from(self.axis().item_extent());
-        let next = match (control, self.direction.arrow(control)) {
-            (_, Some(true)) => old + step,
-            (_, Some(false)) => old - step,
-            (KeyCode::PageDown, _) => old + page,
-            (KeyCode::PageUp, _) => old - page,
-            (KeyCode::Home, _) => 0.0,
-            (KeyCode::End, _) => self.axis().extent(),
-            _ => return Ok(InputOutcome::Ignored),
-        };
-        let moved = self.scroll(cx, next, ChangeOrigin::User)?;
-        if moved
-            && control == KeyCode::End
-            && let Some(last) = self.axis().count().checked_sub(1)
-        {
-            // The far end is an estimate until its lines are measured.
-            self.settle(Placement {
-                index: last,
-                alignment: RevealAlignment::End,
-                origin: ChangeOrigin::User,
-            });
-        }
-        Ok(if moved {
-            InputOutcome::Handled
-        } else {
-            InputOutcome::Ignored
-        })
+        self.scroll_key(cx, control)
     }
 
     fn reveal(&mut self, cx: &mut EventContext, rect: Rect) -> Result<bool, RuntimeError> {
@@ -960,9 +1069,11 @@ impl Component for VirtualList {
         };
         // A list above the target scrolls at its edges and marks nothing.
         let candidate = event.role() == DragRole::Candidate;
-        let placement = candidate
-            .then(|| self.placement_at(items.keys(), point))
-            .flatten();
+        let placement = if candidate {
+            self.placement_at(items.keys(), point)
+        } else {
+            None
+        };
         if event.phase() == DragPhase::Drop {
             self.end_drop_indication(cx);
             let Some(placement) = placement else {
@@ -1177,7 +1288,7 @@ impl Component for VirtualList {
         if self.report.is_some() {
             semantics = semantics.items(self.reported_items());
         }
-        details.semantics = Some(if self.selection.is_some() {
+        semantics = if self.selection.is_some() {
             semantics
                 .value(SemanticValue::Choice {
                     selected: self.active_index,
@@ -1186,16 +1297,15 @@ impl Component for VirtualList {
                     group: None,
                 })
                 .enabled_actions((count > 0).then_some(SemanticAction::Select))
-                .enabled_actions(self.overflows().then_some(SemanticAction::Scroll))
         } else {
-            semantics
-                .value(SemanticValue::Number {
-                    value: count as f64,
-                    minimum: Some(0.0),
-                    maximum: None,
-                })
-                .enabled_actions(self.overflows().then_some(SemanticAction::Scroll))
-        });
+            semantics.value(SemanticValue::Number {
+                value: count as f64,
+                minimum: Some(0.0),
+                maximum: None,
+            })
+        };
+        details.semantics =
+            Some(semantics.enabled_actions(self.overflows().then_some(SemanticAction::Scroll)));
         details
     }
 }

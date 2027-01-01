@@ -245,7 +245,6 @@ impl Editing {
                     serial: open.serial,
                     built: false,
                     child: None,
-                    focus_requested: false,
                     notifier: None,
                 },
             )
@@ -286,12 +285,16 @@ impl Editing {
             .as_ref()
             .is_some_and(|open| !open.focused)
     }
-    /// Whether an edit is open on a row the published rows no longer hold.
-    pub(super) fn row_gone(&self, items: &dyn ListItems) -> bool {
-        self.open
-            .borrow()
-            .as_ref()
-            .is_some_and(|open| open.failed || items.index_of(&open.row).is_none())
+    /// Why the open edit cannot go on, if it cannot: its editor failed, or the
+    /// published rows no longer hold its row.
+    pub(super) fn broken(&self, items: &dyn ListItems) -> Option<CellEditEndReason> {
+        let open = self.open.borrow();
+        let open = open.as_ref()?;
+        if open.failed {
+            return Some(CellEditEndReason::Failed);
+        }
+        let row_left = items.index_of(&open.row).is_none();
+        row_left.then_some(CellEditEndReason::RowLeft)
     }
 }
 
@@ -393,9 +396,7 @@ impl TableController {
                     self.0.selection.set_active(Some(row.to_owned()))
                 })?;
         }
-        if self.0.shared.active_column.get()?.as_deref() != Some(column) {
-            self.0.shared.active_column.set(Some(column.to_owned()))?;
-        }
+        self.0.shared.active_column.set(Some(column.to_owned()))?;
         self.show_cell(row, column)
     }
     fn show_cell(&self, row: &str, column: &str) -> Result<(), RuntimeError> {
@@ -430,53 +431,44 @@ impl TableController {
             self.begin_edit(cx, &row, &column, start)?;
         }
         let items = self.0.items.get()?;
-        if editing.row_gone(&*items) {
-            let (focused, failed) = editing
-                .open
-                .borrow()
-                .as_ref()
-                .map_or((false, false), |open| (open.focused, open.failed));
-            self.close_edit(if failed {
-                CellEditEndReason::Failed
-            } else {
-                CellEditEndReason::RowLeft
-            })?;
-            if focused {
-                self.focus_body(cx)?;
-            }
+        if let Some(reason) = editing.broken(&*items)
+            && let Some(closed) = self.close_edit(reason)?
+            && closed.focused
+        {
+            self.focus_body(cx)?;
         }
         loop {
-            let next = {
-                let open = editing.open.borrow();
-                let Some(open) = open.as_ref() else {
-                    break;
-                };
-                let Some(done) = open.session.take_completion() else {
-                    break;
-                };
-                (done, open.row.clone(), open.column.clone(), open.focused)
+            let open = editing.open.borrow();
+            let done = open
+                .as_ref()
+                .and_then(|open| open.session.take_completion());
+            drop(open);
+            let Some(done) = done else {
+                return Ok(());
             };
-            self.complete(cx, next, enter_advance)?;
+            self.complete(cx, done, enter_advance)?;
         }
-        Ok(())
     }
+    /// Ends the open edit when its editor reports a terminal `done`, and moves
+    /// to where that leads.
     fn complete(
         &self,
         cx: &EventContext,
-        (done, row, column, focused): (EditorCompletion, String, String, bool),
+        done: EditorCompletion,
         enter_advance: EnterAdvance,
     ) -> Result<(), RuntimeError> {
         if !done.outcome.is_terminal() {
             return Ok(());
         }
-        self.close_edit(CellEditEndReason::Completed(done))?;
-        let present = self.0.items.get()?.index_of(&row).is_some();
-        // A report delivered after focus left the editor never moves focus.
-        if !focused || !present {
-            if focused {
-                self.focus_body(cx)?;
-            }
+        let Some(closed) = self.close_edit(CellEditEndReason::Completed(done))? else {
             return Ok(());
+        };
+        // A report delivered after focus left the editor never moves focus.
+        if !closed.focused {
+            return Ok(());
+        }
+        if self.0.items.get()?.index_of(&closed.row).is_none() {
+            return self.focus_body(cx);
         }
         if done.trigger == EditorTrigger::FocusLeft {
             return Ok(());
@@ -492,11 +484,11 @@ impl TableController {
         if matches!(
             done.outcome,
             EditorOutcome::Saved | EditorOutcome::Unchanged
-        ) && let Some((row, column)) = self.next_cell(&row, &column, advance)?
+        ) && let Some((row, column)) = self.next_cell(&closed.row, &closed.column, advance)?
         {
             self.begin_edit(cx, &row, &column, EditorStart::SelectAll)?;
         } else {
-            self.make_active(&row, &column)?;
+            self.make_active(&closed.row, &closed.column)?;
             self.focus_body(cx)?;
         }
         Ok(())
@@ -598,8 +590,8 @@ struct EditHost {
     shared: Rc<Shared>,
     serial: u64,
     built: bool,
+    /// The editor, once it is mounted and focus was asked for it.
     child: Option<WidgetId>,
-    focus_requested: bool,
     notifier: Option<Notifier>,
 }
 impl EditHost {
@@ -610,10 +602,45 @@ impl EditHost {
         })
         .ok()
     }
+    /// Has the editor callback build the editor of the open edit.
+    fn build_editor(&self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let Some(open) = self.open() else {
+            return Ok(());
+        };
+        let (row, column) = (open.row.clone(), open.column.clone());
+        let (start, session) = (open.start.clone(), open.session.clone());
+        drop(open);
+        let editing = &self.shared.editing;
+        // Taken out while application code runs, so it cannot reenter.
+        let editor = editing.editor.borrow_mut().take();
+        let Some(mut editor) = editor else {
+            return Ok(());
+        };
+        let built = editor(&mut CellEdit {
+            row: &row,
+            column: &column,
+            start: &start,
+            session: &session,
+            owner: cx,
+        });
+        editing.editor.borrow_mut().get_or_insert(editor);
+        match built {
+            Ok(element) => {
+                cx.request_children(vec![element]);
+                Ok(())
+            }
+            Err(error) => {
+                if let Some(mut open) = self.open() {
+                    open.failed = true;
+                }
+                editing.request_delivery();
+                Err(error)
+            }
+        }
+    }
 }
 impl Component for EditHost {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let editing = &self.shared.editing;
         let Some(mut open) = self.open() else {
             // The edit closed where the rows were not published again.
             if !cx.children().is_empty() {
@@ -623,42 +650,15 @@ impl Component for EditHost {
             return Ok(());
         };
         open.host = Some(cx.id());
+        drop(open);
         if !self.built {
-            let (row, column) = (open.row.clone(), open.column.clone());
-            let (start, session) = (open.start.clone(), open.session.clone());
-            drop(open);
             // One attempt per edit: a failure is not retried.
             self.built = true;
-            // Taken out while application code runs, so it cannot reenter.
-            let editor = editing.editor.borrow_mut().take();
-            let Some(mut editor) = editor else {
-                return Ok(());
-            };
-            let built = editor(&mut CellEdit {
-                row: &row,
-                column: &column,
-                start: &start,
-                session: &session,
-                owner: cx,
-            });
-            editing.editor.borrow_mut().get_or_insert(editor);
-            match built {
-                Ok(element) => cx.request_children(vec![element]),
-                Err(error) => {
-                    if let Some(mut open) = self.open() {
-                        open.failed = true;
-                    }
-                    editing.request_delivery();
-                    return Err(error);
-                }
-            }
-            return Ok(());
+            return self.build_editor(cx);
         }
-        drop(open);
-        if !self.focus_requested
+        if self.child.is_none()
             && let Some(child) = cx.children().first()
         {
-            self.focus_requested = true;
             self.child = Some(child.id().clone());
             self.notifier.get_or_insert_with(|| cx.notifier()).request();
         }

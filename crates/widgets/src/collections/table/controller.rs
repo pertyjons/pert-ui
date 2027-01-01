@@ -25,6 +25,27 @@ pub(super) struct Rows {
     source: TableSource,
     shared: Rc<Shared>,
 }
+impl Rows {
+    /// What the cell of `row`, at `index`, and `column` holds, and whether the
+    /// table wraps it.
+    fn cell_content(&self, index: usize, row: &str, column: &str) -> (Option<Element>, bool) {
+        // The edited cell holds the editor's host instead.
+        let host = Editing::host(&self.shared, row, column);
+        if host.is_some() {
+            return (host, true);
+        }
+        match self.source.0.cell(index, column) {
+            // Content keyed like the host sits in a wrapper of the table's, so
+            // the two never meet under one key.
+            Some(content) if content.key() == editing::HOST_KEY => {
+                let content = CellContent(Some(content));
+                let wrapper = Element::new(CONTENT_KEY, content).structural();
+                (Some(wrapper), true)
+            }
+            content => (content, false),
+        }
+    }
+}
 impl ListItems for Rows {
     fn len(&self) -> usize {
         self.source.0.len()
@@ -52,21 +73,7 @@ impl ListItems for Rows {
             .borrow()
             .iter()
             .map(|column| {
-                // The edited cell holds the editor's host instead. Content
-                // keyed like the host sits in a wrapper of the table's, so
-                // the two never meet under one key.
-                let host = Editing::host(&self.shared, &key, &column.key);
-                let (content, wrapped) = if host.is_some() {
-                    (host, true)
-                } else {
-                    match self.source.0.cell(index, &column.key) {
-                        Some(content) if content.key() == editing::HOST_KEY => {
-                            let content = CellContent(Some(content));
-                            (Some(Element::new(CONTENT_KEY, content).structural()), true)
-                        }
-                        content => (content, false),
-                    }
-                };
+                let (content, wrapped) = self.cell_content(index, &key, &column.key);
                 Element::new(
                     column.key.clone(),
                     TableCell {
@@ -81,7 +88,7 @@ impl ListItems for Rows {
         Some(
             TableRow {
                 cells,
-                key: self.source.0.key(index)?,
+                key,
                 shared: self.shared.clone(),
                 active: None,
                 selected: false,

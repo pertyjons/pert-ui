@@ -21,6 +21,17 @@ struct View<T> {
     text: Option<Text<T>>,
     cell_text: Option<CellText<T>>,
 }
+/// By hand, since a derived one would require `T: Clone`.
+impl<T> Clone for View<T> {
+    fn clone(&self) -> Self {
+        Self {
+            records: self.records.clone(),
+            order: self.order.clone(),
+            text: self.text.clone(),
+            cell_text: self.cell_text.clone(),
+        }
+    }
+}
 
 /// A UI-local snapshot of records in display order. Clones share the records,
 /// order and callbacks without requiring `T: Clone`. Equality compares snapshot
@@ -77,10 +88,8 @@ impl<T> DataSource<T> {
     }
     fn reordered(&self, order: Vec<usize>) -> Self {
         Self(Rc::new(View {
-            records: self.0.records.clone(),
             order: Some(order.into()),
-            text: self.0.text.clone(),
-            cell_text: self.0.cell_text.clone(),
+            ..View::clone(&self.0)
         }))
     }
     /// Number of records visible in this view.
@@ -276,10 +285,8 @@ impl<T: 'static> DataSource<T> {
     /// Answer deterministically without writes or I/O, as in [`ListItems::text`].
     pub fn search_text(self, text: impl Fn(&T) -> String + 'static) -> Self {
         Self(Rc::new(View {
-            records: self.0.records.clone(),
-            order: self.0.order.clone(),
             text: Some(Rc::new(text)),
-            cell_text: self.0.cell_text.clone(),
+            ..View::clone(&self.0)
         }))
     }
     /// Replaces the table's searchable cell text. Return `None` for columns
@@ -287,10 +294,8 @@ impl<T: 'static> DataSource<T> {
     /// I/O or side effects as in [`TableItems::text`].
     pub fn cell_text(self, text: impl Fn(&T, &str) -> Option<String> + 'static) -> Self {
         Self(Rc::new(View {
-            records: self.0.records.clone(),
-            order: self.0.order.clone(),
-            text: self.0.text.clone(),
             cell_text: Some(Rc::new(text)),
+            ..View::clone(&self.0)
         }))
     }
     /// Describes a list or grid lazily. Supply unique stable keys and a
@@ -389,6 +394,11 @@ struct Forest<T, F> {
     children: HashMap<String, Vec<String>>,
     build: F,
 }
+impl<T, F> Forest<T, F> {
+    fn record(&self, key: &str) -> Option<&T> {
+        self.data.get(*self.positions.get(key)?)
+    }
+}
 impl<T, F: Fn(&T) -> RowItem> TreeItems for Forest<T, F> {
     fn roots(&self) -> Vec<String> {
         self.roots.clone()
@@ -400,11 +410,11 @@ impl<T, F: Fn(&T) -> RowItem> TreeItems for Forest<T, F> {
         self.children.contains_key(key)
     }
     fn build(&self, key: &str) -> Option<RowItem> {
-        self.data.get(*self.positions.get(key)?).map(&self.build)
+        self.record(key).map(&self.build)
     }
     fn text(&self, key: &str) -> Option<String> {
         let text = self.data.0.text.as_deref()?;
-        self.data.get(*self.positions.get(key)?).map(text)
+        self.record(key).map(text)
     }
 }
 
@@ -462,14 +472,16 @@ impl<T: 'static> DataSource<T> {
         for start in 0..parents.len() {
             let mut cursor = Some(start);
             while let Some(i) = cursor {
-                if visited[i] == Some(start) {
-                    return Err(DataTreeError::Cycle(keys[i].clone()));
+                match visited[i] {
+                    Some(walk) if walk == start => {
+                        return Err(DataTreeError::Cycle(keys[i].clone()));
+                    }
+                    Some(_) => break,
+                    None => {
+                        visited[i] = Some(start);
+                        cursor = parents[i];
+                    }
                 }
-                if visited[i].is_some() {
-                    break;
-                }
-                visited[i] = Some(start);
-                cursor = parents[i];
             }
         }
         Ok(TreeSource::new(Forest {

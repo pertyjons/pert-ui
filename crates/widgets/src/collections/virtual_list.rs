@@ -1094,7 +1094,7 @@ impl VirtualList {
         mut self,
         rule: impl Fn(&[String], &ListDropPoint) -> Option<ListDropPlacement> + 'static,
     ) -> Self {
-        self.placer = Some(Box::new(rule));
+        self.set_placement(rule);
         self
     }
 
@@ -1211,11 +1211,11 @@ impl VirtualList {
     // count is after the last item.
     fn boundary_at(&self, point: Point) -> usize {
         let count = self.axis().count();
-        let along = self.direction.coordinate(point);
-        let position = (f64::from(along) + self.offset.get()).max(0.0);
         if count == 0 {
             return 0;
         }
+        let along = self.direction.coordinate(point);
+        let position = (f64::from(along) + self.offset.get()).max(0.0);
         if position >= self.axis().extent() {
             return count;
         }
@@ -1409,12 +1409,12 @@ impl VirtualList {
                     .unwrap_or_else(|| crate::SemanticItem::new(""));
                 // Only the list knows where its rows are.
                 let _ = item.take_local();
-                let bounds = self
-                    .rows_current
-                    .then(|| items.key(index))
-                    .flatten()
-                    .and_then(|key| placed.get(&key).copied());
-                match bounds {
+                let key = if self.rows_current {
+                    items.key(index)
+                } else {
+                    None
+                };
+                match key.and_then(|key| placed.get(&key).copied()) {
                     Some(bounds) => item.local_bounds(bounds),
                     None => item,
                 }
@@ -1461,10 +1461,14 @@ impl VirtualList {
         (index < self.axis().count()).then_some(index)
     }
 
-    fn following(&self) -> bool {
+    /// How the list follows its end, without a controller not at all.
+    fn follow(&self) -> ListFollow {
         self.scroll_state
             .as_ref()
-            .is_some_and(|s| s.follow.get() == ListFollow::Following)
+            .map_or(ListFollow::Off, |state| state.follow.get())
+    }
+    fn following(&self) -> bool {
+        self.follow() == ListFollow::Following
     }
 
     fn aim(&self, target: Placement) {
@@ -1529,18 +1533,18 @@ impl VirtualList {
             self.notices.borrow_mut().record(Notice::MountedCount);
         }
         let old = state.last.get();
+        let origin = match (state.origin.take(), old) {
+            (Some(origin), _) => origin,
+            // Not delivered yet, so the change before this one still counts.
+            (None, Some(last)) if state.pending.get() => last.origin,
+            (None, _) => ChangeOrigin::Redescription,
+        };
         let position = ListScroll {
             offset: self.offset.get(),
             maximum: self.axis().maximum_offset(self.main()),
             viewport: self.main(),
             follow: state.follow.get(),
-            origin: state.origin.take().unwrap_or_else(|| {
-                if state.pending.get() {
-                    old.map_or(ChangeOrigin::Redescription, |s| s.origin)
-                } else {
-                    ChangeOrigin::Redescription
-                }
-            }),
+            origin,
         };
         if old.is_some_and(|last| last.same_view(position)) {
             return;
@@ -1560,13 +1564,8 @@ impl VirtualList {
         let next = self.axis().clamp_offset(offset, self.main());
         // A forward gesture can resume a paused view clamped to the end.
         // Backward gestures and zero deltas on a fitting list cannot.
-        if next == self.offset.get()
-            && !(offset > next
-                && self
-                    .scroll_state
-                    .as_ref()
-                    .is_some_and(|s| s.follow.get() == ListFollow::Paused))
-        {
+        let resumes = offset > next && self.follow() == ListFollow::Paused;
+        if next == self.offset.get() && !resumes {
             return Ok(false);
         }
         let changed = self.navigate(next, origin);
@@ -1644,7 +1643,6 @@ impl VirtualList {
             .axis()
             .lines_per_page(self.main())
             .saturating_mul(lanes);
-        let across = || self.direction.other().arrow(code).filter(|_| lanes > 1);
         let (forward, items) = match code {
             KeyCode::Home => return Some(0),
             KeyCode::End => return Some(last),
@@ -1652,7 +1650,8 @@ impl VirtualList {
             KeyCode::PageUp => (false, page),
             code => match self.direction.arrow(code) {
                 Some(forward) => (forward, lanes),
-                None => (across()?, 1),
+                None if lanes > 1 => (self.direction.other().arrow(code)?, 1),
+                None => return None,
             },
         };
         Some(match (self.active_index, forward) {

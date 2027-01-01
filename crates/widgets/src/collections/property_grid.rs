@@ -4,7 +4,7 @@ use crate::shared::{
     access::Access,
     adopt::{adopt, adopt_source},
     axis::Axis,
-    caption::{fit_adorned_plain, wrapped_lines},
+    caption::{fit_adorned_plain, fit_line, natural_line, wrapped_lines},
     divider::{KeyResize, ResizeKeys, divider_line},
     ended::Ended,
     geometry_report::GeometryReport,
@@ -435,8 +435,7 @@ impl PropertyGrid {
     /// writing the clamped value back. A bound grid stays out of workspace
     /// persistence.
     pub fn bind_label_width(mut self, width: impl Into<Signal<Length>>) -> Self {
-        let width: Signal<Length> = width.into();
-        self.shared = Some(width);
+        self.shared = Some(width.into());
         self
     }
     /// Restricts whether the user may resize the label column: `true` (the
@@ -517,8 +516,7 @@ impl PropertyGrid {
             }
             None => {
                 let (first, had_break) = label.first_line();
-                let (layout, shown) =
-                    crate::shared::caption::fit_line(cx, &first, None, None, width, style)?;
+                let (layout, shown) = fit_line(cx, &first, None, None, width, style)?;
                 (layout, had_break || shown.is_some())
             }
         };
@@ -542,7 +540,8 @@ impl PropertyGrid {
         self.rows.iter().find(|row| row.key == key)
     }
     /// Resolves the label column width for an allocation of `width`, or for
-    /// the preferred width when `None`.
+    /// the preferred width when `None`, and returns it with its minimum and
+    /// maximum. The maximum is never below the minimum.
     fn resolve(
         &self,
         cx: &MeasureContext<'_>,
@@ -562,7 +561,7 @@ impl PropertyGrid {
             if measure_natural && let Some(row) = self.row_of(cx.key(index)?) {
                 let label = &row.title.content;
                 let layout = if self.label_overflow == TextOverflow::Wrap {
-                    crate::shared::caption::natural_line(cx, label, TextStyle::Body)?
+                    natural_line(cx, label, TextStyle::Body)?
                 } else {
                     self.fit_label(cx, label, natural_cap)?.0
                 };
@@ -575,12 +574,13 @@ impl PropertyGrid {
         });
         let preferred = match current {
             Some(width) => width.get(),
-            None => width.map_or(natural, |width| natural.min(width / 2.0)),
+            None => natural.min(natural_cap),
         };
-        Ok((preferred.clamp(floor, maximum.max(floor)), floor, maximum))
+        Ok((preferred.clamp(floor, maximum), floor, maximum))
     }
     /// Places every visible row for an allocation `width` wide, returning the
-    /// total size, the label column width, its bounds and the placements.
+    /// total size, the label column's geometry and a placement per child, `None`
+    /// for a hidden one.
     fn layout(
         &self,
         cx: &MeasureContext<'_>,
@@ -646,8 +646,7 @@ impl PropertyGrid {
         let Some(geometry) = self.geometry.get() else {
             return Ok(());
         };
-        let width =
-            Length::new(width.clamp(geometry.minimum, geometry.maximum.max(geometry.minimum)))?;
+        let width = Length::new(width.clamp(geometry.minimum, geometry.maximum))?;
         if self.tentative != Some(width) {
             self.tentative = Some(width);
             cx.invalidate(Invalidation::Layout);
@@ -978,15 +977,12 @@ impl Component for PropertyGrid {
             Some(_) => Some(state.number("label-width")?),
             None => None,
         };
-        let width = number
-            .map(|number| {
-                if number < 0.0 {
-                    return Err(RestoreRejection::OutOfRange("label-width".to_owned()));
-                }
-                Length::new(number as f32)
-                    .map_err(|_| RestoreRejection::OutOfRange("label-width".to_owned()))
-            })
-            .transpose()?;
+        let out_of_range = || RestoreRejection::OutOfRange("label-width".to_owned());
+        let width = match number {
+            Some(number) if number < 0.0 => return Err(out_of_range()),
+            Some(number) => Some(Length::new(number as f32).map_err(|_| out_of_range())?),
+            None => None,
+        };
         if self.session.is_some() {
             return Err(RestoreRejection::Busy);
         }
@@ -1026,12 +1022,8 @@ impl Component for PropertyGrid {
                 .placed
                 .borrow()
                 .iter()
-                .filter_map(|placed| {
-                    placed
-                        .truncated
-                        .as_ref()
-                        .map(|key| InspectValue::Text(key.clone()))
-                })
+                .filter_map(|placed| placed.truncated.clone())
+                .map(InspectValue::Text)
                 .collect();
             details
                 .properties

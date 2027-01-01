@@ -204,11 +204,10 @@ impl Hidden {
         after: &dyn ListItems,
         selection: &ListSelection,
     ) -> Result<Option<Self>, RuntimeError> {
-        let active = selection.active().get()?;
-        Ok(
-            active
-                .and_then(|key| nearest(before, after, &key).map(|nearest| Self { key, nearest })),
-        )
+        let Some(key) = selection.active().get()? else {
+            return Ok(None);
+        };
+        Ok(nearest(before, after, &key).map(|nearest| Self { key, nearest }))
     }
 }
 

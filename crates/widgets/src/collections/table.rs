@@ -8,9 +8,10 @@ mod controller;
 mod source;
 
 use crate::{
-    Element, EventContext, InputOutcome, Invalidation, KeyCode, KeyEvent, KeyTransition,
-    KeyboardState, Permission, Point, Rect, RuntimeError, Size, SortDirection, TextLayout,
-    VirtualList,
+    EditorStart, Element, EventContext, InputOutcome, Invalidation, KeyCode, KeyEvent,
+    KeyTransition, KeyboardState, Permission, Point, Rect, RuntimeError, Size, SortDirection,
+    TextLayout, VirtualList,
+    collections::virtual_list::{RowHandler, SelectionGate},
     shared::{
         access::Access,
         axis::Axis,
@@ -53,6 +54,14 @@ enum HeaderGesture {
     Title(String, Point),
     /// Dragging a column's trailing edge.
     Resize(ColumnResize),
+}
+/// The part of the header that takes a press, by its column's position.
+#[derive(Clone, Copy, PartialEq)]
+enum HeaderTarget {
+    /// The title of a sortable or movable column.
+    Title(usize),
+    /// The trailing edge of a resizable column.
+    Edge(usize),
 }
 /// A column resized by its trailing edge.
 ///
@@ -391,15 +400,15 @@ pub struct Table {
     sort: Option<TableSort>,
     /// The controller's relayout count from the last update.
     relayout: u64,
-    header: std::cell::Cell<f32>,
+    header: Cell<f32>,
     titles: RefCell<Vec<Option<TextLayout>>>,
     /// What the shortened titles show.
     shortened: RefCell<Vec<String>>,
     gesture: Option<HeaderGesture>,
-    rows: std::cell::Cell<usize>,
+    rows: Cell<usize>,
     /// The themed ResizeWidth from the last arrangement; hit testing and the
     /// cursor have no metric access, so it is retained beside the geometry.
-    grip: std::cell::Cell<f32>,
+    grip: Cell<f32>,
     bar_extents: Cell<scrollbar::ScrollbarMetrics>,
     size: Cell<Size>,
     row: crate::RowHeight,
@@ -407,12 +416,12 @@ pub struct Table {
     /// which have no metric access.
     row_height: Cell<f32>,
     activate: Rc<RefCell<Option<CellHandler>>>,
-    row_press: Rc<RefCell<Option<crate::collections::virtual_list::RowHandler>>>,
+    row_press: Rc<RefCell<Option<RowHandler>>>,
     /// The body list forwards its selection changes here, observing them only
     /// once a callback is installed.
     on_selection: Rc<RefCell<Option<SelectionHandler>>>,
-    observe_selection: Rc<crate::collections::virtual_list::SelectionGate>,
-    /// The pointer rests over the scrollbar, presented as draggable.
+    observe_selection: Rc<SelectionGate>,
+    /// The horizontal scrollbar's thumb.
     thumb: ThumbDrag,
     /// Local pointer position; horizontal scrolling can move another header
     /// under a stationary pointer.
@@ -556,15 +565,61 @@ impl Table {
         row_height: impl Into<crate::RowHeight>,
     ) -> Result<Self, crate::GeometryError> {
         let row_height = row_height.into();
-        let activate: Rc<RefCell<Option<CellHandler>>> = Rc::new(RefCell::new(None));
-        let row_press: Rc<RefCell<Option<crate::collections::virtual_list::RowHandler>>> =
-            Rc::default();
-        let press = row_press.clone();
-        let (handler, column) = (activate.clone(), controller.active_column());
-        let on_selection: Rc<RefCell<Option<SelectionHandler>>> = Rc::new(RefCell::new(None));
+        // The body's callbacks forward to the table's, which follow a
+        // re-description of the table.
+        let activate: Rc<RefCell<Option<CellHandler>>> = Rc::default();
+        let row_press: Rc<RefCell<Option<RowHandler>>> = Rc::default();
+        let on_selection: Rc<RefCell<Option<SelectionHandler>>> = Rc::default();
+        let observe_selection = Rc::new(SelectionGate::default());
+        let (activate_handler, column) = (activate.clone(), controller.active_column());
+        let press_handler = row_press.clone();
         let selection_handler = on_selection.clone();
-        let observe_selection = Rc::new(crate::collections::virtual_list::SelectionGate::default());
         let (editor, typed) = (controller.clone(), controller.clone());
+        let shared = controller.0.shared.clone();
+        let body = VirtualList::new(controller.0.items.read_only(), row_height)?
+            .selection(controller.selection())
+            .controller(controller.0.reveal.clone())
+            // The row outlines the active cell instead, once there is one.
+            .outline_without(controller.active_column())
+            // The table's horizontal bar crosses the rows' bar.
+            .crossing_bar(move || shared.maximum_offset() > 0.0)
+            .keep_mounted(controller.0.shared.editing.row.read_only())
+            .owned_callbacks()
+            .on_selection_change_gated(observe_selection.clone(), move |cx, change| {
+                match selection_handler.borrow_mut().as_mut() {
+                    Some(handler) => handler(cx, change),
+                    None => Ok(()),
+                }
+            })
+            .on_row_press(move |cx, row| match press_handler.borrow_mut().as_mut() {
+                Some(handler) => handler(cx, row),
+                None => Ok(()),
+            })
+            .on_activate(move |cx, row| {
+                let column = column.get()?;
+                // Enter on an editable cell edits it with its value selected.
+                if let Some(column) = &column
+                    && editor.begin_edit(cx, row, column, EditorStart::SelectAll)?
+                {
+                    return Ok(());
+                }
+                match activate_handler.borrow_mut().as_mut() {
+                    Some(handler) => handler(cx, row, column.as_deref()),
+                    None => Ok(()),
+                }
+            })
+            .on_text_input(move |cx, text| {
+                // Typed text begins an edit of the active cell; Space selects.
+                if text.trim().is_empty() {
+                    return Ok(());
+                }
+                let row = typed.0.selection.active().get()?;
+                let column = typed.0.shared.active_column.get()?;
+                if let (Some(row), Some(column)) = (row, column) {
+                    typed.begin_edit(cx, &row, &column, EditorStart::Typed(text.to_owned()))?;
+                }
+                Ok(())
+            });
         Ok(Self {
             resize_access: Access::default(),
             reorder_access: Access::default(),
@@ -574,74 +629,19 @@ impl Table {
             cell_ranges: false,
             cell_stops: true,
             enter_advance: EnterAdvance::default(),
-            body: Some(
-                VirtualList::new(controller.0.items.read_only(), row_height)?
-                    .selection(controller.selection())
-                    .controller(controller.0.reveal.clone())
-                    // The row outlines the active cell instead, once there is one.
-                    .outline_without(controller.active_column())
-                    // The table's horizontal bar crosses the rows' bar.
-                    .crossing_bar({
-                        let shared = controller.0.shared.clone();
-                        move || shared.maximum_offset() > 0.0
-                    })
-                    .keep_mounted(controller.0.shared.editing.row.read_only())
-                    // The callbacks forward to the table's, which follow a
-                    // re-description of the table.
-                    .owned_callbacks()
-                    .on_selection_change_gated(observe_selection.clone(), move |cx, change| {
-                        match selection_handler.borrow_mut().as_mut() {
-                            Some(handler) => handler(cx, change),
-                            None => Ok(()),
-                        }
-                    })
-                    .on_row_press(move |cx, row| match press.borrow_mut().as_mut() {
-                        Some(handler) => handler(cx, row),
-                        None => Ok(()),
-                    })
-                    .on_activate(move |cx, row| {
-                        let column = column.get()?;
-                        // Enter on an editable cell edits it with its value selected.
-                        if let Some(column) = &column
-                            && editor.begin_edit(cx, row, column, crate::EditorStart::SelectAll)?
-                        {
-                            return Ok(());
-                        }
-                        match handler.borrow_mut().as_mut() {
-                            Some(handler) => handler(cx, row, column.as_deref()),
-                            None => Ok(()),
-                        }
-                    })
-                    .on_text_input(move |cx, text| {
-                        // Typed text begins an edit of the active cell; Space selects.
-                        if text.trim().is_empty() {
-                            return Ok(());
-                        }
-                        let row = typed.0.selection.active().get()?;
-                        let column = typed.0.shared.active_column.get()?;
-                        if let (Some(row), Some(column)) = (row, column) {
-                            typed.begin_edit(
-                                cx,
-                                &row,
-                                &column,
-                                crate::EditorStart::Typed(text.to_owned()),
-                            )?;
-                        }
-                        Ok(())
-                    }),
-            ),
+            body: Some(body),
             state: controller.clone(),
             on_sort: None,
             sort: None,
             relayout: 0,
-            header: std::cell::Cell::new(0.0),
+            header: Cell::new(0.0),
             titles: RefCell::new(Vec::new()),
             shortened: RefCell::default(),
             gesture: None,
             thumb: ThumbDrag::default(),
             header_hover: None,
-            rows: std::cell::Cell::new(0),
-            grip: std::cell::Cell::new(0.0),
+            rows: Cell::new(0),
+            grip: Cell::new(0.0),
             bar_extents: Cell::new(scrollbar::ScrollbarMetrics::STANDARD),
             size: Cell::new(Size::ZERO),
             row: row_height,
@@ -862,12 +862,12 @@ impl Table {
         self.body = self.body.take().map(|body| body.item_tab_stops(stops));
         self
     }
-    /// F2 and Escape for cell editing, after a header gesture's Escape: F2
+    /// F2 and Escape for cell editing, leaving a header gesture its Escape: F2
     /// edits the active cell with the caret at the end, or enters its resting
     /// content when cells are not Tab stops; Escape cancels an open edit
     /// whose editor does not hold focus.
     fn edit_key(
-        &mut self,
+        &self,
         cx: &mut EventContext,
         event: KeyEvent,
         control: KeyCode,
@@ -878,43 +878,47 @@ impl Table {
         {
             return Ok(None);
         }
-        let editing = &self.shared().editing;
         match control {
-            KeyCode::F2 => {
-                let row = self.state.0.selection.active().get()?;
-                let column = self.shared().active_column.get()?;
-                let (Some(row), Some(column)) = (row, column) else {
-                    return Ok(None);
-                };
-                if self
-                    .state
-                    .begin_edit(cx, &row, &column, crate::EditorStart::CaretAtEnd)?
-                {
-                    return Ok(Some(InputOutcome::Handled));
-                }
-                if editing.cell_stops.get() {
-                    return Ok(None);
-                }
-                let cell = editing
-                    .active_cells
-                    .borrow()
-                    .iter()
-                    .find(|(key, _)| *key == column)
-                    .map(|(_, id)| id.clone());
-                match cell {
-                    Some(cell) => {
-                        cx.request_focus_within(&cell)?;
-                        Ok(Some(InputOutcome::Handled))
-                    }
-                    None => Ok(None),
-                }
-            }
+            KeyCode::F2 => self.edit_active_cell(cx),
             KeyCode::Escape if !self.gesturing() => Ok(self
                 .state
                 .cancel_unfocused()?
                 .then_some(InputOutcome::Handled)),
             _ => Ok(None),
         }
+    }
+    /// F2: edits the active cell, or enters its resting content when it is not
+    /// edited in place and cells are not Tab stops.
+    fn edit_active_cell(
+        &self,
+        cx: &mut EventContext,
+    ) -> Result<Option<InputOutcome>, RuntimeError> {
+        let row = self.state.0.selection.active().get()?;
+        let column = self.shared().active_column.get()?;
+        let (Some(row), Some(column)) = (row, column) else {
+            return Ok(None);
+        };
+        if self
+            .state
+            .begin_edit(cx, &row, &column, EditorStart::CaretAtEnd)?
+        {
+            return Ok(Some(InputOutcome::Handled));
+        }
+        let editing = &self.shared().editing;
+        if editing.cell_stops.get() {
+            return Ok(None);
+        }
+        let cell = editing
+            .active_cells
+            .borrow()
+            .iter()
+            .find(|(key, _)| *key == column)
+            .map(|(_, id)| id.clone());
+        let Some(cell) = cell else {
+            return Ok(None);
+        };
+        cx.request_focus_within(&cell)?;
+        Ok(Some(InputOutcome::Handled))
     }
     fn shared(&self) -> &Rc<Shared> {
         &self.state.0.shared
@@ -946,16 +950,22 @@ impl Table {
     fn set_header_hover(&mut self, cx: &mut EventContext, hover: Option<Point>) {
         set_hovered(cx, &mut self.header_hover, hover);
     }
-    /// The column whose title takes a press at `point`, or whose trailing edge
-    /// does (`true`).
-    fn header_target(&self, point: Point) -> Option<(usize, bool)> {
-        (point.y() >= 0.0 && point.y() < self.header.get()).then_some(())?;
-        if let Some(index) = self.edge_at(point.x(), self.grip.get()) {
-            return Some((index, true));
+    /// Whether `point` is at the height of the header.
+    fn in_header(&self, point: Point) -> bool {
+        (0.0..self.header.get()).contains(&point.y())
+    }
+    /// What of the header takes a press at `point`. An edge goes before the
+    /// titles it lies over.
+    fn header_target(&self, point: Point) -> Option<HeaderTarget> {
+        if !self.in_header(point) {
+            return None;
+        }
+        if let Some(index) = self.edge_at(point.x()) {
+            return Some(HeaderTarget::Edge(index));
         }
         let index = self.shared().column_at(point.x())?;
         let column = &self.shared().columns.borrow()[index];
-        (column.sortable || self.can_move(column)).then_some((index, false))
+        (column.sortable || self.can_move(column)).then_some(HeaderTarget::Title(index))
     }
     /// Keeps the row height the body list accepts: an invalid measurement
     /// fails the body's layout and leaves the last valid height here too.
@@ -1016,7 +1026,6 @@ impl Table {
             (Some(column), true) => (column + 1).min(count - 1),
             (Some(column), false) => column.saturating_sub(1),
         };
-
         if self.cell_ranges
             && let Some(row) = shared.selection.active().get()?
             && let Some(index) = self.state.range_row(&row)?
@@ -1033,7 +1042,8 @@ impl Table {
     }
     // The column whose trailing edge is within the resize grip of `x`, a
     // position in the table's own coordinates.
-    fn edge_at(&self, x: f32, grip: f32) -> Option<usize> {
+    fn edge_at(&self, x: f32) -> Option<usize> {
+        let grip = self.grip.get();
         let shared = self.shared();
         let columns = shared.columns.borrow();
         shared
@@ -1070,19 +1080,13 @@ impl Table {
         let Some(column) = shared.active_index()? else {
             return Ok(());
         };
-        let boundary = if right {
-            column + 2
-        } else {
-            match column.checked_sub(1) {
-                Some(boundary) => boundary,
-                None => return Ok(()),
-            }
+        let (place, boundary) = match (right, column) {
+            (true, _) => (column + 1, column + 2),
+            (false, 0) => return Ok(()),
+            (false, _) => (column - 1, column - 1),
         };
-        if self.move_column_to(cx, column, boundary)? {
-            let moved = if right { column + 1 } else { column - 1 };
-            if shared.reveal_column(moved)? {
-                cx.invalidate(Invalidation::Paint);
-            }
+        if self.move_column_to(cx, column, boundary)? && shared.reveal_column(place)? {
+            cx.invalidate(Invalidation::Paint);
         }
         Ok(())
     }
@@ -1115,38 +1119,9 @@ impl Table {
             .iter()
             .map(|column| column.key.clone())
             .collect();
-        let validate = |candidate: Vec<String>| {
-            for (index, key) in current.iter().enumerate() {
-                let next = candidate
-                    .iter()
-                    .position(|other| other == key)
-                    .ok_or_else(|| RestoreRejection::OutOfRange(key.clone()))?;
-                let allowed = shared
-                    .movable_run(index)
-                    .map_or(next == index, |(first, last)| {
-                        (first..=last).contains(&next)
-                    });
-                if !allowed {
-                    return Err(RestoreRejection::OutOfRange(key.clone()));
-                }
-            }
-            Ok(candidate)
-        };
         let Some(order) = state.get("order") else {
-            let mut described: Vec<String> = shared
-                .described
-                .iter()
-                .filter(|key| current.contains(key))
-                .cloned()
-                .collect();
-            described.extend(
-                current
-                    .iter()
-                    .filter(|key| !described.contains(key))
-                    .cloned()
-                    .collect::<Vec<_>>(),
-            );
-            return validate(described);
+            // A table never gains or loses a column, so these are the same keys.
+            return self.allowed_order(&current, shared.described.clone());
         };
         let order = order
             .as_map()
@@ -1172,18 +1147,36 @@ impl Table {
         }
         listed.sort();
         let mut saved = listed.into_iter().map(|(_, key)| key);
-        validate(
-            current
-                .iter()
-                .map(|key| {
-                    if order.contains_key(key) {
-                        saved.next().unwrap_or_else(|| key.clone())
-                    } else {
-                        key.clone()
-                    }
-                })
-                .collect(),
-        )
+        let restored = current
+            .iter()
+            .map(|key| {
+                if order.contains_key(key) {
+                    saved.next().unwrap_or_else(|| key.clone())
+                } else {
+                    key.clone()
+                }
+            })
+            .collect();
+        self.allowed_order(&current, restored)
+    }
+    // `order` when every column of `current` stays within the places it can
+    // move among.
+    fn allowed_order(
+        &self,
+        current: &[String],
+        order: Vec<String>,
+    ) -> Result<Vec<String>, crate::RestoreRejection> {
+        for (index, key) in current.iter().enumerate() {
+            let next = order.iter().position(|other| other == key);
+            let allowed = next.is_some_and(|next| match self.shared().movable_run(index) {
+                Some((first, last)) => (first..=last).contains(&next),
+                None => next == index,
+            });
+            if !allowed {
+                return Err(crate::RestoreRejection::OutOfRange(key.clone()));
+            }
+        }
+        Ok(order)
     }
     // Sets the sort indication and asks the application to sort, as a header
     // press and the keyboard both do.

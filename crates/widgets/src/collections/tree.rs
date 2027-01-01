@@ -270,6 +270,67 @@ fn search(source: &TreeSource, query: Option<(&str, &crate::FilterMatcher)>) -> 
     found
 }
 
+/// The rows of the expanded nodes and their positions by key. While a filter
+/// applies, only its `visible` nodes are shown, below the children the source
+/// already knows.
+fn flatten(
+    source: &TreeSource,
+    visible: Option<&BTreeSet<String>>,
+    expanded: &BTreeSet<String>,
+) -> (Vec<FlatRow>, BTreeMap<String, usize>) {
+    let filtered = |mut keys: Vec<String>| {
+        if let Some(visible) = visible {
+            keys.retain(|key| visible.contains(key));
+        }
+        keys
+    };
+    let children = |key: &str| match visible {
+        Some(_) => filtered(source.0.known_children(key).unwrap_or_default()),
+        None => source.0.children(key),
+    };
+    let mut rows: Vec<FlatRow> = Vec::new();
+    let mut index = BTreeMap::new();
+    // Depth-first without recursion, so a deep hierarchy cannot overflow the
+    // stack: each entry is a node still to emit with its depth and parent row.
+    let mut pending: Vec<(String, usize, Option<usize>)> = filtered(source.0.roots())
+        .into_iter()
+        .rev()
+        .map(|key| (key, 0, None))
+        .collect();
+    while let Some((key, depth, parent)) = pending.pop() {
+        // A key met twice would make two rows share an identity; the first
+        // wins and the repeat is dropped rather than corrupting the list.
+        if index.contains_key(&key) {
+            continue;
+        }
+        // With a filter, a node expands to the children it leaves.
+        let left = visible.map(|_| children(&key));
+        let expandable = match &left {
+            Some(children) => !children.is_empty(),
+            None => source.0.can_expand(&key),
+        };
+        let open = expandable && expanded.contains(&key);
+        let row = rows.len();
+        if open {
+            pending.extend(
+                left.unwrap_or_else(|| children(&key))
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child, depth + 1, Some(row))),
+            );
+        }
+        index.insert(key.clone(), row);
+        rows.push(FlatRow {
+            key,
+            depth,
+            expandable,
+            expanded: open,
+            parent,
+        });
+    }
+    (rows, index)
+}
+
 /// Application-owned controller of a [`Tree`]: its hierarchy, which nodes are
 /// expanded, and its [`ListSelection`].
 ///
@@ -323,21 +384,7 @@ impl TreeController {
         expanded.get()?;
         // Initialize the collapsed snapshot directly: construction is also
         // supported while an UpdateContext is describing its children.
-        let mut rows = Vec::new();
-        let mut index = BTreeMap::new();
-        for key in source.0.roots() {
-            if index.contains_key(&key) {
-                continue;
-            }
-            index.insert(key.clone(), rows.len());
-            rows.push(FlatRow {
-                expandable: source.0.can_expand(&key),
-                key,
-                depth: 0,
-                expanded: false,
-                parent: None,
-            });
-        }
+        let (rows, index) = flatten(&source, None, &BTreeSet::new());
         Ok(Self(Rc::new_cyclic(|weak: &Weak<StateInner>| {
             let flat = Rc::new(Flat {
                 rows,
@@ -615,7 +662,6 @@ impl TreeController {
             .selection
             .with_origin(crate::ChangeOrigin::User, || action(self))
     }
-    // Flattens the expanded nodes and publishes them as the list's rows.
     /// Publishes the flattening without moving the active row for a change
     /// that was not a collapse, such as a filter or a new source.
     fn publish(&self) -> Result<(), RuntimeError> {
@@ -628,98 +674,15 @@ impl TreeController {
     fn publish_with(&self, collapse: bool) -> Result<(), RuntimeError> {
         self.0.items.check_writable()?;
         let source = self.0.source.borrow().clone();
-        let filter = self.0.filter.borrow();
-        // While filtering, only matches and their ancestors are nodes, below the
-        // children the source already knows, and the layer decides expansion.
-        let visible = filter.as_ref().map(|filter| filter.visible.clone());
-        let shown = |key: &String| visible.as_ref().is_none_or(|visible| visible.contains(key));
-        let children = |key: &str| -> Vec<String> {
-            match &visible {
-                Some(_) => source
-                    .0
-                    .known_children(key)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|child| shown(child))
-                    .collect(),
-                None => source.0.children(key),
-            }
+        // Copied, so that no borrow is held while the source answers. While
+        // filtering, the layer decides expansion.
+        let (visible, expanded) = match &*self.0.filter.borrow() {
+            Some(filter) => (Some(filter.visible.clone()), filter.layer.clone()),
+            None => (None, self.0.expanded.get()?),
         };
-        let expanded = match filter.as_ref() {
-            Some(filter) => filter.layer.clone(),
-            None => self.0.expanded.get()?,
-        };
-        drop(filter);
-        let mut rows: Vec<FlatRow> = Vec::new();
-        // Depth-first without recursion, so a deep hierarchy cannot overflow the
-        // stack: each entry is a node still to emit with its depth and parent row.
-        let mut pending: Vec<(String, usize, Option<usize>)> = source
-            .0
-            .roots()
-            .into_iter()
-            .filter(|key| shown(key))
-            .rev()
-            .map(|key| (key, 0, None))
-            .collect();
-        let mut index = BTreeMap::new();
-        while let Some((key, depth, parent)) = pending.pop() {
-            // A key met twice would make two rows share an identity; the first
-            // wins and the repeat is dropped rather than corrupting the list.
-            if index.contains_key(&key) {
-                continue;
-            }
-            let expandable = if visible.is_some() {
-                !children(&key).is_empty()
-            } else {
-                source.0.can_expand(&key)
-            };
-            let open = expandable && expanded.contains(&key);
-            let row = rows.len();
-            if open {
-                pending.extend(
-                    children(&key)
-                        .into_iter()
-                        .rev()
-                        .map(|child| (child, depth + 1, Some(row))),
-                );
-            }
-            index.insert(key.clone(), row);
-            rows.push(FlatRow {
-                key,
-                depth,
-                expandable,
-                expanded: open,
-                parent,
-            });
-        }
-        // An active item that a collapse hid moves to the collapsed node. The
-        // previous flattening's parent links name the ancestors the item was
-        // shown under; the nearest one still visible decides. Collapsed by the
-        // expansion set, it hid the item. Still expanded, or no longer able to
-        // expand, the item left it: it was moved or removed, which only the
-        // application knows, and it stays active, like the never pruned
-        // selection.
-        if collapse
-            && let Some(active) = self.0.selection.active().get()?
-            && !index.contains_key(&active)
-        {
-            let previous = self.flat();
-            let mut at = previous
-                .index
-                .get(&active)
-                .and_then(|row| previous.rows.get(*row))
-                .and_then(|row| row.parent);
-            let visible = std::iter::from_fn(|| {
-                let row = previous.rows.get(at?)?;
-                at = row.parent;
-                Some(row.key.clone())
-            })
-            .find(|key| index.contains_key(key));
-            if let Some(key) = visible
-                && !expanded.contains(&key)
-            {
-                self.0.selection.set_active(Some(key))?;
-            }
+        let (rows, index) = flatten(&source, visible.as_ref(), &expanded);
+        if collapse {
+            self.follow_collapse(&index, &expanded)?;
         }
         let flat = Rc::new(Flat {
             rows,
@@ -729,6 +692,42 @@ impl TreeController {
         });
         self.0.items.set(ListSource::from_shared(flat.clone()))?;
         *self.0.flat.borrow_mut() = flat;
+        Ok(())
+    }
+    /// Moves an active item that a collapse hid to the collapsed node; `index`
+    /// has the rows about to be published.
+    ///
+    /// The previous flattening's parent links name the ancestors the item was
+    /// shown under; the nearest one still visible decides. Collapsed by the
+    /// expansion set, it hid the item. Still expanded, or no longer able to
+    /// expand, the item left it: it was moved or removed, which only the
+    /// application knows, and it stays active, like the never pruned
+    /// selection.
+    fn follow_collapse(
+        &self,
+        index: &BTreeMap<String, usize>,
+        expanded: &BTreeSet<String>,
+    ) -> Result<(), RuntimeError> {
+        let Some(active) = self.0.selection.active().get()? else {
+            return Ok(());
+        };
+        if index.contains_key(&active) {
+            return Ok(());
+        }
+        let previous = self.flat();
+        let parent_of = |row: usize| previous.rows.get(row)?.parent;
+        let mut ancestor = previous.index_of(&active).and_then(parent_of);
+        while let Some(row) = ancestor
+            && !index.contains_key(&previous.rows[row].key)
+        {
+            ancestor = parent_of(row);
+        }
+        if let Some(row) = ancestor {
+            let key = &previous.rows[row].key;
+            if !expanded.contains(key) {
+                self.0.selection.set_active(Some(key.clone()))?;
+            }
+        }
         Ok(())
     }
 }
@@ -1201,7 +1200,8 @@ impl Tree {
         Ok(true)
     }
     // Alt with an arrow: the keyboard equivalent of dragging the active node
-    // one place in the outline, `code` being one of the arrow keys. `false` when there is nowhere to go.
+    // one place in the outline, `code` being one of the arrow keys. `false`
+    // when there is nowhere to go.
     fn move_by_key(&mut self, cx: &mut EventContext, code: KeyCode) -> Result<bool, RuntimeError> {
         let flat = self.state.flat();
         let Some(index) = self.list.active_index() else {
@@ -1400,36 +1400,30 @@ impl Component for Tree {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        let primary = PointerButton::Primary;
-        // An expander press and a press the row's content handled never get
-        // here, so only presses the list takes are counted, and not those on
-        // its scrollbar.
-        let on_bar = cx
-            .to_local(event.position())
-            .is_some_and(|point| self.list.hit_test_foreground(point));
-        let second = match event.kind() {
-            PointerKind::Press(button)
-                if button == primary
+        let mut second = false;
+        let mut released = None;
+        match event.kind() {
+            PointerKind::Press(button) => {
+                self.toggle = None;
+                // An expander press and a press the row's content handled never
+                // get here, so only presses the list takes are counted, and not
+                // those on its scrollbar.
+                let on_bar = cx
+                    .to_local(event.position())
+                    .is_some_and(|point| self.list.hit_test_foreground(point));
+                if button == PointerButton::Primary
                     && !on_bar
                     && !event.is_outside()
-                    && cx.modifiers() == crate::Modifiers::default() =>
-            {
-                self.clicks.press_event(cx, event) > Some(1)
+                    && cx.modifiers() == crate::Modifiers::default()
+                {
+                    second = self.clicks.press_event(cx, event) > Some(1);
+                } else {
+                    self.clicks.reset();
+                }
             }
-            PointerKind::Press(_) => {
-                self.clicks.reset();
-                false
-            }
-            _ => false,
-        };
-        let armed = match event.kind() {
-            PointerKind::Press(_) => {
-                self.toggle = None;
-                None
-            }
-            PointerKind::Release(button) if button == primary => self.toggle.take(),
-            _ => None,
-        };
+            PointerKind::Release(PointerButton::Primary) => released = self.toggle.take(),
+            _ => {}
+        }
         let outcome = self.list.pointer_input(cx, event)?;
         if second {
             // Acted on: four quick presses toggle twice.
@@ -1450,7 +1444,7 @@ impl Component for Tree {
                 .filter(|row| row.expandable)
                 .map(|row| (row.key.clone(), event.position()));
         }
-        if let Some((key, pressed)) = armed {
+        if let Some((key, pressed)) = released {
             let slack = f32::from(crate::ClickCounter::DEFAULT_DISTANCE);
             let at = event.position();
             if !cx.drag_active()
@@ -1539,20 +1533,17 @@ impl Component for Tree {
         let flat = self.state.flat();
         let active = self.state.active_in(&flat).ok().flatten();
         let active = active.map(|index| &flat.rows[index]);
-        if let Some(semantics) = details.semantics.take() {
+        if let Some(mut semantics) = details.semantics.take() {
             // The expanded state and the expand or collapse action describe the
             // active node, which is the one the cross arrows act on.
-            let semantics =
-                match active {
-                    Some(row) if row.expandable => semantics
-                        .expanded(row.expanded)
-                        .enabled_actions([if row.expanded {
-                            SemanticAction::Collapse
-                        } else {
-                            SemanticAction::Expand
-                        }]),
-                    _ => semantics,
+            if let Some(row) = active.filter(|row| row.expandable) {
+                let action = if row.expanded {
+                    SemanticAction::Collapse
+                } else {
+                    SemanticAction::Expand
                 };
+                semantics = semantics.expanded(row.expanded).enabled_actions([action]);
+            }
             // A reorderable tree's `Move` comes from its list.
             details.semantics = Some(semantics.role(SemanticRole::Tree));
         }

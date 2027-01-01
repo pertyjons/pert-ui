@@ -276,18 +276,19 @@ impl ListSelection {
         let Some(key) = items.key(index) else {
             return Ok(());
         };
-        let single = self.mode.get() == SelectionMode::Single;
+        if self.mode.get() == SelectionMode::Single {
+            return self.set_active(Some(key));
+        }
         match gesture {
-            Gesture::Toggle if single => self.replace(key)?,
-            Gesture::Toggle | Gesture::Press { toggle: true, .. } if !single => {
+            Gesture::Toggle | Gesture::Press { toggle: true, .. } => {
                 let mut selected = Rc::unwrap_or_clone(self.selected.get()?);
                 if !selected.remove(&key) {
                     selected.insert(key.clone());
                 }
                 self.selected.set(Rc::new(selected))?;
-                self.set_active(Some(key))?;
+                self.set_active(Some(key))
             }
-            Gesture::Move { extend: true, .. } | Gesture::Press { extend: true, .. } if !single => {
+            Gesture::Move { extend: true, .. } | Gesture::Press { extend: true, .. } => {
                 // The range runs from the anchor, which a range never moves, to
                 // the item the gesture landed on, whichever comes first.
                 let anchor = self
@@ -301,17 +302,14 @@ impl ListSelection {
                     range.filter_map(|index| items.key(index)).collect(),
                 ))?;
                 self.active.set(Some(key))?;
+                self.written();
+                Ok(())
             }
-            Gesture::Move { keep: true, .. } if !single => self.set_active(Some(key))?,
-            _ => self.replace(key)?,
+            Gesture::Move { keep: true, .. } => self.set_active(Some(key)),
+            Gesture::Move { .. } | Gesture::Press { .. } => {
+                self.selected.set(Rc::new(BTreeSet::from([key.clone()])))?;
+                self.set_active(Some(key))
+            }
         }
-        self.written();
-        Ok(())
-    }
-    fn replace(&self, key: String) -> Result<(), RuntimeError> {
-        if self.mode.get() == SelectionMode::Multiple {
-            self.selected.set(Rc::new(BTreeSet::from([key.clone()])))?;
-        }
-        self.set_active(Some(key))
     }
 }
