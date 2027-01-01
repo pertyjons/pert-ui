@@ -2032,9 +2032,8 @@ pub const fn pert_ui_scene::Shape::corner(self, pert_ui_scene::CornerPosition) -
 pub const fn pert_ui_scene::Shape::cut_top_right(pert_ui_scene::Length) -> Self
 pub const fn pert_ui_scene::Shape::rounded(pert_ui_scene::Length) -> Self
 pub const fn pert_ui_scene::Shape::rounded_top(pert_ui_scene::Length) -> Self
-pub const fn pert_ui_scene::Shape::with_corner(self, pert_ui_scene::CornerPosition, pert_ui_scene::Corner) -> Self
-impl pert_ui_scene::Shape
 pub fn pert_ui_scene::Shape::scaled(self, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub const fn pert_ui_scene::Shape::with_corner(self, pert_ui_scene::CornerPosition, pert_ui_scene::Corner) -> Self
 impl core::clone::Clone for pert_ui_scene::Shape
 pub fn pert_ui_scene::Shape::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_scene::Shape

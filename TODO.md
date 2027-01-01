@@ -57,6 +57,11 @@ without instruction.
   runtime gets `cancel_input`. Keep the owner as a `WidgetId` and use `entry_of`, as
   `key_input` does, and test it like
   `a_failed_key_does_not_cancel_input_in_a_runtime_that_replaced_its_own`.
+- [ ] **GALLERY-02** 2027-01-01 `apps/gallery/src/code.rs` `Syntax::item_end` — An
+  item ends at its first closing brace, so a constant whose value is a block or a
+  struct loses its final `;`. The Keyboard page's source listing shows `KEY_ROWS`
+  without it, and the copied code does not compile. Let a `const` or `static` end at
+  the `;` after the brace, and test it in `code/tests.rs`.
 
 ## Needs another platform
 

@@ -345,6 +345,18 @@ same Fedora 45 GNOME/Wayland setup with rustc 1.100.0. All entries applied
 and the restored document matched the saved capture. The check did not
 report the adapter.
 
+The run on 2027-01-01 (0.4.3) used `--skip-clipboard` and passed 20 of the
+other 21 checks of `cargo run --locked -p pert-ui-native-checks`, the
+workspace restart and the interaction check on the GPU included: Fedora 45
+Workstation, kernel 7.3.11-300.fc45.x86_64, GNOME Shell 51.2 on Wayland,
+Intel UHD Graphics 770 (ADL-S GT1) with Mesa 26.3.3 on Vulkan, rustc 1.101.0,
+winit 0.30.13 and wgpu 31.0.1. `interaction_check_cpu` failed there in a step
+that types into a focused field, and passed its 43 steps in five of six
+later runs. Nobody kept the desktop idle, and the focus of the two failed
+runs was not logged. Of four logged runs each of this version and 0.4.2, the
+only failure was one of 0.4.2, when the compositor took the keyboard focus
+from the window.
+
 The run on 2026-12-25 at 78fab47 (0.3.212) used `--skip-clipboard` and
 passed all 21 non-clipboard checks of `cargo run --locked -p
 pert-ui-native-checks`, including

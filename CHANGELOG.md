@@ -6,6 +6,17 @@ and notable fixes. The detailed per-version entries up to 0.3.101 are in Git
 history (this file at commit f5fde76). 0.3.220 is the first version
 on crates.io.
 
+## 0.4.3 (2027-01-01): Simpler code inside
+
+- No public item changed. Every package, the gallery and the examples were simplified
+  function by function, and behave as before except for the following.
+- A number input calls its normalizer once when a draft is committed, not twice.
+- A plot without a legend, cursor or labels no longer repaints when only the text
+  color changes, nor does the header of an unsorted `Table` when only the icon size
+  changes.
+- The rustdoc of `FileBrowserController::new` and `FileDialogController::new` names
+  the `InvalidRoot` error they return.
+
 ## 0.4.2 (2026-12-31): Tool windows that fill their layout
 
 - `ToolWindow::maximizable(true)` adds a button to a tool window's header that lets it

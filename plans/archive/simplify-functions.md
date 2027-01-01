@@ -1,10 +1,10 @@
 # Simplify function by function
 
-Status: Active
+Status: Done
 
-The structural reviews of [the components](archive/simplify-components.md),
-[the runtime](archive/simplify-runtime.md) and
-[the remaining libraries and examples](archive/simplify-libraries-and-examples.md)
+The structural reviews of [the components](simplify-components.md),
+[the runtime](simplify-runtime.md) and
+[the remaining libraries and examples](simplify-libraries-and-examples.md)
 are done. This pass goes one level down, through every file, type and function,
 first crate by crate and then component by component. It also covers what those
 reviews left out: the MCP adapter and `apps/`.
@@ -188,3 +188,21 @@ input over each application gave the same pixels and inspection as before, excep
 the live mixer, whose meters run on a timer, and all twelve headless sessions pass. The
 reviewers found that the log explorer shortened the message for every column and
 not only its own, which is repaired, and that two READMEs described the wrong file.
+
+## Final verification
+
+Run on 2027-01-01 with all steps and version 0.4.3:
+
+- `dev-local`, `workspace-release`, `loom`, `feature-matrix`, `web`, `web-browser` and
+  `packaging` passed, in parallel and in checkouts outside the repository.
+- The API listings changed without a change for callers: five containers inherit
+  `keyboard_event` instead of repeating it, and the serde methods of
+  `NormalizedValue` name their type parameter differently.
+- Screenshots of all 64 gallery pages in the dark, light and Aqua themes are the same
+  bytes as at `d043e8e0`, except the profiler's, which differ between two runs.
+- The native checks passed on Fedora 45 GNOME Wayland, but for one run of the
+  interaction check on the CPU. It passed when repeated; see the
+  [native evidence](../../docs/verification.md#native-evidence). The clipboard
+  check was left out. Windows and macOS were not run.
+
+INPUT-01 and GALLERY-02 in [TODO.md](../../TODO.md) were found on the way and not fixed.
