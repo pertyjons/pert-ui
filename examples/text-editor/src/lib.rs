@@ -741,6 +741,10 @@ fn build(ui: &mut Runtime, folder: PathBuf) -> Result<Rc<Editor>> {
         }
     })
     .map_err(ApplicationError::new)?;
+    // `~` in a typed path. Without a known home folder it is an ordinary name.
+    if let Some(home) = std::env::home_dir().filter(|home| home.is_absolute()) {
+        picker.set_home(home).map_err(ApplicationError::new)?;
+    }
     let initial = TextDocument::new("").map_err(ApplicationError::new)?;
     let app = Rc::new(Editor {
         saved: ui.signal(initial.revision()),

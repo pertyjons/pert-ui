@@ -73,6 +73,8 @@ pub(crate) fn listing(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
                 .with_size(24)
                 .with_modified(modified("Old link")),
             file("SID-collection.txt"),
+            folder(".cache").with_hidden(true),
+            file(".library-index").with_hidden(true),
             DirectoryEntry::unreadable(
                 at("damaged.bin"),
                 ListingError::new(ListingErrorKind::Other, "the entry could not be read"),
@@ -87,6 +89,7 @@ pub(crate) fn listing(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
             vec![folder("Mixes"), file("song.project"), file("notes.txt")]
         }
         ["Projects", "Mixes"] | ["Latest project", "Mixes"] => vec![],
+        [".cache"] => numbered("waveform", 3),
         ["Locked"] => {
             return Err(ListingError::new(
                 ListingErrorKind::PermissionDenied,
@@ -94,10 +97,17 @@ pub(crate) fn listing(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
             ));
         }
         _ => {
-            return Err(ListingError::new(
-                ListingErrorKind::NotFound,
-                "No such folder",
-            ));
+            // A host tells a file from a missing path, so that the path of a
+            // file can be typed.
+            let is_file = directory
+                .parent()
+                .and_then(|parent| listing(parent).ok())
+                .is_some_and(|entries| entries.iter().any(|entry| entry.path() == directory));
+            return Err(if is_file {
+                ListingError::new(ListingErrorKind::NotADirectory, "Not a folder")
+            } else {
+                ListingError::new(ListingErrorKind::NotFound, "No such folder")
+            });
         }
     })
 }
@@ -266,6 +276,8 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, crate::GalleryEr
         },
     )
     .map_err(ApplicationError::new)?;
+    // `~` in a typed path; an application gives the user's home folder.
+    controller.set_home(ROOT).map_err(ApplicationError::new)?;
     let _ = slot.set(controller.clone());
     let opened = ui.signal("Double-click a file or press Enter on it.".to_owned());
     let sink = opened.clone();
@@ -289,23 +301,19 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, crate::GalleryEr
     let counted = deliveries.map(|(applied, stale)| {
         format!("Listings applied: {applied}; stale results dropped: {stale}")
     })?;
-    let refresh = controller.clone();
     Ok(wide_page([section(
         "browser-section",
         "Browse the sample library",
         [
-            Wrap::new([
-                toggle(
-                    "slow",
-                    if cfg!(target_arch = "wasm32") {
-                        "Slow listing (desktop worker thread)"
-                    } else {
-                        "Slow listing (600 ms)"
-                    },
-                    &slow,
-                ),
-                Button::new("Refresh", move |_| refresh.refresh()).key("refresh"),
-            ])
+            Wrap::new([toggle(
+                "slow",
+                if cfg!(target_arch = "wasm32") {
+                    "Slow listing (desktop worker thread)"
+                } else {
+                    "Slow listing (600 ms)"
+                },
+                &slow,
+            )])
             .key("browser-controls")
             .structural(),
             stage(
@@ -314,6 +322,7 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, crate::GalleryEr
                 Element::new(
                     "library",
                     FileBrowser::new(&controller, 24.0)?
+                        .actions(true)
                         .folder_filter(true)
                         .sizing(pert_ui::SplitSizing::ratio(0.35)?),
                 ),
@@ -325,6 +334,15 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, crate::GalleryEr
                 "browser-help",
                 "Navigation and filters",
                 "Double-click an entry or press Enter to open it. Backspace goes up one level. Filter entries searches the current folder. Filter folders searches only folders already listed. Drag the divider left for longer names.",
+            ),
+            help(
+                "browser-actions",
+                "Typing, hidden files and refresh",
+                if cfg!(target_os = "macos") {
+                    "Type the start of a name to find it in the list or the tree. Cmd+L opens a field for a path: try ~/Drums/Kicks or Drums/loop-120.wav. Cmd+Shift+. shows or leaves out hidden files. Cmd+R lists the folder again."
+                } else {
+                    "Type the start of a name to find it in the list or the tree. Ctrl+L opens a field for a path: try ~/Drums/Kicks or Drums/loop-120.wav. Ctrl+H shows or leaves out hidden files. F5 lists the folder again."
+                },
             ),
             help(
                 "browser-sort",
@@ -487,6 +505,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryErr
         place("Drums", "Drums").map_err(ApplicationError::new)?,
         place("Projects", "Projects").map_err(ApplicationError::new)?,
     ])?;
+    dialog.set_home(ROOT).map_err(ApplicationError::new)?;
     let _ = slot.set(dialog.clone());
     ui.keep_alive(mailbox);
     let report = ui.signal("Open a dialog to choose something.".to_owned());
@@ -583,7 +602,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, crate::GalleryErr
             help(
                 "dialog-help",
                 "Places, new folders and save confirmation",
-                "Each request remembers its last accepted folder and file type. Sorting is shared. New folders live in the sample library until you quit. Save as suggests notes.txt in Projects. Confirm to replace it or choose another type to change the extension.",
+                "Each request remembers its last accepted folder and file type. Sorting and the choice to show hidden files are shared. New folders live in the sample library until you quit. Save as suggests notes.txt in Projects. Confirm to replace it or choose another type to change the extension.",
             ),
             Element::new(
                 "file-dialog-panel",

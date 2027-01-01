@@ -930,15 +930,16 @@ fn the_file_browser_page_lists_through_a_mailbox_and_shows_failures() {
     settle(&mut ui);
     let library = find(&ui, &root, "library");
     let entries = ui.find_descendant(&library, "entries").unwrap().unwrap();
-    assert_eq!(ui.children(&entries).unwrap().len(), 8);
+    assert_eq!(ui.children(&entries).unwrap().len(), 10);
     ui.focus(&entries).unwrap();
     settle(&mut ui);
     press(&mut ui, KeyCode::End);
     press(&mut ui, KeyCode::Enter);
     let opened = text(&ui, "opened");
     assert!(opened[0].starts_with("Opened ") && opened[0].ends_with("SID-collection.txt"));
-    // Directories come first: Drums, Latest project, Locked.
+    // Directories come first: .cache, Drums, Latest project, Locked.
     press(&mut ui, KeyCode::Home);
+    press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::Enter);
@@ -952,7 +953,7 @@ fn the_file_browser_page_lists_through_a_mailbox_and_shows_failures() {
     assert_eq!(rows, ["error"], "a locked folder is an error, not empty");
     press(&mut ui, KeyCode::Backspace);
     settle(&mut ui);
-    assert_eq!(ui.children(&entries).unwrap().len(), 8);
+    assert_eq!(ui.children(&entries).unwrap().len(), 10);
     assert_eq!(
         text(&ui, "deliveries"),
         ["Listings applied: 3; stale results dropped: 0"]
@@ -962,6 +963,42 @@ fn the_file_browser_page_lists_through_a_mailbox_and_shows_failures() {
         ui.next_deadline().is_none(),
         "the browser schedules nothing"
     );
+}
+
+#[test]
+fn the_file_browser_page_goes_to_a_typed_file_and_leaves_hidden_ones_out() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "files");
+    settle(&mut ui);
+    let library = find(&ui, &root, "library");
+    let entries = ui.find_descendant(&library, "entries").unwrap().unwrap();
+    ui.focus(&entries).unwrap();
+    let primary = |ui: &mut Runtime, key| {
+        ui.key_input(KeyCode::primary(), KeyAction::Press).unwrap();
+        press(ui, key);
+        ui.key_input(KeyCode::primary(), KeyAction::Release)
+            .unwrap();
+        settle(ui);
+    };
+    let switch = find(&ui, &library, "show-hidden");
+    pert_ui::testing::Driver::new(&mut ui)
+        .click(&switch)
+        .unwrap();
+    settle(&mut ui);
+    assert_eq!(ui.children(&entries).unwrap().len(), 8);
+    primary(&mut ui, KeyCode::KeyL);
+    ui.text_input("~/Drums/loop-120.wav").unwrap();
+    settle(&mut ui);
+    press(&mut ui, KeyCode::Enter);
+    settle(&mut ui);
+    let file = std::path::Path::new(crate::pages::data::files::ROOT)
+        .join("Drums")
+        .join("loop-120.wav");
+    assert_eq!(
+        text(&ui, "selected"),
+        [format!("Selected: {}", file.display())]
+    );
+    assert!(ui.validation_report().issues.is_empty());
 }
 
 #[test]
