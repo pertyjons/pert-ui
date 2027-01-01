@@ -7,8 +7,8 @@ use crate::{
     Icon, PickChoice, PickItem, PickPending, PickStatus, QuickPickController, RuntimeError, Signal,
     StateOwner, StringRole,
     files::browser::{
-        DirectoryEntry, FileBrowserError, ListingErrorKind, named, parent_folder,
-        path_is_valid_folder, paths_equivalent, view::visible_name,
+        DirectoryEntry, FileBrowserError, ListingErrorKind, named, path_is_valid_folder,
+        paths_equivalent, view::visible_name,
     },
 };
 use std::{
@@ -63,7 +63,8 @@ impl PathEntry {
     pub(super) fn wants(&self, folder: &Path) -> bool {
         let wait = self.wait.borrow();
         let mut suggesting = self.suggesting.borrow_mut();
-        if !matches!(self.picker.status(), Ok(PickStatus::Open)) {
+        // Kept while a choice is pending: the picker comes back if it fails.
+        if matches!(self.picker.status(), Ok(PickStatus::Closed) | Err(_)) {
             suggesting.take();
         }
         [wait.as_ref().map(|wait| &wait.folder), suggesting.as_ref()]
@@ -320,8 +321,14 @@ impl FileBrowserController {
                 // The path of a file: it is found in the folder that holds it.
                 if error.kind() == ListingErrorKind::NotADirectory
                     && wait.file.is_none()
-                    && let Some(parent) = parent_folder(folder)
+                    && let Some(parent) = folder.parent()
                 {
+                    // A relative path of one name lies in the folder `.`.
+                    let parent = if parent.as_os_str().is_empty() {
+                        Path::new(".")
+                    } else {
+                        parent
+                    };
                     let _ = self.request(parent.to_owned())?;
                     path.wait.replace(Some(Wait {
                         folder: parent.to_owned(),

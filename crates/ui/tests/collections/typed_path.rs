@@ -33,13 +33,29 @@ impl Stage {
         Self::offering(|_| true.into())
     }
     fn offering(actions: impl FnOnce(&Runtime) -> Permission) -> Self {
+        let mut stage = Self::rooted("/r", actions);
+        stage.answer(
+            "/r",
+            Ok(vec![
+                dir("/r/.cache").with_hidden(true),
+                dir("/r/docs"),
+                dir("/r/Downloads"),
+                dir("/r/src"),
+                file("/r/a.txt"),
+                file("/r/.env").with_hidden(true),
+            ]),
+        );
+        stage
+    }
+    /// A browser of `root`, whose listing is not answered yet.
+    fn rooted(root: &str, actions: impl FnOnce(&Runtime) -> Permission) -> Self {
         let mut ui = support::noto_runtime();
         ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
             .unwrap();
         let requests = Rc::new(RefCell::new(Vec::new()));
         let queue = requests.clone();
         let selection = ListSelection::new(&ui, SelectionMode::Single);
-        let files = FileBrowserController::new(&ui, selection, ["/r"], move |request| {
+        let files = FileBrowserController::new(&ui, selection, [root], move |request| {
             queue.borrow_mut().push(request);
         })
         .unwrap();
@@ -56,17 +72,6 @@ impl Stage {
             requests,
             browser,
         };
-        stage.answer(
-            "/r",
-            Ok(vec![
-                dir("/r/.cache").with_hidden(true),
-                dir("/r/docs"),
-                dir("/r/Downloads"),
-                dir("/r/src"),
-                file("/r/a.txt"),
-                file("/r/.env").with_hidden(true),
-            ]),
-        );
         let entries = widget(&stage.ui, &stage.browser, "entries");
         stage.ui.focus(&entries).unwrap();
         stage
@@ -430,37 +435,37 @@ fn a_name_that_is_not_utf_8_stays_the_same_path() {
 
 #[test]
 fn a_browser_with_a_relative_root_takes_paths_from_its_folder() {
-    let mut ui = support::noto_runtime();
-    ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
-        .unwrap();
-    let requests = Rc::new(RefCell::new(Vec::new()));
-    let queue = requests.clone();
-    let selection = ListSelection::new(&ui, SelectionMode::Single);
-    let files = FileBrowserController::new(&ui, selection, ["projects"], move |request| {
-        queue.borrow_mut().push(request);
-    })
-    .unwrap();
-    let browser = FileBrowser::new(&files, 24.0).unwrap().actions(true);
-    let browser = ui.mount_tree(Element::new("browser", browser)).unwrap();
-    settle(&mut ui);
-    let mut stage = Stage {
-        ui,
-        files,
-        requests,
-        browser,
-    };
+    let mut stage = Stage::rooted("projects", |_| true.into());
     stage.answer("projects", Ok(vec![dir("projects/a")]));
-    let entries = widget(&stage.ui, &stage.browser, "entries");
-    stage.ui.focus(&entries).unwrap();
     stage.open();
     assert_eq!(stage.field().as_deref(), Some(""));
     assert_eq!(stage.rows(), ["*a"]);
     stage.ui.text_input("a/b").unwrap();
-    settle(&mut stage.ui);
     press(&mut stage.ui, KeyCode::Enter);
     settle(&mut stage.ui);
     stage.answer("projects/a/b", Ok(Vec::new()));
     assert_eq!(stage.current(), Path::new("projects/a/b"));
+
+    let mut stage = Stage::rooted(".", |_| true.into());
+    stage.answer(".", Ok(Vec::new()));
+    stage.goes("README.md");
+    stage.answer(
+        "README.md",
+        error(ListingErrorKind::NotADirectory, "not a directory"),
+    );
+    stage.answer(".", Ok(vec![file("./README.md")]));
+    assert_eq!(stage.current(), Path::new("."));
+    assert_eq!(stage.selected(), [PathBuf::from("./README.md")]);
+}
+
+#[test]
+fn suggestions_that_arrive_after_a_failed_path_are_shown() {
+    let mut stage = Stage::new();
+    stage.goes("/x/d");
+    stage.answer("/x/d", error(ListingErrorKind::NotFound, "no d"));
+    assert!(stage.says("no d"));
+    stage.answer("/x", Ok(vec![dir("/x/data")]));
+    assert_eq!(stage.rows(), [&*native("*/x/d"), "data"]);
 }
 
 #[test]

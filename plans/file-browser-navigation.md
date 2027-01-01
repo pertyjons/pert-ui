@@ -141,10 +141,10 @@ before merging.
    without a field. Then the field and its suggestions. Reuse `option_list` or
    the quick pick's list; if neither fits without a focus of its own, stop and
    revise this section before writing a third list.
-5. **Gallery, guide and review.** Hidden entries on the gallery's Files page, the
-   [dialog session contract](../docs/contracts/component-and-host-authors.md#file-dialog-sessions),
-   the full gates, an independent review and a hand check in the text editor
-   example on Linux.
+5. **Gallery, guide and review.** Done, apart from the full gates, which run before
+   the branch is pushed, and a hand check in the text editor example on Linux. The
+   gallery's Files page has hidden entries and typed paths. Two independent reviews
+   were repaired. Windows and macOS are NATIVE-07 in [TODO.md](../TODO.md).
 
 ## Checks
 
